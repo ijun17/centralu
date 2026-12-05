@@ -13,11 +13,18 @@ import type { RefComputers } from './shown-ids.js'
  */
 
 /**
- * Why a send across did not go, as facts (design §10: sessions/ and mail/ pass facts, tools/ words them, tools/remote-texts.ts `acrossRefused`).
- * `refused`: the other side refused it, `why` its word (`HubMailResult.why`); `unsure`: the link failed during the send, so it may have arrived
+ * Why a call to another computer did not go (a send, or an act on a machine's session or project), as facts (design §10: sessions/ and mail/ pass facts, tools/ words them, tools/remote-texts.ts `acrossRefused`).
+ * `refused`: the other side refused it, `why` its word (`HubMailResult.why`, or the code of its error); `unsure`: the link failed during the send, so it
+ * may have arrived; `unreadable`: it answered in a shape this build does not read; `no_tool`: it has no agent tool to start a session with
  */
 export type AcrossFact =
-  | { fact: 'away' | 'unlinked' | 'connecting' | 'older' | 'parent_gone'; computer: string }
+  /**
+   * `waitsForPerson`: nothing here connects it until the person does (`NOT_CONNECTED`); `attempt`: how this computer's attempt to connect it
+   * failed (`RoutedMachine.whyDown`, #1532), so an agent can tell a machine that is off from one whose ssh is refused
+   */
+  | { fact: 'away'; computer: string; waitsForPerson?: true; attempt?: string }
+  | { fact: 'unlinked' | 'connecting' | 'older' | 'parent_gone' | 'unreadable' | 'no_tool'; computer: string }
+  | { fact: 'no_project' }
   | { fact: 'unsure'; computer: string; error: string | null }
   | { fact: 'refused'; computer: string; why: string }
   | { fact: 'parent_unknown' | 'empty' | 'no_session' }
@@ -37,10 +44,9 @@ export type AcrossPeer = {
 /**
  * A machine a hub links. `tasks`: it takes this hub's tasks as mail (#1948 step 6), undefined until it answered this connection's offer; `mail`: its
  * answer said it takes mail from this hub (#2067 item 2); `reach`: a task needs it, as an agent's call on it does (#1532, `settleForCall`): one that is
- * down is tried now, and one up has answered this connection's offer; null once it is up, else why not as such a call says it (`awaySentence`).
- * Absent: it is not tried
+ * down is tried now, and one up has answered this connection's offer; whether it is up after. Absent: it is not tried
  */
-export type AcrossMachine = AcrossPeer & { id: string; tasks?: boolean; mail?: boolean; reach?(): Promise<string | null> }
+export type AcrossMachine = AcrossPeer & { id: string; tasks?: boolean; mail?: boolean; reach?(): Promise<boolean> }
 
 /** What this host reaches, given once its links exist (main.ts); absent parts are a role this host does not have */
 export type AcrossPeers = {

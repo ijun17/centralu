@@ -220,11 +220,13 @@ export type LinkedProject = {
   away?: string
 }
 
-/** Failed with a sentence the model reads, or done */
-type Outcome<T = object> = ({ ok: true } & T) | { ok: false; error: string }
+/**
+ * Done, or why not as facts (`AcrossFact`): the machine away, not linked, older, its refusal's code, no such session or project there. The tools word
+ * them (design §10); a machine's own sentence never reaches an agent as the answer
+ */
+export type Outcome<T = object> = ({ ok: true } & T) | AcrossRefusal
 
-/** A machine answered that it shares no such session (`session_not_found`): the fact, worded by the tools (design §10), never the machine's sentence */
-export type NotShared = { ok: false; said: AcrossFact }
+export type AcrossRefusal = { ok: false; said: AcrossFact }
 
 /**
  * The sessions of the machines this host links to, for its Assistant (#82, docs/plans/remote-hub.md §12;
@@ -238,7 +240,7 @@ export type LinkedSessions = {
   updateSettings(
     sessionId: string,
     s: { model?: string | null; effort?: string | null; verbosity?: string | null },
-  ): Promise<Outcome<{ info: SessionInfo & { applied?: string } }> | NotShared>
+  ): Promise<Outcome<{ info: SessionInfo & { applied?: string } }>>
   /**
    * Every linked machine's projects (ask_project, #700). A machine that cannot be asked contributes what the headers
    * mirror last held, each project marked `away` with why, and is named in `away` whether or not the mirror held
@@ -273,9 +275,9 @@ export type LinkedSessions = {
    */
   origin(project: LinkedProject): Promise<Outcome<{ origin: string | null }>>
   /** Stops a machine's session's running turn (`agents.interrupt` there, #1038); `by`: the mail address of the session that stops it */
-  interrupt(sessionId: string, by?: string): Promise<Outcome | NotShared>
+  interrupt(sessionId: string, by?: string): Promise<Outcome>
   /** Moves a machine's session to that machine's session archive, its worktree left in place (`agents.deleteSession` there, #1038); `starred`: the person's star there kept it */
-  deleteSession(sessionId: string): Promise<Outcome | NotShared | { ok: false; starred: true }>
+  deleteSession(sessionId: string): Promise<Outcome | { ok: false; starred: true }>
   /** A linked machine by its id or the name the person gave it, case aside */
   machineNamed(ref: string): { id: string; name: string } | null
   /** Whether the machine with this id is still linked: a removed machine is not (#723) */
@@ -285,8 +287,11 @@ export type LinkedSessions = {
    * machine cannot be asked. What the hub knows of that work is otherwise only the changes relayed since its link came up
    */
   backgroundTasks(machineId: string): Promise<{ sessionId: string; tasks: BackgroundTask[] }[] | null>
-  /** Where `projects.create` would make the folder on that machine, or why it would refuse */
-  previewProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ name: string; path: string }>>
+  /**
+   * Where `projects.create` would make the folder on that machine, or why it would refuse: `error` is that machine's preview refusal
+   * (`projects.createPreview`'s `error`, the window's text there), which carries no fact of its own
+   */
+  previewProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ name: string; path: string }> | { ok: false; error: string }>
   createProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ projectId: string; name: string; path: string }>>
   /**
    * What a folder on that machine is, as its host reads it (`projects.inspect` there, #1220). A machine on a Centralu
@@ -311,7 +316,7 @@ export type LinkedSessions = {
     sessionId: string,
     limit?: number,
     opts?: { around?: number; tools?: boolean | 'none' | 'titles' | 'full'; maxChars?: number; before?: number; from?: number },
-  ): Promise<{ ok: boolean; error?: string; lines?: string[]; state?: string; said?: AcrossFact }>
+  ): Promise<Outcome<{ lines: string[]; state: string }>>
   /** Each machine's hits in its own rank order, one list per machine, and the machines that could not be searched, as `<name> (<why>)` */
   recall(query: string, limit?: number): Promise<{ hits: RecallHit[][]; notSearched: string[] }>
 }
@@ -556,7 +561,7 @@ export type CentraluTools = {
     /** `machine`: a linked machine by name or id (#82 phase 4); this computer when absent */
     spec: { name: string; parent?: string; source?: { git: string; branch?: string }; machine?: string },
     signal?: AbortSignal,
-  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string }>
+  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string } | AcrossRefusal>
   /**
    * Adds a folder that already exists as a project, on this computer or a linked machine (#1220, the add_project
    * command), **only once the person allows the card it raises**, which shows the folder's facts as its machine read
@@ -566,7 +571,7 @@ export type CentraluTools = {
     /** `machine`: a linked machine by name or id; this computer when absent */
     spec: { path: string; machine?: string },
     signal?: AbortSignal,
-  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string }>
+  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string } | AcrossRefusal>
   /** The linked machines as `machines.list` answers (#1220, the list_machines command); absent on seats that cannot */
   listMachines?(): MachineInfo[]
   /**

@@ -84,7 +84,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     const { machine, hub } = await rig()
     await hub.router.handle('machines.disconnect', { machineId: 'm1' })
     await eventually(() => (machine.hubs as unknown as { hubs: Map<string, { client: number | null }> }).hubs.values().next().value?.client === null)
-    expect(await send(machine, 'are you there?')).toEqual({ text: 'Not sent: Hub mac is not reachable right now. Send it again once the link is back.', isError: true })
+    expect(await send(machine, 'are you there?')).toEqual({ text: 'Not sent: Hub mac is not reachable right now. Try again once its link is back.', isError: true })
     expect(received(hub)).toEqual([])
     expect(sentBy(machine, C1)).toBe(0)
     // The retry rule: the refused send counted nowhere, so the same words are not a repeat
@@ -142,7 +142,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
   it('a hub from before it is named as the cause while its asks switch is on; while it is off it never offered, and is said as not linked or older', async () => {
     const on = await rig({ asks: true, hub: { mail: 'before' } })
     expect(await send(on.machine, 'hello')).toEqual({
-      text: "Not sent: Hub mac runs an older Centralu, which this mail does not reach. Update it there.",
+      text: "Not sent: Hub mac runs an older Centralu, which cannot do this. Update it there.",
       isError: true,
     })
     expect(sentBy(on.hub, `m1.${C1}`)).toBe(0)

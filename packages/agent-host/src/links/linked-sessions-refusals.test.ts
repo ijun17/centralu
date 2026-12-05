@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkedProject, LinkedSessions } from '../adapters/contract.js'
+import type { AcrossFact } from '../mail/across-core.js'
 import { linkedSessions } from './linked-sessions.js'
 import { Qualifier } from './qualifier.js'
 import type { RoutedMachine } from './router.js'
 
 /**
- * What every method that acts on a linked machine says for an id no linked machine owns, word for word: the model reads
- * these sentences, so a change to one is a change to what an agent is told. Nothing is sent anywhere.
+ * What every method that acts on a linked machine answers for an id no linked machine owns: the same fact for each kind of id (the tools word it,
+ * tools/remote-texts.ts `acrossRefused`). Nothing is sent anywhere.
  */
 
 const sent: string[] = []
@@ -28,11 +29,11 @@ const project: LinkedProject = { id: 'm2.p1', name: 'apps', path: '/srv/apps', d
 const spec = { name: 'x' }
 
 type Call = (r: LinkedSessions) => Promise<unknown>
-const NOT_SESSION = 'Not a session of a linked machine: m2.s1'
-const NOT_PROJECT = 'Not a project of a linked machine: m2.p1'
-const NO_MACHINE = 'No linked machine m2'
+const NOT_SESSION: AcrossFact = { fact: 'no_session' }
+const NOT_PROJECT: AcrossFact = { fact: 'no_project' }
+const NO_MACHINE: AcrossFact = { fact: 'unlinked', computer: 'm2' }
 
-const CASES: [string, Call, string][] = [
+const CASES: [string, Call, AcrossFact][] = [
   ['updateSettings', (r) => r.updateSettings('m2.s1', { model: 'opus' }), NOT_SESSION],
   ['interrupt', (r) => r.interrupt('m2.s1'), NOT_SESSION],
   ['deleteSession', (r) => r.deleteSession('m2.s1'), NOT_SESSION],
@@ -47,14 +48,14 @@ const CASES: [string, Call, string][] = [
 ]
 
 describe('an id no linked machine owns', () => {
-  it.each(CASES)('%s is refused in the same words, and nothing is sent', async (_name, call, error) => {
+  it.each(CASES)('%s is refused with the same fact, and nothing is sent', async (_name, call, said) => {
     sent.length = 0
     const routed: string[] = []
     const reader = linkedSessions(() => [m1], async (method) => {
       routed.push(method)
       return {}
     })
-    expect(await call(reader)).toEqual({ ok: false, error })
+    expect(await call(reader)).toEqual({ ok: false, said })
     expect(sent).toEqual([])
     expect(routed).toEqual([])
   })

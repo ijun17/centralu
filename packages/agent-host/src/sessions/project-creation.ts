@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { basename, isAbsolute, resolve } from 'node:path'
 import type { GitSource, ProjectInfo, RpcResult } from '@cc/protocol'
 import { gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
-import type { LinkedSessions } from '../adapters/contract.js'
+import type { AcrossRefusal, LinkedSessions } from '../adapters/contract.js'
 import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { cloneInto } from '../dev-services/project-clone.js'
@@ -41,7 +41,7 @@ export type ProjectCreationHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'o
 export type FolderFacts = RpcResult<'projects.inspect'>
 
 /** add_project's answer (#1220): the project registered, or why not, in words for the model */
-export type FolderAdded = { ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string }
+export type FolderAdded = { ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string } | AcrossRefusal
 
 /**
  * A project registered or made on this machine (#515, #655): an existing folder added, a new folder made empty or
@@ -343,7 +343,7 @@ export class ProjectCreation {
     machine: { id: string; name: string },
     spec: { name: string; parent?: string; source?: GitSource },
     signal?: AbortSignal,
-  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine: string } | { ok: false; error: string }> {
+  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine: string } | { ok: false; error: string } | AcrossRefusal> {
     const preview = await reader.previewProject(machine.id, spec)
     if (!preview.ok) return preview
     const refused = await this.askToMake(sessionId, { name: preview.name, path: preview.path, machine: machine.name }, spec, `${preview.path} on ${machine.name}`, signal)

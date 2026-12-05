@@ -2760,7 +2760,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     await remote.mgr.setProjectTrusted('p-app', false)
     const refused = start({ worktree: true })
     await answer('allow')
-    expect(await refused).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted, so checking out a worktree is refused') })
+    expect(await refused).toMatchObject({ ok: false, error: expect.stringContaining('in a project the person does not trust on Remote box') })
     await remote.mgr.setProjectTrusted('p-app', true)
     const call = start({ worktree: true })
     const { branch } = ((await answer('allow')).detail as { worktree: { branch: string } }).worktree

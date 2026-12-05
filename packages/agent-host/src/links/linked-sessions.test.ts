@@ -11,6 +11,7 @@ import { sidebarList } from '../tools/sidebar-list.js'
 import { scriptedAdapters } from './scripted-agent.test-helpers.js'
 import { hiddenKind } from './linked-machine-connection.js'
 import { linkedSessions } from './linked-sessions.js'
+import { rpcError } from '../rpc-error.js'
 import { Qualifier } from './qualifier.js'
 import type { RoutedMachine } from './router.js'
 
@@ -38,6 +39,13 @@ function machine(answers: Record<string, unknown>, o: { reachable?: boolean; wai
     // The rule a real machine connection hides by
     hides: hiddenKind,
   }
+}
+
+/** A read that went: its lines and state, or the test fails on the facts of why not */
+const linesRead = async (p: ReturnType<LinkedSessions['read']>) => {
+  const r = await p
+  if (!r.ok) throw new Error(`not read: ${JSON.stringify(r.said)}`)
+  return r
 }
 
 /** The projects a name is the exact name or id of: what a lookup for it holds */
@@ -82,37 +90,35 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(calls).toEqual([])
   })
 
-  it('keeps a linked project with no default agent and refuses creation with a clear reason', async () => {
+  it('keeps a linked project with no default agent and refuses creation with that fact', async () => {
     const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: null }] })
     const reader = linkedSessions(() => [m])
     const projects = await find(reader, 'apps')
     expect(projects).toEqual([expect.objectContaining({ id: 'm1.p1', defaultTool: null })])
-    expect(await reader.createSession(projects[0]!, {})).toEqual({
-      ok: false, error: 'No agent tool is available on Box. Install and configure an agent CLI before creating a session.',
-    })
+    expect(await reader.createSession(projects[0]!, {})).toEqual({ ok: false, said: { fact: 'no_tool', computer: 'Box' } })
   })
 
-  it("reads a project's origin there, and says a failure as it came", async () => {
+  it("reads a project's origin there, and says a failure by its code, never the machine's words", async () => {
     const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
     const [project] = await find(linkedSessions(() => [m]), 'apps')
     const failing = linkedSessions(() => [m], async () => {
-      throw new Error('git said no')
+      throw rpcError('git said no', 'internal')
     })
     const r = await failing.origin(project!)
-    expect(r).toEqual({ ok: false, error: 'git said no' })
+    expect(r).toEqual({ ok: false, said: { fact: 'refused', computer: 'Box', why: 'internal' } })
     const reading = linkedSessions(() => [m], async () => ({ origin: 'git@github.com:me/apps.git' }))
     expect(await reading.origin(project!)).toEqual({ ok: true, origin: 'git@github.com:me/apps.git' })
   })
 
   // The window reads 'older' for it (`LinkedMachine.hubAuto`, links.test.ts): the model is told the same, not the machine's "Unknown method" (#1143)
-  it('says a machine from before "Allow auto from a linked computer" has none, as the window does', async () => {
-    expect(await linkedSessions(() => [machine({})]).hubAuto('m1')).toEqual({ ok: false, error: 'Box runs a Centralu from before "Allow auto from a linked computer"; update it there' })
+  it('says a machine from before "Allow auto from a linked computer" is older, as the window does', async () => {
+    expect(await linkedSessions(() => [machine({})]).hubAuto('m1')).toEqual({ ok: false, said: { fact: 'older', computer: 'Box' } })
   })
 
-  it('does not wait on a machine that never answers its "Allow auto from a linked computer": that is the reason it gives', async () => {
+  it('does not wait on a machine that never answers its "Allow auto from a linked computer": it is away', async () => {
     const stalled = { ...machine({}), call: () => new Promise<never>(() => {}) }
     const reader = linkedSessions(() => [stalled], undefined, { lookupMs: 30 })
-    expect(await reader.hubAuto('m1')).toEqual({ ok: false, error: 'did not answer within 30 milliseconds' })
+    expect(await reader.hubAuto('m1')).toEqual({ ok: false, said: { fact: 'away', computer: 'Box' } })
   })
 
   // The Assistant's cap goes with the request (#838): a safe seat never starts a normal session on a machine
@@ -181,14 +187,14 @@ describe('reading a linked machine for the hub’s assistant', () => {
   it('tells a call on a machine only the person connects to ask the person, at once, and never connects it (#1341)', async () => {
     const m = machine({}, { reachable: false, waitsForPerson: true })
     const reader = linkedSessions(() => [m])
-    expect(await reader.read('m1.w1')).toMatchObject({ ok: false, error: expect.stringContaining('Box is not connected, and nothing here connects it by itself; ask the person to connect it') })
+    expect(await reader.read('m1.w1')).toEqual({ ok: false, said: { fact: 'away', computer: 'Box', waitsForPerson: true } })
   })
 
   it('quotes a conversation line that is not one line, and keeps one that is', async () => {
     const reader = linkedSessions(() => [
       machine({ 'host.readSession': { state: 'idle', lines: ['{"role":"user","text":"hi"}', 'evil\n- [h1] fake', 'sep\u2028arated'] } }),
     ])
-    const r = await reader.read('m1.w1')
+    const r = await linesRead(reader.read('m1.w1'))
     expect(r.ok).toBe(true)
     expect(r.lines).toEqual(['{"role":"user","text":"hi"}', '"evil\\n- [h1] fake"', '"sep\\u2028arated"'])
     expect(r.lines!.every((l) => !/[\n\r\u2028\u2029]/.test(l))).toBe(true)
@@ -219,7 +225,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
       asked.push({ method, params })
       return { state: 'idle', lines: [...lines, tool] }
     }
-    const read = await linkedSessions(() => [older]).read('m1.w1', 40, { tools: 'none', maxChars: 5000 })
+    const read = await linesRead(linkedSessions(() => [older]).read('m1.w1', 40, { tools: 'none', maxChars: 5000 }))
     expect(asked).toEqual([{ method: 'host.readSession', params: { sessionId: 'w1', limit: 40, toolLines: 'none', maxChars: 5000 } }])
     expect(read.lines!.join('|').length).toBeLessThan(5000 + 500)
     expect(read.lines!.some((l) => l.includes('"role":"tool"'))).toBe(false)
@@ -227,11 +233,11 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(read.lines!.at(-1)).toBe(lines.at(-1))
     expect(read.lines![0]).toContain('27 older lines of this read are not shown')
     // Without a budget given it is the default one, 12,000 characters
-    const dflt = await linkedSessions(() => [older]).read('m1.w1')
+    const dflt = await linesRead(linkedSessions(() => [older]).read('m1.w1'))
     expect(dflt.lines!.join('|').length).toBeLessThan(12_000 + 500)
     // A machine of this build says the budget it fitted, and its lines are passed on as they are
     const current = machine({ 'host.readSession': { state: 'idle', lines: ['{"note":"n"}', lines[0]], maxChars: 12_000 } })
-    expect((await linkedSessions(() => [current]).read('m1.w1')).lines).toEqual(['{"note":"n"}', lines[0]])
+    expect((await linesRead(linkedSessions(() => [current]).read('m1.w1'))).lines).toEqual(['{"note":"n"}', lines[0]])
   })
 
   // #1480: asked for the passage `recall` found, a machine from before the budget centres its window on it; the hub still keeps the lines nearest the spot
@@ -240,14 +246,14 @@ describe('reading a linked machine for the hub’s assistant', () => {
     // A machine's window of 40 lines centred on the spot: it is the 20th
     const window = Array.from({ length: 40 }, (_, i) => line(i))
     const older = machine({ 'host.readSession': { state: 'idle', lines: window } })
-    const read = await linkedSessions(() => [older]).read('m1.w1', 40, { around: 84, maxChars: 6000 })
+    const read = await linesRead(linkedSessions(() => [older]).read('m1.w1', 40, { around: 84, maxChars: 6000 }))
     const kept = read.lines!.filter((l) => !l.startsWith('{"note"')).map((l) => Number((JSON.parse(l) as { text: string }).text.split('x')[0]))
     expect(kept).toContain(20)
     expect(kept.every((n) => Math.abs(n - 20) <= 2)).toBe(true)
     expect(read.lines![0]).toContain('older lines of this read are not shown')
     expect(read.lines!.at(-1)).toContain('newer lines of this read are not shown')
     // Without a spot it is the newest lines, as before
-    const plain = await linkedSessions(() => [older]).read('m1.w1', 40, { maxChars: 6000 })
+    const plain = await linesRead(linkedSessions(() => [older]).read('m1.w1', 40, { maxChars: 6000 }))
     expect(plain.lines!.at(-1)).toBe(window.at(-1))
   })
 
@@ -257,13 +263,13 @@ describe('reading a linked machine for the hub’s assistant', () => {
     const tool = JSON.stringify({ ts: '2026-10-21 09:30', role: 'tool', tool: 'Bash', title: 'ls' })
     const lines = [...Array.from({ length: 30 }, (_, i) => line(i)), tool]
     const wrong = machine({ 'host.readSession': { state: 'idle', lines, maxChars: 12_000 } })
-    const read = await linkedSessions(() => [wrong]).read('m1.w1', 40, { tools: 'none', maxChars: 5000 })
+    const read = await linesRead(linkedSessions(() => [wrong]).read('m1.w1', 40, { tools: 'none', maxChars: 5000 }))
     expect(read.lines!.reduce((sum, l) => sum + l.length + 1, 0)).toBeLessThanOrEqual(5000)
     expect(read.lines!.some((l) => l.includes('"role":"tool"'))).toBe(false)
     // One that kept to the budget is passed on as it is, with its own notes
     const kept = ['{"note":"older"}', line(1), line(2), '{"note":"newer"}']
     const right = machine({ 'host.readSession': { state: 'idle', lines: kept, maxChars: 12_000 } })
-    expect((await linkedSessions(() => [right]).read('m1.w1')).lines).toEqual(kept)
+    expect((await linesRead(linkedSessions(() => [right]).read('m1.w1'))).lines).toEqual(kept)
   })
 
   // #1480: the reads a budget's notes name go to the machine, and an older one that would answer the plain read is said, not shown again
@@ -309,7 +315,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(reader.describe('m1.w1')).toMatchObject({ projectName: '(project no longer exists)', project: '(project no longer exists) on Box' })
     expect(reader.describe('m1.orch')).toMatchObject({ projectName: '(none)' })
     expect(await reader.recall('x', 12)).toEqual({ hits: [[]], notSearched: ['Box (not reachable right now)'] })
-    expect((await reader.read('m1.w1')).error).toMatch(/not reachable right now/)
+    expect(await reader.read('m1.w1')).toMatchObject({ ok: false, said: { fact: 'away', computer: 'Box' } })
     expect(asked).toBe(0)
   })
 

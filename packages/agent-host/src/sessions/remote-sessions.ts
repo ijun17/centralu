@@ -1,4 +1,4 @@
-import type { LinkedSessions, NotShared, RecallHit } from '../adapters/contract.js'
+import type { AcrossRefusal, LinkedSessions, RecallHit } from '../adapters/contract.js'
 import type { SessionRow } from '../session-ref.js'
 import { startOutcome } from './local-ports.js'
 import type { RemoteAgents } from './remote-agents.js'
@@ -30,7 +30,7 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & { rows(
   // The hub names the parent of a child it started there (`LinkDeps.ownerOf`), which the machine's own row does not know
   const rows = (): SessionRow[] => (host.reader()?.mirrored() ?? []).map((r) => ({ ...r, startedBy: host.remote().of(r.id)?.callerId ?? r.startedBy }))
   const named = (id: string) => ({ id, name: host.reader()?.mirrored().find((r) => r.id === id)?.name ?? id })
-  const refused = (r: { ok: false; error: string } | NotShared): ActOutcome => ('said' in r ? { state: 'refused', said: r.said } : { state: 'refused', text: r.error })
+  const refused = (r: AcrossRefusal): ActOutcome => ({ state: 'refused', said: r.said })
   return {
     rows,
     sidebar: async () => {

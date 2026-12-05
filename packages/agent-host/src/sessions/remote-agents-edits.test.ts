@@ -26,7 +26,7 @@ async function sentFor(preset: PermissionPreset): Promise<{ preset?: string; cal
   const known = {
     createSession: async (_target: unknown, opts: { preset?: string; callerPreset?: string }) => {
       calls.push(opts)
-      return { ok: false, error: 'stop here' } // the params are what matters; the start ends at once
+      return { ok: false, said: { fact: 'no_project' } } // the params are what matters; the start ends at once
     },
   }
   const reader = new Proxy(known, { get: (t, k) => (k in t ? t[k as keyof typeof t] : async () => ({ ok: true })) }) as unknown as LinkedSessions

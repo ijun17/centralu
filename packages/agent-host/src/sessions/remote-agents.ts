@@ -2,7 +2,7 @@ import { taskMailOf } from './start-facts.js'
 import { randomUUID } from 'node:crypto'
 import { gitRemoteKey, type ApprovalDetail, type PermissionPreset, oneLineText } from '@cc/protocol'
 import type { ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
-import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
+import { NOT_CONNECTED, NOT_REACHABLE } from '../adapters/contract.js'
 import { readJsonObjects } from '../dev-services/store/json.js'
 import { agentStartGateError } from './agent-start-gates.js'
 import { taskLine } from './ask-project.js'
@@ -71,14 +71,16 @@ export type RemoteStartTexts = {
   noMail(machine: string): string
   stillConnecting(machine: string): string
   olderThere(machine: string): string
-  autoUnknown(machine: string, error: string): string
+  autoUnknown(machine: string, said: AcrossFact): string
   denied(machine: string): string
   withdrawn: string
   /** The caller's preset fell below the child's while the card stood */
   lowered(now: PermissionPreset, preset: PermissionPreset, machine: string): string
-  notMade(tool: string, machine: string, error: string): string
-  /** Made there and archived unstarted: the caller's preset fell (`now`), or the machine's auto switch went off; `kept`: why it could not be archived (the machine's error, or a fact) */
-  madeAbove(o: { machine: string; name: string; now?: PermissionPreset; preset: PermissionPreset; kept?: string | AcrossFact }): string
+  notMade(tool: string, machine: string, said: AcrossFact): string
+  /** A call the start needed on the machine (its project's origin, the session made in a project there) did not go */
+  notStarted(machine: string, said: AcrossFact): string
+  /** Made there and archived unstarted: the caller's preset fell (`now`), or the machine's auto switch went off; `kept`: why it could not be archived */
+  madeAbove(o: { machine: string; name: string; now?: PermissionPreset; preset: PermissionPreset; kept?: AcrossFact }): string
   modelUnchecked(machine: string, model?: string, effort?: string): string
   lspNotPassed(machine: string): string
   autoNote(machine: string, there: AutoThere): string
@@ -196,7 +198,7 @@ export class RemoteAgents {
       if (refused) return { ok: false, error: refused }
     }
     const origin = place.there ? await reader.origin(place.there) : { ok: true as const, origin: await this.host.files.projectOrigin(project.id) }
-    if (!origin.ok) return { ok: false, error: this.texts.away(place.there?.machine ?? machine.name, origin.error) }
+    if (!origin.ok) return { ok: false, error: this.texts.notStarted(place.there?.machine ?? machine.name, origin.said) }
     const found = await this.checkoutOn(machine, project, origin.origin, reader)
     if ('error' in found) return { ok: false, error: found.error }
     const target = found.project
@@ -296,7 +298,7 @@ export class RemoteAgents {
       ...(o.tool ? { tool: o.tool } : {}), ...(o.name ? { name: o.name } : {}), preset: lowestPreset(preset, 'normal'), ...(preset === 'auto' ? { callerPreset: 'auto' as const } : {}),
       ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.branch ? { worktreeBranch: o.branch } : {}),
     })
-    if (!r.ok) return { ok: false, error: r.error }
+    if (!r.ok) return { ok: false, error: this.texts.notStarted(there.machine, r.said) }
     if (!this.host.linkedTasks) return { ok: false, error: this.texts.noMail(there.machine) }
     const sent = await this.host.linkedTasks.send(callerId, r.sessionId, task, { origin: 'create_session' })
     if (!sent.ok) return { ok: false, error: this.texts.taskRefused(sent.said) }
@@ -327,7 +329,7 @@ export class RemoteAgents {
       ...(effort ? { effort } : {}),
       ...(branch ? { worktreeBranch: branch } : {}),
     })
-    if (!made.ok) return { ok: false, error: this.texts.notMade(tool, machine.name, made.error) }
+    if (!made.ok) return { ok: false, error: this.texts.notMade(tool, machine.name, made.said) }
     /*
      * Started without a card on the machine's word that it takes `auto` (#1273), and it did not: its switch went off
      * since. A `normal` child there is what the card is for, so the one made is archived unstarted (no task was sent)
@@ -338,7 +340,7 @@ export class RemoteAgents {
     const above = !presetWithin(childPreset, now)
     if (above || (unasked && childPreset !== 'auto')) {
       const gone = await reader.deleteSession(made.sessionId)
-      return { ok: false, error: this.texts.madeAbove({ machine: machine.name, name: made.name, ...(above ? { now } : {}), preset: childPreset, ...(gone.ok ? {} : { kept: 'error' in gone ? gone.error : 'said' in gone ? gone.said : 'starred' }) }) }
+      return { ok: false, error: this.texts.madeAbove({ machine: machine.name, name: made.name, ...(above ? { now } : {}), preset: childPreset, ...(gone.ok ? {} : { kept: 'said' in gone ? gone.said : { fact: 'refused', computer: machine.name, why: 'starred' } }) }) }
     }
     const rec: RemoteAgent = {
       sessionId: made.sessionId, callerId, machineId: machine.id, machine: machine.name, name: made.name, tool,
@@ -433,7 +435,7 @@ export class RemoteAgents {
   private async autoThere(machine: { id: string; name: string }, reader: LinkedSessions): Promise<AutoThere | { error: string }> {
     const r = await reader.hubAuto(machine.id)
     if (r.ok) return r.allowed ? { auto: true } : { auto: false, withheld: 'machine_off' }
-    return { error: this.texts.autoUnknown(machine.name, r.error) }
+    return { error: this.texts.autoUnknown(machine.name, r.said) }
   }
 
   /** The machine's project that is a checkout of the project's repository (`origin`): the same `origin`, read on both sides */
@@ -452,9 +454,9 @@ export class RemoteAgents {
     const theirs = all.projects.filter((p) => p.machineId === machine.id)
     const read = await Promise.all(theirs.map(async (p) => ({ p, r: await reader.origin(p) })))
     // Asked and not reached: the link went away after the list was read. That is the machine away, not a machine without the checkout
-    const unreached = read.map(({ r }) => (!r.ok && (r.error.includes(NOT_REACHABLE) || r.error.includes(NOT_CONNECTED_PHRASE)) ? r.error : null))
+    const unreached = read.map(({ r }) => (!r.ok && r.said.fact === 'away' ? r.said : null))
     if (read.length > 0 && unreached.every((e) => e !== null)) {
-      return { error: this.texts.away(machine.name, unreached.every((e) => e?.includes(NOT_CONNECTED_PHRASE)) ? NOT_CONNECTED : NOT_REACHABLE) }
+      return { error: this.texts.away(machine.name, unreached.every((e) => e?.fact === 'away' && e.waitsForPerson) ? NOT_CONNECTED : NOT_REACHABLE) }
     }
     const same = read.filter(({ r }) => r.ok && r.origin && gitRemoteKey(r.origin) === key).map(({ p }) => p)
     const chosen = same.length === 1 ? same[0] : same.filter((p) => p.name === project.name).length === 1 ? same.find((p) => p.name === project.name) : undefined

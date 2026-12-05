@@ -13,7 +13,7 @@ import type { ListedSession, ProjectRow, SessionDirectory } from '../session-ref
 
 export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
 
-/** `said`: a linked machine answered that it shares no such session (`NotShared`), which the tools word */
+/** `said`: why a linked machine's session could not be read, as facts (`AcrossRefusal`), which the tools word */
 export type SessionRead = Awaited<ReturnType<SessionReads['readSession']>> & { said?: AcrossFact }
 
 export type SessionReadOpts = { turns?: number; before?: number; around?: number; from?: number; full?: boolean }
@@ -29,7 +29,7 @@ export type StartOutcome =
 export type ActOutcome =
   | { state: 'done'; session: { id: string; name: string }; note?: string }
   | { state: 'refused'; text: string }
-  /** A linked machine answered that it shares no such session (`NotShared`): the fact, which the tools word */
+  /** Why a call on a linked machine's session did not go (`AcrossRefusal`): the facts, which the tools word */
   | { state: 'refused'; said: AcrossFact }
   /** The person's star keeps it out of the archive (design §6 "별") */
   | { state: 'starred' }

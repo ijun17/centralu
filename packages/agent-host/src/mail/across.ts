@@ -73,7 +73,7 @@ export class MailAcross extends AcrossReceipts {
     // As an agent's other calls on a machine (#1532): one that is down is tried now, and one just connected has answered this hub's offer, which says
     // whether it takes tasks, before it is read
     const route = this.route(to)
-    const away = route?.kind === 'machine' ? await this.peers?.machine?.(route.machineId)?.reach?.() : null
+    const up = route?.kind === 'machine' ? await this.peers?.machine?.(route.machineId)?.reach?.() : undefined
     const there = this.taskPeer(to)
     if ('why' in there) return { ok: false, ...there }
     const { m, sessionId } = there
@@ -82,7 +82,7 @@ export class MailAcross extends AcrossReceipts {
     const work = workOf({ ...task, origin })
     // For the person only as `forPersonOf` reads it here: this host's own Assistant's send_to_session (#2258, #2274)
     const given = { ...work, origin, ...(task.forPerson && origin === 'send_to_session' && this.d.reach.isAssistant(sender) ? { forPerson: true as const } : {})}
-    if (away || !m.reachable) return unreachable(m)
+    if (up === false || !m.reachable) return unreachable(m)
     const id = this.idFor(sender, to, fields, m.name, work)
     const params = this.taskParams(sender, sessionId, text, id, given)
     // The copy is kept before the task leaves, so the report that answers it finds it whenever it comes: after this host restarted too, when nothing

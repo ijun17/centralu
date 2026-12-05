@@ -132,7 +132,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
   it("an older hub, which reads `person` as no address, is named as older and nothing is kept here", async () => {
     const { machine, hub } = await rig()
     hub.mail!.across.fromMachine = async () => ({ ok: false, why: 'bad_address', text: 'Not a mail address: "person"' })
-    expect(await tool(machine, W1, 'send', { to: 'person', text: 'hello', needsReply: true })).toEqual({ text: 'Not sent: Hub mac runs an older Centralu, which this mail does not reach. Update it there.', isError: true })
+    expect(await tool(machine, W1, 'send', { to: 'person', text: 'hello', needsReply: true })).toEqual({ text: 'Not sent: Hub mac runs an older Centralu, which cannot do this. Update it there.', isError: true })
     expect(machine.store.mailbox.postsSince(at(machine, W1), 0)).toBe(0)
   })
 

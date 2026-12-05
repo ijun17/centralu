@@ -402,8 +402,8 @@ describe('a call that needs a machine that is connecting (#1341)', () => {
   it('waits only so long, then says it is not reachable right now; it does not say the person must connect it', async () => {
     const { hub, reader } = await connecting({ attemptWaitMs: 50 })
     const r = await reader.read('m1.w1', 1)
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('not reachable right now') })
-    expect((r as { error: string }).error).not.toContain('ask the person')
+    expect(r).toMatchObject({ ok: false, said: { fact: 'away', computer: expect.any(String) } })
+    expect(r).not.toMatchObject({ said: { waitsForPerson: true } })
     await eventually(() => hub.row().status === 'connected')
   })
 
@@ -412,7 +412,7 @@ describe('a call that needs a machine that is connecting (#1341)', () => {
     await eventually(() => hub.row().status === 'connected')
     tunnel().drop()
     const at = Date.now()
-    expect(await reader.read('m1.w1', 1)).toMatchObject({ ok: false, error: expect.stringContaining('ask the person to connect it') })
+    expect(await reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', waitsForPerson: true } })
     expect(Date.now() - at).toBeLessThan(200 * SLOW)
   })
 })
@@ -816,7 +816,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
 
   it('reading a session there says so too', async () => {
     const { hub, opens, reader } = await rig()
-    expect(await reader.read('m1.w1', 1)).toMatchObject({ ok: false, error: askThePerson })
+    expect(await reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', waitsForPerson: true } })
     expect(hub.tunnel().opens).toBe(opens)
   })
 
@@ -942,9 +942,8 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const at = Date.now()
     const answer = await r.reader.read('m1.w1', 1)
     expect(Date.now() - at).toBeLessThan(5_000 * SLOW)
-    expect(answer).toMatchObject({ ok: false, error: expect.stringContaining('not reachable right now') })
-    expect((answer as { error: string }).error).toContain('the attempt to connect it just now failed')
-    expect((answer as { error: string }).error).toContain('Operation timed out')
+    expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: expect.stringContaining('the attempt to connect it just now failed') } })
+    expect(answer).toMatchObject({ said: { attempt: expect.stringContaining('Operation timed out') } })
     expect(r.tunnel.opens).toBe(opens + 1)
     // The step after the minute it was at (two minutes), not the first step again as the person's Connect would give
     await eventually(() => r.hub.row().status === 'away')
@@ -958,7 +957,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const at = Date.now()
     const answer = await r.reader.read('m1.w1', 1)
     expect(Date.now() - at).toBeLessThan(1_000 * SLOW)
-    expect(answer).toMatchObject({ ok: false, error: expect.stringContaining('an attempt to connect it is still under way') })
+    expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: expect.stringContaining('an attempt to connect it is still under way') } })
     await eventually(() => r.hub.row().status === 'connected')
   })
 
@@ -973,7 +972,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const answer = await r.reader.read('m1.w1', 1)
     // Not the minute an attempt under way was waited for, nor the attempt's own 1.5 s
     expect(Date.now() - at).toBeLessThan(1_000 * SLOW)
-    expect(answer).toMatchObject({ ok: false, error: expect.stringContaining('an attempt to connect it is still under way') })
+    expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: expect.stringContaining('an attempt to connect it is still under way') } })
     await pressed
     expect(r.tunnel.opens).toBe(opens + 1)
   })
@@ -998,7 +997,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     expect(r.tunnel.opens).toBe(opens + 1)
     const at = Date.now()
     for (let i = 0; i < 5; i++) {
-      expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, error: expect.stringContaining('the attempt to connect it just now failed') })
+      expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', attempt: expect.stringContaining('the attempt to connect it just now failed') } })
     }
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(r.tunnel.opens).toBe(opens + 1)
@@ -1019,7 +1018,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const r = await rig({ autoReconnect: false })
     await drop(r, { sshAnswers: true })
     const opens = r.tunnel.opens
-    expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, error: expect.stringContaining('ask the person to connect it') })
+    expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', waitsForPerson: true } })
     expect((await r.reader.projects()).away).toEqual([expect.objectContaining({ machineId: 'm1', why: expect.stringContaining('not connected') })])
     await pause(100)
     expect(r.tunnel.opens).toBe(opens)
@@ -1030,7 +1029,7 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const r = await rig()
     await r.hub.call('machines.disconnect', { machineId: 'm1' })
     const opens = r.tunnel.opens
-    expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, error: expect.stringContaining('ask the person to connect it') })
+    expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: false, said: { fact: 'away', waitsForPerson: true } })
     expect(r.tunnel.opens).toBe(opens)
   })
 

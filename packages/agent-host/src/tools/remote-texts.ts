@@ -1,4 +1,5 @@
 import { gitRemoteKey } from '@cc/protocol'
+import { NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
 import { call, FILL } from '../call-shape.js'
 import { awayRefusal } from '../links/machine-reach.js'
 import type { AcrossFact } from '../mail/across-core.js'
@@ -31,16 +32,17 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   noMail: (machine) => `Nothing was made on ${machine}: this computer gives work to another machine only by mail, and its mail is not running.`,
   stillConnecting: (machine) => `${machine} is still connecting to this computer, so nothing was made there. Try again in a moment.`,
   olderThere: (machine) => `${machine} runs an older Centralu, which takes no work from this computer. Update Centralu on ${machine}, or start the session here.`,
-  autoUnknown: (machine, error) => `Could not tell whether ${machine} takes auto from this computer: ${bare(error)}. Nothing was started there.`,
+  autoUnknown: (machine, said) => `Could not tell whether ${machine} takes auto from this computer: ${bare(acrossRefused(said))}. Nothing was started there.`,
   denied: (machine) => `The person did not allow this session to start an agent on ${machine}. Do not start one again unless they tell you to. ${ASK_THE_PERSON}`,
   withdrawn: `No session was created: the question to the person was withdrawn. ${ASK_THE_PERSON}`,
   lowered: (now, preset, machine) => `This session now runs under ${now}, below the ${preset} the child would have run under, so nothing was started on ${machine}. Start it again if it is still wanted. ${ASK_THE_PERSON}`,
-  notMade: (tool, machine, error) => `Could not start ${tool} on ${machine}: ${bare(error)}. ${ASK_THE_PERSON}`,
+  notMade: (tool, machine, said) => `Could not start ${tool} on ${machine}: ${bare(acrossRefused(said))}. ${ASK_THE_PERSON}`,
+  notStarted: (machine, said) => `Nothing was started on ${machine}: ${acrossRefused(said)}`,
   madeAbove: ({ machine, name, now, preset, kept }) => {
     const why = now
       ? `this session now runs under ${now}, below the ${preset} the session made there runs under`
       : `${machine} no longer takes auto from this computer (its "Allow auto from a linked computer" setting was turned off)`
-    const gone = kept === undefined ? '' : `, or would have: it could not be archived (${bare(typeof kept === 'string' ? kept : acrossRefused(kept, `"${name}"`))}), so "${name}" stays there with no task`
+    const gone = kept === undefined ? '' : `, or would have: it could not be archived (${bare(acrossRefused(kept, `"${name}"`))}), so "${name}" stays there with no task`
     return `${why}, so the session made there was given no task and went to ${machine}'s session archive${gone}. Start it again to ask the person. ${ASK_THE_PERSON}`
   },
   modelUnchecked: (machine, model, effort) => `${[model && `model "${model}"`, effort && `effort "${effort}"`].filter(Boolean).join(' and ')} not checked against ${machine}'s list`,
@@ -60,28 +62,32 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   taskRefused: (said) => `its task did not go: ${acrossRefused(said)}`,
 }
 
-/** Why the other side refused a send, by its word (`HubMailResult.why`); a word not listed is named as it is */
+/** Why the other side refused a call, by its word (`HubMailResult.why`, or its error's code); a word not listed is named as it is */
 const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
   gone: (c, to) => `${to} is archived or deleted on ${c}.`,
   untrusted_project: (c, to) => `${to} is in a project the person does not trust on ${c}.`,
   session_not_found: (c, to) => `${to} is not a session ${c} shares with this computer: it was archived or deleted there, or ${c} keeps it to itself.`,
+  starred: (c, to) => `the person starred ${to} on ${c}, which keeps it out of the archive.`,
   unknown_message: (c) => `${c} has no record of the mail you answer (it arrived while the link failed). Send your answer as new mail, saying what it answers.`,
 }
 
 /**
- * A send to another computer that did not go (`AcrossFact`), as the reason in a refusal (§0B); the mail tool, the person's window and a remote start.
+ * A call to another computer that did not go (`AcrossFact`), as the reason in a refusal (§0B); the mail tool, the sessions and projects tools, the
+ * person's window and a remote start.
  * `to`: the recipient's name, where the reason is about it
  */
 export function acrossRefused(said: AcrossFact, to = 'that session'): string {
   switch (said.fact) {
     case 'away':
-      return `${said.computer} is not reachable right now. Send it again once the link is back.`
+      return said.waitsForPerson
+        ? `${said.computer} ${NOT_CONNECTED_PHRASE}.`
+        : `${said.computer} is ${NOT_REACHABLE}${said.attempt ? `; ${said.attempt}` : ''}. Try again once its link is back.`
     case 'unlinked':
       return `${said.computer} is not linked to this computer now.`
     case 'connecting':
       return `${said.computer} is still connecting to this computer. Try again in a moment.`
     case 'older':
-      return `${said.computer} runs an older Centralu, which this mail does not reach. Update it there.`
+      return `${said.computer} runs an older Centralu, which cannot do this. Update it there.`
     case 'unsure':
       return `the send to ${said.computer} did not finish${said.error ? ` (${said.error})` : ''}, so it may have arrived. Send it again with the same words: it is never written there twice.`
     case 'refused':
@@ -92,6 +98,12 @@ export function acrossRefused(said: AcrossFact, to = 'that session'): string {
       return 'your parent is on another computer that this one did not record. End your turn with the answer: that is how your parent hears from you.'
     case 'no_session':
       return 'that is not a session on another computer.'
+    case 'no_project':
+      return 'that is not a project on another computer.'
+    case 'unreadable':
+      return `${said.computer} answered in a shape this Centralu does not read. Update Centralu on both computers.`
+    case 'no_tool':
+      return `no agent tool is installed on ${said.computer}. The person can install one there.`
     case 'not_kept':
       return `this computer could not keep its copy: ${said.error}`
     case 'empty':

@@ -53,15 +53,16 @@ describe("a hub's machine that a task needs (#1532)", () => {
 
   it("is tried now, as an agent's call on it is, and is up after", async () => {
     const { m, peer } = down({ connects: true })
-    expect(await peer.reach!()).toBeNull()
+    expect(await peer.reach!()).toBe(true)
     expect(m.attempts).toBe(1)
   })
 
-  it('still down after the try is said as such a call says it: the attempt and how it failed, or that the person connects it', async () => {
+  it('is still down after a try that failed, and not tried at all when the person connects it', async () => {
     const failed = down({ connects: false })
-    expect(await failed.peer.reach!()).toBe('Box is not reachable right now; the attempt to connect it just now failed: refused; try again once its link is back')
+    expect(await failed.peer.reach!()).toBe(false)
+    expect(failed.m.attempts).toBe(1)
     const off = down({ connects: false, waitsForPerson: true })
-    expect(await off.peer.reach!()).toContain('ask the person to connect it')
+    expect(await off.peer.reach!()).toBe(false)
     expect(off.m.attempts).toBe(0)
   })
 })

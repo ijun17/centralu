@@ -193,7 +193,8 @@ export class WorktreeSessions {
      * repository's programs (the read above is locked for an untrusted project).
      */
     const untrusted = this.host.trustGate(params.askedBy ?? null, params.projectId, 'checking out a worktree')
-    if (untrusted) throw rpcError(untrusted)
+    // The fact (`refused`, its reason) crosses a link, so a hub's agent is told it in the hub's words (design §10)
+    if (untrusted) throw rpcError(untrusted, 'refused', { data: { reason: 'untrusted_project' } })
     /*
      * The person can set the branch name (#69) — because the branch name doubles as the session
      * name, it is effectively permanent. If not set, the session id's leading characters are used
