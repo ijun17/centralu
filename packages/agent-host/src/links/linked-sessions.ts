@@ -370,7 +370,7 @@ export function linkedSessions(
       // Within the lookup bound like the reads here: a machine that never answers is a refusal, not a call that waits for the client's own limit
       const r = await viaMachine(machineId, async (m) => ({ state: await askHubAuto((method, params) => boundedAsk(m, method, params)), machine: m.name }))
       if (!r.ok) return r
-      return r.state === 'older' ? refusal({ fact: 'older', computer: r.machine }) : { ok: true, allowed: r.state === 'on' }
+      return { ok: true, allowed: r.state === 'on' }
     },
 
     origin(project) {

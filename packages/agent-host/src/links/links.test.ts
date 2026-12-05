@@ -2720,13 +2720,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       expect(await u.call('machines.hubAuto', { machineId: 'm1' })).toEqual({ state: 'on' })
     })
 
-    it('says a machine from before the switch has none to set', async () => {
-      const { hub } = await rig({ remote: { without: ['host.hubAuto', 'host.setHubAuto'] } })
-      const u = await ui(hub.port)
-      expect(await u.call('machines.hubAuto', { machineId: 'm1' })).toEqual({ state: 'older' })
-      expect(await u.call('machines.hubAuto', { machineId: 'm1', allowed: false })).toEqual({ state: 'older' })
-    })
-
     // #1273 review (RVIA 2): the preset was decided from the caller as it was before the machine was asked
     it('decides from the caller as it is once the machine answered: one that left auto meanwhile gets its own card and child', async () => {
       // The caller leaves auto while the machine is asked whether it takes auto

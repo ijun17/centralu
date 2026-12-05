@@ -415,10 +415,9 @@ function AutostartSwitch({ m }: { m: MachineInfo }) {
 
 
 /** What the row of a machine's "Allow auto" says under its switch: a change that failed, a read that failed in its own words, or what the state means */
-export function hubAutoNote(name: string, state: 'on' | 'off' | 'older' | 'unreachable' | undefined, unread: string | null, failed: string | null): string {
+export function hubAutoNote(name: string, state: 'on' | 'off' | 'unreachable' | undefined, unread: string | null, failed: string | null): string {
   if (failed) return `Not changed: ${failed}`
   if (state === undefined) return unread ?? ''
-  if (state === 'older') return `${name} runs a Centralu from before this setting: an agent started there always runs under normal, and this computer asks first.`
   if (state === 'unreachable') return `${name} is not connected, so its setting cannot be read or changed now.`
   return `${name}'s own "Allow auto from a linked computer", set from here. On, an agent that a session under auto here starts there runs under auto too, without asking; off, it runs under normal and you are asked each time.`
 }
@@ -433,7 +432,7 @@ function HubAutoSwitch({ m }: { m: MachineInfo }) {
   const platform = usePlatform()
   // The machine's answer to the last change, kept only while the link is as it was then (#1273): a link that
   // goes or comes back reads the machine again, and that read is what shows
-  const [set, setSet] = useState<{ state: 'on' | 'off' | 'older' | 'unreachable'; status: MachineInfo['status'] } | null>(null)
+  const [set, setSet] = useState<{ state: 'on' | 'off' | 'unreachable'; status: MachineInfo['status'] } | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   // Read again when the link comes and goes
@@ -465,7 +464,7 @@ function HubAutoSwitch({ m }: { m: MachineInfo }) {
         <Switch
           id={`machine-hub-auto-input-${m.id}`}
           checked={state === 'on'}
-          disabled={pending || state === undefined || state === 'older' || state === 'unreachable'}
+          disabled={pending || state === undefined || state === 'unreachable'}
           onChange={(e) => turn(e.target.checked)}
           data-testid={`machine-hub-auto-${m.id}`}
         />

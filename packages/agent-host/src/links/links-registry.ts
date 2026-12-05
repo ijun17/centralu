@@ -224,7 +224,7 @@ export class Links {
   }
 
   /** That machine's "Allow auto from a linked computer", read or set over the link (#1273) */
-  hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'older' | 'unreachable'> {
+  hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'unreachable'> {
     return this.need(id).hubAuto(allowed)
   }
 

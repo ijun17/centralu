@@ -117,10 +117,9 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
     machine: z.string().optional(),
     /**
      * The `auto` caller's child on `machine` will not run under `auto`: `machine_off`, its "Allow auto from a linked
-     * computer" switch is off; `older`, its Centralu cannot take `auto` from another computer. Absent: the child runs
-     * under the caller's preset (such a start raises no card at all), or an older host.
+     * computer" switch is off. Absent: the child runs under the caller's preset (such a start raises no card at all).
      */
-    autoWithheld: z.enum(['machine_off', 'older']).optional(),
+    autoWithheld: z.enum(['machine_off']).optional(),
   }),
   /**
    * An ordinary session asks to check or install Centralu. The apply card is not an action here: a released window

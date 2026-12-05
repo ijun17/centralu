@@ -42,7 +42,7 @@ export const hostResults = {
   'machines.uninstall': MachineUninstallResult,
   'machines.autostart': MachineAutostartResult,
   'machines.activity': z.object({ activity: HostActivity.nullable() }),
-  'machines.hubAuto': z.object({ state: z.enum(['on', 'off', 'older', 'unreachable']) }),
+  'machines.hubAuto': z.object({ state: z.enum(['on', 'off', 'unreachable']) }),
   'host.activity': HostActivity,
   'host.sessions': z.array(HostSessionRow),
   'host.readSession': HostReadSessionResult,

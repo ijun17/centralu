@@ -175,7 +175,7 @@ export type MachinesPort = {
   autostart(id: string, on?: boolean): Promise<MachineAutostartResult>
   activity(id: string): Promise<HostActivity | null>
   /** That machine's "Allow auto from a linked computer", read or set over the link (#1273) */
-  hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'older' | 'unreachable'>
+  hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'unreachable'>
   /** Every connected machine on an older release starts following this hub's version (#1508), as automatic updates went on */
   followHub?(): void
 }

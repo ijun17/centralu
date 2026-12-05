@@ -42,9 +42,6 @@ describe('the start-agent question (#561)', () => {
     expect(agentStartQuestion({ ...d, autoWithheld: 'machine_off' })).toBe(
       'Start Codex in "website" on "Home PC", with normal permissions (not auto: "Home PC" does not allow auto from a linked computer), to write the parser?',
     )
-    expect(agentStartQuestion({ ...d, autoWithheld: 'older' })).toBe(
-      'Start Codex in "website" on "Home PC", with normal permissions (not auto: "Home PC" runs an older Centralu that cannot take it), to write the parser?',
-    )
   })
 })
 

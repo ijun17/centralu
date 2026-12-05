@@ -19,8 +19,7 @@ side is passed on as a notice. Addresses on the wire are the hub's
 (`session:<hub id>/<machine id>.<id>` for a machine's session); a machine reads its own by the id the hub's offer gives
 it (`you`). `parent` of a session a hub started here goes to the hub recorded when the session was created
 (`started_from_hub_by:`, from the connection `agents.createSession` came in on, or from that connection's first offer
-when the session came before it), which finds the parent in its own record. A link that is down, a computer from before
-it (`older`), an untrusted project (`untrusted_project`), a body over
+when the session came before it), which finds the parent in its own record. A link that is down, an untrusted project (`untrusted_project`), a body over
 the limit or a refusal of the other computer's rules is said at once and written nowhere, so the same text may be sent
 again; only a call that gets no answer says it is not known whether the message arrived. A recipient is named by its
 id, `<machine>.<short id>` for a session on another computer ([tool-profiles.md](../tool-profiles.md) "Naming a

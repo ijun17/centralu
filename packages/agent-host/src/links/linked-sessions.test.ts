@@ -135,11 +135,6 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(await linkedReader(() => [m], async () => ({ origin: 7 })).origin(project!)).toEqual({ ok: false, said: { fact: 'unreadable', computer: 'Box' } })
   })
 
-  // The window reads 'older' for it (`LinkedMachine.hubAuto`, links.test.ts): the model is told the same, not the machine's "Unknown method" (#1143)
-  it('says a machine from before "Allow auto from a linked computer" is older, as the window does', async () => {
-    expect(await linkedReader(() => [machine({})]).hubAuto('m1')).toEqual({ ok: false, said: { fact: 'older', computer: 'Box' } })
-  })
-
   // Only the router's unreachable machine is away: one that is linked but does not answer in time is a failure with that cause
   it('does not wait on a machine that never answers its "Allow auto from a linked computer": it failed, saying it did not answer', async () => {
     const stalled = { ...machine({}), call: () => new Promise<never>(() => {}) }

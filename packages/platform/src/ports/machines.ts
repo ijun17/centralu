@@ -43,5 +43,5 @@ export interface MachinesPort {
   autostart(machineId: string, on?: boolean): Promise<MachineAutostartResult>
   /** What would stop there if its host stopped now; null when the machine cannot say */
   activity(machineId: string): Promise<HostActivity | null>
-  hubAuto(machineId: string, allowed?: boolean): Promise<'on' | 'off' | 'older' | 'unreachable'>
+  hubAuto(machineId: string, allowed?: boolean): Promise<'on' | 'off' | 'unreachable'>
 }

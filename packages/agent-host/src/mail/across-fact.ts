@@ -11,7 +11,7 @@ export type AcrossFact =
    * failed (`RoutedMachine.whyDown`, #1532), so an agent can tell a machine that is off from one whose ssh is refused
    */
   | { fact: 'away'; computer: string; waitsForPerson?: true; attempt?: string }
-  | { fact: 'unlinked' | 'connecting' | 'older' | 'parent_gone' | 'unreadable' | 'no_tool'; computer: string }
+  | { fact: 'unlinked' | 'connecting' | 'parent_gone' | 'unreadable' | 'no_tool'; computer: string }
   | { fact: 'no_project' }
   | { fact: 'unsure'; computer: string; error: string | null }
   /** A call that had no answer within `within` ms (null: not said), or whose link dropped before its answer: it may or may not have been done */

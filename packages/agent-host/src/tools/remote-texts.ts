@@ -7,7 +7,6 @@ import { shortId } from '../session-ref.js'
 import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/remote-agents.js'
 import { ASK_THE_PERSON, startDeniedText } from './start-texts.js'
-import { olderCentralu } from '../links/machine-reach.js'
 
 /**
  * A remote address as an answer may show it (#1038): the repository it names, never the address as written, which can carry a user and a
@@ -109,8 +108,6 @@ export function acrossRefused(said: AcrossFact, to = 'that session'): string {
       return `${said.computer} is not linked to this computer now.`
     case 'connecting':
       return `${said.computer} is still connecting to this computer. Try again in a moment.`
-    case 'older':
-      return `${olderCentralu(said.computer)}. Update it there.`
     case 'unsure':
       return `the send to ${said.computer} did not finish${said.error ? ` (${said.error})` : ''}, so it may have arrived. Send it again with the same words: it is never written there twice.`
     case 'refused':

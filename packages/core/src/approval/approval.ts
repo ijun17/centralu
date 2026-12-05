@@ -79,9 +79,7 @@ export function agentStartQuestion(d: Extract<ApprovalDetail, { kind: 'agent_sta
   const withheld =
     d.autoWithheld === 'machine_off'
       ? ` (not auto: ${quoted(d.machine ?? '')} does not allow auto from a linked computer)`
-      : d.autoWithheld === 'older'
-        ? ` (not auto: ${quoted(d.machine ?? '')} runs an older Centralu that cannot take it)`
-        : ''
+      : ''
   return `Start ${d.tool}${model}${named} in ${where} with ${d.preset} permissions${withheld}, to ${d.text}?`
 }
 
