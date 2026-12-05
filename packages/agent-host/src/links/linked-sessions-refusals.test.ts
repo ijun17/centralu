@@ -61,24 +61,12 @@ describe('an id no linked machine owns', () => {
   })
 })
 
-// A machine's preview refusal reaches the hub as its fact (protocol `projects.createPreview`'s `refusal`), never its sentence
-describe("a machine's new project preview refusal", () => {
-  const preview = (answer: unknown) => linkedReader(() => [m1], async () => answer).previewProject('m1', spec)
-
-  it('is the fact the machine sent, and an older machine\'s sentence is the cause', async () => {
-    const refusal = { reason: 'name_taken', name: 'x', parent: '/srv' }
-    expect(await preview({ parent: '/srv', path: null, error: 'Something named "x" is already in /srv — choose another name.', refusal })).toEqual({ ok: false, refusal })
-    expect(await preview({ parent: '/srv', path: null, error: 'There is no folder at /srv.' })).toEqual({ ok: false, refusal: { reason: 'failed', cause: 'There is no folder at /srv.' } })
-    expect(await preview({ parent: '/srv', path: null, error: 'x', refusal: { reason: 'newer_word' } })).toEqual({ ok: false, refusal: { reason: 'other', word: 'newer_word' } })
-  })
-})
-
-// A refusal after a passing preview carries the machine's fact (protocol.md §5 `data`), for the call's owner to read with its schema
-describe("a machine's refusal of an act on it", () => {
-  it('keeps the fact the machine sent, and a code without one as its word alone', async () => {
-    const refusing = (err: Error) => linkedReader(() => [m1], async () => Promise.reject(err)).createProject('m1', spec)
-    const data = { reason: 'name_taken', name: 'x', parent: '/srv' }
-    expect(await refusing(Object.assign(new Error('Something named "x" is already in /srv'), { code: 'refused', data }))).toEqual({ ok: false, said: { fact: 'refused', computer: m1.name, why: 'name_taken', data } })
-    expect(await refusing(Object.assign(new Error('Session not found'), { code: 'session_not_found' }))).toEqual({ ok: false, said: { fact: 'refused', computer: m1.name, why: 'session_not_found' } })
+// A machine's refusal of a new project reaches the hub in that machine's own sentence (owner 12-05: a rare admin error is not a fact)
+describe("a machine's new project refusal", () => {
+  it("is the machine's sentence, at the preview and after it", async () => {
+    const preview = (answer: unknown) => linkedReader(() => [m1], async () => answer).previewProject('m1', spec)
+    expect(await preview({ parent: '/srv', path: null, error: 'There is no folder at /srv.' })).toEqual({ ok: false, error: 'There is no folder at /srv.' })
+    const refusing = linkedReader(() => [m1], async () => Promise.reject(new Error('Something named "x" is already in /srv'))).createProject('m1', spec)
+    expect(await refusing).toEqual({ ok: false, said: { fact: 'failed', computer: m1.name, cause: 'Something named "x" is already in /srv' } })
   })
 })

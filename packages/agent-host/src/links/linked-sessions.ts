@@ -12,7 +12,6 @@ import { asObj, isObj, tryParseJson, trustedJsonText } from '../json-value.js'
 import { durationText, withTimeout } from '../timing.js'
 import { reasonWord, refusedReason, rpcError, sessionNotFound } from '../rpc-error.js'
 import { isStarred } from '../sessions/starred.js'
-import { projectRefusalOf } from '../dev-services/project-refusals.js'
 
 /** A machine's last-known session row's project id, which arrives unchecked */
 const projectIdOf = (s: Record<string, unknown>): string | null => (typeof s.projectId === 'string' ? s.projectId : null)
@@ -86,8 +85,7 @@ function failed(m: RoutedMachine, err: unknown): AcrossFact {
   if (reason === 'no_answer') return { fact: 'no_answer', computer: m.name, within: typeof data.within === 'number' ? data.within : null }
   if (reason === 'dropped') return { fact: 'dropped', computer: m.name }
   const why = e.code === 'refused' ? (reason ?? 'refused') : e.code === 'internal' ? null : reasonWord(e.code)
-  // A refusal's fact is the one the machine sent (`data`), checked where the call's owner reads it (`projectRefusalOf`)
-  if (why) return e.code === 'refused' && reason ? { fact: 'refused', computer: m.name, why, data: e.data } : { fact: 'refused', computer: m.name, why }
+  if (why) return { fact: 'refused', computer: m.name, why }
   return { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLineText(data.cause) : cause(err) }
 }
 
@@ -461,11 +459,8 @@ export function linkedSessions(
       if (!r.ok) return r
       const preview = RpcMethods['projects.createPreview'].result.safeParse(r.raw)
       if (!preview.success) return refusal({ fact: 'unreadable', computer: m.name })
-      const { error, refusal: fact } = preview.data
-      // The machine's fact; one from before it sent one gives its sentence as the cause
-      if (fact) return { ok: false, refusal: projectRefusalOf(fact) }
-      if (error) return { ok: false, refusal: { reason: 'failed', cause: oneLineText(error) } }
-      if (!preview.data.path) return { ok: false, refusal: { reason: 'bad_name', name: '', problem: 'empty' } }
+      const { error } = preview.data
+      if (error || !preview.data.path) return { ok: false, error: oneLineText(error ?? 'Give a name for the folder') }
       const path = onePath(preview.data.path)
       // A clone named by its repository: the folder the machine would make names it
       return { ok: true, name: spec.name.trim() || (path.split(/[\\/]/).pop() ?? path), path }

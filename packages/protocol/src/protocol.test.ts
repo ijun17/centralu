@@ -1310,11 +1310,3 @@ describe("a usage answer's providers (#2462)", () => {
     expect(read).toEqual({ plan: 'Pro', windows: [], daily: [] })
   })
 })
-
-describe("a new project preview's refusal (#2633)", () => {
-  it('is null from an older host, and keeps a newer one\'s reason and data', () => {
-    expect(parseRpcResult('projects.createPreview', { parent: '/home/me/Centralu', path: null, error: 'Give the new folder a name.' }).refusal).toBeNull()
-    const read = parseRpcResult('projects.createPreview', { parent: '/p', path: null, error: 'Something named "a" is already in /p — choose another name.', refusal: { reason: 'name_taken', name: 'a', parent: '/p' } })
-    expect(read.refusal).toEqual({ reason: 'name_taken', name: 'a', parent: '/p' })
-  })
-})

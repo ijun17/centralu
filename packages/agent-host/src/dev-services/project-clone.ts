@@ -1,7 +1,7 @@
 import { durationText } from '../timing.js'
 import { execFailure } from './exec-error.js'
 import { runGit } from './git-exec.js'
-import { projectRefusal } from './project-refusals.js'
+import { rpcError } from '../rpc-error.js'
 
 /**
  * Cloning a repository (#515) into a new project's folder `makeProjectFolder` made empty, from an address that passed
@@ -56,53 +56,34 @@ export function cloneArgs(url: string, into: string, branch?: string): string[] 
   ]
 }
 
-/** Why a clone failed, as a word, with git's last line (`cause`) */
-type CloneProblem = { why: 'no_git' | 'timeout' | 'sign_in' | 'no_branch' | 'unreachable' | 'no_repository' | 'git'; cause: string }
-
-function cloneProblem(e: unknown, branch?: string): CloneProblem {
-  const err = execFailure(e)
-  const stderr = err.stderr ?? err.message ?? ''
-  const cause = (stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop() ?? '').replace(/^fatal:\s*/, '')
-  if (err.code === 'ENOENT') return { why: 'no_git', cause }
-  // `runGit` says so; the tree it ended went with SIGKILL, so a signal alone does not tell a timeout
-  if (err.timedOut) return { why: 'timeout', cause }
-  if (/terminal prompts disabled|could not read (Username|Password)|Authentication failed|Permission denied \(|Host key verification failed|HTTP Basic: Access denied|returned error: 40[13]/i.test(stderr)) {
-    return { why: 'sign_in', cause }
-  }
-  if (branch && /Remote branch .* not found|couldn't find remote ref/i.test(stderr)) return { why: 'no_branch', cause }
-  if (/Could not resolve host|Could not resolve hostname|Name or service not known|Connection refused|timed out/i.test(stderr)) return { why: 'unreachable', cause }
-  if (/not found|does not appear to be a git repository|returned error: 404/i.test(stderr)) return { why: 'no_repository', cause }
-  return { why: 'git', cause }
-}
-
-/** A failed clone, said for the person in one sentence */
+/** A failed clone, said for the person (and the model) in one sentence */
 export function cloneFailure(e: unknown, url: string, branch?: string): string {
-  const { why, cause } = cloneProblem(e, branch)
-  switch (why) {
-    case 'no_git':
-      return 'git is not installed on this machine, so nothing can be cloned.'
-    case 'timeout':
-      return `The clone took longer than ${durationText(CLONE_TIMEOUT_MS)} and was stopped; nothing was kept.`
-    case 'sign_in':
-      return `${url} needs a sign-in this machine does not have saved — sign in to it on that machine (or use an address it can reach), then try again.`
-    case 'no_branch':
-      return `The repository has no branch "${branch}".`
-    case 'unreachable':
-      return `This machine could not reach the host of ${url}.`
-    case 'no_repository':
-      return `There is no repository at ${url} (or it is private and needs a sign-in).`
-    case 'git':
-      return `git clone failed${cause ? `: ${cause}` : '.'}`
+  const err = execFailure(e)
+  if (err.code === 'ENOENT') return 'git is not installed on this machine, so nothing can be cloned.'
+  // `runGit` says so; the tree it ended went with SIGKILL, so a signal alone does not tell a timeout
+  if (err.timedOut) return `The clone took longer than ${durationText(CLONE_TIMEOUT_MS)} and was stopped; nothing was kept.`
+  const stderr = err.stderr ?? err.message ?? ''
+  if (/terminal prompts disabled|could not read (Username|Password)|Authentication failed|Permission denied \(|Host key verification failed|HTTP Basic: Access denied|returned error: 40[13]/i.test(stderr)) {
+    return `${url} needs a sign-in this machine does not have saved — sign in to it on that machine (or use an address it can reach), then try again.`
   }
+  if (branch && /Remote branch .* not found|couldn't find remote ref/i.test(stderr)) return `The repository has no branch "${branch}".`
+  if (/Could not resolve host|Could not resolve hostname|Name or service not known|Connection refused|timed out/i.test(stderr)) {
+    return `This machine could not reach the host of ${url}.`
+  }
+  if (/not found|does not appear to be a git repository|returned error: 404/i.test(stderr)) {
+    return `There is no repository at ${url} (or it is private and needs a sign-in).`
+  }
+  const last = stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop()
+  return `git clone failed${last ? `: ${last.replace(/^fatal:\s*/, '')}` : '.'}`
 }
 
-/** Clones `url` into the empty folder `into`; rejects with `cloneFailure`'s sentence and the fact */
+/** Clones `url` into the empty folder `into`; rejects with `cloneFailure`'s sentence */
 export async function cloneInto(url: string, into: string, cwd: string, branch?: string): Promise<void> {
   // The person's own `core.sshCommand` wins over our BatchMode one (GIT_SSH_COMMAND would outrank it)
   const own = (await runGit(cwd, ['config', '--get', 'core.sshCommand'], { allowRepoPrograms: true }).catch(() => '')).trim() !== ''
   try {
     await runGit(cwd, cloneArgs(url, into, branch), { allowRepoPrograms: true, timeout: CLONE_TIMEOUT_MS, env: cloneEnv(process.env, own) })
   } catch (e) {
-    throw projectRefusal(cloneFailure(e, url, branch), { reason: 'clone_failed', git: url, ...cloneProblem(e, branch) })
+    throw rpcError(cloneFailure(e, url, branch))
   }
 }

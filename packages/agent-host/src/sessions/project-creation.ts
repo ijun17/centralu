@@ -3,7 +3,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, resolve } from 'node:path'
 import type { GitSource, ProjectInfo, RpcResult } from '@cc/protocol'
-import { errorMessage, gitSourceProblem, gitSourceSentence, projectAddQuestion, repoNameOf } from '@cc/protocol'
+import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
 import type { AcrossRefusal, LinkedSessions } from '../adapters/contract.js'
 import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
@@ -12,7 +12,7 @@ import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from '../dev-services/project-folder.js'
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
-import { projectFailureOf, projectRefusal, projectRefusalOf, type ProjectFailure } from '../dev-services/project-refusals.js'
+import { rpcError } from '../rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
 import { realOs } from '../os/real.js'
@@ -27,8 +27,8 @@ export type ProjectCreationTexts = {
   /** The person's answer to add_project's or create_project's card: denied, or withdrawn (null) */
   projectCard(decision: 'deny' | null, nothing: 'added' | 'made'): string
   cloning(git: string, where: string): string
-  /** Why a folder was not added or a project not made (dev-services/project-refusals.ts) */
-  notDone(nothing: 'added' | 'made', why: ProjectFailure): string
+  /** A folder not added or a project not made, in the window's own sentence (design §10: a rare admin error is not a fact) */
+  notDone(nothing: 'added' | 'made', error: string): string
 }
 
 /**
@@ -61,7 +61,7 @@ export class ProjectCreation {
    */
   async addProject(path: string, opts: { trusted?: boolean } = {}): Promise<ProjectInfo> {
     if (!existsSync(path) || !statSync(path).isDirectory()) {
-      throw projectRefusal(`Directory not found: ${path}`, { reason: 'no_folder', path })
+      throw rpcError(`Directory not found: ${path}`)
     }
     // One folder is one project (#849): `C:\proj\`, `c:\proj` and `C:\Proj` were three. A new one is kept without a
     // trailing separator and with a capital drive letter; one already kept in another spelling is found and kept as is
@@ -94,7 +94,7 @@ export class ProjectCreation {
   async inspectFolder(given: string): Promise<FolderFacts> {
     const typed = given.trim()
     const expanded = expandHome(typed, homedir(), familyOf()) ?? typed
-    if (!expanded || !isAbsolute(expanded)) throw projectRefusal(`Give the folder's full path: ${JSON.stringify(given)} is not one`, { reason: 'not_full_path', given })
+    if (!expanded || !isAbsolute(expanded)) throw rpcError(`Give the folder's full path: ${JSON.stringify(given)} is not one`)
     // Spelled as addProject keeps a new one: no trailing separator, a capital drive letter
     const path = resolve(expanded).replace(/^[a-z]:/, (drive) => drive.toUpperCase())
     let found: ReturnType<typeof statSync> | null
@@ -129,7 +129,7 @@ export class ProjectCreation {
       this.host.emit({ type: 'projects_changed', added: info.id })
       return { ok: true, projectId: info.id, name: info.name, path: info.path }
     } catch (e) {
-      return { ok: false, error: this.host.creationTexts.notDone('added', projectFailureOf(e)) }
+      return { ok: false, error: this.host.creationTexts.notDone('added', errorMessage(e)) }
     }
   }
 
@@ -150,7 +150,7 @@ export class ProjectCreation {
     const changed = folderRefusal(again.facts, machine.name)
     if (changed) return { ok: false, error: this.host.creationTexts.folderChanged(changed) }
     const added = await reader.addProject(machine.id, read.facts.path)
-    if (!added.ok) return this.machineRefused('added', added)
+    if (!added.ok) return added
     this.host.emit({ type: 'projects_changed', added: added.projectId })
     return { ...added, machine: machine.name }
   }
@@ -206,7 +206,7 @@ export class ProjectCreation {
    * fails instead of writing in the home of whoever runs it.
    */
   projectsHome: () => string = () => {
-    throw projectRefusal('This host has no default location for a new project — give a parent folder', { reason: 'no_default_location' })
+    throw rpcError('This host has no default location for a new project — give a parent folder')
   }
 
   useProjectsHome(resolve: () => string): void {
@@ -220,29 +220,27 @@ export class ProjectCreation {
    */
   private async newProjectTarget(name: string, parent?: string, source?: GitSource): Promise<ProjectFolderTarget> {
     if (source) {
-      const problem = gitSourceProblem(source.git)
-      if (problem) throw projectRefusal(gitSourceSentence(problem), { reason: 'bad_source', ...problem })
+      const urlError = gitSourceError(source.git)
+      if (urlError) throw rpcError(urlError)
       if (source.branch !== undefined && !(await gitValidBranchName(source.branch))) {
-        throw projectRefusal(`"${source.branch}" is not a branch name.`, { reason: 'bad_branch', branch: source.branch })
+        throw rpcError(`"${source.branch}" is not a branch name.`)
       }
     }
     const folder = name.trim() || (source ? repoNameOf(source.git) : '')
-    if (!folder && source) throw projectRefusal('The repository address gives no name for the folder — give one.', { reason: 'no_folder_name' })
+    if (!folder && source) throw rpcError('The repository address gives no name for the folder — give one.')
     return projectFolderTarget({ name: folder, parent }, parent?.trim() ? null : this.projectsHome())
   }
 
   /** Where `projects.create` would make the folder, and why it would refuse (#515) — nothing is made */
-  async projectCreatePreview(name: string, parent?: string, source?: GitSource): Promise<RpcResult<'projects.createPreview'>> {
+  async projectCreatePreview(name: string, parent?: string, source?: GitSource): Promise<{ parent: string; path: string | null; error: string | null }> {
     const given = parent?.trim()
     const location = given || this.projectsHome()
-    if (!name.trim() && !source?.git.trim()) return { parent: location, path: null, error: null, refusal: null }
+    if (!name.trim() && !source?.git.trim()) return { parent: location, path: null, error: null }
     try {
       const t = await this.newProjectTarget(name, given, source)
-      return { parent: t.parent, path: t.path, error: null, refusal: null }
+      return { parent: t.parent, path: t.path, error: null }
     } catch (e) {
-      // The dialog's sentence, and the fact a hub's agent words (design §10)
-      const why = projectFailureOf(e)
-      return { parent: location, path: null, error: errorMessage(e), refusal: why.reason === 'failed' ? null : why }
+      return { parent: location, path: null, error: errorMessage(e) }
     }
   }
 
@@ -304,7 +302,7 @@ export class ProjectCreation {
     try {
       target = this.appProjectTarget(spec.id, spec.parent)
     } catch (e) {
-      return this.host.creationTexts.notDone('made', projectFailureOf(e))
+      return this.host.creationTexts.notDone('made', errorMessage(e))
     }
     return this.askToMake(sessionId, { name: target.name, path: target.path }, { parent: spec.parent }, target.path, signal)
   }
@@ -324,7 +322,7 @@ export class ProjectCreation {
     try {
       target = await this.newProjectTarget(spec.name, spec.parent, spec.source)
     } catch (e) {
-      return { ok: false, error: this.host.creationTexts.notDone('made', projectFailureOf(e)) }
+      return { ok: false, error: this.host.creationTexts.notDone('made', errorMessage(e)) }
     }
     const refused = await this.askToMake(sessionId, { name: target.name, path: target.path }, spec, target.path, signal)
     if (refused) return { ok: false, error: refused }
@@ -332,7 +330,7 @@ export class ProjectCreation {
       const info = await this.createProject(target.name, spec.parent, spec.source)
       return { ok: true, projectId: info.id, name: info.name, path: info.path }
     } catch (e) {
-      return { ok: false, error: this.host.creationTexts.notDone('made', projectFailureOf(e)) }
+      return { ok: false, error: this.host.creationTexts.notDone('made', errorMessage(e)) }
     }
   }
 
@@ -349,17 +347,11 @@ export class ProjectCreation {
     signal?: AbortSignal,
   ): Promise<{ ok: true; projectId: string; name: string; path: string; machine: string } | { ok: false; error: string } | AcrossRefusal> {
     const preview = await reader.previewProject(machine.id, spec)
-    if (!preview.ok) return 'refusal' in preview ? { ok: false, error: this.host.creationTexts.notDone('made', preview.refusal) } : preview
+    if (!preview.ok) return 'error' in preview ? { ok: false, error: this.host.creationTexts.notDone('made', preview.error) } : preview
     const refused = await this.askToMake(sessionId, { name: preview.name, path: preview.path, machine: machine.name }, spec, `${preview.path} on ${machine.name}`, signal)
     if (refused) return { ok: false, error: refused }
     const made = await reader.createProject(machine.id, spec)
-    return made.ok ? { ...made, machine: machine.name } : this.machineRefused('made', made)
-  }
-
-  /** A machine's refusal of a project's creation or addition: worded as it is there when its fact is a project's; any other as it came */
-  private machineRefused(verb: 'made' | 'added', r: AcrossRefusal): { ok: false; error: string } | AcrossRefusal {
-    const why = r.said.fact === 'refused' ? projectRefusalOf(r.said.data) : null
-    return why && why.reason !== 'other' && why.reason !== 'failed' ? { ok: false, error: this.host.creationTexts.notDone(verb, why) } : r
+    return made.ok ? { ...made, machine: machine.name } : made
   }
 
   /**

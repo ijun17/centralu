@@ -3,8 +3,8 @@ import { execFailure } from './exec-error.js'
 import { lstatSync, mkdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { PROJECTS_DIR, folderNameProblem, folderNameSentence } from '@cc/protocol'
-import { projectRefusal, type ProjectRefusal } from './project-refusals.js'
+import { PROJECTS_DIR, folderNameError } from '@cc/protocol'
+import { rpcError } from '../rpc-error.js'
 
 /**
  * Making a project's folder (#515): an **empty** folder, named by the person or the Assistant, by default in the
@@ -45,15 +45,16 @@ export interface ProjectFolderTarget {
   isDefault: boolean
 }
 
-/** A refusal: the dialog's sentence, and the fact the Assistant's tools word (design §10) */
-function refuse(message: string, fact: ProjectRefusal): never {
-  throw projectRefusal(message, fact)
+/** A refusal worded for the person (or the model) that asked */
+function refuse(message: string): never {
+  throw rpcError(message)
 }
 
 /**
  * Where a project named `name` would be made, checked, without making anything: the name is one segment, the parent
  * is a full path to a folder (or the default `~/Centralu`, missing or not), and nothing of that name is there yet.
- * Refuses with one sentence, which the dialog shows as the person types, and its fact, which the Assistant's tools word.
+ * Refuses with one sentence; the sentence is what the dialog shows as the person types and what the Assistant
+ * reads back.
  */
 export function projectFolderTarget(
   spec: { name: string; parent?: string | null },
@@ -64,12 +65,12 @@ export function projectFolderTarget(
   const p = pathFor(platform)
   const name = spec.name.trim()
   // The rule is shared with the dialog and the mock (protocol), so all three refuse the same names
-  const problem = folderNameProblem(name, platform === 'win32')
-  if (problem) refuse(folderNameSentence(problem, name), { reason: 'bad_name', name, problem })
+  const nameError = folderNameError(name, platform === 'win32')
+  if (nameError) refuse(nameError)
   const given = spec.parent?.trim()
-  if (given && !p.isAbsolute(given)) refuse(`The location has to be a full path (${platform === 'win32' ? 'C:\\Users\\me\\code' : '/home/me/code'}).`, { reason: 'not_full_path', given })
+  if (given && !p.isAbsolute(given)) refuse(`The location has to be a full path (${platform === 'win32' ? 'C:\\Users\\me\\code' : '/home/me/code'}).`)
   const base = given || home
-  if (!base) refuse('There is no default location here — give a parent folder.', { reason: 'no_default_location' })
+  if (!base) refuse('There is no default location here — give a parent folder.')
   const parent = p.resolve(base)
   // Only the default parent is ever made: a parent the person typed has to be there already
   const isDefault = !given
@@ -78,9 +79,9 @@ export function projectFolderTarget(
     try {
       dir = statSync(parent).isDirectory()
     } catch {
-      refuse(`There is no folder at ${parent}.`, { reason: 'no_folder', path: parent })
+      refuse(`There is no folder at ${parent}.`)
     }
-    if (!dir) refuse(`${parent} is a file, not a folder.`, { reason: 'parent_is_file', path: parent })
+    if (!dir) refuse(`${parent} is a file, not a folder.`)
   }
   const target = p.join(parent, name)
   // lstat, not exists: a broken link of that name is still a name taken
@@ -91,7 +92,7 @@ export function projectFolderTarget(
   } catch {
     // Nothing there
   }
-  if (taken) refuse(`Something named "${name}" is already in ${parent} — choose another name.`, { reason: 'name_taken', name, parent })
+  if (taken) refuse(`Something named "${name}" is already in ${parent} — choose another name.`)
   return { name, parent, path: target, isDefault }
 }
 
@@ -106,8 +107,8 @@ export function makeProjectFolder(target: ProjectFolderTarget): void {
     mkdirSync(target.path)
   } catch (e) {
     const code = execFailure(e).code
-    if (code === 'EEXIST') refuse(`Something named "${target.name}" is already in ${target.parent} — choose another name.`, { reason: 'name_taken', name: target.name, parent: target.parent })
-    if (code === 'ENOENT') refuse(`There is no folder at ${target.parent}.`, { reason: 'no_folder', path: target.parent })
-    refuse(`Could not make ${target.path}: ${errorMessage(e)}`, { reason: 'not_made', path: target.path, cause: errorMessage(e) })
+    if (code === 'EEXIST') refuse(`Something named "${target.name}" is already in ${target.parent} — choose another name.`)
+    if (code === 'ENOENT') refuse(`There is no folder at ${target.parent}.`)
+    refuse(`Could not make ${target.path}: ${errorMessage(e)}`)
   }
 }

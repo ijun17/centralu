@@ -45,8 +45,6 @@ describe('making the folder', () => {
       mkdirSync(target.path, { recursive: true })
       writeFileSync(join(target.path, 'keep.txt'), 'mine')
       expect(() => makeProjectFolder(target)).toThrow(/already in/)
-      // With its fact, which create_project words (design §10)
-      expect(() => makeProjectFolder(target)).toThrow(expect.objectContaining({ code: 'refused', data: { reason: 'name_taken', name: 'race', parent: join(root, 'Centralu') } }))
       expect(readdirSync(target.path)).toEqual(['keep.txt'])
     } finally {
       rmSync(root, { recursive: true, force: true })

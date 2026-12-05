@@ -50,11 +50,6 @@ export const projectsResults = {
     parent: z.string(),
     path: z.string().nullable(),
     error: z.string().nullable(),
-    /**
-     * Why it would refuse, as a fact beside `error`'s sentence (#2633): a reason word and that reason's data, which a hub's agent
-     * reads and words itself. Additive: an older host sends none (null)
-     */
-    refusal: z.looseObject({ reason: z.string() }).nullable().default(null),
   }),
   'projects.delete': z.object({ ok: z.literal(true) }),
   'projects.deleteOutlook': z.object({ folder: z.enum(['stays', 'may_move', 'around_may_move', 'unsure']) }),
