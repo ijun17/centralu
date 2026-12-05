@@ -4,9 +4,11 @@ import { PERSON, parseAddress } from './address.js'
 import type { MailDelivery } from './delivery.js'
 import type { MailReach } from './reach.js'
 import { SUBJECT_CHARS, type Mailbox, type MailChange } from './mailbox.js'
-import type { CloseOutcome } from './mail-texts.js'
 import type { MailAcross } from './across.js'
 import { REFUSAL_TEXT, refuse, refuseAcross } from './rules.js'
+
+/** How the person closes a chain: Mark done is `finished`, Drop is `dropped` */
+export type CloseOutcome = 'finished' | 'failed' | 'stopped' | 'dropped'
 
 /** What the person's side needs to know of a session to name it: nothing the mailbox keeps */
 export type PersonHost = {
@@ -17,10 +19,6 @@ export type PersonHost = {
   untrusted(projectId: string): boolean
   /** The turn going in the session, from the turn records (`MailTurns.current`, while the session is in a turn): its work message, else its starter */
   turnOn(sessionId: string): { work: string | null } | undefined
-  /** Whether the session takes a notice into its running process now, without a wake (a live process of a tool that takes quiet input; `MailSessionsView.tellsMailNow`) */
-  tellsNow(sessionId: string): boolean
-  /** Puts the notice into that process (`tellsNow` said it takes it): the session reads it where it is, in its turn if it is in one. Nothing is stopped */
-  tell(sessionId: string, text: string): Promise<void>
   /** Mail across linked machines: the person's answer to a session on another computer that wrote to them goes there (#1987) */
   across?: Pick<MailAcross, 'foreign' | 'sendFrom'>
 }
@@ -274,11 +272,9 @@ export class MailPerson {
   /**
    * The person's Mark done (`finished`) or Drop (`dropped`), at once, on the whole chain and on every chain an old thread's id names (plan C12): nothing
    * in it waits for them any more, and what they asked in it is withdrawn (their tasks and the questions they put that are still open, settled `withdrawn`:
-   * undelivered ones are never delivered, and no report of them is written). Nothing is stopped: the turn may carry other requests, and the
-   * person's Stop is the way to stop one. The session whose turn is on the chain, and each one that was asked something there and was delivered it, is told
-   * once, in a notice from Centralu that wakes nobody (`MailTexts.chainClosed`), so it can stop that work itself; it reads it in the turn it is in when its tool takes
-   * input there, else with its next mail. What it sends in the chain after that is mail to the person like any: it reaches them in the same chain, which
-   * is listed again as open and unread
+   * undelivered ones are never delivered, and no report of them is written). Nothing is stopped and no session is told (design §9 removes the
+   * "do not continue" notice): the person's Stop is the way to stop one. What a session sends in the chain after that is mail to the person like any: it
+   * reaches them in the same chain, which is listed again as open and unread
    */
   close(threadId: string, outcome: CloseOutcome = 'finished'): MailThreadRow {
     const roots = this.rootsOf(threadId)
@@ -291,76 +287,35 @@ export class MailPerson {
     const mine = roots.filter((r) => this.shown(r).length > 0)
     if (mine.length === 0) throw refuse('not_yours', 'You are not in this mail: you can read it, not close it.')
     const now = Date.now()
-    /** The sessions to tell, once each across every chain the id names, with the person's requests withdrawn that they had and where each chain ended */
-    const tell = new Map<string, { address: string; root: string; ids: string[]; ends: string[] }>()
-    // One unit of work, so a failure part-way leaves no chain half closed (requests withdrawn, the chain not marked); the sessions are told after it commits
+    // One unit of work, so a failure part-way leaves no chain half closed (requests withdrawn, the chain not marked)
     this.records.transaction(() => {
       // Every chain of theirs an id names: the window showed them as one thread
       for (const r of mine) {
         const chain = this.chainOf(r)
         // What the person asked in it that is open, by the session that has it
-        const asked: { id: string; recipient: string; seen: boolean }[] = []
-        // A request in doubt (in delivery, or delivered and unsure) may be in the session already, so the session is told of it
-
+        const asked: { id: string; recipient: string }[] = []
         for (const m of chain) {
           if (m.sender !== PERSON || !(m.needsReply || m.kind === 'task')) continue
-          for (const row of this.records.recipients(m.id)) if (row.settled === null) asked.push({ id: m.id, recipient: row.recipient, seen: row.deliveredAt !== null || row.attemptAt !== null || row.held === 'uncertain' })
+          for (const row of this.records.recipients(m.id)) if (row.settled === null) asked.push({ id: m.id, recipient: row.recipient })
         }
-        const working = this.workers(chain)
         // What the person reads of it: a row held out of their sight is not theirs to close
         const readable = this.shown(r).map((s) => s.m.id)
         this.records.closeFor(PERSON, readable, now)
         // What it closes is read for them too: a closed row does not wait with mail unread (the list's Done reads nothing else)
         this.records.markRead(PERSON, readable, now)
         // Withdrawn, not done: a request not delivered yet goes nowhere. A row an older build settled `legacy` is marked done, as it was
-        const withdrawn = asked.filter((a) => this.records.settle(a.id, a.recipient, 'withdrawn', now) > 0)
+        for (const a of asked) this.records.settle(a.id, a.recipient, 'withdrawn', now)
         for (const m of chain) {
           if (m.sender === PERSON && (m.needsReply || m.kind === 'task')) for (const row of this.records.recipients(m.id)) this.records.settle(m.id, row.recipient, 'done', now)
         }
         this.records.markClosed(r, outcome, now)
-        // The sessions to tell: the ones working on it, and the ones that were delivered a request of the person's that is withdrawn now (or have it in delivery: it may arrive after this)
-        const end = chain.at(-1)?.id ?? r
-        const add = (sessionId: string, address: string, id?: string) => {
-          const kept = tell.get(sessionId) ?? { address, root: r, ids: [], ends: [] }
-          if (id !== undefined && !kept.ids.includes(id)) kept.ids.push(id)
-          if (!kept.ends.includes(end)) kept.ends.push(end)
-          tell.set(sessionId, kept)
-        }
-        for (const w of working) add(w.sessionId, w.address)
-        for (const a of withdrawn) {
-          const party = parseAddress(a.recipient)
-          if (party?.kind !== 'session' || !a.seen || !this.here(a.recipient)) continue
-          add(party.sessionId, a.recipient, a.id)
-        }
       }
     })
     // The windows that have the chain open read it again
     for (const r of mine) this.service.announce(r)
-    for (const [sessionId, t] of tell) this.tellClosed(outcome, sessionId, t)
     // The row of a chain it closed: an old id's first chain may be the sessions' own, which it left as it was
     const closed = mine[0] ?? root
     return this.row(closed, this.heldIn(closed)) ?? this.lookInRow(closed)
-  }
-
-  /**
-   * One notice to a session about the chain it worked on being closed: its key names the session and the last message of each chain, so a second close of
-   * the same chain tells nothing again, and one after the chain went on (a reply, a new request) does. In the process now when it takes it there, else as
-   * mail. A process that fails to take it leaves the notice as undelivered mail, which goes again with the session's next mail
-   */
-  private tellClosed(outcome: CloseOutcome, sessionId: string, t: { address: string; root: string; ids: string[]; ends: string[] }): void {
-    const text = this.service.texts.chainClosed(t.root, outcome, t.ids)
-    const now = this.host.tellsNow(sessionId)
-    const stored = this.service.notice(t.address, {
-      body: text,
-      facts: { quiet: true, chainClosed: { root: t.root, outcome, withdrawn: t.ids } },
-      dedupeKey: `closed:${t.address}:${t.ends.join(',')}`,
-      delivered: now,
-    })
-    if (!stored || !now) return
-    const at = this.records.recipient(stored.id, t.address)?.deliveredAt
-    this.host.tell(sessionId, text).catch(() => {
-      if (at != null) console.error(`[mail] ${t.address}: the notice that the person closed its work may not have reached it`)
-    })
   }
 
   /**

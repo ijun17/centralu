@@ -485,8 +485,6 @@ const mailPerson = new MailPerson(hostMailbox.mailbox, store.mailbox, hostMailbo
   untrusted: (projectId) => hostMailbox.reach.untrusted(projectId),
   // No turn is any mail's work (#2633): the chain view that reads it goes with step 7
   turnOn: () => undefined,
-  tellsNow: (id) => mgr.mail.tellsMailNow(id),
-  tell: (id, text) => mgr.mail.tellMailNow(id, text),
   across: hostMailbox.across,
 })
 hostMailbox.mailbox.onChange((c) => events.push(mailPerson.changeEvent(c)))

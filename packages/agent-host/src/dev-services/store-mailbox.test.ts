@@ -522,14 +522,6 @@ describe('what a store must not trust', () => {
     expect(stored).toEqual({ ...must(box.message(stored.id)), duplicate: false })
   })
 
-  // owner 12-05 Q5: no count caps; the notice to a session whose work the person closed keeps every ask it withdrew
-  it('keeps every withdrawn ask of a closed chain', () => {
-    const { box } = world()
-    const withdrawn = Array.from({ length: 12 }, (_, n) => `h.m_${n}`)
-    const stored = box.insert(mail({ sender: 'centralu', facts: { chainClosed: { root: 'h.m_r', outcome: 'dropped', withdrawn } } }), [to(B)])
-    expect(stored.facts.chainClosed?.withdrawn).toEqual(withdrawn)
-  })
-
   it('an unanswered element with a reason this build does not know keeps the element, its reason null', () => {
     const { box, send, db } = world()
     const id = send({ sender: 'centralu', kind: 'notice' }, A)

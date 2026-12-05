@@ -152,25 +152,6 @@ export class MailSessionsView {
     }
   }
 
-  /**
-   * Whether a notice from Centralu goes into the session's process now without a wake: a live process of a tool that takes quiet input (Claude), in or out
-   * of a turn, in a host that is not leaving. For any other the notice waits as mail (`MailPerson.close`)
-   */
-  tellsMailNow(sessionId: string): boolean {
-    const m = this.host.meta.get(sessionId)
-    return !!m && !this.host.closing && this.host.handles.has(sessionId) && this.host.adapters.get(m.tool)?.quietInput === true
-  }
-
-  /** Puts a notice from Centralu into the session's process, quietly (`tellsMailNow`). It stops nothing: the person's close tells a session its work is not wanted, and the session decides */
-  async tellMailNow(sessionId: string, text: string): Promise<void> {
-    try {
-      await this.host.events.deliverMail(sessionId, { text, quiet: true, line: 'Centralu told it the person closed its work' })
-    } catch (e) {
-      console.error(`[mail] could not tell ${sessionId.slice(0, 8)} that the person closed its work (${errorMessage(e)}); the notice goes with its next mail`)
-      throw e
-    }
-  }
-
   /** Whether a session can be told of mail now, and how (`ReceiverState`, mail/delivery.ts) */
   mailReceiver(id: string): ReceiverState {
     const m = this.host.meta.get(id)

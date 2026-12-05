@@ -49,8 +49,6 @@ function hostDriver(): Driver {
     projectLabel: (projectId) => w.reach.projectLabel(projectId),
     untrusted: (projectId) => w.reach.untrusted(projectId),
     turnOn: () => undefined,
-    tellsNow: () => false,
-    tell: async () => {},
   })
   let root = ''
   return {

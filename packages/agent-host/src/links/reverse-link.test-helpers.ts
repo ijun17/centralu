@@ -83,8 +83,6 @@ function personOf(mgr: HostSessionManager, mail: HostMail): MailPerson {
     projectLabel: (p) => mail.reach.projectLabel(p),
     untrusted: (p) => mail.reach.untrusted(p),
     turnOn: () => undefined,
-    tellsNow: () => false,
-    tell: async () => undefined,
     across: mail.across,
   })
 }

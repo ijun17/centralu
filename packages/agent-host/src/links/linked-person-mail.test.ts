@@ -36,8 +36,6 @@ function personOf(hub: Hub): MailPerson {
     projectLabel: (p) => p,
     untrusted: () => false,
     turnOn: () => undefined,
-    tellsNow: () => false,
-    tell: async () => undefined,
     across: m.across,
   })
 }

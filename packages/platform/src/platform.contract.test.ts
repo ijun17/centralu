@@ -185,7 +185,7 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
   })
   // The person's side of the mailbox over this store (#1347), wired as main.ts wires it; its delivery is not started, so nothing is delivered
   const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: 'hub-contract', texts: MAIL_TEXTS })
-  const mail = new MailPerson(hostMailbox.mailbox, store.mailbox, { delivery: hostMailbox.delivery, mailbox: hostMailbox.mailbox }, { session: () => undefined, projectLabel: (id) => id, untrusted: () => false, turnOn: () => undefined, tellsNow: () => false, tell: async () => {} })
+  const mail = new MailPerson(hostMailbox.mailbox, store.mailbox, { delivery: hostMailbox.delivery, mailbox: hostMailbox.mailbox }, { session: () => undefined, projectLabel: (id) => id, untrusted: () => false, turnOn: () => undefined })
   const server = new HostServer({
     port: 0,
     token: 'contract',

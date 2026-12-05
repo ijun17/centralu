@@ -12,13 +12,8 @@ export type StopReason =
   /** A session stopped it: `by` its address; `you` when the sender told is that session (provisional, owner question Q3) */
   | { why: 'stoppedBy'; by: string; you?: boolean }
 
-/** How the person closes a chain: Mark done is `finished`, Drop is `dropped` */
-export type CloseOutcome = 'finished' | 'failed' | 'stopped' | 'dropped'
-
 /** What Centralu says to an agent about mail, in the MCP module's words (docs/agent-host/tool-profiles.md "Mail"); the mailbox gives the facts */
 export type MailTexts = {
-  /** What a session whose work the person closed is told: what the person did, and the ids of what it asked that were withdrawn */
-  chainClosed(root: string, outcome: CloseOutcome, ids: readonly string[]): string
   /** W16: the recipient of `mail` marked it handled without replying; `by` is the session's label and id, or null for the person */
   handledWithoutReply(mail: MailRow, by: { name: string; id: string } | null): string
   /** W7 to W11: mail given to its reader in one input, one mail whole or a list of several */
@@ -33,7 +28,6 @@ export type MailTexts = {
   senderArchived(mail: MailRow, by: { name: string; id: string }): string
   /** Tasks this sender gave a linked machine's sessions that never arrived there (docs/plans/linked-mail.md §10), each by id and recipient's name */
   notArrived(tasks: readonly { id: string; name: string }[]): string
-  /** A reply whose `id` this host does not keep, refused as `unknown_message` */
   unknownMessage(id: string): string
   /** A send to another computer that did not go, as the person's window shows it; `to`: the recipient's name */
   acrossRefused(said: AcrossFact, to?: string): string
