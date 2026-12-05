@@ -1,10 +1,7 @@
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import {
-  CALL_HOLD_MAX_MS,
   CANCEL_CALL_METHOD,
-  HOLD_CALL_METHOD,
-  HoldCallParams,
   PROTOCOL_VERSION,
   ProtocolErrorCode,
   type HostBuild,
@@ -30,7 +27,6 @@ import { LINK_AUTH_MARKER } from './link-keys.js'
 import { answerKeyProve, HostSigningKey, linkAddressOf, verifyKeyHello, type KeyProve } from './link-proof.js'
 import { DrainCut, type Drain } from '../drain.js'
 import { peerAnswer, rpcError } from '../rpc-error.js'
-import { durationText } from '../timing.js'
 import { isDevTabOrigin, type DevTabs } from './dev-tabs.js'
 
 /** The WS server (docs/protocol.md §1), identical in dev and prod; loopback binding plus a token handshake generated at startup */
@@ -245,7 +241,7 @@ export const TRANSPORT_LIMITS = {
 /** What the pre-hello byte count allows beyond the one frame: its WebSocket header, and the bytes of a close it may answer */
 const PRE_HELLO_SLACK_BYTES = 1024
 
-type ReverseCall = { resolve: (v: unknown) => void; reject: (e: Error) => void; hold: (held: boolean) => void }
+type ReverseCall = { resolve: (v: unknown) => void; reject: (e: Error) => void }
 
 export const REVERSE_CALL_TIMEOUT_MS = 30 * 60_000
 
@@ -767,13 +763,6 @@ export class HostServer {
         return
       }
 
-      if (frame.data.method === HOLD_CALL_METHOD) {
-        const hold = HoldCallParams.safeParse(frame.data.params)
-        if (hold.success && bridgeOf === null && !limited) this.calls.get(ws)?.get(hold.data.id)?.hold(hold.data.held)
-        this.sendTo(ws, JSON.stringify({ kind: 'res', id: frame.data.id, ok: true, result: { ok: true } }))
-        return
-      }
-
       const { method, params, id } = frame.data
       // Before the credential's own refusals, so a bridge or a limited caller of an older build hears what to do too
       const retired = retiredMethodAnswer(method, bridgeOf !== null)
@@ -872,12 +861,9 @@ export class HostServer {
    * Calls a client: a hub linked to this host that said it answers the reverse direction (#550, `host.hubOffer`,
    * docs/plans/remote-hub.md §12.7). The client is the `RpcContext.client` its offer came in on, so the call goes back over the
    * socket the hub opened. Fails at once when that connection is gone; withdrawn with `call.cancel` when `signal` fires or
-   * `timeoutMs` runs out, so a card standing on the other side is not left waiting for nobody. The hub may hold the limit while
-   * what the call waits on is out of the person's sight (`call.hold`, #2271): time stops while held and resumes with what was
-   * left; held `holdMaxMs` in all (`CALL_HOLD_MAX_MS`) it is withdrawn as out of time. A held call still ends when its socket
-   * goes or `signal` fires
+   * `timeoutMs` runs out, so a card standing on the other side is not left waiting for nobody
    */
-  call(client: number, method: string, params: unknown, opts: { timeoutMs?: number; signal?: AbortSignal; holdMaxMs?: number } = {}): Promise<unknown> {
+  call(client: number, method: string, params: unknown, opts: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<unknown> {
     const ws = this.byClient.get(client)
     if (!ws || ws.readyState !== ws.OPEN) return Promise.reject(rpcError('That connection is not open', 'internal', { retryable: true }))
     if (opts.signal?.aborted) return Promise.reject(rpcError('The call was cancelled', 'internal'))
@@ -898,31 +884,12 @@ export class HostServer {
         withdraw()
         reject(rpcError('The call was cancelled', 'internal'))
       }
-      const expire = (why: string) => () => {
+      const timer = setTimeout(() => {
         if (!calls.has(id)) return
         done()
         withdraw()
-        reject(rpcError(why, 'internal', { retryable: true }))
-      }
-      const late = expire(`The other side did not answer ${method} in time`)
-      let left = opts.timeoutMs ?? REVERSE_CALL_TIMEOUT_MS
-      let heldFor = 0
-      let held = false
-      let since = Date.now()
-      let timer = setTimeout(late, left)
-      const hold = (h: boolean) => {
-        if (h === held || !calls.has(id)) return
-        const now = Date.now()
-        clearTimeout(timer)
-        if (h) left -= now - since
-        else heldFor += now - since
-        held = h
-        since = now
-        const holdMax = opts.holdMaxMs ?? CALL_HOLD_MAX_MS
-        timer = h
-          ? setTimeout(expire(`The other side held ${method} longer than ${durationText(holdMax)}`), Math.max(0, holdMax - heldFor))
-          : setTimeout(late, Math.max(0, left))
-      }
+        reject(rpcError(`The other side did not answer ${method} in time`, 'internal', { retryable: true }))
+      }, opts.timeoutMs ?? REVERSE_CALL_TIMEOUT_MS)
       calls.set(id, {
         resolve: (v) => {
           done()
@@ -932,7 +899,6 @@ export class HostServer {
           done()
           reject(e)
         },
-        hold,
       })
       opts.signal?.addEventListener('abort', onAbort, { once: true })
       if (!this.sendTo(ws, JSON.stringify({ kind: 'rpc', id, method, params }))) {

@@ -103,17 +103,6 @@ export type ProofServer = z.infer<typeof ProofServer>
 /** A host withdraws a call it sent a hub with a reverse call of this method, `{ id }` (docs/protocol.md §1) */
 export const CANCEL_CALL_METHOD = 'call.cancel'
 
-/**
- * A hub stops the time limit of a call a host sent it while the person cannot see the work it waits on (a card the
- * person's own turn hides), `{ id, held }`; released, it runs on with what it had left (docs/protocol.md §1, §3.3).
- */
-export const HOLD_CALL_METHOD = 'call.hold'
-export const HoldCallParams = z.object({ id: z.string().max(200), held: z.boolean() })
-export type HoldCallParams = z.infer<typeof HoldCallParams>
-
-/** Longer than a working session at one turn, short enough that a hub never holds a call open past a working day */
-export const CALL_HOLD_MAX_MS = 4 * 60 * 60_000
-
 // 'res' splits into two branches by ok, so discriminatedUnion('kind') does not work here — use a plain union.
 // `rpc` here is a host's call to a hub linked to it (`RpcAnswer`)
 export const ServerFrame = z.union([

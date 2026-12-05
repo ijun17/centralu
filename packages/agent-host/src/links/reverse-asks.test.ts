@@ -34,7 +34,7 @@ describe('several hubs, and builds from before the reverse direction (#550)', ()
   it('answers hub.projects and hub.askProject as methods it does not have', async () => {
     const answer = reverseCalls({})
     for (const method of ['hub.projects', 'hub.askProject']) {
-      await expect(answer({ id: 'm1', name: 'Box' }, method, {}, new AbortController().signal, () => {})).rejects.toThrow(`Unknown method: ${method}.`)
+      await expect(answer({ id: 'm1', name: 'Box' }, method, {}, new AbortController().signal)).rejects.toThrow(`Unknown method: ${method}.`)
     }
   })
 })

@@ -46,9 +46,9 @@ export interface MachineRegistry {
 
 /**
  * Answers a linked machine's call to this hub (#550): the machine is the link's own, never what the call says; `signal` fires
- * on withdrawal or link loss; `hold` holds or releases the call's limit (#2271)
+ * on withdrawal or link loss
  */
-export type ReverseCalls = (machine: { id: string; name: string }, method: string, params: unknown, signal: AbortSignal, hold: (held: boolean) => void) => Promise<unknown>
+export type ReverseCalls = (machine: { id: string; name: string }, method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 
 /**
  * What the hub last heard from a machine, for when it cannot ask (mirror.ts): session and project headers, never a conversation
