@@ -54,7 +54,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `isAppCall` | `(d: ApprovalDetail): boolean` |  | entities/approvals.ts |
 | `isAssistantChange` | `(d: ApprovalDetail): boolean` | The Assistant's settings and archive card (`ASSISTANT_CHANGE`) | entities/approvals.ts |
 | `isAssistantKind` | `(kind: unknown): boolean` | Whether a kind is the Assistant: written as `'assistant'` since #2532, and still `'orchestrator'` in a session row an earlier build stored (docs/plans/assist… | commands/sessions.ts |
-| `isAssistantOrCoordinator` | `(kind: unknown): boolean` | The Assistant or a coordinator: the seats that carry role text and are not shown to a hub | commands/sessions.ts |
+| `isAssistantOrCoordinator` | `(kind: unknown): boolean` | The Assistant, or a session an older build kept as a coordinator: the seats that read no setting files and are not shown to a hub | commands/sessions.ts |
 | `isCentraluApply` | `(d: ApprovalDetail): boolean` | An agent's apply card: an update question, whose "always" is for this session only | entities/approvals.ts |
 | `isInTurn` | `(state: unknown): boolean` | Takes a raw value: a linked machine's event is read before it is parsed | session-state.ts |
 | `isLocalBuildVersion` | `(v: string \| null \| undefined): boolean` | A maintainer's local build: `<base>.local.N`, strict SemVer, with a prerelease base and a positive N (`scripts/local-manifest.mjs`). | semver.ts |
