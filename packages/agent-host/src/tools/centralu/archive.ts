@@ -3,12 +3,13 @@ import { shown, shownPath } from '../../place-labels.js'
 import { trustedJsonText } from '../../json-value.js'
 import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/protocol'
 import { bytesText } from '../../bytes-text.js'
-import { goesWith, where, type ArchiveTexts, type EmptyFailure, type TrashRequest } from '../../sessions/trash-flow.js'
+import { goesWith, where, type ArchiveTexts, type EmptyFailure } from '../../sessions/trash-flow.js'
 import type { ArchiveRefusal } from '../../sessions/archive-facts.js'
 import { cardWithdrawn, plural } from '../../tool-answers.js'
 import { call } from '../../call-shape.js'
-import type { ToolContext } from '../context.js'
-import { answered, command } from './command.js'
+import { trashFlow, command } from './command.js'
+import { rows } from './projects.js'
+import { dayText } from '../../timing.js'
 
 /*
  * The session archive (#1219). Listing, restoring and moving subagent steps there act at once; deleting for good waits
@@ -18,68 +19,59 @@ import { answered, command } from './command.js'
 const ARCHIVED_ID = z.string().describe('The id list_archive gives.')
 const WHAT = z.enum(['session', 'steps']).optional()
 
-const flow = (req: TrashRequest, ctx: ToolContext) => answered(ctx.ops.trash?.(req, ctx.signal), 'This session cannot manage the session archive.')
-
 export const ARCHIVE = [
   command('archive', {
     name: 'list_archive',
     about: 'Lists the session archive: archived sessions, kept app runs, archived subagent steps, and sessions whose subagent steps could be archived.',
     args: z.object({}),
-    run: (_a, ctx) => flow({ action: 'list' }, ctx),
+    run: (_a, ctx) => trashFlow({ action: 'list' }, ctx),
   }),
   command('archive', {
     name: 'restore_archived',
     about: 'Brings a session back from the session archive, or (what "steps") puts its archived subagent steps back under their cards. No card.',
     asks: (a) => `to restore ${trustedJsonText(a.sessionId)}`,
     args: z.object({ sessionId: ARCHIVED_ID, what: WHAT }),
-    run: ({ sessionId, what }, ctx) => flow({ action: 'restore', sessionId: sessionId.trim(), what: what ?? 'session' }, ctx),
+    run: ({ sessionId, what }, ctx) => trashFlow({ action: 'restore', sessionId: sessionId.trim(), what: what ?? 'session' }, ctx),
   }),
   command('archive', {
     name: 'archive_subagent_steps',
     about: "Archives a live session's subagent steps (its conversation stays); restore_archived brings them back. No card.",
     args: z.object({ sessionId: ARCHIVED_ID }),
-    run: ({ sessionId }, ctx) => flow({ action: 'archive_steps', sessionId: sessionId.trim() }, ctx),
+    run: ({ sessionId }, ctx) => trashFlow({ action: 'archive_steps', sessionId: sessionId.trim() }, ctx),
   }),
   command('archive', {
     name: 'delete_archived',
     about: 'Deletes one archived session, or (what "steps") its archived subagent steps, for good. The person approves a card naming what goes first.',
     asks: (a) => `to delete ${trustedJsonText(a.sessionId)} from the archive`,
     args: z.object({ sessionId: ARCHIVED_ID, what: WHAT }),
-    run: ({ sessionId, what }, ctx) => flow({ action: 'delete', sessionId: sessionId.trim(), what: what ?? 'session' }, ctx),
+    run: ({ sessionId, what }, ctx) => trashFlow({ action: 'delete', sessionId: sessionId.trim(), what: what ?? 'session' }, ctx),
   }),
   command('archive', {
     name: 'delete_all_archived',
     about: 'Deletes everything listed in the session archive for good, kept app runs included. The person approves a card naming what goes first.',
     asks: () => 'to empty the archive',
     args: z.object({}),
-    run: (_a, ctx) => flow({ action: 'empty' }, ctx),
+    run: (_a, ctx) => trashFlow({ action: 'empty' }, ctx),
   }),
 ]
 
 /** How many rows of a list name their items; the rest are counted */
 const ROWS = 25
 
-const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-
-/** The first rows of a list, then how many more */
-function rows<T>(items: readonly T[], line: (t: T) => string): string[] {
-  return [...items.slice(0, ROWS).map(line), ...(items.length > ROWS ? [`- and ${items.length - ROWS} more`] : [])]
-}
-
 /** One archived session for list_archive */
-function sessionLine(s: TrashedSession): string {
+function archivedLine(s: TrashedSession): string {
   const project = s.project ? `project ${shown(s.project.name)}${s.project.exists ? '' : ' (deleted: restoring registers its folder again)'}` : 'no project'
   const keeps = s.conversationFile === 'keep' ? '; its tool conversation file stays' : ''
   const goes = goesWith(s)
-  return `- ${shown(s.name)} [${s.id}]${where(s)}: ${project}; archived ${day(s.deletedAt)}; ${plural(s.messages, 'message')}, ${bytesText(s.bytes)}${goes.length ? `; deleting for good also removes ${goes.join(' and ')}` : ''}${keeps}`
+  return `- ${shown(s.name)} [${s.id}]${where(s)}: ${project}; archived ${dayText(s.deletedAt)}; ${plural(s.messages, 'message')}, ${bytesText(s.bytes)}${goes.length ? `; deleting for good also removes ${goes.join(' and ')}` : ''}${keeps}`
 }
 
 function stepsLine(t: TrashedSubagentSteps): string {
-  return `- ${shown(t.name)} [${t.sessionId}]${where(t)}: ${plural(t.steps, 'step')} in ${plural(t.runs, 'run')}, ${bytesText(t.bytes)}, moved ${day(t.deletedAt)}`
+  return `- ${shown(t.name)} [${t.sessionId}]${where(t)}: ${plural(t.steps, 'step')} in ${plural(t.runs, 'run')}, ${bytesText(t.bytes)}, moved ${dayText(t.deletedAt)}`
 }
 
 function runLine(r: TrashedRun): string {
-  return `- ${shown(r.sessionName)} of the app ${shown(r.app.name)}${where(r)}: ${plural(r.messages, 'message')}, ${bytesText(r.bytes)}, kept ${day(r.keptAt)}`
+  return `- ${shown(r.sessionName)} of the app ${shown(r.app.name)}${where(r)}: ${plural(r.messages, 'message')}, ${bytesText(r.bytes)}, kept ${dayText(r.keptAt)}`
 }
 
 /** Why the archive did not do it, as a clause after "not <done>:" */
@@ -123,13 +115,13 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
   listed: (trash, held) => {
     const out = [`The session archive: ${plural(trash.sessions.length, 'session')}, ${plural(trash.runs.length, 'app run')}, subagent steps of ${plural(trash.steps.length, 'session')}; ${bytesText(trash.bytes)} in all.`]
     if (trash.unreached.length) out.push(`Not listed: the session archive on ${trash.unreached.map((m) => shown(m.name)).join(', ')}, which could not be reached just now.`)
-    if (trash.sessions.length) out.push('Sessions (restore_archived; delete_archived deletes one for good):', ...rows(trash.sessions, sessionLine))
-    if (trash.runs.length) out.push('Kept app runs (only delete_all_archived deletes these):', ...rows(trash.runs, runLine))
-    if (trash.steps.length) out.push('Subagent steps in the session archive (restore_archived what "steps"; delete_archived what "steps"):', ...rows(trash.steps, stepsLine))
+    if (trash.sessions.length) out.push('Sessions (restore_archived; delete_archived deletes one for good):', ...rows(trash.sessions, archivedLine, ROWS))
+    if (trash.runs.length) out.push('Kept app runs (only delete_all_archived deletes these):', ...rows(trash.runs, runLine, ROWS))
+    if (trash.steps.length) out.push('Subagent steps in the session archive (restore_archived what "steps"; delete_archived what "steps"):', ...rows(trash.steps, stepsLine, ROWS))
     if (held?.sessions.length) {
       out.push(
         'Sessions holding subagent steps that archive_subagent_steps can move to the session archive:',
-        ...rows(held.sessions, (h) => `- ${shown(h.name)} [${h.sessionId}]${where(h)}: ${plural(h.steps, 'step')} in ${plural(h.runs, 'run')}, ${bytesText(h.bytes)}`),
+        ...rows(held.sessions, (h) => `- ${shown(h.name)} [${h.sessionId}]${where(h)}: ${plural(h.steps, 'step')} in ${plural(h.runs, 'run')}, ${bytesText(h.bytes)}`, ROWS),
       )
     }
     if (!trash.sessions.length && !trash.runs.length && !trash.steps.length) out.push('The session archive is empty.')

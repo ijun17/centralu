@@ -1,18 +1,15 @@
 import { z } from 'zod'
 import { shown } from '../../place-labels.js'
 import type { UsageWindow } from '@cc/protocol'
-import type { HousekeepingRequest, HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
+import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
 import { plainQuoted } from '../../tool-answers.js'
 import { call } from '../../call-shape.js'
-import type { ToolContext } from '../context.js'
-import { answered, command } from './command.js'
+import { housekeepingFlow, preferencesFlow, command } from './command.js'
 
 /*
  * Updates: Centralu's own, and the agent CLIs it runs (which are installed, which models they offer, moving idle
  * sessions onto a newer one). Never changes the person's automatic-update setting.
  */
-
-const housekeeping = (req: HousekeepingRequest, ctx: ToolContext) => answered(ctx.ops.housekeeping?.(req, ctx.signal), 'This session cannot do this housekeeping.')
 
 export const UPDATES = [
   command('updates', {
@@ -55,19 +52,19 @@ export const UPDATES = [
     about:
       'Restarts the idle sessions that run an older agent CLI than the one installed, on the installed one. A session that is busy, or said something within the last minute, is left as it is. Acts at once.',
     args: z.object({}),
-    run: (_a, ctx) => answered(ctx.ops.preferences?.({ action: 'apply_agent_versions' }, ctx.signal), 'This session cannot change preferences.'),
+    run: (_a, ctx) => preferencesFlow({ action: 'apply_agent_versions' }, ctx),
   }),
   command('updates', {
     name: 'agent_status',
     about: 'Says which agent CLIs are installed and logged in on this computer, with their plan and limits. Reads only.',
     args: z.object({ tool: z.string().optional().describe('Only this tool, as it is named here.') }),
-    run: ({ tool }, ctx) => housekeeping({ action: 'agent_status', ...(tool?.trim() ? { tool: tool.trim() } : {}) }, ctx),
+    run: ({ tool }, ctx) => housekeepingFlow({ action: 'agent_status', ...(tool?.trim() ? { tool: tool.trim() } : {}) }, ctx),
   }),
   command('updates', {
     name: 'agent_models',
     about: 'Lists the models an agent CLI offers, with the efforts each takes (the ids update_session_settings accepts). Reads only.',
     args: z.object({ tool: z.string().describe('The tool, as agent_status names it.') }),
-    run: ({ tool }, ctx) => housekeeping({ action: 'agent_models', tool }, ctx),
+    run: ({ tool }, ctx) => housekeepingFlow({ action: 'agent_models', tool }, ctx),
   }),
 ]
 

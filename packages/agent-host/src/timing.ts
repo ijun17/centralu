@@ -7,6 +7,11 @@
 /** A time as the person reads it: HH:MM, as a machine's switch says it too (serve-switch.mjs `clockOf`) */
 export const clock = (at: number | null | undefined): string => (typeof at === 'number' ? new Date(at).toTimeString().slice(0, 5) : 'an unknown time')
 
+/** A day as a list names it, in UTC: 2026-12-05 */
+export const dayText = (at: number): string => new Date(at).toISOString().slice(0, 10)
+/** A minute as a list names it, in UTC: 2026-12-05 14:03 */
+export const minuteText = (at: number): string => new Date(at).toISOString().slice(0, 16).replace('T', ' ')
+
 /**
  * A duration as a sentence says it, in full words (ux-writing.md §1): `20 milliseconds`, `2 minutes`, `4 hours`; seconds up to
  * three minutes unless it is whole minutes, then minutes up to three hours, then hours. Compact units (`20 s`) are for labels

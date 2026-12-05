@@ -3,6 +3,12 @@ import type { ToolOutput } from '../../apps/contract.js'
 import { action, type ActionSpec } from '../action-tool.js'
 import type { CallArgs } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
+import type { AppUpkeepRequest } from '../../sessions/app-upkeep-flow.js'
+import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
+import type { MachineRequest } from '../../sessions/machine-flow.js'
+import type { PreferencesRequest } from '../../sessions/preferences-flow.js'
+import type { TrashRequest } from '../../sessions/trash-flow.js'
+import type { TrustRequest } from '../../sessions/trust-flow.js'
 
 /*
  * One command of the Assistant's `centralu` tool (docs/agent-host/tool-profiles.md "The centralu tool"): an action like
@@ -63,3 +69,11 @@ export async function answered(pending: Promise<FlowAnswer> | undefined, missing
   const r = await pending
   return r.ok ? { text: r.text } : { text: `Nothing changed: ${r.error}`, isError: true }
 }
+
+/** The commands answered by a flow, one per flow the session's operations run */
+export const trustFlow = (req: TrustRequest, ctx: ToolContext) => answered(ctx.ops.trust?.(req, ctx.signal), 'This session cannot change trust.')
+export const housekeepingFlow = (req: HousekeepingRequest, ctx: ToolContext) => answered(ctx.ops.housekeeping?.(req, ctx.signal), 'This session cannot do this housekeeping.')
+export const trashFlow = (req: TrashRequest, ctx: ToolContext) => answered(ctx.ops.trash?.(req, ctx.signal), 'This session cannot manage the session archive.')
+export const machineFlow = (req: MachineRequest, ctx: ToolContext) => answered(ctx.ops.machine?.(req, ctx.signal), 'This session cannot change linked machines.')
+export const preferencesFlow = (req: PreferencesRequest, ctx: ToolContext) => answered(ctx.ops.preferences?.(req, ctx.signal), 'This session cannot change preferences.')
+export const upkeepFlow = (req: AppUpkeepRequest, ctx: ToolContext) => answered(ctx.ops.appUpkeep?.(req, ctx.signal), 'This session cannot look after apps.')

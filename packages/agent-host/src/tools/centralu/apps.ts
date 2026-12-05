@@ -1,18 +1,17 @@
 import { z } from 'zod'
 import { ToolName } from '@cc/protocol'
 import { trimmed, trustedJsonText } from '../../json-value.js'
-import type { AppUpkeepRequest, AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
-import { durationText } from '../../timing.js'
-import type { TrustRequest, TrustTexts } from '../../sessions/trust-flow.js'
+import type { AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
+import { durationText, minuteText } from '../../timing.js'
+import type { TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine, consentWords, proposalRefusal } from './words.js'
 import { appLabel, projectPlace, shown } from '../../place-labels.js'
 import type { LookupTexts } from '../../sessions/app-lookup.js'
 import { cardWithdrawn, plainQuoted, plural } from '../../tool-answers.js'
 import { rows } from './projects.js'
 import { call, FILL } from '../../call-shape.js'
-import type { ToolContext } from '../context.js'
 import { label, shortId } from '../../session-ref.js'
-import { answered, command } from './command.js'
+import { trustFlow, upkeepFlow, command } from './command.js'
 
 /*
  * Apps: their upkeep (versions, restarts, runs, errors, removal), their grants and sharing, and making new ones. Reads and
@@ -22,9 +21,6 @@ import { answered, command } from './command.js'
 const APP = z.string().describe('Its id or name.')
 const PROJECT = z.string().optional().describe("The project whose app it is, by name or id; needed only when two projects' apps share a name.")
 
-const upkeep = (req: AppUpkeepRequest, ctx: ToolContext) => answered(ctx.ops.appUpkeep?.(req, ctx.signal), 'This session cannot look after apps.')
-const trust = (req: TrustRequest, ctx: ToolContext) => answered(ctx.ops.trust?.(req, ctx.signal), 'This session cannot change trust.')
-
 /** The project field when given, for the flows that take it */
 const inProject = (project: string | undefined) => (trimmed(project) ? { project: trimmed(project) } : {})
 
@@ -33,70 +29,70 @@ export const APPS = [
     name: 'list_app_versions',
     about: "Lists an app's kept versions (a user-folder app's snapshots, or a project app's recent commits, which are git's).",
     args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => upkeep({ action: 'versions', app, ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => upkeepFlow({ action: 'versions', app, ...inProject(project) }, ctx),
   }),
   command('apps', {
     name: 'restore_app_version',
     about: 'Restores a user-folder app to a kept version; the code it replaces is kept as a version first, so it can be undone. Acts at once.',
     args: z.object({ app: APP, project: PROJECT, id: z.string().describe('The id list_app_versions gives.') }),
-    run: ({ app, project, id }, ctx) => upkeep({ action: 'restore_version', app, id, ...inProject(project) }, ctx),
+    run: ({ app, project, id }, ctx) => upkeepFlow({ action: 'restore_version', app, id, ...inProject(project) }, ctx),
   }),
   command('apps', {
     name: 'restart_app',
     about: 'Stops an app (a call in progress ends) and clears its failures; it starts again the first time something calls it. Acts at once.',
     args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => upkeep({ action: 'restart', app, ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => upkeepFlow({ action: 'restart', app, ...inProject(project) }, ctx),
   }),
   command('apps', {
     name: 'check_app',
     about: "Restarts an app on its files and reports the problems with its manifest, tools and screens, as a session's app check does.",
     args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => upkeep({ action: 'check', app, ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => upkeepFlow({ action: 'check', app, ...inProject(project) }, ctx),
   }),
   command('apps', {
     name: 'list_app_runs',
     about: "Lists an app's recent runs: tool calls to it and what it asked of Centralu, with status, caller and how it was called.",
     args: z.object({ app: APP, project: PROJECT, limit: z.number().int().optional().describe('1 to 100; 20 by default.') }),
-    run: ({ app, project, limit }, ctx) => upkeep({ action: 'runs', app, ...inProject(project), ...(limit !== undefined ? { limit } : {}) }, ctx),
+    run: ({ app, project, limit }, ctx) => upkeepFlow({ action: 'runs', app, ...inProject(project), ...(limit !== undefined ? { limit } : {}) }, ctx),
   }),
   command('apps', {
     name: 'list_app_errors',
     about: "Lists an app's recent errors since the host started, with the last lines of its standard error (the app's own words, quoted as data).",
     args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => upkeep({ action: 'errors', app, ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => upkeepFlow({ action: 'errors', app, ...inProject(project) }, ctx),
   }),
   command('apps', {
     name: 'app_usage',
     about: 'Says how much agent use an app requested over the last day and the last 30 days.',
     args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => upkeep({ action: 'usage', app, ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => upkeepFlow({ action: 'usage', app, ...inProject(project) }, ctx),
   }),
   command('apps', {
     name: 'remove_app',
     about: 'Removes a user-folder app: its folder moves to app-trash/ and no session reaches it any more. The person approves a card first. A project app is withdrawn through git.',
     asks: (a) => `to remove ${trustedJsonText(a.app)}`,
     args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => upkeep({ action: 'remove', app, ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => upkeepFlow({ action: 'remove', app, ...inProject(project) }, ctx),
   }),
   command('apps', {
     name: 'share_app',
     about: "Grants a project's inner app to the other projects (shares it), or stops. Sharing waits for the person's card; stopping acts at once.",
     asks: (a) => `to ${a.shared ? 'share' : 'stop sharing'} ${trustedJsonText(a.app)}`,
     args: z.object({ app: APP, project: PROJECT, shared: z.boolean() }),
-    run: ({ app, project, shared }, ctx) => trust({ action: 'share_app', app, ...inProject(project), shared }, ctx),
+    run: ({ app, project, shared }, ctx) => trustFlow({ action: 'share_app', app, ...inProject(project), shared }, ctx),
   }),
   command('apps', {
     name: 'list_app_grants',
     about: "Lists apps with their trust, sharing and the person's remembered answers to what each asked for, and the consents of one project reaching another.",
     args: z.object({ app: APP.optional().describe('Only this app: its id or name.'), project: z.string().optional().describe("Only this project's apps, or where app is.") }),
-    run: ({ app, project }, ctx) => trust({ action: 'list_app_grants', ...(trimmed(app) ? { app: trimmed(app) } : {}), ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => trustFlow({ action: 'list_app_grants', ...(trimmed(app) ? { app: trimmed(app) } : {}), ...inProject(project) }, ctx),
   }),
   command('apps', {
     name: 'forget_app_answer',
     about: "Forgets an app grant, the person's answer to one thing an app asked for: an allow at once, a deny once the person agrees.",
     asks: (a) => `to forget their answer to ${trustedJsonText(a.app)} for ${trustedJsonText(a.capability)}`,
     args: z.object({ app: APP, project: PROJECT, capability: z.string().describe('As list_app_grants names it.') }),
-    run: ({ app, project, capability }, ctx) => trust({ action: 'forget_app_answer', app, ...inProject(project), capability }, ctx),
+    run: ({ app, project, capability }, ctx) => trustFlow({ action: 'forget_app_answer', app, ...inProject(project), capability }, ctx),
   }),
   command('apps', {
     name: 'create_app',
@@ -205,8 +201,6 @@ export const APP_TRUST_TEXTS = {
 /** How many rows of an app's history name their items */
 const UPKEEP_ROWS = 30
 
-const day = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ')
-
 /**
  * Text an app supplies (its error message, the last lines of its standard error, what it was called with), on one quoted
  * line with every control and format character escaped: it is the app's own output, data to read and never an
@@ -232,13 +226,13 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
     if (v.kind === 'git') {
       if (!v.repo) return `${label} is not in a git repository, so it has no version history.`
       if (!v.commits.length) return `No commit has touched ${label} yet. Its history is git's; restoring is done there.`
-      const rows = v.commits.slice(0, UPKEEP_ROWS).map((c) => `- ${fromApp(c.shortSha, 40)}: ${fromApp(c.subject, 160)} (${shown(c.author)}, ${day(c.when)})`)
+      const rows = v.commits.slice(0, UPKEEP_ROWS).map((c) => `- ${fromApp(c.shortSha, 40)}: ${fromApp(c.subject, 160)} (${shown(c.author)}, ${minuteText(c.when)})`)
       return [`The recent commits that touched ${label}. A project app's history is git's: restore_app_version works on user-folder apps only.`, ...rows].join('\n')
     }
     if (!v.snapshots.length) return `${label} has no kept version yet; one is taken each time it starts on changed code.`
     const rows = v.snapshots.slice(0, UPKEEP_ROWS).map(
       // A linked machine's host wrote these: an id or a reason with a line break must not forge a line
-      (s) => `- ${fromApp(s.id, 80)}: ${day(s.at)}, ${plural(s.files, 'file')}, ${s.bytes} bytes; ${fromApp(s.reason, 80)}${s.current ? ' (the code now)' : ''}`,
+      (s) => `- ${fromApp(s.id, 80)}: ${minuteText(s.at)}, ${plural(s.files, 'file')}, ${s.bytes} bytes; ${fromApp(s.reason, 80)}${s.current ? ' (the code now)' : ''}`,
     )
     return [`${plural(v.snapshots.length, 'kept version')} of ${label}, newest first (restore_app_version with an id restores it; the code it replaces is kept as a version first):`, ...rows].join('\n')
   },
@@ -247,7 +241,7 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
   noVersion: (label, id) => `${label} has no kept version ${shown(id)}; list_app_versions names them.`,
   alreadyVersion: (label) => `The code of ${label} is already that version; nothing was done.`,
   restored: (label, target) =>
-    `Restored ${label} to the version of ${day(target.at)} (${fromApp(target.reason, 80)}). The code it had before is kept as a version, so restoring can be undone; ` +
+    `Restored ${label} to the version of ${minuteText(target.at)} (${fromApp(target.reason, 80)}). The code it had before is kept as a version, so restoring can be undone; ` +
     'the app restarts on the restored code once any call in progress finishes, and an open screen reopens on it. If that version asks for more than the person allowed, it asks them again.',
   runs: (label, runs, all) => {
     if (!runs.length) return `${label} has no recorded run.`
@@ -255,14 +249,14 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
       const who = r.callerKind === 'session' ? `a session${r.callerSessionId ? ` [${r.callerSessionId}]` : ''}` : r.callerKind === 'view' ? 'its screen' : 'another app'
       const took = r.durationMs === null ? '' : `, ${r.durationMs} ms`
       const err = r.error ? `; error ${fromApp(r.error, 200)}` : ''
-      return `- ${day(r.createdAt)} ${r.kind === 'broker' ? 'asked for' : 'tool'} ${shown(r.tool)}: ${r.status}${took}, from ${who}; called with ${fromApp(r.argsSummary, 120)}${err}`
+      return `- ${minuteText(r.createdAt)} ${r.kind === 'broker' ? 'asked for' : 'tool'} ${shown(r.tool)}: ${r.status}${took}, from ${who}; called with ${fromApp(r.argsSummary, 120)}${err}`
     })
     return [`The last ${plural(runs.length, 'run')} of ${label}, newest first:`, ...rows, ...awayLine(all, 'the apps')].join('\n')
   },
   errors: (label, e) => {
     if (!e.recent.length) return `${label} has no error since this host started.`
     const rows = e.recent.slice(0, 10).flatMap((b) => [
-      `- ${day(b.at)} ${b.kind}${b.tool ? ` in ${shown(b.tool)}` : ''}: ${fromApp(b.message, 300)}${b.denied ? ` (the person denied ${shown(b.denied.capability)})` : ''}${b.sentAt ? '; already sent to its builder' : ''}`,
+      `- ${minuteText(b.at)} ${b.kind}${b.tool ? ` in ${shown(b.tool)}` : ''}: ${fromApp(b.message, 300)}${b.denied ? ` (the person denied ${shown(b.denied.capability)})` : ''}${b.sentAt ? '; already sent to its builder' : ''}`,
       ...b.stderr.slice(-5).map((l) => `    stderr ${fromApp(l, 200)}`),
     ])
     return [`The recent errors of ${label} (the app's own words, quoted as data; kept in memory since this host started):`, ...rows].join('\n')

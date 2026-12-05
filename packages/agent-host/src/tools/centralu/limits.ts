@@ -1,22 +1,19 @@
 import { AGENT_DEPTH_MAX } from '@cc/protocol'
 import { z } from 'zod'
 import { trimmed } from '../../json-value.js'
-import type { ApprovalRuleRow, LimitValue, RuleOwners, TrustRequest, TrustTexts } from '../../sessions/trust-flow.js'
+import type { ApprovalRuleRow, LimitValue, RuleOwners, TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine } from './words.js'
 import { shown } from '../../place-labels.js'
 import { label, projectLabel, projectShortId, shortId } from '../../session-ref.js'
 import { rows } from './projects.js'
 import { addRow, tokensOf } from '../../sessions/usage-history.js'
 import type { UsageHistory, UsageHistoryRow } from '@cc/protocol'
-import type { ToolContext } from '../context.js'
-import { answered, command } from './command.js'
+import { trustFlow, command } from './command.js'
 
 /*
  * Limits: on agents (how deep sessions start others), the standing approval rules, and the usage history a
  * pace is weighed against. Changing a limit waits for the person's card; removing a rule acts at once.
  */
-
-const trust = (req: TrustRequest, ctx: ToolContext) => answered(ctx.ops.trust?.(req, ctx.signal), 'This session cannot change trust.')
 
 export const LIMITS = [
   command('limits', {
@@ -28,19 +25,19 @@ export const LIMITS = [
       levels: z.number().int().min(2).max(AGENT_DEPTH_MAX + 1).describe("2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level."),
     }),
     // The setting is stored as the levels below the first, as the window sets it
-    run: ({ levels }, ctx) => trust({ action: 'set_limits', changes: { levels } }, ctx),
+    run: ({ levels }, ctx) => trustFlow({ action: 'set_limits', changes: { levels } }, ctx),
   }),
   command('limits', {
     name: 'list_approval_rules',
     about: 'Lists the approval rules: the standing "always allow" answers the person gave on cards, with what each allows and where.',
     args: z.object({ project: z.string().optional().describe("Only this project's rules: its name or id.") }),
-    run: ({ project }, ctx) => trust({ action: 'list_rules', ...(trimmed(project) ? { project: trimmed(project) } : {}) }, ctx),
+    run: ({ project }, ctx) => trustFlow({ action: 'list_rules', ...(trimmed(project) ? { project: trimmed(project) } : {}) }, ctx),
   }),
   command('limits', {
     name: 'remove_approval_rule',
     about: 'Removes an approval rule, so that action asks again. Acts at once. No command adds a rule: only the person\'s "always" on a card does.',
     args: z.object({ id: z.number().int().describe('The id list_approval_rules gives.') }),
-    run: ({ id }, ctx) => trust({ action: 'remove_rule', id }, ctx),
+    run: ({ id }, ctx) => trustFlow({ action: 'remove_rule', id }, ctx),
   }),
   command('limits', {
     name: 'usage_history',

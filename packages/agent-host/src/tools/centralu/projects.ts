@@ -1,16 +1,15 @@
 import { z } from 'zod'
 import { trimmed, trustedJsonText } from '../../json-value.js'
-import type { HousekeepingRequest, HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
+import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
 import { plural } from '../../tool-answers.js'
-import type { TrustRequest, TrustTexts } from '../../sessions/trust-flow.js'
+import type { TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine, consentWords } from './words.js'
 import { acrossRefused } from '../remote-texts.js'
 import { nothingWas } from '../project-texts.js'
 import { projectPlace, shown, shownPath } from '../../place-labels.js'
 import { call, FILL } from '../../call-shape.js'
 import { projectLabel } from '../../session-ref.js'
-import type { ToolContext } from '../context.js'
-import { answered, command } from './command.js'
+import { trustFlow, housekeepingFlow, command } from './command.js'
 
 /*
  * Projects: making and adding them, their trust, and reading one's files and git. The card is the permission for a new
@@ -19,9 +18,6 @@ import { answered, command } from './command.js'
  */
 
 const PROJECT = z.string().describe('Its name or id, from list_projects.')
-
-const trust = (req: TrustRequest, ctx: ToolContext) => answered(ctx.ops.trust?.(req, ctx.signal), 'This session cannot change trust.')
-const housekeeping = (req: HousekeepingRequest, ctx: ToolContext) => answered(ctx.ops.housekeeping?.(req, ctx.signal), 'This session cannot do this housekeeping.')
 
 /** Where to start work in a project just made or added */
 /** `web-shop (p_3f2a91c0)`, and the machine it is on */
@@ -86,32 +82,32 @@ export const PROJECTS = [
     name: 'list_projects',
     about: 'Lists the projects with their id, folder, machine and whether each is trusted.',
     args: z.object({}),
-    run: (_a, ctx) => trust({ action: 'list_projects' }, ctx),
+    run: (_a, ctx) => trustFlow({ action: 'list_projects' }, ctx),
   }),
   command('projects', {
     name: 'set_project_trust',
     about: "Trusts a project (its apps run, its settings apply) or takes trust away. Either waits for the person's card.",
     asks: (a) => `to ${a.trusted ? 'trust' : 'stop trusting'} ${trustedJsonText(a.project)}`,
     args: z.object({ project: PROJECT, trusted: z.boolean() }),
-    run: ({ project, trusted }, ctx) => trust({ action: 'project_trust', project, trusted }, ctx),
+    run: ({ project, trusted }, ctx) => trustFlow({ action: 'project_trust', project, trusted }, ctx),
   }),
   command('projects', {
     name: 'revoke_project_consent',
     about: 'Revokes a grant of one project reaching another (a remembered consent), so the next reach asks again. Acts at once.',
     args: z.object({ from: z.string().describe('Project name or id.'), to: z.string().describe('Project name or id.'), kind: z.enum(['delegate', 'apps', 'agents']) }),
-    run: ({ from, to, kind }, ctx) => trust({ action: 'revoke_consent', from, to, kind }, ctx),
+    run: ({ from, to, kind }, ctx) => trustFlow({ action: 'revoke_consent', from, to, kind }, ctx),
   }),
   command('projects', {
     name: 'project_git_status',
     about: "Says a project's branch, how many files changed and its origin. Reads only.",
     args: z.object({ project: PROJECT }),
-    run: ({ project }, ctx) => housekeeping({ action: 'git_status', project }, ctx),
+    run: ({ project }, ctx) => housekeepingFlow({ action: 'git_status', project }, ctx),
   }),
   command('projects', {
     name: 'search_project_files',
     about: "Finds files of a project by part of their name, as the composer's @ does. Reads only.",
     args: z.object({ project: PROJECT, query: z.string(), limit: z.number().int().optional().describe('1 to 50; 20 by default.') }),
-    run: ({ project, query, limit }, ctx) => housekeeping({ action: 'search_files', project, query, ...(limit !== undefined ? { limit } : {}) }, ctx),
+    run: ({ project, query, limit }, ctx) => housekeepingFlow({ action: 'search_files', project, query, ...(limit !== undefined ? { limit } : {}) }, ctx),
   }),
 ]
 
@@ -137,9 +133,9 @@ export const PROJECT_HOUSEKEEPING_TEXTS = {
 /** How many rows of a list name their items; the rest are counted */
 const ROWS = 50
 
-/** The first rows of a list, then how many more */
-export function rows<T>(items: readonly T[], line: (t: T) => string): string[] {
-  return [...items.slice(0, ROWS).map(line), ...(items.length > ROWS ? [`- and ${items.length - ROWS} more`] : [])]
+/** The first rows of a list (`max`, 50 unless a list says), then how many more */
+export function rows<T>(items: readonly T[], line: (t: T) => string, max = ROWS): string[] {
+  return [...items.slice(0, max).map(line), ...(items.length > max ? [`- and ${items.length - max} more`] : [])]
 }
 
 /** The trust answers of the projects area: the projects, their trust, and the consents between them */
