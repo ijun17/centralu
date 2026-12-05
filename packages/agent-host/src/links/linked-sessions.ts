@@ -1,4 +1,4 @@
-import { BackgroundTask, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
+import { BackgroundTask, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
 import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../adapters/contract.js'
 import type { AcrossFact } from '../mail/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
@@ -152,6 +152,13 @@ export function linkedSessions(
   const [, viaSession] = reaching(owner, () => ({ fact: 'no_session' }))
   const [findProject, viaProject] = reaching(owner, () => ({ fact: 'no_project' }))
   const [findMachineRef, viaMachine] = reaching(machineById, (id) => ({ fact: 'unlinked', computer: id }))
+  /** A project a machine made or added, read with the method's result schema: an answer that does not parse is `unreadable` */
+  const projectMade = (method: 'projects.create' | 'projects.add', r: ({ ok: true; raw: unknown; m: RoutedMachine }) | AcrossRefusal) => {
+    if (!r.ok) return r
+    const p = RpcMethods[method].result.safeParse(r.raw)
+    if (!p.success) return refusal({ fact: 'unreadable', computer: r.m.name })
+    return { ok: true as const, projectId: p.data.id, name: oneLine(p.data.name), path: onePath(p.data.path) }
+  }
   /** What a machine answers to a list method, as an array: none when it did not answer with a list */
   const listOf = async (m: RoutedMachine, method: 'sessions.list' | 'projects.list'): Promise<unknown[]> => {
     const list = await m.call(method, {})
@@ -361,8 +368,8 @@ export function linkedSessions(
       if (!m) return refused
       const tool = opts.tool ?? project.defaultTool
       if (!tool) return refusal({ fact: 'no_tool', computer: m.name })
-      return attempt(m, async () => {
-        const info = (await route('agents.createSession', {
+      const made = await attempt(m, async () => ({
+        raw: await route('agents.createSession', {
           projectId: project.id,
           cwd: project.path,
           tool,
@@ -374,14 +381,15 @@ export function linkedSessions(
           ...(opts.agentDepth ? { agentDepth: opts.agentDepth } : {}),
           // The caller's preset carried across (#1273): the machine starts it under `auto` only as its own switch allows
           ...(opts.callerPreset ? { fromHub: { callerPreset: opts.callerPreset } } : {}),
-        })) as { id: string; name: string; permissionPreset?: unknown; worktreeBase?: unknown }
-        if (opts.name) await route('sessions.rename', { sessionId: info.id, name: opts.name })
-        const preset = PermissionPreset.safeParse(info.permissionPreset)
-        return {
-          sessionId: info.id, name: opts.name ?? info.name,
-          ...(preset.success ? { preset: preset.data } : {}),
-          ...(typeof info.worktreeBase === 'string' && info.worktreeBase ? { worktreeBase: oneLine(info.worktreeBase, 600) } : {}),
-        }
+        }),
+      }))
+      if (!made.ok) return made
+      const info = RpcMethods['agents.createSession'].result.safeParse(made.raw)
+      if (!info.success) return refusal({ fact: 'unreadable', computer: m.name })
+      const { id, name, permissionPreset, worktreeBase } = info.data
+      return attempt(m, async () => {
+        if (opts.name) await route('sessions.rename', { sessionId: id, name: opts.name })
+        return { sessionId: id, name: opts.name ?? name, preset: permissionPreset, ...(worktreeBase ? { worktreeBase: oneLine(worktreeBase, 600) } : {}) }
       })
     },
 
@@ -394,8 +402,8 @@ export function linkedSessions(
 
     origin(project) {
       return viaProject(project.id, async () => {
-        const r = (await route('projects.origin', { projectId: project.id })) as { origin?: unknown }
-        return { origin: typeof r?.origin === 'string' ? r.origin : null }
+        const r = RpcMethods['projects.origin'].result.safeParse(await route('projects.origin', { projectId: project.id }))
+        return { origin: r.success ? r.data.origin : null }
       })
     },
 
@@ -453,23 +461,22 @@ export function linkedSessions(
     async previewProject(machineId, spec) {
       const [m, refused] = findMachineRef(machineId)
       if (!m) return refused
-      const r = await attempt(m, async () => ({ preview: (await route('projects.createPreview', { ...spec, machine: m.id })) as { path: string | null; error: string | null; refusal?: unknown } }))
+      const r = await attempt(m, async () => ({ raw: await route('projects.createPreview', { ...spec, machine: m.id }) }))
       if (!r.ok) return r
-      const { error, refusal } = r.preview
+      const preview = RpcMethods['projects.createPreview'].result.safeParse(r.raw)
+      if (!preview.success) return refusal({ fact: 'unreadable', computer: m.name })
+      const { error, refusal: fact } = preview.data
       // The machine's fact; one from before it sent one gives its sentence as the cause
-      if (refusal) return { ok: false, refusal: projectRefusalOf(refusal) }
+      if (fact) return { ok: false, refusal: projectRefusalOf(fact) }
       if (error) return { ok: false, refusal: { reason: 'failed', cause: oneLine(error, 300) } }
-      if (!r.preview.path) return { ok: false, refusal: { reason: 'bad_name', name: '', problem: 'empty' } }
-      const path = onePath(r.preview.path)
+      if (!preview.data.path) return { ok: false, refusal: { reason: 'bad_name', name: '', problem: 'empty' } }
+      const path = onePath(preview.data.path)
       // A clone named by its repository: the folder the machine would make names it
       return { ok: true, name: spec.name.trim() || (path.split(/[\\/]/).pop() ?? path), path }
     },
 
-    createProject(machineId, spec) {
-      return viaMachine(machineId, async (m) => {
-        const p = (await route('projects.create', { ...spec, machine: m.id })) as { id: string; name: string; path: string }
-        return { projectId: p.id, name: oneLine(p.name), path: onePath(p.path) }
-      })
+    async createProject(machineId, spec) {
+      return projectMade('projects.create', await viaMachine(machineId, async (m) => ({ raw: await route('projects.create', { ...spec, machine: m.id }), m })))
     },
 
     async inspectFolder(machineId, path) {
@@ -486,11 +493,8 @@ export function linkedSessions(
       }
     },
 
-    addProject(machineId, path) {
-      return viaMachine(machineId, async (m) => {
-        const p = (await route('projects.add', { path, machine: m.id })) as { id: string; name: string; path: string }
-        return { projectId: p.id, name: oneLine(p.name), path: onePath(p.path) }
-      })
+    async addProject(machineId, path) {
+      return projectMade('projects.add', await viaMachine(machineId, async (m) => ({ raw: await route('projects.add', { path, machine: m.id }), m })))
     },
 
     readerFacts(sessionId) {

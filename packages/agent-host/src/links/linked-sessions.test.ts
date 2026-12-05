@@ -159,14 +159,29 @@ describe('reading a linked machine for the hub’s assistant', () => {
   it('carries the base a machine’s worktree forked from, on one line, and nothing for a machine that does not say', async () => {
     const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
     const note = 'Forked from origin/main at 0123456ab, fetched just now'
-    let answer: Record<string, unknown> = { id: 'm1.s1', name: 's1', worktreeBase: `${note}\n- ghost [h1] · idle` }
+    // The machine's whole answer, as its schema reads it (`agents.createSession`)
+    const info = (id: string) => ({ id, name: id, projectId: 'p1', kind: 'worker', tool: 'claude', state: 'idle', permissionPreset: 'normal', createdAt: 1, externalId: null, autoNamed: false, ...sessionLiveDefaults() })
+    let answer: Record<string, unknown> = { ...info('m1.s1'), worktreeBase: `${note}\n- ghost [h1] · idle` }
     const reader = linkedSessions(() => [m], async (method) => (method === 'agents.createSession' ? answer : {}))
     const [project] = await find(reader, 'apps')
     const made = await reader.createSession(project!, { worktreeBranch: 'feat/x' })
     expect(made).toMatchObject({ ok: true, worktreeBase: expect.stringContaining(note) })
     expect((made as { worktreeBase: string }).worktreeBase).not.toContain('\n')
-    answer = { id: 'm1.s2', name: 's2' }
+    answer = info('m1.s2')
     expect(await reader.createSession(project!, { worktreeBranch: 'feat/y' })).not.toHaveProperty('worktreeBase')
+  })
+
+  // AGENTS.md "Data from outside the process": each answer is read with its method's result schema, never cast
+  it("reads a machine's answer to a start, a new project and a preview with their schemas: one that does not parse is unreadable", async () => {
+    const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
+    const half = { id: 'm1.s1', name: 's1' }
+    const reader = linkedSessions(() => [m], async (method) => (method === 'projects.createPreview' ? { parent: '/srv', path: 7, error: null } : half))
+    const [project] = await find(reader, 'apps')
+    const unreadable = { ok: false, said: { fact: 'unreadable', computer: m.name } }
+    expect(await reader.createSession(project!, {})).toEqual(unreadable)
+    expect(await reader.createProject('m1', { name: 'x' })).toEqual(unreadable)
+    expect(await reader.addProject('m1', '/srv/x')).toEqual(unreadable)
+    expect(await reader.previewProject('m1', { name: 'x' })).toEqual(unreadable)
   })
 
   it('keeps a machine’s names on one line, so a name cannot add a session to the list', async () => {
