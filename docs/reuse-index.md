@@ -164,7 +164,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `approvalNotes` | `(d: ApprovalDetail): string[]` | Printed under the command and in a row's tooltip (#683) | approval/approval.ts |
 | `arrangeGrid` | `(spans: readonly GridSpan[], width: number, height: number): GridArrangement` | `columnsFor`'s rule with spans counted in. | grid/span.ts |
 | `arrangePanels` | `(present: readonly string[], saved: ProjectArrangement \| undefined): string[]` | Unavailable ids are skipped, not erased: an app catalog can be temporarily incomplete. | grid/project.ts |
-| `asksRow` | `(m: Pick<MachineInfo, 'asks' \| 'name'>): { label: string; on: boolean; confirm: string; note: string \| null } \| null` | The reverse direction's switch (#550, docs/plans/remote-hub.md §12.7) | machines/machines.ts |
 | `autostartRow` | `(m: Pick<MachineInfo, 'autostart' \| 'name'>): AutostartRow \| null` | docs/plans/remote-hub.md §10.4 (per machine, off by default). | machines/machines.ts |
 | `awayNote` | `(m: Pick<MachineInfo, 'lastConnectedAt' \| 'nextAttemptAt'>, now: number): { lastConnected: string \| null; next: string \| null }` | Under an away row's headline (#1398); the raw ssh line is `error`, shown as details | machines/machines.ts |
 | `backgroundCount` | `(all: readonly BackgroundTask[]): number` | The number the header and the sidebar show — running tasks that are activity (ambient excluded). | session/background.ts |
