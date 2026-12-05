@@ -1,7 +1,5 @@
 import { usePresence } from '../../components/presence.js'
-import { groupTasks, openTaskCount, shownTasks, taskKey, type InboxItem } from '@cc/core'
-import { useLabelNow } from '../../app/useLabelNow.js'
-import { nextWaitingTick } from '../../app/labelClock.js'
+import { groupTasks, openTaskCount, shownTasks, taskKey } from '@cc/core'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { EDGE } from '../../components/anchored.js'
 import { useKeepInView } from '../../app/useKeepInView.js'
@@ -9,19 +7,12 @@ import { isTextEntry, pressesItself } from '../../app/keys.js'
 import { useStore } from '../../store/store.js'
 import { projectLabelOf } from '../../store/names.js'
 import { useInbox } from '../../store/selectors.js'
-import { appCanLines } from '../../store/uses-lines.js'
 import { inboxCovered, inboxKeyAction } from './inboxKeys.js'
-import { inboxStateLabel } from './inboxLabel.js'
 import { useFocusReturn } from '../../components/focusReturn.js'
-import { CONTINUE_WORDS, inboxListing, turnStop, type Interruption, type MailTaskRow, type SessionState } from '@cc/protocol/client'
-import {
-  Kbd,
-  StateDot,
-  formatWaiting,
-  waitingTone,
-} from '../../components/primitives.jsx'
-import { SessionMachineTag } from '../machines/MachineTag.jsx'
-import { RowApproval, useRowsSettled } from '../approval/RowApproval.jsx'
+import type { MailTaskRow } from '@cc/protocol/client'
+import { Kbd } from '../../components/primitives.jsx'
+import { InboxSessionRow, doneable } from './InboxSessionRow.jsx'
+import { useRowsSettled } from '../approval/RowApproval.jsx'
 import { MailRow } from './MailRows.jsx'
 import { AskCard } from './AskCard.jsx'
 import { arrangeInbox, CURSOR_START, rowKeyOf, settleCursor, type InboxCursor } from './inboxList.js'
@@ -314,7 +305,7 @@ export function Inbox() {
                           row.kind === 'mail' ? (
                             <AskCard key={`m:${row.mail.id}`} mail={row.mail} active={place === cursor} leaving={place === null} />
                           ) : (
-                            <SessionRow
+                            <InboxSessionRow
                               key={row.item.id}
                               it={row.item}
                               project={projectLabelOf(projects, row.item.projectId)}
@@ -419,114 +410,4 @@ function Nothing() {
       <span className="mt-1 block text-xs text-ink-faint">Finished agents collect here</span>
     </p>
   )
-}
-
-/** A session of the list: what it waits for, its time, Continue and Done, and the approval it asks, when it is a plain one */
-function SessionRow({ it, project, active, settled, onOpen }: { it: InboxItem; project: string; active: boolean; settled: boolean; onOpen: () => void }) {
-  const markDone = useStore((s) => s.markDone)
-  const send = useStore((s) => s.send)
-  const stop = turnStop(it)
-  return (
-    <li
-      data-cursor={active || undefined}
-      className={`@container rounded-field transition-colors ${
-        active ? 'bg-surface-hover/50' : 'hover:bg-surface-hover/25'
-      }`}
-    >
-      <div className="flex items-center">
-        <button
-          className="flex min-w-0 flex-1 items-center gap-2.5 py-2 pl-3 pr-3 text-left @max-[32rem]:flex-wrap @max-[32rem]:gap-y-0.5"
-          onClick={onOpen}
-          data-testid={`inbox-item-${it.id}`}
-        >
-          <StateDot state={it.state} />
-          {/* Narrow, the name takes what the line leaves and the project at most two fifths: cut, so neither wraps to a line of its own */}
-          <span className={`truncate text-md @max-[32rem]:grow @max-[32rem]:basis-0 ${it.unread ? 'text-ink' : 'text-ink-muted'}`}>
-            {it.name}
-          </span>
-          <span className="truncate text-xs text-ink-faint @max-[32rem]:max-w-2/5">
-            {project}
-          </span>
-          {/* Which machine it waits on (#82): an approval answered here acts there. A proposal is this host's */}
-          {!it.proposal && !it.arrival && (
-            <SessionMachineTag sessionId={it.id} testId={`inbox-machine-${it.id}`} />
-          )}
-          {/*
-            The state gives way with the name, so nothing runs out of the button under Continue (#2455). Narrow, the state and
-            time take a line of their own under the name, in from the dot, the state's words wrapping rather than cut
-          */}
-          <span className="ml-auto flex min-w-0 items-center gap-2.5 @max-[32rem]:ml-0 @max-[32rem]:basis-full @max-[32rem]:pl-5">
-            <span
-              className="max-w-64 truncate text-xs text-ink-faint @max-[32rem]:max-w-none @max-[32rem]:whitespace-normal"
-              title={it.arrival ? arrivalAsks(it.arrival.asks) : undefined}
-              data-testid={it.arrival ? `inbox-arrival-asks-${it.id}` : undefined}
-            >
-              {it.arrival ? arrivalAsks(it.arrival.asks) : inboxStateLabel(it, stop)}
-            </span>
-            {/* The longer the wait, the brighter it gets — time pressure is stated without any new shape */}
-            <WaitingTime since={it.waitingSince} />
-          </span>
-        </button>
-        {/*
-          Continue (#698): a turn the network, a quit or its tool cut short goes on with one message; the agent
-          still has its conversation. A stop Centralu continues by itself (#1415) says when, and this sends it now.
-        */}
-        {(stop?.kind === 'wait' || stop?.kind === 'stopped') && (
-          <button
-            className="mr-1.5 shrink-0 rounded-full border border-line px-2.5 py-0.5 text-xs text-ink transition-colors hover:bg-surface-hover"
-            onClick={() => void send(it.id, CONTINUE_WORDS)}
-            aria-label={`Continue: ${it.name}`}
-            title={`Sends "${CONTINUE_WORDS}"`}
-            data-testid={`inbox-continue-${it.id}`}
-          >
-            {stop.kind === 'wait' ? 'Continue now' : 'Continue'}
-          </button>
-        )}
-        {/* Done (#669): the answer was read elsewhere or needs nothing more; marks it read without opening it */}
-        {doneable(it) && (
-          <button
-            className="mr-2 shrink-0 rounded-full border border-line px-2.5 py-0.5 text-xs text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
-            onClick={() => void markDone(it.id)}
-            aria-label={`Done: ${it.name}`}
-            data-testid={`inbox-done-${it.id}`}
-          >
-            Done
-          </button>
-        )}
-      </div>
-      {/* What the approval asks, and Allow / Deny where the card's question is a plain yes or no (#543) */}
-      {it.state === 'waiting_approval' && !it.proposal && (
-        <RowApproval
-          sessionId={it.id}
-          keys={active}
-          settled={settled}
-          onOpen={onOpen}
-        />
-      )}
-    </li>
-  )
-}
-
-function WaitingTime({ since }: { since: number | null }) {
-  const next = useCallback((now: number) => (since === null ? null : nextWaitingTick(since, now)), [since])
-  const now = useLabelNow(since === null ? null : next)
-  const elapsed = since === null ? 0 : Math.max(0, now - since)
-  return (
-    <span className={`readout w-16 shrink-0 text-right text-xs @max-[32rem]:w-auto ${waitingTone(elapsed)}`}>
-      {formatWaiting(elapsed)}
-    </span>
-  )
-}
-
-/** Rows Done applies to (#669): those listed only while unread (a finished turn, a stopped one, #698), and an error (#1549) */
-function doneable(it: { state: SessionState; interruption?: Interruption | null }): boolean {
-  return it.state === 'error' || inboxListing(it) === 'unread'
-}
-
-/**
- * What an app a trusted project gained can do (#1141, `appCanLines`), for its inbox notice: it is trusted with the
- * project, so what it declares runs without asking (#2237)
- */
-function arrivalAsks(asks: readonly string[]): string {
-  return `Trusted with its project. ${appCanLines(asks).join('. ')}`
 }

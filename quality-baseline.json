@@ -17,7 +17,7 @@
     "packages/agent-host": {
       "files": 563,
       "ftaOver60": 77,
-      "clones": 17,
+      "clones": 16,
       "duplicatedPercent": 0.29,
       "similarFunctions": 5,
       "sameNameHelpers": 63,
@@ -70,7 +70,7 @@
       "clones": 12,
       "duplicatedPercent": 0.35,
       "similarFunctions": 2,
-      "sameNameHelpers": 23,
+      "sameNameHelpers": 22,
       "prosePairs": 31,
       "classListPairs": 236
     }
@@ -90,8 +90,8 @@
       "packages/agent-host/src/apps/external/runtime.ts": 32,
       "packages/agent-host/src/sessions/session-events.ts": 27,
       "packages/agent-host/src/adapters/codex/session.ts": 30,
-      "packages/agent-host/src/mail/host-mail.ts": 25,
-      "packages/ui/src/store/store.ts": 29
+      "packages/ui/src/store/store.ts": 29,
+      "packages/agent-host/src/adapters/claude/index.ts": 27
     },
     "fanIn": {
       "packages/protocol/src/index.ts": 359,

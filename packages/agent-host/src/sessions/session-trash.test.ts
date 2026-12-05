@@ -65,7 +65,7 @@ describe('the session archive itself', () => {
   it('emptying goes on past a failure and says which', async () => {
     const store = { trash: { listTrash: () => [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }] }, subagentSteps: { listTrashed: () => [] } } as unknown as Store
     const trash = trashWith({ store })
-    trash.purgeSession = async (id: string) => {
+    trash.purge.purgeSession = async (id: string) => {
       if (id === 'b') throw new Error('the folder is in use')
     }
     expect(await trash.emptyTrash()).toEqual({ purged: 2, failed: [{ sessionId: 'b', name: 'B', error: 'the folder is in use' }] })

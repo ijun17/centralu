@@ -1,10 +1,9 @@
 import type { ModelWindows } from './auto-compact.js'
-import { restoreWorktreeRecovery, stageWorktreeRecoveryRemoval, worktreeRecoveryBytes, type WorktreeRecovery } from '../dev-services/worktree-recovery.js'
+import { restoreWorktreeRecovery, worktreeRecoveryBytes, type WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { SessionAppsHub } from './session-apps.js'
 import type { TurnWait } from './turn-wait.js'
 import { basename } from 'node:path'
-import { isAssistantAgentFolder } from './assistant-home.js'
 import { plainQuoted } from '../tool-answers.js'
 import { existsSync, statSync } from 'node:fs'
 import {
@@ -20,28 +19,21 @@ import {
   type TrashedSession,
   type TrashedSubagentSteps,
   type ToolName,
-  errorMessage,
   isAssistantKind,
 } from '@cc/protocol'
-import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
-import type { Store } from '../dev-services/store.js'
-import { gitWorktreeRemove } from '../dev-services/git-worktree.js'
-import { branchWasThereKey } from './worktree-sessions.js'
+import type { SessionHandle } from '../adapters/contract.js'
+import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from './session-purge.js'
 import { Starred } from './starred.js'
-import { attachmentBytes, clearAttachments } from '../dev-services/attachments.js'
+import { attachmentBytes } from '../dev-services/attachments.js'
 import { withHubMark } from './hub-preset.js'
 import { handoffNoteBytes } from '../dev-services/handoff-notes.js'
-import { codeIntelligenceKey } from './session-facts.js'
 import type { DelegationFlow } from './delegation-flow.js'
-import type { RestartPolicy } from './restart-policy.js'
 import type { WorktreeSessions } from './worktree-sessions.js'
 import type { HostCards } from './host-cards.js'
-import type { SessionRecord } from './session-record.js'
 import { rpcError } from '../rpc-error.js'
 import type { SubagentStepsRow } from '../dev-services/store/subagent-steps.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { CardRests } from './card-rest.js'
-import { realOs } from '../os/real.js'
 import type { TurnContinue } from './turn-continue.js'
 import type { WakeRefused } from './session-texts.js'
 
@@ -50,8 +42,7 @@ import type { WakeRefused } from './session-texts.js'
  * it with getters for its fields, so each is read when used, never kept.
  */
 
-export type SessionTrashHost = {
-  readonly adapters: Map<string, AgentAdapter>
+export type SessionTrashHost = SessionPurgeHost & {
   readonly appsHub: SessionAppsHub | null
   readonly children: ChildOwnership
   readonly delegationFlow: DelegationFlow
@@ -71,29 +62,20 @@ export type SessionTrashHost = {
   readonly handles: Map<string, SessionHandle>
   handoffHeir: (sessionId: string) => string | null
   readonly hostCards: HostCards
-  readonly meta: Map<string, SessionInfo>
   moveChildren: (from: string, to: string, scope: 'kept' | 'goes' | 'removed') => unknown
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
   readonly prCheckedAt: Map<string, number>
   projectInfo: (id: string, path: string) => Promise<ProjectInfo>
-  readonly record: SessionRecord
   readonly modelWindows: Pick<ModelWindows, "forget">
-  readonly recoveryRepair: Promise<void>
-  readonly restartPolicy: RestartPolicy
   /** A wake or a resume under way (`SessionManager.resuming`): the session is about to take a turn */
   readonly resuming: ReadonlyMap<string, unknown>
   readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>
   stopWatchingReconnect: (sessionId: string) => void
   readonly turnContinue: Pick<TurnContinue, 'forget'>
-  readonly store: Store
-  sweepOrphanHandoffNotes: (projectId?: string) => Promise<void>
-  /** The purged session's usage counts not yet written are dropped (the store deleted the written ones, §6.2) */
-  forgetUsage: (sessionId: string) => void
   readonly turnObservers: Map<string, Set<TurnWait>>
   untilWakeWithdrawn: (sessionId: string, why: WakeRefused) => Promise<void>
   readonly updateApplyConsents: Set<string>
   readonly worktrees: WorktreeSessions
-  readonly worktreeRoot: string
 }
 
 /**
@@ -104,7 +86,12 @@ export type SessionTrashHost = {
  * of the session manager as it was; what it reaches of the manager is `SessionTrashHost`.
  */
 export class SessionTrash {
-  constructor(private readonly host: SessionTrashHost) {}
+  /** Deleting for good (session-purge.ts) */
+  readonly purge: SessionPurge
+
+  constructor(private readonly host: SessionTrashHost) {
+    this.purge = new SessionPurge(host, (sessionId, run) => this.trashOp(sessionId, run))
+  }
 
   readonly trashing = new Map<string, Promise<void>>()
   /**
@@ -295,7 +282,7 @@ export class SessionTrash {
      */
     const externalId = m.externalId ?? m.importedFrom
     if (removeExternal && externalId && !this.host.adapters.get(m.tool)?.deleteExternalConversation) {
-      throw rpcError(`${m.tool} does not support deleting its conversation file`)
+      throw cannotDeleteConversation(m.tool)
     }
     /*
      * If a wake is in progress, it is withdrawn and this waits for it to finish (#163): without the wait, a wake would place a
@@ -543,124 +530,17 @@ export class SessionTrash {
     })
   }
 
-  /**
-   * Deletes a session in the session archive for good (#204) — only the person, only from Settings. The agents' tools and the
-   * apps' broker have no path here; the RPC is the only caller.
-   *
-   * Order: the tool's conversation file first, when the person chose it. If that fails the purge stops and the
-   * session stays in the session archive — answering "deleted" while the original lives is the worst outcome (a person
-   * believes 550MB is gone). It is skipped when a live session holds the same conversation (it was pulled back
-   * from Past conversations meanwhile): deleting it would take that session's history. Then the worktree, when
-   * chosen (a failure does not stop the purge — its folder is plain files the person can still remove). Then our
-   * rows, and last the recovery files, the attachments and the handoff note, which have to outlive the rows that
-   * point at them.
-   */
-  async purgeSession(sessionId: string): Promise<void> {
-    return this.trashOp(sessionId, async () => {
-      await this.host.recoveryRepair
-      const t = this.host.store.trash.trashedSession(sessionId)
-      if (!t) throw rpcError(`Not in the session archive: ${sessionId}`, 'session_not_found')
-      const { session: s, record } = t
-      const cwd = this.host.store.sessions.sessionCwd(sessionId) ?? s.worktree?.path ?? record.projectPath
-      const externalId = s.externalId ?? s.importedFrom
-      if (record.removeExternal && externalId) {
-        const held = [...this.host.meta.values()].some(
-          (x) => x.tool === s.tool && (x.externalId === externalId || x.importedFrom === externalId),
-        )
-        if (!held) {
-          const adapter = this.host.adapters.get(s.tool)
-          if (!adapter?.deleteExternalConversation) {
-            throw rpcError(`${s.tool} does not support deleting its conversation file`)
-          }
-          if (!cwd) throw rpcError('The folder this conversation ran in is unknown')
-          await adapter.deleteExternalConversation(externalId, cwd)
-        }
-      }
-      if (record.removeWorktree && s.worktree && record.projectPath) {
-        /*
-         * Removed with force — reaching this point means the person was told "there are uncommitted
-         * changes" and answered delete anyway. Without force, git would refuse and nothing would ever
-         * get removed at all.
-         */
-        /*
-         * A removal that fails stops the purge, and the entry stays to be tried again (#841 item 6): swallowed, the
-         * record went and the folder stayed, with nothing left in Centralu that knew of it. A folder already gone is
-         * what was asked for.
-         */
-        const path = s.worktree.path
-        const repo = record.projectPath
-        await gitWorktreeRemove(repo, path, { worktreeRoot: this.host.worktreeRoot }).catch((e: unknown) => {
-          if (!existsSync(path)) return
-          // The project folder moved or went (#990): git has no repository to remove it from, and only the person can
-          if (!existsSync(repo)) {
-            throw rpcError(`The project folder ${repo} is not there any more (moved or deleted), so git cannot remove its worktree at ${path}. It stays in the session archive: delete that folder yourself, then delete this entry again.`)
-          }
-          const cause = errorMessage(e).trim()
-          throw rpcError(`Could not remove the worktree at ${path}: ${cause}. It stays in the session archive; remove the folder or fix the cause, then delete it again.`)
-        })
-      }
-      /*
-       * The recovery files go only once the rows are gone (#647): cleared first, a failed database step would leave
-       * a trash entry nothing can restore. Set aside before, so a folder that cannot be removed still stops the
-       * purge while the entry is retryable; put back when the rows stay.
-       */
-      const recoveryRemoval = await stageWorktreeRecoveryRemoval(sessionId)
-      try {
-        await this.host.store.trash.purgeSession(sessionId)
-        // Straight after the rows went, with nothing awaited between: a flush cannot bring them back
-        this.host.forgetUsage(sessionId)
-        this.host.restartPolicy.forgetBackground(sessionId)
-        this.host.store.settings.deleteAppSetting(codeIntelligenceKey(sessionId))
-        this.host.store.settings.deleteAppSetting(branchWasThereKey(sessionId))
-      } catch (e) {
-        // Not swallowed: the folder left aside carries the session id, and the next start puts it back (#647)
-        await recoveryRemoval.abort().catch((cause: Error) => console.error(`[archive] recovery files of ${sessionId.slice(0, 8)} could not be put back after a failed purge and stay aside until the next start: ${cause.message}`))
-        throw e
-      }
-      await recoveryRemoval.commit().catch(() => {})
-      await clearAttachments(sessionId).catch(() => {})
-      // An Assistant's child worked in a folder of its own (#853, #994), which goes with it
-      if (cwd && isAssistantAgentFolder(cwd)) {
-        await realOs().files.promises.rm(cwd, { recursive: true, force: true }).catch((e: Error) => console.error(`[archive] the folder of ${sessionId.slice(0, 8)} could not be removed: ${e.message}`))
-      }
-      /*
-       * Sweeps up the handoff note that lost its purpose along with this session (#106). It matters
-       * that this runs **after** the row is gone — the session that was just deleted must not still
-       * appear to be holding on to its own note. The note the deleted session had inherited (under its
-       * predecessor's name) is also caught in this same pass.
-       */
-      if (record.projectId) await this.host.sweepOrphanHandoffNotes(record.projectId).catch(() => {})
-      await this.sweepSessionFiles()
-    })
+  // Deleting for good, every sweep of what is left and emptying the archive are session-purge.ts's
+  purgeSession(sessionId: string): Promise<void> {
+    return this.purge.purgeSession(sessionId)
   }
 
-  /**
-   * What each tool's adapter keeps per session (`AgentAdapter.sweepSessionFiles`), for the sessions deleted for good: after
-   * a purge, and at the host's start for a purge that ended before it. A session being started is kept from before its
-   * launch (`unborn`), and an archived one until it is purged. Never throws: what stays is swept at a later one
-   */
-  async sweepSessionFiles(): Promise<void> {
-    let trashed: Set<string> | undefined
-    const kept = (id: string) => this.host.meta.has(id) || this.host.record.unborn.has(id) || (trashed ??= this.host.store.trash.trashedIds()).has(id)
-    await Promise.all([...this.host.adapters.values()].map(async (a) => a.sweepSessionFiles?.(kept))).catch((e: unknown) => console.error(`[archive] the sweep of sessions' tool files stopped: ${errorMessage(e)}`))
+  sweepSessionFiles(): Promise<void> {
+    return this.purge.sweepSessionFiles()
   }
 
-  /**
-   * Deletes every session in the session archive for good. One that fails stays and is reported; the rest go on. The app-agent run
-   * records (#378) are the window's to delete by id (`purgeTrashedRuns`), so a linked machine's are never emptied unseen.
-   */
-  async emptyTrash(): Promise<{ purged: number; failed: { sessionId: string; name: string; error: string }[] }> {
-    let purged = 0
-    const failed: { sessionId: string; name: string; error: string }[] = []
-    for (const r of this.host.store.trash.listTrash()) {
-      try {
-        await this.purgeSession(r.id)
-        purged++
-      } catch (e) {
-        failed.push({ sessionId: r.id, name: r.name, error: errorMessage(e) })
-      }
-    }
-    return { purged, failed }
+  emptyTrash(): ReturnType<SessionPurge['emptyTrash']> {
+    return this.purge.emptyTrash()
   }
 
   // ── A session's subagent steps, in the session archive without it (#418) ──

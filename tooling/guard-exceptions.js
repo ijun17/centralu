@@ -46,6 +46,10 @@ export const EXCEPTIONS = {
       reason: 'The RPC handler: only the person deletes for good, and only through the RPC (#204)',
     },
     'packages/agent-host/src/sessions/session-trash.ts': {
+      counts: { 'this.purge.purgeSession': 1, 'this.purge.emptyTrash': 1 },
+      reason: "The session archive's own methods hand deleting for good to SessionPurge (session-purge.ts), whose callers are counted here",
+    },
+    'packages/agent-host/src/sessions/session-purge.ts': {
       counts: { 'this.host.store.trash.purgeSession': 1, 'this.purgeSession': 1 },
       reason: 'emptyTrash purges one by one; purgeSession removes the rows through the store',
     },
@@ -129,7 +133,7 @@ export const EXCEPTIONS = {
         capsule: "the same three answers, #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these",
       },
     },
-    'packages/ui/src/features/inbox/Inbox.tsx': {
+    'packages/ui/src/features/inbox/InboxSessionRow.tsx': {
       counts: { button: 2, capsule: 2 },
       reason: {
         button: "a waiting row's answers, #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these",
