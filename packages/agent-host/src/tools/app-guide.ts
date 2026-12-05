@@ -161,7 +161,7 @@ Every session has one of two roles.
 - The Assistant (this may be you): there is only one per app. It reads every session, stops and archives
   any, and manages Centralu itself.
 - Every other session: it reads every session but the Assistant's, archived ones too; it stops and archives
-  only the sessions it started; its first start in another project asks the person once for that pair.
+  only the sessions it started; it starts sessions only in its own project, here or on a linked machine.
 None of them can approve on another session's behalf: the target session's approval settings stay exactly as
 they are.
 

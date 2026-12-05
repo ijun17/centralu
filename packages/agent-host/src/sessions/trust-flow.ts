@@ -326,7 +326,7 @@ export class TrustFlow {
     return 'error' in found ? found : { a: found.app, all, label: appPlaceLabel(found.app, all) }
   }
 
-  private async revokeConsent(rpc: WindowRpc, from: string, to: string, kind: 'delegate' | 'apps' | 'agents'): Promise<TrustAnswer> {
+  private async revokeConsent(rpc: WindowRpc, from: string, to: string, kind: 'apps' | 'agents'): Promise<TrustAnswer> {
     const [consents, all] = await Promise.all([callWindow(rpc, 'projectConsents.list', {}), readProjects(rpc)])
     const idOf = (named: string) => {
       const found = findProject(all, named, this.texts)

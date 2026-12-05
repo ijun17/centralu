@@ -544,17 +544,8 @@ export class SessionManager {
     }
     // Every window re-reads the project: the trust mark, the ⋯ menu and the project's apps follow the host (#719)
     if (was !== trusted) this.emit({ type: 'projects_changed' })
-    // A start_agent card standing in that project rests on the trust just taken away (#673 review): withdrawn, and told
     if (!trusted) {
-      for (const rec of [...this.children.agentStarts.values()]) {
-        if (rec.req.projectId !== projectId) continue
-        this.delegationFlow.starts.withdrawAgentStart(
-          rec.req.requestId,
-          this.parts().startTexts.startUntrusted,
-          'untrusted',
-        )
-      }
-      // So do its sessions' cards to reach another project, and a fork's card for a session in it. Mail its sessions sent out waits for its trust (§7.4)
+      // Its sessions' cards to reach another project, and a fork's card for a session in it, rest on the trust just taken away. Mail its sessions sent out waits for its trust (§7.4)
       this.withdrawReachCards(
         (ask) => ask.detail.kind === 'project_access' ? ask.detail.from.id === projectId : ask.detail.kind === 'agent_start' && ask.detail.project.id === projectId,
         true,

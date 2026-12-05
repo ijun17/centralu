@@ -97,15 +97,16 @@ describe('sessions start', () => {
     expect(r.text.split('\n').at(-1)).toBe(`Note: ${note}`)
   })
 
-  it('asks the person when a session starts one in another project, and not in its own or for the Assistant', async () => {
-    const consent: Record<string, boolean[]> = {}
+  // Owner 12-05 B-21: the role table lets the Assistant start in any project, any other session only in its own
+  it('lets the Assistant start in any project, and any other session only in its own', async () => {
+    const anywhere: Record<string, boolean> = {}
     const given = (who: string) => ({
-      start: async (_c: string, _o: unknown, asks: (projectId: string | null) => boolean) => ((consent[who] = [asks('p2'), asks('p1')]), { state: 'refused' as const, text: 'the person refused' }),
+      start: async (_c: string, _o: unknown, any: boolean) => ((anywhere[who] = any), { state: 'refused' as const, text: 'the person refused' }),
     })
     const r = await run(PARENT, { action: 'start', args: { task: 'Check the API', project: 'notes' } }, given('parent'))
     expect(r.text).toBe('Not started: the person refused')
     await run(ASSISTANT, { action: 'start', args: { task: 'Check the API', project: 'notes' } }, given('assistant'))
-    expect(consent).toEqual({ parent: [true, false], assistant: [false, false] })
+    expect(anywhere).toEqual({ parent: false, assistant: true })
   })
 
   it('starts nothing for a project no one is named, and lists the projects like it', async () => {

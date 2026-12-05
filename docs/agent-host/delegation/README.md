@@ -6,7 +6,7 @@ to it is plain mail (#2633).
 
 | File | What it holds |
 |---|---|
-| [ask-project.md](ask-project.md) | A start in another project (`ask_project` the tool went with #2633): the project, the card per project pair, the session, the reply; reading a session's words |
+| [ask-project.md](ask-project.md) | A start in another project (`ask_project` the tool went with #2633): the Assistant's only (owner 12-05 B-21), the project, the session, the reply; reading a session's words |
 | [ask-project-linked-machine.md](ask-project-linked-machine.md) | Mail across linked machines (a machine's asks into this computer's projects went with ask_project, #2633) |
 | [start-agent.md](start-agent.md) | `sessions` start, stop and archive: the actions, a start that never waits, cleaning up after a child, the tool and `auto` |
 | [start-agent-steps.md](start-agent-steps.md) | What one start does: who may, the choice, consent, the child, its task mail, background work |

@@ -34,7 +34,7 @@ import type { SelfCompaction } from './self-compaction.js'
 export type DelegationHost = {
   readonly adapters: Map<string, AgentAdapter>
   readonly restartPolicy: Pick<RestartPolicy, 'applyDeferredRestart' | 'backgroundKnown'>
-  readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk' | 'watchRaised'>
+  readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk'>
   autoBoundaryOpen: (sessionId: string, boundary?: string) => boolean
   /** The project-trust gate (`ProjectRegistry.trustGate`, #2159): null, or the one refusal */
   trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null

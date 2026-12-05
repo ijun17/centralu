@@ -139,7 +139,7 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 |---|---|
 | Handoff | A session handing its work to a successor (§1.1). Open views passed to the next host are the **view handover** |
 | Manager | `SessionManager`, the host's class that runs every session; before #561 part 3 also the worktree manager, a role folded into ordinary sessions (a session now starts and owns its worktree agents) |
-| Delegate | The consent kind `delegate` is the **caller's** side of a start in another project; the session doing the work is the delegated session or the started agent |
+| Delegate | The consent kind `delegate` was the **caller's** side of a session's start in another project; with only the Assistant starting there (owner 12-05 B-21) it lets nothing, and a stored one is not listed |
 | Capability | `AdapterCapabilities`: what an agent tool supports; an app's capability: what it may ask the broker for |
 | Commands | Slash commands a tool offers (`agents.commands`); a project's saved commands (`projects.commands`), run as **command runs** in a pty |
 | Sidecar | Only the host started directly by the Tauri shell; under a keeper the host is the keeper's child |
@@ -636,7 +636,7 @@ sequenceDiagram
   D-->>C: its reply to the task mail, which wakes C
 ```
 
-The caller is recorded as the new session's starter (`starterOf`), so it may stop or archive it; mail to it is plain mail (#2633). The Assistant starts in any project at once; another session asks the person once per pair of projects
+The caller is recorded as the new session's starter (`starterOf`), so it may stop or archive it; mail to it is plain mail (#2633). The Assistant starts in any project at once; no other session starts in another project (owner 12-05 B-21)
 ([agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Roles"). How deep started sessions may start others is the
 person's agent limits. A linked machine's session no longer asks this computer's projects (`hub.askProject` went with ask_project, #2633): it
 mails a session here as any session does ([agent-host/delegation/ask-project-linked-machine.md](agent-host/delegation/ask-project-linked-machine.md)).

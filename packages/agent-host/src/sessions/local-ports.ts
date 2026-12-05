@@ -16,7 +16,7 @@ import { readArgsOf } from './session-lines.js'
  * The sessions and apps ports on this computer (design §10), over the session manager: each call runs for its caller's session
  * on the host's own operations for it.
  */
-export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'ensureProjectAccess' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences' | 'cwdFor'> & {
+export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences' | 'cwdFor'> & {
   readonly localPortsTexts: LocalPortsTexts
   /** The one start entry (`AgentStartFlow.startAgent`) */
   startAgent: (callerId: string, opts: StartAgentOpts) => Promise<ChildRunResult>
@@ -44,7 +44,7 @@ export function localSessions(host: LocalPortsHost): LocalSessions {
     start: async (caller, o, place) => {
       const me = host.meta.get(caller)
       const project = place.here
-      const elsewhere = project && project.id !== (me?.projectId ?? null) ? { id: project.id, consent: place.consent } : undefined
+      const elsewhere = project && project.id !== (me?.projectId ?? null) ? { id: project.id } : undefined
       const r = await host.startAgent(caller, {
         task: o.task, ...(o.worktree ? { worktree: true } : {}), ...(o.tool ? { tool: o.tool } : {}), ...(o.difficulty ? { difficulty: o.difficulty } : {}), ...(o.name ? { name: o.name } : {}), ...(o.lsp ? { lsp: true } : {}),
         ...(elsewhere ? { project: elsewhere } : {}),

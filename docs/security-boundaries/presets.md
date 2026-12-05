@@ -59,7 +59,7 @@ would. `normal` keeps its meaning (the person approves each step).
 - **Agent-started sessions.** The default applies only to a session the person's window starts. A child `sessions start`
   starts gets the caller's preset, never above it (`presetWithin`, rank updated), so a `normal` caller's child is `normal`
   in a trusted project and an `edits` caller's is `edits`. `edits` is treated as `normal` by the consent (the project's
-  trust is a `normal` or `edits` caller's consent, #673), the ceiling (4, `auto` has none), a start in another project, the answer
+  trust is a `normal` or `edits` caller's consent, #673), the ceiling (4, `auto` has none), the answer
   rules and the Assistant's `update_centralu`. A linked machine's child (`sessions start` with `machine`, or the
   Assistant's start in a linked machine's project, `normal` at most on the link) is `normal` for an `edits` caller, and the caller's preset that `fromHub` carries goes as `normal` too
   (`carriedPreset`, `makeChild`): `edits` is never put on the link, so an older machine never sees a value it does not know. A build since #1171 reads a stored `edits` as `safe` (its store parses unknown presets

@@ -1,5 +1,5 @@
 import { oneLineText } from '@cc/protocol'
-import { call } from '../call-shape.js'
+import { call, FILL } from '../call-shape.js'
 import { firstLineOf } from '../mail/rules.js'
 import { sessionLabel, shortId } from '../session-ref.js'
 import type { Started, StartTexts, StartTold } from '../sessions/start-facts.js'
@@ -61,7 +61,6 @@ export const START_TEXTS: StartTexts = {
   },
   startDenied: startDeniedText(),
   startWithdrawn: `${questionWithdrawn('no agent was started')} ${ASK_THE_PERSON}`,
-  startUntrusted: `The person stopped trusting this session's project, so no agent was started. ${ASK_THE_PERSON}`,
   askerGone: 'The session that asked is no longer here.',
   notGitRepo: 'This project is not a git repository, so it has no worktrees. Start the agent without one.',
   badBranch: (asked) => `Not a valid branch name: ${asked}`,
@@ -73,7 +72,7 @@ export const START_TEXTS: StartTexts = {
     const reason = { late: `${tool}'s model list was not available in time`, empty: `${tool} listed no models`, stale: `${tool}'s saved model list lacks it and a new one was not available in time` }[why]
     return `${what} not checked: ${reason}. If the session's first turn fails on it, ${remedy}`
   },
-  startNoProject: 'This session belongs to no project, so it cannot start agents.',
+  otherProject: (project) => `${JSON.stringify(project)} is not your project, and you start sessions only in your own; for work there, ask the Assistant: ${call('mail', 'send', { to: 'assistant', text: FILL, needsReply: true })}.`,
   startProjectGone: (elsewhere) => (elsewhere ? 'That project is not on this computer.' : "This session's project is no longer registered."),
   startNoWorktree: 'a session outside any project has no worktree, so it started without one',
   startNoTool: (tool, installed) => `No agent named "${tool}" here. Installed tools: ${installed.join(', ') || 'none'}.`,

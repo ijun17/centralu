@@ -39,8 +39,7 @@ export class ProjectConsents {
   }
 
   /**
-   * Whether a session of one project may reach another (#371) — the one gate for both parts: 'delegate'
-   * (ask_project) and 'apps' (another project's app tools). Same project needs no consent. A remembered "always" for
+   * Whether a session of one project may reach another (#371): 'apps', another project's app tools. Same project needs no consent. A remembered "always" for
    * the pair and kind passes at once; otherwise a card stands in the calling session (the same slot as an approval,
    * so it waits behind one already up) until the person answers or `signal` fires.
    *
@@ -101,7 +100,7 @@ export class ProjectConsents {
   }
 
   /**
-   * The same card for a project on a linked machine (#1938, as ask_project's across, docs/plans/remote-hub.md §13.4): it
+   * The same card for a project on a linked machine (#1938, docs/plans/remote-hub.md §13.4): it
    * names the machine, and "always" is read as allow once, since a remembered consent is a row tied to two projects of
    * this computer
    */
@@ -129,10 +128,13 @@ export class ProjectConsents {
     return { ok: false, error: this.host.consentTexts.reachAnswer(from.name, { project: what.machine.project, machine: what.machine.name }, decision === 'deny' ? 'deny' : null) }
   }
 
-  /** Every remembered cross-project consent, with the projects' names as they are now (#371, Settings) */
+  /**
+   * Every remembered cross-project consent, with the projects' names as they are now (#371, Settings). A 'delegate' row an older build kept
+   * lets nothing now (a session starts only in its own project, owner 12-05 B-21), so it is not listed
+   */
   projectConsents(): ProjectConsent[] {
     const name = this.host.store.projects.nameById()
-    return this.host.store.permissions.listProjectConsents().map((c) => ({ ...c, fromName: listedProject(c.fromProjectId, name), toName: listedProject(c.toProjectId, name) }))
+    return this.host.store.permissions.listProjectConsents().filter((c) => c.kind !== 'delegate').map((c) => ({ ...c, fromName: listedProject(c.fromProjectId, name), toName: listedProject(c.toProjectId, name) }))
   }
 
   /**

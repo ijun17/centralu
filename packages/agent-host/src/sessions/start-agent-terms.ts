@@ -20,7 +20,7 @@ export function agentStartPending(req: AgentStartRequest): ChildRunResult {
 }
 
 /** What the person reads in the caller's session when a start_agent request ends without a session (#673) */
-export function agentStartPersonText(req: Pick<AgentStartRequest, 'detail'>, how: 'denied' | 'withdrawn' | 'cancelled' | 'deleted' | 'stopped' | 'untrusted' | 'failed', why?: string): string {
+export function agentStartPersonText(req: Pick<AgentStartRequest, 'detail'>, how: 'denied' | 'withdrawn' | 'cancelled' | 'deleted' | 'stopped' | 'failed', why?: string): string {
   const what = `The request to start ${req.detail.tool} (“${req.detail.text}”)`
   switch (how) {
     case 'denied':
@@ -31,8 +31,6 @@ export function agentStartPersonText(req: Pick<AgentStartRequest, 'detail'>, how
       return `${what} was withdrawn: this session was deleted. No agent was started.`
     case 'stopped':
       return `${what} was withdrawn by this session. No agent was started.`
-    case 'untrusted':
-      return `${what} was withdrawn: the project is no longer trusted. The session was told; no agent was started.`
     case 'failed':
       return `${what} was allowed, but no agent was started: ${(why ?? '').slice(0, 300)}`
     default:
@@ -59,6 +57,4 @@ export function assistantPlace(caller: SessionInfo): { id: string; name: string;
 export type StartProgress = {
   requestId?: string
   onAsking?: () => void
-  /** The pair card for another project stands (design §6): the call answered before any start request */
-  pairCard?: true
 }

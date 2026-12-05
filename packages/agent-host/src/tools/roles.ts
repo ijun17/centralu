@@ -35,8 +35,8 @@ export type Role = {
   reads(me: Seat, target: Target): boolean
   /** sessions stop and archive */
   acts(me: Seat, target: Target): boolean
-  /** A start in this project: at once, or the first time for a pair of projects behind the person's consent card */
-  startsIn(me: Seat, projectId: string | null): 'yes' | 'consent'
+  /** Where it starts sessions: in any project, or only in its own (the same project on a linked machine too; owner 12-05 B-21) */
+  startsIn: 'any' | 'own'
 }
 
 const EVERY_TOOL = { mail: 'all', sessions: 'all', app: 'all' } as const
@@ -46,14 +46,14 @@ export const ROLES: Record<RoleName, Role> = {
     tools: { ...EVERY_TOOL, centralu: 'all' },
     reads: () => true,
     acts: () => true,
-    startsIn: () => 'yes',
+    startsIn: 'any',
   },
   session: {
     tools: EVERY_TOOL,
     // The Assistant's conversation is the person's own talk with it
     reads: (_me, t) => !t.isAssistant,
     acts: (me, t) => t.startedBy === me.id,
-    startsIn: (me, projectId) => (projectId === me.projectId ? 'yes' : 'consent'),
+    startsIn: 'own',
   },
 }
 

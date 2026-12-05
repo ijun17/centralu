@@ -25,7 +25,6 @@ export type StartTexts = {
   levelHeld(fact: LevelHeld): string
   startDenied: string
   startWithdrawn: string
-  startUntrusted: string
   askerGone: string
   notGitRepo: string
   badBranch(asked: string): string
@@ -34,8 +33,9 @@ export type StartTexts = {
   startWithoutIt: string
   /** A named model or effort not checked: no list in time, an empty list, or a saved list that lacks it and no new one in time */
   choiceUnchecked(fact: { tool: string; model?: string; effort?: string; why: 'late' | 'empty' | 'stale' }, remedy: string): string
-  startNoProject: string
   startProjectGone(elsewhere: boolean): string
+  /** A project named that is not the caller's own, to a caller that starts only in its own (owner 12-05 B-21) */
+  otherProject(project: string): string
   /** Rides with the start's answer: a session outside any project asked for a worktree */
   startNoWorktree: string
   startNoTool(tool: string, installed: readonly string[]): string

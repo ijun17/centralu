@@ -799,7 +799,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
   it('start_agent with the machine says it is not connected and who can connect it, and connects nothing', async () => {
     const { hub, opens } = await rig()
     const at = Date.now()
-    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, () => false)
+    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, false)
     expect(r).toMatchObject({ state: 'refused', text: askThePerson })
     expect(Date.now() - at).toBeLessThan(5_000 * SLOW)
     await pause(WINDOW_MS)
@@ -810,7 +810,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
   it('does the same for a machine the person disconnected, whatever the switch says', async () => {
     const { hub, opens } = await rig({ off: false })
     await hub.call('machines.disconnect', { machineId: 'm1' })
-    expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, () => false)).toMatchObject({ state: 'refused', text: askThePerson })
+    expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, false)).toMatchObject({ state: 'refused', text: askThePerson })
     expect(hub.tunnel().opens).toBe(opens)
   })
 
@@ -825,7 +825,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     hub.tunnel().unreachable = true
     hub.tunnel().drop()
     expect(hub.row().status).toBe('unreachable')
-    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, () => false)
+    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, false)
     // A call tried to connect it just now (#1532), and the sentence says so once
     expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Laptop is not reachable right now; the attempt to connect it just now failed') })
     expect((r as { text: string }).text).not.toContain('ask the person')
@@ -836,7 +836,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     await hub.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.row().status === 'connected')
     // Past the machine's reach: this rig's hub runs no mail, so the start stops only where its work would go as mail (#1948 step 6)
-    expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, () => false)).toEqual({
+    expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, false)).toEqual({
       state: 'refused',
       text: 'Nothing was made on Laptop: this computer gives work to another machine only by mail, and its mail is not running.',
     })
@@ -1070,7 +1070,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
 
   it('start_agent with the machine says it is not reachable and why, in one sentence', async () => {
     const { hub } = await rig()
-    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, () => false)
+    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, false)
     expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Laptop is not reachable right now; the attempt to connect it just now failed: ') })
     const error = (r as { text: string }).text
     expect(error).toContain('Operation timed out')
@@ -1106,7 +1106,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
     hub.tunnel().openMs = 5_000 * SLOW
     const opens = hub.tunnel().opens
     const at = Date.now()
-    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Desk' }, () => false)
+    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Desk' }, false)
     expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Desk has no checkout of') })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)

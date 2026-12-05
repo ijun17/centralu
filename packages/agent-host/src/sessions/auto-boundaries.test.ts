@@ -35,7 +35,7 @@ describe('auto Centralu boundaries (#603)', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const id = await session()
     expect(await start(id)).toMatchObject({ ok: true, state: 'working' })
-    for (const access of ['delegate', 'apps'] as const) {
+    for (const access of ['apps'] as const) {
       expect(
         await w.mgr.consents.ensureProjectAccess(
           id,
@@ -69,7 +69,7 @@ describe('auto Centralu boundaries (#603)', () => {
         expect(await start(id)).toMatchObject({ ok: true })
         expect(w.mgr.listSessions().find((s) => s.id === id)?.pendingApproval).toBeFalsy()
       }
-      for (const access of ['delegate', 'apps'] as const) {
+      for (const access of ['apps'] as const) {
         const call = w.mgr.consents.ensureProjectAccess(id, w.target.id, access, { text: 'check' })
         await w.until(() => !!w.card(id))
         w.mgr.inputs.respondApproval(id, w.card(id)!.requestId, 'deny')
@@ -96,7 +96,7 @@ describe('auto Centralu boundaries (#603)', () => {
   describe('the levels (#867)', () => {
     /** A start through the sessions port, where the level is checked for every start (sessions-across.ts), in the shape `startAgent` answers */
     const start = async (id: string, o: { task: string; model?: string } = { task: 'check' }) => {
-      const r = await w.mgr.sessions.start(id, o, () => false)
+      const r = await w.mgr.sessions.start(id, o, false)
       if (r.state === 'started') return { ok: true as const, state: 'working' as const, sessionId: r.session.id }
       if (r.state === 'refused' && 'text' in r) return { ok: false as const, error: r.text }
       throw new Error(`not a start or a refusal: ${JSON.stringify(r)}`)

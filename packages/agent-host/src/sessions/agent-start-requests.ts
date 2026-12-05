@@ -43,10 +43,10 @@ export class AgentStartRequests {
   }
 
   /**
-   * Withdraws a request's card, when the session that asked is deleted or its project untrusted (#673): the card closes,
+   * Withdraws a request's card, when the session that asked is deleted (#673): the card closes,
    * the request ends with what the person is shown for `how`, and whatever waits on the card hears no answer.
    */
-  withdrawAgentStart(requestId: string, error: string | null, how: 'deleted' | 'untrusted'): void {
+  withdrawAgentStart(requestId: string, error: string | null, how: 'deleted'): void {
     const rec = this.host.children.agentStarts.get(requestId)
     if (!rec) return
     this.endAgentStart(requestId, { error, person: agentStartPersonText(rec.req, how) })

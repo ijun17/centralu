@@ -1,4 +1,4 @@
-import { isAssistantKind, launchRefusal } from '@cc/protocol'
+import { launchRefusal } from '@cc/protocol'
 import type { AgentStartRequest } from './agent-start-record.js'
 import { taskLine } from './ask-project.js'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from './start-agent.js'
@@ -62,19 +62,12 @@ export class AgentStartFlow {
     const progress: StartProgress = {}
     const asked = new Promise<ChildRunResult>((resolve) => {
       progress.onAsking = () => {
-        if (progress.pairCard && !progress.requestId) return resolve({ ok: true, state: 'pending', sessionId: '', sessionName: '', tool: opts.tool ?? '' })
         const standing = progress.requestId ? this.host.children.agentStarts.get(progress.requestId) : undefined
         if (standing) resolve(agentStartPending(standing.req))
       }
     })
     const setting = this.setUpAgent(callerId, opts, progress)
-    const set = await Promise.race([setting, asked.then((r) => ({ done: r, asked: true }))])
-    if ('asked' in set && progress.pairCard && !progress.requestId) {
-      // Answered while the pair card stood, before any start request, whose end would tell it: the caller hears it here (design §12)
-      void setting.then((r) => {
-        if (!progress.requestId) this.tellPairStart(callerId, opts.task, r)
-      })
-    }
+    const set = await Promise.race([setting, asked.then((r) => ({ done: r }))])
     if ('done' in set) return set.done
     const { child, notice, taskMail } = set
     return { ok: true, state: 'working', sessionId: child.id, sessionName: child.name, tool: child.tool, taskMail, ...(notice ? { notice } : {}) }
@@ -88,17 +81,20 @@ export class AgentStartFlow {
   ): Promise<{ done: ChildRunResult } | AgentChildMade> {
     const done = (r: ChildRunResult) => ({ done: r })
     const caller = this.host.meta.get(callerId)
-    // The Assistant starts children outside any project (#853); any session in another project (design §6), any other in its own
-    const fromAssistant = isAssistantKind(caller?.kind)
-    const elsewhere = opts.project && opts.project.id !== caller?.projectId ? opts.project : null
-    if (!caller || (!caller.projectId && !fromAssistant && !elsewhere)) return done({ ok: false, error: this.host.startTexts.startNoProject })
+    /*
+     * Its own project, or none for a session outside any project (the Assistant and its children, #853; for the Assistant's child provisional,
+     * owner question); the Assistant in any other project too (owner 12-05 B-21: the role table lets no other session name one)
+     */
+    if (!caller) return done({ ok: false, error: this.host.startTexts.askerGone })
+    const elsewhere = opts.project && opts.project.id !== caller.projectId ? opts.project : null
     const listed = (id: string | null) => this.host.store.projects.listProjects().find((p) => p.id === id)
-    const project = elsewhere ? listed(elsewhere.id) : fromAssistant ? assistantPlace(caller) : listed(caller.projectId)
+    const outside = !caller.projectId && !elsewhere
+    const project = elsewhere ? listed(elsewhere.id) : outside ? assistantPlace(caller) : listed(caller.projectId)
     if (!project) return done({ ok: false, error: this.host.startTexts.startProjectGone(!!elsewhere) })
-    const outside = fromAssistant && !elsewhere
     // A session outside any project has no repository to make a worktree of: it starts without one, and the answer says so
     const noWorktree = outside && (opts.worktree || opts.branch) ? this.host.startTexts.startNoWorktree : undefined
-    // Trust and level, checked once before any card
+    // Trust and level, checked once before any card. The trust is read again where the child's session is made (`SessionStarts.untrusted`, #2643),
+    // through the same gate (`trustGate`): a card allowed after the person took the trust away starts nothing
     const gated = agentStartGateError(this.host, callerId, project.id)
     if (gated) return done({ ok: false, error: gated })
     const tool = opts.tool ?? this.host.firstTool(project.defaultTool)
@@ -165,15 +161,6 @@ export class AgentStartFlow {
       ...(unchecked ? { unchecked } : {}),
       ...(opts.lsp !== undefined ? { lsp: opts.lsp } : {}),
       ...(name ? { name } : {}),
-    }
-    // Another project: the person's pair card first, the first time for the pair (design §6), and once per project for a caller outside any (§12)
-    if (elsewhere?.consent) {
-      const unwatch = this.host.hostCards.watchRaised(callerId, () => {
-        progress.pairCard = true
-        progress.onAsking?.()
-      })
-      const pair = await this.host.ensureProjectAccess(callerId, project.id, 'delegate', { text: opts.task }).finally(unwatch)
-      if (!pair.ok) return done({ ok: false, error: pair.error })
     }
     let request: AgentStartRequest | undefined
     const consent = await this.ensureAgentConsent(callerId, detail, undefined, (requestId) => {
@@ -271,18 +258,6 @@ export class AgentStartFlow {
     const notice = this.host.handles.get(child.id)?.delegationNotice?.()
     const made = { id: child.id, name: this.host.meta.get(child.id)?.name ?? child.name, tool: child.tool }
     return { child: made, notice: [unchecked, forkNote, notice].filter(Boolean).join('; ') || undefined, taskMail: mailed.messageId }
-  }
-
-  /** How a start that answered while its pair card stood ended, as Centralu's notice to the caller (W20, or why none started) */
-  private tellPairStart(callerId: string, task: string, r: Awaited<ReturnType<AgentStartFlow['setUpAgent']>>): void {
-    if ('done' in r) {
-      if (!r.done.ok) this.host.tellStart(callerId, { notStarted: { task, why: r.done.error } })
-      return
-    }
-    const child = this.host.meta.get(r.child.id)
-    if (!child) return
-    const project = this.host.store.projects.listProjects().find((p) => p.id === child.projectId)?.name ?? null
-    this.host.tellStart(callerId, { started: { session: { id: child.id, name: child.name }, taskMail: r.taskMail, ...(r.notice ? { note: r.notice } : {}), project, machine: null, worktree: !!child.worktree } })
   }
 
   /** `AgentChoices.agentWorktreeBranch` (agent-choices.ts), kept on the flow for its callers */

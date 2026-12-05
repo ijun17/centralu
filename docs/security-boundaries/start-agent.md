@@ -46,8 +46,8 @@ apply to `safe` and `normal`; `auto` opens the consent card (#603), with a log l
   settings (no project to trust). Its role is `session`, as every session's but the Assistant's
   ([tool-matrix.md](tool-matrix.md), [agent-host/tool-profiles.md](../agent-host/tool-profiles.md#roles) "Roles"): it reads
   every session but the Assistant's, acts only on sessions it started, and has no `centralu` tool. It starts sessions
-  only in its own folder: a start in a project needs the consent card, which is kept for a pair of projects, and it
-  has no project. Where its folder is decided is `isAssistantChild` (no project, `askedBy` an Assistant, a child's folder). On the ACP tools nothing changes: Cursor, OpenCode
+  only outside any project, each in a folder of its own, as the Assistant's children do; a start that names a project is
+  refused, as any session's in another project is (owner 12-05 B-21; provisional, owner question). Where its folder is decided is `isAssistantChild` (no project, `askedBy` an Assistant, a child's folder). On the ACP tools nothing changes: Cursor, OpenCode
   and Antigravity stay refused for it (no project, so no trusted project's settings), before any card: the answer names the tools that
   can run it (`launchRefusal`, read in `StartAgentFlow`). The consent is a card under `safe` and `normal` (no
   project's trust stands in for it), with "always for this project" kept as always for the Assistant while the host

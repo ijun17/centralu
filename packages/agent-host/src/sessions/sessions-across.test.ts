@@ -39,13 +39,13 @@ describe('a start through the sessions port', () => {
 
   it.each(Object.entries(PLACES))('refuses a session at the deepest level %s, before anything starts', async (_where, opts) => {
     const { port, started } = world(2)
-    expect(await port.start('s', opts, () => false)).toEqual({ state: 'refused', text: START_TEXTS.levelHeld({ level: 2, allowed: 2 }) })
+    expect(await port.start('s', opts, false)).toEqual({ state: 'refused', text: START_TEXTS.levelHeld({ level: 2, allowed: 2 }) })
     expect(started()).toBe(0)
   })
 
   it.each(Object.entries(PLACES))('lets a session above the deepest level start %s', async (_where, opts) => {
     const { port, started } = world(1)
-    expect(await port.start('s', opts, () => false)).toMatchObject({ state: 'started' })
+    expect(await port.start('s', opts, false)).toMatchObject({ state: 'started' })
     expect(started()).toBe(1)
   })
 })

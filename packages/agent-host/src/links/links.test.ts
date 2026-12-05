@@ -2597,7 +2597,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
      */
     const start = async (opts: Partial<StartOpts> = {}): Promise<{ ok: true; sessionId: string; notice?: string } | { ok: false; error: string }> => {
       const before = told.length
-      const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Remote box', ...opts }, () => false)
+      const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Remote box', ...opts }, false)
       if (r.state === 'refused') return { ok: false, error: r.text }
       if (r.state === 'started') return { ok: true, sessionId: r.session.id, ...(r.note ? { notice: r.note } : {}) }
       await eventually(() => told.length > before)

@@ -57,7 +57,7 @@ async function startAnswer(r: StartOutcome, project: string | undefined, ctx: To
 async function startSession(args: StartOpts, ctx: ToolContext): Promise<ToolOutput> {
   // The task goes as mail: one too long for it is refused before anything is made (owner 12-05 Q2)
   if (args.task.length > BODY_CHARS) return toolRefusal('started', `the task goes as mail, which holds at most ${BODY_CHARS.toLocaleString('en-US')} characters.`, 'shorten it.')
-  return startAnswer(await ctx.sessions.start(ctx.sessionId, args, (projectId) => roleOfCtx(ctx).startsIn(ctx.me, projectId) === 'consent'), args.project?.trim(), ctx)
+  return startAnswer(await ctx.sessions.start(ctx.sessionId, args, roleOfCtx(ctx).startsIn === 'any'), args.project?.trim(), ctx)
 }
 
 /** stop and archive: a session the caller's role may act on */

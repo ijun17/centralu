@@ -34,8 +34,11 @@ export type ActOutcome =
   /** The person's star keeps it out of the archive (design §6 "별") */
   | { state: 'starred' }
 
-/** Where a start goes, looked up once (sessions-across.ts): a project here (null: none) or a linked machine's; `consent`: behind the person's card */
-export type StartPlace = { here: { id: string; name: string } | null; there?: LinkedProject; consent: boolean }
+/**
+ * Where a start goes, looked up once (sessions-across.ts): a project here (null: none) or a linked machine's. `anywhere`: the caller's role
+ * starts in any project (the Assistant); any other caller's `here` is its own project, and a `there` must be a checkout of it
+ */
+export type StartPlace = { here: { id: string; name: string } | null; there?: LinkedProject; anywhere: boolean }
 
 /** The facts a sidebar lists: projects and their sessions placed as the sidebar places them */
 export type Sidebar = { projects: ProjectRow[]; sessions: ListedSession[] }
@@ -53,8 +56,8 @@ export type SessionsPort = {
   directory: SessionDirectory
   recall(caller: string, text: string, limit?: number): Promise<{ hits: RecallHit[]; notSearched?: AcrossFact[] }>
   read(caller: string, sessionId: string, opts: SessionReadOpts): Promise<SessionRead>
-  /** `consent`: whether the caller's role starts in that project at once or behind the person's card (the role table) */
-  start(caller: string, opts: StartOpts, consent: (projectId: string | null) => boolean): Promise<StartOutcome>
+  /** `anywhere`: the caller's role starts in any project, not only its own (the role table) */
+  start(caller: string, opts: StartOpts, anywhere: boolean): Promise<StartOutcome>
   stop(caller: string, sessionId: string): Promise<ActOutcome>
   archive(caller: string, sessionId: string): Promise<ActOutcome>
   compact(caller: string, focus?: string, then?: string): { text: string; isError?: boolean }

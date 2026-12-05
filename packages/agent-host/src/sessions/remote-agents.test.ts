@@ -143,7 +143,7 @@ const start = async (ra: RemoteAgents, o: Record<string, unknown> = {}, place: S
 /** The place sessions-across.ts gives a start that names no project: the caller's own, if it is registered */
 const ownPlace = (): StartPlace => {
   const own = store.projects.listProjects().find((p) => p.id === meta.get('h1')?.projectId)
-  return { here: own ? { id: own.id, name: own.name } : null, consent: false }
+  return { here: own ? { id: own.id, name: own.name } : null, anywhere: false }
 }
 
 /*
@@ -152,7 +152,8 @@ const ownPlace = (): StartPlace => {
  */
 describe("a start in a linked machine's project", () => {
   const far = { id: 'm1.p9', name: 'far', machine: 'Box', machineId: 'm1', path: '/x', defaultTool: null }
-  const made = (ra: RemoteAgents, o: Record<string, unknown> = {}, consent = false) => ra.start('h1', { task: 'go', ...o }, { here: null, there: far, consent })
+  /** The Assistant's start there, which asks nothing (owner 12-05 B-21) */
+  const made = (ra: RemoteAgents, o: Record<string, unknown> = {}) => ra.start('h1', { task: 'go', ...o }, { here: null, there: far, anywhere: true })
 
   it("sends the task as mail that needs its reply, and names that mail; the caller's preset goes with the request", async () => {
     const ra = agents()
@@ -199,15 +200,26 @@ describe("a start in a linked machine's project", () => {
     expect(await made(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.taskRefused(DROPPED) })
   })
 
-  it('behind the pair card answers at once, and tells the caller how it ended', async () => {
-    let allow: (v: { ok: true }) => void = () => {}
-    more = { ensureProjectAccess: () => new Promise((resolve) => (allow = resolve)) }
-    const ra = agents()
-    expect(await made(ra, {}, true)).toMatchObject({ ok: true, state: 'pending' })
-    expect(machine.made).toBe(0)
-    allow({ ok: true })
-    await vi.waitFor(() => expect(told).toHaveLength(1))
-    expect(told[0]).toMatch(/^Started "Child" \(m1\.c1\) in far on Box, as your child\. The task went to it as hub\.m_1/)
+  /*
+   * A caller that starts only in its own project (owner 12-05 B-21): the linked project named is its own when it is a checkout of its
+   * project's repository, the same `origin` as a start on a machine finds; it is made there behind the machine's card, as that start is
+   */
+  describe('named by a caller that starts only in its own project', () => {
+    const own = { id: 'p1', name: 'p' }
+    it('is made there behind the card when it has the same origin as its project', async () => {
+      const asked: unknown[] = []
+      more = { hostCards: { askHost: async (_id: string, d: unknown) => (asked.push(d), 'allow') } }
+      const ra = agents()
+      expect(await start(ra, { machine: undefined }, { here: own, there: far, anywhere: false })).toMatchObject({ ok: true, text: expect.stringContaining('in far on Box') })
+      expect(asked).toHaveLength(1)
+      expect(ra.of(CHILD)).toMatchObject({ callerId: 'h1', project: 'far' })
+    })
+
+    it('is refused with the way to the Assistant when its origin is another', async () => {
+      more = { linkedReader: { ...machine.reader(), origin: async () => ({ ok: true, origin: 'git@github.com:me/other.git' }) } }
+      expect(await start(agents(), { machine: undefined }, { here: own, there: far, anywhere: false })).toEqual({ ok: false, error: START_TEXTS.otherProject('far') })
+      expect(machine.made).toBe(0)
+    })
   })
 })
 
@@ -239,9 +251,9 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
 describe('the project a start on a machine goes to', () => {
   it('is the checkout there of another project named, which is gated as its own', async () => {
     store.projects.addProject({ id: 'p2', path: '/p2', name: 'other' })
-    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, consent: false })).toMatchObject({ ok: false, error: expect.stringContaining('"other" is not trusted') })
+    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, anywhere: true })).toMatchObject({ ok: false, error: expect.stringContaining('"other" is not trusted') })
     store.projects.setProjectTrusted('p2', true)
-    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, consent: false })).toMatchObject({ ok: true, text: expect.stringContaining('in app on Box') })
+    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, anywhere: true })).toMatchObject({ ok: true, text: expect.stringContaining('in app on Box') })
   })
 
   it('is refused for a caller with no project that names none, as the Assistant (owner question, S3-18)', async () => {
@@ -252,14 +264,14 @@ describe('the project a start on a machine goes to', () => {
 
   it("is the Assistant's too once it names a project", async () => {
     meta.set('h1', { ...caller, projectId: null, kind: 'assistant' })
-    expect(await start(agents(), {}, { here: { id: 'p1', name: 'p' }, consent: false })).toMatchObject({ ok: true, text: expect.stringContaining('in app on Box') })
+    expect(await start(agents(), {}, { here: { id: 'p1', name: 'p' }, anywhere: true })).toMatchObject({ ok: true, text: expect.stringContaining('in app on Box') })
   })
 
-  it('is the linked project named when it is on that machine, made there with no checkout looked for', async () => {
+  it("is the linked project named when it is on that machine, made there for the Assistant with no checkout looked for", async () => {
     const far = { id: 'm1.p9', name: 'far', machine: 'Box', machineId: 'm1', path: '/x', defaultTool: null }
     const origin = vi.fn(async () => ({ ok: true, origin: null }))
     more = { linkedReader: { ...machine.reader(), origin } }
-    expect(await start(agents(), {}, { here: null, there: far, consent: false })).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
+    expect(await start(agents(), {}, { here: null, there: far, anywhere: true })).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
     expect(origin).not.toHaveBeenCalled()
   })
 })

@@ -1,30 +1,32 @@
-# Starting a session in another project (#371 part B)
+# Starting a session in another project (#371 part B, owner 12-05 B-21)
 
 `sessions start` with `project` is the one way a session acts outside its own project: it starts a new session in the
 named project, whose report comes back to the caller by mail ([tool-matrix.md](tool-matrix.md), the role table's
-`startsIn`). The Assistant starts in any project at once; every other session goes through the controls below. Under
-`auto` the consent card is open and logged; the agent depth is not (#867), it binds under every preset.
+`startsIn`). Only the Assistant starts in another project. The agent depth binds under every preset (#867).
 
-- **The person's consent per pair of projects**, asked as a card in the caller's session the first
-  time a session of X starts one in Y (`ensureProjectAccess`, kind `delegate`); only "always" is remembered (store
-  `project_consents`), and Settings revokes it. Without consent nothing starts and no task is delivered.
-  The card is the boundary, not the tool's description: a caller steered by injected text can at most raise a card.
+- **Only the Assistant** (owner 12-05 B-21). The role table's `startsIn` is `any` for the Assistant and `own` for every
+  other session: a start naming another project is refused before anything is asked or made (`placeOf`,
+  `sessions/sessions-across.ts`), with one sentence that says to mail the Assistant. A linked machine's project counts
+  as the caller's own when it is a checkout of the same repository (the same `origin` by `gitRemoteKey`, as a start with
+  `machine` finds the checkout); that start goes behind the machine's card like any start on a machine. A session of no
+  project (an Assistant's child) starts only children outside any project (provisional). The project-pair consent card
+  went with this, and a stored `delegate` consent lets nothing and is not listed. A caller steered by injected text can
+  at most mail the Assistant, which the person talks to.
   The card's names (projects, the machine, an app) are JSON-quoted on one line, as the handoff card's
   are, and the task is one line that says how many characters it has in all when it is cut at 160 (#838): a name
   could otherwise read as the card's own words, and a cut task looked like the whole of it. A same-project start's
-  card quotes its project and branch the same way. A session of no project (an Assistant's child) has no pair to
-  consent for, and is refused.
+  card quotes its project and branch the same way.
 - **Never above the caller.** The new session runs under the caller's own preset, never a higher one
   (`AgentStartFlow.startAgent`), so no session gains in another project what its own preset withholds. Its approvals stand as
   cards in that session, and it works under the target project's own settings and trust. The task arrives as mail
   sent by another session, never as the person.
 - **Levels** (#2633). The new session stands at level 1 of the target project, as one the person started there; what
-  bounds a chain is that a session at the last level starts no session anywhere ([start-agent.md](start-agent.md)). Two
-  projects that consented to each other can pass work back and forth through new sessions below the last level: a
-  limit the design accepts, with the hourly warning to the person (design §6).
+  bounds a chain is that a session at the last level starts no session anywhere ([start-agent.md](start-agent.md)).
 - **Trust** (owner decision 2026-10-11, #382; #2643). No session starts in a project the person has not trusted
   ([project-trust.md](project-trust.md)), so an untrusted project is never a target, and a session of one cannot be
-  the caller either: the start gate reads trust at each call and again after the card.
+  the caller either: the start gate reads trust before any card (`agentStartGateError`), and the child's own start
+  reads it again where its session is made (`SessionStarts.untrusted`), so a card allowed after the trust was taken
+  away starts nothing; the card needs no withdrawal of its own.
 - **The caller's start.** The new session is an ordinary session of the target project, visible in its sidebar
   with its own Stop. `askedBy` names a same-project starter only, so the caller is recorded as its starter apart
   (`started_by:<id>`): `sessions stop` and `sessions archive` are the caller's, as for a child it started
@@ -34,9 +36,8 @@ named project, whose report comes back to the caller by mail ([tool-matrix.md](t
 - **No file comes back with the report.** A path the report names opens nothing for the caller: reading outside its
   own folder goes through its CLI's own rules, as any path does (Claude asks the person first; Codex does not restrict
   reads at all, so for a Codex caller the residual is the same as any Codex read).
-- **Residual:** within an allowed pair, the task text comes from the calling model, so injected text
-  in the caller's context can reach the target project as a task. The target's approvals, the
-  visible session and Stop are the controls left; revoking the pair ends it.
+- **Residual:** the Assistant's task text comes from the Assistant's model, so injected text in its context can reach
+  the target project as a task. The target's approvals, the visible session and Stop are the controls left.
 
 ## A linked machine's session reaching this computer (#550, #2067)
 

@@ -85,7 +85,7 @@ export type TrustRequest =
   | { action: 'remove_rule'; id: number }
   | { action: 'list_app_grants'; app?: string; project?: string }
   | { action: 'forget_app_answer'; app: string; project?: string; capability: string }
-  | { action: 'revoke_consent'; from: string; to: string; kind: 'delegate' | 'apps' | 'agents' }
+  | { action: 'revoke_consent'; from: string; to: string; kind: 'apps' | 'agents' }
   | { action: 'share_app'; app: string; project?: string; shared: boolean }
   | { action: 'set_limits'; changes: AgentLimitChanges }
 
@@ -365,8 +365,8 @@ export type StartAgentOpts = {
   lsp?: boolean
   /** A short name for the new session (#861), shown in the sidebar; a new worktree's branch is made from it */
   name?: string
-  /** Another project of this computer to start it in; `consent`: the caller's role asks the person for the pair first (the role table) */
-  project?: { id: string; consent: boolean }
+  /** Another project of this computer to start it in: the Assistant's only (the role table) */
+  project?: { id: string }
 }
 
 /** agent_session's arguments (#561) */

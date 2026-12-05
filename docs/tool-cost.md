@@ -107,7 +107,7 @@ A Codex call made from inside `exec` carries no arguments, so its action is unkn
 *Steps* is the position of the first expected call among all the turn's tool calls, tool search, `help` and
 Codex's `exec` included. *Args ok* is that call's arguments against its action's schema (Claude only: the
 host's event of a Codex call made from `exec` carries no arguments). *1st ok* is whether that call's result
-was not an error; a declined consent card makes a `sessions` start in another project an error by design.
+was not an error; a `sessions` start in another project by a session that is not the Assistant is an error by design.
 
 **Result growth.** A scripted session lists sessions, reads one, searches conversations twice and reads the app guide.
 `added` is what a request's input grew by beyond the previous request's input and output, which is what

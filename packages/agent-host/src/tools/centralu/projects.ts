@@ -94,7 +94,7 @@ export const PROJECTS = [
   command('projects', {
     name: 'revoke_project_consent',
     about: 'Revokes a grant of one project reaching another (a remembered consent), so the next reach asks again. Acts at once.',
-    args: z.object({ from: z.string().describe('Project name or id.'), to: z.string().describe('Project name or id.'), kind: z.enum(['delegate', 'apps', 'agents']) }),
+    args: z.object({ from: z.string().describe('Project name or id.'), to: z.string().describe('Project name or id.'), kind: z.enum(['apps', 'agents']) }),
     run: ({ from, to, kind }, ctx) => trustFlow({ action: 'revoke_consent', from, to, kind }, ctx),
   }),
   command('projects', {
