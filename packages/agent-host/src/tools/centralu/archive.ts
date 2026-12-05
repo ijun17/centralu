@@ -5,7 +5,6 @@ import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/proto
 import { bytesText } from '../../bytes-text.js'
 import { goesWith, where, type ArchiveTexts, type EmptyFailure } from '../../sessions/trash-flow.js'
 import { cardWithdrawn, plural, cardDenied, withoutStop } from '../../tool-answers.js'
-import { call } from '../../call-shape.js'
 import { trashFlow, command } from './command.js'
 import { rows } from './projects.js'
 import { dayText } from '../../timing.js'

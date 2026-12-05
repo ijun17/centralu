@@ -157,9 +157,6 @@ export type RecallHit = {
   predecessor?: true
 }
 
-/** No agent CLI to start a session with, as the window, an app and an agent read it */
-export const NO_AGENT_ADAPTER = 'No agent adapter is available. Install and configure an agent CLI before starting an agent.'
-
 /** Why a machine that is not connected cannot be asked, in the words every tool uses for it */
 export const NOT_REACHABLE = 'not reachable right now'
 

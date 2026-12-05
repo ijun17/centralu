@@ -24,9 +24,7 @@ import type { SessionRecord } from './session-record.js'
 import type { UpdateCut, UpdateStep } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
 import type { UsageRecorder } from './usage-recorder.js'
-
-/** A Centralu that is going away just now, here (`Centralu`) or on a machine; no full stop, so a sentence can end on it */
-export const quittingNow = (centralu = 'Centralu'): string => `${centralu} is restarting or quitting; try again once it is back`
+import { quittingNow } from '../tool-answers.js'
 
 /**
  * What the host's tenure reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it with

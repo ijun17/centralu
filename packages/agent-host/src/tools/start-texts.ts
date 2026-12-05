@@ -4,8 +4,7 @@ import { firstLineOf } from '../mail/rules.js'
 import { label, shortId } from '../session-ref.js'
 import type { Started, StartTexts, StartTold } from '../sessions/start-facts.js'
 import { setupProblemsShown } from '../sessions/worktree-sessions.js'
-import { questionWithdrawn, withoutStop } from '../tool-answers.js'
-import { quittingNow } from '../sessions/host-tenure.js'
+import { questionWithdrawn, withoutStop, quittingNow } from '../tool-answers.js'
 
 /**
  * Said to the calling model when a start is refused or cut short (#660). A model that reads only "could not" tends

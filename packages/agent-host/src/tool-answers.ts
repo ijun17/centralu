@@ -61,3 +61,9 @@ export function toolOutputOf(r: AppToolResult): ToolOutput {
     .join('\n')
   return { text, content: r.content, isError: r.isError === true, ...(r.structuredContent ? { structuredContent: r.structuredContent } : {}) }
 }
+
+/** A Centralu that is going away just now, here (`Centralu`) or on a machine; no full stop, so a sentence can end on it */
+export const quittingNow = (centralu = 'Centralu'): string => `${centralu} is restarting or quitting; try again once it is back`
+
+/** No agent CLI to start a session with, as the window, an app and an agent read it */
+export const NO_AGENT_ADAPTER = 'No agent adapter is available. Install and configure an agent CLI before starting an agent.'

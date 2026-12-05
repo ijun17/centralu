@@ -1,5 +1,4 @@
 import { durationText } from '../../timing.js'
-import { NO_AGENT_ADAPTER } from '../../adapters/contract.js'
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/server/validators/ajv'
@@ -20,6 +19,7 @@ import type { AppManifest } from './manifest.js'
 import type { AppRef } from './ref.js'
 import { RunRow, type AgentTokens, type RunLedger } from './runs.js'
 import { appKeyOf, sameApp } from '@cc/protocol'
+import { NO_AGENT_ADAPTER } from '../../tool-answers.js'
 
 /**
  * The broker desk (M4 D) — the **one place** that resolves what an app requests over fd 3.

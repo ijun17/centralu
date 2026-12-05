@@ -7,7 +7,7 @@ import type {
   PermissionPreset,
   SessionInfo,
 } from '@cc/protocol'
-import { NO_AGENT_ADAPTER, type ChildRunResult, type StartAgentOpts } from '../adapters/contract.js'
+import type { ChildRunResult, StartAgentOpts } from '../adapters/contract.js'
 import type { DelegationHost } from './delegation-host.js'
 import { newAssistantAgentFolder } from './assistant-home.js'
 import { agentStartGateError } from './agent-start-gates.js'
@@ -23,6 +23,7 @@ import {
 } from './start-agent-terms.js'
 import { realOs } from '../os/real.js'
 import { startFailedOf } from './start-facts.js'
+import { NO_AGENT_ADAPTER } from '../tool-answers.js'
 
 /**
  * start_agent (#561) and its requests (#673, #686): the setup, the person's consent, the

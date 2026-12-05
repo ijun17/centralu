@@ -37,7 +37,6 @@ export interface ProjectPort {
    * was stored: the host drops blank entries.
    */
   setCommands(projectId: string, commands: SavedCommand[]): Promise<SavedCommand[]>
-  /** Worktree provisioning (#69); null clears it */
   setWorktreeSetup(projectId: string, setup: { command: string; copyFiles: string[] } | null): Promise<void>
   /**
    * Trust lets the project's apps run and its settings be honored (M4, decision 3); off brings those apps down at once.

@@ -11,7 +11,6 @@ type Away = { readonly name: string; readonly whyDown?: string | null; readonly 
 /** A machine that is down, as a fact (`AcrossFact` away): one the person has to connect, or this computer's attempt to */
 export const awayFact = (m: Away): AcrossFact => ({ fact: 'away', computer: m.name, ...(m.waitsForPerson ? { waitsForPerson: true as const } : m.whyDown ? { attempt: m.whyDown } : {}) })
 
-/** A machine whose Centralu predates the call; no full stop, so a sentence can go on */
 export const olderCentralu = (name: string): string => `${name} runs an older Centralu, which cannot do this`
 
 /** `NOT_REACHABLE`, with the attempt a call made to connect the machine (#1532): still under way, or failed in its own words */

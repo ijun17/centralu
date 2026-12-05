@@ -117,10 +117,7 @@ export const projectsParams = {
   'projects.setTrusted': z.object({ projectId: ProjectId, trusted: z.boolean() }),
   /** The whole order: "move this one there" would drift if the list changed meanwhile */
   'projects.reorder': z.object({ orderedIds: z.array(z.string()) }),
-  /**
-   * The whole list, as `projects.reorder`. Not inspected: they are the person's own, like typing into the terminal, and
-   * asking about them would teach waving prompts through. Answers the list, not the project, to spare a `git status`.
-   */
+  /** The whole list, as `projects.reorder`; not inspected: the person's own, like typing into the terminal. Answers the list */
   'projects.setCommands': z.object({ projectId: ProjectId, commands: z.array(SavedCommand) }),
   /** Where a new worktree forks from and what "merged" is measured against; `ProjectInfo.worktreeManager.baseBranch` carries it */
   'worktrees.setTrunk': z.object({ projectId: ProjectId, baseBranch: z.string() }),
@@ -135,6 +132,5 @@ export const projectsParams = {
    * repository, or no `origin`.
    */
   'projects.origin': z.object({ projectId: ProjectId }),
-  /** For `@` autocomplete, within the project only */
   'files.search': z.object({ projectId: ProjectId, query: z.string(), limit: z.number().default(20) }),
 } as const

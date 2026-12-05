@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
 import { autoCompactPlan } from './auto-compact.js'
 import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage } from '@cc/protocol'
-import { NO_AGENT_ADAPTER, type AgentAdapter, type CreateSessionOpts, type EventSink, type SessionApps, type SessionHandle } from '../adapters/contract.js'
+import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { AppRef } from '../apps/external/runtime.js'
 import type { ForkBase, Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
@@ -32,7 +32,7 @@ import { codeIntelligenceKey, codeIntelligenceOff } from './session-facts.js'
 import { withTimeout } from '../timing.js'
 import { worktreeSetupNotice, type WorktreeSessions } from './worktree-sessions.js'
 import type { ApprovalRules } from './approval-rules.js'
-import { quittingNow } from './host-tenure.js'
+import { NO_AGENT_ADAPTER, quittingNow } from '../tool-answers.js'
 
 /**
  * Where the marker "conversation up to here belongs to the old tool" is stored.

@@ -1,4 +1,4 @@
-import { errorMessage, type ProtocolErrorCode } from '@cc/protocol'
+import type { ProtocolErrorCode } from '@cc/protocol'
 import { asObj } from './json-value.js'
 
 /**
@@ -7,10 +7,7 @@ import { asObj } from './json-value.js'
  */
 export type RpcError = Error & { code: RpcErrorCode; retryable?: boolean; data?: unknown }
 
-/**
- * Codes only the host's own callers read (approval and question answers and their tests); the door sends them as `internal`, so
- * they are named here, not added to the protocol
- */
+/** Codes only the host's own callers read (approval and question answers); the door sends them as `internal` */
 type HostOnlyCode = 'approval_gone' | 'question_gone' | 'conversation_gone'
 
 export type RpcErrorCode = ProtocolErrorCode | HostOnlyCode
@@ -21,10 +18,7 @@ export function rpcError(message: string, code: RpcErrorCode = 'internal', more?
 
 const answeredByPeer = new WeakSet<object>()
 
-/**
- * The error the other side of a link answered to one of this host's calls (transport/server.ts `answered`), marked to tell it
- * from a call that got no answer (connection gone, timeout)
- */
+/** The error the other side of a link answered (transport/server.ts `answered`), told apart from a call that got no answer */
 export function peerAnswer(err: RpcError): RpcError {
   answeredByPeer.add(err)
   return err

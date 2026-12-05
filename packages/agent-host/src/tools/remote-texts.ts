@@ -1,5 +1,5 @@
 import { gitRemoteKey } from '@cc/protocol'
-import { withoutStop } from '../tool-answers.js'
+import { withoutStop, quittingNow } from '../tool-answers.js'
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
 import { call, FILL } from '../call-shape.js'
 import type { AcrossFact } from '../mail/across-fact.js'
@@ -7,7 +7,6 @@ import { shortId } from '../session-ref.js'
 import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/remote-agents.js'
 import { ASK_THE_PERSON, startDeniedText } from './start-texts.js'
-import { quittingNow } from '../sessions/host-tenure.js'
 import { olderCentralu } from '../links/machine-reach.js'
 
 /**

@@ -6,8 +6,8 @@ import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { appMessageFrame } from './app-messages.js'
 import { buildHandoffRecord, shiftPartLines } from './handoff-record.js'
 import { scriptMessageFrame } from './script-messages.js'
-import { quittingNow } from '../sessions/host-tenure.js'
 import { heirTold, movedWork, originalTold, staleId } from './handoff-texts.js'
+import { quittingNow } from '../tool-answers.js'
 
 /*
  * The sessions module's notes and notices that are no tool's answer, worded here from the facts it passes
