@@ -48,6 +48,19 @@ describe('the Inbox', () => {
     expect(inbox.older).toBe(false)
   })
 
+  it('leaves out a row an earlier build kept from the person or they dismissed, as Tasks and the unread count do (review low)', () => {
+    const w = ready()
+    const kept = w.send(A, PERSON, 'Held by policy', { needsReply: true })
+    const dismissed = w.send(B, PERSON, 'Dismissed', { needsReply: true })
+    const shown = w.send(A, PERSON, 'Plain', { needsReply: true })
+    dbOf(w).prepare(`UPDATE mail_recipients SET held = 'policy' WHERE message_id = ? AND recipient = ?`).run(kept, PERSON)
+    dbOf(w).prepare(`UPDATE mail_recipients SET held = 'dismissed' WHERE message_id = ? AND recipient = ?`).run(dismissed, PERSON)
+    const box = w.person.inbox()
+    expect(box.waiting.map((m) => m.id)).toEqual([shown])
+    expect(box.feed.map((m) => m.id)).toEqual([shown])
+    expect(w.person.tasks().tasks.filter((t) => t.assignee.address === PERSON).map((t) => t.id)).toEqual([shown])
+  })
+
   it('pages Everything 50 at a time, from the mail before the last one shown', () => {
     const w = ready()
     const ids = Array.from({ length: 52 }, (_, i) => w.send(A, PERSON, `m${i}`, { needsReply: false }))

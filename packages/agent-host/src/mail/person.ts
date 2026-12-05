@@ -53,12 +53,19 @@ export class MailPerson {
     private readonly host: PersonHost,
   ) {}
 
-  /** "Waiting on you" (mail to the person that needs their reply) and one page of every mail to or from them, both newest first */
+  /**
+   * "Waiting on you" (mail to the person that needs their reply) and one page of every mail to or from them, both newest first. A row an earlier
+   * build kept from them or they dismissed is left out here as in Tasks, the unread count and the notification (`hiddenFromPerson`)
+   */
   inbox(before?: string): { waiting: WindowMail[]; feed: WindowMail[]; older: boolean } {
     const page = this.records.feedOf(PERSON, { ...(before !== undefined ? { before } : {}), limit: FEED_PAGE + 1 })
+    const shown = (m: MailRow) => {
+      const row = this.records.recipient(m.id, PERSON)
+      return !row || !hiddenFromPerson(row)
+    }
     return {
-      waiting: this.records.search({ unansweredBy: PERSON }).map((m) => this.item(m)),
-      feed: page.slice(0, FEED_PAGE).map((m) => this.item(m)),
+      waiting: this.records.search({ unansweredBy: PERSON }).filter(shown).map((m) => this.item(m)),
+      feed: page.slice(0, FEED_PAGE).filter(shown).map((m) => this.item(m)),
       older: page.length > FEED_PAGE,
     }
   }
