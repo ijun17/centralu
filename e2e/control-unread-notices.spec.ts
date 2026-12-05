@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { setup, newSession, injectApproval, emitEvent, watchAppearance } from './fixtures/control.js'
+import { setup, newSession, injectApproval, emitEvent, watchAppearance, unstar } from './fixtures/control.js'
 
 /**
  * The control loop's scenarios on unread marks and the finished notices: when they appear, call out, and clear. Moved out of control-loop.spec.ts by subject (#845); the
@@ -158,6 +158,8 @@ test('A finished notice goes away when that session is deleted', async ({ page }
   await emitEvent(page, 0, { type: 'turn_complete' })
   await expect.poll(() => doneNotices(page)).toEqual([first])
 
+  // A session made in the window starts starred, and Archive waits for the star to come off (#2633)
+  await unstar(page, first)
   await page.getByTestId(`session-menu-${first}`).click()
   await page.getByTestId(`delete-session-${first}`).click()
   await page.getByTestId('confirm-delete-yes').click()
@@ -180,6 +182,8 @@ test("Another session's finished notice stays when this session starts working o
   await emitEvent(page, 0, { type: 'state_change', state: 'working' })
   await expect.poll(() => doneNotices(page)).toEqual([second])
 
+  // A session made in the window starts starred, and Archive waits for the star to come off (#2633)
+  await unstar(page, first)
   await page.getByTestId(`session-menu-${first}`).click()
   await page.getByTestId(`delete-session-${first}`).click()
   await page.getByTestId('confirm-delete-yes').click()

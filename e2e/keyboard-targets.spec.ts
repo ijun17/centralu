@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSessionDialog, startSession } from './fixtures/new-session.js'
+import { unstar } from './fixtures/control.js'
 
 /**
  * Keys go only to what the person is looking at (#158, #181) — real UI on a mock platform.
@@ -31,6 +32,8 @@ async function sessionWithApproval(page: Page): Promise<string> {
 
 test('while the delete-confirmation dialog is open, y/n/a do not reach the approval card behind it (#158)', async ({ page }) => {
   const sessionId = await sessionWithApproval(page)
+  // A session made in the window starts starred, and Archive waits for the star to come off (#2633)
+  await unstar(page, sessionId)
 
   await page.getByTestId(`session-menu-${sessionId}`).click()
   await page.getByTestId(`delete-session-${sessionId}`).click()
