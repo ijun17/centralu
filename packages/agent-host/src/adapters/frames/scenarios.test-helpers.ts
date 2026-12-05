@@ -108,10 +108,10 @@ const PNG =Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4
 
 export const SCENARIOS: readonly Scenario[] = [
   {
-    // Read and Edit inside the folder, then a command: `edits` grants the edit, so the command is asked about once
+    // Read and Edit inside the folder, then a command (recorded under `edits`, whose grant answered the edit; replayed with the card answered)
     name: 'tools',
     tools: ['claude'],
-    preset: 'edits',
+    preset: 'normal',
     async run(d) {
       d.seed({ 'note.txt': 'The sky is red.\n' })
       const asked = await answeredTurn(d, 'Use the Read tool on note.txt, then the Edit tool to change the word red to blue in it, then run the shell command: touch tools-done.txt . Then say done.', 'allow')
@@ -363,7 +363,7 @@ export const SCENARIOS: readonly Scenario[] = [
     // An image the agent reads
     name: 'image',
     tools: ['claude'],
-    preset: 'edits',
+    preset: 'normal',
     async run(d) {
       d.seed({ 'picture.png': PNG })
       await turn(d, 'Use the Read tool on picture.png and tell me, in one word, its colour.')
@@ -448,12 +448,12 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'basic',
     tools: ANY_TOOL,
-    // Claude Code asks before it writes a file unless the preset grants edits in the folder, and OpenCode before every write under Normal;
-    // this scenario answers no card (it would wait for ever)
-    presetFor: { claude: 'edits', opencode: 'auto', codex: 'auto' },
+    // Claude Code asks before it writes a file under its default mode (recorded under `edits`, whose grant answered it), and
+    // OpenCode before every write under Normal: every card is allowed
+    presetFor: { claude: 'normal', opencode: 'auto', codex: 'auto' },
     async run(d) {
       await turn(d, 'Reply with exactly: hello')
-      await turn(d, 'Create a file named probe.txt containing the word hi, using your tools. Then say done.')
+      await answeredTurn(d, 'Create a file named probe.txt containing the word hi, using your tools. Then say done.', 'allow')
     },
   },
   {

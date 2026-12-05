@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { launchPreset } from '../edit-grant.js'
 import { NO_CONFIGS, type OpenCodeConfigs, presetEnv } from './config.js'
 
 type Obj = Record<string, unknown>
@@ -291,11 +290,6 @@ describe("OpenCode's Normal and Edits: the person's own rules, with nothing of C
     const theirs = { env: { OPENCODE_PERMISSION: JSON.stringify({ edit: 'ask' }) } }
     expect(decides(theirs, envFor('normal', theirs), 'build', 'edit')).toBe('ask')
     expect(decides(theirs, envFor('normal', theirs), 'build', 'bash')).toBe('allow')
-  })
-
-  it('starts Edits as Normal: the adapter allows the edits inside the folder itself, and commands ask', () => {
-    expect(launchPreset('edits')).toBe('normal')
-    expect(envFor('edits')).toEqual(envFor('normal'))
   })
 
   it('leaves Auto to OpenCode’s own settings: the adapter answers whatever it asks', () => {

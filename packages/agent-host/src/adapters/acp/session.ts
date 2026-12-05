@@ -1,4 +1,3 @@
-import { isAbsolute, join } from 'node:path'
 import { notSignedIn, type AdapterCapabilities, type ApprovalDecision, type ApprovalDetail, type NormalizedEvent, type PermissionPreset, type QuestionAnswer } from '@cc/protocol'
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
 import { rpcError } from '../../rpc-error.js'
@@ -198,10 +197,6 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     this.wire.grants.applyRules(matchers)
   }
 
-  setPermissionPreset(preset: PermissionPreset): void {
-    this.wire.preset = preset
-  }
-
   async listCommands(): Promise<{ name: string; description?: string; argumentHint?: string }[]> {
     return this.wire.commands
   }
@@ -236,7 +231,7 @@ class AcpWire implements ToolWire {
   readonly launch: ToolWire['launch']
   /** ACP's `auto` allows (`core/grants.ts`) */
   readonly grants = new Grants('allow')
-  preset: PermissionPreset
+  readonly preset: PermissionPreset
   commands: { name: string; description?: string; argumentHint?: string }[] = []
   private io!: CoreIo
   private conn!: AcpConnection
@@ -821,7 +816,7 @@ class AcpWire implements ToolWire {
     const detail = detailOf(call, this.opts.cwd)
     const edit = this.deps.shape?.editRunsAsNewCall && call.kind === 'edit' ? editPaths(call) : null
     const once = pick(req.options, 'allow_once')
-    const granted = once !== undefined && (await this.grants.decide(this.grantQuery(detail, call))).grant === 'allow'
+    const granted = once !== undefined && this.grants.decide(this.grantQuery(detail, call)).grant === 'allow'
     // Stop, or the turn's end, may have come while the folder was being checked
     if (!this.askable(turn)) return this.refused(req.toolCall.toolCallId)
     if (granted && once) {
@@ -897,16 +892,9 @@ class AcpWire implements ToolWire {
     return true
   }
 
-  /** The call as the decision order reads it (`core/grants.ts`): `auto`, Centralu's own tool, an `edits` grant inside the folder, or a rule the person saved */
+  /** The call as the decision order reads it (`core/grants.ts`): `auto`, Centralu's own tool, or a rule the person saved */
   private grantQuery(detail: ApprovalDetail, call: ToolCallFields): GrantQuery {
-    // An edit only: a delete or a move is not one (`edit-grant.ts`), and a move's destination is not in its paths
-    const edit = this.preset === 'edits' && call.kind === 'edit' && detail.kind === 'file_edit'
-    return {
-      ownTool: Boolean(this.deps.centraluToolOf?.(call)),
-      auto: this.preset === 'auto',
-      alwaysAllowKey: alwaysAllowKey(detail),
-      edit: edit ? { folder: this.opts.cwd, paths: editPaths(call).map((p) => (isAbsolute(p) ? p : join(this.opts.cwd, p))) } : null,
-    }
+    return { ownTool: Boolean(this.deps.centraluToolOf?.(call)), auto: this.preset === 'auto', alwaysAllowKey: alwaysAllowKey(detail) }
   }
 
   respondApproval(requestId: string, decision: ApprovalDecision, matcher?: string): boolean {

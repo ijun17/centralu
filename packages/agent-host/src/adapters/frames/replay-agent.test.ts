@@ -24,7 +24,7 @@ function project(name: string): string {
   return `${root.path}/${name}`
 }
 
-const open = async (cwd: string, preset: 'edits' | 'normal' | 'auto' = 'edits', tool: 'claude' | 'codex' = 'claude') => {
+const open = async (cwd: string, preset: 'normal' | 'auto' = 'normal', tool: 'claude' | 'codex' = 'claude') => {
   const events: NormalizedEvent[] = []
   /** The inputs each start of a turn was announced for, as the host reads them as the event arrives */
   const started: (readonly string[])[] = []

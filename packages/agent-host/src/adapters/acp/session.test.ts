@@ -1,5 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isInTurn, transition, type AdapterCapabilities, type Attachment, type NormalizedEvent, type SessionState } from '@cc/protocol'
@@ -236,31 +235,6 @@ describe('the ACP session against a scripted agent', () => {
     expect(error.message).toMatch(/^Fake exited \(code 1\)\. stderr: connection reset/)
     expect(failureSentence(error.message)).toBe('Fake exited (code 1).')
     expect(isNetworkFailure(error.message)).toBe(false)
-  })
-
-  it('under Edits grants an edit inside the folder, and asks about a delete or a move there', async () => {
-    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'cc-acp-edits-')))
-    try {
-      const w = world(base, { cwd, permissionPreset: 'edits' })
-      const s = await w.start()
-      s.send('go')
-      const peer = w.peers[0]!
-      await peer.next(isPrompt)
-      const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }]
-      const ask = (kind: string, path: string) =>
-        peer.ask('session/request_permission', { sessionId: SID, options, toolCall: { toolCallId: `call-${kind}`, kind, title: kind, locations: [{ path: join(cwd, path) }] } })
-      expect(await ask('edit', 'a.ts')).toEqual({ outcome: { outcome: 'selected', optionId: 'yes' } })
-      void ask('delete', 'b.ts')
-      void ask('move', 'c.ts')
-      // A command always asks under Edits: once its card is up, the two before it have had theirs, or were granted
-      void ask('execute', 'd.ts')
-      await w.event((e) => e.type === 'approval_request' && e.detail.kind === 'command')
-      const cards = w.events.flatMap((e) => (e.type === 'approval_request' ? [e.detail.kind === 'file_edit' ? e.detail.path.slice(-4) : e.detail.kind] : []))
-      expect(cards).toEqual(['b.ts', 'c.ts', 'command'])
-      s.interrupt()
-    } finally {
-      rmSync(cwd, { recursive: true, force: true })
-    }
   })
 
   // #2479 (session-core §2.11, Q7): a limit and a refusal end the turn as one retryable error, the same for every tool

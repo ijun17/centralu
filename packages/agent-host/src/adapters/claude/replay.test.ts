@@ -97,20 +97,20 @@ const ended = (events: NormalizedEvent[]) => of(events, 'turn_complete').length
 describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`, () => {
   const run = (name: string) => replay(recordedVersion(name), name)
 
-  it('basic: a plain turn streams its words and ends once; a file written inside the folder under `edits` asks nothing and is marked touched', async () => {
+  it('basic: a plain turn streams its words and ends once; a file written inside the folder is asked about and marked touched', async () => {
     const { events } = await run('basic')
     expect(ended(events)).toBe(2)
     expect(of(events, 'message_delta')[0]).toMatchObject({ text: 'hello' })
-    expect(of(events, 'approval_request')).toEqual([])
+    expect(of(events, 'approval_request').map((c) => c.detail.kind)).toEqual(['file_edit'])
     expect(of(events, 'tool_call').map((c) => c.summary.tool)).toEqual(['Write'])
     expect(of(events, 'files_touched')).toHaveLength(1)
     expect(of(events, 'error')).toEqual([])
   })
 
-  it('tools: a read and an edit inside the folder are not asked, the command is, once; the edit marks its file', async () => {
+  it('tools: a read is not asked, the edit and the command are, once each; the edit marks its file', async () => {
     const { events } = await run('tools')
     expect(of(events, 'tool_call').map((c) => c.summary.tool)).toEqual(['Read', 'Edit', 'Bash'])
-    expect(of(events, 'approval_request').map((c) => c.detail)).toMatchObject([{ kind: 'command', command: 'touch tools-done.txt' }])
+    expect(of(events, 'approval_request').map((c) => c.detail)).toMatchObject([{ kind: 'file_edit' }, { kind: 'command', command: 'touch tools-done.txt' }])
     expect(of(events, 'tool_result').map((r) => r.ok)).toEqual([true, true, true])
     expect(of(events, 'files_touched')).toHaveLength(1)
     expect(ended(events)).toBe(1)

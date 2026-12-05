@@ -1,8 +1,6 @@
 import { hostAccessEnv, withAttachmentPaths } from '../contract.js'
 import type { InputObserver, InputOrigin } from '../contract.js'
-import { launchPreset } from '../edit-grant.js'
-import { followsPersonsPolicy } from './launch-config.js'
-import { endsStreamRow, streamRowKind, type ApprovalDecision, type ApprovalScope, type Attachment, type PermissionPreset } from '@cc/protocol'
+import { endsStreamRow, streamRowKind, type ApprovalDecision, type ApprovalScope, type Attachment } from '@cc/protocol'
 import { toolCommand } from '../../tool-launch.js'
 import type { CreateSessionOpts, EventSink, SessionHandle } from '../contract.js'
 import { CodexClient } from './client.js'
@@ -88,24 +86,16 @@ export class CodexSession implements SessionHandle {
   /** Thread ready — awaited at construction time to obtain externalId */
   readonly ready: Promise<void>
 
-  /** The preset the session is set to now (#1525), which can differ from the one it launched under only between `normal` and `edits` */
-  private livePreset: PermissionPreset
-
   /** Which reasoning item the open reasoning row last grew from, so a second item's summary does not run into the first's (#1464) */
   private readonly reasoningParts = new ReasoningParts()
   /** Which agentMessage items streamed their text, so one that came only whole keeps it (#2447) */
   private readonly streamedMessages = new StreamedMessages()
-
-  setPermissionPreset(preset: PermissionPreset): void {
-    this.livePreset = preset
-  }
 
   constructor(
     private opts: CreateSessionOpts,
     private emit: EventSink,
   ) {
     this.sessionId = opts.sessionId
-    this.livePreset = opts.permissionPreset
     // An app's mark only for an app attached here (#730): a repository's own server may be named `app-<x>`
     const sink = emit
     this.emit = (e) => {
@@ -133,7 +123,6 @@ export class CodexSession implements SessionHandle {
       respond: (id, result) => this.client.respond(id, result),
       threadId: () => this.threadId,
       ownServer: () => this.threadServers.ownServer,
-      editsFolder: () => (this.livePreset === 'edits' && launchPreset(opts.permissionPreset) === 'normal' ? opts.cwd : null),
     })
     this.client = new CodexClient(
       {

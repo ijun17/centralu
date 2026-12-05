@@ -16,7 +16,6 @@ export const NO_CONFIGS: OpenCodeConfigs = { layers: [], agentFiles: [] }
  *
  * - `safe` asks before every edit (`edit` covers `write` and `patch`), command, web fetch, and `task` (work handed to an agent it cannot see).
  * - `normal` adds no ask of Centralu's: the person's own rules decide, as OpenCode runs on its own (owner 12-06).
- * - `edits` starts as `normal`; the adapter allows the edits inside the folder itself (`launchPreset`).
  * - `auto` adds nothing, and the adapter answers whatever OpenCode asks.
  *
  * Only the agent Centralu runs can ask: OpenCode 1.19.4 drops an ask from a subagent's session (one `task` started)

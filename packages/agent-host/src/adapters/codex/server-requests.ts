@@ -6,13 +6,13 @@ import type { EventSink } from '../contract.js'
 import type { ServerRequest } from './client.js'
 import { approvalDetailFrom, toCodexDecision } from './approvals.js'
 import { paramsOf } from './params.js'
-import { changeKindOf, fileChangesOf } from './items.js'
+import { fileChangesOf } from './items.js'
 import { CardIds, PendingCards } from '../session-kit.js'
 import { alwaysAllowKey } from '../always-allow.js'
 import { Grants, type GrantAnswer } from '../core/grants.js'
 import type { FileChange } from '../file-changes.js'
 import { turnIdOf } from './turn-reads.js'
-import { asObj, str } from '../../json-value.js'
+import { str } from '../../json-value.js'
 
 /** What the requests read of the session they belong to */
 export type RequestsHost = {
@@ -22,8 +22,6 @@ export type RequestsHost = {
   respond(id: number | string, result: unknown): void
   threadId(): string | null
   ownServer(): boolean
-  /** The folder whose file edits need no card (#1525): the session's own, under `edits`; null under any other preset */
-  editsFolder(): string | null
 }
 
 /**
@@ -37,12 +35,6 @@ export class CodexRequests {
    * with it, or an answer goes to a request id nobody is waiting on.
    */
   readonly approvals = new PendingCards<OpenRequest>()
-  /**
-   * Requests whose folder grant (`edits`, #1525) is being checked on the disk, by Codex's request id. One that Codex ends
-   * meanwhile (`noteRequestEnded`) is dropped from here, and its check then neither answers nor raises a card for a
-   * request that is gone.
-   */
-  private readonly checks = new Map<string, OpenRequest>()
   /** The ids of the cards this handle raises (see `CardIds`) */
   private readonly ids = new CardIds()
   /** The decision order (`core/grants.ts`): no `auto` step, as Codex's `approvalPolicy: never` sends no request under `auto` */
@@ -69,14 +61,12 @@ export class CodexRequests {
     if (n.method === 'serverRequest/resolved') {
       if (typeof p.requestId !== 'string' && typeof p.requestId !== 'number') return
       const serverId = String(p.requestId)
-      this.checks.delete(serverId)
       this.closeApprovals((a) => String(a.serverId) === serverId)
       return
     }
     if (n.method !== 'turn/completed' && n.method !== 'turn/failed') return
     const turn = turnIdOf(n.params)
     if (typeof p.threadId !== 'string' || !turn) return
-    for (const [id, g] of this.checks) if (g.threadId === p.threadId && g.turnId === turn) this.checks.delete(id)
     this.closeApprovals((a) => a.threadId === p.threadId && a.turnId === turn)
   }
 
@@ -170,27 +160,10 @@ export class CodexRequests {
     const detail = approvalDetailFrom(r.method, params, this.fileChanges.get(itemId)?.changes)
 
     /*
-     * The decision order (`core/grants.ts`): a saved "always allow" rule (the same rule as C-2), then `edits` (#1525). A
-     * request that names no file has no key: a rule saved for "(no path)" would let every such request through.
-     *
-     * `edits`: a patch that only adds or updates files inside the session's folder is accepted without a card.
-     * Codex has no approval mode that accepts patches and asks for commands (`on-request` runs sandboxed commands
-     * unasked), so the one grant is answered here. A request that names extra access (`grantRoot`, a `reason`), a
-     * delete, a move, a path outside the folder or under a protected name, or one that cannot be checked, is a card.
+     * The decision order (`core/grants.ts`): a saved "always allow" rule (the same rule as C-2). A request that names no file
+     * has no key: a rule saved for "(no path)" would let every such request through.
      */
-    const folder = this.host.editsFolder()
-    const changes = r.method === 'applyPatchApproval' ? changesOfLegacy(params) : this.fileChanges.get(itemId)?.changes
-    const patch = (r.method === 'item/fileChange/requestApproval' || r.method === 'applyPatchApproval') && !params.grantRoot && !params.reason
-    // A delete or a move is not an edit
-    const edits = folder && changes && patch && changes.length > 0 && changes.every((c) => c.change === 'add' || c.change === 'update')
-    const answer = this.grants.decide({ auto: false, alwaysAllowKey: alwaysAllowKey(detail), edit: edits ? { folder, paths: changes.map((c) => c.path) } : null })
-    if (!(answer instanceof Promise)) return this.answer(r, detail, answer)
-    const key = String(r.id)
-    this.checks.set(key, requestOrigin(r))
-    void answer.then((a) => {
-      // Codex ended the request while it was checked: nothing to answer, no card to raise
-      if (this.checks.delete(key)) this.answer(r, detail, a)
-    })
+    this.answer(r, detail, this.grants.decide({ auto: false, alwaysAllowKey: alwaysAllowKey(detail) }))
   }
 
   private answer(r: ServerRequest, detail: ApprovalDetail, answer: GrantAnswer): void {
@@ -224,11 +197,6 @@ export class CodexRequests {
     this.host.emit({ type: 'approval_resolved', sessionId: this.host.sessionId, requestId, decision })
     return true
   }
-}
-
-/** The changes a legacy `applyPatchApproval` carries, keyed by path (generated `ApplyPatchApprovalParams.fileChanges`) */
-function changesOfLegacy(params: Record<string, unknown>): FileChange[] {
-  return Object.entries(asObj(params.fileChanges)).map(([path, c]) => ({ path, diff: '', ...changeKindOf(asObj(c)) }))
 }
 
 /** A Codex server request behind one of our cards: its id, and the thread and turn it was asked in, for closing its card when Codex ends it (see `approvals`) */
