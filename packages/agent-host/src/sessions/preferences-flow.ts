@@ -1,7 +1,7 @@
 import { ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { PreferenceChanges, PreferencesRequest } from '../adapters/contract.js'
 import { askChange, type HostCards } from './host-cards.js'
-import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
+import { callWindow, issuesOf, type WindowRpc, withWindow } from './window-rpc.js'
 
 export type { PreferencesRequest }
 
@@ -118,15 +118,11 @@ export class PreferencesFlow {
   }
 
   async run(sessionId: string, req: PreferencesRequest, signal?: AbortSignal): Promise<PreferencesAnswer> {
-    const rpc = this.rpc
-    if (!rpc) return { ok: false, error: this.texts.noWindow }
-    try {
-      if (req.action === 'get') return await this.get(rpc, req.themeFile)
-      if (req.action === 'apply_agent_versions') return await this.applyVersions(rpc)
-      return await this.set(rpc, sessionId, req.changes, signal)
-    } catch (e) {
-      return { ok: false, error: errorMessage(e) }
-    }
+    return withWindow(this.rpc, this.texts.noWindow, async (rpc) => {
+      if (req.action === 'get') return this.get(rpc, req.themeFile)
+      if (req.action === 'apply_agent_versions') return this.applyVersions(rpc)
+      return this.set(rpc, sessionId, req.changes, signal)
+    })
   }
 
   /** Every setting Settings shows, one line each; a part the host cannot read says so, and the rest still answers */

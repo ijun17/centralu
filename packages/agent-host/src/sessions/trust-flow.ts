@@ -1,10 +1,10 @@
-import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences, sameApp, errorMessage } from '@cc/protocol'
+import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences, sameApp } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import { askChange, askChangeShowing, type CardShows, type HostCards } from './host-cards.js'
 import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
 import { appLabel, projectPlace, shown, shownPath, whereText } from '../place-labels.js'
 import { plainQuoted } from '../tool-answers.js'
-import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
+import { callWindow, issuesOf, type WindowRpc, withWindow } from './window-rpc.js'
 import { levelsAllowed } from './levels.js'
 import { refusedReason } from '../rpc-error.js'
 
@@ -147,32 +147,28 @@ export class TrustFlow {
   }
 
   async run(sessionId: string, req: TrustRequest, signal?: AbortSignal): Promise<TrustAnswer> {
-    const rpc = this.rpc
-    if (!rpc) return { ok: false, error: this.texts.noWindow }
-    try {
+    return withWindow(this.rpc, this.texts.noWindow, async (rpc) => {
       switch (req.action) {
         case 'list_projects':
-          return await this.listProjects(rpc)
+          return this.listProjects(rpc)
         case 'project_trust':
-          return await this.projectTrust(rpc, sessionId, req.project, req.trusted, signal)
+          return this.projectTrust(rpc, sessionId, req.project, req.trusted, signal)
         case 'list_rules':
-          return await this.listRules(rpc, req.project)
+          return this.listRules(rpc, req.project)
         case 'remove_rule':
-          return await this.removeRule(rpc, req.id)
+          return this.removeRule(rpc, req.id)
         case 'list_app_grants':
-          return await this.listAppGrants(rpc, req.app, req.project)
+          return this.listAppGrants(rpc, req.app, req.project)
         case 'forget_app_answer':
-          return await this.forgetAnswer(rpc, sessionId, req.app, req.project, req.capability, signal)
+          return this.forgetAnswer(rpc, sessionId, req.app, req.project, req.capability, signal)
         case 'revoke_consent':
-          return await this.revokeConsent(rpc, req.from, req.to, req.kind)
+          return this.revokeConsent(rpc, req.from, req.to, req.kind)
         case 'share_app':
-          return await this.shareApp(rpc, sessionId, req.app, req.project, req.shared, signal)
+          return this.shareApp(rpc, sessionId, req.app, req.project, req.shared, signal)
         case 'set_limits':
-          return await this.setLimits(rpc, sessionId, req.changes, signal)
+          return this.setLimits(rpc, sessionId, req.changes, signal)
       }
-    } catch (e) {
-      return { ok: false, error: errorMessage(e) }
-    }
+    })
   }
 
   // ── Projects ──

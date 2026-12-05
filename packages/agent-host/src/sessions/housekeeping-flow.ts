@@ -1,8 +1,8 @@
-import { SessionId, errorMessage, type RpcResult, type SessionInfo } from '@cc/protocol'
+import { SessionId, type RpcResult, type SessionInfo } from '@cc/protocol'
 import type { HousekeepingRequest } from '../adapters/contract.js'
 import { findProject, readProjects, type LookupTexts } from './app-lookup.js'
 import { projectPlace } from '../place-labels.js'
-import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
+import { callWindow, issuesOf, type WindowRpc, withWindow } from './window-rpc.js'
 import { refusedReason } from '../rpc-error.js'
 
 export type { HousekeepingRequest }
@@ -73,28 +73,24 @@ export class HousekeepingFlow {
   }
 
   async run(caller: string, req: HousekeepingRequest): Promise<HousekeepingAnswer> {
-    const rpc = this.rpc
-    if (!rpc) return { ok: false, error: this.texts.noWindow }
-    try {
+    return withWindow(this.rpc, this.texts.noWindow, async (rpc) => {
       switch (req.action) {
         case 'rename_session':
-          return await this.rename(rpc, caller, req.sessionId, req.name)
+          return this.rename(rpc, caller, req.sessionId, req.name)
         case 'clear_background_tasks':
-          return await this.clearTasks(rpc, req.sessionId)
+          return this.clearTasks(rpc, req.sessionId)
         case 'star_session':
-          return await this.star(rpc, caller, req.sessionId, req.starred)
+          return this.star(rpc, caller, req.sessionId, req.starred)
         case 'agent_status':
-          return await this.agentStatus(rpc, req.tool)
+          return this.agentStatus(rpc, req.tool)
         case 'agent_models':
-          return await this.agentModels(rpc, req.tool)
+          return this.agentModels(rpc, req.tool)
         case 'git_status':
-          return await this.gitStatus(rpc, req.project)
+          return this.gitStatus(rpc, req.project)
         case 'search_files':
-          return await this.searchFiles(rpc, req.project, req.query, req.limit)
+          return this.searchFiles(rpc, req.project, req.query, req.limit)
       }
-    } catch (e) {
-      return { ok: false, error: errorMessage(e) }
-    }
+    })
   }
 
   /** A session the command may act on: one the caller is not, on a machine that answers; or the sentence that says why not */

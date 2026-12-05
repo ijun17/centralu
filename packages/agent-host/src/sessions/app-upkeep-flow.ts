@@ -1,9 +1,9 @@
-import { ASSISTANT_CHANGE, errorMessage, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
+import { ASSISTANT_CHANGE, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
 import type { AppUpkeepRequest } from '../adapters/contract.js'
 import { askChange, type HostCards } from './host-cards.js'
 import { findApp, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
 import { appLabel, shown } from '../place-labels.js'
-import { callWindow, type WindowRpc } from './window-rpc.js'
+import { callWindow, type WindowRpc, withWindow } from './window-rpc.js'
 
 export type { AppUpkeepRequest }
 
@@ -71,9 +71,7 @@ export class AppUpkeepFlow {
   }
 
   async run(sessionId: string, req: AppUpkeepRequest, signal?: AbortSignal): Promise<AppUpkeepAnswer> {
-    const rpc = this.rpc
-    if (!rpc) return { ok: false, error: this.texts.noWindow }
-    try {
+    return withWindow(this.rpc, this.texts.noWindow, async (rpc) => {
       const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
       const found = findApp(apps, all, req.app, req.project, this.texts, this.texts.findHint)
       if ('error' in found) return { ok: false, error: found.error }
@@ -82,9 +80,9 @@ export class AppUpkeepFlow {
       const ref = { appId: app.appId, projectId: app.projectId, ...onMachine(app) }
       switch (req.action) {
         case 'versions':
-          return await this.versions(rpc, label, ref)
+          return this.versions(rpc, label, ref)
         case 'restore_version':
-          return await this.restoreVersion(rpc, app, label, ref, req.id)
+          return this.restoreVersion(rpc, app, label, ref, req.id)
         case 'restart': {
           const busy = await this.callsInProgress(rpc, sessionId, label, ref)
           if (busy) return { ok: false, error: busy }
@@ -94,20 +92,18 @@ export class AppUpkeepFlow {
         case 'check': {
           const busy = app.machine ? null : await this.callsInProgress(rpc, sessionId, label, ref)
           if (busy) return { ok: false, error: busy }
-          return await this.check(rpc, app, label)
+          return this.check(rpc, app, label)
         }
         case 'runs':
-          return await this.runs(rpc, label, ref, req.limit, all)
+          return this.runs(rpc, label, ref, req.limit, all)
         case 'errors':
-          return await this.errors(rpc, label, ref)
+          return this.errors(rpc, label, ref)
         case 'usage':
-          return await this.usage(rpc, label, ref)
+          return this.usage(rpc, label, ref)
         case 'remove':
-          return await this.remove(rpc, sessionId, app, label, all, signal)
+          return this.remove(rpc, sessionId, app, label, all, signal)
       }
-    } catch (e) {
-      return { ok: false, error: errorMessage(e) }
-    }
+    })
   }
 
   /**
