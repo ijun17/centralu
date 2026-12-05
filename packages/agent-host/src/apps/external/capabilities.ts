@@ -97,7 +97,7 @@ export type CapabilityBook = {
 export function memoryCapabilityBook(given: readonly { app: AppRef; decision: CapabilityDecision }[] = []): CapabilityBook {
   const key = (app: AppRef) => appKeyOf(app.projectId, app.appId)
   const rows = new Map<string, Map<string, CapabilityDecision>>()
-  for (const { app, decision } of given) rows.set(key(app), (rows.get(key(app)) ?? new Map()).set(decision.capability, { ...decision }))
+  for (const { app, decision } of given) rows.set(key(app), (rows.get(key(app)) ?? new Map<string, CapabilityDecision>()).set(decision.capability, { ...decision }))
   return {
     get: (app, capability) => rows.get(key(app))?.get(capability) ?? null,
     forget: (app, capability) => void rows.get(key(app))?.delete(capability),
