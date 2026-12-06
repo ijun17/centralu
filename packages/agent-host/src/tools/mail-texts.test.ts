@@ -62,7 +62,7 @@ describe('MAIL_TEXTS', () => {
   })
 
   // #2683: a needs-reply mail settled while it waited for its reader (withdrawn mail is still delivered, design §5.4) says why it needs nothing
-  it('W9: a mail settled while it waited says why it needs no reply, in the list of several and read whole', async () => {
+  it('W9: a mail settled while it waited says why it needs no reply in the list of several', async () => {
     const w = world()
     send(w, 'Start.', false)
     await w.advance(0)
