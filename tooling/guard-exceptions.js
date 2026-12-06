@@ -90,10 +90,9 @@ export const EXCEPTIONS = {
   },
   'hand-made-looks': {
     'packages/ui/src/features/approval/QuestionCard.tsx': {
-      counts: { button: 3, capsule: 1 },
+      counts: { button: 2 },
       reason: {
-        button: "answer options are selectable cards lit by a white edge, and Answer is #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these",
-        capsule: "Answer, #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these",
+        button: 'answer options are selectable cards lit by a white edge (owner, 2026-10-18)',
       },
     },
     'packages/ui/src/features/assistant/AssistantView.tsx': {
@@ -124,20 +123,6 @@ export const EXCEPTIONS = {
       counts: { button: 2 },
       reason: {
         button: "the pinned user message, a message bubble that opens when pressed",
-      },
-    },
-    'packages/ui/src/features/approval/RowApproval.tsx': {
-      counts: { button: 3, capsule: 3 },
-      reason: {
-        button: "Allow / Deny / Open with a key hint, #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these; sized to a slot the row measures its fit against",
-        capsule: "the same three answers, #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these",
-      },
-    },
-    'packages/ui/src/features/inbox/InboxSessionRow.tsx': {
-      counts: { button: 2, capsule: 2 },
-      reason: {
-        button: "a waiting row's answers, #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these",
-        capsule: "the same two answers, #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these",
       },
     },
     'packages/ui/src/features/inbox/InboxPill.tsx': {

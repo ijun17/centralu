@@ -1,17 +1,21 @@
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { createMockPlatform } from '@cc/platform/mock'
 import { describe, expect, it } from 'vitest'
 import doc from '../../../../docs/design-system.md?raw'
+import { PlatformProvider } from '../../../../packages/ui/src/app/PlatformProvider.js'
 import { ENTRIES } from './entries.js'
 import { section, useOf } from './entry.js'
 import { EntryView } from './EntryView.js'
 
 /** Each gallery entry drawn on the server, as the shared-looks test draws components (TokenPages.test.tsx says what that leaves out) */
-const html = (node: ReactNode) => renderToStaticMarkup(<>{node}</>)
+// The components read the platform (a key's name), as on the page
+const platform = createMockPlatform()
+const html = (node: ReactNode) => renderToStaticMarkup(<PlatformProvider platform={platform}>{node}</PlatformProvider>)
 
 describe.each(ENTRIES.map((e) => [e.name, e] as const))('the %s entry', (_, entry) => {
   it('draws without throwing: the matrix, the states, the props and every example', () => {
-    expect(() => renderToStaticMarkup(<EntryView entry={entry} />)).not.toThrow()
+    expect(() => html(<EntryView entry={entry} />)).not.toThrow()
     for (const example of [...entry.do, ...entry.dont]) expect(html(example.draw())).not.toBe('')
   })
 

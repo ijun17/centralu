@@ -6,7 +6,7 @@ import { PartyName } from './PartyName.js'
 import { mailStateLabel } from './mailLabels.js'
 
 /**
- * A mail as a row of the inbox's "Everything" (design §8, docs/plans/mailbox.md §12.3 B), drawn by `Inbox`: who to whom, its first line, its marks
+ * A mail as a row of the inbox's "All mail" (design §8, docs/plans/mailbox.md §12.3 B), drawn by `Inbox`: who to whom, its first line, its marks
  * and its age. Unread is the dot and the brighter words. Nothing here takes the list's keys, so Move, Open and Done still mean what they meant for
  * the sessions.
  */

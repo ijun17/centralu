@@ -1,18 +1,21 @@
 import { entry } from '../../../../apps/web/src/design/entry.js'
-import { Button, BUTTON_SIZES, BUTTON_VARIANTS } from './Button.js'
+import { Button, BUTTON_SHAPES, BUTTON_SIZES, BUTTON_VARIANTS } from './Button.js'
+import { Kbd } from './primitives.js'
 
 export default entry({
   name: 'Button',
   file: 'packages/ui/src/components/Button.tsx',
   rows: { prop: 'variant', values: BUTTON_VARIANTS, default: 'secondary' },
   columns: { prop: 'size', values: BUTTON_SIZES, default: 'md' },
-  states: ['disabled', 'busy'],
+  states: ['disabled', 'busy', 'pill'],
   render: ({ row, column, state }) => (
-    <Button variant={row} size={column} disabled={state === 'disabled'} busy={state === 'busy'} busyText="Continuing…">
+    <Button variant={row} size={column} shape={state === 'pill' ? 'pill' : undefined} disabled={state === 'disabled'} busy={state === 'busy'} busyText="Continuing…">
       Continue
     </Button>
   ),
   props: [
+    { name: 'shape', values: BUTTON_SHAPES, meaning: '`pill` is the capsule action of a waiting row or card: one size of its own, a fill under the pointer' },
+    { name: 'keyHint', meaning: 'A pill’s key, drawn before the label and kept while busy' },
     { name: 'onRaised', meaning: 'On a raised card: `primary` fills with the floor so it still reads as a button' },
     { name: 'busy, busyText', meaning: 'The action is running: disabled, so a second press cannot start it twice, with `busyText` in place of the label' },
     { name: 'className', meaning: 'Placement only: a colour or a size there competes with the variant’s' },
@@ -31,6 +34,14 @@ export default entry({
       why: 'In place, Cancel comes first, then the action, and the action repeats the verb of the question (ux-writing.md §1.11)',
     },
     { draw: () => <Button variant="primary">Hand off</Button>, why: '`primary` is the action a dialog is for, said as a verb (design-system.md §11, ux-writing.md §1.3)' },
+    {
+      draw: () => (
+        <Button shape="pill" variant="quiet" keyHint={<Kbd live>y</Kbd>}>
+          Allow
+        </Button>
+      ),
+      why: 'A waiting row’s answer is a pill, with the key that presses it before the label (design-system.md §11)',
+    },
   ],
   dont: [
     {

@@ -73,6 +73,30 @@ describe('Button', () => {
     expect(html).not.toContain('>Create<')
   })
 
+  it('as a pill is the capsule: one size whatever size is asked, a fill under the pointer while it can be pressed, the half fade when disabled', () => {
+    const pill = (variant: 'quiet' | 'secondary' | 'choice', size?: 'xs' | 'lg') => buttonClass({ variant, size, shape: 'pill' }).split(' ')
+    for (const variant of ['quiet', 'secondary'] as const) {
+      expect(pill(variant)).toEqual(expect.arrayContaining(['rounded-full', 'border', 'border-line', 'px-2.5', 'py-0.5', 'text-xs', 'enabled:hover:bg-surface-hover', 'disabled:opacity-50']))
+      // The frame's brighter edge is not a capsule's hover, and no frame corner or frame size comes with it
+      expect(pill(variant)).not.toContain('enabled:hover:border-line-strong')
+      expect(pill(variant)).not.toContain('rounded-md')
+    }
+    expect(pill('quiet', 'lg')).toEqual(pill('quiet', 'xs'))
+    expect(pill('quiet')).toEqual(expect.arrayContaining(['text-ink-muted', 'enabled:hover:text-ink']))
+    // The choice keeps its own fill under the pointer
+    expect(pill('choice')).toEqual(expect.arrayContaining(['border-line-strong', 'enabled:hover:bg-surface-selected']))
+    expect(pill('choice')).not.toContain('enabled:hover:bg-surface-hover')
+  })
+
+  it('puts a pill’s key before its label, and keeps it while busy', () => {
+    const html = renderToStaticMarkup(
+      <Button shape="pill" keyHint={<kbd>y</kbd>} busy busyText="Allowing…">
+        Allow
+      </Button>,
+    )
+    expect(html).toMatch(/<kbd>y<\/kbd>Allowing…<\/button>/)
+  })
+
   it('keeps its label while busy when no busy text is given', () => {
     const html = renderToStaticMarkup(<Button busy>Save</Button>)
     expect(html).toContain('>Save<')

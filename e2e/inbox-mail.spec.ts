@@ -3,7 +3,7 @@ import { setup, newSession } from './fixtures/control.js'
 
 /**
  * The person's mailbox in the Inbox (design §8, docs/plans/mailbox.md §12.3 B): a mail that waits on the person's reply is a card above the
- * rows, every mail is under Everything by time, and one opened shows the mail it answers and its replies. The host is the mock
+ * rows, every mail is under All mail by time, and one opened shows the mail it answers and its replies. The host is the mock
  * (`window.__mock.seedMail`); what the real host does with a reply or a Done is in agent-host's mail/person.test.ts.
  */
 
@@ -56,7 +56,8 @@ test('Mail: a mail waiting on the person counts, is a card, opens, and takes the
   await expect(page.getByTestId('inbox-list')).toBeVisible()
   await expect(page.getByTestId('inbox-empty')).toHaveCount(0)
   await expect(page.getByTestId(`mail-ask-${id}`)).toContainText('main or release?')
-  await expect(page.getByTestId(`mail-ask-${id}`)).toContainText('Parser asks you')
+  // Who asks, with no state word: every card waits on the person
+  await expect(page.getByTestId(`mail-ask-from-${id}`)).toHaveText('Parser')
 
   await page.getByTestId(`mail-open-${id}`).click()
   await expect(page.getByTestId('mail-view')).toBeVisible()
@@ -127,7 +128,7 @@ test('Mail: an opened mail shows the mail it answers above it and the replies to
   await expect(page.getByTestId('mail-message-answers')).toContainText('Port the lexer.')
   await expect(page.getByTestId('mail-message-mail')).toContainText('Ported. Merge it?')
   await page.getByTestId('mail-back').click()
-  // The person's own mail, opened from Everything: the reply under it, and no reply box (a reply is to mail sent to them)
+  // The person's own mail, opened from All mail: the reply under it, and no reply box (a reply is to mail sent to them)
   await page.getByTestId('inbox-everything-toggle').click()
   await page.getByTestId(`mail-row-${asked}`).click()
   await expect(page.getByTestId('mail-message-reply')).toContainText('Ported. Merge it?')
@@ -147,7 +148,7 @@ test('Inbox: Done on a card takes the mail off Waiting on you without a reply, a
   await expect(page.getByTestId(`mail-ask-${id}`)).toHaveCount(0)
   await expect(page.getByTestId('count-waiting')).toHaveText('0')
   await expect(page.getByTestId('mail-view')).toHaveCount(0)
-  // Still under Everything, with no reply and no mark
+  // Still under All mail, with no reply and no mark
   await page.getByTestId('inbox-everything-toggle').click()
   await expect(page.getByTestId(`mail-state-${id}`)).toHaveText('')
 })
@@ -157,8 +158,8 @@ test('Inbox: a mail waiting on the person is a card above the rows, a pick answe
   const asked = await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
   await page.getByTestId('counter').click()
   const card = page.getByTestId(`mail-ask-${asked}`)
-  await expect(card).toContainText('Parser asks you')
-  await expect(page.getByTestId(`mail-state-${asked}`)).toHaveText('Waiting on you')
+  await expect(page.getByTestId(`mail-ask-from-${asked}`)).toHaveText('Parser')
+  await expect(card).not.toContainText('Waiting on you')
   // The badge's edge is solid while the answer waits
   await expect(page.getByTestId('counter')).toHaveAttribute('data-edge', 'question')
   await page.getByTestId(`mail-ask-choices-${asked}-2`).click()
@@ -347,14 +348,14 @@ test('Mail: a pile of mail scrolls inside the panel, and nothing else on screen 
   expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
 })
 
-// #2213: with nothing waiting on the person the list says so; every mail is under Everything, folded, newest first
-test('Inbox: with no mail waiting, the list says nothing waits and keeps every mail under Everything, newest first', async ({ page }) => {
+// #2213: with nothing waiting on the person the list says so; every mail is under All mail, folded, newest first
+test('Inbox: with no mail waiting, the list says nothing waits and keeps every mail under All mail, newest first', async ({ page }) => {
   await setup(page)
   const older = await seed(page, { from: PARSER, body: 'Fixed it.', needsReply: false })
   const newer = await seed(page, { from: BOSS, body: 'Drafted the notes.', needsReply: false })
   await page.getByTestId('counter').click()
   await expect(page.getByTestId('inbox-empty')).toContainText('Nothing waiting')
-  await expect(page.getByTestId('inbox-everything-toggle')).toContainText('Everything')
+  await expect(page.getByTestId('inbox-everything-toggle')).toContainText('All mail')
   await expect(page.getByTestId('inbox-everything-toggle')).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByTestId(`mail-row-${older}`)).toHaveCount(0)
   await page.getByTestId('inbox-everything-toggle').click()

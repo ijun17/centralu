@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { turnStop } from '@cc/protocol/client'
-import { inboxStateLabel } from './inboxLabel.js'
-import { stateLabel, turnStopLabel } from '../../components/primitives.jsx'
+import { ANSWER_WORDS, inboxStateLabel } from './inboxLabel.js'
+import { turnStopLabel } from '../../components/primitives.jsx'
 
 const NOW = new Date(2026, 10, 20, 12, 0).getTime()
 
@@ -16,9 +16,19 @@ describe('inboxStateLabel (docs/ux-writing.md 1.12)', () => {
   it('keeps the other states’ words, and says a failed turn as the note above the composer does', () => {
     expect(row({ state: 'waiting_approval' })).toBe('Needs approval')
     expect(row({ state: 'error' })).toBe('Stopped: error')
-    // Said as the state's dot says it: the same word as `idle`
-    expect(row({ state: 'waiting_input' })).toBe('Idle')
-    expect(row({ state: 'waiting_input' })).toBe(stateLabel('waiting_input'))
+  })
+
+  it('says a finished turn is Finished, the word of the capsule’s peek, not the state’s Idle', () => {
+    expect(row({ state: 'waiting_input' })).toBe('Finished')
+  })
+
+  it('counts as waiting on an answer exactly the approval and the question, whose words are drawn brighter', () => {
+    const asks = (over: Parameters<typeof inboxStateLabel>[0]) => ANSWER_WORDS.has(row(over))
+    expect(asks({ state: 'waiting_approval' })).toBe(true)
+    expect(asks({ state: 'waiting_approval', asking: true })).toBe(true)
+    expect(asks({ state: 'waiting_approval', proposal: { kind: 'mcp', name: 'x' } })).toBe(true)
+    for (const state of ['waiting_input', 'error', 'idle'] as const) expect(asks({ state }), state).toBe(false)
+    expect(asks({ state: 'idle', interruption: { reason: 'quit', at: 1 } })).toBe(false)
   })
 
   it('says a stop in the words of the note above the composer (#1415), and a tool still reconnecting as such', () => {

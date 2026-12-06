@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { createMockPlatform } from '@cc/platform/mock'
 import { THEME_TOKENS } from '@cc/protocol/client'
 import { resolveSide } from '../../../../packages/ui/src/app/theme.js'
 import { Shell } from './Shell.js'
@@ -14,7 +15,7 @@ const dark = resolveSide('dark', 'dark', [])
 
 describe('the design gallery', () => {
   it('draws every token page without throwing, and the shell lists each in its contents', () => {
-    const html = renderToStaticMarkup(<Shell themes={{ list: () => new Promise(() => {}) }} />)
+    const html = renderToStaticMarkup(<Shell platform={createMockPlatform()} />)
     for (const { id, title } of TOKEN_PAGES) {
       expect(html).toContain(`href="#${id}"`)
       expect(html).toContain(`id="${id}"`)

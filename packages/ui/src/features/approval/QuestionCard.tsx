@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { Question, QuestionAnswer } from '@cc/protocol/client'
+import { Button } from '../../components/Button.js'
 import { useStore } from '../../store/store.js'
 import { WaitCard, WaitFooter } from './WaitCard.jsx'
 
@@ -206,15 +207,9 @@ export function QuestionCard({
       </div>
 
       <WaitFooter question>
-        <button
-          type="button"
-          data-testid="question-submit"
-          disabled={!ready || sending}
-          onClick={() => void submit()}
-          className="rounded-full border border-line-strong px-3 py-1 text-xs text-ink enabled:hover:bg-surface-selected disabled:opacity-50"
-        >
+        <Button shape="pill" variant="choice" data-testid="question-submit" disabled={!ready || sending} onClick={() => void submit()}>
           {sending ? 'Sending…' : 'Answer'}
-        </button>
+        </Button>
         <span className="text-xs text-ink-faint">
           {ready
             ? 'Sends your choice back to the agent'

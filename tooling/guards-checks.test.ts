@@ -731,7 +731,7 @@ describe('the guard rules as a set', () => {
       }
     }
     // A ceiling: lowered when a line goes, never raised (#1606, #1607)
-    expect(count).toBeLessThanOrEqual(35)
+    expect(count).toBeLessThanOrEqual(32)
     expect(ARCHIVE_ALLOWED.length).toBeLessThanOrEqual(11)
     for (const a of ARCHIVE_ALLOWED) expect(a.why.length, a.text).toBeGreaterThan(10)
   })

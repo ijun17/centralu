@@ -31,7 +31,7 @@ export function personSessions(
   }
 }
 
-/** How many mails one page of the Inbox's "Everything" holds; `older` says there are more */
+/** How many mails one page of the Inbox's "All mail" holds; `older` says there are more */
 const FEED_PAGE = 50
 const PREVIEW_CHARS = 140
 

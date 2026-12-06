@@ -11,7 +11,7 @@ export type MailSlice = {
   mailOpen: MailOpened | null
   /** Keeps the last list on a failure; quiet for a host with no mailbox */
   loadMail: () => Promise<void>
-  /** The next page of "Everything" */
+  /** The next page of "All mail" */
   loadOlderMail: () => Promise<void>
   /** Reading it marks it read for the person */
   openMail: (id: string) => Promise<void>

@@ -6,7 +6,7 @@ import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
 
 const PERSON: MailParty = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
-/** One page of the Inbox's "Everything", as the host's (`MailPerson`) */
+/** One page of the Inbox's "All mail", as the host's (`MailPerson`) */
 const FEED_PAGE = 50
 
 /** A mock session as a mailbox party: `session:mock/<id>`, named by what the test gives */

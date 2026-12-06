@@ -3,6 +3,7 @@ import { wireJoin, wireSegments, type ApprovalDetail } from '@cc/protocol/client
 import { answersInPlace, type SessionSummary } from '@cc/core'
 import { inFlightKey, useStore } from '../../store/store.js'
 import { useSessionFolder } from '../../store/selectors.js'
+import { Button } from '../../components/Button.js'
 import { Kbd, Tooltip } from '../../components/primitives.jsx'
 import { detailText } from './ApprovalCard.jsx'
 
@@ -47,8 +48,6 @@ export function RowApproval({
   const why = !view.inPlace
     ? view.openWhy
     : 'The line is longer than the row: open the session to read it whole on its card'
-  const button =
-    'flex shrink-0 items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-xs text-ink-muted transition-[color,background-color,opacity] hover:bg-surface-hover hover:text-ink disabled:pointer-events-none disabled:opacity-50'
 
   // The buttons' slot has one width for Allow and Deny or Open, so whether the line fits does not depend on the answer
   return (
@@ -92,9 +91,10 @@ export function RowApproval({
       <span className="flex w-[8.5rem] shrink-0 items-center justify-end gap-1.5">
         {answerable ? (
           <>
-            <button
-              type="button"
-              className={button}
+            <Button
+              shape="pill"
+              variant="quiet"
+              keyHint={keys && <Kbd live>y</Kbd>}
               disabled={!ready}
               onClick={() => answer('allow')}
               aria-label={`Allow ${view.verb.toLowerCase()} ${view.line} in ${name}`}
@@ -102,12 +102,12 @@ export function RowApproval({
               data-row-answer="allow"
               data-session={sessionId}
             >
-              {keys && <Kbd live>y</Kbd>}
               Allow
-            </button>
-            <button
-              type="button"
-              className={button}
+            </Button>
+            <Button
+              shape="pill"
+              variant="quiet"
+              keyHint={keys && <Kbd live>n</Kbd>}
               disabled={!ready}
               onClick={() => answer('deny')}
               aria-label={`Deny ${view.verb.toLowerCase()} ${view.line} in ${name}`}
@@ -115,21 +115,20 @@ export function RowApproval({
               data-row-answer="deny"
               data-session={sessionId}
             >
-              {keys && <Kbd live>n</Kbd>}
               Deny
-            </button>
+            </Button>
           </>
         ) : (
-          <button
-            type="button"
-            className={button}
+          <Button
+            shape="pill"
+            variant="quiet"
             onClick={onOpen}
             title={why}
             aria-label={`Open ${name} to answer its approval`}
             data-testid={id('approve-open')}
           >
             Open
-          </button>
+          </Button>
         )}
       </span>
     </div>

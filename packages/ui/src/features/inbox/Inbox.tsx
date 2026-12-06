@@ -22,7 +22,7 @@ import { Button } from '../../components/Button.jsx'
 
 /**
  * The inbox (FR-15): what waits on the person now across projects, the mail that waits on their reply first, then the
- * sessions, and every mail by time folded under "Everything" (design §8, docs/plans/mailbox.md §12.3 B). A dropdown under
+ * sessions, and every mail by time folded under "All mail" (design §8, docs/plans/mailbox.md §12.3 B). A dropdown under
  * the top bar's count, so the eye does not jump; the keyboard is still a modal's, as clearing the list by key is its heart.
  */
 export function Inbox() {
@@ -42,7 +42,7 @@ export function Inbox() {
   const list = useMemo(() => arrangeInbox(items, mail), [items, mail])
   const shownRows = useLeavingCards(list)
   const feed = mail?.feed ?? []
-  // Nothing to act on: every mail folded under Everything is no reason for the list to look as if something waited
+  // Nothing to act on: every mail folded under All mail is no reason for the list to look as if something waited
   const nothingWaiting = list.length === 0
   const [everythingOpen, setEverythingOpen] = useState(false)
   /*
@@ -184,7 +184,8 @@ export function Inbox() {
               <Hint keys={['↑', '↓']} word="Move" />
               <Hint keys={['↵']} word="Open" />
               {choices > 0 && <Hint keys={[`1-${choices}`]} word="Choose" />}
-              <Hint keys={['D']} word="Done" />
+              {/* D opens a card rather than setting it aside (#2233), so the hint says Done only off one */}
+              {onRow?.kind !== 'mail' && <Hint keys={['D']} word="Done" />}
               <Hint keys={['esc']} word="Close" />
             </span>
           </header>
@@ -227,7 +228,7 @@ export function Inbox() {
                 </ul>
               )}
               {feed.length > 0 && (
-                <FoldedGroup label="Everything" count={feed.length} open={everythingOpen} onToggle={() => setEverythingOpen((o) => !o)} testId="inbox-everything">
+                <FoldedGroup label="All mail" count={feed.length} unread={feed.filter((m) => m.unread).length} open={everythingOpen} onToggle={() => setEverythingOpen((o) => !o)} testId="inbox-everything">
                   {feed.map((m) => (
                     <MailRow key={m.id} mail={m} />
                   ))}
@@ -284,7 +285,7 @@ function Nothing() {
   return (
     <p className="px-4 py-10 text-center text-md text-ink-muted" data-testid="inbox-empty">
       Nothing waiting
-      <span className="mt-1 block text-xs text-ink-faint">Finished agents collect here</span>
+      <span className="mt-1 block text-xs text-ink-faint">Finished agents and mail that needs your reply show up here</span>
     </p>
   )
 }

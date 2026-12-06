@@ -55,9 +55,11 @@ describe('a mail opened in the Inbox', () => {
 })
 
 describe('a card in Waiting on you', () => {
-  it('says who asks, offers its choices, the person’s words, Done and Open', () => {
+  it('says who asks with no state word, offers its choices, the person’s words, Done and Open', () => {
     const html = renderToStaticMarkup(<AskCard mail={mail('m1', { choices: ['main', 'dev'] })} />)
-    expect(html).toContain('asks you')
+    expect(html).toContain('data-testid="mail-ask-from-m1"')
+    expect(html).not.toContain('asks you')
+    expect(html).not.toContain('Waiting on you')
     expect(html).toContain('Choose one')
     expect(html).toContain('>main<')
     for (const id of ['mail-ask-answer-m1', 'mail-ask-send-m1', 'mail-done-m1', 'mail-open-m1']) expect(html).toContain(`data-testid="${id}"`)

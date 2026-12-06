@@ -29,21 +29,24 @@ Drawn by: design-system.md §11, design-system.md §4. A copy of its look fails 
 
 `packages/ui/src/components/Button.tsx`
 
-A framed text button: `Button`: `primary` (the action a dialog is for), `secondary`, `quiet` (grey until hovered), `subtle` (faint, inside the conversation), `danger`, `ghost` (no frame), `choice` (a row of a list a question offers: outlined, `surface-selected` under the pointer and for the one picked); `xs` / `sm` / `md` / `lg` (`lg` is a list's row); `busy` with `busyText`
+A framed text button: `Button`: `primary` (the action a dialog is for), `secondary`, `quiet` (grey until hovered), `subtle` (faint, inside the conversation), `danger`, `ghost` (no frame), `choice` (a row of a list a question offers: outlined, `surface-selected` under the pointer and for the one picked); `xs` / `sm` / `md` / `lg` (`lg` is a list's row); `busy` with `busyText`; `shape="pill"` for the capsule action of a waiting row or card (Allow, Deny, Open, Continue, Done, Answer): one size, a fill under the pointer as every capsule, and its key (`keyHint`) before the label
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
 | `variant` | primary, secondary, quiet, subtle, danger, ghost, choice | secondary |  |
 | `size` | xs, sm, md, lg | md |  |
+| `shape` | frame, pill |  | `pill` is the capsule action of a waiting row or card: one size of its own, a fill under the pointer |
+| `keyHint` |  |  | A pill’s key, drawn before the label and kept while busy |
 | `onRaised` |  |  | On a raised card: `primary` fills with the floor so it still reads as a button |
 | `busy, busyText` |  |  | The action is running: disabled, so a second press cannot start it twice, with `busyText` in place of the label |
 | `className` |  |  | Placement only: a colour or a size there competes with the variant’s |
 
-States drawn: disabled, busy; hover and focus are live on the page.
+States drawn: disabled, busy, pill; hover and focus are live on the page.
 
 Do:
 - In place, Cancel comes first, then the action, and the action repeats the verb of the question (ux-writing.md §1.11)
 - `primary` is the action a dialog is for, said as a verb (design-system.md §11, ux-writing.md §1.3)
+- A waiting row’s answer is a pill, with the key that presses it before the label (design-system.md §11)
 
 Don’t:
 - A white frame: white is only for what waits on the person, and `className` is placement only (design-system.md §1)
