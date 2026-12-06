@@ -1,4 +1,4 @@
-import { errorMessage, MACHINE_CHANGE, turnsRunning, type HostActivity, type MachineInfo, type MachineProbe, type RemoteShell, type SshHostList } from '@cc/protocol'
+import { HIDDEN_CHARS, errorMessage, MACHINE_CHANGE, turnsRunning, type HostActivity, type MachineInfo, type MachineProbe, type RemoteShell, type SshHostList } from '@cc/protocol'
 import type { MachineRequest } from '../adapters/contract.js'
 import { raceTimeout } from '../timing.js'
 import type { DelegationHost } from './delegation-host.js'
@@ -107,8 +107,6 @@ export function osOf(m: Pick<MachineInfo, 'shell' | 'wslDistro' | 'autostart'>):
   return m.autostart?.how === 'systemd' ? 'Linux, Unix shell' : 'macOS or Linux, Unix shell'
 }
 
-/** Control and format characters (bidi overrides among them): a card or a list line would not show what they hide */
-const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/u
 
 /** Whether a target `machines.add` would refuse (links-registry.ts), said before anything runs */
 const notTarget = (target: string): boolean => !target || target.startsWith('-') || /\s/.test(target) || target.length > 255
@@ -353,7 +351,7 @@ export class MachineFlow {
   private async add(ops: MachineOps, sessionId: string, req: Extract<MachineRequest, { action: 'add' }>, signal?: AbortSignal): Promise<MachineAnswer> {
     const target = req.sshTarget.trim()
     const t = this.texts
-    const bad = HIDDEN.test(req.sshTarget) ? t.hidden('ssh target') : notTarget(target) ? t.notTarget(target) : HIDDEN.test(req.name ?? '') ? t.hidden('name') : HIDDEN.test(req.wslDistro ?? '') ? t.hidden('WSL distro') : null
+    const bad = HIDDEN_CHARS.test(req.sshTarget) ? t.hidden('ssh target') : notTarget(target) ? t.notTarget(target) : HIDDEN_CHARS.test(req.name ?? '') ? t.hidden('name') : HIDDEN_CHARS.test(req.wslDistro ?? '') ? t.hidden('WSL distro') : null
     if (bad) return { ok: false, error: bad }
     const distro = req.wslDistro?.trim() || null
     const name = (req.name?.trim() || `${target.replace(/^.*@/, '')}${distro ? ` ${distro}` : ''}`).slice(0, 64)

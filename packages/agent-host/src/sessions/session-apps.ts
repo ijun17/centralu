@@ -6,6 +6,7 @@ import type { AppCallOpts, AppToolResult, AppToolSpec, SessionAppEntry, SessionA
 import { runsUnasked, type RiskTool } from '../apps/contract.js'
 import { issuesText } from '../tool-answers.js'
 import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../apps/external/runtime.js'
+import type { ApproveCall } from '../apps/external/app-calls.js'
 import { LINKED_FRESH_MS, LinkedApps, type LinkedTool } from '../links/linked-apps.js'
 import { splitQualified } from '../links/machine-ids.js'
 import { rpcError } from '../rpc-error.js'
@@ -214,13 +215,7 @@ export class SessionAppsHub {
       linked?: LinkedApps
     },
   ) {
-    rt.approveCallsWith((sessionId, call, signal, waitMs) => {
-      // A linked host's session (`<machine>.<id>`): its own host decides, as for one of its own sessions (owner 12-06); never "own" here
-      const linked = splitQualified(sessionId)
-      if (!linked || !this.opts.approval) return this.approveCall({ sessionId, ...call, tool: call.tool.name, found: call.tool }, signal, waitMs)
-      const unasked = unaskedHere(call.tool, false, call.args)
-      return this.askLinked(linked, { session: linked.id, app: call.app, tool: call.tool.name, args: call.args, unasked, waitMs }, signal)
-    })
+    rt.approveCallsWith((sessionId, call, signal, waitMs) => this.approveChainHop(sessionId, call, signal, waitMs))
   }
 
   /** The apps a session may be given or attach: this host's, and what its linked hosts last listed for it (#1938) */
@@ -263,6 +258,17 @@ export class SessionAppsHub {
      */
     const own = !!session && !isAssistantKind(session.kind) && call.ref.projectId !== null && (call.ref.projectId === session.projectId || this.gives(session, call.ref))
     return this.decide(call, unaskedHere(call.found, own, call.args), approval, signal, waitMs)
+  }
+
+  /**
+   * A call an app makes in a chain a session started. A linked host's session (`<machine>.<id>`): its own host decides, as for one of its own
+   * sessions (owner 12-06), never "own" here; any other as the session's own call
+   */
+  private approveChainHop(sessionId: string, call: Parameters<ApproveCall>[1], signal: AbortSignal, waitMs: number): Promise<string | null> | null {
+    const linked = splitQualified(sessionId)
+    if (!linked || !this.opts.approval) return this.approveCall({ sessionId, ...call, tool: call.tool.name, found: call.tool }, signal, waitMs)
+    const unasked = unaskedHere(call.tool, false, call.args)
+    return this.askLinked(linked, { session: linked.id, app: call.app, tool: call.tool.name, args: call.args, unasked, waitMs }, signal)
   }
 
   /**

@@ -83,8 +83,9 @@ export class LinkedApps {
   /** Runs whose call lost its link: `run_status` asks the app's host about them. The oldest go past `LOST_KEPT` */
   private lost = new Set<string>()
   /**
-   * Each session's calls into a linked host, by `key(peer, session)`: how many are open, and until when one that ended still counts (a run
-   * handed back as running goes on there). A chain hop's ask from that host is taken only for such a session (`calledInto`, review H1)
+   * Each session's calls into a linked host, by `key(peer, session)`: how many are open (one handed back as running stays open until its
+   * run ends), and until when one the link lost still counts, as its run may go on there. A chain hop's ask from that host is taken only for
+   * such a session (`calledInto`, review H1); a call that ended with its outcome counts no more
    */
   private into = new Map<string, { open: number; until: number }>()
   /** By host id: its name, and the apps each session here called there while it was away, with when (`back`) */
@@ -312,8 +313,9 @@ export class LinkedApps {
           raw = await peer.call('appCall', params, wait + SLACK_MS)
         } catch {
           if (opts.signal?.aborted) return { runId, status: 'cancelled', result: null, error: 'The call was cancelled', durationMs: 0 }
-          // Sent, and no answer: it may have run there. Never sent again by itself
+          // Sent, and no answer: it may have run there, and may still be running. Never sent again by itself
           if (runId) this.keepLost(runId)
+          into.until = Date.now() + DETACHED_KEEP_MS
           // The link's own words are left out: they may say "may or may not" already, and the agent needs it once
           const lost = `The link to ${peer.name} was lost during the call, so ${what} may or may not have done this.`
           if (!runId) return failed(runId, `${lost} Its run id there is not known: check what it did before calling it again.`)
@@ -331,11 +333,10 @@ export class LinkedApps {
     } finally {
       opts.signal?.removeEventListener('abort', cancel)
       into.open -= 1
-      into.until = Date.now() + DETACHED_KEEP_MS
     }
   }
 
-  /** Whether the session has a call into that host open, or one that ended within `DETACHED_KEEP_MS` */
+  /** Whether the session has a call into that host open, or one the link lost within `DETACHED_KEEP_MS` */
   calledInto(sessionId: string, peer: string): boolean {
     const e = this.into.get(key(peer, sessionId))
     return !!e && (e.open > 0 || e.until > Date.now())

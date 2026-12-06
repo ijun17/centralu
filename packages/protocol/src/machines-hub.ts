@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { MachineId } from './machines.js'
+import { HIDDEN_CHARS } from './plain-line.js'
 import { AppId } from './entities/ids.js'
 import { LinkedAppCallResult, LinkedAppsResult, LinkedApproveResult } from './linked-apps.js'
 
@@ -142,8 +143,9 @@ export type LinkedAppNoticeParams = z.infer<typeof LinkedAppNoticeParams>
  */
 export const LinkedApproveParams = z.object({
   session: z.string().min(1).max(200),
-  app: z.string().min(1).max(300),
-  tool: z.string().min(1).max(200),
+  // Shown on the person's card: no character that hides what it says or breaks the line (`HIDDEN_CHARS`)
+  app: z.string().min(1).max(300).refine((v) => !HIDDEN_CHARS.test(v)),
+  tool: z.string().min(1).max(200).refine((v) => !HIDDEN_CHARS.test(v)),
   args: z.record(z.string(), z.unknown()),
   unasked: z.boolean(),
   waitMs: z.number().int().min(1_000).max(600_000),

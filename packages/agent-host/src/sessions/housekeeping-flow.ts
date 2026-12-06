@@ -1,4 +1,4 @@
-import { SessionId, type RpcResult, type SessionInfo } from '@cc/protocol'
+import { HIDDEN_CHARS, SessionId, type RpcResult, type SessionInfo } from '@cc/protocol'
 import type { HousekeepingRequest } from '../adapters/contract.js'
 import { findProject, readProjects, type LookupTexts } from './app-lookup.js'
 import { projectPlace } from '../place-labels.js'
@@ -45,8 +45,6 @@ export type HousekeepingTexts = LookupTexts & {
   queryHidden: string
   files(f: { label: string; query: string; paths: readonly string[] }): string
 }
-/** Control and format characters (bidi overrides among them): a name shown on a screen would not show what they hide */
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
 
 /** The longest session name the command sets (the sidebar shows one line) */
 const NAME_MAX = 120
@@ -107,7 +105,7 @@ export class HousekeepingFlow {
   private async rename(rpc: WindowRpc, caller: string, id: string, name: string): Promise<HousekeepingAnswer> {
     const next = name.trim()
     if (!next) return { ok: false, error: this.texts.nameMissing }
-    if (HIDDEN.test(next)) return { ok: false, error: this.texts.nameHidden }
+    if (HIDDEN_CHARS.test(next)) return { ok: false, error: this.texts.nameHidden }
     // A name is shown in the sidebar and in reports beside the host's own notices, which begin with [Centralu]: a worker's name must not pass for one
     if (/^\[\s*centralu\b/i.test(next)) return { ok: false, error: this.texts.nameCentralu }
     if (next.length > NAME_MAX) return { ok: false, error: this.texts.nameTooLong(NAME_MAX) }
@@ -174,7 +172,7 @@ export class HousekeepingFlow {
   private async searchFiles(rpc: WindowRpc, named: string, query: string, limit?: number): Promise<HousekeepingAnswer> {
     const q = query.trim()
     if (!q) return { ok: false, error: this.texts.queryMissing }
-    if (HIDDEN.test(q)) return { ok: false, error: this.texts.queryHidden }
+    if (HIDDEN_CHARS.test(q)) return { ok: false, error: this.texts.queryHidden }
     const all = await readProjects(rpc)
     const found = findProject(all, named, this.texts)
     if ('error' in found) return { ok: false, error: found.error }

@@ -1,5 +1,8 @@
 import { oneLineText } from './app-frames.js'
 
+/** Control and format characters (bidi overrides among them), and line and paragraph separators: a card or a list line would not show what they hide */
+export const HIDDEN_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
+
 /** A line's own marks: a fence, a heading, a quote, a list bullet or number, a task box */
 const LINE_MARKS = /^\s*(?:`{3,}|~{3,}|#{1,6}\s+|>\s?|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?)+/
 

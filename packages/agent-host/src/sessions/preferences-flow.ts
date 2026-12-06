@@ -1,4 +1,4 @@
-import { ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
+import { HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { PreferenceChanges, PreferencesRequest } from '../adapters/contract.js'
 import { askChange, type HostCards } from './host-cards.js'
 import { callWindow, issuesOf, type WindowRpc, withWindow } from './window-rpc.js'
@@ -78,8 +78,6 @@ export type PreferencesTexts = {
 /** What the preference commands reach of the session manager: its cards, and the words of their answers */
 export type PreferencesFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly preferencesTexts: PreferencesTexts }
 
-/** Control and format characters (bidi overrides among them): a line the model reads would not show what they hide */
-const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/u
 
 /** The card for turning automatic updates on (see the comment where it is asked) */
 const UPDATE_CARD =
@@ -176,7 +174,7 @@ export class PreferencesFlow {
     for (const key of ['bodyFont', 'codeFont'] as const) {
       const value = changes[key]
       if (value === undefined) continue
-      if (HIDDEN.test(value)) return { ok: false, error: this.texts.fontHidden(key) }
+      if (HIDDEN_CHARS.test(value)) return { ok: false, error: this.texts.fontHidden(key) }
       patch[key] = value.trim()
     }
     if (changes.agentModels !== undefined) {
@@ -419,7 +417,7 @@ export class PreferencesFlow {
           const model = choice.model.trim()
           const effort = choice.effort?.trim()
           if (!model) return this.texts.emptyModel
-          if (HIDDEN.test(model) || HIDDEN.test(effort ?? '')) return this.texts.modelHidden
+          if (HIDDEN_CHARS.test(model) || HIDDEN_CHARS.test(effort ?? '')) return this.texts.modelHidden
           if (catalog === undefined) {
             const r = await callWindow(rpc, 'agents.models', { tool }).catch(() => null)
             catalog = r?.supported && r.models.length ? r.models : null
@@ -458,7 +456,7 @@ export class PreferencesFlow {
   private async theme(rpc: WindowRpc, ref: string): Promise<ThemeChoice | string> {
     const wanted = ref.trim()
     if (!wanted) return this.texts.themeEmpty
-    if (HIDDEN.test(wanted)) return this.texts.themeHidden
+    if (HIDDEN_CHARS.test(wanted)) return this.texts.themeHidden
     const choices = pickableThemes(await callWindow(rpc, 'themes.list', {}))
     const byId = choices.find((c) => c.id === wanted.toLowerCase())
     if (byId) return byId
@@ -478,7 +476,7 @@ export class PreferencesFlow {
     if (file.id !== undefined && file.id.trim() && !ThemeId.safeParse(file.id.trim()).success) return this.texts.themeFileId(file.id)
     const content = ThemeFileContent.safeParse({ name: file.name.trim(), base: file.base, tokens: file.tokens })
     if (!content.success) return this.texts.themeFileIssues(issuesOf(content.error))
-    if (HIDDEN.test(file.name) || Object.entries(file.tokens).some(([k, v]) => HIDDEN.test(k) || HIDDEN.test(v))) return this.texts.themeFileHidden
+    if (HIDDEN_CHARS.test(file.name) || Object.entries(file.tokens).some(([k, v]) => HIDDEN_CHARS.test(k) || HIDDEN_CHARS.test(v))) return this.texts.themeFileHidden
     if (Buffer.byteLength(formatThemeFile(content.data)) > THEME_FILE_MAX_BYTES) return this.texts.themeFileTooLarge
     return null
   }

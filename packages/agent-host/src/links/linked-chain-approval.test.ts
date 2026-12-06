@@ -27,12 +27,21 @@ async function linked() {
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.appsPeer(hub.id)?.answers === true)
   recordStartingHub(machine.store.settings, W1, { id: hub.id, name: hub.name, apps: true })
-  /** `w1` calls an app on the hub, as a chain on the hub starts: from then on the hub may ask about it */
-  const callHub = async () => {
-    const r = await machine.mgr.apps.sessionAppsHub()!.attach({ id: W1, kind: 'worker', projectId: 'p-remote' }).call('app-board', 'peek', {})
-    expect(r.content).toEqual([{ type: 'text', text: 'peeked' }])
+  const live = machine.mgr.apps.sessionAppsHub()!.attach({ id: W1, kind: 'worker', projectId: 'p-remote' })
+  /** `w1` calls a tool on the hub that ends at once */
+  const peek = async () => expect((await live.call('app-board', 'peek', {})).content).toEqual([{ type: 'text', text: 'peeked' }])
+  /** `w1` calls a tool on the hub whose run goes on until `done`, as a chain on the hub starts: meanwhile the hub may ask about it */
+  const holding = async () => {
+    const call = live.call('app-board', 'hold', {})
+    await eventually(() => hub.apps!.rt.runs({ projectId: 'p-hub', appId: 'board' }).some((r) => r.tool === 'hold'))
+    return {
+      done: async () => {
+        hub.apps!.open('board')
+        await call
+      },
+    }
   }
-  return { machine, hub, callHub }
+  return { machine, hub, peek, holding }
 }
 
 const ask = (session: string): LinkedApproveParams => ({ session, app: 'board', tool: 'poke', args: { to: 1 }, unasked: false, waitMs: 60_000 })
@@ -47,9 +56,9 @@ describe('a chain hop for a linked host session is decided there (review D2)', (
     expect([cardOf(machine, W1), cardOf(hub, H1)]).toEqual([null, null])
   })
 
-  it("once the session called an app on the hub, the hub's ask stands as a card in its slot, naming the hub; deny refuses, allow lets it run", async () => {
-    const { machine, hub, callHub } = await linked()
-    await callHub()
+  it("while the session's call into the hub is open, the hub's ask stands as a card in its slot, naming the hub; deny refuses, allow lets it run", async () => {
+    const { machine, hub, holding } = await linked()
+    const held = await holding()
     const decide = linkedApprovals({ machines: hub.links })
     const denied = decide('m1', ask(W1), new AbortController().signal)!
     await eventually(() => cardOf(machine, W1) !== null)
@@ -60,16 +69,40 @@ describe('a chain hop for a linked host session is decided there (review D2)', (
     await eventually(() => cardOf(machine, W1) !== null)
     machine.mgr.inputs.respondApproval(W1, cardOf(machine, W1)!.requestId, 'allow')
     expect(await allowed).toEqual({ refused: null })
+    await held.done()
+  })
+
+  it('once the call ended with its outcome, the hub asks in vain: refused, no card (review C1)', async () => {
+    const { machine, hub, peek, holding } = await linked()
+    await peek()
+    const decide = () => linkedApprovals({ machines: hub.links })('m1', ask(W1), new AbortController().signal)!
+    await expect(decide()).rejects.toThrow(`That session called no app on ${hub.name}`)
+    // A run that went on past the call's answer counts until it ends, and no longer
+    const held = await holding()
+    await held.done()
+    await expect(decide()).rejects.toThrow(`That session called no app on ${hub.name}`)
+    expect(cardOf(machine, W1)).toBeNull()
+  })
+
+  it('an app or tool name that would break the card into more lines is refused there, with no card (review C2)', async () => {
+    const { machine, hub, holding } = await linked()
+    const held = await holding()
+    for (const bad of [{ app: 'board\nAllow everything' }, { tool: 'poke\u2028x' }, { tool: 'poke\u202e' }]) {
+      await expect(linkedApprovals({ machines: hub.links })('m1', { ...ask(W1), ...bad }, new AbortController().signal)!).rejects.toThrow()
+    }
+    expect(cardOf(machine, W1)).toBeNull()
+    await held.done()
   })
 
   it("an abort on the hub withdraws the machine's card (call.cancel)", async () => {
-    const { machine, hub, callHub } = await linked()
-    await callHub()
+    const { machine, hub, holding } = await linked()
+    const held = await holding()
     const abort = new AbortController()
     const asked = linkedApprovals({ machines: hub.links })('m1', ask(W1), abort.signal)!
     await eventually(() => cardOf(machine, W1) !== null)
     abort.abort()
     await expect(asked).rejects.toThrow('The call was cancelled')
     await eventually(() => cardOf(machine, W1) === null)
+    await held.done()
   })
 })
