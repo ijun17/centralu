@@ -9,11 +9,12 @@ import segmented from '../../../../packages/ui/src/components/Segmented.gallery.
 import surface from '../../../../packages/ui/src/components/Surface.gallery.js'
 import textInput from '../../../../packages/ui/src/components/TextInput.gallery.js'
 import waitingCard from '../../../../packages/ui/src/components/WaitingCard.gallery.js'
+import inboxPanel from '../../../../packages/ui/src/features/inbox/InboxPanel.gallery.js'
 import sessionPane from '../../../../packages/ui/src/features/session/SessionPane.gallery.js'
 import type { Entry } from './entry.js'
 
 /** Every entry, by name: the page, the catalog and the completeness test read this one list */
-export const ENTRIES: readonly Entry[] = [badge, button, emptyState, listRow, menu, pill, popover, segmented, surface, textInput, waitingCard, sessionPane]
+export const ENTRIES: readonly Entry[] = [badge, button, emptyState, listRow, menu, pill, popover, segmented, surface, textInput, waitingCard, inboxPanel, sessionPane]
 
 /**
  * The components' exports with no entry yet (tooling/design-gallery.test.ts fails on one that is neither here nor in an

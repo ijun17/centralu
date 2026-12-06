@@ -43,7 +43,7 @@ export default entry({
     </div>
   ),
   props: [
-    { name: 'pill', meaning: 'The kind, in the capsule at the top left: "Awaiting approval" unless it asks' },
+    { name: 'pill', meaning: 'The kind, in the capsule at the top left: "Awaiting approval" unless it asks; null draws none, where every such card is one kind (a waiting mail)' },
     { name: 'subtitle', meaning: 'The quiet line beside the capsule: what is blocked' },
     { name: 'keys', values: ['composer', 'bare'], meaning: 'Which keys answer it, the composer’s or bare ones, as data for the tests' },
     { name: 'kind', meaning: 'What it asks for, as data for the tests (project_access)' },

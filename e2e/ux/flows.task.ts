@@ -339,7 +339,7 @@ uxTask({
   task: 'Answer a question an agent mailed, by picking one of its choices',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['The Inbox count in the top bar opens the list, where the mail is a card and a numbered row on it answers it (#2229); before, the row took Open and the thread. The seeded mail stands for a session asking by mail'],
+  notes: ['The Inbox count in the top bar opens the list with the mail beside it, where a numbered row answers it (#2229, B17: the pane beside the list follows the cursor); before, a card in the list took the press. The seeded mail stands for a session asking by mail'],
   start: async (page) => {
     await demo(page)
     await page.evaluate(() => {
@@ -362,7 +362,7 @@ uxTask({
   task: 'Answer a question an agent mailed, in your own words',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['The Inbox count in the top bar opens the list, and the question card takes the words under its choices (#2327); before, the words took Open and the reply box. The seeded mail stands for a session asking by mail'],
+  notes: ['The Inbox count in the top bar opens the list with the mail beside it, and the reply box under it takes the words (#2327, B17); before, a field on the card in the list took them. The seeded mail stands for a session asking by mail'],
   start: async (page) => {
     await demo(page)
     await page.evaluate(() => {
@@ -372,11 +372,75 @@ uxTask({
   },
   run: async (u, page) => {
     await u.click(page.getByTestId('counter'))
-    await u.fill(page.locator('[data-testid^="mail-ask-answer-"]').first(), 'Neither: ask the owner')
-    await u.click(page.locator('[data-testid^="mail-ask-send-"]').first())
+    await u.fill(page.getByTestId('mail-reply'), 'Neither: ask the owner')
+    await u.click(page.getByTestId('mail-send'))
   },
   goal: async (page) => expect(page.locator('[data-testid^="mail-ask-"]')).toHaveCount(0),
   budget: { operators: 38, M: 2, seconds: 15.0 },
+})
+
+/** Three sessions of the demo's first project whose turn just finished, unread, as the Inbox lists them (FR-15); their ids */
+async function finishedTurns(page: Page): Promise<string[]> {
+  await demo(page)
+  return page.evaluate(async () => {
+    const w = window as any
+    const projectId = Object.keys(w.__store.getState().projects)[0]
+    const ids: string[] = []
+    for (const [name, said] of [
+      ['Move the dialogs', 'Moved the three dialogs to the shared Modal; all tests pass.'],
+      ['Probe start-up', 'Start-up is 180 ms faster; the numbers are in docs/perf.md.'],
+      ['Tidy the tests', 'Removed four tests that checked nothing.'],
+    ]) {
+      const s = await w.__mock.agents.createSession({ projectId, cwd: '', tool: w.__mock.assistantTool, permissionPreset: 'ask' })
+      await w.__mock.agents.rename(s.id, name)
+      w.__mock.emit({ type: 'state_change', sessionId: s.id, state: 'working' })
+      w.__mock.emit({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: said })
+      w.__mock.emit({ type: 'turn_complete', sessionId: s.id })
+      ids.push(s.id)
+    }
+    return ids
+  })
+}
+
+const finishedIds = (page: Page) =>
+  page.evaluate(() => Object.values((window as any).__store.getState().sessions as Record<string, { id: string; name: string }>).filter((s) => ['Move the dialogs', 'Probe start-up', 'Tidy the tests'].includes(s.name)).map((s) => s.id))
+
+// T2 of the Inbox proposal (B17): what needs nothing more than a look is cleared one Done at a time
+uxTask({
+  id: 'clear-finished.mouse',
+  task: 'Clear three finished turns from the Inbox',
+  path: 'mouse',
+  access: 'discoverable',
+  notes: ['Done on each row of the Inbox list (#669); the pane beside the list shows the cursor\'s row and marks nothing read (B17)'],
+  start: async (page) => void (await finishedTurns(page)),
+  run: async (u, page) => {
+    await u.click(page.getByTestId('counter'))
+    for (const id of await finishedIds(page)) {
+      await u.until('the row', () => expect(page.getByTestId(`inbox-done-${id}`)).toBeVisible())
+      await u.click(page.getByTestId(`inbox-done-${id}`), { among: page.locator('[data-testid^="inbox-item-"]') })
+    }
+  },
+  goal: async (page) => {
+    for (const id of await finishedIds(page)) await expect(page.getByTestId(`inbox-item-${id}`)).toHaveCount(0)
+  },
+  budget: { operators: 19, M: 4, seconds: 12.1 },
+})
+
+// T3 of the Inbox proposal (B17): what a finished turn said, read beside the list, without leaving the Inbox
+uxTask({
+  id: 'read-finished.mouse',
+  task: 'Read what a finished turn said, from the Inbox',
+  path: 'mouse',
+  access: 'discoverable',
+  notes: ['A press on the row shows its conversation beside the list (B17); before, the row took the person to the session and closed the Inbox'],
+  start: async (page) => void (await finishedTurns(page)),
+  run: async (u, page) => {
+    await u.click(page.getByTestId('counter'))
+    const [id] = await finishedIds(page)
+    await u.click(page.getByTestId(`inbox-item-${id}`), { among: page.locator('[data-testid^="inbox-item-"]') })
+  },
+  goal: async (page) => expect(page.getByTestId('inbox-right')).toContainText('Moved the three dialogs to the shared Modal'),
+  budget: { operators: 11, M: 2, seconds: 6.3 },
 })
 
 uxTask({

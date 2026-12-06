@@ -96,6 +96,15 @@ describe('a session pane inside the open Inbox (B17): its keys while its reply b
     for (const k of ['ArrowDown', 'ArrowUp', 'Enter', 'd', 'y', 'n', '1', 'Escape']) expect(inboxKeyAction(key(k), at(replyBox)), k).toBeNull()
   })
 
+  it('Tab and Shift+Tab are the Inbox’s everywhere in it, the reply box too, so focus never walks out behind it; not under another layer', () => {
+    for (const t of [conversation, paneButton, replyBox]) {
+      expect(inboxKeyAction(key('Tab'), at(t))).toBe('tab')
+      expect(inboxKeyAction(key('Tab', { shiftKey: true }), at(t))).toBe('tab')
+    }
+    expect(inboxKeyAction(key('Tab'), { ...at(conversation), covered: true })).toBeNull()
+    expect(inboxKeyAction(key('Tab', { isComposing: true }), at(replyBox))).toBeNull()
+  })
+
   it('the pane’s approval card and composer focus wait under the Inbox: y, n and the focus request are the list’s', () => {
     const layers = { openLayers: 0, paletteOpen: false, settingsOpen: false, usageOpen: false, inboxOpen: true, overlay: null, focusedSessionId: 's1' }
     expect(approvalCardCovered(layers, 's1')).toBe(true)

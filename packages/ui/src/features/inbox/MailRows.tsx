@@ -1,6 +1,7 @@
 import { plainLine, type MailItem, type MailParty } from '@cc/protocol/client'
 import { partyName } from '@cc/core'
 import { useStore } from '../../store/store.js'
+import { projectLabelOf } from '../../store/names.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
 import { ListRow } from '../../components/ListRow.jsx'
 import { PartyName } from './PartyName.js'
@@ -30,6 +31,32 @@ export function MailRow({ mail: m }: { mail: MailItem }) {
         <span className="readout w-12 shrink-0 text-right text-xs text-ink-faint">
           <RelativeAge when={m.createdAt} />
         </span>
+      </span>
+    </ListRow>
+  )
+}
+
+/**
+ * A mail waiting on the person's reply, as a row of the inbox's Waiting (design §8), drawn by `Inbox`: who sent it and their project, as a
+ * session row names it, its age, and its first line; every such mail waits on the person, so it says no state. Its words, choices and
+ * Done are on the right, in the sender's pane (`WaitingMail`).
+ */
+export function WaitingMailRow({ mail: m, active, leaving, onClick }: { mail: MailItem; active: boolean; leaving: boolean; onClick: () => void }) {
+  const project = useStore((s) => {
+    const own = m.sender.sessionId === null ? undefined : s.sessions[m.sender.sessionId]
+    return own ? projectLabelOf(s.projects, own.projectId) : ''
+  })
+  return (
+    <ListRow active={active} leaving={leaving} onClick={onClick} testId={`mail-waiting-${m.id}`}>
+      <span className="flex min-w-0 items-center gap-2.5">
+        <PartyName party={m.sender} className={`text-md ${m.unread ? 'text-ink' : 'text-ink-muted'}`} />
+        {project && <span className="truncate text-xs text-ink-faint">{project}</span>}
+        <span className="readout ml-auto shrink-0 text-xs text-ink-faint">
+          <RelativeAge when={m.createdAt} />
+        </span>
+      </span>
+      <span className="block truncate pt-0.5 text-md text-ink-muted" data-testid={`mail-waiting-text-${m.id}`}>
+        {plainLine(m.body, 140)}
       </span>
     </ListRow>
   )

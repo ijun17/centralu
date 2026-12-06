@@ -78,11 +78,11 @@ test('a reply draft is the mail’s, and the session’s composer beside it keep
   expect(drafts).toEqual({ reply: ['Half a reply'], session: ['A turn'] })
 })
 
-test('typing in a reply box re-renders the composer, never the pane or the conversation (docs/state-management.md)', async ({ page }) => {
+test('typing in a reply box re-renders the box, never the pane or the conversation (docs/state-management.md)', async ({ page }) => {
   // Counts the renders of named components per commit, from React's devtools hook: a fiber rendered when it is a new
   // object in the committed tree and did work (a memo that bailed out is cloned without it)
   await page.addInitScript(() => {
-    const NAMES = ['SessionPane', 'ChatStream', 'Composer']
+    const NAMES = ['SessionPane', 'ChatStream', 'ReplyBox']
     const w = window as never as { __renders: Record<string, number>; __REACT_DEVTOOLS_GLOBAL_HOOK__: unknown }
     w.__renders = Object.fromEntries(NAMES.map((n) => [n, 0]))
     let seen = new Set<unknown>()
@@ -138,8 +138,8 @@ test('typing in a reply box re-renders the composer, never the pane or the conve
   await box.pressSequentially('abcde')
   await expect(box).toHaveValue('abcde')
   const renders = await page.evaluate(() => (window as never as { __renders: Record<string, number> }).__renders)
-  // The counter works: the composers showing this mail's draft (this box and the other reply box) render per key
-  expect(renders.Composer).toBeGreaterThanOrEqual(5)
+  // The counter works: the reply boxes showing this mail's draft (this one and the other pane's) render per key
+  expect(renders.ReplyBox).toBeGreaterThanOrEqual(5)
   expect({ SessionPane: renders.SessionPane, ChatStream: renders.ChatStream }).toEqual({ SessionPane: 0, ChatStream: 0 })
 })
 

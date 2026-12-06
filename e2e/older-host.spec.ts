@@ -86,11 +86,12 @@ test('a window on an older host draws its sessions and a conversation without cr
     await hostCall(port, 'sessions.rename', { sessionId: SESSION, name: 'beta' })
     await expect.poll(() => stripped.has('event')).toBe(true)
 
-    // The mailbox in the older shape: the mail waits on the person, with none of its marks, and the Inbox draws its card without crashing
+    // The mailbox in the older shape: the mail waits on the person, with none of its marks, and the Inbox draws its row without crashing
     await page.getByTestId('counter').click()
     expect(stripped).toContain('mail.inbox')
-    await expect(page.locator('[data-testid^="mail-ask-text-"]')).toHaveText('Which branch?')
-    // `needsReply` is a default too: the card says no state of its own
+    await expect(page.locator('[data-testid^="mail-waiting-text-"]')).toHaveText('Which branch?')
+    // `needsReply` is a default too: under All mail the mail says no state of its own
+    await page.getByTestId('inbox-everything-toggle').click()
     await expect(page.locator('[data-testid^="mail-state-"]').first()).toHaveText('')
 
     await expect(page.getByTestId('app-crashed')).toHaveCount(0)

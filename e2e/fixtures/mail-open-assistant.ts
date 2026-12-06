@@ -50,7 +50,7 @@ export function mailOpenAssistantTests() {
     await page.getByTestId('counter').click()
     await page.getByTestId('inbox-everything-toggle').click()
     await page.getByTestId(`mail-row-${id}`).click()
-    await page.getByTestId(`mail-open-${orc}`).click()
+    await page.getByTestId('pane-open-session').click()
 
     await expect(page.getByTestId('inbox')).toBeHidden()
     await expect(page.getByTestId('assistant-button')).toHaveAttribute('aria-pressed', 'true')

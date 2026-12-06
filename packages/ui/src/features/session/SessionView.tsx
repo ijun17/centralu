@@ -12,7 +12,9 @@ import { APP_LINK_DROP_EVENT, type AppLinkDrop } from '../app-frame/dragRelay.js
 import { paneTakes } from './dragLink.js'
 import { ChatStream } from './chat-stream/ChatStream.jsx'
 import { SessionStart } from './SessionStart.jsx'
-import { COMPOSER_KINDS, Composer, type ComposerDrop, type ComposerMode } from './Composer.jsx'
+import { Composer, type ComposerDrop } from './Composer.jsx'
+import { ReplyBox } from './ReplyBox.jsx'
+import { COMPOSER_KINDS, type ComposerMode } from './composerMode.js'
 import { CompactHeader, SessionHeader } from './SessionHeader.jsx'
 import { AwayNote, DormantNote, StopNote, useSessionNotes } from './SessionNotes.jsx'
 import { EMPTY_CHAT } from './empty.js'
@@ -77,7 +79,14 @@ type PaneHeader =
       /** The grid's: the header moves the pane, where in the focus view it is the title bar */
       headerDrag?: (e: DragEvent<HTMLElement>) => void
     }
-  | { header: 'compact'; onOpenSession: () => void }
+  | {
+      header: 'compact'
+      onOpenSession: () => void
+      /** Narrow, where the pane covers the list it was opened from: the way back to it */
+      onBack?: () => void
+      /** Where the waiting cards stand, after them: what waits on the person here from the screen around it (the Inbox's mail) */
+      asks?: ReactNode
+    }
 
 /**
  * One session's screen, for the focus view, the grid and the project screen alike, so all read one store; and the one way
@@ -175,10 +184,12 @@ export function SessionPane({
   }, [sessionId, loaded, loadHistory])
 
   // Read only while the app is in front (#161), as `turn_complete`'s notification and `Notices` judge seen;
-  // coming back restarts the 3 seconds
+  // coming back restarts the 3 seconds. Not in a pane inside another screen: in the Inbox a finished turn is listed while
+  // unread, and would leave the list, and the pane, as the person reads it there; Done takes it off
   const appFocused = useStore((s) => s.appFocused)
+  const marksRead = shown.header !== 'compact'
   useEffect(() => {
-    if (!session || !appFocused) return
+    if (!session || !appFocused || !marksRead) return
     const t = setTimeout(() => {
       const el = scrollRef.current
       const atBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 40 : true
@@ -186,7 +197,7 @@ export function SessionPane({
         void markRead(session.id)
     }, 3000)
     return () => clearTimeout(t)
-  }, [session, chat.length, markRead, appFocused])
+  }, [session, chat.length, markRead, appFocused, marksRead])
 
   // An app's agent session is opened the moment it shows (#378): a short run is deleted inside 3 seconds
   const markOpened = useStore((s) => s.markOpened)
@@ -274,7 +285,7 @@ export function SessionPane({
         />
       )}
       {shown.header === 'compact' ? (
-        <CompactHeader session={session} onOpenSession={shown.onOpenSession} />
+        <CompactHeader session={session} onOpenSession={shown.onOpenSession} onBack={shown.onBack} />
       ) : (
         <SessionHeader
           session={session}
@@ -306,6 +317,7 @@ export function SessionPane({
         projectRoot={projectRoot}
         working={session.state === 'working'}
         activity={session.activity}
+        asks={shown.header === 'compact' ? shown.asks : undefined}
       />
 
       {/* No process (FR-10): said before the person writes,
@@ -344,13 +356,11 @@ export function SessionPane({
           if (!e.currentTarget.contains(e.relatedTarget as Node)) setComposerFocused(false)
         }}
       >
-        <Composer
-          sessionId={session.id}
-          framed={!fold}
-          onMenuOpenChange={setComposerMenu}
-          dropRef={composerDrop}
-          mode={composer}
-        />
+        {composer?.kind === 'reply' ? (
+          <ReplyBox mode={composer} framed={!fold} dropRef={composerDrop} />
+        ) : (
+          <Composer sessionId={session.id} framed={!fold} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
+        )}
       </div>
 
       {/* The commands window (#60),

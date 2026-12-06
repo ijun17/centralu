@@ -152,6 +152,8 @@ test('Control loop: clearing five waiting items using only the keyboard (T5-5 co
   // Handle the 2 approvals (jump with Enter -> y)
   for (let i = 0; i < 2; i++) {
     await page.keyboard.press('Enter')
+    // Gone with its pane, which shows the same card while the list is open (B17)
+    await expect(page.getByTestId('inbox')).toBeHidden()
     await expect(page.getByTestId('approval-card')).toBeVisible()
     await page.locator('body').click()
     await page.keyboard.press('y')
@@ -176,6 +178,7 @@ test('Control loop: clearing five waiting items using only the keyboard (T5-5 co
     const remaining = await page.locator('[data-testid^="inbox-item-"]').count()
     if (remaining === 0) break
     await page.keyboard.press('Enter')
+    await expect(page.getByTestId('inbox')).toBeHidden()
     await page.getByTestId('prompt-input').fill('keep going')
     await page.getByTestId('prompt-input').press('Enter')
     await page.keyboard.press('Meta+i')
@@ -239,9 +242,10 @@ test('The inbox shortcut works right after sending a message (regression: the co
   await expect(page.getByTestId('inbox')).toBeVisible()
   await expect(page.locator('[data-testid^="inbox-item-"]')).toHaveCount(2)
 
-  // The cursor-movement key must not get typed into the composer
+  // The cursor-movement key must not get typed into the composer (the session's on screen, not the one in the Inbox's pane)
+  const composer = page.locator('[data-testid="prompt-input"]:not([data-testid="inbox"] *)')
   await page.keyboard.press('j')
-  await expect(page.getByTestId('prompt-input')).toHaveValue('')
+  await expect(composer).toHaveValue('')
 
   /*
     And `d` must not archive the session. It used to, and the screen read "Dismiss" — a key pressed to
@@ -251,7 +255,7 @@ test('The inbox shortcut works right after sending a message (regression: the co
   */
   await page.keyboard.press('d')
   await expect(page.locator('[data-testid^="inbox-item-"]')).toHaveCount(1)
-  await expect(page.getByTestId('prompt-input')).toHaveValue('')
+  await expect(composer).toHaveValue('')
   expect(await page.evaluate(() => Object.keys((window as any).__store.getState().sessions).length)).toBe(2)
 })
 

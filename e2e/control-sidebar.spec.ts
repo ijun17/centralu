@@ -512,6 +512,8 @@ test('Sidebar: navigating from the inbox to a session in a folded project unfold
 
   await page.getByTestId('counter').click()
   await page.locator('[data-testid^="inbox-item-"]').first().click()
+  await page.getByTestId('pane-open-session').click()
+  await expect(page.getByTestId('inbox')).toBeHidden()
 
   await expect(page.getByTestId('approval-card')).toBeVisible()
   await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('data-folded', 'true')

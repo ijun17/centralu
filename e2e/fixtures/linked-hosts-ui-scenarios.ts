@@ -383,6 +383,8 @@ export function linkedHostsUiTests(): void {
         await page.getByTestId('counter').click()
         await expect(page.getByTestId(`inbox-machine-${id}`)).toHaveText('Remote box')
         await page.getByTestId(`inbox-item-${id}`).click()
+        await page.getByTestId('pane-open-session').click()
+        await expect(page.getByTestId('inbox')).toBeHidden()
         await page.getByTestId('approval-card').getByTestId('approve-allow').click()
         await expect(page.getByTestId('approval-card')).toBeHidden()
         await expect(page.getByTestId('chat-stream')).toContainText('approved')

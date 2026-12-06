@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { Platform } from '@cc/platform/ports'
 import { PlatformProvider, useCapability } from './PlatformProvider.jsx'
 import { useNavShortcut, useShortcut } from './shortcut.js'
-import { isTextEntry, letterOf, navButtonOf, navKeyOf } from './keys.js'
+import { letterOf, navButtonOf, navKeyOf } from './keys.js'
 import { isForeground } from './foreground.js'
 import { Gust } from './Gust.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
@@ -392,7 +392,6 @@ function GlobalKeys() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = isTextEntry(e.target)
       const letter = letterOf(e)
       const mod = e.metaKey || e.ctrlKey
       // A dialog keeps the keyboard (#842 item 1); the open palette lets only ⌘K, which closes it, through
@@ -440,7 +439,6 @@ function GlobalKeys() {
         }
         return
       }
-      if (!typing && e.key === 'Escape') toggleInbox(false)
     }
     // The global shortcut (⌘⇧A pressed outside the app) comes in through the same action
     const onExternalNext = openNextWaiting

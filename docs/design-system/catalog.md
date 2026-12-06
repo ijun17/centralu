@@ -256,7 +256,7 @@ A card that waits on the person (an approval, a question, a program's request): 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
 | `WaitingFooter question` | false, true | false |  |
-| `pill` |  |  | The kind, in the capsule at the top left: "Awaiting approval" unless it asks |
+| `pill` |  |  | The kind, in the capsule at the top left: "Awaiting approval" unless it asks; null draws none, where every such card is one kind (a waiting mail) |
 | `subtitle` |  |  | The quiet line beside the capsule: what is blocked |
 | `keys` | composer, bare |  | Which keys answer it, the composer’s or bare ones, as data for the tests |
 | `kind` |  |  | What it asks for, as data for the tests (project_access) |
@@ -268,11 +268,29 @@ Don’t:
 
 Drawn by: design-system.md §8, design-system.md §11.
 
+## InboxPanel, InboxHeader, InboxPane
+
+`packages/ui/src/features/inbox/InboxPanel.tsx`
+
+The Inbox's panel, its list and the pane beside it: `InboxPanel` (`features/inbox/InboxPanel.tsx`), with `InboxHeader` and `InboxPane`: `layout` `wide` (the list 320px, the pane the rest of 880px), `narrow` (the list alone, 560px) or `covered` (the pane over the list); the pane stands over a box of its own, so the list, not the conversation, sizes the panel, from 420px up (§6)
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `layout` | wide, narrow, covered |  |  |
+| `header, list, pane` |  |  | The Inbox’s title and keys, its list, and what the pane shows (`InboxPane`) |
+| `className` |  |  | Places the panel: the Inbox hangs it under the top bar’s count, as wide as the room right of it allows |
+
+Do:
+
+Don’t:
+
+Drawn by: design-system.md §6, design-system.md §8, design-system.md §11.
+
 ## SessionPane
 
 `packages/ui/src/features/session/SessionView.tsx`
 
-A conversation, on its own screen or inside another: `SessionPane` (`features/session/SessionView.tsx`): the focus view, a grid panel and the project screen draw one, and so does another screen that shows a conversation, through it only (the dependency rule `inbox-shows-a-conversation-through-session-pane`). There `header="compact"` draws the session's name, its project and Open session, with nothing that moves the window or changes the session, and the composer can be a mail's reply box (`replyMode`): it does what the open mail's reply box does, the words go to the mail and never to the session as a turn, a refused reply stays in the box, and none of the session composer's parts show. Its draft is the mail's, kept until the window closes and never saved
+A conversation, on its own screen or inside another: `SessionPane` (`features/session/SessionView.tsx`): the focus view, a grid panel and the project screen draw one, and so does another screen that shows a conversation, through it only (the dependency rule `inbox-shows-a-conversation-through-session-pane`). There `header="compact"` draws the session's name, its project and Open session, with nothing that moves the window or changes the session, a back chevron where it covers the list it was opened from (`onBack`), and a card at the foot of the conversation, after its own waiting cards (`asks`: the Inbox's mail); and the composer can be a mail's reply box (`ReplyBox`, `replyMode`; a mail alone in `MailView` has the same box): the words go to the mail and never to the session as a turn, a refused reply stays in the box, and none of the session composer's parts show. Its draft is the mail's, kept until the window closes and never saved
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|

@@ -172,12 +172,6 @@ export const EXCEPTIONS = {
         popover: "a pinned app's question, laid over the bottom of its pane, not hung off a button",
       },
     },
-    'packages/ui/src/features/inbox/MailView.tsx': {
-      counts: { surface: 1 },
-      reason: {
-        surface: "the open mail's reply field, dressed as the session composer",
-      },
-    },
     'packages/ui/src/features/session/Autocomplete.tsx': {
       counts: { popover: 1 },
       reason: {

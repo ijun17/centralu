@@ -49,6 +49,7 @@ export function ChatStream({
   bottomPeek = false,
   bottomPad,
   yieldSpace = false,
+  asks,
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
   chat: ChatItem[]
@@ -58,6 +59,8 @@ export function ChatStream({
   projectRoot: string | null
   working: boolean
   activity: SessionSummary['activity']
+  /** What another screen puts where the waiting cards stand, after them (the Inbox's mail waiting on the person) */
+  asks?: ReactNode
   /**
    * A raised composer covers the bottom — this reserves margin so the last line is
    * never permanently hidden under it. It also says the pane is folded: the pinned copy of the last user
@@ -456,6 +459,8 @@ export function ChatStream({
             questions={q.questions}
           />
         ))}
+
+        {asks}
 
         {working && <ActivityRow sessionId={sessionId} activity={activity} />}
       </div>

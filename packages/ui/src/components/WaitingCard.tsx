@@ -11,7 +11,7 @@ export function WaitingCard({
   keys,
   children,
 }: {
-  pill?: string
+  pill?: string | null
   subtitle: ReactNode
   subtitleTestId?: string
   testId?: string
@@ -27,9 +27,11 @@ export function WaitingCard({
       data-keys={keys}
     >
       <div className="flex items-center gap-2 px-3 pt-3">
-        <Pill size="label" edge="solid" tone="bright">
-          {pill}
-        </Pill>
+        {pill !== null && (
+          <Pill size="label" edge="solid" tone="bright">
+            {pill}
+          </Pill>
+        )}
         <span className="text-xs text-ink-faint" data-testid={subtitleTestId}>
           {subtitle}
         </span>

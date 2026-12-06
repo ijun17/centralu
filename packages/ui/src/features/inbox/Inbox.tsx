@@ -1,6 +1,5 @@
 import { usePresence } from '../../components/presence.js'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { EDGE } from '../../components/anchored.js'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useKeepInView } from '../../app/useKeepInView.js'
 import { isTextEntry, pressesItself } from '../../app/keys.js'
 import { useStore } from '../../store/store.js'
@@ -8,16 +7,14 @@ import { projectLabelOf } from '../../store/names.js'
 import { useInbox } from '../../store/selectors.js'
 import { inboxCovered, inboxKeyAction } from './inboxKeys.js'
 import { useFocusReturn } from '../../components/focusReturn.js'
-import { Kbd } from '../../components/primitives.jsx'
 import { InboxSessionRow, doneable } from './InboxSessionRow.jsx'
 import { useRowsSettled } from '../approval/RowApproval.jsx'
-import { MailRow } from './MailRows.jsx'
-import { AskCard } from './AskCard.jsx'
-import { arrangeInbox, CURSOR_START, rowKeyOf, settleCursor, type InboxCursor } from './inboxList.js'
+import { MailRow, WaitingMailRow } from './MailRows.jsx'
+import { arrangeInbox, CURSOR_START, hasSession, keyMailOf, openedLeft, paneShows, rowKeyOf, settleCursor, type InboxCursor, type WaitingRow } from './inboxList.js'
+import { approvalButton, inboxTabTarget, INBOX_WIDE, InboxHeader, InboxPane, InboxPanel, useRoomRight } from './InboxPanel.jsx'
 import { FoldedGroup } from './FoldedGroup.jsx'
 import { mailWaiting } from '../../store/mail.js'
 import { useLeavingCards } from './useLeavingCards.js'
-import { MailView } from './MailView.jsx'
 import { Button } from '../../components/Button.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 
@@ -35,7 +32,7 @@ export function Inbox() {
   const markDone = useStore((s) => s.markDone)
   const projects = useStore((s) => s.projects)
   const items = useInbox(Date.now())
-  // The person's mailbox (design §8): a mail that waits on their reply is a card of the same list, and a mail takes the panel while it is open
+  // The person's mailbox (design §8): a mail that waits on their reply is a row of the same list, and the mail opened shows on the right
   const mailOpen = useStore((s) => s.mailOpen)
   const closeMail = useStore((s) => s.closeMail)
   const loadOlderMail = useStore((s) => s.loadOlderMail)
@@ -57,20 +54,72 @@ export function Inbox() {
   const placed = settleCursor(list.map(rowKeyOf), at, open)
   if (placed !== at) setAt(placed)
   const cursor = placed.row
-  // The choices of the card the keyboard is on, for the hint: the number keys pick on that card only, never on the one under the pointer
   const onRow = list[cursor]
-  const choices = onRow?.kind === 'mail' ? (onRow.mail.choices?.length ?? 0) : 0
+  // Narrow, the session whose pane covers the list (a mail's is `mailOpen`)
+  const [coverSession, setCoverSession] = useState<string | null>(null)
+  // The mail last opened from its row, so the pane can tell when that row has gone
+  const [fromList, setFromList] = useState<string | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  // Goes back up the way it came down (usePresence keeps it for its exit)
+  const { shown, leaving } = usePresence(open)
+  const room = useRoomRight(panelRef, shown)
+  /*
+    Design C (B17): where the room right of the capsule takes WIDE, the list and a pane beside it that follows the cursor, or shows
+    the mail opened; else the list alone, and opening a row covers it with that pane. With nothing to show, the list alone.
+  */
+  const wide = room !== null && room >= INBOX_WIDE && (list.length > 0 || mailOpen !== null)
+  const covered = !wide && (mailOpen !== null || coverSession !== null)
+  const right = paneShows(mailOpen, wide, onRow, coverSession)
+  const left = wide && openedLeft(mailOpen?.mail.id, fromList, list)
+  const keyMail = keyMailOf(right)
+  const choices = keyMail?.choices?.length ?? 0
   useKeepInView(panelRef, cursor)
-  // Leaves with its exit (usePresence below), so focus inside it is given back as it closes (#115)
+  // Leaves with its exit (usePresence above), so focus inside it is given back as it closes (#115)
   useFocusReturn(open, panelRef)
   // No row answers an approval while the list is still moving (#543): the order is part of what moves it
   const settled = useRowsSettled(items.map((it) => it.id).join('|'))
 
-  // The list is what it opens on: a mail left open when it closed is not waiting there the next time
+  const openSession = useCallback(
+    (id: string) => {
+      openWaiting(id, { preferGrid: true })
+      toggle(false)
+    },
+    [openWaiting, toggle],
+  )
+  const openListed = useCallback(
+    (id: string) => {
+      setFromList(id)
+      void openMail(id)
+    },
+    [openMail],
+  )
+  useEffect(() => {
+    if (left) closeMail()
+  }, [left, closeMail])
+  const back = useCallback(() => {
+    closeMail()
+    setCoverSession(null)
+  }, [closeMail])
+  /*
+    A row pressed, or opened by key where narrow: the pane shows it, beside the list or over it. A mail is opened, which reads it
+    for the person. A row with no session (a proposal, an app's arrival) does what it did: it goes to its screen.
+  */
+  const show = useCallback(
+    (row: WaitingRow, place: number) => {
+      if (row.kind === 'session' && !hasSession(row.item)) return openSession(row.item.id)
+      setAt({ key: rowKeyOf(row), row: place })
+      if (row.kind === 'mail') return openListed(row.mail.id)
+      closeMail()
+      if (!wide) setCoverSession(row.item.id)
+    },
+    [openSession, openListed, closeMail, wide],
+  )
+
+  // The list is what it opens on: a mail or a pane left open when it closed is not waiting there the next time
   useEffect(() => {
     if (!open) {
       closeMail()
+      setCoverSession(null)
       setEverythingOpen(false)
     }
   }, [open, closeMail])
@@ -91,58 +140,103 @@ export function Inbox() {
         covered: inboxCovered(useStore.getState()),
         onButton: pressesItself(e.target),
       })
-      if (!action) return
-      // A mail is open: Esc goes back to the list, and the sessions' keys wait for it
-      if (mailOpen) {
-        if (action === 'close') {
-          closeMail()
-          e.preventDefault()
-        }
-        return
+      const panel = panelRef.current
+      // A Tab a field took (the composer's completion) is the field's
+      if (!action || !panel || e.defaultPrevented) return
+      if (action === 'tab') {
+        inboxTabTarget(panel, e.shiftKey)?.focus()
+        return e.preventDefault()
+      }
+      // A pane covers the list: Esc goes back to it, and the keys answer what it shows; the list's keys wait for it
+      if (covered && !['choose', 'allow', 'deny', 'close'].includes(action)) return
+      if (covered && action === 'close') {
+        back()
+        return e.preventDefault()
       }
       const row = list[cursor]
       const item = row?.kind === 'session' ? row.item : undefined
-      const moveTo = (to: number) => setAt({ key: list[to] ? rowKeyOf(list[to]) : null, row: to })
+      const moveTo = (to: number) => {
+        // The pane follows the cursor, not a mail opened from All mail
+        if (mailOpen) closeMail()
+        setAt({ key: list[to] ? rowKeyOf(list[to]) : null, row: to })
+      }
       if (action === 'down') moveTo(Math.min(cursor + 1, list.length - 1))
       else if (action === 'up') moveTo(Math.max(cursor - 1, 0))
       else if (action === 'open') {
-        if (item) {
-          openWaiting(item.id, { preferGrid: true })
-          toggle(false)
-        } else if (row?.kind === 'mail') void openMail(row.mail.id)
+        // Beside the list, a session's own screen, as before; narrow, its pane over the list
+        if (item && (wide || !hasSession(item))) openSession(item.id)
+        else if (row) show(row, cursor)
       } else if (action === 'done') {
         // Done (#669): marks a finished turn read without opening it; on an error (#1549) it clears the mark. Approvals have no Done.
         if (item && doneable(item)) void markDone(item.id)
-        // A card opens instead: a question is answered, or set aside with its own Done button, never by a key (#2233)
-        else if (row?.kind === 'mail') void openMail(row.mail.id)
+        // A mail opens instead: a question is answered, or set aside with its own Done button, never by a key (#2233)
+        else if (row?.kind === 'mail') openListed(row.mail.id)
       } else if (action === 'choose') {
-        // The key presses the choice's button on the cursor's card: what a click would answer, never a card already pressed
-        const button = row?.kind === 'mail' ? panelRef.current?.querySelector<HTMLButtonElement>(`[data-testid="mail-ask-choices-${CSS.escape(row.mail.id)}-${e.key}"]`) : null
+        // The mail shown: its choice's button, what a click would answer, never a list already pressed. Narrow, a mail row has no
+        // choices on screen: the key covers the list with that mail and sends nothing
+        const button = keyMail && panel.querySelector<HTMLButtonElement>(`[data-testid="mail-ask-choices-${CSS.escape(keyMail.id)}-${e.key}"]`)
         if (button && !button.disabled) button.click()
+        else if (!right && row?.kind === 'mail' && row.mail.choices?.length) openListed(row.mail.id)
       } else if (action === 'allow' || action === 'deny') {
-        /*
-         * Allow and Deny on the row under the cursor (#543), the approval card's own letters. The key presses the row's
-         * own button, and only while it is there and enabled: so a key answers exactly what a click would, never a row
-         * that shows Open, has not settled, is already answering, or whose line does not fit (RowApproval).
-         */
-        const button = item
-          ? panelRef.current?.querySelector<HTMLButtonElement>(
-              `[data-row-answer="${action}"][data-session="${CSS.escape(item.id)}"]`,
-            )
-          : null
+        // The cursor's approval (#543, FR-17): its row's button, or its card in the pane showing that session
+        const button = item && approvalButton(panel, item.id, action, right?.kind === 'session' && right.id === item.id)
         if (button && !button.disabled) button.click()
       } else toggle(false)
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, list, cursor, openWaiting, openMail, toggle, markDone, mailOpen, closeMail])
+  }, [open, list, cursor, openListed, toggle, markDone, mailOpen, closeMail, covered, wide, back, show, openSession, keyMail, right])
 
-  // Goes back up the way it came down (usePresence keeps it for its exit)
-  const { shown, leaving } = usePresence(open)
-  const room = useRoomRight(panelRef, shown)
   if (!shown) return null
 
+  const listBody =
+    nothingWaiting && feed.length === 0 ? (
+      <Nothing />
+    ) : (
+      // However much there is, the list keeps to the panel and scrolls inside it (#1772); the header stays put
+      <div className="flex min-h-0 flex-col overflow-y-auto" data-testid="inbox-list">
+        {nothingWaiting && <Nothing />}
+        {list.length > 0 && (
+          <ul className="flex flex-col gap-0.5 p-1">
+            {shownRows.map(({ row, place }) =>
+              row.kind === 'mail' ? (
+                <WaitingMailRow
+                  key={`m:${row.mail.id}`}
+                  mail={row.mail}
+                  active={place === cursor}
+                  leaving={place === null}
+                  onClick={() => place !== null && show(row, place)}
+                />
+              ) : (
+                <InboxSessionRow
+                  key={row.item.id}
+                  it={row.item}
+                  project={projectLabelOf(projects, row.item.projectId)}
+                  active={place === cursor}
+                  settled={settled}
+                  onOpen={() => place !== null && show(row, place)}
+                />
+              ),
+            )}
+          </ul>
+        )}
+        {feed.length > 0 && (
+          <FoldedGroup label="All mail" count={feed.length} unread={feed.filter((m) => m.unread).length} open={everythingOpen} onToggle={() => setEverythingOpen((o) => !o)} testId="inbox-everything">
+            {feed.map((m) => (
+              <MailRow key={m.id} mail={m} />
+            ))}
+            {mail?.older && (
+              <li className="text-center">
+                <Button size="sm" variant="quiet" onClick={() => void loadOlderMail()} data-testid="mail-earlier">
+                  Earlier messages
+                </Button>
+              </li>
+            )}
+          </FoldedGroup>
+        )}
+      </div>
+    )
   return (
     <>
       {/*
@@ -158,127 +252,23 @@ export function Inbox() {
           data-testid="inbox-backdrop"
         />
       )}
-      <div
+      <InboxPanel
         ref={panelRef}
+        layout={wide ? 'wide' : covered ? 'covered' : 'narrow'}
         data-no-drag
         tabIndex={-1}
         role="dialog"
         aria-label="Inbox"
         // Leaving, it takes no keys and no focus (focusReturn.ts)
         inert={leaving}
-        className={`${leaving ? 'cc-drop-out pointer-events-none' : 'cc-drop'} absolute left-0 top-full z-40 mt-1 flex max-h-[calc(100vh/var(--text-zoom)-3.5rem)] w-[560px] flex-col overflow-hidden rounded-bubble border border-line bg-surface-side shadow-(--shadow-modal) focus:outline-none`}
+        className={`${leaving ? 'cc-drop-out pointer-events-none' : 'cc-drop'} absolute left-0 top-full z-40 mt-1 max-h-[calc(100vh/var(--text-zoom)-3.5rem)] focus:outline-none`}
         style={room === null ? undefined : { maxWidth: room }}
         data-testid="inbox"
-      >
-        {/*
-          The conversation's shapes: a 14px card, its rows rounded inside a 4px inset, the row the keys are on filled
-          (no edge bar), the row's actions as capsules.
-        */}
-        {!mailOpen && (
-          <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1.5 border-b border-line px-4 py-2.5">
-            <h2 className="text-sm font-medium text-ink">Waiting</h2>
-            <span className="readout text-xs text-ink-faint" data-testid="inbox-count">
-              {items.length + mailWaiting(mail)}
-            </span>
-            {/* Narrow, the hints wrap a key with its word, never between them */}
-            <span className="ml-auto flex flex-wrap items-center justify-end gap-1 text-2xs text-ink-faint">
-              <Hint keys={['↑', '↓']} word="Move" />
-              <Hint keys={['↵']} word="Open" />
-              {choices > 0 && <Hint keys={[`1-${choices}`]} word="Choose" />}
-              {/* D opens a card rather than setting it aside (#2233), so the hint says Done only off one */}
-              {onRow?.kind !== 'mail' && <Hint keys={['D']} word="Done" />}
-              <Hint keys={['esc']} word="Close" />
-            </span>
-          </header>
-        )}
-
-        {mailOpen ? (
-          <MailView
-            opened={mailOpen}
-            onOpenSession={(id) => {
-              openWaiting(id, { preferGrid: true })
-              toggle(false)
-            }}
-          />
-        ) : (
-          nothingWaiting && feed.length === 0 ? (
-            <Nothing />
-          ) : (
-            // However much there is, the list keeps to the panel and scrolls inside it (#1772); the header stays put
-            <div className="flex min-h-0 flex-col overflow-y-auto" data-testid="inbox-list">
-              {nothingWaiting && <Nothing />}
-              {list.length > 0 && (
-                <ul className="flex flex-col gap-0.5 p-1">
-                  {shownRows.map(({ row, place }) =>
-                    row.kind === 'mail' ? (
-                      <AskCard key={`m:${row.mail.id}`} mail={row.mail} active={place === cursor} leaving={place === null} />
-                    ) : (
-                      <InboxSessionRow
-                        key={row.item.id}
-                        it={row.item}
-                        project={projectLabelOf(projects, row.item.projectId)}
-                        active={place === cursor}
-                        settled={settled}
-                        onOpen={() => {
-                          openWaiting(row.item.id, { preferGrid: true })
-                          toggle(false)
-                        }}
-                      />
-                    ),
-                  )}
-                </ul>
-              )}
-              {feed.length > 0 && (
-                <FoldedGroup label="All mail" count={feed.length} unread={feed.filter((m) => m.unread).length} open={everythingOpen} onToggle={() => setEverythingOpen((o) => !o)} testId="inbox-everything">
-                  {feed.map((m) => (
-                    <MailRow key={m.id} mail={m} />
-                  ))}
-                  {mail?.older && (
-                    <li className="text-center">
-                      <Button size="sm" variant="quiet" onClick={() => void loadOlderMail()} data-testid="mail-earlier">
-                        Earlier messages
-                      </Button>
-                    </li>
-                  )}
-                </FoldedGroup>
-              )}
-            </div>
-          )
-        )}
-      </div>
+        header={<InboxHeader count={items.length + mailWaiting(mail)} choices={choices} done={onRow?.kind !== 'mail'} />}
+        list={listBody}
+        pane={<InboxPane shows={right} onOpenSession={openSession} onBack={wide ? undefined : back} />}
+      />
     </>
-  )
-}
-
-/**
- * How wide the panel may be: from where it hangs (under the capsule) to EDGE short of the window's right edge (#2455). It
- * narrows rather than shifts, so it stays under the capsule it drops from. Layout pixels: the rect is zoomed (anchored.ts)
- */
-function useRoomRight(panel: RefObject<HTMLElement | null>, shown: boolean): number | null {
-  const [room, setRoom] = useState<number | null>(null)
-  useLayoutEffect(() => {
-    if (!shown) return
-    const read = () => {
-      const from = panel.current?.offsetParent?.getBoundingClientRect().left
-      if (from === undefined) return
-      const zoom = Number(getComputedStyle(document.documentElement).getPropertyValue('--text-zoom')) || 1
-      setRoom(Math.floor((window.innerWidth - from) / zoom) - EDGE)
-    }
-    read()
-    window.addEventListener('resize', read)
-    return () => window.removeEventListener('resize', read)
-  }, [panel, shown])
-  return room
-}
-
-function Hint({ keys, word }: { keys: string[]; word: string }) {
-  return (
-    <span className="flex items-center gap-1">
-      {keys.map((k) => (
-        <Kbd key={k}>{k}</Kbd>
-      ))}{' '}
-      {word}
-    </span>
   )
 }
 

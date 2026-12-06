@@ -314,6 +314,7 @@ test('The inbox opens a finished session, and no card stands over the page', asy
 
   await page.getByTestId('counter').click()
   await page.getByTestId(`inbox-item-${first}`).click()
+  await page.getByTestId('pane-open-session').click()
   await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(first)
   // Having navigated there, there is no reason to keep calling out
   await expect.poll(() => doneNotices(page), { timeout: 15_000 }).toEqual([])

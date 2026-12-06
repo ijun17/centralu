@@ -190,6 +190,7 @@ export function interruptedSessionTests() {
 
     // Continue now sends the one message, and the wait and the line go
     await page.keyboard.press('Escape')
+    await expect(page.getByTestId('inbox')).toBeHidden()
     await emit(page, [{ type: 'interruption', sessionId: s, interruption: { reason: 'network', at: Date.now(), autoContinue: { tries: 1 } } }])
     await expect(wait).toHaveText('Network lost · continues when the network is back')
     await expect(page.getByTestId('stop-note-continue')).toHaveCount(0)

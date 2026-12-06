@@ -235,6 +235,8 @@ export function reachCardsTests(): void {
       await expect(page.getByTestId('notice')).toHaveCount(0)
       await page.getByTestId('counter').click()
       await page.getByTestId(`inbox-item-${caller}`).click()
+      await page.getByTestId('pane-open-session').click()
+      await expect(page.getByTestId('inbox')).toBeHidden()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(caller)
       await expect(page.locator('[data-testid="approval-card"][data-kind="agent_start"]')).toBeVisible()
       // Opening it does not answer it: the notice stands until the card is answered
