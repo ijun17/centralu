@@ -37,7 +37,7 @@ describe('what a tool may declare about the risk of a write', () => {
 })
 
 describe('whether a declared write runs with no card', () => {
-  it('local runs unasked in any app: it touches only the app\'s own data', () => {
+  it('local runs unasked under every preset and in any app: it touches only the app\'s own data', () => {
     const t = tool('local', { destructiveHint: false })
     expect(runsUnasked(t, { own: false, args: {} })).toBe(true)
   })

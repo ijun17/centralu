@@ -9,7 +9,7 @@ import type { StartOpts, StartPlace } from './ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from './start-agent.js'
 
 /** The task as one line on a card; past `max` characters it says how much there is in all (#838) */
-function taskLine(task: string, max = 160): string {
+function cardTask(task: string, max = 160): string {
   const flat = oneLineText(task)
   return flat.length > max ? `${flat.slice(0, max)}… (cut here; ${flat.length} characters in all)` : flat
 }
@@ -187,7 +187,7 @@ export class RemoteAgents {
       ...(difficulty ? { difficulty } : {}),
       preset,
       ...(branch ? { worktree: { branch } } : {}),
-      text: taskLine(opts.task),
+      text: cardTask(opts.task),
       ...(given ? { name: given } : {}),
       machine: machine.name,
       ...(there && !there.auto ? { autoWithheld: there.withheld } : {}),

@@ -35,7 +35,7 @@ pnpm measure:tools       # what Centralu's MCP tools cost (#513): dry by default
 pnpm remote-dev <machine> --ref <commit> --repo <path there>  # a dev build of the host on a linked machine (#1036)
 ```
 
-`smoke-delegation.mjs <start-agent|app-access|reader>` runs one case of what a real session can reach in another (start_agent, a shared app, the reader set), each on a host of its own on a temp folder; its header says what each case checks and which environment variables (`CHILD`, `WORKTREE`, `TRIALS`, `TOOL`) pick the tools.
+`smoke-delegation.mjs <start-agent|app-access|reader>` runs one case of what a real session can reach in another (`sessions start`, a shared app, `sessions find` and `read`), each on a host of its own on a temp folder; its header says what each case checks and which environment variables (`CHILD`, `WORKTREE`, `TRIALS`, `TOOL`) pick the tools.
 
 The smokes that start a host share `host-client.mjs`: `startHost` and `connect`, or `openHost` for both, give the handshake, `hello`, RPC calls and the event log. It is plain JavaScript because the `.mjs` smokes run under bare `node`; `host-client.d.mts` types it for the `.mts` ones. The keeper integration scripts have their own, `hostClient` in `scripts/keeper-test-processes.mjs`.
 

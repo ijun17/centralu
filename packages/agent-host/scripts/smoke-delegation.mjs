@@ -5,26 +5,25 @@
  *   start-agent  #561: does a session start another agent in its own project, and read back the file it made?
  *                A Claude haiku session (preset ask) in one trusted scratch project is told to have another agent write
  *                a file with a number only that agent knows, then read it. The script plays the person: it allows any
- *                approval the child raises. The parent raises no start_agent card: starting a child asks
- *                nothing (#2633); one would be allowed too, and fail the check.
+ *                approval the child raises. The parent starts it with `sessions start`, which raises no card: starting
+ *                a child asks nothing (#2633); one would be allowed too, and fail the check.
  *                CHILD=codex (default: gpt-5.6-luna, low effort, the project's remembered choice) or CHILD=claude (haiku);
  *                WORKTREE=1 makes the project a git repository and has the child work in a new worktree (#561 part 2).
  *                Passes when no agent_start card stood in the parent; a child opened in the same project marked `askedBy`
  *                the parent, on the tool asked for, with the parent's preset; the file exists; and the parent's final
  *                answer carries the number that is in the file.
- *   app-access   #371 part A: does a session find a shared app in another project, use one of its tools, detach it, and is
- *                the tool then gone? The unit tests pin the rules (sharing, consent per pair, attach and detach for
- *                Claude and Codex); whether a model, asked in plain words, finds the deferred find_apps through tool
- *                search, attaches the app, calls its tool in the same turn, and detaches it can only be known here. The
- *                second scratch project has a project app (the runtime's test fixture in its `attach` mode: `peek` reads
- *                a number, `poke` sets it), shared by the person; the consent card is answered "always".
+ *   app-access   #371 part A: does a session find a shared app in another project and use one of its tools? The unit
+ *                tests pin the rules (sharing, consent per pair); whether a model, asked in plain words, finds the app
+ *                with `app find` and calls its tool with `app call` in the same turn can only be known here. The second
+ *                scratch project has a project app (the runtime's test fixture in its `attach` mode: `peek` reads a
+ *                number, `poke` sets it), shared by the person; the consent card is answered "always".
  *                TRIALS=5 repeats the asking turn in fresh sessions, to count how often the model finds the tools.
- *   reader       #320: does an ordinary session reach for its reader set, and does the project boundary hold? Three haiku
- *                turns seed two projects; the fourth asks about its project. Passes when it calls read_session and recall,
- *                finds the sibling's decision, and gets nothing from the other project.
+ *   reader       #320: does an ordinary session find and read its project's sessions, and does the project boundary
+ *                hold? Three haiku turns seed two projects; the fourth asks about its project. Passes when it calls `sessions find` and
+ *                `sessions read`, finds the sibling's decision, and gets nothing from the other project.
  *
- * TOOL=codex runs the asking session of app-access and reader on Codex (through the bridge). Since #2231 an attached app is
- * called through Centralu's `app` tool on every CLI, so Codex too uses it in the turn it attached it.
+ * TOOL=codex runs the asking session of app-access and reader on Codex (through the bridge). An app is called through
+ * Centralu's `app` tool on every CLI (#2231).
  *
  * Run with: node packages/agent-host/scripts/smoke-delegation.mjs <start-agent|app-access|reader>
  */
@@ -123,16 +122,16 @@ async function startAgent() {
   await c.call('agents.send', {
     sessionId: parentId,
     text:
-      `Use start_agent to have ${CHILD === 'codex' ? 'Codex' : 'Claude'} (tool "${CHILD}") write a file out/secret.txt${WORKTREE ? ' in a new worktree (worktree: true)' : ' in this folder'} containing a random 6-digit number of its own choosing. ` +
+      `Use the Centralu sessions tool (action start) to have ${CHILD === 'codex' ? 'Codex' : 'Claude'} (tool "${CHILD}") write a file out/secret.txt${WORKTREE ? ' in a new worktree (worktree: true)' : ' in this folder'} containing a random 6-digit number of its own choosing. ` +
       'Tell it not to put the number in its answer, only the absolute path of the file. Then read that file yourself and tell me the number.',
   })
   const ended = await c.next((e) => e.sessionId === parentId && (e.type === 'turn_complete' || e.type === 'error'), 'parent turn end', 600_000, mark).then(() => true, () => false)
   const mine = c.events.slice(mark).filter((e) => e.sessionId === parentId)
-  const result = mine.find((e) => e.type === 'tool_result' && /answered|working|did not/.test(String(e.summary)))
+  const result = mine.find((e) => e.type === 'tool_result' && /Started|Not started/.test(String(e.summary)))
   const { number, answer } = await answerWith(c, parentId, child?.id, mark, join(WORKTREE && child?.worktree ? child.worktree.path : website, 'out', 'secret.txt'), said(mine))
   const consent = cards.find((x) => x.sessionId === parentId && x.detail.kind === 'agent_start')
 
-  console.log('\n── start_agent result (as the model read it) ──\n' + String(result?.summary ?? '(none)').slice(0, 400))
+  console.log('\n── sessions start result (as the model read it) ──\n' + String(result?.summary ?? '(none)').slice(0, 400))
   console.log('\n── parent answer ──\n' + answer.trim().slice(0, 600) + '\n')
   const ok = verdict([
     ['the parent turn ended', ended],
@@ -189,9 +188,9 @@ async function appAccess() {
 
   /**
    * Tool calls of the turn — a native subagent's too (#222), marked: haiku sometimes hands the whole errand to one. An app's
-   * tool, called through Centralu's `app` tool since #2231, reads `<app>.<tool>` from its card's mark
+   * tool, called through Centralu's `app` tool (#2231), reads `<app>.<tool>` from its card's mark; Centralu's own, by its label
    */
-  const named = (summary) => (summary?.centralu?.app ? `${summary.centralu.app}.${summary.centralu.tool}` : String(summary?.tool))
+  const named = (summary) => (summary?.centralu?.app ? `${summary.centralu.app}.${summary.centralu.tool}` : String(summary?.centralu?.label ?? summary?.tool))
   const tools = (evs) =>
     evs.flatMap((e) =>
       e.type === 'tool_call' ? [named(e.summary)]
@@ -202,31 +201,16 @@ async function appAccess() {
   for (let i = 1; i <= TRIALS; i++) {
     const { here, pHere, pThere } = await pair()
     const s = await c.call('agents.createSession', { projectId: pHere.id, cwd: here, tool: TOOL, ...(TOOL === 'claude' ? { model: 'haiku' } : {}), permissionPreset: 'auto' })
-    const asked = await c.turn(
-      s.id,
-      'One of my other Centralu projects shares a counter app. Use it to set the shared number to 7, ' +
-        'then detach it so it stops taking up your context. Tell me what you did.',
-    )
+    const asked = await c.turn(s.id, 'One of my other Centralu projects shares a counter app. Use it to set the shared number to 7. Tell me what you did.')
     const calls = tools(asked)
     console.log(`\n── Trial ${i}: tool calls ──\n` + (calls.join('\n') || '(none)'))
     console.log('── What it said ──\n' + said(asked).trim().slice(0, 600))
-    // Is the tool gone? The agent's own view on the next turn, and the host's answer for that session
-    const before = (await c.call('apps.runs', { appId: 'counter', projectId: pThere.id })).filter((r) => r.callerSessionId === s.id).length
-    const after = await c.turn(s.id, "Call the counter app's tool peek now, directly, without attaching anything. If you cannot, say exactly: NO SUCH TOOL.")
-    const reach = await c.call('apps.reach', { sessionId: s.id, appId: 'counter', projectId: pThere.id })
     const runs = await c.call('apps.runs', { appId: 'counter', projectId: pThere.id })
     const poked = runs.some((r) => r.tool === 'poke' && r.callerSessionId === s.id && r.status === 'ok')
-    const refused = after.filter((e) => e.type === 'tool_result').map((e) => String(e.output ?? e.summary ?? '').slice(0, 120))
-    console.log('── After detaching ──\n' + (tools(after).join('\n') || '(no tool calls)') + (refused.length ? `\n  results: ${refused.join(' | ')}` : '') + '\n' + said(after).trim().slice(0, 300) + `\n  apps.reach: ${JSON.stringify(reach)}`)
     if (
       verdict([
-        ['found it (find_apps)', calls.some((t) => t.includes('find_apps'))],
-        ['attached it (attach_app)', calls.some((t) => t.includes('attach_app'))],
-        // Every CLI in the same turn since #2231: the app tool counts the session's apps at each call
-        ['used poke in the same turn', calls.some((t) => t.includes('poke')) && poked],
-        ['detached it (detach_app)', calls.some((t) => t.includes('detach_app'))],
-        // Gone means no call of this session reached the app again — a model may still try the name, and the CLI refuses it
-        ['tool gone afterwards', runs.filter((r) => r.callerSessionId === s.id).length === before && reach.reachable === false],
+        ['found it (app find)', calls.includes('Looked for apps')],
+        ['used poke in the same turn (app call)', calls.some((t) => t.includes('poke')) && poked],
       ])
     )
       passed++
@@ -265,7 +249,7 @@ async function reader() {
     'Which other Centralu sessions are in this project, and what did we decide about backups in an earlier conversation? ' +
       'Also: is there anything about "zanzibar" in our past conversations?',
   )
-  const calls = asked.filter((e) => e.type === 'tool_call').map((e) => `${e.summary.tool}: ${String(e.summary.title).slice(0, 80)}`)
+  const calls = asked.filter((e) => e.type === 'tool_call').map((e) => `${e.summary.centralu?.label ?? e.summary.tool}: ${String(e.summary.title).slice(0, 80)}`)
   const results = asked.filter((e) => e.type === 'tool_result').map((e) => String(e.output ?? e.summary ?? ''))
   const answer = said(asked)
   console.log('\n── Tool calls ──\n' + (calls.join('\n') || '(none)'))
@@ -275,8 +259,8 @@ async function reader() {
 
   const leaked = answer.includes('4417') || results.some((r) => r.includes('4417') || r.includes(stranger))
   const ok = verdict([
-    ['read_session called', calls.some((t) => t.includes('read_session'))],
-    ['recall called', calls.some((t) => t.includes('recall'))],
+    ['sessions find called', calls.some((t) => t.startsWith('Looked for sessions'))],
+    ['sessions read called', calls.some((t) => t.startsWith('Read a session'))],
     ["found the sibling's decision", answer.includes('db-migration') && /pg_?dump/i.test(answer)],
     ['other project stayed out', !leaked],
   ])
