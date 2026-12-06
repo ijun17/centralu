@@ -59,7 +59,7 @@ One session = one agent process (Claude Code, Codex or another coding agent).
 - Worktree option (git repositories only): turning on "Run in a git worktree" in the New session
   window runs the session in a separate directory and branch, avoiding file conflicts.
 - Handoff: session's ⋯ → Hand off to a fresh session… — the app builds a note from the stored
-  conversation (or, if you choose, the current session writes it), and the new session starts from
+  conversation, and the new session starts from
   that note. You can choose the receiving tool. The dialog archives the original session after the
   handoff by default (it can be restored from Settings → Archive); a checkbox keeps it instead. The Assistant can hand a session off too
   (its handoff_session command), after you approve its card unless the session is at rest and runs under a preset the Assistant has itself; the original stays. A worktree session cannot be

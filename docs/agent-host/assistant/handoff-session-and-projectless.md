@@ -2,16 +2,16 @@
 
 Handoff is the session menu's (⋯ → Hand off to a fresh session…) and the Assistant's, as a command of its `centralu` tool,
 so it can replace a session that has drifted, or move its work to the other CLI, the way the person does. The note is
-**from the record by default**, in the tool and in the window alike (owner decision on #694; the window archives
+**from the record**, in the tool and in the window alike (owner decision on #694; the window archives
 the original by default, #1477): the session being
 replaced is the one least likely to summarize correctly (repeated compaction, stale state, a summary carrying injected
-text), and the record mode asks it nothing (`exportHandoffRecord`, `tools/handoff-record.ts`; the note opens (#1481) with a contents section built without a model: the
+text), and the record asks it nothing (`exportHandoffRecord`, `tools/handoff-record.ts`; the note opens (#1481) with a contents section built without a model: the
 the reply that ended each of its last turns in full, the sessions the predecessor started by state with ids, its running background work and a table of the note's
 parts with line numbers; the name of the note the predecessor itself took over from is in the header; and a tool result is cut to
-its first 500 characters with a marker, every call keeping its input). Asking
-the session to write it (`mode: "agent"`) stays an option in both.
+its first 500 characters with a marker, every call keeping its input). The record is the only source: the session is
+never asked to write its own note (owner decision, 2026-12).
 
-- **Arguments**: the target session, the receiving tool (the same by default), the note mode (`record` by default),
+- **Arguments**: the target session, the receiving tool (the same by default),
   and extra words for the new session, which its opening message gives after the note's opening as the
   Assistant's (`handoffOpening` in `packages/protocol/src/handoff.ts`, the window's own opening, now shared).
 - **Who may hand off what** (`HandoffFlow` in `sessions/handoff-flow.ts`, the Assistant's checks in
@@ -23,16 +23,15 @@ the session to write it (`mode: "agent"`) stays an option in both.
     started: the successor would not carry the tie to the app), a linked machine's session (handed off there), or a
     worktree session (refused with the window's reason).
   - A target mid-turn (working, waiting on an approval or a question) is refused, without a card: a handoff never cuts
-    a running turn. A target in an error state cannot write a note, so `agent` is refused there with a pointer to the
-    record.
+    a running turn.
   - The receiving tool is checked first (`toolProblem`: an adapter, installed and signed in): a tool that cannot start
     a session is refused before any card, so a name the model made up never reaches the person's eyes.
   - A handoff that guards nothing asks no one (#1509, owner 2026-10-24): the target is at rest (the check above) and the
     preset the successor takes, which is the original's, is within the Assistant's own (`HandoffFlow.covered`). The original
-    stays and the Assistant hands over no power it lacks. It is read again where the successor starts, after an agent's note too. A target above the
+    stays and the Assistant hands over no power it lacks. It is read again where the successor starts, after the record is built. A target above the
     Assistant's preset takes the card below.
   - Otherwise the person's consent is a card in the Assistant's own session for each handoff (`askHost`, an `other` card with
-    `about: "session_handoff"`), naming the target, the receiving tool, where the note comes from, the preset the new
+    `about: "session_handoff"`), naming the target, the receiving tool, that the note comes from the record, the preset the new
     session runs under and the extra words. Every name on it is someone else's text and is JSON-quoted; the extra words
     are cut at 400 characters and the card says so and gives the full length. Under the Assistant's own `auto` the
     boundary is open (#603) and logged as `session_handoff of <target>`. "Always" lasts for that Assistant while this
@@ -50,17 +49,9 @@ the session to write it (`mode: "agent"`) stays an option in both.
   session's own text can start a row either. Creating it
   moves the original's children ([handoff.md](handoff.md), scope `kept`): **the original always stays**, and is told in its
   conversation, in one line, who took over and what moved with it (#2360). The person or the Assistant archives it.
-- **Agent mode** sends the window's prompt (`handoffPrompt`, now in the protocol) as the Assistant's message, waits
-  for the turn to end and reads the note from the store (`exportHandoffNote`). The turn's end is read by a `TurnWait` among
-  `turnObservers` (#428): a turn that fails, hits a limit or is stopped, or ends
-  with no note, answers at once and says which, instead of the bound's "wrote no note". The call waits up to 240 seconds, under
-  the Codex bridge's 280; past that it answers "still running", the handoff goes on by itself, and the answer names
-  `sessions find` to see the new session. There is no handle to wait on; the run frees its session when it ends, so a
-  later call on that session is a new handoff. One handoff
-  per session at a time: the session is claimed before anything is awaited and freed when the whole run ends, and a
-  call that finds it claimed is refused. The note may take ten minutes, as in the window.
-- **Not done**: the grid slot is not swapped (the window does that for its own handoff), and a host swap while an agent
-  is writing its note drops the handoff (the request and the note stay in that session's conversation; call again).
+- **One handoff per session at a time**: the session is claimed before anything is awaited and freed when the whole
+  handoff ends, and a call that finds it claimed is refused, so one session never gets two successors.
+- **Not done**: the grid slot is not swapped (the window does that for its own handoff).
   The card waits like `create_project`'s, so on Codex a card left standing past the bridge's bound ends the call there
   while the card stays.
 

@@ -14,7 +14,6 @@ export function ConfirmHandoff({
   name,
   tool,
   dead,
-  blocked,
   backgroundTasks,
   working,
   onConfirm,
@@ -24,24 +23,20 @@ export function ConfirmHandoff({
   tool: ToolName
   /** It cannot respond (an error or a rate limit, #78): the receiving tool defaults to the other one */
   dead: boolean
-  /** A card is up (#174), so the agent cannot be asked; the record mode does not ask */
-  blocked: 'question' | 'approval' | null
   /** Background tasks running now (#290, ambient left out): each one's end wakes a kept original (#1477) */
   backgroundTasks: number
   /** A turn runs: the note holds what is stored so far, and archiving ends the turn (#1477) */
   working: boolean
-  onConfirm: (tool: ToolName, deleteOld: boolean, mode: 'agent' | 'record') => void
+  onConfirm: (tool: ToolName, deleteOld: boolean) => void
   onCancel: () => void
 }) {
   /*
-   * Defaults. The note from the record (#694): the replaced session is least likely to summarize well, and its note can
-   * carry drift or injected text. Archive on (#1477): a kept original still runs, a background task's end wakes it for a
-   * turn that rewrites its expired cache, its apps stay attached (#1638), and two sessions claim one piece of work. A
-   * dead session hands to the other tool (#78). Only initial values: one choice never silently changes another.
+   * Defaults. Archive on (#1477): a kept original still runs, a background task's end wakes it for a turn that rewrites
+   * its expired cache, its apps stay attached (#1638), and two sessions claim one piece of work. A dead session hands to
+   * the other tool (#78). Only initial values: one choice never silently changes another.
    */
   const tools = useTools()
   const otherTool = tools.find((t) => t.name !== tool)?.name ?? tool
-  const [mode, setMode] = useState<'agent' | 'record'>('record')
   const [heirTool, setHeirTool] = useState<ToolName>(dead ? otherTool : tool)
   const [deleteOld, setDeleteOld] = useState(true)
   const toolLabel = useToolMeta(tool).label
@@ -55,28 +50,9 @@ export function ConfirmHandoff({
         <Badge as="p" className="mt-3">
           Handoff note
         </Badge>
-        <Segmented
-          label="Handoff note source"
-          value={mode}
-          onChange={setMode}
-          className="mt-1"
-          options={[
-            { value: 'agent', label: 'Ask the agent', testId: 'handoff-mode-agent' },
-            { value: 'record', label: 'From the record', testId: 'handoff-mode-record' },
-          ]}
-        />
-        <p className="mt-2 text-xs leading-body text-ink-muted" data-testid="handoff-mode-note">
-          {mode === 'agent'
-            ? 'This session writes a handoff note, the app saves it outside the project, then a fresh session starts by reading it.'
-            : 'The app builds the note from its stored conversation — this session is not asked, so its drift cannot leak into the note.'}
+        <p className="mt-1 text-xs leading-body text-ink-muted" data-testid="handoff-note-source">
+          The app builds the note from its stored conversation — this session is not asked, so its drift cannot leak into the note.
         </p>
-        {mode === 'agent' && blocked && (
-          <p className="mt-2 text-xs leading-body text-ink-signal" data-testid="handoff-blocked">
-            This session is waiting on {blocked === 'question' ? 'a question' : 'an approval'}. Asking for a note now would
-            {blocked === 'question' ? ' answer the question with the handoff request' : ' drop the approval card'} —
-            answer it first, or build the note from the record.
-          </p>
-        )}
 
         {/* Another tool does not inherit tool-specific settings (model, reasoning effort) */}
         <Badge as="p" className="mt-3">
@@ -134,8 +110,7 @@ export function ConfirmHandoff({
           </button>
           <Button
             variant="primary"
-            onClick={() => onConfirm(heirTool, deleteOld, mode)}
-            disabled={mode === 'agent' && !!blocked}
+            onClick={() => onConfirm(heirTool, deleteOld)}
             data-testid="confirm-handoff-yes"
           >
             Hand off

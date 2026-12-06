@@ -377,16 +377,14 @@ export type AgentSessionOpts = {
 /**
  * Why a handoff was refused, which the tool words: the caller itself, a linked machine's session, no such session (`hint`: the
  * stale-id hint), one already being handed off, not an ordinary session, in a worktree, background work, a turn running (`busy`: the card it
- * waits on, question or approval, or its state), an error state in agent mode, the person's no or a withdrawn card, gone meanwhile, the caller left
- * auto, a note that did not come (`ms`, `error`), the presets changed before the successor, or a failure's own words
+ * waits on, question or approval, or its state), the person's no or a withdrawn card, gone meanwhile, the caller left
+ * auto, the presets changed before the successor, or a failure's own words
  */
 export type HandoffRefused =
   | { why: 'self' | 'remote' | 'withdrawn' }
   | { why: 'unknown'; id: string; hint: string }
-  | { why: 'running' | 'notOrdinary' | 'worktree' | 'background' | 'errorState' | 'denied' | 'gone' | 'disappeared' | 'noNote' | 'presetChanged'; name: string }
+  | { why: 'running' | 'notOrdinary' | 'worktree' | 'background' | 'denied' | 'gone' | 'presetChanged'; name: string }
   | { why: 'midTurn'; sessionId: string; name: string; busy: string }
-  | { why: 'askFailed' | 'noteFailed'; name: string; error: string }
-  | { why: 'noteTimeout'; name: string; ms: number }
   | { why: 'failed'; error: string }
 
 /**
@@ -402,15 +400,10 @@ export type ProposalRefused =
 
 export type ProposalAnswer = { ok: true } | { ok: false; refused: ProposalRefused }
 
-/**
- * What handoff_session answers (#694): refused, done (the successor is `sessionId`, named as the original `from`), or
- * still running past the call's bound (agent mode's note, most often): calling again with `waitFor: handle` waits on
- * that run and no other.
- */
+/** What handoff_session answers (#694): refused, or done (the successor is `sessionId`, named as the original `from`) */
 export type HandoffResult =
   | { ok: false; refused: HandoffRefused }
-  | { ok: true; state: 'done'; sessionId: string; sessionName: string; tool: ToolName; mode: 'record' | 'agent'; from: string; path: string }
-  | { ok: true; state: 'writing'; sessionId: string; sessionName: string }
+  | { ok: true; sessionId: string; sessionName: string; tool: ToolName; from: string; path: string }
 
 /**
  * The tools given only to the Assistant (FR-11).
@@ -578,12 +571,12 @@ export type CentraluTools = {
   /** The app upkeep commands (#1219, fourth slice) */
   appUpkeep?(req: AppUpkeepRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
   /**
-   * Hands a session off to a fresh one (#694), the Assistant's alone: the note from the record by default or written
-   * by the session (`mode: 'agent'`), the original's children moved to the successor and its attached apps copied (#693, #1638), the original kept.
+   * Hands a session off to a fresh one (#694), the Assistant's alone: the note from the record, the original's children
+   * moved to the successor and its attached apps copied (#693, #1638), the original kept.
    * The rules of who may hand off what are `HandoffFlow`'s (handoff-flow.ts). Absent on seats that cannot hand off.
    */
   handoffSession?(
-    spec: { sessionId: string; tool?: ToolName; mode?: 'record' | 'agent'; instructions?: string },
+    spec: { sessionId: string; tool?: ToolName; instructions?: string },
     signal?: AbortSignal,
   ): Promise<HandoffResult>
   /**

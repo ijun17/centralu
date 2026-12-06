@@ -3,17 +3,16 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { handoffPrompt, SESSION_HANDOFF, type AdapterCapabilities, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import { SESSION_HANDOFF, type AdapterCapabilities, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { centraluOutcome } from './assistant-commands.test-helpers.js'
 
 /**
  * The Assistant's handoff_session (#694) over the real manager: who may hand off what, the person's card unless
- * the Assistant is `auto`, the note from the record by default or written by the session, the original kept and its
+ * the Assistant is `auto`, the note from the record, the original kept and its
  * children moved (#693) and its apps copied (#1638). The window's own handoff is the UI store's (`handoffSession`); this is the tool's path.
  */
 
@@ -34,13 +33,6 @@ class Handle implements SessionHandle {
   answer(text: string) {
     this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text })
     this.emit({ type: 'turn_complete', sessionId: this.sessionId })
-  }
-  /** The turn ends cut short, as a Stop or the tool ends it */
-  cut(reason: string) {
-    this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason })
-  }
-  fail(message: string) {
-    this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'internal', message, retryable: false } })
   }
   respondApproval() {
     return false
@@ -68,23 +60,6 @@ class Adapter implements AgentAdapter {
   }
 }
 
-/*
- * The call bound counts from the call, card and all, so a short one also cut short calls meant to finish: on a loaded
- * runner the person's answer or the record's export took past 400 ms and the call said "still running" with no
- * successor yet (#368). The bound is longer than any test here, and shortened only around a call that must outlast it
- * (`pastTheBound`), one whose note never comes until the test writes it.
- */
-const LONG_CALL = 60_000
-const timings = { callMs: LONG_CALL, noteMs: 5_000 }
-async function pastTheBound<T>(call: () => Promise<T>): Promise<T> {
-  timings.callMs = 300
-  try {
-    return await call()
-  } finally {
-    timings.callMs = LONG_CALL
-  }
-}
-
 let store: Store
 let root: string
 let mgr: HostSessionManager
@@ -94,13 +69,11 @@ let codex: Adapter
 beforeEach(() => {
   store = new Store()
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-handoff-session-')))
-  timings.callMs = LONG_CALL
   claude = new Adapter('claude')
   codex = new Adapter('codex')
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]])
   mgr = new HostSessionManager(store, adapters, (_e: NormalizedEvent) => {}, undefined, {
     worktreeRoot: join(root, 'worktrees'),
-    handoffTimings: timings,
   })
   mgr.prLookup = async () => null
   // The host's mail, as main.ts wires it: a start gives its task as mail
@@ -304,66 +277,6 @@ describe('handoff_session (#694)', () => {
     expect(named('Long run')).toHaveLength(1)
   })
 
-  it('mode agent: the session is asked, by the Assistant, and its reply is the note', async () => {
-    const { target, orch } = await world('auto')
-    const call = handoff(orch, { sessionId: target, mode: 'agent' })
-    const h = claude.handles.get(target)!
-    await eventually(() => h.sent.length === 2)
-    expect(h.sent[1]).toBe(handoffPrompt())
-    const asked = store.messages.loadMessages(target, 20).find((m) => (m.payload as { text?: string }).text === handoffPrompt())
-    expect((asked!.payload as { from?: { sessionId: string } }).from?.sessionId).toBe(orch)
-    h.answer('# Note\nThe parser is half done.')
-    const r = await call
-    expect(r.text).toContain('a note the session wrote')
-    const heir = named('Long run').find((s) => s.id !== target)!
-    expect(claude.handles.get(heir.id)!.sent[0]).toContain('> # Note')
-  })
-
-  it('mode agent: a turn that ends without its note answers at once, saying how it ended (#428)', async () => {
-    const { target, orch } = await world('auto')
-    const h = claude.handles.get(target)!
-    const stopped = handoff(orch, { sessionId: target, mode: 'agent' })
-    await eventually(() => h.sent.length === 2)
-    h.cut('interrupted')
-    expect((await stopped).text).toContain('did not write its note: the turn was stopped before it finished; nothing was handed off')
-    const silent = handoff(orch, { sessionId: target, mode: 'agent' })
-    await eventually(() => h.sent.length === 3)
-    h.answer('')
-    expect((await silent).text).toContain('ended its turn without a note')
-    const failed = handoff(orch, { sessionId: target, mode: 'agent' })
-    await eventually(() => h.sent.length === 4)
-    h.fail('the CLI crashed')
-    expect((await failed).text).toContain("did not write its note: the agent's turn failed: the CLI crashed")
-    expect(named('Long run')).toHaveLength(1)
-  })
-
-  it('mode agent past the call bound: "still running", how to find the new session, and no handle to wait on', async () => {
-    const { target, orch } = await world('auto')
-    const first = await pastTheBound(() => handoff(orch, { sessionId: target, mode: 'agent' }))
-    expect(first.text).toBe(
-      `The handoff of "Long run" (${target.slice(0, 8)}) is still running (its note is being written). The new session starts when the note is written; sessions(action="find", args={words: "Long run"}) shows it then.`,
-    )
-    // Another call meanwhile does not start a second handoff, and the call takes no handle
-    const h = claude.handles.get(target)!
-    const busy = await handoff(orch, { sessionId: target, mode: 'agent' })
-    expect(busy.text).toContain('is already being handed off')
-    expect((await handoff(orch, { waitFor: 'ho-12345678' })).isError).toBe(true)
-    h.answer('The note.')
-    await eventually(() => named('Long run').length === 2)
-    expect(h.sent).toHaveLength(2)
-  })
-
-  it('a finished run nobody waited on does not answer a later call on the same session (#694 review)', async () => {
-    const { target, orch } = await world('auto')
-    const first = await pastTheBound(() => handoff(orch, { sessionId: target, mode: 'agent' }))
-    expect(first.text).toContain('is still running')
-    claude.handles.get(target)!.answer('The note.')
-    await eventually(() => named('Long run').length === 2)
-    const later = await handoff(orch, { sessionId: target })
-    expect(later.text).toContain('built from the record')
-    expect(named('Long run')).toHaveLength(3)
-  })
-
   it('two calls at once start one successor (#694 review)', async () => {
     const { target, orch } = await world('auto')
     const [a, b] = await Promise.all([handoff(orch, { sessionId: target }), handoff(orch, { sessionId: target })])
@@ -455,25 +368,5 @@ describe('handoff_session (#694)', () => {
     expect(lines.some((l) => l.includes(`session_handoff of ${target}`) && l.includes('allowed'))).toBe(true)
     expect(lines.some((l) => l.includes(`handoff_session by ${orch.slice(0, 8)} of ${target.slice(0, 8)} refused`) && l.includes('nope'))).toBe(true)
     expect(lines.some((l) => l.includes(`handoff_session by ${orch.slice(0, 8)} of ${orch.slice(0, 8)} refused`))).toBe(true)
-  })
-})
-
-describe('the handoff wait (#428)', () => {
-  it('a call cancelled before its wait answers "still running" at once, not at the call bound', async () => {
-    const target = { id: 't', name: 'Long run', kind: 'worker', projectId: 'p', state: 'idle', pendingApproval: null, pendingQuestions: [] } as unknown as SessionInfo
-    const flow = new HandoffFlow({
-      meta: new Map([['t', target]]),
-      store,
-      presetAsks: () => false,
-      toolProblem: async () => null,
-      send: async () => {},
-      exportHandoffNote: async () => null,
-      turnObservers: new Map(),
-    } as unknown as HandoffFlowHost, { callMs: 60_000, noteMs: 200 })
-    const ctl = new AbortController()
-    ctl.abort()
-    const t0 = Date.now()
-    expect(await flow.handoff('orch', target, { mode: 'agent' }, ctl.signal)).toMatchObject({ ok: true, state: 'writing', sessionId: 't' })
-    expect(Date.now() - t0).toBeLessThan(2_000)
   })
 })

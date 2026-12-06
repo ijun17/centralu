@@ -849,19 +849,6 @@ describe('an open question and the composer (#174)', () => {
     expect(sent).toHaveBeenCalledTimes(1)
     expect(useStore.getState().chat['q174']!.map(line)).toEqual([droppedQuestionsText(['Which DB?']), 'see this'])
   })
-
-  it('never asks a session with an open question for a note — the request text would become that question\'s answer', async () => {
-    const { mock, sent, answered } = await withQuestions(q('r1', 'Which DB?'))
-    const proj = await trustedProject(mock,'/tmp/q174')
-    useStore.setState((st) => ({
-      projects: { ...st.projects, [proj.id]: proj },
-      sessions: { ...st.sessions, q174: { ...st.sessions.q174!, projectId: proj.id } },
-    }))
-    await useStore.getState().handoffSession('q174', { tool: 'claude', deleteOld: true, mode: 'agent' })
-    expect(answered).not.toHaveBeenCalled()
-    expect(sent).not.toHaveBeenCalled()
-    expect(useStore.getState().toast).toBe('Answer the open question first, or hand off from the record')
-  })
 })
 
 describe('a failed send returns what was written (#180)', () => {

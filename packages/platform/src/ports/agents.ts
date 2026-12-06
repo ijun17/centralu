@@ -88,11 +88,6 @@ export interface AgentPort {
   ): Promise<{ path: string; branch: string; dirty: boolean; changedFiles: number; more?: boolean; unknown?: boolean } | null>
   /** A dead agent's handoff (#78), made without its tool; written to the data folder's notes (absolute `path`) */
   exportHandoffRecord(sessionId: string, toTool?: ToolName): Promise<{ text: string; path: string }>
-  /**
-   * A live handoff (#142): the first human message after `afterSeq` is the request, and the agent's answer after it is
-   * the note. Null: not yet (a turn is running, or no answer).
-   */
-  exportHandoffNote(sessionId: string, afterSeq: number): Promise<{ text: string; path: string } | null>
   mcpProposals(): Promise<{ proposals: { name: string; command: string; args: string[]; why?: string }[] }>
   /** Approving registers it and restarts the Assistant */
   resolveMcpProposal(name: string, approve: boolean): Promise<void>

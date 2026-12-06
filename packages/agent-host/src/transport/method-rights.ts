@@ -108,7 +108,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'agents.assistantSkills': 'everyday',
   'agents.deleteAssistantSkill': 'asks',
   'agents.exportHandoffRecord': 'everyday',
-  'agents.exportHandoffNote': 'everyday',
   'agents.worktreeStatus': 'everyday',
   /** A read: where a session's agent compacts by itself (#1376) */
   'agents.autoCompact': 'everyday',

@@ -49,7 +49,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `gitRemoteKey` | `(url: string): string \| null` | One key per repository however its address is written (`git@GitHub.com:me/app.git` = `github.com/me/app`), so a linked machine finds a checkout of the caller… | paths.ts |
 | `gitSourceError` | `(url: string): string \| null` | Why `url` cannot be cloned (#515, owner decision), or null; shared so host, dialog and mock refuse alike. | paths.ts |
 | `handoffOpening` | `(predecessor: string, note: string, path: string, extra?: { from: string; text: string }): string` | The successor's first message gives the note's path, not the note (#102): a long note as a first message broke Codex (measured). | handoff.ts |
-| `handoffPrompt` | `(): string` | The note comes back as the reply, and the host files it from its record after the turn ends (#142): writing to the data folder would need more tool permissio… | handoff.ts |
 | `hubAutoOf` | `(prefs: Pick<UiPreferences, 'hubAuto'>): boolean` | Whether this computer takes `auto` from its hub's `auto` sessions: on unless the person turned it off | entities/preferences.ts |
 | `inboxListing` | `(s: { state: SessionState; interruption?: Interruption \| null }): 'always' \| 'unread' \| 'never'` | Whether the Inbox lists a session (FR-15), read state aside: `unread` lists it only while its last turn is unread. | turn-stop.ts |
 | `isAppCall` | `(d: ApprovalDetail): boolean` |  | entities/approvals.ts |

@@ -132,8 +132,8 @@ describe('the scope of a seat', () => {
     linked = far as LinkedSessions
     expect(await central.handoffSession!({ sessionId: 'far' })).toEqual({ ok: false, refused: { why: 'remote' } })
     expect(host.handoff).not.toHaveBeenCalled()
-    expect(await central.handoffSession!({ sessionId: 'a', mode: 'agent', instructions: 'go on' })).toEqual({ ok: false, refused: { why: 'failed', error: 'reached the flow' } })
-    expect(host.handoff).toHaveBeenCalledWith('orch', meta.get('a'), { mode: 'agent', instructions: 'go on' }, undefined)
+    expect(await central.handoffSession!({ sessionId: 'a', tool: 'codex', instructions: 'go on' })).toEqual({ ok: false, refused: { why: 'failed', error: 'reached the flow' } })
+    expect(host.handoff).toHaveBeenCalledWith('orch', meta.get('a'), { tool: 'codex', instructions: 'go on' }, undefined)
   })
 
   it('reaches the trust commands (#1219)', async () => {

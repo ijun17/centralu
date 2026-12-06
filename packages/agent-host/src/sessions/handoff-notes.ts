@@ -1,7 +1,6 @@
 import { liveHeirOf } from './handoff-heirs.js'
 import type { CreateSessionOpts } from '../adapters/contract.js'
 import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote } from '../dev-services/handoff-notes.js'
-import { inTurn } from '../idle.js'
 import { asObj } from '../json-value.js'
 import { rpcError } from '../rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'
@@ -92,12 +91,11 @@ export class HandoffNotes {
   }
 
   /**
-   * A dead-agent handoff record (#78), built **without calling that session's tool:** it is called exactly when that tool
-   * cannot respond, so the material is the full original text in our own store plus (for codex) the last compact summary from
-   * the rollout file; neither failing blocks the record, and with no summary the builder falls back to compressing the original
-   * text. **The result is written out as a file** (#102), to the same slot as the mode where an agent gives it as an answer
-   * (exportHandoffNote): only the material differs, and the first message a successor receives is the same either way. The text
-   * is returned too, so the caller can pull out the first few lines as a preview.
+   * A handoff record (#78), built **without calling that session's tool**, which may be the one that cannot respond: the
+   * material is the full original text in our own store plus (for codex) the last compact summary from the rollout file;
+   * neither failing blocks the record, and with no summary the builder falls back to compressing the original text. **The
+   * result is written out as a file** (#102), and the text is returned too, so the caller can pull out the first few lines
+   * as a preview.
    */
   async exportHandoffRecord(sessionId: string, toTool?: string): Promise<{ text: string; path: string }> {
     const m = this.host.sessionOf(sessionId)
@@ -136,40 +134,6 @@ export class HandoffNotes {
     const background = liveBackgroundTasks(m.backgroundTasks ?? []).map((t) => ({ id: t.id, kind: t.kind, description: t.description, ...(t.timer ? { timer: true } : {}) }))
     const text = this.host.sessionTexts.handoffRecord({ name: m.name, tool: m.tool, toTool, summary, rows, pivotSeq, previousNote, lineage: this.host.sessionTexts.lineage(this.lineageOf(sessionId)), children, background })
     // Written into the data folder (#142) — nothing at all is written into the user's own repository
-    return { text, path: await writeHandoffNote(m.projectId, sessionId, text) }
-  }
-
-  /**
-   * A note for a living handoff (#142): the host writes what an agent gives **as its answer** out to a file. The agent is never
-   * granted extra permission to write it itself: Claude asks before writing outside the working folder, Codex's workspace-write
-   * sandbox blocks writes outside its write root, and `turn/start.sandboxPolicy`, which would widen that root, applies to "this
-   * turn and **every turn after it**" and replaces the user's whole sandbox configuration wholesale. **The answer is read from
-   * the store**, not the streaming chunks the screen has assembled (chunks mixed in other output). afterSeq is the last seq
-   * right before the request was sent: the first person-message after it is the request, and the **last** assistant text before
-   * the next person-message is the note; the agent's first checks and tool calls come before the request and do not count, nor
-   * does text before the request (a report from a turn still running, the answer to a past handoff). If a turn is still running
-   * this returns null: its last text could be a status update in progress rather than the note.
-   */
-  async exportHandoffNote(sessionId: string, afterSeq: number): Promise<{ text: string; path: string } | null> {
-    const m = this.host.sessionOf(sessionId)
-    if (!m.projectId) throw rpcError('Only project sessions can hand off')
-    if (inTurn(m.state)) return null
-    let note = ''
-    let asked = false
-    for (const r of this.host.store.messages.loadMessagesFrom(sessionId, afterSeq, 1_000_000)) {
-      if (r.role === 'user') {
-        // A person-message that comes after the request is no longer an answer to this request
-        if (asked) break
-        asked = true
-        continue
-      }
-      if (asked && r.role === 'assistant' && r.kind === 'text') note = (r.payload as { text?: string }).text ?? ''
-    }
-    note = note.trim()
-    if (!note) return null
-    // The lineage line first (#1487): the agent writes the rest, and the preview in the successor's first message shows it
-    const line = this.host.sessionTexts.lineage(this.lineageOf(sessionId))
-    const text = line ? `${line}\n${note}` : note
     return { text, path: await writeHandoffNote(m.projectId, sessionId, text) }
   }
 }

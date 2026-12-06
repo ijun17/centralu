@@ -334,21 +334,18 @@ test("Deleting a session: by default the original is deleted too — unchecking 
 })
 
 /*
- * Handoff and start fresh (dogfooding finding): the note the departing session writes becomes
+ * Handoff and start fresh (dogfooding finding): the note the host builds from the record becomes
  * the new session's first message, the name carries over, and the old session is deleted
  * including its original (since #204: it moves to the session archive, and the tool file goes when it is
- * deleted for good). The request and the note are both visible in the conversation as they
- * happen — there is no hidden step behind the scenes.
+ * deleted for good).
  */
 test('handoff: the note starts a new session and the old one moves to the session archive (#204)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session to switch to')
   const id = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
   /*
-    Finish the first turn first — a handoff waits for the running turn to finish (measured
-    finding: output from a still-running turn mixed into the note and read as "cut off"). Confirm
-    the transition to working first: if the completion event goes out before the send's working
-    state, the turn never finishes.
+    The session is handed off at rest: its first turn ends. Confirm the transition to working first: if the
+    completion event goes out before the send's working state, the turn never finishes.
   */
   await expect
     .poll(() => page.evaluate((sid: string) => (window as any).__store.getState().sessions[sid]?.state, id))
@@ -368,8 +365,7 @@ test('handoff: the note starts a new session and the old one moves to the sessio
   })
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`handoff-session-${id}`).click()
-  // The receiving agent defaults to the current tool. The note comes from the record by default, for a live session
-  // too (#694), and the original is archived by default (#1477): asking the agent is chosen, and so is keeping the original
+  // The receiving agent defaults to the current tool, and the original is archived by default (#1477)
   await expect(page.getByTestId('handoff-tool-claude')).toHaveAttribute('aria-checked', 'true')
   // The current tool is the one picked on opening (the other one when the session cannot respond, #78); its label carries no suffix, so every label has one width (#2473)
   await expect(page.getByTestId('handoff-tool-claude')).toHaveText('Claude Code')
@@ -381,29 +377,15 @@ test('handoff: the note starts a new session and the old one moves to the sessio
     expect(b.right).toBeLessThanOrEqual(panel!.x + panel!.width)
     expect(b.height).toBe(boxes[0]!.height)
   }
-  await expect(page.getByTestId('handoff-mode-record')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('handoff-note-source')).toContainText('not asked')
   await expect(page.getByTestId('handoff-delete-toggle').locator('input')).toBeChecked()
   await expect(page.getByTestId('handoff-warning')).toContainText('is archived')
   // Keeping the original is one click, and turning the box back on restores the sentence
   await page.getByTestId('handoff-delete-toggle').locator('input').uncheck()
   await expect(page.getByTestId('handoff-keep-note')).toBeVisible()
   await page.getByTestId('handoff-delete-toggle').locator('input').check()
-  await page.getByTestId('handoff-mode-agent').click()
   await expect(page.getByTestId('handoff-warning')).toContainText('is archived')
   await page.getByTestId('confirm-handoff-yes').click()
-
-  // The handoff request enters the conversation as an ordinary message
-  await expect(page.getByTestId('chat-stream')).toContainText('handoff note')
-
-  // The departing session writes the note **as a reply** (there is no model in the mock, so this
-  // simulates it by hand). The file is placed by the host in the data folder (#142) — nothing is
-  // written to the person's own repository. The location varies per handing-off session (#104).
-  await page.evaluate((sid: string) => {
-    const m = (window as any).__mock
-    m.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text: 'Successor note: got this far' })
-    m.emit({ type: 'turn_complete', sessionId: sid })
-    m.emit({ type: 'state_change', sessionId: sid, state: 'waiting_input' })
-  }, id)
 
   // The new session takes the name; the old one is in the session archive, its tool file marked to go when it is deleted for good (#204)
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0, { timeout: 15_000 })
@@ -412,11 +394,12 @@ test('handoff: the note starts a new session and the old one moves to the sessio
   expect(
     await page.evaluate((sid: string) => (window as any).__mock.trashBin.get(sid)?.removeExternal, id),
   ).toBe(true)
-  // The new session's first message is that note
-  await expect(page.getByTestId('chat-stream')).toContainText('Successor note')
-  expect(await page.evaluate(() => [...(window as any).__mock.handoffNotes.values()])).toEqual([
-    'Successor note: got this far',
-  ])
+  // The new session's first message is that note, placed by the host in the data folder (#142) — nothing is written to
+  // the person's own repository
+  await expect(page.getByTestId('chat-stream')).toContainText('Handoff Record')
+  const notes: string[] = await page.evaluate(() => [...(window as any).__mock.handoffNotes.values()])
+  expect(notes).toHaveLength(1)
+  expect(notes[0]).toContain('Handoff Record')
   expect(
     await page.evaluate(() =>
       Object.keys((window as any).__mock.fsState.files).filter((p) => p.includes('handoff')),
@@ -425,18 +408,18 @@ test('handoff: the note starts a new session and the old one moves to the sessio
 })
 
 /*
- * Handoff from a dead agent (#78): a session whose service has crashed cannot be asked to write
- * a note. The note comes from the record (the default since #694) and the original is archived (the default
- * since #1477; this test turns the box off to keep it), and seeing that state flips the target to the opposite tool. Confirming asks the dead session
- * for nothing at all, and the host's record becomes the successor's first message.
+ * Handoff from a dead agent (#78): a session whose service has crashed cannot write anything. The note comes from the
+ * record and the original is archived (the default since #1477; this test turns the box off to keep it), and seeing
+ * that state flips the target to the opposite tool. Confirming asks the dead session for nothing at all, and the host's
+ * record becomes the successor's first message.
  */
-test('Handoff from a dead session: record mode is preselected, nothing is asked, and the original remains when kept (#78)', async ({
+test('Handoff from a dead session: the other tool is preselected, nothing is asked, and the original remains when kept (#78)', async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session about to die')
   const id = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
-  // The session dies — the error state is exactly the basis for deciding "cannot be asked for a note"
+  // The session dies — the error state is what picks the other tool
   await page.evaluate((sid: string) => {
     const m = (window as any).__mock
     m.emit({
@@ -449,14 +432,13 @@ test('Handoff from a dead session: record mode is preselected, nothing is asked,
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`handoff-session-${id}`).click()
 
-  // Record mode (#694) and archiving the original (#1477) are every session's defaults, and the opposite tool
-  await expect(page.getByTestId('handoff-mode-record')).toHaveAttribute('aria-checked', 'true')
+  // Archiving the original (#1477) is every session's default, and the opposite tool
   await expect(page.getByTestId('handoff-tool-codex')).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByTestId('handoff-delete-toggle').locator('input')).toBeChecked()
   // This test keeps the original: the box is turned off, as the person branching would
   await page.getByTestId('handoff-delete-toggle').locator('input').uncheck()
   await expect(page.getByTestId('handoff-keep-note')).toBeVisible()
-  await expect(page.getByTestId('handoff-mode-note')).toContainText('not asked')
+  await expect(page.getByTestId('handoff-note-source')).toContainText('not asked')
 
   await page.getByTestId('confirm-handoff-yes').click()
 

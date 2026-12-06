@@ -8,7 +8,7 @@ import type { ApprovalRules } from './approval-rules.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { HostCards } from './host-cards.js'
 import type { MailSessionsHost } from './mail-sessions.js'
-import type { PersonInput, SessionEventsHost } from './session-events.js'
+import type { SessionEventsHost } from './session-events.js'
 
 /**
  * What a session's turn inputs reach of the session manager (#1143), typed as the manager declares each member. The manager builds it with
@@ -36,8 +36,8 @@ export class TurnInputs {
     attachments?: Attachment[],
     /* Who sent this (FR-11): empty when the person did; the screen draws what the person said and what another session instructed differently */
     from?: { sessionId: string; name: string },
-    /** The person's own typing, as the screen's composer sends it: the tool is told it is the person's (`InputOrigin`); `click`, as `deliverNow` takes it */
-    fromPerson: PersonInput = false,
+    /** The person's own typing, as the screen's composer sends it: the tool is told it is the person's (`InputOrigin`) */
+    fromPerson = false,
     /** A script wrote it (the limited credential, §8.1): its words are not the person's — no `origin: human` */
     fromScript?: { credential: string },
   ): Promise<void> {

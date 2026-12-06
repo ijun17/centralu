@@ -115,7 +115,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'agents.archiveIfAtRest': session(),
   'agents.archiveLosses': session(),
   'agents.exportHandoffRecord': session(),
-  'agents.exportHandoffNote': session(),
   'agents.worktreeStatus': session(),
   'agents.autoCompact': session(),
   'agents.restartSession': session(sessionResult),

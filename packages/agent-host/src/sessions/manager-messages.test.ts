@@ -621,8 +621,8 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     expect(leaks(await rpc('messages.load', { sessionId: a.id, limit: 50 }))).toEqual([])
   })
 
-  it('another session never reads them: sessions read and find, search, the handoff record and note, the memory', async () => {
-    const { a, h } = await setup()
+  it('another session never reads them: sessions read and find, search, the handoff record, the memory', async () => {
+    const { a } = await setup()
     const orc = await mgr.assistant()
     const tools = adapter.lastCentraluTools!
     // Read in process and through the bridge: the parent's words are there, its subagent's are not
@@ -642,17 +642,6 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     expect(record.text).toContain('here is what I know.')
     expect(leaks(record.text)).toEqual([])
     expect(leaks(readFileSync(record.path, 'utf8'))).toEqual([])
-
-    // A handoff note is the parent's last words after the request — a subagent finishing later does not replace them
-    const asked = store.sessions.listSessions().find((s) => s.id === a.id)!.lastSeq
-    await rpc('agents.send', { sessionId: a.id, text: 'write the handoff note' })
-    h.emitDelta('NOTE: the boundaries test holds.')
-    h.finishTurn()
-    for (const e of subagentWork(a.id)) h.emitEvent(e)
-    await new Promise((r) => setTimeout(r, 0))
-    const note = (await mgr.handoffNotes.exportHandoffNote(a.id, asked))?.text ?? ''
-    expect(note).toMatch(/NOTE: the boundaries test holds\.$/)
-    expect(leaks(note)).toEqual([])
 
     // The Assistant's own subagent is not carried into its next process's prompt either
     for (const e of subagentWork(orc.id)) adapter.handleOf(orc.id)!.emitEvent(e)

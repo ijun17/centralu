@@ -403,7 +403,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/protocol/src/commands/methods/assistant.params.ts': 41,
     'packages/protocol/src/commands/methods/host.params.ts': 55,
     'packages/protocol/src/commands/methods/projects.params.ts': 47,
-    'packages/protocol/src/commands/methods/sessions.params.ts': 44,
+    'packages/protocol/src/commands/methods/sessions.params.ts': 43,
     'packages/protocol/src/commands/methods/settings.params.ts': 54,
     'packages/protocol/src/entities/sessions.ts': 38,
     'packages/protocol/src/entities/tools.ts': 40,

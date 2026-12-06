@@ -18,7 +18,7 @@ export type MovedChild = {
 export type MovedState = 'question' | 'approval' | 'working' | 'finished' | 'attached' | 'notAttached' | 'unread' | 'awaiting'
 
 /** The Assistant's handoff of the original (#694) */
-export type HandedOffBy = { by: string; tool: string; successorId: string; mode: 'record' | 'agent' }
+export type HandedOffBy = { by: string; tool: string; successorId: string }
 
 /** What the new session can do with a moved piece */
 export type MovedCan = 'read' | 'stop' | 'none' | 'callApp' | 'reachApp' | 'answer'

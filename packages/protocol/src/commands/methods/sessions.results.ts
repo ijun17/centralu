@@ -60,7 +60,6 @@ export const sessionsResults = {
   }),
   'agents.deleteAssistantSkill': z.object({ ok: z.literal(true) }),
   'agents.exportHandoffRecord': z.object({ text: z.string(), path: z.string() }),
-  'agents.exportHandoffNote': z.object({ text: z.string(), path: z.string() }).nullable(),
   'agents.autoCompact': z.object({
     controlled: z.boolean(),
     share: z.number(),

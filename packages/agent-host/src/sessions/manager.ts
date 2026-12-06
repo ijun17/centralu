@@ -85,7 +85,7 @@ import { rpcError, sessionNotFound } from '../rpc-error.js'
 import { gitWorktreeDirty } from '../dev-services/git-worktree.js'
 import { gitBranchPr, type BranchPr } from '../dev-services/git-pr.js'
 import { ProjectFiles } from '../dev-services/project-files.js'
-import { HandoffFlow, type HandoffFlowHost, type HandoffTimings } from './handoff-flow.js'
+import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
 import { DelegationFlow } from './delegation-flow.js'
 import type { DelegationHost, SessionRoleHost } from './delegation-host.js'
 import type { AgentStartFlow } from './start-agent-flow.js'
@@ -258,8 +258,6 @@ export class SessionManager {
        * in a turn the host lost, or ended by `adapter_crashed` about then, stopped because of that, and says so
        */
       systemEnd?: SystemEnd | null
-      /** How handoff_session waits for an agent's note (#694); tests shorten it */
-      handoffTimings?: HandoffTimings
     } = {},
   ) {
     this.housekeepingFlow = new HousekeepingFlow(wiring.texts.housekeeping)
@@ -303,7 +301,7 @@ export class SessionManager {
     this.cardRests = new CardRests(appSettingRests(store.settings))
     this.modelWindows = new ModelWindows(store.settings)
     this.delegationFlow = new DelegationFlow(this.parts())
-    this.handoffFlow = new HandoffFlow(this.parts(), keeperOpts.handoffTimings)
+    this.handoffFlow = new HandoffFlow(this.parts())
     this.externals = new ExternalConversations(this.parts())
     this.record = new SessionRecord(this.parts())
     this.toolQueries = new ToolQueries(this.parts())
@@ -853,7 +851,6 @@ export class SessionManager {
         return self.endpoint
       },
       ensureProjectAccess: (...a) => self.consents.ensureProjectAccess(...a),
-      exportHandoffNote: (...a) => self.handoffNotes.exportHandoffNote(...a),
       exportHandoffRecord: (...a) => self.handoffNotes.exportHandoffRecord(...a),
       get events() {
         return self.events
@@ -1005,7 +1002,6 @@ export class SessionManager {
       get running() {
         return self.processes.running
       },
-      send: (...a) => self.inputs.send(...a),
       sessionsInside: (...a) => self.sessionsInside(...a),
       sessionOf: (...a) => self.sessionOf(...a),
       settingFilesFor: (...a) => self.launchInputs.settingFilesFor(...a),

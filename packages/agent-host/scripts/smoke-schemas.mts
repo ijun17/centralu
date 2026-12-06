@@ -144,7 +144,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'git.cancel': { projectId: P },
   'fs.resolve': { projectId: P, path: 'a.txt' },
   'agents.exportHandoffRecord': { sessionId: S },
-  'agents.exportHandoffNote': { sessionId: S, afterSeq: 0 },
   'themes.resolve': { id: 'no-such-theme' },
   'prefs.set': { patch: {} },
   'agents.setAutoApplyVersions': { enabled: false },

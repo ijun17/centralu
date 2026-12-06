@@ -108,7 +108,7 @@ describe('the contents of a handoff record (#1481)', () => {
 })
 
 describe('the handoff lineage in a note (#1487)', () => {
-  it('names the session and those it took over from in a record and in an agent’s note, nearest first, deleted ones left out', async () => {
+  it('names the session and those it took over from in a record, nearest first, deleted ones left out', async () => {
     const p = await addProject()
     const make = async () => (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
     const [grand, mid, orig] = [await make(), await make(), await make()]
@@ -118,14 +118,6 @@ describe('the handoff lineage in a note (#1487)', () => {
     handoffFrom(orig.id, mid.id)
     const line = SESSION_TEXTS.lineage([orig.id, mid.id, grand.id])
     expect((await mgr.handoffNotes.exportHandoffRecord(orig.id)).text).toContain(line)
-
-    const before = store.messages.loadMessages(orig.id, 1).at(-1)?.seq ?? 0
-    await rpc('agents.send', { sessionId: orig.id, text: 'write the note' })
-    adapter.handleOf(orig.id)!.emitDelta('The agent’s own note')
-    adapter.handleOf(orig.id)!.finishTurn()
-    const got = (await rpc('agents.exportHandoffNote', { sessionId: orig.id, afterSeq: before })) as { text: string }
-    expect(got.text.startsWith(`${line}\n`)).toBe(true)
-    expect(got.text).toContain('The agent’s own note')
 
     // A handoff names a live session of its own project: another project's, an archived one and an unknown id are refused,
     // so a marker cannot point a session at text it was never given (#1487)
@@ -353,31 +345,15 @@ describe('a handoff note lives in the data folder (#142)', () => {
     expect(readdirSync(outside)).toEqual(['NOTES.md'])
   })
 
-  itSymlink('both record mode and agent mode write to the same location (the data folder), and nothing is written to the repository', async () => {
+  itSymlink('the record is written to the data folder, and nothing is written to the repository', async () => {
     const p = (await trustedProject(rpc, repo)) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: repo, tool: 'claude' })) as SessionInfo
     const expected = join(data, 'handoff', p.id, `${s.id}.md`)
 
-    // Record mode: the host builds it from the raw text.
+    // The host builds it from the raw text.
     const record = (await rpc('agents.exportHandoffRecord', { sessionId: s.id, toTool: 'codex' })) as { text: string; path: string }
     expect(record.path).toBe(expected)
     expect(readFileSync(expected, 'utf8')).toBe(record.text)
-
-    // Agent mode: remembers the position right before asking, then asks. The agent answers without writing a
-    // file.
-    const before = store.messages.loadMessages(s.id, 1).at(-1)?.seq ?? 0
-    await rpc('agents.send', { sessionId: s.id, text: 'please write the handoff note as your answer' })
-    const h = adapter.handleOf(s.id)!
-    h.emitToolCall('Bash', 'git status') // Checks status first — whatever came before this is not the note.
-    // While the turn is still running it is "not yet" — the last text at that point could be a progress
-    // report.
-    expect(await rpc('agents.exportHandoffNote', { sessionId: s.id, afterSeq: before })).toBeNull()
-    h.emitDelta('# 1. Project and goal\nA note the agent wrote as its answer')
-    h.finishTurn()
-    const got = (await rpc('agents.exportHandoffNote', { sessionId: s.id, afterSeq: before })) as { text: string; path: string }
-    // The host's lineage line leads the agent's own words (#1487): this session is the only one before the successor
-    expect(got).toEqual({ text: `${SESSION_TEXTS.lineage([s.id])}\n# 1. Project and goal\nA note the agent wrote as its answer`, path: expected })
-    expect(readFileSync(expected, 'utf8')).toBe(got.text)
 
     // The user's repository is unchanged — not a single untracked file.
     expect(status()).toBe('')

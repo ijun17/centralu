@@ -99,12 +99,11 @@ export type SessionsSlice = {
   /**
    * Hands off to a fresh session (the way out of a 7-13 s resume of an old codex thread). With `deleteOld` the old one
    * is deleted down to the tool's original, only once the new one is up. Another `tool` gets no model, effort,
-   * verbosity or speed: they are tool-specific. `mode: 'record'` (#78, #694): the host builds the note from the store's
-   * transcript; 'agent': the old session writes it.
+   * verbosity or speed: they are tool-specific. The host builds the note from the store's transcript (#78, #694).
    */
   handoffSession(
     sessionId: string,
-    opts: { tool: ToolName; deleteOld: boolean; mode: 'agent' | 'record' },
+    opts: { tool: ToolName; deleteOld: boolean },
   ): Promise<void>
   updateSessionSettings(
     sessionId: string,

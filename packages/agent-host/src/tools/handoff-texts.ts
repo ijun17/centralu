@@ -89,7 +89,7 @@ const item = (c: MovedChild) => `${movedLabel(c)} (${STATES[c.state]})`
 /** The original's one line (#2360): the Assistant's handoff when there was one, and where what moved went */
 export function originalTold({ handedOffBy, heir, moved }: { handedOffBy: HandedOffBy | null; heir: { name: string; id: string }; moved: readonly MovedChild[] }): string {
   const opens = handedOffBy
-    ? `The Assistant “${handedOffBy.by}” handed this session off to a fresh ${handedOffBy.tool} session [${handedOffBy.successorId}], which starts from a note ${handedOffBy.mode === 'record' ? 'built from the record' : 'this session wrote'}.`
+    ? `The Assistant “${handedOffBy.by}” handed this session off to a fresh ${handedOffBy.tool} session [${handedOffBy.successorId}], which starts from a note built from the record.`
     : ''
   const closes = handedOffBy ? 'This session stays; remove it when you no longer need it.' : ''
   let moves = ''

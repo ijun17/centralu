@@ -1,5 +1,5 @@
 import { backgroundCount, isInTurn, type SessionSummary } from '@cc/core'
-import { handoffBlockedBy, useStore } from '../../../store/store.js'
+import { useStore } from '../../../store/store.js'
 import { ConfirmHandoff } from '../dialogs/ConfirmHandoff.jsx'
 import { ConfirmDelete } from '../dialogs/ConfirmDelete.jsx'
 
@@ -47,20 +47,14 @@ export function ProjectSessionDialogs({
             const s = sessions.find((x) => x.id === handingOff)
             return s ? s.state === 'error' || !!s.limit : false
           })()}
-          // While a card is up the request would go in as its answer (#174, the store's own rule)
-          blocked={(() => {
-            const s = sessions.find((x) => x.id === handingOff)
-            return s ? handoffBlockedBy(s) : null
-          })()}
           working={(() => {
             const s = sessions.find((x) => x.id === handingOff)
             return s ? isInTurn(s.state) : false
           })()}
           backgroundTasks={backgroundCount(sessions.find((x) => x.id === handingOff)?.backgroundTasks ?? [])}
           onCancel={() => setHandingOff(null)}
-          onConfirm={(tool, deleteOld, mode) => {
-            // Progress shows in the session, where the request stays in the conversation
-            void handoffSession(handingOff, { tool, deleteOld, mode })
+          onConfirm={(tool, deleteOld) => {
+            void handoffSession(handingOff, { tool, deleteOld })
             setHandingOff(null)
           }}
         />

@@ -1,11 +1,8 @@
-import { busyWith, errorMessage, handoffOpening, handoffPrompt, presetWithin, SESSION_HANDOFF, type PresetAction, type SessionInfo, type ToolName } from '@cc/protocol'
+import { busyWith, errorMessage, handoffOpening, presetWithin, SESSION_HANDOFF, type PresetAction, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { HandoffRefused, HandoffResult } from '../adapters/contract.js'
-import type { Store } from '../dev-services/store.js'
-import { TurnWait } from './turn-wait.js'
 import type { HostAsk, HostAskAnswer } from './host-cards.js'
 import type { HandedOffBy, SessionTexts } from './session-texts.js'
 import { trustedJsonText } from '../json-value.js'
-import { raceBound } from '../timing.js'
 import { isOrdinary } from './session-facts.js'
 
 /**
@@ -15,7 +12,6 @@ import { isOrdinary } from './session-facts.js'
 export type HandoffFlowHost = {
   readonly sessionTexts: Pick<SessionTexts, 'assistantFrom'>
   readonly meta: ReadonlyMap<string, SessionInfo>
-  readonly store: Store
   askHost(sessionId: string, detail: HostAsk['detail'], signal?: AbortSignal): Promise<HostAskAnswer>
   /** Why this tool cannot start a session here (unknown, not installed, signed out), or null */
   toolProblem(tool: string): Promise<string | null>
@@ -38,32 +34,7 @@ export type HandoffFlowHost = {
     handedOffBy: (successorId: string) => HandedOffBy
   }): Promise<SessionInfo>
   rename(sessionId: string, name: string): void
-  send(sessionId: string, text: string, attachments: undefined, from: { sessionId: string; name: string }): Promise<void>
   exportHandoffRecord(sessionId: string, toTool?: string): Promise<{ text: string; path: string }>
-  exportHandoffNote(sessionId: string, afterSeq: number): Promise<{ text: string; path: string } | null>
-  /** Waits that read a session's turn as it ends (`TurnWait`), as start_agent's observers do */
-  readonly turnObservers: Map<string, Set<TurnWait>>
-}
-
-/** How the handoff waits (tests shorten them) */
-export type HandoffTimings = {
-  /** How long one call may wait for an agent's note before answering "still writing": under the Codex bridge's 280 s */
-  callMs: number
-  /** How long the note may take in all before the handoff gives up, as the window's own handoff does */
-  noteMs: number
-}
-
-const TIMINGS: HandoffTimings = { callMs: 240_000, noteMs: 10 * 60_000 }
-
-/**
- * One handoff the tool started. `done` is the whole of it (the record or the agent's note, then the successor), so a
- * second call that finds it waits on the same work and never starts another successor.
- */
-
-type Run = {
-  callerId: string
-  targetId: string
-  done: Promise<HandoffResult>
 }
 
 /** A handoff's refusal, logged with who asked and for which session */
@@ -86,17 +57,14 @@ export function loggedHandoffRefusal(callerId: string, targetId: string, refused
  */
 export class HandoffFlow {
   /** Handoffs running now, by the session being handed off: two at once would start two successors */
-  private readonly running = new Map<string, Run>()
+  private readonly running = new Set<string>()
   /** Assistants the person told "always" on a handoff card, while this host serves them */
   private readonly always = new Set<string>()
 
-  constructor(
-    private readonly host: HandoffFlowHost,
-    private readonly timings: HandoffTimings = TIMINGS,
-  ) {}
+  constructor(private readonly host: HandoffFlowHost) {}
 
   /** Why `target` cannot be handed off by `callerId` now, or null */
-  private refusal(callerId: string, target: SessionInfo, mode: 'record' | 'agent'): HandoffRefused | null {
+  private refusal(callerId: string, target: SessionInfo): HandoffRefused | null {
     const name = target.name
     if (target.id === callerId) return { why: 'self' }
     if (this.running.has(target.id)) return { why: 'running', name }
@@ -109,7 +77,6 @@ export class HandoffFlow {
       const why = busy === 'question' || busy === 'approval' ? busy : target.state
       return { why: 'midTurn', sessionId: target.id, name, busy: why }
     }
-    if (mode === 'agent' && target.state === 'error') return { why: 'errorState', name }
     return null
   }
 
@@ -131,14 +98,12 @@ export class HandoffFlow {
   async handoff(
     callerId: string,
     target: SessionInfo,
-    opts: { tool?: ToolName; mode?: 'record' | 'agent'; instructions?: string },
+    opts: { tool?: ToolName; instructions?: string },
     signal?: AbortSignal,
   ): Promise<HandoffResult> {
-    const started = Date.now()
-    const mode = opts.mode ?? 'record'
     const tool = opts.tool ?? target.tool
     const instructions = opts.instructions?.trim() || undefined
-    const refused = this.refusal(callerId, target, mode)
+    const refused = this.refusal(callerId, target)
     if (refused) return loggedHandoffRefusal(callerId, target.id, refused)
     // The tool is checked before any card: a name that cannot start a session never reaches the person's eyes
     const problem = await this.host.toolProblem(tool)
@@ -148,11 +113,11 @@ export class HandoffFlow {
     /*
      * Read for the session as it is after the tool check awaited, without logging: an allowance is logged only once this
      * call holds the session (#797), as a burst of calls would log "allowed" for each before all but one were refused.
-     * With no card (#1509), the table is read again where the successor starts, as an agent's note takes minutes
+     * With no card (#1509), the table is read again where the successor starts, after the record is built
      */
     const uncarded = !this.asks(callerId, this.host.meta.get(target.id) ?? target)
     if (!uncarded && !this.always.has(callerId)) {
-      const decision = await this.host.askHost(callerId, { kind: 'other', about: SESSION_HANDOFF, raw: this.question(target, tool, mode, instructions) }, signal)
+      const decision = await this.host.askHost(callerId, { kind: 'other', about: SESSION_HANDOFF, raw: this.question(target, tool, instructions) }, signal)
       if (decision === 'deny') return loggedHandoffRefusal(callerId, target.id, { why: 'denied', name: target.name })
       if (decision === null) return loggedHandoffRefusal(callerId, target.id, { why: 'withdrawn' })
       always = decision === 'always'
@@ -160,86 +125,24 @@ export class HandoffFlow {
     // Read again: the target may have started a turn, gone, or been handed off while the card stood
     const now = this.host.meta.get(target.id)
     if (!now) return loggedHandoffRefusal(callerId, target.id, { why: 'gone', name: target.name })
-    const again = this.refusal(callerId, now, mode)
+    const again = this.refusal(callerId, now)
     if (again) return loggedHandoffRefusal(callerId, now.id, again)
     // "Always" counts only for a call that went through every check: a refused one grants nothing
     if (always) this.always.add(callerId)
 
     // Claimed before anything is awaited, and held until the whole handoff ends
-    const run: Run = { callerId, targetId: now.id, done: Promise.resolve({ ok: false, refused: { why: 'failed', error: '' } }) }
-    this.running.set(now.id, run)
-    // Read again with the log: a caller the table asks now, its preset or the session's changed meanwhile, was never asked
-    if (uncarded && this.asks(callerId, now, `${SESSION_HANDOFF} of ${now.id} (${mode}, to ${tool})`)) {
-      this.running.delete(now.id)
-      return loggedHandoffRefusal(callerId, now.id, { why: 'presetChanged', name: now.name })
-    }
-    run.done = (mode === 'record' ? this.fromRecord(callerId, now, tool, instructions, uncarded) : this.fromAgent(callerId, now, tool, instructions, uncarded)).then((r) => {
-      if (this.running.get(now.id) === run) this.running.delete(now.id)
-      return r
-    })
-    return this.waitOn(run, started, signal)
-  }
-
-  private async fromRecord(callerId: string, target: SessionInfo, tool: ToolName, instructions: string | undefined, uncarded: boolean): Promise<HandoffResult> {
+    this.running.add(now.id)
     try {
-      const note = await this.host.exportHandoffRecord(target.id, tool)
-      return await this.succeed(callerId, target, tool, note, 'record', instructions, uncarded)
-    } catch (e) {
-      return { ok: false, refused: { why: 'failed', error: errorMessage(e) } }
-    }
-  }
-
-  /**
-   * Agent mode: the session is asked, as the window asks it, with the Assistant named as the sender. The note is
-   * read from the store once the turn ends (`exportHandoffNote`), never from the screen.
-   */
-  private async fromAgent(callerId: string, target: SessionInfo, tool: ToolName, instructions: string | undefined, uncarded: boolean): Promise<HandoffResult> {
-    const before = this.host.store.messages.loadMessages(target.id, 1).at(-1)?.seq ?? 0
-    // Watched before the send, since an adapter can emit the turn's events while sending
-    const turn = new TurnWait()
-    const readers = this.host.turnObservers.get(target.id) ?? new Set<TurnWait>()
-    readers.add(turn)
-    this.host.turnObservers.set(target.id, readers)
-    try {
-      try {
-        await this.host.send(target.id, handoffPrompt(), undefined, { sessionId: callerId, name: this.host.meta.get(callerId)?.name ?? 'Assistant' })
-      } catch (e) {
-        return { ok: false, refused: { why: 'askFailed', name: target.name, error: errorMessage(e) } }
+      // Read again with the log: a caller the table asks now, its preset or the session's changed meanwhile, was never asked
+      if (uncarded && this.asks(callerId, now, `${SESSION_HANDOFF} of ${now.id} (to ${tool})`)) {
+        return loggedHandoffRefusal(callerId, now.id, { why: 'presetChanged', name: now.name })
       }
-      return await this.awaitNote(callerId, target, tool, before, instructions, turn, uncarded)
-    } finally {
-      readers.delete(turn)
-      if (readers.size === 0 && this.host.turnObservers.get(target.id) === readers) this.host.turnObservers.delete(target.id)
-    }
-  }
-
-  /** Waits on a run for what is left of the call's bound: its result, or "still running" while the run goes on by itself */
-  private async waitOn(run: Run, started: number, signal?: AbortSignal): Promise<HandoffResult> {
-    const left = Math.max(0, this.timings.callMs - (Date.now() - started))
-    const r = await raceBound(run.done, left, signal)
-    if (r !== 'bound' && r !== 'aborted') return r
-    const target = this.host.meta.get(run.targetId)
-    return { ok: true, state: 'writing', sessionId: run.targetId, sessionName: target?.name ?? run.targetId }
-  }
-
-  /**
-   * Waits for the turn that writes the agent's note, then starts the successor. Never throws: a failure is the result.
-   * The turn's end is read as start_agent reads a child's (`TurnWait`, #428): one that failed, hit a limit or was
-   * stopped answers at once and says how, where polling the session's state waited out the whole bound and blamed it.
-   */
-  private async awaitNote(callerId: string, target: SessionInfo, tool: ToolName, before: number, instructions: string | undefined, turn: TurnWait, uncarded: boolean): Promise<HandoffResult> {
-    const name = target.name
-    try {
-      const r = await raceBound(turn.done.then(() => null, (e: Error) => e), this.timings.noteMs)
-      if (r === 'bound' || r === 'aborted') return { ok: false, refused: { why: 'noteTimeout', name, ms: this.timings.noteMs } }
-      if (r) return { ok: false, refused: { why: 'noteFailed', name, error: r.message } }
-      const cur = this.host.meta.get(target.id)
-      if (!cur) return { ok: false, refused: { why: 'disappeared', name } }
-      const got = await this.host.exportHandoffNote(target.id, before)
-      if (!got) return { ok: false, refused: { why: 'noNote', name } }
-      return await this.succeed(callerId, cur, tool, got, 'agent', instructions, uncarded)
+      const note = await this.host.exportHandoffRecord(now.id, tool)
+      return await this.succeed(callerId, now, tool, note, instructions, uncarded)
     } catch (e) {
       return { ok: false, refused: { why: 'failed', error: errorMessage(e) } }
+    } finally {
+      this.running.delete(now.id)
     }
   }
 
@@ -253,11 +156,10 @@ export class HandoffFlow {
     target: SessionInfo,
     tool: ToolName,
     note: { text: string; path: string },
-    mode: 'record' | 'agent',
     instructions: string | undefined,
     uncarded: boolean,
   ): Promise<HandoffResult> {
-    // No card stood for this call, so the table must still ask nothing: the original may have been raised while it wrote its note
+    // No card stood for this call, so the table must still ask nothing: the original may have been raised while its record was built
     if (uncarded && this.asks(callerId, target)) {
       return { ok: false, refused: { why: 'presetChanged', name: target.name } }
     }
@@ -276,11 +178,11 @@ export class HandoffFlow {
       initialFrom: { sessionId: callerId, name: callerName },
       handoff: { from: target.name, note: note.text, fromSessionId: target.id },
       // The original's one line about it, with what moved (#2360)
-      handedOffBy: (successorId) => ({ by: callerName, tool, successorId, mode }),
+      handedOffBy: (successorId) => ({ by: callerName, tool, successorId }),
     })
     this.host.rename(info.id, target.name)
-    console.error(`[agent-host] assistant ${callerId.slice(0, 8)} handed off ${target.id.slice(0, 8)} -> ${info.id.slice(0, 8)} (${mode}, ${tool})`)
-    return { ok: true, state: 'done', sessionId: info.id, sessionName: target.name, tool, mode, from: target.id, path: note.path }
+    console.error(`[agent-host] assistant ${callerId.slice(0, 8)} handed off ${target.id.slice(0, 8)} -> ${info.id.slice(0, 8)} (${tool})`)
+    return { ok: true, sessionId: info.id, sessionName: target.name, tool, from: target.id, path: note.path }
   }
 
   /**
@@ -288,7 +190,7 @@ export class HandoffFlow {
    * else's text (the target's name, the tool the model asked for, its words), so each is JSON-quoted on one line and
    * cannot read as the card's own sentence; the words are cut at 400 characters and say so.
    */
-  private question(target: SessionInfo, tool: ToolName, mode: 'record' | 'agent', instructions: string | undefined): string {
+  private question(target: SessionInfo, tool: ToolName, instructions: string | undefined): string {
     const name = trustedJsonText(target.name)
     const words = instructions
       ? ` The Assistant adds, as JSON: ${trustedJsonText(instructions.slice(0, 400))}` +
@@ -296,7 +198,7 @@ export class HandoffFlow {
       : ''
     return (
       `Allow the Assistant to hand off the session ${name} to a fresh session of the tool ${trustedJsonText(tool)}? ` +
-      (mode === 'record' ? 'The note is built from its stored conversation; the session is not asked. ' : 'The session is asked to write the note first. ') +
+      'The note is built from its stored conversation; the session is not asked. ' +
       `${name} stays, the sessions it started move to the new session, the apps it attached are copied to it (one it was allowed only once is not), and the new session runs under the ${target.permissionPreset} preset.` +
       words
     )

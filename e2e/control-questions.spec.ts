@@ -222,24 +222,3 @@ test('With multiple questions, sent text becomes a new turn, and a line records 
   await expect(page.getByTestId('chat-stream')).toContainText('Questions dropped')
   await expect(page.getByTestId('chat-stream')).toContainText('"What should we have for lunch?", "What about something to drink?"')
 })
-
-test('A session with an open question cannot be asked for a handoff note, but record mode still works (#174)', async ({
-  page,
-}) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await newSession(page, 'alpha', 'q')
-  await emitEvent(page, 0, { type: 'question_request', requestId: 'q3', questions: [QUESTIONS[0]] })
-  const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
-
-  await page.getByTestId(`session-menu-${id}`).click()
-  await page.getByTestId(`handoff-session-${id}`).click()
-  // The record is the default (#694), which asks nothing, so nothing blocks it
-  await expect(page.getByTestId('handoff-mode-record')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('handoff-blocked')).toHaveCount(0)
-  await page.getByTestId('handoff-mode-agent').click()
-  await expect(page.getByTestId('handoff-blocked')).toContainText('waiting on a question')
-  await expect(page.getByTestId('confirm-handoff-yes')).toBeDisabled()
-  await page.getByTestId('handoff-mode-record').click()
-  await expect(page.getByTestId('handoff-blocked')).toHaveCount(0)
-  await expect(page.getByTestId('confirm-handoff-yes')).toBeEnabled()
-})

@@ -71,7 +71,7 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'as
   handoff(
     callerId: string,
     target: SessionInfo,
-    opts: { tool?: ToolName; mode?: 'record' | 'agent'; instructions?: string },
+    opts: { tool?: ToolName; instructions?: string },
     signal?: AbortSignal,
   ): Promise<HandoffResult>
   /** usage_history (§6.2): `SessionManager.usageHistory` */
@@ -207,7 +207,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
       if (remoteOf(id)) return refuse({ why: 'remote' })
       const target = host.meta.get(id)
       if (!target || !readable(target)) return refuse({ why: 'unknown', id, hint: staleSessionHint(host, id, readable, () => true, 'act') })
-      return host.handoff(assistantId, target, { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.mode ? { mode: spec.mode } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) }, signal)
+      return host.handoff(assistantId, target, { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) }, signal)
     },
 
     // Creates a new app (M4 C-1b) — a project is referenced by name or id (same as create_session). Rules

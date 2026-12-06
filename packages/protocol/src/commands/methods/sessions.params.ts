@@ -87,20 +87,14 @@ export const sessionsParams = {
   'agents.deleteAssistantSkill': z.object({ name: z.string() }),
   /**
    * An ended agent's handoff transcript, built from the store (plus a codex rollout's summary) without its tool. Written to
-   * `<data>/handoff/<project id>/<session id>.md`, as `agents.exportHandoffNote`, and the path returned; `text` is for a
-   * preview. Never written into the user's repository.
+   * `<data>/handoff/<project id>/<session id>.md`, and the path returned; `text` is for a preview. Never written into the
+   * user's repository.
    */
   'agents.exportHandoffRecord': z.object({
     sessionId: SessionId,
     /** The successor's tool, for the transcript header's `codex → claude` */
     toTool: ToolName.optional(),
   }),
-  /**
-   * The agent's reply as its handoff note, placed by the host where `agents.exportHandoffRecord` writes: outside the
-   * repository, which the agent could write only with more permission. The note is the last reply before the next person
-   * message after the request, the first after `afterSeq`. Null: not yet (turn running or no reply), ask again.
-   */
-  'agents.exportHandoffNote': z.object({ sessionId: SessionId, afterSeq: z.number().int().nonnegative() }),
   /**
    * Where the agent will compact itself at its next start, as its host decides (its setting, over the model's window).
    * `tokens` null: nothing passed (off, or the window not read yet). An older host's "Unknown method" reads as not set.
