@@ -48,7 +48,7 @@ Port signature rules:
 | Port | `platform/web` (dev) | `platform/tauri` (prod) | Notes |
 |---|---|---|---|
 | agents | **WS → agent-host** | **the same WS client, reused** | The only one with a single implementation (the architecture §4 decision) |
-| git | WS → host `dev-services/git` | Tauri invoke → Rust git2 | subject to C2 |
+| git | WS → host `dev-services/git` | **the same WS client, reused** (the host spawns the git CLI) | A move to Rust git2 would need a measurement first; nothing plans it |
 | fs | WS → host `dev-services/fs` | Tauri invoke → Rust | subject to C2 |
 | store | WS → host `dev-services/store` (better-sqlite3) | Tauri invoke → rusqlite | subject to C2. **The schema is shared** (the DDL version is stated in protocol) |
 | usage | WS → host `usage` | WS → host `usage` (the parser stays in the host) | Log parsing stays in Node — no gain from rewriting in Rust |

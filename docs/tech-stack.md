@@ -67,7 +67,7 @@ and the copies drifted in padding, hover and the disabled fade. the lint rule
 | Codex integration | **a JSON-RPC client written here** (child_process + stdio) | `codex app-server` is thin JSON-RPC — easier to handle version changes (C4) than depending on an SDK | Third-party wrappers (unclear maintenance) |
 | WS server | **ws** | The de facto standard, sufficient on its own | Fastify etc. (no HTTP server needed) |
 | dev store | **better-sqlite3** | The synchronous API is the simplest and fastest at this scale. Dev-only, replaced by rusqlite in prod | node:sqlite (still experimental) |
-| dev git | **a git CLI spawn wrapper written here** (parsing `--porcelain=v2`) | A temporary implementation to be replaced by git2 (Rust) in prod — the thinner, the easier to throw away | simple-git (adding a dependency to code we will throw away) |
+| git | **a git CLI spawn wrapper written here** (parsing `--porcelain=v2`), started by the host through the OS layer (`dev-services/git-exec.ts`), in dev and in the app alike | The CLI is kept: a move to git2 would need a measurement showing git is a bottleneck first, so nothing plans it now | simple-git (a dependency for what a thin wrapper does) |
 | File watcher | **chokidar** | Dev-only, combined with debounce | — |
 | MCP server | **@modelcontextprotocol/sdk** | The official SDK, for the Assistant (FR-11) | Writing one (the cost of tracking the spec) |
 
@@ -76,7 +76,6 @@ and the copies drifted in padding, hover and the disabled fade. the lint rule
 | Area | Choice | Reasoning |
 |---|---|---|
 | Shell | **Tauri 2.x** | Settled in the spec |
-| git | the **git2** crate | Settled in the spec (FR-4), queries without spawning a process |
 | Storage | **rusqlite** (bundled) | The prod implementation of StorePort |
 | File watcher | the **notify** crate | Debounce at the app level |
 | OS integration | tauri-plugin-notification / global-shortcut / dialog / opener | Official plugins first, write as little as possible |
