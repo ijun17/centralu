@@ -7,13 +7,12 @@ import { Kbd } from '../../components/primitives.jsx'
 import { useSessionAway, useSessionFolder } from '../../store/selectors.js'
 import { lazyComponent } from '../../components/lazy.jsx'
 import { usePresence } from '../../components/presence.js'
-import { isFileDrag } from '../files/dragPath.js'
 import { APP_LINK_DROP_EVENT, type AppLinkDrop } from '../app-frame/dragRelay.js'
-import { isOutsideLink } from './dragLink.js'
+import { paneTakes } from './dragLink.js'
 import { ChatStream } from './chat-stream/ChatStream.jsx'
 import { SessionStart } from './SessionStart.jsx'
-import { Composer, type ComposerDrop } from './Composer.jsx'
-import { SessionHeader } from './SessionHeader.jsx'
+import { COMPOSER_KINDS, Composer, type ComposerDrop, type ComposerMode } from './Composer.jsx'
+import { CompactHeader, SessionHeader } from './SessionHeader.jsx'
 import { AwayNote, DormantNote, StopNote, useSessionNotes } from './SessionNotes.jsx'
 import { EMPTY_CHAT } from './empty.js'
 import { UntrustedNotice } from '../project/UntrustedNotice.jsx'
@@ -59,21 +58,40 @@ export function SessionView() {
   return <SessionPane sessionId={session.id} />
 }
 
-/** One session's screen, for the focus view and the grid alike, so both read one store */
+export { COMPOSER_KINDS, type ComposerMode }
+
+export const PANE_HEADERS = ['full', 'compact'] as const
+
+/**
+ * The header a pane draws. `full`: the session's own screen, the focus view's title bar or a grid panel's handle. `compact`: a
+ * pane put inside another screen (the Inbox), with the session's name, its project and Open session
+ */
+type PaneHeader =
+  | {
+      header?: 'full'
+      /** In the header's row (the grid's dismiss), so it aligns with the header's own buttons */
+      headerExtra?: ReactNode
+      /** The grid's: the header moves the pane, where in the focus view it is the title bar */
+      headerDrag?: (e: DragEvent<HTMLElement>) => void
+    }
+  | { header: 'compact'; onOpenSession: () => void }
+
+/**
+ * One session's screen, for the focus view, the grid and the project screen alike, so all read one store; and the one way
+ * another screen shows a conversation (the Inbox: header "compact", the composer a mail's reply box)
+ */
 export function SessionPane({
   sessionId,
-  headerExtra,
-  headerDrag,
   foldWhenShort = false,
+  composer,
+  ...shown
 }: {
   sessionId: string
-  /** In the header's row (the grid's dismiss), so it aligns with the header's own buttons */
-  headerExtra?: ReactNode
   /** The grid and the project screen: the composer folds in a short pane (`FOLD_SHARE`) */
   foldWhenShort?: boolean
-  /** The grid's: the header moves the pane, where in the focus view it is the title bar */
-  headerDrag?: (e: DragEvent<HTMLElement>) => void
-}) {
+  /** What the composer writes and sends: the session's turn when left out */
+  composer?: ComposerMode
+} & PaneHeader) {
   const session = useStore((s) => s.sessions[sessionId])
   const chat = useStore((s) => s.chat[sessionId] ?? EMPTY_CHAT)
   // Paths resolve against this session's folder or worktree (#39, #1209), not the focused one's;
@@ -216,7 +234,7 @@ export function SessionPane({
       // The whole pane takes a drop (#116), for its own session: a folded composer is out of sight
       onDragOver={(e) => {
         // Reordering is someone else's; a link from outside the window is taken like a file (#308)
-        if (!isFileDrag(e.dataTransfer.types) && !isOutsideLink(e.dataTransfer.types)) return
+        if (!paneTakes(e.dataTransfer.types, composer?.kind === 'reply')) return
         /*
          * Over the composer, the highlight is its own, and one place lights, not two. Turned off
          * here, as onto the composer is no dragleave of the pane. Not `defaultPrevented`: App.tsx's
@@ -233,7 +251,7 @@ export function SessionPane({
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false)
       }}
       onDrop={(e) => {
-        if (!isFileDrag(e.dataTransfer.types) && !isOutsideLink(e.dataTransfer.types)) return
+        if (!paneTakes(e.dataTransfer.types, composer?.kind === 'reply')) return
         setDragOver(false)
         // The composer took its own drop already
         if (composerRef.current?.contains(e.target as Node)) return
@@ -252,15 +270,19 @@ export function SessionPane({
           data-testid="pane-drop-target"
         />
       )}
-      <SessionHeader
-        session={session}
-        projectRoot={projectRoot}
-        runOpen={runOpen}
-        setRunOpen={setRunOpen}
-        headerExtra={headerExtra}
-        headerDrag={headerDrag}
-        stop={notes.stop}
-      />
+      {shown.header === 'compact' ? (
+        <CompactHeader session={session} onOpenSession={shown.onOpenSession} />
+      ) : (
+        <SessionHeader
+          session={session}
+          projectRoot={projectRoot}
+          runOpen={runOpen}
+          setRunOpen={setRunOpen}
+          headerExtra={shown.headerExtra}
+          headerDrag={shown.headerDrag}
+          stop={notes.stop}
+        />
+      )}
 
       {/* Outside the composer, whose height decides the fold */}
       <UntrustedNotice projectId={session.projectId} className="shrink-0 border-b border-line-chrome px-4 py-1.5" />
@@ -324,6 +346,7 @@ export function SessionPane({
           framed={!fold}
           onMenuOpenChange={setComposerMenu}
           dropRef={composerDrop}
+          mode={composer}
         />
       </div>
 

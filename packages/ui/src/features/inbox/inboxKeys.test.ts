@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { inboxCovered, inboxKeyAction } from './inboxKeys.js'
+import { isTextEntry, pressesItself } from '../../app/keys.js'
+import { approvalCardCovered, approvalKeyAction } from '../approval/ApprovalCard.jsx'
+import { composerFocusAnswer } from '../session/composerFocus.js'
 
 /** A key as a real keyboard sends it: `code` names the key cap, `key` what it types (a Korean layout types ㅛ on Y) */
 const key = (
@@ -74,5 +77,29 @@ describe('the number keys (#2229)', () => {
     for (const n of ['0', '7', '9']) expect(inboxKeyAction(key(n), FREE)).toBeNull()
     for (const m of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }, { repeat: true }]) expect(inboxKeyAction(key('1', m), FREE), JSON.stringify(m)).toBeNull()
     expect(inboxKeyAction(key('1'), { ...FREE, typing: true })).toBeNull()
+  })
+})
+
+describe('a session pane inside the open Inbox (B17): its keys while its reply box has the keyboard, the list’s everywhere else', () => {
+  // Targets as the window's listener reads them: the reply box, a button of the pane, its conversation
+  const target = (tagName: string, control: boolean) => ({ tagName, closest: () => (control ? {} : null), addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true })
+  const replyBox = target('TEXTAREA', false)
+  const paneButton = target('BUTTON', true)
+  const conversation = target('DIV', false)
+  const at = (t: EventTarget) => ({ typing: isTextEntry(t), covered: false, onButton: pressesItself(t) })
+
+  it('the arrows move the list from the pane’s conversation and buttons, and stay the reply box’s inside it', () => {
+    for (const t of [conversation, paneButton]) {
+      expect(inboxKeyAction(key('ArrowDown'), at(t))).toBe('down')
+      expect(inboxKeyAction(key('ArrowUp'), at(t))).toBe('up')
+    }
+    for (const k of ['ArrowDown', 'ArrowUp', 'Enter', 'd', 'y', 'n', '1', 'Escape']) expect(inboxKeyAction(key(k), at(replyBox)), k).toBeNull()
+  })
+
+  it('the pane’s approval card and composer focus wait under the Inbox: y, n and the focus request are the list’s', () => {
+    const layers = { openLayers: 0, paletteOpen: false, settingsOpen: false, usageOpen: false, inboxOpen: true, overlay: null, focusedSessionId: 's1' }
+    expect(approvalCardCovered(layers, 's1')).toBe(true)
+    expect(approvalKeyAction(key('y'), { typing: false, covered: approvalCardCovered(layers, 's1') })).toBeNull()
+    expect(composerFocusAnswer({ asked: true, covered: approvalCardCovered(layers, 's1'), approval: false, holder: null, input: null })).toBe('wait')
   })
 })

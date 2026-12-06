@@ -13,6 +13,7 @@ import { useStore } from '../../store/store.js'
 import { useSendKey } from '../session/useSendKey.js'
 import { Markdown } from '../session/Markdown.js'
 import { choicesLabel, mailStateLabel } from './mailLabels.js'
+import { replyMode } from './replyMode.js'
 
 /**
  * One mail open in the Inbox (design §8): the mail it answers above it, its replies under it, oldest first, as the host followed the reply
@@ -130,7 +131,7 @@ function Reply({ mail: m }: { mail: MailItem }) {
     const words = text.trim()
     if (!words || sending) return
     setSending(true)
-    const ok = await answer(m.id, words, m.choices ? 0 : undefined)
+    const ok = await replyMode(m, answer).send(words)
     setSending(false)
     // What was refused stays in the box, with the host's words in the toast
     if (ok) setText('')

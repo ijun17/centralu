@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { INTERNAL_DRAG_MIME } from '../files/dragPath.js'
+import { INTERNAL_DRAG_MIME, PATH_MIME } from '../files/dragPath.js'
 import { appReachNotice } from './appReachNotice.js'
-import { droppedPiece, droppedText, insertAtCaret, isOutsideLink, isTextDrag, markdownLink } from './dragLink.js'
+import { composerTakes, droppedPiece, droppedText, insertAtCaret, isOutsideLink, isTextDrag, markdownLink, paneTakes } from './dragLink.js'
 
 const ISSUE = 'https://github.com/ijun17/centralu/issues/306'
 
@@ -72,6 +72,20 @@ describe('which drags the composer and the pane take', () => {
     expect(isOutsideLink(['text/uri-list', 'text/plain', INTERNAL_DRAG_MIME])).toBe(false)
     expect(isOutsideLink(['Files', 'text/uri-list'])).toBe(false)
     expect(isOutsideLink(['text/plain'])).toBe(false)
+  })
+})
+
+describe('what a reply box takes (ComposerMode "reply"): a mail carries no file, and a path’s @ mention is a session’s', () => {
+  it('its card takes text and links, and no OS file or tree path, which the session’s composer takes', () => {
+    for (const types of [['text/plain'], ['text/uri-list', 'text/plain']]) expect([composerTakes(types, true), composerTakes(types, false)]).toEqual([true, true])
+    for (const types of [['Files'], [PATH_MIME, 'text/plain']]) expect([composerTakes(types, true), composerTakes(types, false)]).toEqual([false, true])
+  })
+
+  it('its pane takes a link from outside the window, and no file', () => {
+    expect([paneTakes(['text/uri-list', 'text/plain'], true), paneTakes(['text/uri-list', 'text/plain'], false)]).toEqual([true, true])
+    for (const types of [['Files'], [PATH_MIME, 'text/plain']]) expect([paneTakes(types, true), paneTakes(types, false)]).toEqual([false, true])
+    // A selection dragged inside the window lands on the card only, in either mode
+    expect([paneTakes(['text/plain'], true), paneTakes(['text/plain'], false)]).toEqual([false, false])
   })
 })
 

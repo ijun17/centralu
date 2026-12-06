@@ -131,6 +131,26 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §10. A copy of its look fails guard/hand-made-looks (input).
 
+## SessionPane
+
+`packages/ui/src/features/session/SessionView.tsx`
+
+A conversation, on its own screen or inside another: `SessionPane` (`features/session/SessionView.tsx`): the focus view, a grid panel and the project screen draw one, and so does another screen that shows a conversation, through it only (the dependency rule `inbox-shows-a-conversation-through-session-pane`). There `header="compact"` draws the session's name, its project and Open session, with nothing that moves the window or changes the session, and the composer can be a mail's reply box (`replyMode`): it does what the open mail's reply box does, the words go to the mail and never to the session as a turn, a refused reply stays in the box, and none of the session composer's parts show. Its draft is the mail's, kept until the window closes and never saved
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `header` | full, compact | full |  |
+| `composer` | session, reply | session |  |
+| `onOpenSession` |  |  | With `header="compact"`: Open session, to the session’s own screen |
+| `headerExtra, headerDrag` |  |  | With the full header: the grid’s dismiss in the header’s row, and the header moving the panel |
+| `foldWhenShort` |  |  | The grid and the project screen: the composer folds in a short pane (design-system.md §7) |
+
+Do:
+
+Don’t:
+
+Drawn by: design-system.md §11, design-system.md §7. A copy of its look fails dependency-cruiser inbox-shows-a-conversation-through-session-pane.
+
 ## No entry yet
 
 `ChoiceList`, `CommandLogView`, `CommitGraph`, `DragRegion`, `Fold`, `IconButton`, `InlineConfirm`, `LoadFailed`, `LoadFailedFold`, `MarkLine`, `Modal`, `OverlayScrollbar`, `ProgressBar`, `RelativeAge`, `ResizeHandle`, `ShellBanner`, `SkeletonLines`, `ChatSkeleton`, `SpanButton`, `Switch`, `Unreached`, `MenuDivider`, `StateDot`, `Kbd`, `Tooltip`, `PlusIcon`, `GearIcon`, `WindowMinIcon`, `WindowMaxIcon`, `WindowCloseIcon`, `StopIcon`, `RingIcon`, `BackgroundIcon`, `MailIcon`, `SearchIcon`, `DotsIcon`, `CrownIcon`, `AppIcon`, `FolderPlusIcon`, `CentraluMarkIcon`, `CloseIcon`, `ChevronIcon`, `StepIcon`, `SendIcon`, `PencilIcon`, `PlayIcon`, `RestartIcon`, `BranchIcon`, `ChangesIcon`, `BellIcon`, `MonitorIcon`, `ContrastIcon`, `ShieldIcon`, `ArchiveIcon`, `FromArrowIcon`, `MarkIcon`, `PlanStepIcon`, `StarIcon`

@@ -3,7 +3,7 @@ import type { SessionSummary } from '@cc/core'
 import { formatBytes } from '../../app/format.js'
 import type { AppState, Draft, StoreGet, StoreSet } from '../state.js'
 import { EMPTY_DRAFT } from '../state.js'
-import { ifSessionStill, omitKey } from '../patch.js'
+import { ifSessionStill, omitKey, withDraft } from '../patch.js'
 import { trackWorkingSince } from '../sessionList.js'
 import { nextChatKey, type ChatAttachment, type ChatItem } from '../transcript.js'
 
@@ -131,13 +131,8 @@ type SendActions = Pick<AppState, 'setDraft' | 'dismissKeptDraft' | 'attachFile'
 export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
   setDraft(sessionId, draft) {
     set((s) => {
-      // An empty draft is never kept — otherwise leftovers pile up even as sessions get deleted
-      if (!draft.text && draft.attachments.length === 0) {
-        if (!(sessionId in s.drafts)) return {}
-        const { [sessionId]: _gone, ...rest } = s.drafts
-        return { drafts: rest }
-      }
-      return { drafts: { ...s.drafts, [sessionId]: draft } }
+      const drafts = withDraft(s.drafts, sessionId, draft)
+      return drafts ? { drafts } : {}
     })
   },
 

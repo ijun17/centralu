@@ -3,6 +3,8 @@ import type { DragEvent, ReactNode } from 'react'
 import type { SessionSummary } from '@cc/core'
 import { formatWhen } from '../../app/format.js'
 import { useStore } from '../../store/store.js'
+import { projectLabelOf } from '../../store/names.js'
+import { Button } from '../../components/Button.jsx'
 import { CrownIcon, RestartIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { DragRegion } from '../../components/DragRegion.jsx'
@@ -186,5 +188,28 @@ export function SessionHeader({
     <DragRegion className={HEADER} testId="pane-header">
       {header}
     </DragRegion>
+  )
+}
+
+/**
+ * The header of a pane put inside another screen (`SessionPane` header "compact"): which session, of which project, and the
+ * way to its own screen. Nothing that moves the window or changes the session: those stay on its own screen.
+ */
+export function CompactHeader({ session, onOpenSession }: { session: SessionSummary; onOpenSession: () => void }) {
+  const project = useStore((s) => projectLabelOf(s.projects, session.projectId))
+  return (
+    <div className="flex h-10 shrink-0 items-center gap-2.5 border-b border-line-chrome px-4" data-testid="pane-header-compact">
+      <h2 className="min-w-0 truncate text-md font-medium text-ink" data-testid="pane-compact-name">
+        {session.name}
+      </h2>
+      {project && (
+        <span className="min-w-0 truncate text-xs text-ink-faint" data-testid="pane-compact-project">
+          {project}
+        </span>
+      )}
+      <Button size="sm" variant="quiet" className="ml-auto" onClick={onOpenSession} data-testid="pane-open-session">
+        Open session
+      </Button>
+    </div>
   )
 }

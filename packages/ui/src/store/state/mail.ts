@@ -1,4 +1,5 @@
 import type { MailDelivered, MailItem, MailOpened } from '@cc/protocol/client'
+import type { Draft } from './conversation.js'
 
 /** A mail line folded open (#2333): the delivered mails still kept, and how many are gone */
 export type DeliveredMail = { messages: MailItem[]; gone: number }
@@ -9,6 +10,9 @@ export type MailSlice = {
   mail: { waiting: MailItem[]; feed: MailItem[]; older: boolean } | null
   /** The mail open in the Inbox (`mail.read`); null when the list shows */
   mailOpen: MailOpened | null
+  /** The unsent reply per mail id, from a pane's reply box (`ComposerMode`): not the sessions' drafts, nor in the workspace snapshot */
+  replyDrafts: Record<string, Draft>
+  setReplyDraft: (mailId: string, draft: Draft) => void
   /** Keeps the last list on a failure; quiet for a host with no mailbox */
   loadMail: () => Promise<void>
   /** The next page of "All mail" */

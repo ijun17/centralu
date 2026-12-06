@@ -142,6 +142,13 @@ module.exports = {
       to: { path: '^apps/', pathNot: ['^apps/web/src/design/'] },
     },
     {
+      name: 'inbox-shows-a-conversation-through-session-pane',
+      comment: 'The Inbox shows a conversation through SessionPane (features/session/SessionView.tsx) only: taking the stream, its rows or the composer directly would grow a second copy of the conversation screen.',
+      severity: 'error',
+      from: { path: '^packages/ui/src/features/inbox/' },
+      to: { path: '^packages/ui/src/features/session/(chat-stream/|chat-rows/|Composer)' },
+    },
+    {
       name: 'common-is-leaf',
       comment: 'common holds the pure helpers both sides of the process run: it depends on no other package, so the host, the screen and core can all take it without a cycle.',
       severity: 'error',

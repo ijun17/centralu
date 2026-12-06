@@ -9,6 +9,7 @@ import { notifyPolicyOf } from '@cc/protocol/client'
 import { useStore } from './store.js'
 import { mailWaiting } from './mail.js'
 import { resetStore } from './store.test-helpers.js'
+import { replyMode } from '../features/inbox/replyMode.js'
 
 beforeEach(resetStore)
 
@@ -156,5 +157,45 @@ describe('the OS notification for mail (#1630)', () => {
       { title: 'Mail from Centralu', body: 'Done.' },
     ])
     expect(platform.alerts.map((a) => a.kind)).toEqual(['done', 'done'])
+  })
+})
+
+describe('a reply written in a session pane’s reply box (ComposerMode "reply")', () => {
+  it('is kept per mail apart from the sessions’ drafts, through the Inbox closing and opening, and an empty one is dropped', () => {
+    const st = () => useStore.getState()
+    st().setReplyDraft('m1', { text: 'Half a reply', attachments: [] })
+    st().setDraft('s1', { text: 'A turn', attachments: [] })
+    st().toggleInbox(true)
+    st().toggleInbox(false)
+    st().toggleInbox(true)
+    expect(st().replyDrafts).toEqual({ m1: { text: 'Half a reply', attachments: [] } })
+    expect(st().drafts).toEqual({ s1: { text: 'A turn', attachments: [] } })
+    st().setReplyDraft('m1', { text: '', attachments: [] })
+    expect(st().replyDrafts).toEqual({})
+  })
+
+  it('is never written into the workspace snapshot', async () => {
+    const platform = new MockPlatform()
+    await useStore.getState().attach(platform)
+    useStore.getState().setReplyDraft('m1', { text: 'Half a reply', attachments: [] })
+    useStore.getState().setShowIgnored(false)
+    await vi.waitFor(() => expect(platform.workspaceSnapshot).toMatchObject({ showIgnored: false }))
+    expect(JSON.stringify(platform.workspaceSnapshot)).not.toContain('Half a reply')
+  })
+
+  it('sends as the person’s answer to the mail, never as a turn of the session; words on mail with choices pick none (design §5.2)', async () => {
+    const platform = attached()
+    const answer = vi.spyOn(platform.mail, 'answer')
+    const send = vi.spyOn(platform.agents, 'send')
+    const asked = platform.seedMail({ from: worker, body: 'main or release?', choices: ['main', 'release'] })
+    const plain = platform.seedMail({ from: worker, body: 'Anything else?' })
+    const of = (id: string) => ({ id, choices: id === asked ? ['main', 'release'] : undefined })
+    expect(await replyMode(of(asked), useStore.getState().answerMail).send('neither: a hotfix branch')).toBe(true)
+    expect(await replyMode(of(plain), useStore.getState().answerMail).send('No')).toBe(true)
+    expect(answer.mock.calls).toEqual([
+      [asked, 'neither: a hotfix branch', 0],
+      [plain, 'No', undefined],
+    ])
+    expect(send).not.toHaveBeenCalled()
   })
 })

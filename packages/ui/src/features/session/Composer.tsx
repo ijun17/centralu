@@ -5,6 +5,7 @@ import {
   EMPTY_DRAFT,
   composerTarget,
   useStore,
+  type AppState,
   type ChatAttachment,
   type Draft,
 } from '../../store/store.js'
@@ -21,9 +22,9 @@ import { fitComposerHeight } from './composerFit.js'
 import { autocompleteKeyAction, isComposerSendKey } from './composerKeys.js'
 import { composerFocusAnswer } from './composerFocus.js'
 import { composingKey } from '../../app/keys.js'
-import { appendPath, isFileDrag, isOsFileDrag, readDragPath } from '../files/dragPath.js'
+import { appendPath, isOsFileDrag, readDragPath } from '../files/dragPath.js'
 import type { AppLinkDrop } from '../app-frame/dragRelay.js'
-import { droppedPiece, droppedText, insertAtCaret, isTextDrag, type DroppedText } from './dragLink.js'
+import { composerTakes, droppedPiece, droppedText, insertAtCaret, isTextDrag, type DroppedText } from './dragLink.js'
 import { appDropVerdict, appReachNotice, droppedAppTitle } from './appReachNotice.js'
 import { projectLabelOf } from '../../store/names.js'
 import { usePlatform } from '../../app/PlatformProvider.js'
@@ -39,6 +40,18 @@ export type ComposerDrop = {
   /** An item dragged out of an app view and dropped on the pane (#308, app-frame/dragRelay.ts) */
   acceptAppLink: (drop: AppLinkDrop) => boolean
 }
+
+/**
+ * What the composer writes and sends. `session`: the session's own draft, sent as a turn. `reply`: the person's reply to a
+ * mail, in a pane put inside another screen, its draft the mail's (`replyDrafts`); the box does what the open mail's reply
+ * box does and none of the session's parts (attachments, completion, recall, GUI commands, wake, the footer, the focus
+ * request, the approval keys). `send` says whether the host took it: a refused reply stays in the box.
+ */
+export type ComposerMode = { kind: 'session' } | { kind: 'reply'; mailId: string; send: (text: string) => Promise<boolean> }
+
+export const COMPOSER_KINDS: readonly ComposerMode['kind'][] = ['session', 'reply']
+
+const SESSION_MODE: ComposerMode = { kind: 'session' }
 
 /** When the person last pressed Tab: a focus that follows it is theirs (#590) */
 let lastTabAt = 0
@@ -62,8 +75,10 @@ export const Composer = memo(function Composer({
   onMenuOpenChange,
   dropRef,
   framed = true,
+  mode = SESSION_MODE,
 }: {
   sessionId: string
+  mode?: ComposerMode
   /** Whether the row's menu below is open — a collapsed composer must not fold away while it is (fold) */
   onMenuOpenChange?: (open: boolean) => void
   /** A handle that hands off anything dropped anywhere on the pane to this composer's own handling (#116) */
@@ -86,10 +101,23 @@ export const Composer = memo(function Composer({
   const wake = useStore((s) => s.wake)
   const sendWithModifierEnter = useStore((s) => s.prefs.sendWithModifierEnter)
   const sc = useShortcut()
+  const reply = mode.kind === 'reply' ? mode : null
   // The draft is the session's (docs/state-management.md "Composer text and selection"): the focus
-  // view reuses this component across sessions and the grid unmounts it
-  const draft = useStore((s) => s.drafts[sessionId] ?? EMPTY_DRAFT)
-  const setDraft = useStore((s) => s.setDraft)
+  // view reuses this component across sessions and the grid unmounts it. A reply's is its mail's
+  const mailId = reply?.mailId ?? null
+  const draftOf = useCallback(
+    (s: AppState) => (mailId === null ? s.drafts[sessionId] : s.replyDrafts[mailId]) ?? EMPTY_DRAFT,
+    [mailId, sessionId],
+  )
+  const draft = useStore(draftOf)
+  const setSessionDraft = useStore((s) => s.setDraft)
+  const setReplyDraft = useStore((s) => s.setReplyDraft)
+  const setDraft = useCallback(
+    (next: Draft) => (mailId === null ? setSessionDraft(sessionId, next) : setReplyDraft(mailId, next)),
+    [mailId, sessionId, setSessionDraft, setReplyDraft],
+  )
+  // A reply on its way: Send waits for the host's answer, which decides whether the words leave the box
+  const [replying, setReplying] = useState(false)
 
   // A sent message recalled with the arrow keys (#38), shown over the draft, which stays untouched
   // underneath, so stepping past the newest entry brings it back
@@ -99,9 +127,9 @@ export const Composer = memo(function Composer({
 
   const patchDraft = useCallback(
     (patch: (cur: Draft) => Draft) => {
-      setDraft(sessionId, patch(useStore.getState().drafts[sessionId] ?? EMPTY_DRAFT))
+      setDraft(patch(draftOf(useStore.getState())))
     },
-    [sessionId, setDraft],
+    [draftOf, setDraft],
   )
   const setText = useCallback(
     (next: string | ((prev: string) => string)) => {
@@ -149,9 +177,11 @@ export const Composer = memo(function Composer({
    * created. Otherwise the first key goes nowhere (a Tab reaches the box only in WebKit on macOS).
    * Taken once nothing covers the session, as the dialog asks while still closing; rules in `composerFocusAnswer`.
    */
-  const focusAsked = useStore((s) => s.composerFocusFor === sessionId)
-  const focusCovered = useStore((s) => s.composerFocusFor === sessionId && approvalCardCovered(s, sessionId))
-  const focusApproval = useStore((s) => s.composerFocusFor === sessionId && !!s.sessions[sessionId]?.pendingApproval)
+  // The request names the session's own composer, never a reply box showing the same session
+  const askedHere = (s: AppState) => !reply && s.composerFocusFor === sessionId
+  const focusAsked = useStore(askedHere)
+  const focusCovered = useStore((s) => askedHere(s) && approvalCardCovered(s, sessionId))
+  const focusApproval = useStore((s) => askedHere(s) && !!s.sessions[sessionId]?.pendingApproval)
   useEffect(() => {
     const input = inputRef.current
     const answer = composerFocusAnswer({
@@ -171,7 +201,7 @@ export const Composer = memo(function Composer({
   const attachFile = useStore((s) => s.attachFile)
   // Nothing sends while an attachment uploads (#180): a chip enters the draft only once stored, so
   // one finishing late would ride on the next message
-  const uploading = useStore((s) => s.uploading[sessionId] ?? 0)
+  const uploading = useStore((s) => (reply ? 0 : (s.uploading[sessionId] ?? 0)))
   // The height follows the value, whatever changed it (a send, autocomplete, a paste); measured before paint
   useLayoutEffect(() => {
     const el = inputRef.current
@@ -214,7 +244,7 @@ export const Composer = memo(function Composer({
     text,
     caret,
     // Not while composing (#12): a half-formed syllable is not a query. Closed, the arrows go back to the caret.
-    enabled: alive && caret >= 0 && !composing,
+    enabled: !reply && alive && caret >= 0 && !composing,
     // The Assistant has no file tree: its `@` picks a session
     atSource: isAssistant ? 'sessions' : 'files',
   })
@@ -225,7 +255,7 @@ export const Composer = memo(function Composer({
     const gui = item.value.endsWith(' ') ? null : guiCommandFor(item.value)
     if (gui) {
       setRecall(null)
-      setDraft(sessionId, EMPTY_DRAFT)
+      setDraft(EMPTY_DRAFT)
       gui.run({ sessionId })
       return
     }
@@ -240,7 +270,7 @@ export const Composer = memo(function Composer({
    * key, not kept: that would rescan the conversation on every streamed delta.
    */
   const recallHistory = (el: HTMLTextAreaElement, dir: -1 | 1): boolean => {
-    if (el.selectionStart !== el.selectionEnd) return false
+    if (reply || el.selectionStart !== el.selectionEnd) return false
     const caret = el.selectionStart
     // Newlines first (free); only then the mirror, for a wrapped line that has none
     const onEdge =
@@ -265,7 +295,7 @@ export const Composer = memo(function Composer({
 
   // Whether anything was attached: a folded composer opens only then (#116)
   const takeFiles = async (files: FileList | File[] | null) => {
-    if (!files || !alive) return false
+    if (!files || !alive || reply) return false
     let added = false
     for (const f of Array.from(files)) {
       const att = await attachFile(sessionId, f)
@@ -279,6 +309,8 @@ export const Composer = memo(function Composer({
 
   // Every drop on the pane or the composer, one handling (#116); the pane reaches it through `dropRef`
   const acceptDrop = async (dt: DataTransfer) => {
+    // A reply takes text and links only: a mail carries no file, and a path's `@` mention is the session's
+    if (reply) return isTextDrag([...dt.types]) && insertText(dt)
     // A path from the tree goes into the sentence; its `files` is empty
     const path = readDragPath(dt)
     if (path) {
@@ -295,7 +327,10 @@ export const Composer = memo(function Composer({
     if (isOsFileDrag(types)) return takeFiles(dt.files)
     // A link or text at the caret (#308), after the file check: an OS file carries its `file:`
     // address as `text/uri-list` too
-    if (!isTextDrag(types)) return false
+    return isTextDrag(types) && insertText(dt)
+  }
+
+  const insertText = (dt: DataTransfer) => {
     const dropped = droppedText(dt.getData('text/uri-list'), dt.getData('text/plain'))
     if (!dropped) return false
     insertDropped(dropped)
@@ -323,6 +358,8 @@ export const Composer = memo(function Composer({
     const dropped = droppedText(drop.uri, drop.text)
     if (!dropped) return false
     insertDropped(dropped)
+    // Whether the agent can use the app is the session's question, not a reply's
+    if (reply) return true
     const ask = ++asked.current
     setAppNotice(null)
     const { appId, projectId: appProject } = drop.from
@@ -354,19 +391,29 @@ export const Composer = memo(function Composer({
       onSubmit={(e) => {
         e.preventDefault()
         const t = text.trim()
+        if (reply) {
+          if (!t || replying) return
+          setReplying(true)
+          void reply.send(t).then((ok) => {
+            setReplying(false)
+            // What was refused stays in the box, with the host's words in the toast
+            if (ok) setDraft(EMPTY_DRAFT)
+          })
+          return
+        }
         if (!t && attachments.length === 0) return
         if (uploading > 0) return
         // A GUI command (`/usage`) opens a screen; with an attachment the person is talking to the session
         const gui = attachments.length === 0 ? guiCommandFor(t) : null
         if (gui) {
           setRecall(null)
-          setDraft(sessionId, EMPTY_DRAFT)
+          setDraft(EMPTY_DRAFT)
           gui.run({ sessionId })
           return
         }
         // Both, or the cleared one's text comes back where the message was sent (#38)
         setRecall(null)
-        setDraft(sessionId, EMPTY_DRAFT)
+        setDraft(EMPTY_DRAFT)
         asked.current++
         setAppNotice(null)
         void send(sessionId, t, attachments)
@@ -398,7 +445,7 @@ export const Composer = memo(function Composer({
         onDragEnter={(e) => {
           e.preventDefault()
           // Lit only for what it would take — a session dragged over it is the grid's (#286)
-          if (isFileDrag(e.dataTransfer.types) || isTextDrag(e.dataTransfer.types)) setDragging(true)
+          if (composerTakes(e.dataTransfer.types, !!reply)) setDragging(true)
         }}
         onDragOver={(e) => e.preventDefault()}
         onDragLeave={(e) => {
@@ -443,7 +490,7 @@ export const Composer = memo(function Composer({
               Only the person's focus wakes it, a press or a Tab (#590). A focus the app gives (a
               session opened, #528, or focus returned by a palette or dialog) waits for the first key.
             */
-            if (pressed.current || tabbedRecently()) void wake(sessionId)
+            if (!reply && (pressed.current || tabbedRecently())) void wake(sessionId)
             pressed.current = false
           }}
           onCompositionStart={() => setComposing(true)}
@@ -454,7 +501,7 @@ export const Composer = memo(function Composer({
             setCaret(e.target.selectionStart)
             // Also wakes a session put to sleep under a focused box (#568); after a failed wake, its Retry does
             const st = useStore.getState()
-            if (st.sessions[sessionId]?.live === false && !st.wakeError[sessionId]?.reason) void wake(sessionId)
+            if (!reply && st.sessions[sessionId]?.live === false && !st.wakeError[sessionId]?.reason) void wake(sessionId)
           }}
           onKeyDown={(e) => {
             const composing = composingKey(e.nativeEvent)
@@ -495,59 +542,67 @@ export const Composer = memo(function Composer({
             }
           }}
           onPaste={(e) => {
+            if (reply) return
             const files = Array.from(e.clipboardData.files)
             if (files.length > 0) {
               e.preventDefault()
               void takeFiles(files)
             }
           }}
-          // What a send does to an open question, said before the send (#125)
+          // What a send does to an open question, said before the send (#125); a reply box says what the mail's did
           placeholder={
-            target === 'answer'
-              ? 'Type your answer to the question'
-              : target === 'drops'
-                ? 'Sending starts a new turn and drops the question card — answer on the card instead'
-                : 'Type a message'
+            reply
+              ? 'Reply'
+              : target === 'answer'
+                ? 'Type your answer to the question'
+                : target === 'drops'
+                  ? 'Sending starts a new turn and drops the question card — answer on the card instead'
+                  : 'Type a message'
           }
-          data-testid="prompt-input"
+          aria-label={reply ? 'Your reply' : undefined}
+          data-testid={reply ? 'mail-reply' : 'prompt-input'}
           // Not a combobox (#842 item 7): a <textarea> may not take that role, and would lose its multi-line editing
           aria-haspopup="listbox"
           aria-expanded={ac.open}
           aria-controls={ac.open ? suggestionsId : undefined}
           aria-activedescendant={ac.open && ac.items[ac.index] ? suggestionId(suggestionsId, ac.index) : undefined}
-          // Whose composer this is: that session's approval card takes mod+⇧Y/D/L from here, where y/n/a are letters
-          data-composer-session={sessionId}
+          // Whose composer this is: that session's approval card takes mod+⇧Y/D/L from here, where y/n/a are letters. Not a reply box's
+          data-composer-session={reply ? undefined : sessionId}
         />
         {/* Opened by the attach button, an IconButton as send is,
             so the two match */}
-        <input
-          ref={fileRef}
-          type="file"
-          multiple
-          className="hidden"
-          data-testid="attach-input"
-          onChange={(e) => {
-            // Cleared so the same file fires `change` again (#180); copied first, as `files` is live
-            const files = Array.from(e.currentTarget.files ?? [])
-            e.currentTarget.value = ''
-            void takeFiles(files)
-          }}
-        />
-        <IconButton
-          label="Attach file"
-          onClick={() => fileRef.current?.click()}
-          testId="attach-open"
-          placement="top"
-          className="shrink-0"
-        >
-          <PlusIcon size={15} />
-        </IconButton>
+        {!reply && (
+          <>
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              className="hidden"
+              data-testid="attach-input"
+              onChange={(e) => {
+                // Cleared so the same file fires `change` again (#180); copied first, as `files` is live
+                const files = Array.from(e.currentTarget.files ?? [])
+                e.currentTarget.value = ''
+                void takeFiles(files)
+              }}
+            />
+            <IconButton
+              label="Attach file"
+              onClick={() => fileRef.current?.click()}
+              testId="attach-open"
+              placement="top"
+              className="shrink-0"
+            >
+              <PlusIcon size={15} />
+            </IconButton>
+          </>
+        )}
         <IconButton
           type="submit"
           // The one place that names the send key
           label={`Send (${sendWithModifierEnter ? sc('mod', 'Enter') : 'Enter'})`}
-          disabled={(!text.trim() && attachments.length === 0) || uploading > 0}
-          testId="send"
+          disabled={(!text.trim() && attachments.length === 0) || uploading > 0 || replying}
+          testId={reply ? 'mail-send' : 'send'}
           placement="top"
           align="right"
           className="shrink-0"
@@ -559,7 +614,7 @@ export const Composer = memo(function Composer({
           not in the header across the screen */}
       {/* No shortcut hint: Enter to send is learned once,
           and a hint takes room every time */}
-      <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />
+      {!reply && <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />}
     </form>
   )
 })
