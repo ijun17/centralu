@@ -47,14 +47,14 @@ Port signature rules:
 
 | Port | `platform/web` (dev) | `platform/tauri` (prod) | Notes |
 |---|---|---|---|
-| agents | **WS → agent-host** | **the same WS client, reused** | The only one with a single implementation (the architecture §4 decision) |
+| agents | **WS → agent-host** | **the same WS client, reused** | One implementation for both (the architecture §4 decision) |
 | git | WS → host `dev-services/git` | **the same WS client, reused** (the host spawns the git CLI) | A move to Rust git2 would need a measurement first; nothing plans it |
-| fs | WS → host `dev-services/fs` | Tauri invoke → Rust | subject to C2 |
-| store | WS → host `dev-services/store` (better-sqlite3) | Tauri invoke → rusqlite | subject to C2. **The schema is shared** (the DDL version is stated in protocol) |
+| fs | WS → host `dev-services/fs` | **the same WS client, reused**; moving to the trash and revealing a file are Tauri invokes (`trash_path`, `reveal_path`) | Node cannot use the OS trash or the file manager; everything else the host does in the app too |
+| store | WS → host `dev-services/store` (better-sqlite3) | **the same WS client, reused** | The bundled host keeps better-sqlite3 (`scripts/bundle.mjs` ships its native addon), so one store serves both; the window and the keeper never open it |
 | usage | WS → host `usage` | WS → host `usage` (the parser stays in the host) | Log parsing stays in Node — no gain from rewriting in Rust |
 | system | web fallback (Notification API, no-op badge) | Tauri plugins | The UI degrades via capabilities |
 
-The point: **most of the web implementation is "delegate to the host over WS."** So the web implementation is effectively one RPC client + a thin mapping per port, and the host's dev-services does the real work. At the Tauri migration, only dev-services has to move to Rust.
+The point: **most of the web implementation is "delegate to the host over WS."** So the web implementation is effectively one RPC client + a thin mapping per port, and the host's dev-services does the real work. In the app the Tauri platform reuses that client for agents, git, fs, store and usage (`createTauriPlatform`); Tauri serves `system`, relaunch, background mode and fs's trash and reveal.
 
 ## 4. Bootstrap — the only place that knows an implementation
 
