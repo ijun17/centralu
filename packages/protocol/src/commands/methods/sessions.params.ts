@@ -238,8 +238,6 @@ export const sessionsParams = {
     limit: z.number().default(200),
     beforeSeq: z.number().optional(),
   }),
-  /** `project` is set when restoring registered a deleted project's folder again, which the screen has not heard of */
-  'trash.restore': z.object({ sessionId: SessionId }),
   'trash.purge': z.object({ sessionId: SessionId }),
   'subagents.usage': z.object({}),
   /** A subagent still running goes on writing its new steps under its card */

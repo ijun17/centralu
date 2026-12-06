@@ -1868,30 +1868,11 @@ describe('the session archive (#204)', () => {
     expect(undecided).toEqual([])
     // `readSessions` takes its condition from the caller — every caller has to name the session archive in it
     const callers = [...body.matchAll(/this\.(?:sessions\.)?readSessions\(`([^`]*)`/g)].map((m) => m[1]!)
-    expect(callers.length).toBeGreaterThanOrEqual(3)
+    expect(callers.length).toBeGreaterThanOrEqual(2)
     expect(callers.filter((w) => !/deleted_at/.test(w))).toEqual([])
   })
 
-  it('restoring rebuilds the index and brings the session back into its project as it was', async () => {
-    const s = seeded()
-    s.messages.appendMessages(galaxy('s1', 5))
-    s.messages.appendMessages([{ sessionId: 's1', seq: 6, role: 'assistant', kind: 'tool_call', payload: { id: 'x' }, ts: 6 }])
-    s.permissions.addApprovalRule({ scope: 'session', projectId: 'p1', sessionId: 's1', matcher: 'Bash(ls)', decision: 'allow' })
-    const before = s.sessions.listSessions()[0]!
-    await s.trash.trashSession('s1', KEEP_ALL)
-
-    const back = await s.trash.restoreSession('s1', 'p1')
-    expect(back).toEqual(before)
-    expect(s.sessions.listSessions()).toEqual([before])
-    expect(s.trash.listTrash()).toEqual([])
-    expect(s.messages.searchMessages('galaxy')).toHaveLength(5)
-    expect(indexRowsOf(s, 's1')()).toBe(5) // a message with no text gets no index row, as when it was written
-    expect(s.permissions.listApprovalRules().map((r) => r.sessionId)).toEqual(['s1'])
-    expect(await s.trash.restoreSession('s1', 'p1')).toBeNull() // only what is in the session archive comes back
-    s.close()
-  })
-
-  it('moving to the session archive and back let the event loop go between chunks, and search reaches it only once it is back', async () => {
+  it('moving to the session archive lets the event loop go between chunks, and search does not reach it', async () => {
     const s = seeded()
     const n = 1000
     s.messages.appendMessages(galaxy('s1', n))
@@ -1913,15 +1894,6 @@ describe('the session archive (#204)', () => {
     // Out of reach from the first chunk, with every message still there
     expect(seen.every((at) => at.hits === 0 && at.listed === 0 && at.messages === n)).toBe(true)
     expect(indexRowsOf(s, 's1')()).toBe(0)
-
-    seen.length = 0
-    busy = true
-    setImmediate(look)
-    await s.trash.restoreSession('s1', 'p1', 100)
-    busy = false
-    expect(seen.length).toBeGreaterThanOrEqual(5)
-    expect(seen.every((at) => at.hits === 0 && at.listed === 0)).toBe(true)
-    expect(s.messages.searchMessages('galaxy', n)).toHaveLength(n)
     s.close()
   })
 

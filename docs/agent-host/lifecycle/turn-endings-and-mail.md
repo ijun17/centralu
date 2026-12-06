@@ -41,11 +41,10 @@ sessions are let go of (`lifecycle/shutdown.ts`), so a host handing over wakes n
 recipients named, and a 60 s sweep looks at every mailbox with mail waiting, whatever an event missed; the sweep also runs the mailbox's
 retention and the unanswered reminder (`MailReminders`, `mail/reminders.ts`: 5 minutes after rest, then 20, then the mail is marked handled
 and its sender told). A session that can take input (at rest, or in a turn its tool takes input into) gets all its waiting mail in one input;
-one that cannot waits for the poke its rest, an answered card or a restore sends. Mail that starts turns is counted per pair and per host,
+one that cannot waits for the poke its rest or an answered card sends. Mail that starts turns is counted per pair and per host,
 and the person is warned past 20 an hour between two sessions or 60 on the host (`mail/rules.ts`); nothing is held for it. A session that
 errs, hits a usage limit, is archived or deleted owing replies has them marked handled and each sender told why
-(`OwedReplies.stopped`, W19); an error or a limit also releases what it settled before it was given (`WAITING` leaves released rows out), and a
-session restored from the archive gets what waited for it. A stop by the person or another session leaves them owed (owner 12-06): each
+(`OwedReplies.stopped`, W19); an error or a limit also releases what it settled before it was given (`WAITING` leaves released rows out). A stop by the person or another session leaves them owed (owner 12-06): each
 sender is told once that it gets its mail when the session runs again, and the stop is kept as `mail_stopped:<session>` (on the mailbox's
 clock, across a host swap) until a turn of it opens. Meanwhile what waited at the stop is not delivered and no reminder fires, so its rest does
 not undo the stop; mail sent after it wakes the session as any mail, and takes what waited with it (`ReceiverState.stoppedAt`, `mail/host-mail.ts`).

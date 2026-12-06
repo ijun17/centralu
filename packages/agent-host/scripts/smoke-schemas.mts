@@ -187,7 +187,6 @@ const SKIP: Record<string, string> = {
   'agents.deleteSession': 'destructive — called separately at the very end',
   // The trash (#204) needs a session in it — the end of the script puts one there and walks the ways out
   'trash.read': 'needs a session in the trash — called at the end',
-  'trash.restore': 'needs a session in the trash — called at the end',
   'trash.purge': 'needs a session in the trash — called at the end',
   'trash.empty': 'deletes everything in the trash for good — called at the end',
   'git.commitDetail': 'needs a commit sha — filled in from the git.log result',
@@ -261,8 +260,6 @@ for (const [m, params] of [
   ['terminal.close', { terminalId: T }],
   ['agents.deleteSession', { sessionId: S }],
   ['trash.read', { sessionId: S }],
-  ['trash.restore', { sessionId: S }],
-  ['agents.deleteSession', { sessionId: S }],
   ['trash.purge', { sessionId: S }],
   ['trash.empty', {}],
 ] as const) {

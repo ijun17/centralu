@@ -473,7 +473,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
     trash: {
       list: () => rpc.call('trash.list', {}),
       read: (sessionId, limit, beforeSeq) => rpc.call('trash.read', { sessionId, limit, beforeSeq }),
-      restore: (sessionId) => rpc.call('trash.restore', { sessionId }),
       purge: (sessionId) => done(rpc.call('trash.purge', { sessionId })),
       empty: () => rpc.call('trash.empty', {}),
       readRun: (runId, limit, beforeSeq, machine) => rpc.call('trash.readRun', { runId, limit, beforeSeq, ...(machine ? { machine } : {}) }),

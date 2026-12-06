@@ -182,8 +182,7 @@ const likePrefix = (prefix: string) => `${prefix.replace(/[\\%_]/g, (c) => `\\${
 const WATCHED = `m.needs_reply = 1`
 /**
  * A row that may be delivered: not read, not held (or let go by the person), and not released. A withdrawn
- * or handled mail is still delivered: either takes only its needs-reply mark down (design §5.4), so a session restored from the archive gets what
- * waited for it. An error or a usage limit releases what it settled before it was delivered (`OwedReplies.stopped`); a stop by the person or a
+ * or handled mail is still delivered: either takes only its needs-reply mark down (design §5.4). An error or a usage limit releases what it settled before it was delivered (`OwedReplies.stopped`); a stop by the person or a
  * session holds its waiting mail outside this query (`ReceiverState.stoppedAt`, owner 12-06)
  */
 const WAITING = `r.read_at IS NULL AND (r.held IS NULL OR r.held = 'released') AND r.released_at IS NULL`

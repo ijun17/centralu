@@ -109,10 +109,6 @@ describe('a subagent\'s steps are kept under the call that launched it (#222)', 
     const ownBytes = conversation.reduce((n, m) => n + Buffer.byteLength(JSON.stringify(m.payload)), 0)
     expect(row!.bytes).toBeGreaterThan(ownBytes + OUTPUT.length)
     expect(row!.messages).toBe(2)
-    await s.trash.restoreSession('s1', 'p1')
-    expect(s.messages.loadSubagentMessages('s1', AGENT)).toHaveLength(4)
-    expect(s.messages.searchMessages('tested twice')).toEqual([])
-    await s.trash.trashSession('s1', KEEP_ALL)
     // Chunks smaller than the steps: the purge walks them in several steps, as it walks messages (#179)
     expect(await s.trash.purgeSession('s1', 3)).toBe(true)
     const db = (s as unknown as { db: Database.Database }).db

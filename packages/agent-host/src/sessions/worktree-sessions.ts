@@ -318,13 +318,13 @@ export class WorktreeSessions {
     if (!archived || !recorded || canonicalKey(recorded) !== canonicalKey(holder.path)) {
       throw rpcError(`${where}, which is not the worktree of an archived session, so it was left alone. Remove it there, or start on another branch.`)
     }
-    const kept = (why: string) => rpcError(`${where}, the worktree of the archived session "${archived.session.name}", which ${why}. Nothing was removed: restore that session to keep its work, or start on another branch.`)
+    const kept = (why: string) => rpcError(`${where}, the worktree of the archived session "${archived.session.name}", which ${why}. Nothing was removed: start on another branch.`)
     /*
-     * Held across the checks and the removal: the archive refuses a restore or a purge of a session whose worktree is
-     * being removed (`trashOp`), and one already under way is not raced
+     * Held across the checks and the removal: the archive refuses a purge of a session whose worktree is being removed
+     * (`trashOp`), and one already under way is not raced
      */
     const sid = archived.session.id
-    if (this.worktreeCleanup.has(sid) || this.host.archiveBusy(sid)) throw kept('is being restored or removed right now')
+    if (this.worktreeCleanup.has(sid) || this.host.archiveBusy(sid)) throw kept('is being removed right now')
     this.worktreeCleanup.set(sid, canonicalPath(holder.path))
     try {
       const folder = worktreeFolderState(holder.path)
@@ -338,8 +338,6 @@ export class WorktreeSessions {
         if (unpublished === null) throw kept('may hold commits no remote has (it could not be told)')
         if (unpublished > 0) throw kept(`has ${unpublished} commit${unpublished === 1 ? '' : 's'} that no remote and not the trunk has`)
       }
-      // Restored between the read above and the mark: it is a session's worktree again, and is not taken
-      if (this.host.meta.has(sid) || !this.host.store.trash.trashedSession(sid)) throw kept('was restored from the archive just now')
       // A session working in it (a helper started there) loses its folder: refused, as deleting the worktree's session is
       const occupants = this.host.sessionsInside(archived.session)
       if (occupants.length) throw kept(`has ${sessionNames(occupants)} working in it`)
@@ -636,10 +634,10 @@ export class WorktreeSessions {
       const setAside = await saveWorktreeRecovery(target.id, path, trunk ?? 'missing-trunk', branch)
       if (setAside.changedFiles || setAside.commits) {
         this.host.onEvent({ type: 'notice', sessionId: target.id, level: 'info', from: 'Centralu', label: 'worktree recovery',
-          text: `Local work saved before worktree deletion: ${setAside.changedFiles} uncommitted files, ${setAside.commits} commits not on the trunk. Recovery patches and bundles are at ${worktreeRecoveryDir(target.id)}. Restore from Settings → Archive or recover these files manually before deleting this session for good.` })
+          text: `Local work saved before worktree deletion: ${setAside.changedFiles} uncommitted files, ${setAside.commits} commits not on the trunk. Recovery patches and bundles are at ${worktreeRecoveryDir(target.id)}. Recover these files manually before deleting this session for good.` })
       }
       // The snapshot took a while (bundles may take up to two minutes): a session may have come into the folder meanwhile
-      // (one restored from the session archive, one opened there). It stays in place, and so does the worktree; the snapshot is kept.
+      // (one opened there). It stays in place, and so does the worktree; the snapshot is kept.
       const appeared = occupied()
       if (appeared) return appeared
       await this.host.trashSession(target.id, false, false, setAside)

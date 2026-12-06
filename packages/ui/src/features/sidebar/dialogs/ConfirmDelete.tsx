@@ -84,7 +84,7 @@ export function ConfirmDelete({
           <div className="cc-expand mt-2 grid">
             <div className="min-h-0 overflow-hidden">
               <div className="rounded-md border border-danger bg-danger-bg px-2 py-1.5 text-xs leading-body text-ink" data-testid="delete-losses">
-                <p>Archiving it drops these, and Undo does not bring them back:</p>
+                <p>Archiving it drops these:</p>
                 <ul className="mt-1 list-disc space-y-0.5 pl-4">
                   {losses.map((line) => (
                     <li key={line}>{line}</li>
@@ -96,7 +96,7 @@ export function ConfirmDelete({
         )}
         <p className="mt-2 text-xs leading-body text-ink-faint" data-testid="delete-trash-note">
           Chat history and attachments stay in Centralu’s session archive, out of the sidebar, search and the agents’ reach.{' '}
-          <span className="text-ink">Settings → Archive</span> reads it, restores it, or deletes it for good.
+          <span className="text-ink">Settings → Archive</span> reads it or deletes it for good.
         </p>
         {deleteExternal ? (
           <p

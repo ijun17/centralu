@@ -158,7 +158,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     const { machine, hub } = await rig()
     await machine.mgr.trash.trashSession(W1)
     expect(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'still there?', needsReply: true })).toEqual({
-      text: `Not sent: "a session on Remote box" (m1.${W1.slice(0, 8)}) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "m1.${W1.slice(0, 8)}"}).\nInstead: start a new session, or ask the person to restore it.`,
+      text: `Not sent: "a session on Remote box" (m1.${W1.slice(0, 8)}) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "m1.${W1.slice(0, 8)}"}).\nInstead: start a new session.`,
       isError: true,
     })
   })

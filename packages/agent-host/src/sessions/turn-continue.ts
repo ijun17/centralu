@@ -357,7 +357,7 @@ export class TurnContinue {
     for (const [id, w] of [...this.stops]) if (!on[w.cause] && w.phase !== 'sending') this.stopContinue(id)
   }
 
-  /** The session goes to the trash: a restore from there continues nothing by itself, so the stored wait goes with the row */
+  /** The session goes to the trash, and the stored wait goes with the row */
   forget(sessionId: string): void {
     this.stopContinue(sessionId)
     this.cancelHeld(sessionId)

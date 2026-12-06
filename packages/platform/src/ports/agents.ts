@@ -78,7 +78,7 @@ export interface AgentPort {
    * lost (empty when it was only busy).
    */
   archiveIfAtRest(sessionId: string, deleteExternal?: boolean): Promise<{ archived: true } | { archived: false; asks: string[] }>
-  /** Read only: what archiving would lose that Undo does not bring back (#1595), worktree included */
+  /** Read only: what archiving would lose (#1595), worktree included */
   archiveLosses(sessionId: string): Promise<string[]>
   /** Where the agent compacts next time its process starts, as its host decides (#1376) */
   autoCompact(sessionId: string): Promise<{ controlled: boolean; share: number; tokens: number | null }>

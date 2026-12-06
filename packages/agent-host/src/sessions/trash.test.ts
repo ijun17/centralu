@@ -77,7 +77,7 @@ const trash = async () => (await rpc('trash.list', {})) as { sessions: TrashedSe
 const listed = async () => ((await rpc('sessions.list', {})) as SessionInfo[]).map((s) => s.id)
 
 describe('deleting a project', () => {
-  it('moves its sessions to the session archive, and restoring one registers the folder again under the same id', async () => {
+  it('moves its sessions to the session archive', async () => {
     const p = await addProject(folder('alpha'))
     const a = await newSession(p, 'first words')
     const b = await newSession(p)
@@ -91,26 +91,15 @@ describe('deleting a project', () => {
     expect(before.sessions.every((s) => s.project?.id === p.id && s.project.name === p.name && !s.project.exists)).toBe(true)
     // Nobody was asked about the tool's file, so deleting all archived sessions would leave it in the tool
     expect(before.sessions.find((s) => s.id === a.id)?.conversationFile).toBe('keep')
-
-    const back = (await rpc('trash.restore', { sessionId: a.id })) as { session: SessionInfo; project: ProjectInfo | null }
-    expect(back.project).toMatchObject({ id: p.id, path: p.path, name: p.name })
-    expect(back.session).toMatchObject({ id: a.id, projectId: p.id })
-    expect(((await rpc('projects.list', {})) as ProjectInfo[]).map((x) => x.id)).toEqual([p.id])
-    expect(await listed()).toEqual([a.id])
-    expect(((await rpc('messages.search', { query: 'first words' })) as { sessionId: string }[]).map((h) => h.sessionId)).toContain(a.id)
-    // The other one now has its project again, and restoring it needs no registering
-    expect((await trash()).sessions.map((s) => [s.id, s.project?.exists])).toEqual([[b.id, true]])
-    expect(((await rpc('trash.restore', { sessionId: b.id })) as { project: unknown }).project).toBeNull()
   })
 
-  it('a session whose folder is gone too stays in the session archive and says where the folder was', async () => {
+  it('a session whose folder is gone too stays in the session archive', async () => {
     const dir = folder('beta')
     const p = await addProject(dir)
     const s = await newSession(p)
     await rpc('projects.delete', { projectId: p.id })
     rmSync(dir, { recursive: true, force: true })
 
-    await expect(rpc('trash.restore', { sessionId: s.id })).rejects.toThrow(`its folder is gone (${dir})`)
     expect((await trash()).sessions.map((x) => x.id)).toEqual([s.id])
     // Still readable, still deletable for good
     await expect(rpc('trash.read', { sessionId: s.id })).resolves.toBeDefined()
@@ -118,18 +107,6 @@ describe('deleting a project', () => {
     expect((await trash()).sessions).toEqual([])
   })
 
-  it('restoring goes to the folder registered again under a new id', async () => {
-    const dir = folder('gamma')
-    const p = await addProject(dir)
-    const s = await newSession(p)
-    await rpc('projects.delete', { projectId: p.id })
-    const again = await addProject(dir)
-    expect(again.id).not.toBe(p.id)
-
-    const back = (await rpc('trash.restore', { sessionId: s.id })) as { session: SessionInfo; project: unknown }
-    expect(back.session.projectId).toBe(again.id)
-    expect(back.project).toBeNull()
-  })
 })
 
 describe('deleting all archived sessions', () => {
@@ -157,8 +134,8 @@ describe('deleting all archived sessions', () => {
  * broker tool or host capability is named for it, those five are commands of the Assistant's `centralu` tool alone, and no
  * code outside the RPC handler calls the manager's purge.
  */
-const ASSISTANT_TRASH_COMMANDS = ['list_archive', 'restore_archived', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived']
-const TRASH_VERB = /archive|trash|purge|delete_session|restore_session|empty/i
+const ASSISTANT_TRASH_COMMANDS = ['list_archive', 'restore_subagent_steps', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived']
+const TRASH_VERB = /archive|trash|purge|delete_session|restore_session|subagent_steps|empty/i
 
 describe('who can delete for good', () => {
   it("agents and apps have no verb for the session archive, but the Assistant's five commands", () => {

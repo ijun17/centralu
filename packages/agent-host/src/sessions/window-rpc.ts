@@ -28,7 +28,6 @@ export const WINDOW_METHODS = [
   'agents.setAutoApplyVersions',
   'agents.applyVersions',
   'trash.list',
-  'trash.restore',
   'trash.restoreSubagentSteps',
   'subagents.usage',
   'subagents.trash',

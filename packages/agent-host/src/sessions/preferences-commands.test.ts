@@ -718,7 +718,7 @@ describe('who may run them', () => {
   it("are listed by the centralu tool's help, as its description says: the machine, archive and preferences commands are named", async () => {
     const orc = await mgr.assistant()
     const help = (await mgr.runCentraluTool(orc.id, 'centralu', { action: 'help' })).text
-    for (const name of ['add_machine', 'install_machine', 'remove_machine', 'reconnect_machine', 'set_machine_auto_reconnect', 'set_machine_autostart', 'list_archive', 'restore_archived', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived', 'get_preferences', 'set_preferences']) {
+    for (const name of ['add_machine', 'install_machine', 'remove_machine', 'reconnect_machine', 'set_machine_auto_reconnect', 'set_machine_autostart', 'list_archive', 'restore_subagent_steps', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived', 'get_preferences', 'set_preferences']) {
       expect(help, name).toContain(name)
     }
     const one = (await mgr.runCentraluTool(orc.id, 'centralu', { action: 'help', args: { action: 'set_preferences' } })).text

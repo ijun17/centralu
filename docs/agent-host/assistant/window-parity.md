@@ -53,26 +53,23 @@ the params with the method's schema and reads the answer with its result schema,
   separate `checkForUpdates` and `applyUpdatesWhenIdle` fields are gone and refused by name; `get_preferences` shows one
   line, and says which half is on when they differ.
 
-**The session archive** (#1219; "archive", not "trash", since an Assistant read "empty the trash" as the operating system's bin, #1404). The `centralu` commands `list_archive`, `restore_archived { sessionId, what? }`, `archive_subagent_steps { sessionId }`,
+**The session archive** (#1219; "archive", not "trash", since an Assistant read "empty the trash" as the operating system's bin, #1404). The `centralu` commands `list_archive`, `restore_subagent_steps { sessionId }`, `archive_subagent_steps { sessionId }`,
 `delete_archived { sessionId, what? }` and `delete_all_archived` (`TrashFlow`, `sessions/trash-flow.ts`, through the same window RPC as the
 preferences) are the Settings → Archive screen's calls. `what` is `session` (the default) or `steps`.
 
 - `list_archive` reads `trash.list` (linked machines merged; a machine not reached is named) and `subagents.usage`: the
   sessions with their project, size and what deleting for good takes along, the kept app runs (#378), the archived subagent
   steps, and the sessions whose steps could be moved there. Rows beyond 25 are counted.
-- `restore_archived`, `archive_subagent_steps`: `trash.restore`, `trash.restoreSubagentSteps`, `subagents.trash`. They lose nothing and
-  ask nothing, with one exception: restoring a session whose project was deleted registers the project's folder again (as
-  the window's Restore does), which is what `add_project` asks about, so that restore raises a card naming the folder. A
-  session not in the archive is refused before any call.
+- `restore_subagent_steps`, `archive_subagent_steps`: `trash.restoreSubagentSteps`, `subagents.trash`. They lose nothing and
+  ask nothing.
 - `delete_archived` and `delete_all_archived` delete for good, behind a card in every preset (`ASSISTANT_CHANGE`, allow or deny only).
   A session or steps that are not in the archive are refused before the card, so a live session cannot be deleted this way.
   The card names the session (or the counts, the size and up to ten names), what goes with it (the tool's conversation
   file, a worktree marked for removal) and that it cannot be undone. After Allow the archive is read again and the host
   deletes exactly what the card named and is still there, one `trash.purge` / `trash.purgeSubagentSteps` (with the `upTo`
   the card listed) / `trash.purgeRuns` (one call per machine) at a time, as the window's Delete all archived sessions does; `trash.empty` is
-  not used, because it takes everything in the archive, also what arrived after the card. A session restored or deleted while the card
-  stood is left alone and said so, and so is one restored and archived again (its `deletedAt`, message count or what goes
-  with it differ from the row the card named); one that failed to delete stays and is reported, and the rest go on.
+  not used, because it takes everything in the archive, also what arrived after the card. A session deleted while the card
+  stood is left alone and said so; one that failed to delete stays and is reported, and the rest go on.
 
 **Trust** (#1219, third slice). The `centralu` tool's commands `list_projects` and `set_project_trust { project, trusted }`
 (`TrustFlow`, `sessions/trust-flow.ts`, through the same window RPC as the preferences) are the project list's and the
@@ -145,7 +142,7 @@ window's channel), grouped, and for each group one of three states.
 | Sessions: start, message, stop. `agents.createSession`, `agents.send`, `agents.interrupt`, `agents.forkConversation`, `agents.switchTool`, `agents.exportHandoff*`, `agents.updateSettings` | Has it | `sessions` (`start`, `stop`), `mail` (`send`), the `centralu` commands `handoff_session` and `update_session_settings`, each behind the target's preset |
 | Reading sessions. `sessions.list`, `messages.load`, `messages.subagent`, `messages.search`, `agents.worktreeStatus`, `agents.autoCompact` | Has it | `sessions` (`find`, `read`) |
 | Answering a waiting session. `agents.respondApproval`, `agents.answerQuestion` | **Person** | A card is the person's to answer (#2633): the Assistant is told a session it gave work waits on the person and reads the card with `sessions` read; a session that needs its decision asks it by mail ([delegated-turns.md](../delegation/delegated-turns.md)) |
-| Deleting a session. `agents.deleteSession` | Has it: `sessions` archive, for any session, with no card (design §6); a starred one after `unstar` | An archived session stays readable and comes back with `restore_archived`; deleting for good is `delete_archived`'s card. A busy session is archived too: its process stops, and the senders of the mail it owed are told (W19, `TrashFlow.archive`) |
+| Deleting a session. `agents.deleteSession` | Has it: `sessions` archive, for any session, with no card (design §6); a starred one after `unstar` | An archived session stays readable; deleting for good is `delete_archived`'s card. A busy session is archived too: its process stops, and the senders of the mail it owed are told (W19, `TrashFlow.archive`) |
 | Restart or resume. `agents.restartSession`, `agents.resumeSession` | Has it | A send to an asleep or stopped session wakes it |
 | Housekeeping of a session. `sessions.rename`, `agents.clearBackgroundTasks` | Has it (#1219, fourth slice) | `rename_session` (a worker session; the answer quotes the old name, so it can be set back) and `clear_background_tasks` (ended tasks only; running ones stay): no card |
 | Reading how the agent CLIs stand. `agents.detect`, `agents.usage`, `agents.models` | Has it (#1219, fourth slice) | `agent_status` (installed, logged in, plan and limits) and `agent_models`: read only |
@@ -161,7 +158,7 @@ window's channel), grouped, and for each group one of three states.
 | Agent CLIs. `agents.applyVersions` | Has it (#1219, fourth slice) | `apply_agent_versions`: the header's "restart idle sessions on the new CLI", at once and with no card; each restart ends a turn only when idle, and a busy session, or one that spoke within the last minute (`keepQuiet`: the Assistant is not the person's own button), is named and left |
 | Notifications. The switches `approval`, `done`, `whenFocused`, `sound` (`notifyPolicy` in `prefs.get` / `prefs.set`, which still carries `error` and `allDone` for older builds; the window no longer raises those two, 2026-10-20) | **Has it** (#1306) | `set_preferences notifications`, no card, except to turn `approval` off, or `sound` while it would still notify. They moved from the window's workspace snapshot into the host's preferences record (as the text size did, #312), carried from the snapshot once; the window reads and writes them through the host and hears every change (`prefs_changed`) |
 | When agents compact (#1376). `autoCompact` in `prefs.get` / `prefs.set` | **This change** | `set_preferences { autoCompact: { controlled?, share?, idleShare?, nudge?, nudgeFirst?, nudgeSecond? } }`; no card (reversible, and only about when an agent compacts). Reaches a session when its process next starts |
-| The session archive. `trash.list`, `trash.read`, `trash.restore`, `trash.restoreSubagentSteps`, `subagents.usage`, `subagents.trash` | **This change** | List, restore a session or its subagent steps, move subagent steps to the archive: no card. `trash.read` (an archived conversation) and `trash.readRun`: not an errand: `sessions` read reads an archived conversation, with its fencing; a second reader of conversation text would need its own |
+| The session archive. `trash.list`, `trash.read`, `trash.restoreSubagentSteps`, `subagents.usage`, `subagents.trash` | **This change** | List, restore subagent steps, move subagent steps to the archive: no card. `trash.read` (an archived conversation) and `trash.readRun`: not an errand: `sessions` read reads an archived conversation, with its fencing; a second reader of conversation text would need its own |
 | Deleting for good. `trash.purge`, `trash.purgeSubagentSteps`, `trash.purgeRuns`, `trash.empty` | **This change**, behind a card naming what goes | One session, or one session's archived steps (`delete_archived`), or all of it (`delete_all_archived`). `trash.empty` itself is not called: it takes everything there is, and `delete_all_archived` deletes what its card named, one call each |
 | Workspace layout. `workspace.save`, `workspace.load`, `grid.get`, `grid.set` | **Person** | The window's own state, written whole by one writer (`saveWorkspace`); a second writer erases the other's fields |
 | Projects. `projects.add`, `projects.inspect`, `projects.create`, `projects.createPreview` | Has it | `add_project` and `create_project` behind a card, but for an empty folder in the default location (#2643) |

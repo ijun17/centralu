@@ -19,7 +19,7 @@ export class HandoffMarkers {
    * The JOIN drops markers whose session is gone, so a dead session holds no note.
    */
   handoffPredecessors(): Set<string> {
-    // A successor in the trash still claims its note (#204): restoring it must find the note it was handed, so only deleting it for good lets the note go
+    // A successor in the trash still claims its note (#204): it stays readable there, so only deleting it for good lets the note go
     const rows = this.db
       .prepare<unknown[], { payload: string }>(
         `/* includes the archive: an archived successor keeps its note */

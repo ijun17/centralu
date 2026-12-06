@@ -247,19 +247,13 @@ describe('deleting a session', () => {
     await rpc('agents.deleteSession', { sessionId: s.id })
     expect(await reach()).toEqual({ sessions: false, grid: false, search: false, listTool: false, recall: false, read: 'archived' })
 
-    // The way back: listed with what it holds, readable, restorable
+    // Listed with what it holds, and readable
     const trash = (await rpc('trash.list', {})) as { sessions: TrashedSession[]; bytes: number }
     expect(trash.sessions.map((x) => [x.id, x.project?.id, x.project?.exists, x.messages])).toEqual([[s.id, p.id, true, before.length]])
     expect(trash.bytes).toBeGreaterThan(0)
     expect(said(await rpc('trash.read', { sessionId: s.id }))).toEqual(before)
-    await rpc('trash.restore', { sessionId: s.id })
-    // Back in its lists and in search; the grid is layout and is not put back
-    expect(await reach()).toEqual({ sessions: true, grid: false, search: true, listTool: true, recall: true, read: 'live' })
-    expect(said(await rpc('messages.load', { sessionId: s.id, limit: 100 }))).toEqual(before)
-    expect(events.some((e) => e.type === 'session_created' && e.sessionId === s.id)).toBe(true)
 
     // Only deleting it for good, from the session archive, takes the conversation
-    await rpc('agents.deleteSession', { sessionId: s.id })
     await rpc('trash.purge', { sessionId: s.id })
     expect(await rpc('messages.load', { sessionId: s.id, limit: 100 })).toEqual([])
     expect(((await rpc('trash.list', {})) as { sessions: unknown[] }).sessions).toEqual([])

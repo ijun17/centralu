@@ -468,16 +468,9 @@ describe.each([
     expect(listed.bytes).toBeGreaterThan(0)
     expect((await h.platform.trash.read(s.id)).map((m) => [m.seq, m.role, m.payload])).toEqual(said)
 
-    const back = await h.platform.trash.restore(s.id)
-    expect(back).toMatchObject({ session: { id: s.id, projectId: p.id }, project: null })
-    expect((await h.platform.agents.listSessions()).some((x) => x.id === s.id)).toBe(true)
-    expect((await h.platform.trash.list()).sessions.some((x) => x.id === s.id)).toBe(false)
-
-    await h.platform.agents.deleteSession(s.id)
     await h.platform.trash.purge(s.id)
     expect((await h.platform.trash.list()).sessions.some((x) => x.id === s.id)).toBe(false)
     await expect(h.platform.trash.read(s.id)).rejects.toThrow(/Not in the session archive/)
-    await expect(h.platform.trash.restore(s.id)).rejects.toThrow(/Not in the session archive/)
   })
 
   it('the mailbox is empty on a fresh host, and a mail that is not there is refused', async () => {

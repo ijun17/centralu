@@ -83,7 +83,7 @@ const CENTRALU_LABELS: Record<string, string> = {
   set_preferences: 'Changed preferences',
   apply_agent_versions: 'Moved idle sessions to the new agent CLI',
   list_archive: 'Listed the session archive',
-  restore_archived: 'Restored from the session archive',
+  restore_subagent_steps: 'Restored from the session archive',
   archive_subagent_steps: 'Moved subagent steps to the session archive',
   delete_session: 'Moved a session to the session archive',
   rename_session: 'Renamed a session',

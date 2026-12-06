@@ -13,7 +13,7 @@ import {
 } from '../../entities.js'
 import { MessageFile, MessageImage } from '../files.js'
 import { UnreachedMachine } from '../../machines.js'
-import { CommandInfo, ProjectInfo } from '../projects.js'
+import { CommandInfo } from '../projects.js'
 import {
   SessionInfo,
   StoredMessage,
@@ -172,7 +172,6 @@ export const sessionsResults = {
   }),
   'trash.purgeRuns': z.object({ purged: z.number() }),
   'trash.read': z.array(StoredMessage),
-  'trash.restore': z.object({ session: SessionInfo, project: ProjectInfo.nullable() }),
   'trash.purge': z.object({ ok: z.literal(true) }),
   'subagents.usage': z.object({
     sessions: z.array(SubagentStepsHeld),

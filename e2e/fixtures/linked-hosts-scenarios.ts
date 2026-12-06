@@ -90,7 +90,6 @@ export function linkedHostsTests(): void {
         await page.getByTestId(`delete-session-${id}`).click()
         await page.getByTestId('confirm-delete-yes').click()
         await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
-        await expect(page.getByTestId('toast-action')).toHaveText('Undo')
         const trash = (await hubCall(pair.hub.port, 'trash.list', {})) as { sessions: { id: string }[] }
         expect(trash.sessions.map((s) => s.id)).toContain(id)
       })

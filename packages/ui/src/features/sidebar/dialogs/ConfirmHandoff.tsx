@@ -78,7 +78,7 @@ export function ConfirmHandoff({
           >
             When the new session is ready, this session is archived — and{' '}
             <span className="text-danger">deleting it for good there deletes the {toolLabel} conversation file
-            too</span>. Until then, Settings → Archive reads it and restores it.
+            too</span>. Until then, Settings → Archive reads it.
             {(working || backgroundTasks > 0) && (
               <span className="mt-1 block text-ink-signal" data-testid="handoff-stops-note">
                 {working ? 'It is working now: the note holds what is stored so far, and archiving ends its turn' : 'Archiving stops it'}

@@ -73,8 +73,7 @@ server given no state, asks. Turning the setting on stays an ask. The rule for `
 restore, widens what agents, apps or machines may do without the person, or brings in code that later runs unasked;
 and everything the Centralu tools card in every preset is `asks` too. A test reads the Assistant's flows
 (`sessions/*-flow.ts`) and fails when a window method they call after their card (in the same block) is everyday here,
-unless it is a read made again after Allow; a card raised only in some branches (restoring a session whose project was
-deleted) is not seen by it. A refusal is `ok: false` with
+unless it is a read made again after Allow; a card raised only in some branches is not seen by it. A refusal is `ok: false` with
 `data: { refused: 'rights', rights }` and a line in the host's log naming the method; the socket stays open.
 
 **The card for a limited call** (`host-requests.ts`, slice 3). An `asks` call is held, and the host raises a

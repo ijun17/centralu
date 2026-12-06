@@ -214,7 +214,7 @@ export class UserAppAdoption {
 
   /**
    * A project was deleted, or sessions left the session archive for good (#1204): gives back the folders of deleted projects that
-   * nothing in the session archive can restore any more. Only once the host is ready (the first `run`); that run checks too
+   * no session in the session archive names any more. Only once the host is ready (the first `run`); that run checks too
    */
   settle(): Promise<void> {
     if (!this.ready) return Promise.resolve()
@@ -274,7 +274,7 @@ export class UserAppAdoption {
 
   /**
    * Whether the folder this record names is free to give back: its project is gone, no other project is registered at
-   * the folder (the person may have added it again), and nothing in the session archive would register one there
+   * the folder (the person may have added it again), and no session in the session archive names it
    */
   private released(record: AdoptedRecord, dir: string): boolean {
     const projects = this.deps.store.projects.listProjects()
@@ -311,7 +311,7 @@ export class UserAppAdoption {
     return 'stays'
   }
 
-  /** The folders of deleted projects that nothing in the session archive can restore, given back (`ExternalApps.returnAdoptedApp`) */
+  /** The folders of deleted projects that no session in the session archive names, given back (`ExternalApps.returnAdoptedApp`) */
   private async giveBack(): Promise<void> {
     let records: [string, AdoptedRecord][] = []
     try {

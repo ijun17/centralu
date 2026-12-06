@@ -9,8 +9,10 @@ import type { HandedOffBy, MovedCan, MovedChild, MovedState } from './session-te
 
 /** What a handoff's move of the original's children reaches of the session manager (#428), read when used, never kept */
 export type HandoffChildrenHost = Pick<DelegationHost, 'children' | 'emit' | 'meta' | 'nameOf' | 'onEvent' | 'sessionTexts' | 'store'> &
-  Pick<SessionTrashHost, 'delegationFlow' | 'hostCards' | 'mailPoke'> &
+  Pick<SessionTrashHost, 'delegationFlow' | 'hostCards'> &
   {
+    /** The mail that waited for the session may go (#1347). Never throws */
+    mailPoke: (sessionId: string) => void
     /** Whether a turn runs in the session for anyone: its state, or a wait on it not settled yet (`TurnInputs.turnRunning`) */
     turnRunning: (m: SessionInfo) => boolean
     /** The apps a session attached itself (#1638) */

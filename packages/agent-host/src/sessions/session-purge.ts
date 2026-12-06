@@ -32,7 +32,7 @@ export type SessionPurgeHost = {
 /**
  * Deleting archived sessions for good, the session archive's one step that cannot be undone: one session, every one, and the
  * tool files of sessions gone. `op` is the archive's one-move-at-a-time per session (`SessionTrash.trashOp`), so a purge never
- * runs beside a restore of the same session.
+ * runs beside another purge or the archiving of the same session.
  */
 export class SessionPurge {
   constructor(
@@ -98,7 +98,7 @@ export class SessionPurge {
       }
       /*
        * The recovery files go only once the rows are gone (#647): cleared first, a failed database step would leave
-       * a trash entry nothing can restore. Set aside before, so a folder that cannot be removed still stops the
+       * a trash entry whose recovery files are gone. Set aside before, so a folder that cannot be removed still stops the
        * purge while the entry is retryable; put back when the rows stay.
        */
       const recoveryRemoval = await stageWorktreeRecoveryRemoval(sessionId)

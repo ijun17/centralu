@@ -61,14 +61,13 @@ One session = one agent process (Claude Code, Codex or another coding agent).
 - Handoff: session's ⋯ → Hand off to a fresh session… — the app builds a note from the stored
   conversation, and the new session starts from
   that note. You can choose the receiving tool. The dialog archives the original session after the
-  handoff by default (it can be restored from Settings → Archive); a checkbox keeps it instead. The Assistant can hand a session off too
+  handoff by default; a checkbox keeps it instead. The Assistant can hand a session off too
   (its handoff_session command), after you approve its card unless the session is at rest and runs under a preset the Assistant has itself; the original stays. A worktree session cannot be
   handed off yet.
 - Archiving: session's ⋯ → Archive session…. The session leaves the sidebar and goes to the session
-  archive (Settings → Archive), where the person can read it, restore it, or delete it for good.
+  archive (Settings → Archive), where the person can read it or delete it for good.
   A dialog asks first, for every session, and also asks whether deleting it for good should delete the
-  conversation file on the tool's side (on by default); with the worktree kept it lists anything the archive drops that Undo does
-  not bring back, and the toast after it offers Undo. Nothing is
+  conversation file on the tool's side (on by default); with the worktree kept it lists anything the archive drops. Nothing is
   deleted on its own; turning that off leaves the conversation on the tool, so it can be loaded again
   from the past-conversation list in the New session window.
 - There is no menu to change a session's agent (claude ↔ codex). A new tool does not know the old
@@ -113,7 +112,7 @@ Changing a live session's settings restarts the conversation in place — the ch
 the next turn on.
 App settings (the Settings button in the top bar): Assistant (change the Centralu tools
 and approved skills; every session can always look at other sessions), Agents (how many agents run per project, how deep they may start agents, which model each difficulty runs), Apps (the app list), Notifications, Appearance, Permissions (saved approval rules),
-Shortcuts (the shortcut list), Archive (archived sessions: read, restore, or delete for good), and Updates.`,
+Shortcuts (the shortcut list), Archive (archived sessions: read or delete for good), and Updates.`,
 
   updates: `# Updates
 Check from Settings → Updates. It reports a new version based on the npm registry, and the person

@@ -149,7 +149,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
     }),
   },
   'trash.read': session(messages),
-  'trash.restore': session(fields({ session: sessionInfo, project: projectInfo })),
   'trash.purge': session(),
   'subagents.trash': session(),
   'trash.restoreSubagentSteps': session(),

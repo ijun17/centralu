@@ -208,10 +208,6 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     expect(await s.subagentSteps.restore('s1')).toBe(false)
     expect(await s.subagentSteps.purge('s1', Number.MAX_SAFE_INTEGER)).toBe(false)
     expect(s.trash.listTrash()[0]!.bytes).toBe(bytesOf('s1', A, 1, 3))
-    // Restored, the session's steps are still in the session archive
-    await s.trash.restoreSession('s1', 'p1')
-    expect(s.subagentSteps.listTrashed()).toEqual([expect.objectContaining({ sessionId: 's1', steps: 3 })])
-    await s.trash.trashSession('s1', KEEP_ALL)
     await s.trash.purgeSession('s1')
     expect(rowsLeft(s)).toBe(0)
     s.close()

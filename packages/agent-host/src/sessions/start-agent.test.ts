@@ -513,8 +513,6 @@ describe('starting another agent in the same project', () => {
       expect(w.store.trash.trashedSession(c)?.session).toMatchObject({ askedBy: s, parentSessionId: null })
       expect(w.store.messages.loadMessages(c, 50).some((m) => JSON.stringify(m.payload).includes('Research complete.'))).toBe(true)
       expect(w.events).toContainEqual({ type: 'session_deleted', sessionId: c })
-      await w.mgr.trash.restoreSession(c)
-      expect(childrenOf(s).map((child) => child.id)).toContain(c)
     })
 
     it('waits for child disposal mid-turn before trashing, without stopping the parent\'s own turn', async () => {

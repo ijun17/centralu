@@ -72,7 +72,7 @@ export class HandoffNotes {
     await sweepHandoffNotes(
       (owner) =>
         this.host.meta.has(owner) ||
-        // A session in the session archive still owns its note (#204) — restoring it must find it; only purging lets it go
+        // A session in the session archive still owns its note (#204); only purging lets it go
         this.host.store.trash.trashedIds().has(owner) ||
         this.host.store.handoffs.handoffPredecessors().has(owner),
       projectId,

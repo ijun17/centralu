@@ -201,7 +201,7 @@ export class SessionManager {
   readonly toolQueries: ToolQueries
   /** The sessions an external app owns: its builder and the agents it asks for (app-sessions.ts) */
   readonly appSessions: AppSessions
-  /** A session's way to the session archive and back: delete, list, restore, purge (session-trash.ts) */
+  /** A session's way to the session archive: delete, list, purge (session-trash.ts) */
   readonly trash: SessionTrash
   /** When a session's process is replaced, and the background work a restart waits for (restart-policy.ts) */
   private readonly restartPolicy: RestartPolicy

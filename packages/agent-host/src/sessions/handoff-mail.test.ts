@@ -235,17 +235,6 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     expect(events.some((e) => e.type === 'notice' && e.sessionId === second && e.text.includes('mail message "G gives A work" (unread, now waiting for you)'))).toBe(true)
   })
 
-  it('does not give the mail back to an original restored from the archive', async () => {
-    const h = host()
-    const { project, parent } = await parentOf(h)
-    const g = await session(h, project)
-    const given = give(h, g, parent, 'G gives A work')
-    const heir = await handOff(h, project, parent)
-    await h.mgr.trash.restoreSession(parent)
-    expect(read.row(given.id, at(heir))).toMatchObject({ settled: null })
-    expect(read.row(given.id, at(parent))).toBeUndefined()
-  })
-
   it('moves the work the person gave the original', async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
@@ -295,7 +284,7 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     const heir = await handOff(h, project, parent, false)
     h.mgr.rename(heir, 'Successor')
     const asks = (await h.mgr.trash.archiveIfAtRest(parent)) as { archived: false; asks: string[] }
-    expect(asks.asks).toContain('It holds a message waiting for it ("G gives A work"); it goes to "Successor", which took over from it, and stays there if it is restored.')
+    expect(asks.asks).toContain('It holds a message waiting for it ("G gives A work"); it goes to "Successor", which took over from it.')
   })
 })
 
@@ -321,7 +310,7 @@ describe('mail the move cannot simply re-point (#1580 review)', () => {
     give(h, parent, heir, 'A gives B work')
     ask(h, x, [parent], 'X asks A')
     const asks = (await h.mgr.trash.archiveIfAtRest(parent)) as { archived: false; asks: string[] }
-    expect(asks.asks).toContain('It holds a message waiting for it ("X asks A"); it goes to "Successor", which took over from it, and stays there if it is restored.')
+    expect(asks.asks).toContain('It holds a message waiting for it ("X asks A"); it goes to "Successor", which took over from it.')
     expect(asks.asks.some((l) => l.includes('A gives B work'))).toBe(false)
     await h.mgr.trash.trashSession(parent)
     const notice = events.find((e) => e.type === 'notice' && e.sessionId === heir)
@@ -332,7 +321,7 @@ describe('mail the move cannot simply re-point (#1580 review)', () => {
 })
 
 describe('the re-check of the review fixes (#1580)', () => {
-  it("leaves nothing waiting for a restored original of the heir's own question, which stays the heir's", async () => {
+  it("leaves nothing waiting for an archived original of the heir's own question, which stays the heir's", async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
     const heir = await handOff(h, project, parent, false)
@@ -340,7 +329,6 @@ describe('the re-check of the review fixes (#1580)', () => {
     const question = ask(h, heir, [parent], 'which branch?')
     await h.mgr.trash.trashSession(parent)
     expect(read.row(question.id, at(heir))).toBeUndefined()
-    await h.mgr.trash.restoreSession(parent)
     expect(pendingFor(parent, question.id)).toBe(false)
   })
 
@@ -355,7 +343,7 @@ describe('the re-check of the review fixes (#1580)', () => {
     const fromX = ask(h, parent, [x], 'A asks X')
     answer(h, x, fromX.id, 'X answers: that')
     const one = (await h.mgr.trash.archiveIfAtRest(parent)) as { archived: false; asks: string[] }
-    expect(one.asks).toContain('It holds a message waiting for it ("X answers: that"); it goes to "Successor", which took over from it, and stays there if it is restored.')
+    expect(one.asks).toContain('It holds a message waiting for it ("X answers: that"); it goes to "Successor", which took over from it.')
     // The heir's own answer is not counted
     expect(one.asks.some((l) => l.includes('B answers'))).toBe(false)
     const g = await session(h, project)
@@ -363,7 +351,7 @@ describe('the re-check of the review fixes (#1580)', () => {
     ask(h, g, [parent], 'G asks A')
     const more = (await h.mgr.trash.archiveIfAtRest(parent)) as { archived: false; asks: string[] }
     expect(more.asks).toContain(
-      'It holds 3 messages waiting for it ("X answers: that", "G gives A work", "G asks A"); they go to "Successor", which took over from it, and stay there if it is restored.',
+      'It holds 3 messages waiting for it ("X answers: that", "G gives A work", "G asks A"); they go to "Successor", which took over from it.',
     )
   })
 })

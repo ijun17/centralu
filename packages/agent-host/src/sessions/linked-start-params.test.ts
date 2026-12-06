@@ -114,11 +114,8 @@ describe('a session a linked computer starts, under the preset it carries (#1273
   })
 
   // #1273: the mark lives beside the row, so a session read back from the store must carry it
-  it('keeps the mark through a host restart and through the session archive and back', async () => {
+  it('keeps the mark through a host restart', async () => {
     const child = await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })
-    await rpc('agents.deleteSession', { sessionId: child.id })
-    const back = (await rpc('trash.restore', { sessionId: child.id })) as { session: { startedFromHub?: boolean } }
-    expect(back.session.startedFromHub).toBe(true)
     expect(mgr.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
     await mgr.tenure.disposeAll()
     mgr = new HostSessionManager(store, scriptedAdapters(), () => {})

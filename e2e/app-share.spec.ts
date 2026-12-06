@@ -402,6 +402,65 @@ test.describe('versions (E-1)', () => {
     await expect(pinned.getByTestId('versions-restore-previous')).toHaveCount(0)
     await expect(pinned.getByTestId('version-restore')).toHaveCount(0)
   })
+
+  // Pressing Undo or Dismiss removes the element under the pointer or the focus, which never says it left: the toast after it must still go by itself
+  test.describe('a toast goes by itself after Undo or Dismiss took the previous one away', () => {
+    async function restoredPrevious(page: Page) {
+      await page.goto('/?mock=1')
+      await page.evaluate(
+        (v) => (window as any).__mock.appVersions.set('_user/notes', v),
+        { kind: 'snapshots', snapshots: [snap('s2', 2_000_000, 'started', true), snap('s1', 1_000_000, 'started')] },
+      )
+      await setApps(page, [app('notes', null, { name: 'Notes' })])
+      await page.getByTestId('app-row-_user/notes').click()
+      const pinned = page.getByTestId('pinned-app-_user/notes')
+      await pinned.getByTestId('pinned-versions-toggle').click()
+      await pinned.getByTestId('versions-restore-previous').click()
+      await expect(page.getByTestId('toast-action')).toHaveText('Undo')
+    }
+
+    test('Undo clicked', async ({ page }) => {
+      await restoredPrevious(page)
+      await page.getByTestId('toast-action').click()
+      await page.mouse.move(5, 5)
+      // The undo's own toast offers nothing, so a toast with no action is the next one
+      await expect(page.getByTestId('toast')).toContainText('Restored Notes')
+      await expect(page.getByTestId('toast-action')).toHaveCount(0)
+      await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 6000 })
+    })
+
+    test('Undo pressed with the keyboard', async ({ page }) => {
+      await restoredPrevious(page)
+      await page.mouse.move(5, 5)
+      await page.getByTestId('toast-action').focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('toast')).toContainText('Restored Notes')
+      await expect(page.getByTestId('toast-action')).toHaveCount(0)
+      await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 6000 })
+    })
+
+    test('Dismiss clicked, then a toast that only says something', async ({ page }) => {
+      await restoredPrevious(page)
+      await page.getByTestId('toast-dismiss').click()
+      await expect(page.getByTestId('toast')).toHaveCount(0)
+      await page.mouse.move(5, 5)
+      await page.evaluate(() => (window as any).__store.getState().setToast('Something else happened'))
+      await expect(page.getByTestId('toast')).toContainText('Something else happened')
+      await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 6000 })
+    })
+
+    test('while the pointer rests on a toast with an Undo, it stays past its time', async ({ page }) => {
+      // The 8 s are the page's clock, run forward here: waiting them out took 20 s on a CI runner, which is the test's own limit
+      await page.clock.install()
+      await restoredPrevious(page)
+      await page.getByTestId('toast').hover()
+      await page.clock.runFor(9000)
+      await expect(page.getByTestId('toast-action')).toBeVisible()
+      await page.mouse.move(5, 5)
+      await page.clock.runFor(9000)
+      await expect(page.getByTestId('toast')).toHaveCount(0)
+    })
+  })
 })
 
 test.describe('app links (E-4)', () => {

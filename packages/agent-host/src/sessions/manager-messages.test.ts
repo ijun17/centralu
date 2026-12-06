@@ -650,14 +650,11 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     expect(leaks(codexAdapter.lastOpts?.systemPromptAppend ?? '')).toEqual([])
   })
 
-  it('they follow the session into the session archive and back, and go with it for good', async () => {
+  it('they follow the session into the session archive, and go with it for good', async () => {
     const { a } = await setup()
     await rpc('agents.deleteSession', { sessionId: a.id })
     expect(leaks(await rpc('trash.read', { sessionId: a.id }))).toEqual([])
     expect((await rpc('messages.subagent', { sessionId: a.id, parentCallId: AGENT }) as StoredMessage[]).length).toBe(4)
-    await rpc('trash.restore', { sessionId: a.id })
-    expect(store.messages.loadSubagentMessages(a.id, AGENT).length).toBe(4)
-    await rpc('agents.deleteSession', { sessionId: a.id })
     await rpc('trash.purge', { sessionId: a.id })
     expect(store.messages.loadSubagentMessages(a.id, AGENT)).toEqual([])
   })

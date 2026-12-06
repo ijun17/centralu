@@ -35,8 +35,9 @@ export type ProjectCreationTexts = {
  * What making a project reaches of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectCreationHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'onEvent' | 'store'> & Pick<SessionTrashHost, 'appsHub' | 'projectInfo'> & {
+export type ProjectCreationHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'onEvent' | 'store'> & Pick<SessionTrashHost, 'appsHub'> & {
   readonly creationTexts: ProjectCreationTexts
+  projectInfo: (id: string, path: string) => Promise<ProjectInfo>
 }
 
 /** What a folder is, as `projects.inspect` answers (#1220) */

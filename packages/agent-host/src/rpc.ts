@@ -65,7 +65,7 @@ import type {
 export type RpcServices = {
   /**
    * A project was deleted or sessions left the trash for good: a deleted project that a user-folder app had become gives
-   * that folder back once nothing in the trash can restore it (#1204, `UserAppAdoption.settle`)
+   * that folder back once nothing in the trash names it (#1204, `UserAppAdoption.settle`)
    */
   settleDeletedProjects?: () => Promise<void>
   /** What deleting a project may do to its folder (#1301, `UserAppAdoption.outlook`); absent: nothing does */
@@ -813,12 +813,6 @@ export function createRpcHandler(
     'trash.list': async () => mgr.trash.listTrash(),
     'trash.read': async ({ sessionId, limit, beforeSeq }) => {
       return mgr.trash.readTrashed(sessionId, limit, beforeSeq)
-    },
-    'trash.restore': async (p) => {
-      const r = await mgr.trash.restoreSession(p.sessionId)
-      // A project registered again is a project added — its apps are read the same way (`projects.add`)
-      if (r.project) externalApps?.refresh()
-      return r
     },
     'trash.purge': async (p) => {
       await mgr.trash.purgeSession(p.sessionId)

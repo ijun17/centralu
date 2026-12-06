@@ -148,25 +148,6 @@ describe('the mail tool of the Assistant', () => {
   })
 })
 
-describe('a session restored from the trash', () => {
-  // Handled takes only the mark off (design 5.4): the mail itself is still the reader's
-  it('takes the mail that waited for it, the work it held among it, marked handled', async () => {
-    const worker = await create()
-    // In a turn, so the mail waits for its end
-    handleOf(worker.id).send('working')
-    const task = personTask(worker.id, 'the work it held')
-    send(PERSON, worker.id, 'while you were away')
-    await w.rpc('agents.deleteSession', { sessionId: worker.id })
-    expect(read.row(task.id, addressOf(worker.id))).toMatchObject({ settled: 'done' })
-    clock.t += 3_000
-    await w.rpc('trash.restore', { sessionId: worker.id })
-    await settle()
-    // Both in one input, listed (W9)
-    expect(handleOf(worker.id).sent.some((t) => t.includes('2 messages') && t.includes('"while you were away"') && t.includes('"the work it held"'))).toBe(true)
-    expect(read.row(task.id, addressOf(worker.id))).toMatchObject({ settled: 'done' })
-  })
-})
-
 describe('what a session is to the delivery', () => {
   it('working is a turn, a standing card a card, a turn’s end is ready for its next message, gone is gone, idle is ready with whether it is live and takes quiet input', async () => {
     const s = await create()

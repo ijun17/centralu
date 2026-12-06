@@ -1,31 +1,25 @@
 import type { ModelWindows } from './auto-compact.js'
-import { restoreWorktreeRecovery, worktreeRecoveryBytes, type WorktreeRecovery } from '../dev-services/worktree-recovery.js'
+import { worktreeRecoveryBytes, type WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { SessionAppsHub } from './session-apps.js'
 import type { TurnWait } from './turn-wait.js'
-import { basename } from 'node:path'
 import { plainQuoted } from '../tool-answers.js'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import {
   atRest,
-  isInTurn,
   type NormalizedEvent,
   type PermissionPreset,
-  type ProjectInfo,
-  type SessionInfo,
   type StoredMessage,
   type TrashedRun,
   type SubagentStepsHeld,
   type TrashedSession,
   type TrashedSubagentSteps,
   type ToolName,
-  isAssistantKind,
 } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from './session-purge.js'
 import { Starred } from './starred.js'
 import { attachmentBytes } from '../dev-services/attachments.js'
-import { withHubMark } from './hub-preset.js'
 import { handoffNoteBytes } from '../dev-services/handoff-notes.js'
 import type { DelegationFlow } from './delegation-flow.js'
 import type { WorktreeSessions } from './worktree-sessions.js'
@@ -56,16 +50,11 @@ export type SessionTrashHost = SessionPurgeHost & {
   mailWork: (sessionId: string) => string[] | null
   /** What a handoff's move would give `heir` of its mail if it went now (`Handoffs.handOverPreview`); null when the mailbox could not be read */
   mailHandOverPreview: (sessionId: string, heir: string) => HandedOverMessage[] | null
-  /** The session is back: the mail that waited for it may go (#1347). Never throws */
-  mailPoke: (sessionId: string) => void
-  gitTrust: (projectId: string | null) => { trusted: boolean; }
   readonly handles: Map<string, SessionHandle>
   handoffHeir: (sessionId: string) => string | null
   readonly hostCards: HostCards
   moveChildren: (from: string, to: string, scope: 'kept' | 'goes' | 'removed') => unknown
-  onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
   readonly prCheckedAt: Map<string, number>
-  projectInfo: (id: string, path: string) => Promise<ProjectInfo>
   readonly modelWindows: Pick<ModelWindows, "forget">
   /** A wake or a resume under way (`SessionManager.resuming`): the session is about to take a turn */
   readonly resuming: ReadonlyMap<string, unknown>
@@ -79,10 +68,10 @@ export type SessionTrashHost = SessionPurgeHost & {
 }
 
 /**
- * A session's way to the session archive and back (#428). The archive was called the trash until #1404, so the code
+ * A session's way to the session archive (#428). The archive was called the trash until #1404, so the code
  * keeps `trash`, `Trashed` and `trashSession`; say "archive" in anything a person or an agent reads.
  * It does: archiving a session once even when asked twice, with what it held let go;
- * listing and reading the session archive; restoring a session; purging one or all, with a worktree's recovery folder. Moved out
+ * listing and reading the session archive; purging one or all, with a worktree's recovery folder. Moved out
  * of the session manager as it was; what it reaches of the manager is `SessionTrashHost`.
  */
 export class SessionTrash {
@@ -100,8 +89,7 @@ export class SessionTrash {
    * note, the tool's conversation file and its worktree stay until the person deletes it for good in Settings (`purgeSession`).
    * @param removeWorktree remove the worktree **when it is purged**. The default keeps it, as hours of an agent's work can be
    * sitting there: it stays registered with git and in place while archived, as moving the folder leaves git's record pointing
-   * at nothing (`git worktree prune` or a `gc` then drops it) and Claude files a conversation by its working directory, so a
-   * restored session would not find its own history.
+   * at nothing (`git worktree prune` or a `gc` then drops it).
    * @param removeExternal delete the tool's conversation file **when it is purged**. It stays where the tool keeps it while
    * archived: only the tool's own delete knows its layout (the Claude SDK's `deleteSession`), and left in place it is a second
    * way back (the tool, and **+ → Past conversations**, still have it).
@@ -133,15 +121,14 @@ export class SessionTrash {
     deleted = false,
   ): Promise<boolean> {
     /*
-     * A restore or a purge still running (#839): a restore makes the session live only at its end, so a delete now found
-     * no session, told the windows it was gone, and the restore then brought it back behind that word
+     * A purge still running (#839) is the one that stands
      */
-    if (this.trashBusy.has(sessionId)) throw rpcError('That session is already being restored or deleted', 'refused', { data: { reason: 'busy' } })
+    if (this.trashBusy.has(sessionId)) throw rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } })
     const pending = this.trashing.get(sessionId)
     if (pending) {
       /*
        * A worktree cleanup cannot ride on a delete that started first (#647): that one writes a trash record without
-       * the recovery snapshot, and removing the worktree after it would leave nothing a restore could bring back.
+       * the recovery snapshot, and removing the worktree after it would leave its work nowhere.
        */
       if (recovery || fromCleanup) throw rpcError('The session is already being deleted without its recovery snapshot', 'refused', { data: { reason: 'busy' } })
       // A delete already under way is the one that stands (`trashIfQuiet`)
@@ -186,7 +173,7 @@ export class SessionTrash {
   }
 
   /**
-   * What moving the session to the session archive drops that restoring does not bring back, in words for a card (see the lines of
+   * What moving the session to the session archive drops, in words for a card (see the lines of
    * `trashSessionOnce` that let go of what the session held): work it waits on, reports its children owe it, what the
    * person allowed it to read
    */
@@ -194,7 +181,7 @@ export class SessionTrash {
     const name = (id: string) => plainQuoted(this.host.meta.get(id)?.name ?? id, 60)
     const out: string[] = []
     /*
-     * Work in the mailbox (#1512, mailbox §7.7): restoring does not bring it back. What waited for its answer is settled `gone` and its
+     * Work in the mailbox (#1512, mailbox §7.7). What waited for its answer is settled `gone` and its
      * senders are told. A session that handed over gives all of it to the session that inherited its handoff instead (#1574, `moveChildren`
      * in `trashSessionOnce`), which the lines name.
      */
@@ -205,7 +192,7 @@ export class SessionTrash {
     if (heir && plan) {
       // Exactly what the move would do (#1574, mailbox §7.7): every message it holds that waits for it goes to the heir
       if (plan.length) {
-        out.push(`It holds ${plan.length === 1 ? 'a message' : `${plan.length} messages`} waiting for it (${subjects(plan.map((m) => m.firstLine))}); ${plan.length === 1 ? 'it goes' : 'they go'} to ${name(heir)}, which took over from it, and ${plan.length === 1 ? 'stays' : 'stay'} there if it is restored.`)
+        out.push(`It holds ${plan.length === 1 ? 'a message' : `${plan.length} messages`} waiting for it (${subjects(plan.map((m) => m.firstLine))}); ${plan.length === 1 ? 'it goes' : 'they go'} to ${name(heir)}, which took over from it.`)
       }
     } else if (!mail) out.push('Its mailbox could not be read, so what it holds there is not known.')
     else {
@@ -306,7 +293,7 @@ export class SessionTrash {
       await handle.dispose().catch(() => {})
       this.host.handles.delete(sessionId)
     }
-    // Its process is gone with it, and a restored session starts a new one (#648)
+    // Its process is gone with it (#648)
     this.host.restartPolicy.forgetBackground(sessionId)
     /*
      * The message being streamed is written out, not dropped: the rows stay, and an archived conversation that stops
@@ -326,7 +313,7 @@ export class SessionTrash {
     this.host.forgetCommits(sessionId)
     this.host.cardRests.forget(sessionId)
     this.host.stopWatchingReconnect(sessionId)
-    // A wait to continue it goes with it: restored from the trash, it continues nothing by itself (#1415)
+    // A wait to continue it goes with it (#1415)
     this.host.turnContinue.forget(sessionId)
     this.host.meta.delete(sessionId)
     await this.host.store.trash.trashSession(sessionId, {
@@ -337,8 +324,7 @@ export class SessionTrash {
       removeWorktree: removeWorktree && !!m.worktree,
       ...(recovery ? { recovery } : {}),
     })
-    // Tears down this session's inline app views (M4 B-1) — releases whatever app it was holding onto. A
-    // restored conversation reopens them from its history
+    // Tears down this session's inline app views (M4 B-1) — releases whatever app it was holding onto
     this.host.appsHub?.sessionGone(sessionId)
     // The work it held in the mailbox moves on (§3.3): a thread it was assigned is open again, one it owned is the person's
     this.host.mailGone(sessionId, { deleted, heir: this.host.handoffHeir(sessionId) !== null })
@@ -346,18 +332,18 @@ export class SessionTrash {
     return true
   }
 
-  /** Only one trash operation per session at a time — a purge racing a restore would restore half of a deleted session */
+  /** Only one trash operation per session at a time: two purges would delete one session's files twice */
   private readonly trashBusy = new Set<string>()
 
-  /** Whether a restore or a delete for good of this session is under way (#1662: a worktree is not taken from under it) */
+  /** Whether a delete for good of this session is under way (#1662: a worktree is not taken from under it) */
   archiveBusy(sessionId: string): boolean {
     return this.trashBusy.has(sessionId)
   }
 
   private async trashOp<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
-    // A delete still running counts (#839): the session is in the session archive before its last steps, which would undo a restore
+    // A delete still running counts (#839): the session is in the session archive before its last steps
     if (this.trashBusy.has(sessionId) || this.trashing.has(sessionId) || this.host.worktrees.worktreeCleanup.has(sessionId)) {
-      throw rpcError('That session is already being restored or deleted', 'refused', { data: { reason: 'busy' } })
+      throw rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } })
     }
     this.trashBusy.add(sessionId)
     try {
@@ -440,70 +426,6 @@ export class SessionTrash {
       throw rpcError(`Not in the session archive: ${sessionId}`, 'session_not_found')
     }
     return this.host.record.loadMessages(sessionId, limit, beforeSeq)
-  }
-
-  /**
-   * Brings a session back from the session archive as it was (#204): same id, same messages, same rules, its commit links and
-   * app runs still pointing at it, its search index rebuilt.
-   *
-   * Where it goes when its project was deleted meanwhile: the folder is registered again **under the same id**, so
-   * everything keyed by that id lines up again — the worktree folder (`<worktrees>/<project id>/<session id>`), the
-   * handoff notes (`<data>/handoff/<project id>/`), the commit links and app runs that stayed with the session. If
-   * the folder is registered already under another id, it goes there. If the folder is gone too, it refuses and
-   * says where the folder was: a project session without its folder cannot run, and it stays readable in the session archive.
-   *
-   * A live-only state (working, waiting for approval) comes back idle, as it does after a restart: there is no
-   * process behind it. Other states come back as they were, so one that was waiting for the person is in the inbox again.
-   */
-  async restoreSession(sessionId: string): Promise<{ session: SessionInfo; project: ProjectInfo | null }> {
-    return this.trashOp(sessionId, async () => {
-      await this.host.recoveryRepair
-      const t = this.host.store.trash.trashedSession(sessionId)
-      if (!t) throw rpcError(`Not in the session archive: ${sessionId}`, 'session_not_found')
-      const { record } = t
-      let projectId: string | null = null
-      let registered: ProjectInfo | null = null
-      if (record.projectId) {
-        const projects = this.host.store.projects.listProjects()
-        const home =
-          projects.find((p) => p.id === record.projectId) ??
-          (record.projectPath ? projects.find((p) => p.path === record.projectPath) : undefined)
-        if (home) {
-          projectId = home.id
-        } else if (record.projectPath && existsSync(record.projectPath) && statSync(record.projectPath).isDirectory()) {
-          this.host.store.projects.addProject({
-            id: record.projectId,
-            path: record.projectPath,
-            name: record.projectName ?? basename(record.projectPath),
-          })
-          projectId = record.projectId
-          registered = await this.host.projectInfo(projectId, record.projectPath)
-        } else {
-          throw rpcError(`Its project was deleted and its folder is gone${record.projectPath ? ` (${record.projectPath})` : ''} — put the folder back, then restore`)
-        }
-      } else if (isAssistantKind(t.session.kind) && this.host.store.sessions.assistantId()) {
-        // Two central Assistants would answer the same questions; the app has one (FR-11)
-        throw rpcError('Another assistant is in place — the app runs one at a time')
-      }
-      let recovered: { branch: string; notice: string } | undefined
-      if (record.recovery && t.session.worktree && projectId) {
-        const repo = this.host.store.projects.listProjects().find((p) => p.id === projectId)!.path
-        recovered = await restoreWorktreeRecovery(sessionId, repo, t.session.worktree.path, t.session.worktree.branch, record.recovery, this.host.gitTrust(projectId))
-      }
-      const back = await this.host.store.trash.restoreSession(sessionId, projectId)
-      if (!back) throw rpcError(`Not in the session archive: ${sessionId}`, 'session_not_found')
-      const fixed = isInTurn(back.state) ? { ...back, state: 'idle' as const, waitingSince: null } : back
-      if (recovered && fixed.worktree) fixed.worktree = { ...fixed.worktree, branch: recovered.branch }
-      if (fixed !== back || recovered) this.host.store.sessions.upsertSession(fixed)
-      // Started from a linked computer (#1273): its mark is kept beside the row until the purge, and comes back with it
-      this.host.meta.set(sessionId, withHubMark(this.host.store.settings, fixed))
-      const session = { ...this.host.meta.get(sessionId)!, live: false }
-      this.host.emit({ type: 'session_created', sessionId, session })
-      // Its receipts and memberships were kept in the trash (§4.1), and its mail goes now; the work it held has moved on and is not given back
-      this.host.mailPoke(sessionId)
-      if (recovered) this.host.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'worktree recovery', text: recovered.notice })
-      return { session, project: registered }
-    })
   }
 
   // Deleting for good, every sweep of what is left and emptying the archive are session-purge.ts's

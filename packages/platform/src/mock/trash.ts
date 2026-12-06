@@ -1,11 +1,9 @@
-import { isInTurn, type ProjectInfo, type SessionInfo, type StoredMessage, type SubagentStepsHeld, type TrashedRun, type TrashedSubagentSteps } from '@cc/protocol/client'
+import type { SessionInfo, StoredMessage, SubagentStepsHeld, TrashedRun, TrashedSubagentSteps } from '@cc/protocol/client'
 import type { MockClock } from './clock.js'
 import type { SessionStore } from './session-store.js'
 import type { ProjectStore } from './project-store.js'
-import type { ToolsMock } from './tools.js'
 import type { GridMock } from './grid.js'
 import type { Emit } from './event-bus.js'
-import { mockProjectInfo } from './session-info.js'
 import { mockError } from './mock-error.js'
 
 /** The session archive (#204), behind the `trash` port: deleting a session moves it here until it is deleted for good */
@@ -93,32 +91,6 @@ export class TrashMock {
       if (!t) throw mockError(`Not in the session archive: ${sessionId}`, 'session_not_found')
       const filtered = beforeSeq ? t.messages.filter((m) => m.seq < beforeSeq) : t.messages
       return filtered.slice(-limit)
-    },
-    restore: async (sessionId: string) => {
-      const t = this.trashBin.get(sessionId)
-      if (!t) throw mockError(`Not in the session archive: ${sessionId}`, 'session_not_found')
-      let registered: ProjectInfo | null = null
-      let projectId: string | null = null
-      const trashedProject = t.project
-      if (trashedProject) {
-        const home =
-          this.projectStore.list.find((x) => x.id === trashedProject.id) ?? this.projectStore.list.find((x) => x.path === trashedProject.path)
-        if (home) projectId = home.id
-        else {
-          // The mock has no disk: the folder is always there, so the project is registered again under its id
-          const p = mockProjectInfo({ id: trashedProject.id, path: trashedProject.path, name: trashedProject.name, defaultTool: this.toolsMock.firstRegisteredTool() })
-          this.projectStore.list.push(p)
-          projectId = p.id
-          registered = this.projectStore.withGit(p)
-        }
-      }
-      const live = isInTurn(t.session.state)
-      const session: SessionInfo = { ...t.session, projectId, ...(live ? { state: 'idle' as const, waitingSince: null } : {}) }
-      this.trashBin.delete(sessionId)
-      this.store.sessions.set(sessionId, session)
-      this.store.messages.set(sessionId, t.messages)
-      this.emit({ type: 'session_created', sessionId, session: { ...session } })
-      return { session: { ...session }, project: registered }
     },
     purge: async (sessionId: string) => {
       const t = this.trashBin.get(sessionId)
@@ -233,7 +205,6 @@ export class TrashMock {
     private readonly emit: Emit,
     private readonly store: SessionStore,
     private readonly projectStore: ProjectStore,
-    private readonly toolsMock: ToolsMock,
     private readonly gridMock: GridMock,
   ) {}
 }

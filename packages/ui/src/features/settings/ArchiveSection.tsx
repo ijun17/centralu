@@ -15,13 +15,12 @@ import { SubagentStepsHeldList, TrashedSubagentStepsRow, stepsCount } from './Su
 import { SettingsCard, SettingsEmpty, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 
 /**
- * Settings → Archive (#204): the way back for a deleted session, which is otherwise gone to the person (FR-20). Each
- * can be read, restored or deleted for good (only here), with what it still takes on this machine: a store of all ever
+ * Settings → Archive (#204): where a deleted session stays, which is otherwise gone to the person (FR-20). Each
+ * can be read or deleted for good (only here), with what it still takes on this machine: a store of all ever
  * pasted should not keep it out of sight. Nothing empties the archive by itself, so the total leads.
  */
 export function ArchiveSection() {
   const platform = usePlatform()
-  const restoreFromTrash = useStore((s) => s.restoreFromTrash)
   const trashSubagentSteps = useStore((s) => s.trashSubagentSteps)
   const restoreSubagentSteps = useStore((s) => s.restoreSubagentSteps)
   // The session archive list is read by `useLoad`: a failure is an error beside an empty box (with a retry), never "Loading…"
@@ -226,15 +225,6 @@ export function ArchiveSection() {
                   </button>
                   <button
                     type="button"
-                    className="text-ink-faint hover:text-ink disabled:opacity-50"
-                    disabled={busy}
-                    onClick={() => void act(s.id, () => restoreFromTrash(s.id))}
-                    data-testid={`trash-restore-${s.id}`}
-                  >
-                    Restore
-                  </button>
-                  <button
-                    type="button"
                     className="text-ink-faint hover:text-danger disabled:opacity-50"
                     disabled={busy}
                     onClick={() => setConfirming(`session:${s.id}`)}
@@ -351,7 +341,7 @@ const PAGE = 200
 
 /**
  * An archived conversation, read-only and plain (words, tool calls by name, boundaries): it is here to be recognised
- * before restoring or deleting, so nothing in it can be answered, opened or run.
+ * before deleting, so nothing in it can be answered, opened or run.
  */
 function ArchiveReader({ session, onBack }: { session: TrashedSession; onBack: () => void }) {
   const platform = usePlatform()

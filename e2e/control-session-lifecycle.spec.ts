@@ -281,12 +281,12 @@ test('deleting a session: once confirmed it leaves the list and goes to the sess
 
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
-  // "Cannot be undone" is not the truth — where it goes, and how it comes back or goes for good
+  // "Cannot be undone" is not the truth — where it goes, and how it is read or goes for good
   await expect(page.getByTestId('delete-trash-note')).toContainText(
     'Chat history and attachments stay in Centralu’s session archive',
   )
   await expect(page.getByTestId('delete-trash-note')).toContainText(
-    'Settings → Archive reads it, restores it, or deletes it for good',
+    'Settings → Archive reads it or deletes it for good',
   )
   await page.getByTestId('confirm-delete-yes').click()
 

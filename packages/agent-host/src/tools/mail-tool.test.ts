@@ -97,7 +97,7 @@ describe('mail to an archived session', () => {
     const r = await runTool(contextFor(PARENT, world(), { mail: box }), 'mail', { action: 'reply', args: { mailId: 'h.m_9', text: 'done' } })
     expect(r).toEqual({
       isError: true,
-      text: 'Not sent: "worker" (5e0c91aa) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "5e0c91aa"}).\nInstead: start a new session, or ask the person to restore it.',
+      text: 'Not sent: "worker" (5e0c91aa) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "5e0c91aa"}).\nInstead: start a new session.',
     })
   })
 })

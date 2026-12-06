@@ -804,7 +804,7 @@ usedCredentialsFile?.load()
 const router: Router = new Router({
   local: createRpcHandler(mgr, adapters, {
     signIns,
-    // A deleted project gives back the user-folder app it had become, once the session archive cannot restore it (#1204)
+    // A deleted project gives back the user-folder app it had become, once no archived session names it (#1204)
     settleDeletedProjects: () => userAppAdoption.settle(),
     // And what a delete may do to the folder, for the dialog that asks (#1301)
     deleteOutlook: (projectId) => userAppAdoption.outlook(projectId),

@@ -19,7 +19,7 @@ import { keepOldRun } from '../dev-services/store/kept-runs.test-helpers.js'
  * name. Each makes the window's own call (here the real RPC handler on a real store), so a session id is checked as the
  * window checks it.
  */
-const COMMANDS = ['list_archive', 'restore_archived', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived'] as const
+const COMMANDS = ['list_archive', 'restore_subagent_steps', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived'] as const
 
 let root: string
 let store: Store
@@ -118,97 +118,33 @@ describe('list_archive', () => {
   })
 })
 
-describe('restore_archived and archive_subagent_steps', () => {
-  it('bring a session back, and move a session\'s subagent steps to the session archive and back, with no card', async () => {
-    const gone = await trashed('Came back')
+describe('restore_subagent_steps and archive_subagent_steps', () => {
+  it('move a session\'s subagent steps to the session archive and back, with no card', async () => {
     const busy = await newSession('Busy')
     addSteps(busy.id, 4)
     const orc = await mgr.assistant()
-
-    const back = await run(orc.id, 'restore_archived', { sessionId: gone.id })
-    expect(back.isError).toBeFalsy()
-    expect(back.text).toBe(`Restored "Came back" [${gone.id}] from the session archive.`)
-    expect(await live()).toContain(gone.id)
-    expect((await trash()).sessions).toEqual([])
 
     const moved = await run(orc.id, 'archive_subagent_steps', { sessionId: busy.id })
     expect(moved.text).toMatch(/^Moved 4 subagent steps \(.+\) of .+ to the session archive\. Its conversation and launch cards stay/)
     expect((await trash()).subagentSteps.map((t) => t.sessionId)).toEqual([busy.id])
 
-    const restored = await run(orc.id, 'restore_archived', { sessionId: busy.id, what: 'steps' })
+    const restored = await run(orc.id, 'restore_subagent_steps', { sessionId: busy.id })
     expect(restored.text).toContain('back under their launch cards')
     expect((await trash()).subagentSteps).toEqual([])
     expect(card(orc.id)).toBeUndefined()
   })
 
-  it('says so when a session holds no steps to move, and refuses a session that is not in the session archive, as the window does', async () => {
+  it('says so when a session holds no steps to move, and refuses a session with none in the session archive, as the window does', async () => {
     const live1 = await newSession('Live')
     const orc = await mgr.assistant()
     expect((await run(orc.id, 'archive_subagent_steps', { sessionId: live1.id })).text).toContain('holds no subagent steps to move')
-    const notTrashed = await run(orc.id, 'restore_archived', { sessionId: live1.id })
+    const notTrashed = await run(orc.id, 'restore_subagent_steps', { sessionId: live1.id })
     expect(notTrashed.isError).toBe(true)
-    await expect(rpc('trash.restore', { sessionId: live1.id })).rejects.toThrow()
-    const badId = await run(orc.id, 'restore_archived', { sessionId: 'not an id' })
+    await expect(rpc('trash.restoreSubagentSteps', { sessionId: live1.id })).rejects.toThrow()
+    const badId = await run(orc.id, 'restore_subagent_steps', { sessionId: 'not an id' })
     expect(badId.isError).toBe(true)
     expect(badId.text).toBe('Not run: a session is named by its id, and no session you can see matches "not an id".')
-    await expect(rpc('trash.restore', { sessionId: 'not an id' })).rejects.toThrow(/Not a session id/)
-  })
-})
-
-describe('restore_archived of a session whose project was deleted', () => {
-  async function trashedWithDeletedProject() {
-    // Longer than a name is shown (60 characters) on every OS: a path is shown whole
-    const other = join(root, 'other-proj', 'a-folder-name-long-enough-that-the-whole-path-passes-sixty-characters')
-    mkdirSync(other, { recursive: true })
-    const p = (await trustedProject(rpc, other)) as { id: string }
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: other, tool: 'claude' })) as SessionInfo
-    await rpc('agents.deleteSession', { sessionId: s.id })
-    await rpc('projects.delete', { projectId: p.id })
-    return { s, other }
-  }
-
-  it('asks naming the folder that will be registered again, then restores it on Allow', async () => {
-    const { s, other } = await trashedWithDeletedProject()
-    const orc = await mgr.assistant()
-    const { question, r } = await answered(orc.id, 'restore_archived', { sessionId: s.id }, 'allow')
-    expect(question).toContain('Its project')
-    expect(question).toContain('was deleted, so restoring registers its folder')
-    // The whole path, on every OS: a path cut as a name is (60 characters) names another place
-    expect(question).toContain(`registers its folder ${JSON.stringify(other)} as a project again`)
-    expect(r.text).toContain('from the session archive.')
-    expect(r.text).toContain('had been deleted; its folder is registered again')
-    expect(await live()).toContain(s.id)
-    expect(((await rpc('projects.list', {})) as { path: string }[]).map((x) => x.path)).toContain(other)
-  })
-
-  // Design §10: the archive's refusal reaches the agent as its fact, worded by the tools, never the window's sentence
-  it("says the project folder is gone, in the window's own sentence, when it went after the card", async () => {
-    const { s, other } = await trashedWithDeletedProject()
-    const orc = await mgr.assistant()
-    const { r } = await answered(orc.id, 'restore_archived', { sessionId: s.id }, 'allow', async () => rmSync(other, { recursive: true, force: true }))
-    expect(r.isError).toBe(true)
-    expect(r.text).toBe(`Nothing changed: Its project was deleted and its folder is gone (${other}) — put the folder back, then restore`)
-    expect((await trash()).sessions.map((x) => x.id)).toEqual([s.id])
-  })
-
-  it('restores nothing and registers no folder when the person denies it', async () => {
-    const { s } = await trashedWithDeletedProject()
-    const orc = await mgr.assistant()
-    const { r } = await answered(orc.id, 'restore_archived', { sessionId: s.id }, 'deny')
-    expect(r.isError).toBe(true)
-    expect(r.text).toMatch(/did not approve it, so nothing was restored/)
-    expect((await trash()).sessions.map((x) => x.id)).toEqual([s.id])
-    expect(await live()).not.toContain(s.id)
-  })
-
-  it('asks nothing for a session whose project is still there, and refuses one that is not in the session archive', async () => {
-    const orc = await mgr.assistant()
-    const gone = await trashed('Plain')
-    expect((await run(orc.id, 'restore_archived', { sessionId: gone.id })).isError).toBeFalsy()
-    expect(card(orc.id)).toBeUndefined()
-    const none = await run(orc.id, 'restore_archived', { sessionId: gone.id })
-    expect(none.isError).toBe(true)
-    expect(none.text).toMatch(/is not in the session archive; list_archive shows what is\. Nothing was restored/)
+    await expect(rpc('trash.restoreSubagentSteps', { sessionId: 'not an id' })).rejects.toThrow(/Not a session id/)
   })
 })
 
@@ -217,7 +153,7 @@ describe("the Assistant's sessions archive", () => {
   const listed = async () => ((await rpc('sessions.list', {})) as SessionInfo[]).map((s) => s.id)
   const archive = (caller: string, sessionId: string) => mgr.runCentraluTool(caller, 'sessions', { action: 'archive', args: { sessionId } })
 
-  it("moves an idle session with no card, keeping what the window's delete keeps, and restore_archived brings it back (#1512)", async () => {
+  it("moves an idle session with no card, keeping what the window's delete keeps (#1512)", async () => {
     const orc = await mgr.assistant()
     const s = await newSession('Old work')
     const r = await archive(orc.id, s.id)
@@ -229,9 +165,6 @@ describe("the Assistant's sessions archive", () => {
     // The two boxes of the window's delete stay unchecked: nothing goes for good with it
     expect(inTrash.conversationFile).not.toBe('remove')
     expect(inTrash.worktree?.remove ?? false).toBe(false)
-    const back = await run(orc.id, 'restore_archived', { sessionId: s.id })
-    expect(back.isError).toBeFalsy()
-    expect(await listed()).toContain(s.id)
   })
 
   it('refuses before moving anything: itself, an id no session has, a bad id', async () => {
@@ -379,35 +312,20 @@ describe('delete_all_archived', () => {
     expect((await trash()).sessions.length).toBe(1)
   })
 
-  it('never deletes what the card did not name: a session restored meanwhile stays, one trashed meanwhile stays', async () => {
-    const restored = await trashed('Restored meanwhile')
+  it('never deletes what the card did not name: one deleted meanwhile is said, one trashed meanwhile stays', async () => {
+    const meanwhile = await trashed('Deleted meanwhile')
     await trashed('Goes')
     const orc = await mgr.assistant()
     let late = ''
     const { r } = await answered(orc.id, 'delete_all_archived', {}, 'allow', async () => {
-      await rpc('trash.restore', { sessionId: restored.id })
+      await mgr.trash.purgeSession(meanwhile.id)
       late = (await trashed('Late arrival')).id
     })
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('Deleted for good: 1 session.')
-    expect(r.text).toContain('Not what the card named when it was answered (restored, deleted or deleted again meanwhile), so left alone: "Restored meanwhile".')
+    expect(r.text).toContain('Not what the card named when it was answered (deleted meanwhile), so left alone: "Deleted meanwhile".')
     expect(r.text).toContain('The session archive now holds 1 session, 0 app runs and subagent steps of 0 sessions.')
     expect((await trash()).sessions.map((s) => s.id)).toEqual([late])
-    expect(await live()).toContain(restored.id)
-  })
-
-  it('leaves a session alone that was restored and trashed again while the card stood', async () => {
-    const again = await trashed('Again')
-    await trashed('Plain')
-    const orc = await mgr.assistant()
-    const { r } = await answered(orc.id, 'delete_all_archived', {}, 'allow', async () => {
-      await rpc('trash.restore', { sessionId: again.id })
-      await new Promise((resolve) => setTimeout(resolve, 5))
-      await rpc('agents.deleteSession', { sessionId: again.id })
-    })
-    expect(r.text).toContain('Deleted for good: 1 session.')
-    expect(r.text).toContain('Not what the card named when it was answered (restored, deleted or deleted again meanwhile), so left alone: "Again".')
-    expect((await trash()).sessions.map((x) => x.id)).toEqual([again.id])
   })
 
   it('asks nothing when the session archive is already empty', async () => {

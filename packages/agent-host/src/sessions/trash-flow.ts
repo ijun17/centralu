@@ -30,11 +30,9 @@ export type ArchiveTexts = {
   stepsArchived(f: { sessionId: string; steps: number; bytes: number }): string
   notListed(id: string): string
   cannotArchive: string
-  /** A session the archive refused to take, by the reason word it named (`busy`: a restore or delete under way; `worktree_removing`; another) */
+  /** A session the archive refused to take, by the reason word it named (`busy`: a delete under way; `worktree_removing`; another) */
   notArchived(f: { id: string; name: string }, reason: string): string
   stepsRestored(id: string): string
-  notToRestore(id: string): string
-  restored(f: { name: string; id: string; project: string | null }): string
   noStepsToDelete(id: string): string
   stepsDeleted(name: string): string
   notToDelete(id: string): string
@@ -62,7 +60,7 @@ export function goesWith(s: TrashedSession): string[] {
 /** Where a row is kept, when it is not on this computer */
 export const where = (m: { machine?: string | null }) => (m.machine ? ` on the linked machine ${shown(m.machine)}` : '')
 
-/** Whether a trashed row is still what a card named: not restored and deleted again since, nor changed in what goes with it */
+/** Whether a trashed row is still what a card named: unchanged in what goes with it */
 function sameRow(a: TrashedSession, b: TrashedSession): boolean {
   return a.deletedAt === b.deletedAt && a.messages === b.messages && a.conversationFile === b.conversationFile && a.worktree?.path === b.worktree?.path && a.worktree?.remove === b.worktree?.remove
 }
@@ -71,10 +69,10 @@ function sameRow(a: TrashedSession, b: TrashedSession): boolean {
 export const archivesUnreached = (names: readonly string[]): string => `The session archive on ${names.join(', ')} could not be reached`
 
 /**
- * The Assistant's session archive commands (#1219): `list_archive`, `restore_archived` and `archive_subagent_steps` act at once, as
+ * The Assistant's session archive commands (#1219): `list_archive`, `restore_subagent_steps` and `archive_subagent_steps` act at once, as
  * the window's Archive screen does; `delete_archived` and `delete_all_archived` delete for good, and wait for a card that names
  * what goes (an `other` card, `ASSISTANT_CHANGE`, every preset, allow or deny only). Each is the call the window
- * makes (`trash.list`, `trash.restore`, `subagents.trash`, `trash.purge`, `trash.purgeSubagentSteps`,
+ * makes (`trash.list`, `trash.restoreSubagentSteps`, `subagents.trash`, `trash.purge`, `trash.purgeSubagentSteps`,
  * `trash.purgeRuns`) through the router, so a linked machine's session archive is reached the way the window reaches it.
  *
  * A delete is checked once, before its card. Deleting all reads the session archive again after Allow and deletes only what the
@@ -99,15 +97,16 @@ export class TrashFlow {
     if (!rpc) return { ok: false, error: this.texts.noWindow }
     try {
       // The window's own check of an id, said before the session archive is read to look for it
-      if (req.action === 'restore' || req.action === 'delete') {
+      if (req.action === 'restore_steps' || req.action === 'delete') {
         const id = SessionId.safeParse(req.sessionId)
         if (!id.success) return { ok: false, error: issuesOf(id.error) }
       }
       switch (req.action) {
         case 'list':
           return await this.list(rpc)
-        case 'restore':
-          return await this.restore(rpc, sessionId, req.sessionId, req.what, signal)
+        case 'restore_steps':
+          await callWindow(rpc, 'trash.restoreSubagentSteps', { sessionId: req.sessionId })
+          return { ok: true, text: this.texts.stepsRestored(req.sessionId) }
         case 'archive_steps': {
           const r = await callWindow(rpc, 'subagents.trash', { sessionId: req.sessionId })
           return { ok: true, text: this.texts.stepsArchived({ sessionId: req.sessionId, steps: r.steps, bytes: r.bytes }) }
@@ -118,7 +117,7 @@ export class TrashFlow {
           return await this.empty(rpc, sessionId, signal)
       }
     } catch (e) {
-      // The window's own sentence (owner 12-05: a restore, a delete or the archive steps' refusal is a rare admin error, not a fact)
+      // The window's own sentence (owner 12-05: a steps restore, a delete or the archive steps' refusal is a rare admin error, not a fact)
       return { ok: false, error: errorMessage(e) }
     }
   }
@@ -154,28 +153,6 @@ export class TrashFlow {
       return { ok: false, error: this.texts.notArchived({ id, name: here.name }, reason) }
     }
     return { ok: true }
-  }
-
-  private async restore(rpc: WindowRpc, caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<TrashAnswer> {
-    if (what === 'steps') {
-      await callWindow(rpc, 'trash.restoreSubagentSteps', { sessionId: id })
-      return { ok: true, text: this.texts.stepsRestored(id) }
-    }
-    // A session whose project was deleted brings the project back: its folder is registered again, which asks like add_project
-    const row = (await this.read(rpc)).sessions.find((x) => x.id === id)
-    if (!row) return { ok: false, error: this.texts.notToRestore(id) }
-    if (row.project && !row.project.exists) {
-      const refused = await this.ask(
-        caller,
-        `Restore ${shown(row.name)}${where(row)} from the session archive? Its project ${shown(row.project.name)} was deleted, so restoring registers its folder ` +
-          `${row.project.path ? shownPath(row.project.path) : '(whose path is gone)'} as a project again, untrusted, as the Archive screen's Restore does.`,
-        signal,
-        'restored',
-      )
-      if (refused) return { ok: false, error: refused }
-    }
-    const r = await callWindow(rpc, 'trash.restore', { sessionId: id })
-    return { ok: true, text: this.texts.restored({ name: r.session.name, id: r.session.id, project: r.project?.name ?? null }) }
   }
 
   private async delete(rpc: WindowRpc, caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<TrashAnswer> {
@@ -227,7 +204,7 @@ export class TrashFlow {
     )
     if (refused) return { ok: false, error: refused }
 
-    // Only what the card named and is still there: a session restored meanwhile stays, one added meanwhile stays
+    // Only what the card named and is still there: one added meanwhile stays
     const now = await this.read(rpc)
     const nowById = new Map(now.sessions.map((s) => [s.id, s]))
     const gone: string[] = []
@@ -274,7 +251,7 @@ export class TrashFlow {
   }
 
   /** The delete card, allow or deny only (`ASSISTANT_CHANGE`): the refusal the Assistant reads, or null once allowed */
-  private async ask(sessionId: string, question: string, signal?: AbortSignal, notDone: 'deleted' | 'restored' | 'archived' = 'deleted'): Promise<string | null> {
-    return askChange(this.host.hostCards, { sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied(notDone), withdrawn: this.texts.withdrawn(`nothing was ${notDone}`) } })
+  private async ask(sessionId: string, question: string, signal?: AbortSignal): Promise<string | null> {
+    return askChange(this.host.hostCards, { sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied('deleted'), withdrawn: this.texts.withdrawn('nothing was deleted') } })
   }
 }

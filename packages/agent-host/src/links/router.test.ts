@@ -27,7 +27,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     }
     // A list read as an object was spread into one (`{ 0: … }`); a missing list was invented as an empty one
     expect(ROUTES['apps.create'].kind === 'project' && ROUTES['apps.create'].result?.([1], q)).toStrictEqual([1])
-    expect(ROUTES['trash.restore'].kind === 'session' && ROUTES['trash.restore'].result?.(['x'], q)).toStrictEqual(['x'])
+    expect(ROUTES['trash.readRun'].kind === 'machine' && ROUTES['trash.readRun'].result?.(['x'], q)).toStrictEqual(['x'])
     expect(ROUTES['terminal.list'].kind === 'project' && ROUTES['terminal.list'].result?.({}, q)).toStrictEqual({})
     expect(ROUTES['agents.applyVersions'].kind === 'machine' && ROUTES['agents.applyVersions'].result?.({ restarted: ['s1'] }, q)).toStrictEqual({ restarted: ['m1.s1'] })
     // And what it can read is rewritten as before

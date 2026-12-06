@@ -11,7 +11,7 @@ import { dayText } from '../../timing.js'
 import { NO_WINDOW, notListed } from './words.js'
 
 /*
- * The session archive (#1219). Listing, restoring and moving subagent steps there act at once; deleting for good waits
+ * The session archive (#1219). Listing, and moving subagent steps there and back, act at once; deleting for good waits
  * for the person's card naming what goes. The flow passes the facts; `ARCHIVE_TEXTS` words each answer.
  */
 
@@ -26,15 +26,15 @@ export const ARCHIVE = [
     run: (_a, ctx) => trashFlow({ action: 'list' }, ctx),
   }),
   command('archive', {
-    name: 'restore_archived',
-    about: 'Brings a session back from the session archive, or (what "steps") puts its archived subagent steps back under their cards. No card.',
+    name: 'restore_subagent_steps',
+    about: "Puts a session's archived subagent steps back under their cards. No card.",
     asks: (a) => `to restore ${trustedJsonText(a.sessionId)}`,
-    args: z.object({ sessionId: ARCHIVED_ID, what: WHAT }),
-    run: ({ sessionId, what }, ctx) => trashFlow({ action: 'restore', sessionId: sessionId.trim(), what: what ?? 'session' }, ctx),
+    args: z.object({ sessionId: ARCHIVED_ID }),
+    run: ({ sessionId }, ctx) => trashFlow({ action: 'restore_steps', sessionId: sessionId.trim() }, ctx),
   }),
   command('archive', {
     name: 'archive_subagent_steps',
-    about: "Archives a live session's subagent steps (its conversation stays); restore_archived brings them back. No card.",
+    about: "Archives a live session's subagent steps (its conversation stays); restore_subagent_steps brings them back. No card.",
     args: z.object({ sessionId: ARCHIVED_ID }),
     run: ({ sessionId }, ctx) => trashFlow({ action: 'archive_steps', sessionId: sessionId.trim() }, ctx),
   }),
@@ -59,7 +59,7 @@ const ROWS = 25
 
 /** One archived session for list_archive */
 function archivedLine(s: TrashedSession): string {
-  const project = s.project ? `project ${shown(s.project.name)}${s.project.exists ? '' : ' (deleted: restoring registers its folder again)'}` : 'no project'
+  const project = s.project ? `project ${shown(s.project.name)}${s.project.exists ? '' : ' (deleted)'}` : 'no project'
   const keeps = s.conversationFile === 'keep' ? '; its tool conversation file stays' : ''
   const goes = goesWith(s)
   return `- ${shown(s.name)} [${s.id}]${where(s)}: ${project}; archived ${dayText(s.deletedAt)}; ${counted(s.messages, 'message')}, ${bytesText(s.bytes)}${goes.length ? `; deleting for good also removes ${goes.join(' and ')}` : ''}${keeps}`
@@ -75,7 +75,7 @@ function runLine(r: TrashedRun): string {
 
 /** Why the archive did not take a session, from the reason word it named */
 const NOT_ARCHIVED: Record<string, string> = {
-  busy: 'it is being restored or deleted right now. Try again once that is done',
+  busy: 'it is being deleted right now. Try again once that is done',
   worktree_removing: 'its worktree is being removed right now. Try again once that is done',
 }
 
@@ -90,9 +90,9 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
   listed: (trash, held) => {
     const out = [`The session archive: ${counted(trash.sessions.length, 'session')}, ${counted(trash.runs.length, 'app run')}, subagent steps of ${counted(trash.steps.length, 'session')}; ${bytesText(trash.bytes)} in all.`]
     if (trash.unreached.length) out.push(`Not listed: the session archive on ${trash.unreached.map((m) => shown(m.name)).join(', ')}, which could not be reached just now.`)
-    if (trash.sessions.length) out.push('Sessions (restore_archived; delete_archived deletes one for good):', ...rows(trash.sessions, archivedLine, ROWS))
+    if (trash.sessions.length) out.push('Sessions (delete_archived deletes one for good):', ...rows(trash.sessions, archivedLine, ROWS))
     if (trash.runs.length) out.push('Kept app runs (only delete_all_archived deletes these):', ...rows(trash.runs, runLine, ROWS))
-    if (trash.steps.length) out.push('Subagent steps in the session archive (restore_archived what "steps"; delete_archived what "steps"):', ...rows(trash.steps, stepsLine, ROWS))
+    if (trash.steps.length) out.push('Subagent steps in the session archive (restore_subagent_steps; delete_archived what "steps"):', ...rows(trash.steps, stepsLine, ROWS))
     if (held?.sessions.length) {
       out.push(
         'Sessions holding subagent steps that archive_subagent_steps can move to the session archive:',
@@ -104,14 +104,12 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
   },
   stepsArchived: ({ sessionId, steps, bytes }) =>
     steps
-      ? `Moved ${counted(steps, 'subagent step')} (${bytesText(bytes)}) of ${sessionId} to the session archive. Its conversation and launch cards stay; a subagent still running goes on writing its new steps under its card. restore_archived with what "steps" puts them back.`
+      ? `Moved ${counted(steps, 'subagent step')} (${bytesText(bytes)}) of ${sessionId} to the session archive. Its conversation and launch cards stay; a subagent still running goes on writing its new steps under its card. restore_subagent_steps puts them back.`
       : `${sessionId} holds no subagent steps to move.`,
   notListed: (id) => `${notListed(id)} Nothing was archived.`,
   cannotArchive: 'This host cannot archive a session from here.',
   notArchived: ({ id, name }, reason) => `${shown(name)} [${id}] was not archived: ${NOT_ARCHIVED[reason] ?? `it was refused (${reason})`}.`,
   stepsRestored: (id) => `Put the archived subagent steps of ${id} back under their launch cards.`,
-  notToRestore: (id) => `${id} is not in the session archive; list_archive shows what is. Nothing was restored.`,
-  restored: ({ name, id, project }) => `Restored ${shown(name)} [${id}] from the session archive.${project !== null ? ` Its project ${shown(project)} had been deleted; its folder is registered again.` : ''}`,
   noStepsToDelete: (id) => `${id} has no subagent steps in the session archive; list_archive shows what is there. Nothing was deleted.`,
   stepsDeleted: (name) => `Deleted the archived subagent steps of ${shown(name)} for good.`,
   notToDelete: (id) => `${id} is not in the session archive (only a session in the session archive can be deleted for good); list_archive shows what is. Nothing was deleted.`,
@@ -119,7 +117,7 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
   alreadyEmpty: (unreached) => `The session archive is already empty.${unreached.length ? ` ${archivesUnreached(unreached.map((m) => shown(m.name)))} and was not looked at.` : ''}`,
   emptied: ({ sessions, runs, steps, gone, failed, left }) => {
     const parts = [`Deleted for good: ${counted(sessions, 'session')}${runs ? `, ${counted(runs, 'app run')}` : ''}${steps ? `, the subagent steps of ${counted(steps, 'session')}` : ''}.`]
-    if (gone.length) parts.push(`Not what the card named when it was answered (restored, deleted or deleted again meanwhile), so left alone: ${gone.map(shown).join(', ')}.`)
+    if (gone.length) parts.push(`Not what the card named when it was answered (deleted meanwhile), so left alone: ${gone.map(shown).join(', ')}.`)
     if (failed.length) parts.push(`Stayed in the session archive: ${failed.map(failureText).join('; ')}`)
     if (left && left.sessions.length + left.runs.length + left.steps.length) parts.push(`The session archive now holds ${counted(left.sessions.length, 'session')}, ${counted(left.runs.length, 'app run')} and subagent steps of ${counted(left.steps.length, 'session')}.`)
     return parts.join(' ')

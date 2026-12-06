@@ -111,7 +111,7 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
 
 /** W24's one refusal for mail to an archived session, with how to read it */
 export function archivedRefusal(what: string, s: { id: string; name: string }): ToolOutput {
-  return toolRefusal(what, `${sessionLabel(s)} is archived, and an archived session gets no mail. It can still be read with ${call('sessions', 'read', { sessionId: shortId(s.id) })}.`, 'start a new session, or ask the person to restore it.')
+  return toolRefusal(what, `${sessionLabel(s)} is archived, and an archived session gets no mail. It can still be read with ${call('sessions', 'read', { sessionId: shortId(s.id) })}.`, 'start a new session.')
 }
 
 function cannotWrite(to: string, reason: Extract<Refusal, { why: 'cannot_write' }>['reason'], ops: MailView): string {

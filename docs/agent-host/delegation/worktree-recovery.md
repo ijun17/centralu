@@ -17,8 +17,8 @@ folder inside the worktree (#647), asleep or not: a session the child started wi
 works there, and after a host swap no session has a process, so a message would wake it right in the folder.
 The answer names those sessions so the parent deletes them first. While a cleanup runs, every session whose
 folder is inside that worktree is held like the child itself (no send, wake, resume or fork), and the
-occupants are checked again after the snapshot and again after archiving: one that came in meanwhile (restored
-from the archive, opened there) keeps the worktree in place, with the snapshot kept. A sidebar delete already
+occupants are checked again after the snapshot and again after archiving: one that came in meanwhile (opened
+there) keeps the worktree in place, with the snapshot kept. A sidebar delete already
 under way refuses it too, and a cleanup cannot join a delete that started first: that delete's archive record
 carries no recovery snapshot, so the worktree stays in place for that path. Failed capture leaves the worktree and branch in place. Once captured,
 the session goes to the archive, then the worktree (including initialized submodules) and branch are removed.
@@ -66,33 +66,14 @@ limit. Before any `git add`, a preflight refuses input above 256 MiB across all 
 untouched. Add/diff allow 120 seconds. The index is removed after capture. Clean, merged work creates only the small restore metadata, no patch
 or bundle. Archive byte totals include recovery files.
 
-Restore recreates the root branch/worktree at its saved tip and attempts both patches before making the
-session live (its CLI remains stopped). If the original branch name is occupied, it uses `recovered/<session id>`.
-An occupied original name is left alone, whoever made it. A recovery name is taken over when it is free, or
-when restore made it (#647): `git worktree add -b` creates the branch before the folder, so a failed attempt
-leaves the branch behind, and a retry reuses that leftover instead of failing on it. The mark is a ref under
-`refs/centralu/recovered/<branch>` at the saved tip; restore creates the mark and the branch together, both
-with the same one-time reflog message, and adopts a branch only when its creation entry matches the mark's.
-A branch the person deletes and makes again at the same commit has a new reflog, so it is never adopted and
-a numeric suffix is used instead: a later cleanup never deletes a branch the person made. A cleanup that
-deletes a recovery branch deletes its mark too, so saved commits do not stay reachable for good.
-If HEAD and the bundled stored branch differ, restore also creates `recovered/<session id>-stored-branch`
-at the stored tip and names it in the notice. An occupied recovery name gets a numeric suffix; a retry
-reuses a branch already at that tip. Existing branches are never overwritten.
-A notice offers the recovery paths and `git apply` / `git fetch <bundle> <ref>:<branch>` (`git bundle list-heads` lists saved refs) instructions; patches
-that cannot be applied and all submodule recovery remain available for manual recovery. A restore interrupted
-after creating the worktree does not reapply patches on retry, to preserve possible edits since the interruption.
-A `patches-applied` marker records the worktree path after both patches succeed. On retry the notice
-reports that prior success, preserving any subsequent edits. Without that marker it explicitly says
-patches were not applied on this retry and may need manual recovery. Recreating a missing worktree
-clears the old marker before applying patches again. Each later deletion uses a new snapshot so earlier
+Each later deletion uses a new snapshot so earlier
 files are retained. Deleting for good, including delete all archived sessions, removes the entire session recovery directory
 only after the rows are gone (#647): the directory is first moved aside, which fails where removal would and
 leaves the archive entry retryable, then deleted once the database step succeeds, or moved back when that step
-fails, so the entry stays restorable. A folder that cannot be moved back is logged and left aside under
+fails. A folder that cannot be moved back is logged and left aside under
 `<session id>.purging-<random>`; at startup such folders go back under their session's
 name while the entry is still in the archive (joining any snapshot made since), and are deleted once it is gone,
-so a crash at any point of a purge is repaired. Purge and restore wait for that repair; a folder that cannot
+so a crash at any point of a purge is repaired. Purge waits for that repair; a folder that cannot
 be repaired (held open on Windows) is logged and retried at the next start, and the others go on. No automatic archive expiry is implemented; expiry
 must use `purgeSession` if added. A superproject merge does not prove that module commits were pushed, so
 gitlinks in merged trunk history are scanned like unmerged ones (#623). Writes by other programs during capture are outside this session's lock.

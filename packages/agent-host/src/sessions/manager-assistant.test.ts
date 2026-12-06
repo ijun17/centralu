@@ -145,7 +145,7 @@ describe("the Centralu tools see only this app's sessions", () => {
       const { old, now, tools } = await staleWorld()
       const sentBefore = adapter.handleOf(now)?.sent.length ?? 0
       expect(await act(tools, 'mail', 'send', { to: old, text: 'hi', needsReply: false })).toEqual({
-        text: `Not sent: "Fix login" (${shortId(old)}) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "${shortId(old)}"}).\nInstead: start a new session, or ask the person to restore it.`,
+        text: `Not sent: "Fix login" (${shortId(old)}) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "${shortId(old)}"}).\nInstead: start a new session.`,
         isError: true,
       })
       expect(adapter.handleOf(now)?.sent.length ?? 0).toBe(sentBefore)
@@ -964,14 +964,13 @@ describe('coordinator sessions an older build left — an ordinary session now (
     expect(list.text).toContain(shortId(a.id))
   })
 
-  it('goes to the session archive and comes back like any other session', async () => {
+  it('goes to the session archive like any other session', async () => {
     const p = await addProject()
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
     const c = await oldCoordinator({ name: 'Old task', memberSessionIds: [a.id], roleAppend: 'Role text', appId: 'control' })
 
     await rpc('agents.deleteSession', { sessionId: c.id })
     expect(mgr.listSessions().some((s) => s.id === c.id)).toBe(false)
-    await rpc('trash.restore', { sessionId: c.id })
-    expect(mgr.listSessions().find((s) => s.id === c.id)).toMatchObject({ kind: 'coordinator', scopeSessionIds: [a.id] })
+    expect(store.trash.trashedSession(c.id)?.session).toMatchObject({ kind: 'coordinator', scopeSessionIds: [a.id] })
   })
 })

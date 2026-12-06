@@ -69,7 +69,7 @@ export type PreferencesRequest =
 /** One request of the Assistant's session archive commands (#1219), as the tool runner reads its arguments */
 export type TrashRequest =
   | { action: 'list' }
-  | { action: 'restore'; sessionId: string; what: 'session' | 'steps' }
+  | { action: 'restore_steps'; sessionId: string }
   | { action: 'archive_steps'; sessionId: string }
   | { action: 'delete'; sessionId: string; what: 'session' | 'steps' }
   | { action: 'empty' }

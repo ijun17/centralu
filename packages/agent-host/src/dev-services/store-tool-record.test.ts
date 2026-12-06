@@ -69,18 +69,6 @@ describe('the search index holds what was said, not the tool calls (#221)', () =
     expect(indexRows(s)).toBe(3)
     s.close()
   })
-
-  it('a session restored from the session archive gets its index back without its tool calls', async () => {
-    const s = seeded()
-    s.messages.appendMessages(conversation('s1'))
-    await s.trash.trashSession('s1', KEEP_ALL)
-    expect(indexRows(s)).toBe(0)
-    await s.trash.restoreSession('s1', 'p1')
-    expect(s.messages.searchMessages('zebracorn')).toEqual([])
-    expect(s.messages.searchMessages('build the package').map((h) => h.seq)).toEqual([1])
-    expect(indexRows(s)).toBe(3)
-    s.close()
-  })
 })
 
 describe('the store keeps the whole record and reads back the card (#221)', () => {

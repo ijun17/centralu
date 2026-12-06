@@ -84,11 +84,4 @@ describe('the order of the session archive', () => {
     expect(rows.map((r) => r.id)).toEqual(['s2', 's1'])
     expect(rows[0]!.deletedAt).toBe(Date.UTC(2026, 0, 2) + 1)
   })
-
-  it('puts a session that is restored and archived again ahead of the ones archived before it', async () => {
-    for (const id of ['s2', 's3', 's1']) await s.trash.trashSession(id, RECORD)
-    await s.trash.restoreSession('s3', 'p1')
-    await s.trash.trashSession('s3', RECORD)
-    expect(s.trash.listTrash().map((r) => r.id)).toEqual(['s3', 's1', 's2'])
-  })
 })

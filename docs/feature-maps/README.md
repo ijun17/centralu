@@ -8,7 +8,7 @@ have to name every file, and nothing that holds part of the feature is missed.
 |---|---|
 | [turn-stop-note.md](turn-stop-note.md) | What a session and the person are told when a turn stopped without anyone asking |
 | [store-update.md](store-update.md) | The store moved to a new build's step, the copy kept before a breaking step, and the work a step does at start |
-| [worktrees.md](worktrees.md) | A session in a git worktree of its own: made, taken over, archived and restored, removed, swept |
+| [worktrees.md](worktrees.md) | A session in a git worktree of its own: made, taken over, archived, removed, swept |
 | [mail-delivery.md](mail-delivery.md) | Mail between sessions: sent, delivered into a turn, answered by the report at a turn's end, shown on screen |
 
 ## The format

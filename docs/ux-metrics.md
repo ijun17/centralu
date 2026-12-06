@@ -290,7 +290,6 @@ pixel. A pull request that makes one cheaper tightens it.
 | Stop a session that is working | `stop-session.mouse` | `H M P B B` | 0 | 1 | 2 | 1 | 1 | 5 | 3.12 | 384 |
 | Rename a session | `rename-session.mouse` | `H P M P B B M P B B H 20K M K` | 21 | 3 | 4 | 2 | 3 | 33 | 14.06 | 714 |
 | Archive a session | `delete-session.mouse` | `H P M P B B M P B B M P B B` | 0 | 4 | 6 | 1 | 3 | 14 | 9.17 | 1401 |
-| Bring back an archived session | `restore-session.mouse` | `H M P B B M P B B M P B B` | 0 | 3 | 6 | 1 | 3 | 13 | 8.47 | 1789 |
 | Start a session in its own git worktree | `worktree-session.mouse` | `H M P B B M P B B M P B B` | 0 | 3 | 6 | 1 | 3 | 13 | 8.50 | 1364 |
 | Answer a question an agent asked in another session | `answer-question.mouse` | `H M P B B M P B B` | 0 | 2 | 4 | 1 | 2 | 9 | 5.42 | 1005 |
 | Continue a session in the other tool (hand off) | `handoff.mouse` | `H P M P B B M P B B M P B B M P B B` | 0 | 5 | 8 | 1 | 4 | 18 | 11.66 | 1436 |
@@ -351,8 +350,7 @@ that changes is re-priced by Fitts's law. Each is a proposal, not a decision.
 exist) or needs the host or the protocol too. All but the folder list in 16 are the screen alone.
 
 Rank 11 was done in #1512 and taken back for a session in #1589 (owner decision, 2026-10-26): archiving a session from the
-window asks first again, also for an idle one, so `delete-session.mouse` is back to the dialog's 14 operations (budget 16). The dialog also lists what the host says the archive drops, before such a session moves. The toast after the
-archive still offers Undo (`undo-archive.mouse`, 5 · 3.17 s, Chromium; the baseline above is WebKit on Linux). A session's
+window asks first again, also for an idle one, so `delete-session.mouse` is back to the dialog's 14 operations (budget 16). The dialog also lists what the host says the archive drops, before such a session moves. A session's
 subagent steps (`trash-subagent-steps.mouse`, 13 · 8.63 s, was 19) and restoring an app version stay without a question.
 
 Not candidates: the one-click tasks, the grid (6.6 s, and the empty grid says how), and the theme

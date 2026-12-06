@@ -113,7 +113,7 @@ type Role = {
 - **Acting is narrower than reading.** Stopping or archiving a session the caller did not start would cut into someone
   else's work; such a call is refused with the way to mail it instead. "Started" is the target's `askedBy`, which a handoff
   moves to the heir, so a successor keeps acting on its predecessor's children (#2234). Archiving takes no card: an
-  archived session stays readable and can be restored.
+  archived session stays readable.
 - **A start in another project** is the Assistant's only (owner 12-05 B-21): any other session that names another project
   is refused with one sentence that says to mail the Assistant. A linked machine's project counts as the caller's own when
   it is a checkout of the same repository (the same `origin`). A start in an untrusted project is refused (#2654). The session made there is given the task as mail from
@@ -194,7 +194,7 @@ module's (`MailTexts`, `tools/mail-texts.ts`). The plan and its history: [plans/
   told once that it gets the mail when the reader runs again. Until it does, what waited at the stop is not delivered and
   no reminder fires; a message sent after the stop wakes it as any mail, and what waited goes with it (a notice does not wake it,
   owner 12-06: it waits for the next message). An archived session's is
-  kept for it, and a restored one gets it. W16, W18 and W19 are stored as mail
+  kept for it. W16, W18 and W19 are stored as mail
   from Centralu, found with `mail find`; a reply to one is refused.
 - **Who may be mailed.** A session in an untrusted project takes no new mail (the send is refused with why); what it
   already has stays. Archived and handed-off sessions: [Naming a session](#naming-a-session). `parent` from a session

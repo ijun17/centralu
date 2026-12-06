@@ -926,7 +926,7 @@ export class SelfCompaction {
     this.stepping.delete(id)
     this.refusedAt.delete(id)
     this.stopSettling(id)
-    // What a host swap would find of a deleted session is gone with it: a session restored from the trash must not be sent an old step
+    // What a host swap would find of a deleted session is gone with it
     this.erase(id)
     try {
       this.host.keep.writeNotes(id, [])

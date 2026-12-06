@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { createReadStream, existsSync } from 'node:fs'
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, mkdtemp, readdir, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { errorMessage, isSessionId } from '@cc/protocol'
-import { isObj } from '../json-value.js'
 import { worktreeRecoveryFolder } from '../data-dir.js'
 import { dataBytes, removeData } from './data-folder.js'
-import { gitFilterListings, runGit, type GitFilterListings, type GitTrust, type RunGitOptions } from './git-exec.js'
+import { gitFilterListings, runGit, type GitFilterListings, type RunGitOptions } from './git-exec.js'
 import { assertExistingPath } from './path-guard.js'
 import { realOs } from '../os/real.js'
 
@@ -352,139 +351,3 @@ export async function worktreeRecoveryBytes(sessionId: string): Promise<number> 
   return dataBytes(worktreeRecoveryDir(sessionId))
 }
 
-/**
- * The snapshot a save wrote, read back (#384). A file cut short or edited by hand fails the restore with its name, not
- * with JSON's own error, and the folder is left as it is: its patches and bundles can still be applied by hand.
- */
-async function readSnapshot(file: string): Promise<Snapshot> {
-  let v: unknown
-  try {
-    v = JSON.parse(await readFile(file, 'utf8'))
-  } catch (e) {
-    throw new Error(`The recovery snapshot ${file} could not be read (${errorMessage(e)}); its files are left where they are`, { cause: e })
-  }
-  const listed: unknown[] = isObj(v) && Array.isArray(v.repositories) ? v.repositories : []
-  if (!isObj(v) || !isObj(listed[0])) {
-    throw new Error(`The recovery snapshot ${file} could not be read (it names no repository); its files are left where they are`)
-  }
-  // Read field by field, a missing one as none: a snapshot an older build wrote may lack a switch added since
-  return {
-    snapshot: typeof v.snapshot === 'string' ? v.snapshot : '',
-    tip: typeof v.tip === 'string' ? v.tip : '',
-    changedFiles: typeof v.changedFiles === 'number' ? v.changedFiles : 0,
-    commits: typeof v.commits === 'number' ? v.commits : 0,
-    repositories: listed.map((r): RepositorySnapshot => (isObj(r) ? {
-      path: typeof r.path === 'string' ? r.path : '',
-      tip: typeof r.tip === 'string' ? r.tip : '',
-      patch: r.patch === true,
-      staged: r.staged === true,
-      bundle: r.bundle === true,
-      ...(Array.isArray(r.refs) ? { refs: r.refs.filter((x): x is string => typeof x === 'string') } : {}),
-    } : { path: '', tip: '', patch: false, staged: false, bundle: false })),
-  }
-}
-
-/** Restore the root branch/worktree; keep patches available if applying them is no longer feasible. */
-export async function restoreWorktreeRecovery(
-  sessionId: string, repo: string, path: string, branch: string, recovery: WorktreeRecovery, trust: GitTrust,
-): Promise<{ branch: string; notice: string }> {
-  if (!isSessionId(recovery.snapshot)) throw new Error('Invalid recovery snapshot')
-  const dir = join(worktreeRecoveryDir(sessionId), recovery.snapshot)
-  const snapshot = await readSnapshot(join(dir, 'snapshot.json'))
-  const root = snapshot.repositories[0]
-  if (!root) throw new Error('The recovery snapshot names no repository')
-  let extraNotice = ''
-  if (root.bundle) {
-    const heads = (await runGit(repo, ['bundle', 'list-heads', join(dir, '0.bundle')])).trim().split('\n')
-    for (const row of heads) {
-      const [tip, ref] = row.split(' ')
-      if (!tip || !ref?.startsWith('refs/heads/') || tip === recovery.tip) continue
-      const base = `recovered/${sessionId}-stored-branch`
-      let recovered = base
-      for (let suffix = 1; ; suffix++) {
-        const existing = await runGit(repo, ['rev-parse', '--verify', `refs/heads/${recovered}`]).then((s) => s.trim()).catch(() => null)
-        if (existing === tip) break
-        if (!existing) {
-          await runGit(repo, ['fetch', join(dir, '0.bundle'), `${ref}:refs/heads/${recovered}`], { allowRepoPrograms: trust.trusted === true })
-          break
-        }
-        recovered = `${base}-${suffix}`
-      }
-      extraNotice += `Stored branch ${ref.slice('refs/heads/'.length)} recovered as ${recovered}. `
-    }
-  }
-  if (!existsSync(path)) {
-    await realOs().files.promises.rm(join(dir, 'patches-applied'), { force: true })
-    /*
-     * An occupied original name is left alone, whoever made it. A recovery name is taken over when it is free, or when
-     * this code made it (#647): `git worktree add -b` creates the branch before the folder, so a failed attempt leaves
-     * the branch behind, and a retry must find its own leftover reusable rather than fail on it forever. The mark is a
-     * ref under `refs/centralu/recovered/`; the mark and the branch are created together, both with the same one-time
-     * reflog message. Deleting a branch deletes its reflog, so a branch the person deletes and makes again at the
-     * same commit has no such entry: it is the person's, and a numbered name is used instead, so a later cleanup
-     * never deletes a branch the person made.
-     */
-    const tipOf = (ref: string) => runGit(repo, ['rev-parse', '--verify', ref]).then((s) => s.trim()).catch(() => null)
-    // The oldest reflog entry: the one written when the ref was created
-    const createdBy = (ref: string) => runGit(repo, ['log', '-g', '--format=%gs', ref, '--']).then((s) => s.trim().split('\n').at(-1) ?? '').catch(() => '')
-    const ours = async (name: string): Promise<boolean | null> => {
-      const existing = await tipOf(`refs/heads/${name}`)
-      if (!existing) return null
-      if (existing !== recovery.tip || (await tipOf(`${MARK}${name}`)) !== recovery.tip) return false
-      const made = await createdBy(`${MARK}${name}`)
-      if (!made.startsWith('centralu recovery ') || made !== await createdBy(`refs/heads/${name}`)) return false
-      return (await runGit(repo, ['for-each-ref', '--format=%(worktreepath)', `refs/heads/${name}`])).trim() === ''
-    }
-    let create = true
-    if (await tipOf(`refs/heads/${branch}`)) {
-      const base = `recovered/${sessionId}`
-      branch = base
-      for (let suffix = 1; ; suffix++) {
-        const state = await ours(branch)
-        if (state !== false) {
-          create = state === null
-          break
-        }
-        branch = `${base}-${suffix}`
-      }
-    }
-    if (root.bundle) await runGit(repo, ['fetch', join(dir, '0.bundle'), ...(root.refs ?? ['HEAD'])], { allowRepoPrograms: trust.trusted === true })
-    if (create && branch.startsWith('recovered/')) {
-      const made = `centralu recovery ${randomUUID()}`
-      await runGit(repo, ['update-ref', '--create-reflog', '-m', made, `${MARK}${branch}`, recovery.tip])
-      // Created here rather than by `worktree add -b`, so its reflog carries the same message as the mark
-      await runGit(repo, ['update-ref', '--create-reflog', '-m', made, `refs/heads/${branch}`, recovery.tip, ''])
-      create = false
-    }
-    await runGit(repo, ['worktree', 'add', ...(create ? ['-b', branch, path, recovery.tip] : [path, branch])], { allowRepoPrograms: trust.trusted === true })
-    if (root.patch || root.staged) {
-      try {
-        if (root.staged) await runGit(path, ['apply', '--cached', '--binary', join(dir, '0.staged.patch')])
-        if (root.patch) await runGit(path, ['apply', '--binary', join(dir, '0.patch')])
-        await writeFile(join(dir, 'patches-applied'), await realpath(path), { mode: 0o600 })
-      } catch {
-        return { branch, notice: `Restored branch ${branch}. ${extraNotice}Patches could not all be applied. Recovery files remain at ${dir}; apply numbered .patch files manually with git apply and .staged.patch files with git apply --cached.` }
-      }
-    }
-  } else {
-    // A retry can find the worktree created before the store restore failed. Read its actual
-    // branch, including a recovery name chosen to avoid an occupied original branch.
-    const common = async (cwd: string) => realpath(resolve(cwd, (await runGit(cwd, ['rev-parse', '--git-common-dir'])).trim()))
-    if (await common(path) !== await common(repo)) throw new Error(`The worktree path belongs to another repository. Recovery files remain at ${dir}`)
-    branch = (await runGit(path, ['symbolic-ref', '--quiet', '--short', 'HEAD'])).trim()
-    if (root.patch || root.staged) {
-      const appliedTo = await readFile(join(dir, 'patches-applied'), 'utf8').catch((e: NodeJS.ErrnoException) => {
-        if (e.code === 'ENOENT') return null
-        throw e
-      })
-      extraNotice += appliedTo === await realpath(path)
-        ? 'Saved patches were applied during the previous restore attempt; they were not reapplied on this retry. '
-        : 'The worktree already existed; saved patches were not applied on this retry and may still need manual recovery. '
-    }
-  }
-  return {
-    branch,
-    notice: `Restored branch ${branch}. ${extraNotice}Recovery files remain at ${dir}: ${recovery.changedFiles} uncommitted files, ${recovery.commits} commits absent from the trunk or submodule remotes. ` +
-      'Numbered .patch files can be applied with git apply; .bundle files list their saved refs with git bundle list-heads and can be fetched with git fetch <bundle> <ref>:<branch>. snapshot.json names each repository and its refs. Submodule recovery is manual. These files are removed when this session is deleted for good.',
-  }
-}

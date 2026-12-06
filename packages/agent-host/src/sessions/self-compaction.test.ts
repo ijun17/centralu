@@ -1264,7 +1264,7 @@ describe('compact_self then (#2024)', () => {
       expect(stored(w)).toMatchObject({ stage: 'sent', at: 1_000_000 + 20 * MIN })
     })
 
-    it('clears what a swap would find of a session when it is deleted, so one restored from the trash is sent no old step', () => {
+    it('clears what a swap would find of a session when it is deleted', () => {
       const w = world()
       w.startTurn()
       w.c.request('s1', undefined, 'next')

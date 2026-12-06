@@ -430,24 +430,17 @@ describe('a deleted project gives its folder back', () => {
   const door = (name: string, params: unknown) =>
     createRpcHandler(mgr, new Map(), { externalApps: rt, settleDeletedProjects: () => (settling = adoption.settle()) })(name as never, params)
 
-  it('keeps it while a session of the project is in the session archive, so a restore finds it; gives it back, with its data, once none is', async () => {
+  it('keeps it while a session of the project is in the session archive; gives it back, with its data, once none is', async () => {
     const pid = project()!.id
     // What the app wrote as the project's app, after its state was carried from the old key
     writeFileSync(join(dataRoot, 'app-data', pid, 'notes', 'state.json'), '{"count":9}')
     writeFileSync(join(dataRoot, 'app-logs', pid, 'notes.log'), 'project log\n')
     await door('projects.delete', { projectId: pid })
     await settling
-    // The builder was archived with the project: restoring it needs the folder where it was
+    // The builder was archived with the project, which names the folder
     expect(existsSync(join(appDir(), MANIFEST_FILE))).toBe(true)
     expect(adopted().notes).toBeDefined()
     expect(trashed()).toEqual([])
-    // And it does: the project comes back under its id, with its root app
-    const { project: back } = await mgr.trash.restoreSession('builder')
-    expect(back).toMatchObject({ id: pid, path: appDir() })
-    rt.refresh()
-    expect(rt.list().find((a) => a.appId === 'notes')).toMatchObject({ projectId: pid, root: true })
-    await door('projects.delete', { projectId: pid })
-    await settling
 
     // A previous build served after a rollback and wrote under the old key only: this exists nowhere else
     writeFileSync(join(dataRoot, 'app-data', '_user', 'notes', 'rollback.json'), 'only here')

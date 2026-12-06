@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { newSession, setup, unstar } from './fixtures/control.js'
 
 /**
- * The session archive (#204), on the mock platform: archive → read → restore → delete for good.
+ * The session archive (#204), on the mock platform: archive → read → delete for good.
  *
  * The retired hide-a-session feature (FR-20) had a way in and no way out; these scenarios walk the ways out through the screen, so
  * an archive that only works from the store's side does not pass. The host's side (what leaves every list and search,
@@ -42,7 +42,7 @@ async function openArchive(page: Page) {
   await expect(page.getByTestId('settings-trash')).toBeVisible()
 }
 
-test('a deleted session waits in the session archive, reads there, comes back, and is deleted for good only from there', async ({
+test('a deleted session waits in the session archive, reads there, and is deleted for good only from there', async ({
   page,
 }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -52,13 +52,14 @@ test('a deleted session waits in the session archive, reads there, comes back, a
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
   await expect(page.getByTestId('confirm-delete')).toContainText('Archive this session?')
-  await expect(page.getByTestId('delete-trash-note')).toContainText('Settings → Archive reads it, restores it, or deletes it for good')
+  await expect(page.getByTestId('delete-trash-note')).toContainText('Settings → Archive reads it or deletes it for good')
   await expect(page.getByTestId('confirm-delete-yes')).toHaveText('Archive')
   await expect(page.getByTestId('delete-external-toggle').locator('input')).toBeChecked()
   await page.getByTestId('confirm-delete-yes').click()
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
   await expect(page.getByTestId('toast')).toContainText('Archived')
-  await expect(page.getByTestId('toast-action')).toHaveText('Undo')
+  // Nothing brings it back, so the toast offers nothing
+  await expect(page.getByTestId('toast-action')).toHaveCount(0)
   // Nothing the dialog chose has happened yet: the tool's conversation file waits with it, marked to go when deleted for good
   expect(await page.evaluate(() => (window as any).__mock.externallyDeleted)).toEqual([])
   expect(await page.evaluate((sid: string) => (window as any).__mock.trashBin.get(sid)?.removeExternal, id)).toBe(true)
@@ -72,24 +73,14 @@ test('a deleted session waits in the session archive, reads there, comes back, a
   await expect(page.getByTestId(`trash-holds-${id}`)).toContainText('2 messages')
   await expect(page.getByTestId(`trash-holds-${id}`)).toContainText('conversation file goes too')
 
-  // Read, without restoring
+  // Read, and only read: the row offers no way back
   await page.getByTestId(`trash-read-${id}`).click()
   await expect(page.getByTestId('trash-reader-messages')).toContainText('what is the answer')
   await expect(page.getByTestId('trash-reader-messages')).toContainText('the answer is forty-two')
   await page.getByTestId('trash-reader-back').click()
+  await expect(row.getByRole('button', { name: 'Restore' })).toHaveCount(0)
 
-  // Restore: back in the sidebar with its conversation
-  await page.getByTestId(`trash-restore-${id}`).click()
-  await expect(page.getByTestId('trash-list-empty')).toBeVisible()
-  await expect(page.getByTestId('toast')).toContainText('Restored')
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId(`session-row-${id}`)).toBeVisible()
-  await page.getByTestId(`session-row-${id}`).click()
-  await expect(page.getByTestId('chat-stream')).toContainText('the answer is forty-two')
-
-  // Delete again, then for good: only now does the tool's file go
-  await deleteSession(page, id)
-  await openArchive(page)
+  // Deleted for good: only now does the tool's file go
   await page.getByTestId(`trash-purge-${id}`).click()
   await expect(page.getByTestId('trash-confirm')).toContainText('This cannot be undone')
   await expect(page.getByTestId('trash-confirm')).toContainText('the tool’s conversation file')
@@ -99,10 +90,11 @@ test('a deleted session waits in the session archive, reads there, comes back, a
   expect(await page.evaluate(() => (window as any).__mock.externallyDeleted)).toEqual([id])
 })
 
-// #1589: every archive from the window asks first, also for an idle session; Undo on the toast after it puts it back
-test('an idle session asks first, Cancel archives nothing, and Undo on the toast after Archive brings it back; a busy one asks too', async ({ page }) => {
+// #1589: every archive from the window asks first, also for an idle session
+test('an idle session asks first, Cancel archives nothing, and Archive moves it with no action on its toast; a busy one asks too', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await answeredSession(page, 'alpha', 'what is the answer')
+  const busy = await answeredSession(page, 'alpha', 'a second question')
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
   await expect(page.getByTestId('confirm-delete')).toBeVisible()
@@ -114,22 +106,19 @@ test('an idle session asks first, Cancel archives nothing, and Undo on the toast
 
   await deleteSession(page, id)
   await expect(page.getByTestId('toast')).toContainText('Archived')
-  await page.getByTestId('toast-action').click()
-  await expect(page.getByTestId(`session-row-${id}`)).toBeVisible()
-  await expect(page.getByTestId('toast')).toContainText('Restored')
   await expect(page.getByTestId('toast-action')).toHaveCount(0)
-  expect(await page.evaluate(() => (window as any).__mock.trashBin.size)).toBe(0)
+  expect(await page.evaluate(() => (window as any).__mock.trashBin.size)).toBe(1)
 
   // A turn under way is cut short by the archive: that one asks
-  await page.evaluate((sid: string) => (window as any).__mock.emit({ type: 'state_change', sessionId: sid, state: 'working' }), id)
-  await page.getByTestId(`session-menu-${id}`).click()
-  await expect(page.getByTestId(`delete-session-${id}`)).toHaveText('Archive session…')
-  await page.getByTestId(`delete-session-${id}`).click()
+  await page.evaluate((sid: string) => (window as any).__mock.emit({ type: 'state_change', sessionId: sid, state: 'working' }), busy)
+  await page.getByTestId(`session-menu-${busy}`).click()
+  await expect(page.getByTestId(`delete-session-${busy}`)).toHaveText('Archive session…')
+  await page.getByTestId(`delete-session-${busy}`).click()
   await expect(page.getByTestId('confirm-delete')).toContainText('Archive this session?')
-  await expect(page.getByTestId(`session-row-${id}`)).toBeVisible()
+  await expect(page.getByTestId(`session-row-${busy}`)).toBeVisible()
   // The person's Archive moves it, once, and no losses are listed (the real host answers a session in a turn with no lines, which the store tests cover)
   await page.getByTestId('confirm-delete-yes').click()
-  await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
+  await expect(page.getByTestId(`session-row-${busy}`)).toHaveCount(0)
   await expect(page.getByTestId('confirm-delete')).toHaveCount(0)
   await expect(page.getByTestId('delete-losses')).toHaveCount(0)
 })
@@ -144,7 +133,7 @@ test('a session the host says would lose something shows it as the dialog opens,
   await page.getByTestId(`delete-session-${id}`).click()
   await expect(page.getByTestId('confirm-delete')).toBeVisible()
   await expect(page.getByTestId('delete-losses')).toContainText('owes it a report')
-  await expect(page.getByTestId('delete-losses')).toContainText('Undo does not bring them back')
+  await expect(page.getByTestId('delete-losses')).toContainText('Archiving it drops these:')
   expect(await page.evaluate(() => (window as any).__mock.trashBin.size)).toBe(0)
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByTestId('confirm-delete')).toHaveCount(0)
@@ -156,7 +145,7 @@ test('a session the host says would lose something shows it as the dialog opens,
   await expect(page.getByTestId('delete-losses')).toBeVisible()
   await page.getByTestId('confirm-delete-yes').click()
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
-  await expect(page.getByTestId('toast-action')).toHaveText('Undo')
+  await expect(page.getByTestId('toast-action')).toHaveCount(0)
   // The choice made in the dialog (the conversation file ticked) came along
   expect(await page.evaluate((sid: string) => (window as any).__mock.trashBin.get(sid)?.removeExternal, id)).toBe(true)
 })
@@ -292,58 +281,6 @@ test('the dialog of a session whose worktree holds uncommitted work says so', as
   await expect(page.getByTestId('worktree-dirty')).toContainText('uncommitted')
 })
 
-// Pressing Undo or Dismiss removes the element under the pointer or the focus, which never says it left: the toast after it must still go by itself
-test.describe('a toast goes by itself after Undo or Dismiss took the previous one away', () => {
-  async function archived(page: Page) {
-    await setup(page, { projects: ['/tmp/alpha'] })
-    const id = await answeredSession(page, 'alpha', 'what is the answer')
-    await deleteSession(page, id)
-    await expect(page.getByTestId('toast-action')).toHaveText('Undo')
-    return id
-  }
-
-  test('Undo clicked', async ({ page }) => {
-    const id = await archived(page)
-    await page.getByTestId('toast-action').click()
-    await expect(page.getByTestId(`session-row-${id}`)).toBeVisible()
-    await page.mouse.move(5, 5)
-    await expect(page.getByTestId('toast')).toContainText('Restored')
-    await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 6000 })
-  })
-
-  test('Undo pressed with the keyboard', async ({ page }) => {
-    const id = await archived(page)
-    await page.mouse.move(5, 5)
-    await page.getByTestId('toast-action').focus()
-    await page.keyboard.press('Enter')
-    await expect(page.getByTestId(`session-row-${id}`)).toBeVisible()
-    await expect(page.getByTestId('toast')).toContainText('Restored')
-    await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 6000 })
-  })
-
-  test('Dismiss clicked, then a toast that only says something', async ({ page }) => {
-    await archived(page)
-    await page.getByTestId('toast-dismiss').click()
-    await expect(page.getByTestId('toast')).toHaveCount(0)
-    await page.mouse.move(5, 5)
-    await page.evaluate(() => (window as any).__store.getState().setToast('Something else happened'))
-    await expect(page.getByTestId('toast')).toContainText('Something else happened')
-    await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 6000 })
-  })
-
-  test('while the pointer rests on a toast with an Undo, it stays past its time', async ({ page }) => {
-    // The 8 s are the page's clock, run forward here: waiting them out took 20 s on a CI runner, which is the test's own limit
-    await page.clock.install()
-    await archived(page)
-    await page.getByTestId('toast').hover()
-    await page.clock.runFor(9000)
-    await expect(page.getByTestId('toast-action')).toBeVisible()
-    await page.mouse.move(5, 5)
-    await page.clock.runFor(9000)
-    await expect(page.getByTestId('toast')).toHaveCount(0)
-  })
-})
-
 test('deleting all archived sessions asks once and deletes every session in it for good', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const a = await answeredSession(page, 'alpha', 'first to go')
@@ -361,7 +298,7 @@ test('deleting all archived sessions asks once and deletes every session in it f
   expect(await page.evaluate(() => (window as any).__mock.trashBin.size)).toBe(0)
 })
 
-test('a deleted project sends its sessions to the session archive, and restoring one brings the project back', async ({ page }) => {
+test('a deleted project sends its sessions to the session archive', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await answeredSession(page, 'alpha', 'survives the project')
 
@@ -376,39 +313,6 @@ test('a deleted project sends its sessions to the session archive, and restoring
   await expect(page.getByTestId(`trash-project-${id}`)).toHaveText('alpha (project deleted)')
   // Nobody was asked about the tool's file when the project went, so it stays even when this is emptied
   await expect(page.getByTestId(`trash-holds-${id}`)).toContainText('conversation file stays')
-  await page.getByTestId(`trash-restore-${id}`).click()
-  await expect(page.getByTestId('trash-list-empty')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('project-alpha')).toBeVisible()
-  await expect(page.getByTestId(`session-row-${id}`)).toBeVisible()
-})
-
-test('restoring a worktree session offers its recovery patch and bundle in the conversation', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const id = await answeredSession(page, 'alpha', 'keep the local work')
-  await deleteSession(page, id)
-  // The host's restore and recovery are covered with real git in manager-worktree.test.ts. Here the
-  // port returns the same notice so the path from Settings to the offered files is exercised.
-  await page.evaluate(() => {
-    const mock = (window as any).__mock
-    const restore = mock.trash.restore
-    mock.trash.restore = async (sessionId: string) => {
-      const back = await restore(sessionId)
-      mock.emit({
-        type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'worktree recovery',
-        text: 'Restored branch feat/work. Recovery files remain at /tmp/recovery/0.patch and /tmp/recovery/0.bundle. Apply patches with git apply; fetch bundles with git fetch <bundle> HEAD:<branch>.',
-      })
-      return back
-    }
-  })
-  await openArchive(page)
-  await page.getByTestId(`trash-restore-${id}`).click()
-  await expect(page.getByTestId('trash-list-empty')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await page.getByTestId(`session-row-${id}`).click()
-  await expect(page.getByTestId('msg-mark')).toContainText('/tmp/recovery/0.patch')
-  await expect(page.getByTestId('msg-mark')).toContainText('/tmp/recovery/0.bundle')
-  await expect(page.getByTestId('msg-mark')).toContainText('git apply')
 })
 
 /*

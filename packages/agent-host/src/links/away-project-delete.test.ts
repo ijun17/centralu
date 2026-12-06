@@ -80,7 +80,7 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     await machine.bounce()
     await connected(hub)
     expect(there.projects()).toEqual([])
-    // Its sessions are in the machine's archive, where they can be restored, and its folder stays
+    // Its sessions are in the machine's archive, and its folder stays
     expect(there.archived()).toEqual([`${W1} of remote-project`])
     expect(realOs().files.existsSync(folder)).toBe(true)
     expect(view(hub).owed()).toEqual([])

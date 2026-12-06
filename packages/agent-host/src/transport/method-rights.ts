@@ -151,12 +151,11 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'sessions.clearError': 'window',
   'sessions.stopContinue': 'window',
 
-  // The trash: reading and restoring run; deleting for good asks
+  // The trash: reading runs; deleting for good asks
   'trash.list': 'everyday',
   'trash.readRun': 'everyday',
   'trash.purgeRuns': 'asks',
   'trash.read': 'everyday',
-  'trash.restore': 'everyday',
   'trash.purge': 'asks',
   'subagents.usage': 'everyday',
   'subagents.trash': 'everyday',

@@ -138,7 +138,6 @@ With the limited credential: runs.
 - `trash.list`
 - `trash.read`
 - `trash.readRun`
-- `trash.restore`
 - `trash.restoreSubagentSteps`
 - `updates.status`
 - `usage.history`

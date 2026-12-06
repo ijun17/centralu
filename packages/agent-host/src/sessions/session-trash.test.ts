@@ -13,8 +13,8 @@ import type { WorktreeSessions } from './worktree-sessions.js'
 
 /*
  * The session archive's own rules (#428): a session is deleted once however often it is asked, a cleanup never rides on a plain
- * delete (#647), one restore or delete at a time, and emptying goes on past a failure. The deletion itself, restore and
- * purge run over the real manager and store (trash.test.ts, manager.test.ts).
+ * delete (#647), one trash operation at a time, and emptying goes on past a failure. The deletion itself and purge run
+ * over the real manager and store (trash.test.ts, manager.test.ts).
  */
 
 type Private = {
@@ -46,18 +46,18 @@ describe('deleting', () => {
   })
 })
 
-describe('one restore or delete at a time', () => {
+describe('one trash operation at a time', () => {
   it('refuses a second operation on the session, and one during its worktree cleanup', async () => {
     const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as WorktreeSessions
     const trash = trashWith({ worktrees })
     let release!: () => void
     const first = privates(trash).trashOp('s', () => new Promise<void>((r) => (release = r)))
-    await expect(privates(trash).trashOp('s', async () => {})).rejects.toThrow('That session is already being restored or deleted')
+    await expect(privates(trash).trashOp('s', async () => {})).rejects.toThrow('That session is already being deleted')
     release()
     await first
     await expect(privates(trash).trashOp('s', async () => 'ok')).resolves.toBe('ok')
     ;(worktrees.worktreeCleanup as Map<string, string>).set('s', '/w')
-    await expect(privates(trash).trashOp('s', async () => {})).rejects.toThrow('That session is already being restored or deleted')
+    await expect(privates(trash).trashOp('s', async () => {})).rejects.toThrow('That session is already being deleted')
   })
 })
 
@@ -77,7 +77,7 @@ describe('the session archive itself', () => {
   })
 })
 
-describe('a restore or purge while the delete still runs (#839)', () => {
+describe('a purge while the delete still runs (#839)', () => {
   it('is refused: the delete has put the session in the session archive, and its last steps are still to come', async () => {
     const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as WorktreeSessions
     const trash = trashWith({ worktrees })
@@ -85,15 +85,15 @@ describe('a restore or purge while the delete still runs (#839)', () => {
     // The store has moved it to the session archive and is dropping its index in chunks; the deleted event is still to come
     privates(trash).trashSessionOnce = () => new Promise<void>((r) => (finish = r))
     const deleting = trash.trashSession('s')
-    await expect(privates(trash).trashOp('s', async () => 'restored')).rejects.toThrow('That session is already being restored or deleted')
+    await expect(privates(trash).trashOp('s', async () => 'purged')).rejects.toThrow('That session is already being deleted')
     finish()
     await deleting
-    await expect(privates(trash).trashOp('s', async () => 'restored')).resolves.toBe('restored')
+    await expect(privates(trash).trashOp('s', async () => 'purged')).resolves.toBe('purged')
   })
 })
 
-describe('a delete while a restore still runs (#839 review)', () => {
-  it('is refused: the restore makes the session live only at its end', async () => {
+describe('a delete while a purge still runs (#839 review)', () => {
+  it('is refused: one trash operation at a time', async () => {
     const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as WorktreeSessions
     const trash = trashWith({ worktrees })
     let runs = 0
@@ -101,18 +101,18 @@ describe('a delete while a restore still runs (#839 review)', () => {
       runs++
     }
     let finish!: () => void
-    const restoring = privates(trash).trashOp('s', () => new Promise<void>((r) => (finish = r)))
-    await expect(trash.trashSession('s')).rejects.toThrow('That session is already being restored or deleted')
+    const purging = privates(trash).trashOp('s', () => new Promise<void>((r) => (finish = r)))
+    await expect(trash.trashSession('s')).rejects.toThrow('That session is already being deleted')
     expect(runs).toBe(0)
     finish()
-    await restoring
+    await purging
     await trash.trashSession('s')
     expect(runs).toBe(1)
   })
 })
 
 /*
- * What a purge lets go of, and what a restore puts right (a sample of hand mutations found none of these asserted).
+ * What a purge lets go of (a sample of hand mutations found none of these asserted).
  * The store is a recording stub: the real rows are the store's own tests.
  */
 describe('purging a session for good', () => {
@@ -197,54 +197,5 @@ describe('purging a session for good', () => {
     const { trash, calls } = setup(id, { worktree: true })
     await expect(trash.purgeSession(id)).resolves.toBeUndefined()
     expect(calls).toContain('rows')
-  })
-})
-
-describe('restoring a session', () => {
-  function restoring(session: Partial<SessionInfo>, assistantId: string | null = null) {
-    const upserted: SessionInfo[] = []
-    const meta = new Map<string, SessionInfo>()
-    const base = { id: 's', kind: 'session', worktree: null, ...session } as SessionInfo
-    const host = {
-      recoveryRepair: Promise.resolve(),
-      worktrees: { worktreeCleanup: new Map() },
-      meta,
-      emit: () => {},
-      // A session that comes back may take the mail that waited for it (#1347)
-      mailPoke: () => {},
-      store: {
-        projects: { listProjects: () => [] },
-        trash: { trashedSession: () => ({ session: base, record: { projectId: null } }), restoreSession: async () => base },
-        sessions: { assistantId: () => assistantId, upsertSession: (s: SessionInfo) => upserted.push(s) },
-        // A session started from a linked computer keeps its mark here (#1273); none of these was
-        settings: { appSetting: () => null },
-      },
-    }
-    return { trash: trashWith(host as unknown as Partial<SessionTrashHost>), upserted, meta }
-  }
-
-  it.each(['working', 'waiting_approval'] as const)('brings a session deleted %s back idle, saved so', async (state) => {
-    const { trash, upserted, meta } = restoring({ state, waitingSince: 123 })
-    const { session } = await trash.restoreSession('s')
-    expect(session.state).toBe('idle')
-    expect(session.waitingSince).toBeNull()
-    expect(meta.get('s')?.state).toBe('idle')
-    expect(upserted).toHaveLength(1)
-    expect(upserted[0]).toMatchObject({ state: 'idle', waitingSince: null })
-  })
-
-  it('brings a session that was not mid-turn back as it was, without a rewrite', async () => {
-    const { trash, upserted } = restoring({ state: 'error', waitingSince: null })
-    const { session } = await trash.restoreSession('s')
-    expect(session.state).toBe('error')
-    expect(upserted).toEqual([])
-  })
-
-  it('refuses an Assistant while another one is in place, and restores it when none is', async () => {
-    const taken = restoring({ kind: 'orchestrator', state: 'idle' }, 'other')
-    await expect(taken.trash.restoreSession('s')).rejects.toThrow('Another assistant is in place')
-    expect(taken.meta.size).toBe(0)
-    const free = restoring({ kind: 'orchestrator', state: 'idle' }, null)
-    await expect(free.trash.restoreSession('s')).resolves.toBeDefined()
   })
 })

@@ -263,51 +263,6 @@ uxTask({
 })
 
 uxTask({
-  id: 'undo-archive.mouse',
-  task: 'Undo archiving a session',
-  path: 'mouse',
-  access: 'discoverable',
-  notes: ['The toast of the archive offers Undo (#1512); it used to take Settings, then Archive, then Restore'],
-  start: async (page) => {
-    const id = await demoUnstarred(page)
-    await page.getByTestId(`session-menu-${id}`).click()
-    await page.getByTestId(`delete-session-${id}`).click()
-    await page.getByTestId('confirm-delete-yes').click()
-    await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
-  },
-  run: async (u, page) => {
-    await u.click(page.getByTestId('toast-action'))
-  },
-  goal: async (page) => expect(page.getByTestId(`session-row-${await sessionId(page, DONE)}`)).toBeVisible(),
-  budget: { operators: 5, M: 1, seconds: 3.3 },
-})
-
-uxTask({
-  id: 'restore-session.mouse',
-  task: 'Bring back an archived session',
-  path: 'mouse',
-  access: 'discoverable',
-  notes: ['Settings, then Archive: the delete dialog and its toast say where it went'],
-  start: async (page) => {
-    const id = await demoUnstarred(page)
-    await page.getByTestId(`session-menu-${id}`).click()
-    await page.getByTestId(`delete-session-${id}`).click()
-    await page.getByTestId('confirm-delete-yes').click()
-    await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
-    await expect(page.getByTestId('toast')).toBeHidden({ timeout: 15_000 })
-  },
-  run: async (u, page) => {
-    await u.click(page.getByTestId('open-settings'))
-    await u.until('settings', () => expect(page.getByTestId('settings')).toBeVisible())
-    await u.click(page.getByTestId('settings-tab-archive'))
-    await u.until('the archive', () => expect(page.getByTestId('settings-trash')).toBeVisible())
-    await u.click(page.locator('[data-testid^="trash-restore-"]').first(), { label: 'trash-restore' })
-  },
-  goal: async (page) => expect(page.getByTestId('trash-list-empty')).toBeVisible(),
-  budget: { operators: 15, M: 3, seconds: 9.4 },
-})
-
-uxTask({
   id: 'trash-subagent-steps.mouse',
   task: "Free the space a session's subagent steps take, keeping the session",
   path: 'mouse',
