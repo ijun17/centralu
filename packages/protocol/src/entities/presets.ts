@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-/** A session's preset (owner 12-06, docs/security-boundaries/presets.md): `ask` starts the CLI with the person's own settings, `auto` never asks */
+/** A session's preset (owner 12-06, docs/security-boundaries/presets.md): `ask` starts the CLI with the person's own settings, `auto` rarely asks (the cards `PRESET_ASKS` does not decide, and a risky machine start) */
 export const PermissionPreset = z.enum(['ask', 'auto'])
 export type PermissionPreset = z.infer<typeof PermissionPreset>
 
@@ -29,7 +29,7 @@ export function presetWithin(child: PermissionPreset, parent: PermissionPreset):
 /** How the session settings and the app guide name each preset */
 export const PRESET_WORDS: Readonly<Record<PermissionPreset, { label: string; hint: string }>> = {
   ask: { label: 'Ask', hint: "Your agent's own permission settings" },
-  auto: { label: 'Auto', hint: 'Never asks' },
+  auto: { label: 'Auto', hint: 'Rarely asks' },
 }
 
 type Asks = 'always' | 'risky' | 'never'

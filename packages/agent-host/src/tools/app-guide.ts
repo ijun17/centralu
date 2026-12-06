@@ -90,7 +90,7 @@ MCP server. A person uses it through its screen, and agents call the same tools.
 - Settings → Apps lists every app with its status and, when something is wrong, why.`,
 
   approvals: `# Approvals and permissions
-Every session has a permission preset: Ask (the agent's own permission settings) or Auto (never
+Every session has a permission preset: Ask (the agent's own permission settings) or Auto (rarely
 asks).
 - Ask starts the agent with the person's own settings for that tool, whatever they are. Auto runs
   Codex with no sandbox and no permission prompts, like Claude's bypass permissions.

@@ -5,7 +5,7 @@ A session runs under one of two presets (`PermissionPreset`, `packages/protocol/
 | Preset | The agent's own tools | Centralu's own actions |
 |---|---|---|
 | `ask` ("Ask", "Your agent's own permission settings") | The CLI starts with the person's own permission settings, whatever they are (their bypass included). Centralu adds nothing to the CLI's tools | The cards `PRESET_ASKS.ask` names |
-| `auto` ("Auto", "Never asks") | The CLI runs without asking (Claude's `bypassPermissions`, Codex's `never` with full access); whatever it still asks, the adapter answers (`core/grants.ts`) | The cards `PRESET_ASKS.auto` names |
+| `auto` ("Auto", "Rarely asks") | The CLI runs without asking (Claude's `bypassPermissions`, Codex's `never` with full access); whatever it still asks, the adapter answers (`core/grants.ts`) | The cards `PRESET_ASKS.auto` names |
 
 Why two (owner 2026-12-06): `safe`, `normal` and `edits` each added a rule of Centralu's to the CLI's own, which the person
 could not see in their settings and which differed per CLI. Under `ask` the person's own settings are the rules, as when
