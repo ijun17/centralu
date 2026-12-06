@@ -74,7 +74,10 @@ export class StepsV80 extends MigrationRange {
          *
          * **Not breaking.** Only kinds and words every build the floor (75) admits writes itself, read there as it reads its own: such a build
          * after a rollback lists a former task as a question and a former report as a message, and a task the person sent that was reported
-         * shows answered rather than waiting for their review.
+         * shows answered rather than waiting for their review. It also loses what it reads off kind `task`: its `firstTask` finds no parent
+         * for a session a hub's session started here (its `to: "parent"` mail has none; the parent's replies do not wake it as a parent's;
+         * a hub's handoff does not move that start), and its delegation readers list no open work. This build writes no `task`, so its own
+         * children are so after a rollback anyway (docs/agent-host/store-migrations.md, the row of step 83).
          */
         run: () => this.twoKinds(),
       },
