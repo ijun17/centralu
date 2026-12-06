@@ -1139,8 +1139,8 @@ fails when a role passes its ceiling.
 
 | Role | Ceiling | Measured (definitions + prompt) | Tools |
 |---|---|---|---|
-| `session` | 3,300 | 4,463 = 3,791 + 672 | `mail`, `sessions`, `app` |
-| `assistant` | 4,700 | 6,413 = 4,617 + 1,796 | those and `centralu` |
+| `session` | 4,463 | 4,463 = 3,791 + 672 | `mail`, `sessions`, `app` |
+| `assistant` | 6,413 | 6,413 = 4,617 + 1,796 | those and `centralu` |
 
 Where the characters are (measured 2026-12-05; a definition is its description, its schema and the frame around them:
 the tool's full name, the keys and JSON's escapes):
@@ -1158,11 +1158,11 @@ Every text is the design's W1–W6 word for word. The design estimated about 1,0
 Assistant from drafts of 2,815 and 4,207 characters (prompt, descriptions and schema); the texts it settled on are
 longer than those drafts (W1, W3, W4 and W5 alone are 3,406 characters), so the ceilings set near the estimate are
 below the texts the design chose. Nothing outside the design's texts is served but the schema (`{action, args}`, where
-zod writes `args` as an object with string property names or a string) and the frame. Raising the ceilings or shortening
-a design text is the owner's decision (#2633); until then `tools/runner.test.ts` fails on both roles.
+zod writes `args` as an object with string property names or a string) and the frame. The ceilings were 3,300 and 4,700;
+the owner raised them to what the texts cost now, choosing to release #2633 first and trim the texts afterwards (12-06).
 
-The ceilings sit below what the tools before #2633 carried on Claude: an ordinary session 3,431 characters (measured
-2026-11-29; 6,871 on Codex, which loaded every tool) under the Assistant's ceiling of 9,000.
+The tools before #2633 carried on Claude an ordinary session 3,431 characters (measured 2026-11-29; 6,871 on Codex, which
+loaded every tool), under the Assistant's ceiling of 9,000 then.
 
 **Why one ceiling per role.** Every tool's text is generated from its spec, so a ceiling per tool would pin the same
 characters twice; what costs a request is the whole served list, which is what the role's ceiling holds. The prompt lines
