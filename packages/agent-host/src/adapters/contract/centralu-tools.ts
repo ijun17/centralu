@@ -236,7 +236,7 @@ export type LinkedSessions = {
    */
   projects(need?: ProjectNeed): Promise<ProjectLookup>
   /**
-   * A new session in a machine's project, under `preset` (`normal` when none is given; the caller caps it, #838), named
+   * A new session in a machine's project, under `preset` (`ask` when none is given; the caller caps it, #838), named
    * if a name is given. For start_agent's child there (#1038): its model and effort, a new worktree on `worktreeBranch`,
    * and the agent depth it is kept at (`CreateSessionParams.agentDepth`); `callerPreset`, the preset its caller carries
    * there (#1273, `CreateSessionParams.fromHub`), `auto` only once the machine said it takes it (`hubAuto`). `preset` in

@@ -38,7 +38,7 @@ export const CreateSessionParams = z.object({
   agentDepth: z.number().int().min(1).max(100).optional(),
   /**
    * From a session on a computer this host is hub to: `auto` only when `callerPreset` is and `UiPreferences.hubAuto` is
-   * on, else `permissionPreset` (a hub sends `normal` at most), as an older host does. Sets `startedFromHub`.
+   * on, else `permissionPreset` (a hub sends `ask`), as an older host does. Sets `startedFromHub`.
    */
   fromHub: z.object({ callerPreset: PermissionPreset }).optional(),
 })

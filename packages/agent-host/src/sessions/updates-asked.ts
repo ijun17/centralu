@@ -54,9 +54,8 @@ export class UpdatesAsked {
   /**
    * `update_centralu` action "apply" (#665): a window relaunches into the installed build, as its "Apply now" does.
    *
-   * By the caller's own preset, read now (as every boundary of #606): `auto` applies at once, `normal` raises a card in
-   * the caller (after a window said it is ready, so "nothing installed" never asks), `safe` is refused, as is an agent an
-   * app started. "Always" on the card covers applying for this session only, apart from check and install. The window
+   * By the caller's own preset, read now (`PRESET_ASKS.updateApply`): `auto` applies at once, `ask` raises a card in the
+   * caller (after a window said it is ready, so "nothing installed" never asks); an agent an app started is refused. "Always" on the card covers applying for this session only, apart from check and install. The window
    * still makes every check its button makes (update-apply.ts), so an agent can only ask for what the person could click.
    *
    * No card either when the person's Automatic updates are on and nothing else runs (#1509, owner 2026-10-24): the window's own

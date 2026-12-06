@@ -373,8 +373,8 @@ export class AppSessions {
      * among the sessions with a call open into the app now** (`appAgentPreset`, `AppCalls.agentCallers`), whatever run id the
      * app cites: no session gains through an app what its own preset withholds. An inline view counts as its conversation's
      * session; through `call_app` an app is held as its caller is. Only calls from a screen opened in the window, with no
-     * session's call open, give `auto`; a call whose chain can no longer be followed, or nothing open at all, gives `safe`. Not
-     * `safe` always, though the task is not the person's (the app's code wrote it, and data pulled in from outside can be
+     * session's call open, give `auto`; a call whose chain can no longer be followed, or nothing open at all, gives `ask`
+     * (`UNKNOWN_PRESET`). Not `ask` always, though the task is not the person's (the app's code wrote it, and data pulled in from outside can be
      * mixed into it: a prompt injection channel): it is held besides by no apps (`session-app-wiring.ts`), no Centralu updates (`updates-asked.ts`), the
      * project's trust for its files (`launch-inputs.ts`), and no other session answering a card raised here (only the person
      * answers one). The person may lower it in the session's settings.

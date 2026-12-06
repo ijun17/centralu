@@ -161,8 +161,8 @@ export class SessionRecords {
         level: typeof levelValue === 'number' && Number.isSafeInteger(levelValue) && levelValue >= 1 ? levelValue : null,
         starred: starredValue === 1,
         /*
-         * A preset a newer build added reads as `safe` (#384): a permission that cannot be read is a refusal, and
-         * `safe` asks about everything. Passed on as it was, every adapter and gate here took it for `normal`.
+         * Anything but `auto` reads as `ask` (`readPreset`, #384, #2633): an older build's `safe`, `normal` or `edits`, or a
+         * value a newer build added. Passed on as it was, every adapter and gate here would take it for one of its own.
          */
         permissionPreset: readPreset(r.permissionPreset),
         autoNamed: !!r.autoNamed,

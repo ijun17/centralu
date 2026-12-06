@@ -144,7 +144,7 @@ export const appsParams = {
     kind: ProjectConsentKind,
   }),
   'apps.permissions': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
-  /** A forgotten allow makes a caller under `safe` ask again; a forgotten deny lets the app use it again */
+  /** A forgotten deny lets the app use it again; an allow decides nothing (#2633 Q4) */
   'apps.forgetPermission': z.object({
     appId: AppId,
     projectId: ProjectId.nullable(),

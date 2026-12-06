@@ -27,7 +27,7 @@ const AGY_SUBAGENT_TOOL = 'invoke_subagent'
  * - **Presets: all four.** The agent stays in its `default` mode, where it asks for every command, edit, web fetch, MCP
  *   call and subagent; Centralu's preset answers each request as it answers any tool's, with no request refused for what
  *   it names (owner decision on #59, 2026-10-28: the agent runs as shipped). Its own viewer and search read files without
- *   asking, as under Claude's Safe, its own folder too (plan §4.2); a subagent runs once its card is allowed (or at once
+ *   asking, its own folder too (plan §4.2); a subagent runs once its card is allowed (or at once
  *   under Auto), and its events are not read as a child's (`builtInSubagents: false`). Its own `auto_edit` and `yolo`
  *   would skip Centralu, so they are never set, and `allow_always` is never sent (spike §5)
  * - **Context: exact** (`usage_update {used, size: 1048576}`), no cost

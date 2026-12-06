@@ -14,7 +14,8 @@ import { qualify } from './machine-ids.js'
  *     there. The calling session's approval was its own host's (§13.4); this side decides only whether it may reach this app, read again at every list and call.
  *   - **A call outlives its wait** (`waitMs`): past it the answer is `running` with the run id. The same call id asked again waits
  *     on the same run, so a resend after a dropped link never runs it twice.
- *   - A call from elsewhere has no preset here, so it counts as `safe` (`appAgentPreset`'s default).
+ *   - A call from elsewhere is its own host's to decide: `SessionAppsHub.approveCall` raises no card here for a linked session
+ *     (`<machine>.<id>`) or a chain it started. An app's agent such a call starts runs `ask` (`appAgentPreset`: no session here names its preset).
  */
 
 /** The host at the other end of the link a call came on */

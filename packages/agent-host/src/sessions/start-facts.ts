@@ -72,7 +72,7 @@ export const leftText = (left: readonly LeftBehind[]): string => left.map((l) =>
 
 /**
  * What a machine says of an `auto` caller's child (#1273, `LinkedSessions.hubAuto`): `auto`, it runs under `auto` there
- * too and no card is raised; otherwise it runs under `normal` (its switch is off)
+ * too and no card is raised; otherwise it runs under `ask` (its switch is off)
  */
 export type AutoThere = { auto: true } | { auto: false; withheld: 'machine_off' }
 

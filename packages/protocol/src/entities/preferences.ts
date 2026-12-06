@@ -185,7 +185,7 @@ export const UiPreferences = z.object({
   /** start_agent's model and effort per tool and difficulty, else the project's choice; the patch carries the whole map */
   agentModels: AgentModels.optional(),
   /**
-   * Whether a session the hub's `auto` session starts here runs under `auto` too; off, under `normal`, and the hub's
+   * Whether a session the hub's `auto` session starts here runs under `auto` too; off, under `ask`, and the hub's
    * card asks each time (for a shared computer). Absent reads on (`hubAutoOf`).
    */
   hubAuto: z.boolean().optional(),

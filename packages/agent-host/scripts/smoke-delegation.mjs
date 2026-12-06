@@ -3,10 +3,10 @@
  * of its own on a temp folder (`CC_DATA_DIR` inside it, never `~/.centralu`):
  *
  *   start-agent  #561: does a session start another agent in its own project, and read back the file it made?
- *                A Claude haiku session (preset normal) in one trusted scratch project is told to have another agent write
+ *                A Claude haiku session (preset ask) in one trusted scratch project is told to have another agent write
  *                a file with a number only that agent knows, then read it. The script plays the person: it allows any
- *                approval the child raises. The parent raises no start_agent card: in a trusted project a `normal`
- *                session's start needs none (#673); one would be allowed too, and fail the check.
+ *                approval the child raises. The parent raises no start_agent card: starting a child asks
+ *                nothing (#2633); one would be allowed too, and fail the check.
  *                CHILD=codex (default: gpt-5.6-luna, low effort, the project's remembered choice) or CHILD=claude (haiku);
  *                WORKTREE=1 makes the project a git repository and has the child work in a new worktree (#561 part 2).
  *                Passes when no agent_start card stood in the parent; a child opened in the same project marked `askedBy`

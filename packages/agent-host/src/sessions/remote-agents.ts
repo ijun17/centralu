@@ -275,7 +275,7 @@ export class RemoteAgents {
       made.worktreeBase ?? '',
       model || effort ? this.texts.modelUnchecked(machine.name, model, effort) : '',
       opts.lsp ? this.texts.lspNotPassed(machine.name) : '',
-      // As the machine started it: a switch turned off after its answer leaves a carded start under normal (#1273)
+      // As the machine started it: a switch turned off after its answer leaves a carded start under `ask` (#1273)
       there ? this.texts.autoNote(machine.name, there.auto && childPreset !== 'auto' ? { auto: false, withheld: 'machine_off' } : there) : '',
     ].filter(Boolean).join('; ')
     return { ok: true, state: 'working', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, taskMail: sent.messageId, ...(notes ? { notice: notes } : {}) }
