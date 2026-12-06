@@ -35,7 +35,7 @@ import {
   ShieldIcon,
   ArchiveIcon,
 } from '../../components/icons.jsx'
-import { SettingsCard, SettingsEmpty, SettingsGroup, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
+import { SettingsCard, SettingsEmpty, SettingsGroup, SettingsNav, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 import { ArchiveSection } from './ArchiveSection.jsx'
 import { DevTabsSection } from './DevTabsSection.jsx'
 import { SettingToggle } from './SettingToggle.jsx'
@@ -182,29 +182,7 @@ export function Settings() {
         <div className="flex min-h-0 flex-1">
           {/* The rail is the index: it says what the window holds
               without opening anything */}
-          <nav
-            className="w-[196px] shrink-0 space-y-px overflow-y-auto border-r border-line p-2"
-            data-testid="settings-nav"
-            aria-label="Settings categories"
-          >
-            {CATEGORIES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                data-testid={`settings-tab-${c.id}`}
-                aria-current={c.id === category ? 'page' : undefined}
-                onClick={() => setCategory(c.id)}
-                className={`group/tab flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-md transition-colors ${
-                  c.id === category ? 'bg-surface-selected text-ink' : 'text-ink-muted hover:bg-surface-hover/40 hover:text-ink'
-                }`}
-              >
-                <span className={c.id === category ? 'text-ink' : 'text-ink-faint group-hover/tab:text-ink-muted'}>
-                  <c.Icon size={14} />
-                </span>
-                {c.label}
-              </button>
-            ))}
-          </nav>
+          <SettingsNav categories={CATEGORIES} current={category} onPick={setCategory} />
 
           {/* Only the chosen category is built: a hidden control is one a test
               can pass on and a screen reader can walk into */}

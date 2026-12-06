@@ -2,6 +2,7 @@ import { plainLine, type MailItem, type MailParty } from '@cc/protocol/client'
 import { partyName } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import { RelativeAge } from '../../components/RelativeAge.js'
+import { ListRow } from '../../components/ListRow.jsx'
 import { PartyName } from './PartyName.js'
 import { mailStateLabel } from './mailLabels.js'
 
@@ -13,8 +14,8 @@ import { mailStateLabel } from './mailLabels.js'
 export function MailRow({ mail: m }: { mail: MailItem }) {
   const open = useStore((s) => s.openMail)
   return (
-    <li className="rounded-field transition-colors hover:bg-surface-hover/25">
-      <button className="flex w-full min-w-0 items-center gap-2.5 py-2 pl-3 pr-3 text-left" onClick={() => void open(m.id)} data-testid={`mail-row-${m.id}`}>
+    <ListRow onClick={() => void open(m.id)} testId={`mail-row-${m.id}`}>
+      <span className="flex min-w-0 items-center gap-2.5">
         <span className={`w-2 shrink-0 text-center text-2xs ${m.unread ? 'text-ink-signal' : 'text-transparent'}`} aria-label={m.unread ? 'Unread' : undefined}>
           ●
         </span>
@@ -29,8 +30,8 @@ export function MailRow({ mail: m }: { mail: MailItem }) {
         <span className="readout w-12 shrink-0 text-right text-xs text-ink-faint">
           <RelativeAge when={m.createdAt} />
         </span>
-      </button>
-    </li>
+      </span>
+    </ListRow>
   )
 }
 
