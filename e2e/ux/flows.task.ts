@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { Recorder } from './recorder.js'
 import { uxTask } from './task.js'
+import { unstar } from '../fixtures/control.js'
 
 /**
  * Frequent flows beyond the core tasks (#518, the 2026-10 audit in docs/ux-metrics.md): opening a
@@ -25,6 +26,17 @@ async function demo(page: Page): Promise<void> {
   await page.goto('/?demo')
   await expect(page.getByTestId('project-centralu')).toBeVisible()
   await expect(page.getByTestId('session-name')).toHaveText(OPEN)
+}
+
+/**
+ * The demo with the done session's star off: the scene's sessions are made as the person makes one, starred, and Archive waits for the
+ * star to be off (#2633). Not part of a task: a person archives a session they starred only after deciding to drop it
+ */
+async function demoUnstarred(page: Page): Promise<string> {
+  await demo(page)
+  const id = await sessionId(page, DONE)
+  await unstar(page, id)
+  return id
 }
 
 async function sessionId(page: Page, name: string): Promise<string> {
@@ -240,7 +252,7 @@ uxTask({
   task: 'Archive a session',
   path: 'mouse',
   access: 'discoverable',
-  start: demo,
+  start: async (page) => void (await demoUnstarred(page)),
   run: async (u, page) => {
     await sessionMenu(u, page, DONE, 'delete')
     await u.until('the confirmation', () => expect(page.getByTestId('confirm-delete')).toBeVisible())
@@ -257,8 +269,7 @@ uxTask({
   access: 'discoverable',
   notes: ['The toast of the archive offers Undo (#1512); it used to take Settings, then Archive, then Restore'],
   start: async (page) => {
-    await demo(page)
-    const id = await sessionId(page, DONE)
+    const id = await demoUnstarred(page)
     await page.getByTestId(`session-menu-${id}`).click()
     await page.getByTestId(`delete-session-${id}`).click()
     await page.getByTestId('confirm-delete-yes').click()
@@ -278,8 +289,7 @@ uxTask({
   access: 'discoverable',
   notes: ['Settings, then Archive: the delete dialog and its toast say where it went'],
   start: async (page) => {
-    await demo(page)
-    const id = await sessionId(page, DONE)
+    const id = await demoUnstarred(page)
     await page.getByTestId(`session-menu-${id}`).click()
     await page.getByTestId(`delete-session-${id}`).click()
     await page.getByTestId('confirm-delete-yes').click()
