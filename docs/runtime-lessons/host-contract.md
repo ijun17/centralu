@@ -146,7 +146,7 @@ the waiters with the standby.*
 Platforms: macOS, Linux.
 
 **HO13. The host listens on loopback only, and a busy port is a sentence.**
-Happened: a port conflict crashed the host because `ws` re-emits the HTTP server's error (m1-result.md).
+Happened: a port conflict crashed the host because `ws` re-emits the HTTP server's error.
 Rule: listen on `127.0.0.1`; EADDRINUSE becomes a readable message and exit 1 with no ready line; `wss.on('error')`
 is always attached.
 Guard: `host/transport/server.test.ts` "binds the loopback address only"; `host/transport/server.test.ts` "a port

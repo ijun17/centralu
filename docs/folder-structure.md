@@ -20,7 +20,7 @@ centralu/
 │  └─ desktop/                  # Tauri entry point
 │     ├─ src/main.tsx           # injects createTauriPlatform() — the only place ②
 │     ├─ content-verify/        # Rust, no Tauri: verifies and copies signed content (thin shell, #440)
-│     └─ src-tauri/             # Rust: supervisor, git2, rusqlite, OS integration
+│     └─ src-tauri/             # Rust: supervisor, OS integration
 │        ├─ Cargo.toml          # the workspace: this app package, keeper/ and shell/
 │        ├─ src/                # the window (Tauri); src/bin/centralu-keeper.rs is the keeper's main;
 │        │                      #   src/shell/ installs the shell and starts the keeper through it (macOS)

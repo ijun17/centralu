@@ -540,7 +540,7 @@ Not modeled in memory: 8.3 short names, Windows' reserved names and trailing dot
 `\\?\` paths, permissions beyond the owner's write bit (on Windows the read-only attribute; on POSIX the host is never root), PTYs, a watch on a single file (refused: stricter than both OSes), the null device (a child's
 `'ignore'` is the way to discard), a write through a link that leads nowhere (refused, where the OS makes the
 target), an `'overlapped'` fd 3 (refused), and SQLite (`sqlite.open` is `ENOSYS`; no test gave an engine, so the
-option went, host-big-files.md §6): what opens, renames, copies or removes a database is tested on the real OS. NTFS's case table is the one measured
+option went): what opens, renames, copies or removes a database is tested on the real OS. NTFS's case table is the one measured
 on Windows 11; a volume formatted by an older Windows keeps an older table.
 
 ### 7.2 What each area needs, and whether the interface has it

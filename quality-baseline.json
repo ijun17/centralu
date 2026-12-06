@@ -21,7 +21,7 @@
       "duplicatedPercent": 0.29,
       "similarFunctions": 4,
       "sameNameHelpers": 61,
-      "prosePairs": 93,
+      "prosePairs": 92,
       "classListPairs": 0
     },
     "packages/common": {
@@ -70,7 +70,7 @@
       "clones": 12,
       "duplicatedPercent": 0.35,
       "similarFunctions": 2,
-      "sameNameHelpers": 22,
+      "sameNameHelpers": 21,
       "prosePairs": 31,
       "classListPairs": 236
     }

@@ -45,7 +45,7 @@ The smokes that start a host share `host-client.mjs`: `startHost` and `connect`,
 `measure-tools.mts` is the one to run before and after a change to how tools are exposed: dry it
 spends nothing (the real Claude CLI talks to a fake API), `--live` measures tokens, cache rebuilds,
 tool selection and result growth, and `--compare a.json b.json` sets two runs side by side. How to
-read it, and the baseline:
+read it:
 [docs/tool-cost.md](../../../docs/tool-cost.md).
 
 ## Probes — kept as the basis for a decision

@@ -130,7 +130,7 @@ agent pid and whether it survives the agent's exit; for Cursor, a subagent still
 
 Run by a session on the owner's Mac, `gpt-5.6-luna` at low effort, each Codex run in a `CODEX_HOME` of its own (a copy of
 `auth.json` and of the rollout, deleted after; the real `~/.codex` and `~/.centralu` untouched). Scripts:
-`packages/agent-host/scripts/probe-codex-resume.mts` (M1), `probe-codex-shared.mts` (M2), `probe-resume-cache.mts`
+`packages/agent-host/scripts/probe-codex-resume.mts` (M1), `probe-codex-shared.mts` (M2) (both removed once measured; `git log --diff-filter=D -- <path>` finds them), `probe-resume-cache.mts`
 with `--tool` (M1b, M3). **[checked: the runs; raw lines were in the session's temp folders and are summarised here]**
 
 **Rollouts on this Mac** (814 files in `~/.codex/sessions`): median 112 KB, p90 3.1 MB, 201 are ≥ 1 MB (25%), 25 ≥ 10 MB,
@@ -454,7 +454,7 @@ sleeps again 15 minutes after the new host started (`sleep.ts`: the quiet period
 
 ## 10. Pull requests
 
-1. **Measure** (scripts only): `probe-codex-resume.mts`, `probe-codex-shared.mts`, `probe-resume-cache.mts` with
+1. **Measure** (scripts only; done, and the two Codex probes removed once measured, §3a): `probe-codex-resume.mts`, `probe-codex-shared.mts`, `probe-resume-cache.mts` with
    `--tool`/`--idle`; their rows in `packages/agent-host/scripts/README.md`; a "Measured" section here with the numbers,
    who ran them on which machine and CLI version, and the choice by §2's rule (or Q1 to the owner).
 2. **Codex**, the chosen outcome (§4 or §5), with agent-cli-updates.md's sleep section, the vendor-drift row and the

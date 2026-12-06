@@ -122,7 +122,7 @@ running turn. This design takes that as given and adds only what the request mod
 
 - A request delivered into a running turn has its row's `turn_seq` set to that turn: `records.markDelivered` takes the
   turn's sequence and writes it with `delivered_at`. (A separate `markTurn` and `MessageService.turnStarted`, which wrote
-  it after a delivery began the turn, had no caller and were removed in the host-big-files round.)
+  it after a delivery began the turn, had no caller and were removed in #1143 round 3.)
 - How it joins is the tool's: Claude folds a queued input in at a tool round (turn-starter.md §2, `user_message_uuids`),
   Codex steers the active turn; a tool that takes no input mid-turn (ACP) gets it at the turn's end as today (guess: the
   ACP adapter has no mid-turn input; to confirm in P8).

@@ -43,7 +43,7 @@ pnpm measure:tools --compare before.json after.json
 
 A prompt file may set `preset` (the permission preset of every selection session) and, per assistant
 prompt, `fresh` (a new Assistant every repetition, and what the run made is removed before the next:
-sessions, apps, proposals). `prompts-512.json` and its Korean twin `prompts-512-ko.json` do both (§9).
+sessions, apps, proposals). The rare-commands sets of §9 did both.
 
 What a run starts: per CLI, one host on a fresh temporary data folder (`CC_DATA_DIR` and `--db` both
 inside it, never `~/.centralu`), two trusted scratch git projects, `website` and `ops`, and in `ops` a
@@ -51,11 +51,14 @@ counter app (the runtime's test fixture) shared with other projects. Live runs u
 logins, as every earlier probe did. A live run asks for nothing to be carried out beyond a tool call:
 selection turns decline consent cards and approvals, so a `sessions` start in the other project starts no session.
 
-What a live run costs: the baseline below spent about $0.74 of Claude usage at list prices (187 haiku
+What a live run costs: the baseline run of §4 spent about $0.74 of Claude usage at list prices (187 haiku
 requests and 3 sonnet ones, mostly cache reads) and a few minutes of Codex usage on the account's plan.
 
-The baselines are kept next to the script, meta and summary only, so a later run compares against them:
-`packages/agent-host/scripts/measure-tools/baselines/2026-10-12-{dry,live}.json`.
+`prompts.json` is the one set kept. The other sets this document names (`prompts-512*.json`, `prompts-561.json`,
+`prompts-564*.json`) and the run summaries it cites (`measure-tools/baselines/2026-10-12-*.json`) were removed: they
+expect or measured tools that no longer exist (`ask_project`, `start_agent`, `create_session`, `read_session`; #2633), so
+a run against them compares nothing. The numbers they gave are in the sections below; `git log --diff-filter=D --
+packages/agent-host/scripts/measure-tools` finds the files. A run before and after a change compares two new runs.
 
 ## 2. How it measures
 
@@ -400,7 +403,7 @@ under `safe`: the agent's own tools and the person's skills raise a card the mea
 under every preset. Claude Code's auto memory is off (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`): in a trial the
 assistant kept the weekly procedure in its memory folder, where every later assistant of the run would read it.
 Claude was run twice: a first run with `propose_worktree_session` in the tier too, and, after the findings below,
-the run the tables report. Every run's summary is kept in `baselines/2026-10-12-rare-commands-512-live.json`. The
+the run the tables report. Every run's summary was kept in `baselines/2026-10-12-rare-commands-512-live.json`, since removed (§1). The
 runs cost about $3.90 of Claude usage at haiku's list prices (883 requests, the builder sessions `create_app` started
 included, which run on the CLI's default model; see round 2's spend) and about 45 Codex turns.
 

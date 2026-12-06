@@ -893,7 +893,7 @@ and the worktree option are done; the weekly cost dashboard remains open (FR-9).
 - Read/unread (FR-16)
 - Inline concurrent-session warning (FR-2)
 
-### M1.5 ✓ — always on (redefined 2026-08-15 — detail in [plans/m1.5-plan.md](plans/m1.5-plan.md))
+### M1.5 ✓ — always on (redefined 2026-08-15)
 
 Of the original four "reliability" items, the context gauge (FR-14) and the limit badge (part of FR-9) were **pulled forward and completed in M1**.
 On top of what is left, this milestone also solves what blocks real use (launching 2 terminals by hand, sessions dying when the host does, no notifications).
@@ -916,7 +916,7 @@ On top of what is left, this milestone also solves what blocks real use (launchi
 ### M2.5 (in progress) — improvements after using it myself
 
 After building through M2, run it on a real project for a few days and work the complaints that come out of that as a backlog.
-This is the one point where a human judges (decided 2026-08-15, see plans/m1.5-plan.md).
+This is the one point where a human judges (decided 2026-08-15).
 
 ### M3 — intelligence
 
