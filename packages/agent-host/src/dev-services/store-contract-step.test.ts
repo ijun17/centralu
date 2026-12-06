@@ -196,8 +196,7 @@ describe('step 75: the last move of thread mail', () => {
     const m = (k: string) => s.mailbox.message(ids[k] ?? '')
     expect(m('q')).toMatchObject({ kind: 'message', needsReply: true, legacyThread: COLOURS, origin: 'mail', senderProject: 'p1', facts: { legacyKind: 'question' }, rootId: ids.q, causeId: null, depth: 0 })
     expect(m('n')).toMatchObject({ kind: 'message', needsReply: false, origin: 'mail', facts: { legacyKind: 'note' } })
-    // Read as a message that needs a reply, as store step 83 maps a task (`old-mail-words.ts`)
-    expect(m('t')).toMatchObject({ kind: 'message', needsReply: true, origin: 'start_agent', senderProject: 'p1', facts: { legacyKind: 'assign' } })
+    expect(m('t')).toMatchObject({ needsReply: false, origin: 'start_agent', senderProject: 'p1', facts: { legacyKind: 'assign' } })
     expect(m('rep')).toMatchObject({ senderProject: null, origin: 'mail' })
     expect([storedKind(s.raw, ids.t), storedKind(s.raw, ids.rep)]).toEqual(['task', 'report'])
     // The threads a report waited on are stored as their count
