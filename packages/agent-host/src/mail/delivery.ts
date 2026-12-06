@@ -18,9 +18,9 @@ export type ReceiverState =
   | { kind: 'busy'; why: 'turn' }
   /**
    * At rest (idle or in error), or in a turn its tool takes input into (`joins`). `live`: its process runs; asleep, it is resumed.
-   * `quiet`: it can take input without a turn
+   * `quiet`: it can take input without a turn. `stoppedAt`: the person or a session stopped it then, and it has not run since
    */
-  | { kind: 'ready'; live: boolean; quiet: boolean; auto?: boolean; joins?: boolean }
+  | { kind: 'ready'; live: boolean; quiet: boolean; joins?: boolean; stoppedAt?: number }
 
 export class MailNotAtRest extends Error {
   constructor() {
@@ -210,6 +210,9 @@ export class MailDelivery {
     if (state.kind !== 'ready') return
     const items = this.mailbox.pending(recipient)
     if (items.length === 0) return
+    // A stopped session's own rest does not undo the stop by waking it (owner 12-06): mail sent after the stop does, with all that waited
+    const since = state.stoppedAt
+    if (since !== undefined && !items.some((i) => i.message.createdAt > since)) return
     const ids = items.map((i) => i.message.id)
     const { text, whole } = this.mailbox.input(recipient, items)
     const listed: ListedMail[] = items.map((i) => ({ messageId: i.message.id, relation: relationOf(i.message.sender) }))

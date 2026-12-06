@@ -112,7 +112,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     expect(await answers('other', mailId)).toMatchObject({ isError: true, text: `answers refused: ${JSON.stringify(mailId)} is not a mail this app sent` })
   })
 
-  it('mail handled without a reply reads as handled, with why: the session handled it, or how it stopped; the app is sent no notice', async () => {
+  it('mail handled without a reply reads as handled, with why: the session handled it, or how it stopped; a stop by a session leaves it waiting (owner 12-06); the app is sent no notice', async () => {
     plant('project', 'notes', { agent: true })
     rt.refresh()
     const handled = await started('one')
@@ -125,7 +125,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
 
     const stopped = await started('three')
     mail.hooks.stopped!(stopped.sessionId, 'stopped', undefined, mail.hooks.address!(stopped.caller.id))
-    expect((await answers('notes', stopped.mailId)).structured).toEqual({ state: 'handled', why: 'stoppedBy', by: stopped.caller.id, replies: [] })
+    expect((await answers('notes', stopped.mailId)).structured).toEqual({ state: 'waiting', replies: [] })
 
     const archived = await started('four')
     await rpc('agents.deleteSession', { sessionId: archived.sessionId })

@@ -48,7 +48,10 @@ export const MAIL_TEXTS: MailTexts = {
     return [notice('You rested without replying to:'), ...lines, `If one needs nothing from you: ${call('mail', 'handled', { mailId: one })}.`].join('\n')
   },
   unansweredAfterReminders: (m, by) => notice(`${sessionLabel(by)} did not answer your ${m.id} ${quotedFirstLine(m)} after two reminders, so Centralu marked it handled. Needs no reply.`),
-  stoppedWithout: (m, by, reason) => notice(`${sessionLabel(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${quotedFirstLine(m)}, so Centralu marked it handled. Needs no reply.`),
+  stoppedWithout: (m, by, reason) =>
+    reason.why === 'person' || reason.why === 'stoppedBy'
+      ? notice(`${sessionLabel(by)} was stopped (${STOPPED[reason.why](reason)}) before answering your ${m.id} ${quotedFirstLine(m)}. It still owes you the reply, and gets your mail when it runs again. Needs no reply.`)
+      : notice(`${sessionLabel(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${quotedFirstLine(m)}, so Centralu marked it handled. Needs no reply.`),
   senderArchived: (m, by) => notice(`${sessionLabel(by)} was archived, so Centralu withdrew its ${m.id} ${quotedFirstLine(m)}. Needs no reply.`),
   notArrived: (tasks) => {
     const [only] = tasks

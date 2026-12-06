@@ -156,7 +156,21 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   mailbox.onChange((c) => {
     if (c.recipients.some((r) => across.foreign(r))) void across.passOn(c.messageId)
   })
-  const mailSessions = sessions.mailSessions()
+  const live = sessions.mailSessions()
+  /*
+   * A session the person or a session stopped, not run since (owner 12-06): kept in the store across a host swap, on the mailbox's clock, so what
+   * waited at the stop and its reminders wait (`ReceiverState.stoppedAt`). A turn opening or an archive clears it; purge deletes it by its shape
+   */
+  const stoppedKey = (sessionId: string) => `mail_stopped:${sessionId}`
+  const mailSessions: MailSessions = {
+    receiver: (id) => {
+      const r = live.receiver(id)
+      const at = Number(store.settings.appSetting(stoppedKey(id)) ?? NaN)
+      return r.kind === 'ready' && Number.isFinite(at) ? { ...r, stoppedAt: at } : r
+    },
+    deliver: (id, input, late) => live.deliver(id, input, late),
+    note: (id, text) => live.note(id, text),
+  }
   const delivery = new MailDelivery(
     records,
     mailbox,
@@ -197,10 +211,14 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   const hooks: MailHooks = {
     address: addressOf,
     sessionGone: (id, how) => {
+      // A restored session gets what waited for it, as before (owner 12-06)
+      store.settings.deleteAppSetting(stoppedKey(id))
       mailbox.owed.stopped(addressOf(id), { why: how.deleted ? 'deleted' : 'archived' })
       if (!how.heir) mailbox.owed.senderArchived(addressOf(id))
     },
+    runs: (id) => store.settings.deleteAppSetting(stoppedKey(id)),
     stopped: (id, why, error, by) => {
+      if (why === 'stopped') store.settings.setAppSetting(stoppedKey(id), String(now()))
       const reason = by !== undefined && why === 'stopped' ? { why: 'stoppedBy' as const, by } : stopReason(why, error)
       if (reason) mailbox.owed.stopped(addressOf(id), reason)
     },

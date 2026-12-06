@@ -21,6 +21,8 @@ export type MailHooks = {
   address?(sessionId: string): string
   /** A session stopped: the person's Stop, a failure (with its words when known) or a usage limit ends the replies it owed (W19) */
   stopped?(sessionId: string, why: StopWhy, error?: string, byAddress?: string): void
+  /** A turn of the session opened: a stop by the person or a session no longer holds its mail */
+  runs?(sessionId: string): void
   /**
    * A handoff moves the original's mail to the successor (mailbox §7.7, `Handoffs.handOver`): all of it for an original that goes, what the
    * children that moved sent it for one that stays (`senders`, session ids). Run inside the transaction of the children's move; it throws to undo both
@@ -114,6 +116,15 @@ export class MailSessionsView {
     }
   }
 
+  /** A turn of the session opened (`MailHooks.runs`): a stop no longer holds its mail. Never throws */
+  mailRuns(sessionId: string): void {
+    try {
+      this.hooks?.runs?.(sessionId)
+    } catch (e) {
+      console.error(`[mail] ${sessionId.slice(0, 8)}: its stop could not be cleared (${errorMessage(e)}); its mail waits for new mail or a turn`)
+    }
+  }
+
   /** A turn of the session ended (`MailHooks.turnEnded`). Never throws: a turn's end must not fail for it */
   mailTurnEnded(sessionId: string): void {
     try {
@@ -178,10 +189,10 @@ export class MailSessionsView {
      * a delivery the tool refuses is tried again at the next sweep
      */
     if (cardOrTurn(m) !== null) {
-      if (live && this.host.joinsRunningTurn(id) && !this.host.selfCompaction.compacts(id)) return { kind: 'ready', live, quiet, auto: m.permissionPreset === 'auto', joins: true }
+      if (live && this.host.joinsRunningTurn(id) && !this.host.selfCompaction.compacts(id)) return { kind: 'ready', live, quiet, joins: true }
       return { kind: 'busy', why: 'turn' }
     }
-    return { kind: 'ready', live, quiet, auto: m.permissionPreset === 'auto' }
+    return { kind: 'ready', live, quiet }
   }
 
   /** The session can be given a turn of its own now: at rest with no card, limit or signed-out tool standing, in a host that is not leaving (asleep, it is woken) */

@@ -28,7 +28,7 @@ tool-neutral (`sessions/interruptions.ts`):
 | The Codex adapter tells its own interrupts from Codex's and logs which (`interruptsSent`, "interrupted by a stop from Centralu" / "by Codex"). A Stop that lands while a note's `turn/start` is in flight interrupts the turn the answer names, and counts as ours too (`takeInputTurn`) | The real case could not tell whether the person's Stop, the host or the CLI sent it |
 | The person's Stop, and a `sessions stop` (the Assistant's, or a parent's of a session it started), set nothing | They know; flagging their own act would be noise |
 | Only `retrying` starts the `reconnecting` clock, never silence | A session polling CI with 15–40 s sleeps looked frozen and was not; long builds look the same |
-| Who hears of a stop is the mailbox alone: when a session stops on the person's Stop, an error or a usage limit, or is archived or deleted, each sender of mail it owed a reply to has that mail marked handled and is told why (W19, `OwedReplies.stopped`, [tool-profiles.md "Mail"](../tool-profiles.md#mail)) | The 2026-10-15 case: a session cut by an error left its giver waiting with nothing said. The notice needs no reply, so two sessions cannot wake each other in a loop |
+| Who hears of a stop is the mailbox alone: when a session stops on the person's Stop, another session's stop, an error or a usage limit, or is archived or deleted, each sender of mail it owed a reply to is told why; the mail stays owed after a stop by the person or a session, and is marked handled otherwise (W19, `OwedReplies.stopped`, [tool-profiles.md "Mail"](../tool-profiles.md#mail)) | The 2026-10-15 case: a session cut by an error left its giver waiting with nothing said. The notice needs no reply, so two sessions cannot wake each other in a loop |
 | An answer about a session at rest that names its state adds "stopped: network error", "stopped: Centralu quit during its turn", "stopped: its tool interrupted the turn" or "reconnecting to its API for N min" (`interruptionWords`). `sessions find` lists the state alone, with no filter argument | The stop notice already tells whoever is owed one, and an argument rides in every request's tool definitions (docs/tool-cost.md) |
 | The screen shows it beside the state: the inbox row's word and **Continue**, the sidebar mark's ring (only while the stopped turn's answer is unread, #1549) and tooltip, the one note above the composer (product-spec "One note says why the last turn stopped") | The state alone looks the same for a stopped turn and a finished one; Continue is the one message that goes on |
 | `CLAUDE_CODE_MAX_RETRIES` is left as the CLI sets it | Its three minutes outlast most drops; a longer budget would hold a turn hostage through a long outage |
@@ -43,10 +43,12 @@ retention and the unanswered reminder (`MailReminders`, `mail/reminders.ts`: 5 m
 and its sender told). A session that can take input (at rest, or in a turn its tool takes input into) gets all its waiting mail in one input;
 one that cannot waits for the poke its rest, an answered card or a restore sends. Mail that starts turns is counted per pair and per host,
 and the person is warned past 20 an hour between two sessions or 60 on the host (`mail/rules.ts`); nothing is held for it. A session that
-stops, errs, hits a usage limit, is archived or deleted owing replies has them marked handled and each sender told why
-(`OwedReplies.stopped`, W19). A stop (not an archive or a delete) also releases what it settled before it was given, and
-`WAITING` in `dev-services/store/mailbox.ts` leaves released rows out, so the stopped session is not woken by it; a session
-restored from the archive gets what waited for it.
+errs, hits a usage limit, is archived or deleted owing replies has them marked handled and each sender told why
+(`OwedReplies.stopped`, W19); an error or a limit also releases what it settled before it was given (`WAITING` leaves released rows out), and a
+session restored from the archive gets what waited for it. A stop by the person or another session leaves them owed (owner 12-06): each
+sender is told once that it gets its mail when the session runs again, and the stop is kept as `mail_stopped:<session>` (on the mailbox's
+clock, across a host swap) until a turn of it opens. Meanwhile what waited at the stop is not delivered and no reminder fires, so its rest does
+not undo the stop; mail sent after it wakes the session as any mail, and takes what waited with it (`ReceiverState.stoppedAt`, `mail/host-mail.ts`).
 
 A wake is delivered when the tool says it took the input (`takeInput`, `sessions/mail-accept.ts`). Claude Code says so in a turn's `init`
 whether it can name its inputs, and sends that only when it starts a turn, so the first wake of a resumed process is tracked until then

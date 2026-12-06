@@ -87,7 +87,7 @@ describe('a session at rest is woken by mail', () => {
     Object.assign(w.adapter.capabilities, { backgroundTasks: true })
     const worker = await create()
     expect(await w.mgr.processes.sleepSession(worker.id)).toBe(true)
-    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toEqual({ kind: 'ready', live: false, quiet: false, auto: false })
+    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toEqual({ kind: 'ready', live: false, quiet: false })
     personTask(worker.id, 'wake up')
     await due(worker.id)
     expect(handleOf(worker.id).sent.some((t) => t.includes('> wake up'))).toBe(true)
@@ -171,9 +171,9 @@ describe('what a session is to the delivery', () => {
   it('working is a turn, a standing card a card, a turn’s end is ready for its next message, gone is gone, idle is ready with whether it is live and takes quiet input', async () => {
     const s = await create()
     const port = w.mgr.mail.mailSessions()
-    expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: false, auto: false })
+    expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: false })
     ;(w.adapter as { quietInput?: boolean }).quietInput = true
-    expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true, auto: false })
+    expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true })
     handleOf(s.id).send('go')
     expect(port.receiver(s.id)).toEqual({ kind: 'busy', why: 'turn' })
     // A standing card is a turn: mail waits for its end, as the person's typing does into a tool that takes none mid-turn
@@ -183,7 +183,7 @@ describe('what a session is to the delivery', () => {
     handleOf(s.id).finishTurn()
     // "Awaiting input": the turn is over
     expect(w.mgr.sessionInfo(s.id)?.state).toBe('waiting_input')
-    expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true, auto: false })
+    expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true })
     expect(port.receiver('no-such-session')).toEqual({ kind: 'gone' })
   })
 
@@ -237,5 +237,38 @@ describe('mail to a session at its usage limit or signed out', () => {
     personTask(worker.id, 'land it')
     await due(worker.id)
     expect(handleOf(worker.id).sent.some((t) => t.includes('> land it'))).toBe(true)
+  })
+})
+
+/*
+ * A stop by the person (owner 12-06): what waited at the stop waits on, across a new delivery as a new host would start one, until the session
+ * runs again; the stop is kept as `mail_stopped:<session>` and a turn opening clears it
+ */
+describe('a session the person stopped', () => {
+  const stop = (id: string) => {
+    handleOf(id).emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+    handleOf(id).emitEvent({ type: 'state_change', sessionId: id, state: 'waiting_input', reason: 'interrupted' })
+  }
+
+  it('is not woken by what waited at the stop, also by a new delivery, until a turn opens', async () => {
+    const giver = await create()
+    const s = await create()
+    handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
+    const asked = send(addressOf(giver.id), s.id, 'Which branch?', true)
+    stop(s.id)
+    await due(s.id)
+    expect(w.store.settings.appSetting(`mail_stopped:${s.id}`)).not.toBeNull()
+    expect(handleOf(s.id).sent).toEqual([])
+    m.delivery.stop()
+    m = wireHostMail(w.mgr, w.store, { now: () => clock.t })
+    m.delivery.start()
+    await due(s.id)
+    expect(handleOf(s.id).sent).toEqual([])
+    // The person's message runs it again: the stop is cleared, and what waited goes at its next rest
+    handleOf(s.id).emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
+    expect(w.store.settings.appSetting(`mail_stopped:${s.id}`)).toBeNull()
+    handleOf(s.id).emitEvent({ type: 'turn_complete', sessionId: s.id })
+    await due(s.id)
+    expect(handleOf(s.id).sent.join('\n')).toContain(asked.id)
   })
 })

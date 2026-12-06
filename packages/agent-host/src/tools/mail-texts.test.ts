@@ -79,12 +79,17 @@ describe('MAIL_TEXTS', () => {
     expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) did not answer your ${m.id} "Which branch?" after two reminders, so Centralu marked it handled. Needs no reply.`])
   })
 
-  it('W19: the sender is told why its reader stopped without answering', async () => {
+  it('W19: the sender is told its reader was stopped and still owes the reply, or why it stopped without answering', async () => {
     const w = world()
     const m = send(w, 'Which branch?', true)
     await w.advance(0)
     w.hooks.stopped?.('b', 'stopped')
-    expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) stopped (the person stopped it) without answering your ${m.id} "Which branch?", so Centralu marked it handled. Needs no reply.`])
+    expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) was stopped (the person stopped it) before answering your ${m.id} "Which branch?". It still owes you the reply, and gets your mail when it runs again. Needs no reply.`])
+    const v = world()
+    const n = send(v, 'Which branch?', true)
+    await v.advance(0)
+    v.hooks.stopped?.('b', 'limit')
+    expect(notices(v, A)).toEqual([`[Centralu] Notice: "beta" (b) stopped (its usage limit) without answering your ${n.id} "Which branch?", so Centralu marked it handled. Needs no reply.`])
   })
 
   it("W19's reasons: archived, deleted, and the session that stopped it (provisional, owner question Q3)", async () => {
@@ -100,8 +105,8 @@ describe('MAIL_TEXTS', () => {
     send(v, 'And the docs?', true, C, B)
     await v.advance(0)
     v.hooks.stopped?.('b', 'stopped', undefined, A)
-    expect(notices(v, A)).toEqual([expect.stringContaining('stopped (you stopped it) without answering your')])
-    expect(notices(v, C)).toEqual([expect.stringContaining('stopped (its parent stopped it) without answering your')])
+    expect(notices(v, A)).toEqual([expect.stringContaining('was stopped (you stopped it) before answering your')])
+    expect(notices(v, C)).toEqual([expect.stringContaining('was stopped (its parent stopped it) before answering your')])
   })
 
   it('the withdrawn mail of an archived sender with no heir (design §12)', () => {

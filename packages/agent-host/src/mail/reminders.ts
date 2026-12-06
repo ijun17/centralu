@@ -12,8 +12,8 @@ import type { Mailbox } from './mailbox.js'
 export const REMINDER_MS = { first: 5 * 60_000, again: 20 * 60_000, last: 20 * 60_000 }
 
 /**
- * A session as the reminder reads it now: whether it takes a turn of its own. One in error owes nothing to be reminded of: W19 marked the
- * mail it owed handled when it stopped
+ * A session as the reminder reads it now: whether it takes a turn of its own, and whether a stop holds it (`stoppedAt`). One in error owes
+ * nothing to be reminded of: W19 marked the mail it owed handled when it stopped
  */
 export type RestFacts = { receiver: ReceiverState }
 
@@ -47,7 +47,8 @@ export class MailReminders {
     const now = this.now()
     for (const address of this.records.awaitingRecipients()) {
       const f = this.host.rest(address)
-      if (!f || f.receiver.kind !== 'ready' || f.receiver.joins) continue
+      // A reminder is mail and would wake a session the person or a session stopped: they wait until it runs again (owner 12-06)
+      if (!f || f.receiver.kind !== 'ready' || f.receiver.joins || f.receiver.stoppedAt !== undefined) continue
       const restSince = this.restedAt.get(address) ?? this.startedAt
       const rows = this.mailbox.owed.unanswered(address)
       // After two reminders: handled for it, and its sender told

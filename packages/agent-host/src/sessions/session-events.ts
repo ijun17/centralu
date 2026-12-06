@@ -55,6 +55,8 @@ export type SessionEventsHost = Pick<DelegationHost, 'children' | 'cwdFor' | 'em
     mailPoke: (sessionId: string) => void
     /** A turn of the session ended: the unanswered reminder counts its rest from now. Never throws */
     mailTurnEnded: (sessionId: string) => void
+    /** A turn of the session opened: a stop no longer holds its mail. Never throws */
+    mailRuns: (sessionId: string) => void
     /** A turn ended without finishing, and why (with an error's words): the senders of mail it owed a reply are told (W19). Never throws */
     mailStopped: (sessionId: string, why: StopWhy, error?: string) => void
     /** An event of a session, and whether it ended its turn: what compaction at a break reads (#1451, self-compaction.ts). Never throws */
@@ -202,7 +204,10 @@ export class SessionEvents {
     // Heard from: an unknown background state is bounded by quiet, not by age (#648, `backgroundKnown`)
     if (this.host.restartPolicy.backgroundUnknown.has(m.id)) this.host.restartPolicy.backgroundUnknown.set(m.id, Date.now())
     // A turn opens: a compaction's next step it was sent for is no longer waiting to open (#2164)
-    if (!wasBusy && inTurn(m.state)) this.host.selfCompaction.stepOpens(m.id)
+    if (!wasBusy && inTurn(m.state)) {
+      this.host.selfCompaction.stepOpens(m.id)
+      this.host.mailRuns(m.id)
+    }
     const endedTurn = turnEnds()
     // A builder session's turn ended (M4 C-4): its app is relaunched from its files once, here, not on every change of its folder (an app
     // mid-turn is code only half fixed). The runtime decides whether it actually changed or a call is still in flight

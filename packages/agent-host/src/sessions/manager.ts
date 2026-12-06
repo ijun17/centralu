@@ -874,6 +874,7 @@ export class SessionManager {
       },
       mailStopped: (id, why, error) => self.mail.mailStopped(id, why, error),
       mailTurnEnded: (id) => self.mail.mailTurnEnded(id),
+      mailRuns: (id) => self.mail.mailRuns(id),
       mailWork: (id) => {
         try {
           return self.mail.hooks?.openWork?.(id) ?? { unanswered: [], owed: [] }

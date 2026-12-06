@@ -48,7 +48,7 @@ describe('mail send', () => {
   it('names a session as every answer does, an unnamed one as "Untitled"', async () => {
     expect((await send(PARENT, shortId(CHILD), {}, '')).text).toMatch(/^Sent to "Untitled" \(c2000000\) as h\.m_1\./)
     const by = { name: '', id: 'c2000000' }
-    expect(MAIL_TEXTS.stoppedWithout(MAIL, by, { why: 'person' })).toMatch(/^\[Centralu\] Notice: "Untitled" \(c2000000\) stopped/)
+    expect(MAIL_TEXTS.stoppedWithout(MAIL, by, { why: 'person' })).toMatch(/^\[Centralu\] Notice: "Untitled" \(c2000000\) was stopped/)
   })
 
   it('says mail that needs no reply needs none', async () => {

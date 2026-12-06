@@ -189,10 +189,11 @@ module's (`MailTexts`, `tools/mail-texts.ts`). The plan and its history: [plans/
   the one that got its mail last is reminded, so the ring never stalls (the cycle rule). The person and apps are never
   reminded.
 - **Handled.** `handled` by the reader takes the mark off and tells the sender (W16); by the sender it withdraws the mail
-  and tells no one. A reader that stops owing replies (the person's Stop, an error, a usage limit, archived, deleted, or
-  stopped by another session) has them marked handled and each sender told why (W19). What a stop settled before it was
-  delivered is not delivered after (owner 12-06): it neither reaches nor wakes the stopped session, while mail sent after
-  the stop is new and goes as any mail. An archived session's is kept for it, and a restored one gets it. W16, W18 and W19 are stored as mail
+  and tells no one. A reader that errs, hits a usage limit, is archived or deleted owing replies has them marked handled
+  and each sender told why (W19). One the person or another session stopped still owes them (owner 12-06): each sender is
+  told once that it gets the mail when the reader runs again. Until it does, what waited at the stop is not delivered and
+  no reminder fires; mail sent after the stop wakes it as any mail, and what waited goes with it. An archived session's is
+  kept for it, and a restored one gets it. W16, W18 and W19 are stored as mail
   from Centralu, found with `mail find`; a reply to one is refused.
 - **Who may be mailed.** A session in an untrusted project takes no new mail (the send is refused with why); what it
   already has stays. Archived and handed-off sessions: [Naming a session](#naming-a-session). `parent` from a session

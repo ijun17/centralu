@@ -31,7 +31,8 @@
 >   comes whole (W7, W8), more as a list (W9) (design §5.3).
 > - **§10 (the unanswered reminder): replaced by design §5.5 and §5.6.** 5 minutes after rest, again 20 minutes after
 >   that reminder's turn ended, then marked handled and the sender told (W17, W18); the cycle rule replaces cover
->   (§10.3); §10.6.1's stop notice is W19 (the mail marked handled, its sender told why); §10.7's state table and §10.11
+>   (§10.3); §10.6.1's stop notice is W19 (a stop by the person or a session leaves the mail owed and tells its sender
+>   it arrives when the session runs again; an error, a usage limit, an archive or a delete marks it handled and says why, owner 12-06); §10.7's state table and §10.11
 >   no longer describe the build.
 > - **§11.3, §12.2 to §12.4 (the old tool beside the new, the person's thread methods): gone.** The person's side is
 >   `mail.inbox`, `mail.read`, `mail.answer`, `mail.done` and `mail.tasks` per mail, protocol 2 ([protocol.md](../protocol.md)

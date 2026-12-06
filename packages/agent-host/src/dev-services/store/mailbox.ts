@@ -177,8 +177,8 @@ const WATCHED = `(m.needs_reply = 1 OR m.kind = 'task')`
 /**
  * A row that may be delivered: not read, not held (or let go by the person), its recipient not gone (§8.2 step 1), and not released. A withdrawn
  * or handled mail is still delivered: either takes only its needs-reply mark down (design §5.4), so a session restored from the archive gets what
- * waited for it. A stop releases what it settled before it was delivered (`OwedReplies.stopped`, owner 12-06), which then neither reaches nor wakes
- * the stopped session; mail sent after the stop is new, and goes
+ * waited for it. An error or a usage limit releases what it settled before it was delivered (`OwedReplies.stopped`); a stop by the person or a
+ * session holds its waiting mail outside this query (`ReceiverState.stoppedAt`, owner 12-06)
  */
 const WAITING = `r.read_at IS NULL AND (r.held IS NULL OR r.held = 'released') AND COALESCE(r.settled, '') <> 'gone' AND r.released_at IS NULL`
 /** Held for a reason the person acts on */

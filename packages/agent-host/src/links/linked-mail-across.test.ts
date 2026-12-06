@@ -138,7 +138,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     await eventually(() => machine.store.mailbox.recipient(id, at(hub, H1))?.settled === 'done')
   })
 
-  // Design §5.7: a stop from another computer is the local stop: the mail it owed is handled, and the sender is told who stopped it (W19)
+  // Design §5.7: a stop from another computer is the local stop: the mail it owed stays owed (owner 12-06), and the sender is told who stopped it (W19)
   it('a hub session that stops its child on a machine is told, as the sender of the mail the child owed, that it stopped it (W19)', async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${C1}`, text: 'which branch?', needsReply: true }))
@@ -146,10 +146,10 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     await machine.mgr.inputs.send(C1, 'a long job')
     await eventually(() => machine.mgr.sessionInfo(C1)?.state === 'working')
     expect((await hub.mgr.runCentraluTool(H1, 'sessions', { action: 'stop', args: { sessionId: `m1.${C1}` } })).isError).toBeFalsy()
-    const told = () => hub.store.mailbox.feedOf(at(hub, H1), { limit: 10 }).find((m) => m.body.includes(`without answering your ${id}`))
+    const told = () => hub.store.mailbox.feedOf(at(hub, H1), { limit: 10 }).find((m) => m.body.includes(`before answering your ${id}`))
     await eventually(() => told() !== undefined)
-    expect(told()!.body).toContain('stopped (you stopped it) without answering your')
-    expect(machine.store.mailbox.recipient(id, at(machine, C1))?.settled).toBe('done')
+    expect(told()!.body).toContain('was stopped (you stopped it) before answering your')
+    expect(machine.store.mailbox.recipient(id, at(machine, C1))?.settled).toBeNull()
   })
 
   it('a session gone from its computer is refused by the id the sender used, and the computer it was on', async () => {

@@ -78,6 +78,52 @@ describe('delivery', () => {
   })
 })
 
+/*
+ * A session the person or another session stopped, not run since (owner 12-06, `ReceiverState.stoppedAt`): what waited at the stop does not
+ * wake it, new mail does and takes what waited with it, and no reminder fires until it runs again
+ */
+describe('a stopped session', () => {
+  const stopped = (w: ReturnType<typeof world>, at: number) => w.states.set('b', { kind: 'ready', live: true, quiet: false, stoppedAt: at })
+
+  it('is not woken by the mail that waited at the stop, at a poke or a sweep', async () => {
+    const w = world()
+    w.states.set('b', { kind: 'busy', why: 'turn' })
+    send(w, 'Which branch?', true)
+    await w.advance(0)
+    stopped(w, w.clock.t)
+    w.delivery.poke('b')
+    await w.advance(2 * 60_000)
+    expect(w.to('b')).toEqual([])
+  })
+
+  it('is woken by mail sent after the stop, which takes what waited with it', async () => {
+    const w = world()
+    w.states.set('b', { kind: 'busy', why: 'turn' })
+    const old = send(w, 'Which branch?', true)
+    await w.advance(0)
+    stopped(w, w.clock.t)
+    const fresh = send(w, 'And the tests?')
+    await w.advance(0)
+    expect(w.to('b')).toHaveLength(1)
+    expect(w.to('b')[0]!.input.text).toContain(old.id)
+    expect(w.to('b')[0]!.input.text).toContain(fresh.id)
+  })
+
+  it('is not reminded while stopped, and is once it rests again after running', async () => {
+    const w = world()
+    send(w, 'Which branch?', true)
+    await w.advance(0)
+    w.endTurn('b')
+    stopped(w, w.clock.t)
+    await w.advance(REMINDER_MS.first + 2 * 60_000)
+    expect(w.to('b').filter((d) => d.input.line === 'A reminder from Centralu')).toEqual([])
+    w.states.delete('b')
+    w.endTurn('b')
+    await w.advance(REMINDER_MS.first + 2 * 60_000)
+    expect(w.to('b').filter((d) => d.input.line === 'A reminder from Centralu')).toHaveLength(1)
+  })
+})
+
 describe('the unanswered reminder', () => {
   /** B took the mail and its turn ended: its rest starts */
   const rests = async (w: ReturnType<typeof world>) => {
@@ -151,13 +197,17 @@ describe('the unanswered reminder', () => {
 })
 
 describe('a reader that stops owing replies (W19)', () => {
-  it("tells each sender on the person's Stop, and marks the mail handled", async () => {
+  // Owner 12-06: a stop by the person or a session leaves the replies owed, delivered or not; each sender hears once
+  it("tells each sender on the person's Stop, and leaves the mail owed, the one not delivered yet too", async () => {
     const w = world()
     const m = send(w, 'Which branch?', true)
     await w.advance(0)
+    w.states.set('b', { kind: 'busy', why: 'turn' })
+    const waiting = send(w, 'And the tests?', true)
     w.hooks.stopped?.('b', 'stopped')
-    expect(w.row(m.id, B)).toMatchObject({ settled: 'done' })
-    expect(notices(w, A).map((n) => n.body)).toEqual([`stopped ${m.id} by b: person`])
+    expect(w.row(m.id, B)).toMatchObject({ settled: null })
+    expect(w.row(waiting.id, B)).toMatchObject({ settled: null, deliveredAt: null, releasedAt: null })
+    expect(notices(w, A).map((n) => n.body).sort()).toEqual([`stopped ${m.id} by b: person`, `stopped ${waiting.id} by b: person`].sort())
   })
 
   it('marks its mail handled and tells each sender when the reader is archived, or deleted', async () => {
@@ -178,8 +228,8 @@ describe('a reader that stops owing replies (W19)', () => {
     const theirs = send(w, 'And the docs?', true, C, B)
     await w.advance(0)
     w.hooks.stopped?.('b', 'stopped', undefined, A)
-    expect(w.row(mine.id, B)).toMatchObject({ settled: 'done' })
-    expect(w.row(theirs.id, B)).toMatchObject({ settled: 'done' })
+    expect(w.row(mine.id, B)).toMatchObject({ settled: null })
+    expect(w.row(theirs.id, B)).toMatchObject({ settled: null })
     expect(notices(w, A).map((n) => n.body)).toEqual([`stopped ${mine.id} by b: you`])
     expect(notices(w, C).map((n) => n.body)).toEqual([`stopped ${theirs.id} by b: parent`])
   })
