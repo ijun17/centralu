@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import { trimmed } from '../../json-value.js'
 import { call, FILL } from '../../call-shape.js'
-import { preferencesFlow, command } from './command.js'
-import { proposalAnswer } from './words.js'
+import { preferencesFlow, command, proposal } from './command.js'
 
 /*
  * The person's preferences, through the window's own calls (#1219): only the reversible settings the window offers have a
@@ -96,7 +95,7 @@ export const PREFERENCES = [
         ? preferencesFlow({ action: 'set', changes }, ctx)
         : { text: `Nothing to change: give at least one of ${Object.keys(CHANGES.shape).join(', ')}.`, isError: true },
   }),
-  command('preferences', {
+  proposal('preferences', {
     name: 'propose_skill',
     about:
       'Proposes a reusable working procedure (a skill) to the person, when the same request keeps coming or you find a way of working that is this person\'s own. ' +
@@ -107,12 +106,9 @@ export const PREFERENCES = [
       content: z.string().describe('The procedure, 2,000 characters or fewer: when to use it, then the steps. Keep only what matters: it rides in every request.'),
       why: z.string().optional().describe('A short note on why it is needed: what the person judges the proposal by.'),
     }),
-    run: async (args, ctx) => {
-      const spec = { name: args.name.trim(), content: args.content, why: args.why }
-      if (!spec.name || !spec.content.trim()) return { text: 'Give name and content: a procedure with no name cannot be found, and one with no content is not a procedure.', isError: true }
-      return proposalAnswer(await ctx.ops.proposeSkill(spec), {
-        what: `the "${spec.name}" skill`, approved: 'it is saved', after: 'the skill is in your system prompt', until: 'It has no effect until approved.',
-      })
-    },
+    proposed: (a) => ({ name: a.name.trim(), content: a.content, why: a.why }),
+    lacking: (p) => (p.name && p.content.trim() ? null : 'Give name and content: a procedure with no name cannot be found, and one with no content is not a procedure.'),
+    send: (ops, p) => ops.proposeSkill(p),
+    words: (p) => ({ what: `the "${p.name}" skill`, approved: 'it is saved', after: 'the skill is in your system prompt', until: 'It has no effect until approved.' }),
   }),
 ]

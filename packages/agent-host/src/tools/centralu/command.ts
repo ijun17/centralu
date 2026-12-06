@@ -3,6 +3,8 @@ import type { ToolOutput } from '../../apps/contract.js'
 import { action, type ActionSpec } from '../action-tool.js'
 import type { CallArgs } from '../../call-shape.js'
 import type { ToolContext } from '../context.js'
+import type { CentraluTools, ProposalAnswer } from '../../adapters/contract.js'
+import { proposalAnswer } from './words.js'
 import type { AppUpkeepRequest } from '../../sessions/app-upkeep-flow.js'
 import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
 import type { MachineRequest } from '../../sessions/machine-flow.js'
@@ -48,6 +50,34 @@ export function command<S extends z.ZodRawShape>(
     ...(spec.tags ? { tags: spec.tags } : {}),
     ...(spec.asks ? { asks: asksOf(spec.args, spec.asks) } : {}),
   }
+}
+
+/**
+ * A command that proposes what the person approves on a card (a skill, an MCP server): `lacking` names what the proposal
+ * misses, which refuses it before it is sent; `words` say what it is and what approval does (`proposalAnswer`)
+ */
+export function proposal<S extends z.ZodRawShape, P>(
+  area: Area,
+  spec: {
+    name: string
+    about: string
+    args: z.ZodObject<S>
+    proposed: (args: z.output<z.ZodObject<S>>) => P
+    lacking: (p: P) => string | null
+    send: (ops: CentraluTools, p: P) => Promise<ProposalAnswer>
+    words: (p: P) => Parameters<typeof proposalAnswer>[1]
+  },
+): CommandSpec {
+  return command(area, {
+    name: spec.name,
+    about: spec.about,
+    args: spec.args,
+    run: async (args, ctx) => {
+      const p = spec.proposed(args)
+      const lacking = spec.lacking(p)
+      return lacking ? { text: lacking, isError: true } : proposalAnswer(await spec.send(ctx.ops, p), spec.words(p))
+    },
+  })
 }
 
 function asksOf<S extends z.ZodRawShape>(schema: z.ZodObject<S>, asks: (args: z.output<z.ZodObject<S>>) => string): (args: unknown) => string | null {
