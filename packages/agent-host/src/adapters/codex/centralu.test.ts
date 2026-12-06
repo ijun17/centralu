@@ -64,7 +64,7 @@ async function host(d: Driver, spec: CentraluScenario, hostSent: (method: string
 }
 
 async function replay(name: string) {
-  const dir = recordedVersion()
+  const dir = recordedVersion(name)
   const recording = loadRecording(recordedFolders(CODEX_RECORDINGS).find((f) => f.dir === dir)!.file(name))
   // A file is the recording of the scenario it is named for
   expect(recording.header.scenario).toBe(name)
@@ -238,20 +238,14 @@ describe(`Codex calling Centralu's tools (${recordedVersion()})`, () => {
     expect(of(events, 'turn_complete')).toHaveLength(1)
   })
 
-  it('centralu-ask-project: guards ask_project’s card and its answer — the other project’s session answers and the answer is the result', async () => {
-    const { events } = await replay('centralu-ask-project')
-    expect(calls(events)).toEqual([{ tool: 'ask_project', title: 'centralu: ask_project {project: frames-record-other, task: Reply with exactly: pong}', paths: [], centralu: { tool: 'ask_project' } }])
-    expect(of(events, 'tool_result')).toMatchObject([{ ok: true, summary: expect.stringContaining('pong') }])
-  })
-
-  it('centralu-ask-untrusted: guards what a refusal looks like — the call is a card with a result that says nothing was started and why, and the turn goes on', async () => {
-    const { events } = await replay('centralu-ask-untrusted')
-    expect(calls(events)).toMatchObject([{ tool: 'ask_project' }])
+  it('centralu-start-elsewhere: guards what a refusal looks like — a start into another project is a failed result that says to mail the Assistant, and the turn goes on', async () => {
+    const { events } = await replay('centralu-start-elsewhere')
+    expect(calls(events)).toMatchObject([{ tool: 'sessions' }])
     const [result] = of(events, 'tool_result')
-    // The host's refusal reaches the app-server as a failed call, and the card ends not ok
+    // The host's refusal reaches the app-server as a failed call
     expect(result!.ok).toBe(false)
-    expect(result!.summary).toContain('untrusted_project')
-    expect(result!.summary).toContain('Nothing was started')
+    expect(result!.summary).toContain('is not your project, and you start sessions only in your own')
+    expect(result!.summary).toContain('to: "assistant"')
     expect(of(events, 'turn_complete')).toHaveLength(1)
   })
 

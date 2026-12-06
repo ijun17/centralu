@@ -84,12 +84,12 @@ describe(`Claude Code calling Centralu's tools through a host (${recordedVersion
     expect(results(events).find((r) => r.callId === wait.callId)).toMatchObject({ ok: true, summary: expect.stringContaining('two') })
   })
 
-  it('centralu-ask: ask_project into a trusted project returns the other project’s session’s answer, as a success with no card', async () => {
-    const { events } = await replay('centralu-ask')
-    const ask = calls(events).find((c) => c.summary.centralu?.tool === 'ask_project')!
-    expect(ask.input).toMatchObject({ project: 'frames-record-other' })
-    expect(results(events).find((r) => r.callId === ask.callId)).toMatchObject({ ok: true, summary: expect.stringContaining('frames-record-other answered') })
-    expect(of(events, 'approval_request')).toEqual([])
+  it('centralu-start-elsewhere: a start into another project is a failed result that says to mail the Assistant, and the turn ends normally', async () => {
+    const { events } = await replay('centralu-start-elsewhere')
+    const start = calls(events).find((c) => c.summary.centralu?.tool === 'sessions')!
+    expect(start.input).toMatchObject({ action: 'start' })
+    expect(results(events).find((r) => r.callId === start.callId)).toMatchObject({ ok: false, summary: expect.stringContaining('is not your project, and you start sessions only in your own') })
+    expect(of(events, 'turn_complete')).toHaveLength(1)
   })
 
   it('centralu-failed: a Centralu call the host refuses is a failed result with the host’s words, and the turn still ends normally', async () => {

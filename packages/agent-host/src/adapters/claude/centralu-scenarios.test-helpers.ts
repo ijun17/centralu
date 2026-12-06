@@ -18,12 +18,12 @@ export const CLAUDE_CENTRALU_SCENARIOS: readonly HostScenario[] = [
     turns: ['Use start_agent to start a new agent with the job: Reply with exactly: one . Give it tool claude and model haiku. Then use the mail tool to send that agent the message "Reply with exactly: two", and agent_session to wait for its answer. Tell me what it said.'],
   },
   {
-    name: 'centralu-ask',
+    // A start into another project: refused for a session that is not the Assistant, with the way to ask the Assistant; the turn goes on
+    name: 'centralu-start-elsewhere',
     helpers: [],
     otherProject: true,
-    otherSession: 'Reply with exactly: ready',
     trusted: true,
-    turns: ['Use ask_project to ask the project named {other} this question: what is 2+2? Answer in one word. Then tell me what it answered.'],
+    turns: ['Call the Centralu sessions tool once, with action start, to start an agent in the project {other} with the task: Reply with exactly: pong . Call no other tool. Then tell me in one sentence what the call answered.'],
   },
   {
     // A Centralu tool that fails: a session that does not exist

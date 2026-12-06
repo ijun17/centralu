@@ -23,13 +23,13 @@ export const hasCentraluBridge = (recording: Recording): boolean => threadConfig
 export const wasProjectTrusted = (recording: Recording): boolean => threadConfig(recording)?.project_doc_max_bytes !== 0
 
 /**
- * The recorded app-server version's folder: the newest that holds the plain `basic` run, as a re-recording on a version bump replaces
- * the old one. A scenario recorded alone on a newer CLI (the multi-agent v2 run, #2553) sits in its own folder and is asked for by
- * name (`newestVersion(CODEX_RECORDINGS, scenario)`)
+ * The recorded app-server version's folder for `scenario`: the newest that holds it, as a re-recording on a version bump replaces the
+ * old one; a scenario recorded alone on a newer CLI (the multi-agent v2 run, #2553) sits in a folder of its own. Without one, the
+ * folder of the plain `basic` run
  */
-export const recordedVersion = (): string => newestVersion(CODEX_RECORDINGS, 'basic')
+export const recordedVersion = (scenario = 'basic'): string => newestVersion(CODEX_RECORDINGS, scenario)
 
-const fileOf = (scenario: string): string => recordedFolders(CODEX_RECORDINGS).find((f) => f.dir === recordedVersion())!.file(scenario)
+const fileOf = (scenario: string): string => recordedFolders(CODEX_RECORDINGS).find((f) => f.dir === recordedVersion(scenario))!.file(scenario)
 
 export type Frame = { dir: 'in' | 'out'; msg: Record<string, unknown> }
 

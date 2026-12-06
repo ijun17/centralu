@@ -475,16 +475,6 @@ export const REPLAYS: Replay[] = [
   },
   {
     tool: 'claude',
-    scenario: 'centralu-ask',
-    // A recording made through a host: its tools were served by one, and the replay host stands in with tools that answer a success
-    async shows(page) {
-      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Ask project'])
-      await expect(page.getByTestId('centralu-call-failed')).toHaveCount(0)
-    },
-  },
-  {
-    tool: 'claude',
     scenario: 'centralu-failed',
     // A recording made through a host: its tools were served by one, and the replay host stands in with tools that answer a success
     async shows(page, _held, seen) {
@@ -501,6 +491,14 @@ export const REPLAYS: Replay[] = [
     async shows(page) {
       // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
       expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Start agent', 'Sent mail', 'Agent session', 'Agent session'])
+    },
+  },
+  {
+    tool: 'claude',
+    scenario: 'centralu-start-elsewhere',
+    // A start into another project, which the host refused: drawn as Centralu's start call
+    async shows(page) {
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Started a session'])
     },
   },
   { tool: 'claude', scenario: 'mcp-call' },
@@ -688,22 +686,11 @@ export const REPLAYS: Replay[] = [
   },
   {
     tool: 'codex',
-    scenario: 'centralu-ask-untrusted',
+    scenario: 'centralu-start-elsewhere',
     async shows(page) {
-      // Work for another project is refused while this one is not trusted: the card says it failed, and why
-      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Ask project'])
+      // A start into another project is refused: the card says it failed
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Started a session'])
       await expect(page.getByTestId('centralu-call-failed')).toHaveCount(1)
-      await expect(page.getByTestId('centralu-call-reason')).toContainText('Refused (untrusted_project)')
-    },
-  },
-  {
-    tool: 'codex',
-    scenario: 'centralu-ask-project',
-    async shows(page) {
-      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Ask project'])
-      await expect(page.getByTestId('centralu-call-failed')).toHaveCount(0)
     },
   },
   {
