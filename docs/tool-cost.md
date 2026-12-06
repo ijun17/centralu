@@ -43,7 +43,7 @@ pnpm measure:tools --compare before.json after.json
 
 A prompt file may set `preset` (the permission preset of every selection session) and, per assistant
 prompt, `fresh` (a new Assistant every repetition, and what the run made is removed before the next:
-sessions, apps, proposals). `prompts-512.json` and its Korean twin `prompts-512-ko.json` do both (§9).
+sessions, apps, proposals). The rare-commands sets of §9 did both.
 
 What a run starts: per CLI, one host on a fresh temporary data folder (`CC_DATA_DIR` and `--db` both
 inside it, never `~/.centralu`), two trusted scratch git projects, `website` and `ops`, and in `ops` a
@@ -54,8 +54,11 @@ selection turns decline consent cards and approvals, so a `sessions` start in th
 What a live run costs: the baseline below spent about $0.74 of Claude usage at list prices (187 haiku
 requests and 3 sonnet ones, mostly cache reads) and a few minutes of Codex usage on the account's plan.
 
-The baselines are kept next to the script, meta and summary only, so a later run compares against them:
-`packages/agent-host/scripts/measure-tools/baselines/2026-10-12-{dry,live}.json`.
+`prompts.json` is the one set kept. The other sets this document names (`prompts-512*.json`, `prompts-561.json`,
+`prompts-564*.json`) and the run summaries it cites (`measure-tools/baselines/2026-10-12-*.json`) were removed: they
+expect or measured tools that no longer exist (`ask_project`, `start_agent`, `create_session`, `read_session`; #2633), so
+a run against them compares nothing. The numbers they gave are in the sections below; `git log --diff-filter=D --
+packages/agent-host/scripts/measure-tools` finds the files. A run before and after a change compares two new runs.
 
 ## 2. How it measures
 
