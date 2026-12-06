@@ -1192,7 +1192,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     expect(remote.mgr.listSessions().filter((s) => s.projectId === 'p-new')).toHaveLength(1)
   })
 
-  it('sessions start names the machine it could not ask, as ask_project does', async () => {
+  it('sessions start names the machine it could not ask', async () => {
     const { hub } = await rig()
     hub.tunnel().unreachable = true
     const r = await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })

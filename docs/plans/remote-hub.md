@@ -1589,7 +1589,7 @@ projects. The answers name the machine.
   hub, each connected machine's; on a machine, each hub that offered apps (§13.6), and other machines through it
   (§13.9, PR 3). A hit reads `<project>/<app>` and names its machine.
 - **Naming one** (`app find {app}`, `app call {app}`) takes `<project>/<app>`, the project part resolved by
-  `matchProjects` (sessions/ask-project.ts): a unique bare name, `<machine>/<project>`, or a qualified id; the same
+  `matchProjects` (sessions/project-match.ts): a unique bare name, `<machine>/<project>`, or a qualified id; the same
   name on two machines is refused with both listed. `resolve` (sessions/app-access.ts) splits at the last slash, so
   `<machine>/<project>/<app>` needs no new parser. Reaching it needs no attach step: the first `find {app}` or `call`
   reaches it, and it is then one of the session's apps under its book name (`claimAttachName`, session-apps.ts).

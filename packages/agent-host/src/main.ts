@@ -712,10 +712,7 @@ const links = new Links(linkDepsFor(store, {
   log: (line) => console.error(line),
   // A child start_agent started on a machine names the session here that started it as its `askedBy` (#1038); the window draws it in that machine's project and points to it from that session (#1416)
   ownerOf: (sessionId) => mgr.linkedHost.remoteAgentParent(sessionId),
-  /*
-   * The reverse direction (#550, docs/plans/remote-hub.md §12.7): who this hub is, offered to a machine whose switch is
-   * on, and the allowlist a machine's call is answered from (ask_project into this computer's projects, nothing else)
-   */
+  // The reverse direction (#550, docs/plans/remote-hub.md §12.7): who this hub is, offered to a machine whose switch is on
   hubSelf: () => ({ id: hubSelfId(store), name: hubName() }),
   hubMail: true,
   // This hub's apps used by the agents its sessions started on a machine (#1938, §13.5)

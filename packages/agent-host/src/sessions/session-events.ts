@@ -525,8 +525,8 @@ export class SessionEvents {
     ])
     m.lastSeq = seq
     m.lastReadSeq = seq // Something we sent counts as read
-    // A session's name is never coined from a message an app or another session sent (ask_project's task, a
-    // parent's note, an Assistant's instruction, #646) — the name always comes from the person's own words
+    // A session's name is never coined from a message an app or another session sent (a
+    // parent's task or note, an Assistant's instruction, #646) — the name always comes from the person's own words
     if (m.autoNamed && m.name === 'New session' && !fromApp && !from && !fromScript) {
       m.name = truncate(text)
       this.host.emit({ type: 'session_title', sessionId, title: m.name, auto: true })

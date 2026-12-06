@@ -15,8 +15,8 @@ export function isAppAgent(f: Pick<SessionFacts, 'kind' | 'appId' | 'builder'>):
 }
 
 /**
- * An ordinary project worker (#2162): neither a builder nor an app's agent, the one answer for who ask_project and a machine's
- * ask may reach (#320). An app's agent is never one: reading the project's conversations would carry them out to an app that
+ * An ordinary project worker (#2162): neither a builder nor an app's agent, the one answer for who a handoff may
+ * reach (#320). An app's agent is never one: reading the project's conversations would carry them out to an app that
  * was never given them (M4 D-1, `appsFor`). A row alone knows a builder by its app id (`newEntry`)
  */
 export function isOrdinary(f: { kind: unknown; builder?: boolean } & Pick<SessionFacts, 'projectId' | 'appId'>): boolean {

@@ -24,7 +24,7 @@ describe('projectNamed', () => {
 })
 
 /*
- * #1547: a start names a project as ask_project does (one tiered match, exact then any case, over this computer and the
+ * #1547: a start names a project by `matchProjects` (one tiered match, exact then any case, over this computer and the
  * machines), and a qualified name speaks only of its own machine.
  */
 describe('projectNamed across machines (#1547)', () => {
@@ -45,7 +45,7 @@ describe('projectNamed across machines (#1547)', () => {
     return { r, lookups }
   }
 
-  it("takes the machine's exact name before this computer's name in another case, as ask_project does", async () => {
+  it("takes the machine's exact name before this computer's name in another case", async () => {
     expect(await projectNamed('Site', [SITE], reader([desk('Site')]).r)).toMatchObject({ ok: true, there: { id: 'm2.pd' } })
   })
 

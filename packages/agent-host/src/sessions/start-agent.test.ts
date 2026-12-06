@@ -376,7 +376,7 @@ describe('starting another agent in the same project', () => {
     }
   })
 
-  // Asking a project is mail, which the levels do not limit (ask-project-flow.test.ts)
+  // Asking a project is mail, which the levels do not limit
   it('two levels: a child, at level 2, starts no agent', async () => {
     const s = await session()
     const c = await startRunning(s)

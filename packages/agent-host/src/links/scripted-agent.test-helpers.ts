@@ -84,8 +84,8 @@ class ScriptedHandle implements SessionHandle {
   private turn(text: string): void {
     this.open = true
     const id = `${this.sessionId.slice(0, 8)}-${++this.seq}`
-    // What the task says, not Centralu's words around it, whatever they say: a wake's reminder, and a frame's bracketed line (start_agent's,
-    // ask_project's), quoted when the task came as mail
+    // What the task says, not Centralu's words around it, whatever they say: a wake's reminder, and a frame's bracketed line (start_agent's),
+    // quoted when the task came as mail
     const said = text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').replace(/^(> )?\[.*\]$/gm, '')
     if (/approve/i.test(said)) {
       this.approvals.add(id)

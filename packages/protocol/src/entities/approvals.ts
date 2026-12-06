@@ -85,7 +85,7 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
     name: z.string().optional(),
     /**
      * The linked machine it starts on; `project` is then that machine's checkout of the caller's repository. Absent:
-     * this computer. Then no "always": the consent is for this call only, as for ask_project's
+     * this computer. Then no "always": the consent is for this call only
      */
     machine: z.string().optional(),
     /**

@@ -6,7 +6,7 @@ import { PERSON } from '../mail/address.js'
 
 /**
  * Cards in work another session gave (#676, docs/plans/mailbox.md §10.6.4): when a session has work open from others (start_agent,
- * mail to a child, ask_project, send_to_session with reportBack), every one of them hears of a card it raises, once, by a Centralu
+ * mail to a child, send_to_session with reportBack), every one of them hears of a card it raises, once, by a Centralu
  * notice that never carries the card's text, and reads that the session waits on the person. Only the person answers a card (#2633):
  * no giver's call or mail does.
  */

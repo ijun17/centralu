@@ -197,7 +197,7 @@ export class LinkedApps {
   }
 
   /**
-   * The projects of the session's linked hosts that have an app it may reach, as `ask_project` names projects
+   * The projects of the session's linked hosts that have an app it may reach, named as a start names a project
    * (`matchProjects`): the qualified id, the name there, and the host
    */
   projects(sessionId: string): { id: string; name: string; machine: string; machineId: string }[] {

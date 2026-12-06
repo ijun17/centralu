@@ -24,8 +24,8 @@ export class ChildOwnership {
   }
 
   /**
-   * The child sessions a handoff moved from `from` to `to` (#693, #738): the original's next agent_session or ask_project
-   * about one says where it went. What is stored moved already (`Store.moveChildren`)
+   * The child sessions a handoff moved from `from` to `to` (#693, #738): the original's next agent_session about one says
+   * where it went. What is stored moved already (`Store.moveChildren`)
    */
   moveOwner(from: string, to: string, sessions: readonly string[]): void {
     for (const id of sessions) this.given.set(id, { from, to })

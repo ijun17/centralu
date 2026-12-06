@@ -150,7 +150,7 @@ export class SessionManager {
   readonly sessionSettings: SessionSettings
   /** Who owns a child session's work (#428): reports, turns, start requests, handoffs */
   private readonly children: ChildOwnership
-  /** The work one session gives another: ask_project, start_agent, agent_session (delegation-flow.ts) */
+  /** The work one session gives another: start_agent, agent_session (delegation-flow.ts) */
   private readonly delegationFlow: DelegationFlow
   /** The Assistant's handoff_session (#694): who may hand off what, and the handoff itself */
   private readonly handoffFlow: HandoffFlow
@@ -193,9 +193,6 @@ export class SessionManager {
   readonly tools: AgentTools
   /** A handoff's note: written, read by a successor, swept when nobody owns it (handoff-notes.ts) */
   readonly handoffNotes: HandoffNotes
-  /** ask_project, here or on a linked machine (ask-project-flow.ts) */
-  /** A linked machine's sessions asking this computer's projects (#550) */
-  /** This computer's name as a linked machine's session reads it (#550); main.ts gives the host name */
   /** The conversations a tool keeps on its own side: listing, holders, import and catch-up (external-conversations.ts) */
   readonly externals: ExternalConversations
   /** What a session's events leave in the store: streamed messages, rows, images (session-record.ts) */

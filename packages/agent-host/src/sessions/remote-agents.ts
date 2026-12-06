@@ -4,10 +4,15 @@ import { gitRemoteKey, presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDe
 import type { ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
 import { readJsonObjects } from '../dev-services/store/json.js'
 import { agentStartGateError } from './agent-start-gates.js'
-import { taskLine } from './ask-project.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { StartOpts, StartPlace } from './ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from './start-agent.js'
+
+/** The task as one line on a card; past `max` characters it says how much there is in all (#838) */
+function taskLine(task: string, max = 160): string {
+  const flat = oneLineText(task)
+  return flat.length > max ? `${flat.slice(0, max)}… (cut here; ${flat.length} characters in all)` : flat
+}
 
 /**
  * A child started on a linked machine (#1038), as the hub keeps it: the machine's session (its qualified id) and the session

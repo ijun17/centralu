@@ -168,7 +168,7 @@ export const NOT_CONNECTED = 'not connected until the person connects it'
 /** The verb phrase after a machine's name for `NOT_CONNECTED`: the model is told to ask the person, who is the one who can */
 export const NOT_CONNECTED_PHRASE = 'is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect)'
 
-/** What an act that looks projects up needs: the project it names (`ref`, as ask_project takes it), or the machine it is about */
+/** What an act that looks projects up needs: the project it names (`ref`, as `matchProjects` reads it), or the machine it is about */
 export type ProjectNeed = {
   ref?: string
   machineId?: string
@@ -229,7 +229,7 @@ export type LinkedSessions = {
     s: { model?: string | null; effort?: string | null; verbosity?: string | null },
   ): Promise<Outcome<{ info: SessionInfo & { applied?: string } }>>
   /**
-   * Every linked machine's projects (ask_project, #700). A machine that cannot be asked contributes what the headers
+   * Every linked machine's projects (#700), for a start or an app that names one. A machine that cannot be asked contributes what the headers
    * mirror last held, each project marked `away` with why, and is named in `away` whether or not the mirror held
    * anything: a project there is reported as unreachable, never as missing. `need` is what the act is about (#1532): a
    * machine it needs that is down is tried to connect, bounded, before it is listed; one it does not need is never waited for
@@ -329,8 +329,6 @@ export type ChildRunResult =
       sessionName: string
       tool: string
       notice?: string
-      /** A session the caller gave ask_project work, as ask_project names its project (#2485): ask_project with no task waits on it, and agent_session neither waits nor stops it */
-      askedOf?: string
       /** The mail a start gave the child its task as (#2633), which needs the child's reply */
       taskMail?: string
     } & (

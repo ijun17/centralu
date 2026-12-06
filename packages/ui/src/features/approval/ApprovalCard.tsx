@@ -164,7 +164,7 @@ export function ApprovalCard({
 }
 
 /**
- * A project's first ask_project or app loan to another (#371). Once is this call, always is the pair's (revoked in
+ * A project's first app loan to another (#371). Once is this call, always is the pair's (revoked in
  * Settings), deny is not remembered. The task stands whole, since that is what is agreed to.
  */
 function ProjectAccessCard({

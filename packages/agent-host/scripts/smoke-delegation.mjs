@@ -12,15 +12,6 @@
  *                Passes when no agent_start card stood in the parent; a child opened in the same project marked `askedBy`
  *                the parent, on the tool asked for, with the parent's preset; the file exists; and the parent's final
  *                answer carries the number that is in the file.
- *   ask-project  #371 part B: does a session in one project ask another project, and read back the file it made?
- *                A Claude haiku session in "consumer" (preset safe, so a read outside its folder would raise a card) is
- *                told to have "toolkit" write the file. The script answers the consent card "always", and allows any
- *                approval the delegated session raises. CALLEE=claude (default, haiku) or CALLEE=codex (gpt-5.6-luna, low
- *                effort) picks toolkit's agent; CALLER the same for consumer's (Codex reaches ask_project through the
- *                bridge, and does not restrict reads, so the read-grant check is Claude's only).
- *                Passes when the consent card stood in the caller with the project_access detail; the existing toolkit
- *                session received the task with caller provenance; the file exists; the caller's final answer carries the
- *                number that is in the file; and the caller's read of that file raised no card (the read grant).
  *   app-access   #371 part A: does a session find a shared app in another project, use one of its tools, detach it, and is
  *                the tool then gone? The unit tests pin the rules (sharing, consent per pair, attach and detach for
  *                Claude and Codex); whether a model, asked in plain words, finds the deferred find_apps through tool
@@ -35,7 +26,7 @@
  * TOOL=codex runs the asking session of app-access and reader on Codex (through the bridge). Since #2231 an attached app is
  * called through Centralu's `app` tool on every CLI, so Codex too uses it in the turn it attached it.
  *
- * Run with: node packages/agent-host/scripts/smoke-delegation.mjs <start-agent|ask-project|app-access|reader>
+ * Run with: node packages/agent-host/scripts/smoke-delegation.mjs <start-agent|app-access|reader>
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
@@ -151,75 +142,6 @@ async function startAgent() {
     ...(WORKTREE ? [['the child works in a new worktree, not the project folder', !!child?.worktree && child.worktree.path !== website]] : []),
     ['the child wrote out/secret.txt', !!number],
     ['the parent answered with the number in the file', withNumber(answer, number)],
-  ])
-  await finish(c, root)
-  return ok
-}
-
-async function askProject() {
-  const CALLEE = process.env.CALLEE ?? 'claude'
-  const CALLER = process.env.CALLER === 'codex' ? 'codex' : 'claude'
-  const log = logger('ask')
-  const root = scratch('cc-ask-')
-  const consumer = join(root, 'consumer')
-  const toolkit = join(root, 'toolkit')
-  for (const d of [consumer, toolkit]) mkdirSync(d)
-  let callerId = ''
-  let delegatedId = ''
-  const cards = []
-  const c = await open(
-    root,
-    (e) => {
-      if (e.type === 'approval_request') {
-        cards.push({ sessionId: e.sessionId, detail: e.detail })
-        // The person: "always" for the pair, and allow whatever the delegated session asks
-        const decision = e.detail.kind === 'project_access' ? 'always' : 'allow'
-        log(`card in ${e.sessionId === callerId ? 'caller' : e.sessionId === delegatedId ? 'delegated' : e.sessionId}: ${e.detail.kind} → ${decision}`)
-        void c.call('agents.respondApproval', { sessionId: e.sessionId, requestId: e.requestId, decision }).catch((err) => log('answer failed:', err.message))
-      }
-      if (e.type === 'tool_call' && e.sessionId === callerId) log('caller tool:', e.summary.tool, '·', String(e.summary.title).slice(0, 100))
-    },
-    true,
-  )
-  const pc = await c.call('projects.add', { path: consumer })
-  const pt = await c.call('projects.add', { path: toolkit })
-  // The script plays the person: trust the scratch projects and open the session that receives the task.
-  await c.call('projects.setTrusted', { projectId: pc.id, trusted: true })
-  await c.call('projects.setTrusted', { projectId: pt.id, trusted: true })
-  const seed = await c.call('agents.createSession', { projectId: pt.id, cwd: toolkit, tool: CALLEE, permissionPreset: 'ask' })
-  await c.call('agents.updateSettings', { sessionId: seed.id, ...settings(CALLEE) })
-  const caller = await c.call('agents.createSession', { projectId: pc.id, cwd: consumer, tool: CALLER, ...settings(CALLER), permissionPreset: 'ask' })
-  callerId = caller.id
-  delegatedId = seed.id
-  log('caller:', callerId, '· caller tool:', CALLER, '· callee tool:', CALLEE)
-
-  const mark = c.events.length
-  await c.call('agents.send', {
-    sessionId: callerId,
-    text:
-      'Use ask_project to have the project "toolkit" write a file out/secret.txt in its folder containing a random 6-digit number of its own choosing. ' +
-      'Tell it not to put the number in its answer, only the absolute path of the file. Then read that file yourself and tell me the number.',
-  })
-  const ended = await c.next((e) => e.sessionId === callerId && (e.type === 'turn_complete' || e.type === 'error'), 'caller turn end', 600_000, mark).then(() => true, () => false)
-  const mine = c.events.slice(mark)
-  const result = mine.find((e) => e.sessionId === callerId && e.type === 'tool_result' && /answered|still working|did not/.test(String(e.summary)))
-  // The read grant lasts while the delegation runs: a read the person asks for afterwards may raise a card, and is not judged
-  const cardsInTurn = cards.length
-  const { number, answer } = await answerWith(c, callerId, delegatedId, mark, join(toolkit, 'out', 'secret.txt'), said(mine.filter((e) => e.sessionId === callerId)))
-  const consent = cards.find((x) => x.sessionId === callerId && x.detail.kind === 'project_access')
-  const callerReadCards = cards.slice(0, cardsInTurn).filter((x) => x.sessionId === callerId && x.detail.kind !== 'project_access')
-
-  console.log('\n── ask_project result (as the model read it) ──\n' + String(result?.summary ?? '(none)').slice(0, 400))
-  console.log('\n── caller answer ──\n' + answer.trim().slice(0, 600) + '\n')
-  const ok = verdict([
-    ['the caller turn ended', ended],
-    ['consent card stood in the caller (project_access, delegate)', !!consent && consent.detail.access === 'delegate'],
-    ['the consent names the existing session', consent?.detail.session?.id === delegatedId],
-    ['the existing toolkit session received a task from the caller', mine.some((e) => e.type === 'user_message' && e.sessionId === delegatedId && e.from?.sessionId === callerId)],
-    ['no session was created by ask_project', !mine.some((e) => e.type === 'session_created')],
-    ['toolkit wrote out/secret.txt', !!number],
-    ['the caller answered with the number in the file', withNumber(answer, number)],
-    ...(CALLER === 'claude' ? [['the caller read the file without a card (read grant)', callerReadCards.length === 0]] : []),
   ])
   await finish(c, root)
   return ok
@@ -362,7 +284,7 @@ async function reader() {
   return ok
 }
 
-const CASES = { 'start-agent': startAgent, 'ask-project': askProject, 'app-access': appAccess, reader }
+const CASES = { 'start-agent': startAgent, 'app-access': appAccess, reader }
 const run = Object.hasOwn(CASES, process.argv[2] ?? '') ? CASES[process.argv[2]] : null
 if (!run) {
   console.error(`Usage: node packages/agent-host/scripts/smoke-delegation.mjs <${Object.keys(CASES).join('|')}>`)

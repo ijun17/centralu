@@ -6,7 +6,7 @@ import type { AppSessionKey, OnDemandApps, SessionAppsHub } from './session-apps
 import { withTimeout } from '../timing.js'
 import { listSetting } from '../dev-services/store/settings.js'
 import { LinkedApps } from '../links/linked-apps.js'
-import { matchProjects } from './ask-project.js'
+import { matchProjects } from './project-match.js'
 import type { ProjectChoice } from './project-lookup.js'
 
 /**
@@ -348,7 +348,7 @@ export class AppAccess implements OnDemandApps {
       const id = want.slice(slash + 1).trim()
       /*
        * A project here first, as before; else one of a linked machine's that has an app this session may reach (#1938), named
-       * as ask_project names it: `<machine>/<project>`, its qualified id, or its name alone when no other machine has one
+       * as a start names it (`matchProjects`): `<machine>/<project>`, its qualified id, or its name alone when no other machine has one
        */
       const p = this.deps.projects().find((x) => x.id === project) ?? this.deps.projects().find((x) => x.name === project)
       const there = p ? [] : matchProjects(project, this.deps.hub.opts.linked?.projects(sessionId) ?? [])

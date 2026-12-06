@@ -37,7 +37,7 @@ const here: Extract<ApprovalDetail, { kind: 'agent_start' }> = { kind: 'agent_st
 
 describe('the start-agent card', () => {
 
-  // #1038: nothing is remembered for another machine's project, as ask_project's card to one (#700)
+  // #1038: nothing is remembered for another machine's project (#700)
   it('names the machine of a child started on one, and offers only allow once and deny', () => {
     const { html, text } = render({ ...here, machine: 'Windows PC' })
     expect(text).toContain('Start Codex in "site" on "Windows PC", with ask permissions, to write the parser?')

@@ -74,7 +74,7 @@ export type SessionSummary = {
   startedFromHub?: boolean
   /** The app that created this session (#81); null: the sidebar owns it */
   appId: string | null
-  /** The session that asked for this one through ask_project (#371) */
+  /** The session on another computer that started this one (#1038) */
   askedBy?: string | null
   /** Forked from a busy session asked for work (#677); the sidebar hangs it there, ahead of who asked */
   forkedFrom?: string | null
