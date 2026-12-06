@@ -129,10 +129,17 @@ module.exports = {
     },
     {
       name: 'design-gallery-stays-out',
-      comment: 'apps/web/src/design is the dev-only design gallery (/design.html): the product imports nothing of it, so none of it reaches a build.',
+      comment: 'The design gallery (/design.html: apps/web/src/design and the *.gallery.tsx entries beside the components) is dev only: the product imports none of it, so none of it reaches a build.',
       severity: 'error',
-      from: { path: '^(packages|apps)/', pathNot: ['^apps/web/src/design/'] },
-      to: { path: '^apps/web/src/design/' },
+      from: { path: '^(packages|apps)/', pathNot: ['^apps/web/src/design/', '\\.gallery\\.tsx$'] },
+      to: { path: ['^apps/web/src/design/', '\\.gallery\\.tsx$'] },
+    },
+    {
+      name: 'gallery-entries-take-the-gallery-only',
+      comment: 'A *.gallery.tsx entry takes its component and the gallery (apps/web/src/design) and nothing else of an app.',
+      severity: 'error',
+      from: { path: '\\.gallery\\.tsx$' },
+      to: { path: '^apps/', pathNot: ['^apps/web/src/design/'] },
     },
     {
       name: 'common-is-leaf',

@@ -63,6 +63,7 @@
     "icon": "tsx scripts/render-icon.mts",
     "docs:schema": "tsx packages/agent-host/scripts/schema-doc.mts",
     "docs:rights": "tsx packages/agent-host/scripts/method-rights-doc.mts",
+    "docs:design": "tsx scripts/design-catalog.mts",
     "smoke:goal": "tsx packages/agent-host/scripts/smoke-goal.mts",
     "smoke:interrupt": "tsx packages/agent-host/scripts/smoke-interrupt.mts",
     "measure:tools": "tsx packages/agent-host/scripts/measure-tools.mts",

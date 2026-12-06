@@ -138,8 +138,12 @@ export default tseslint.config(
         { type: 'platform-impl', mode: 'full', pattern: 'packages/platform/src/(web|tauri)/**/*' },
         // Listed before `ui`: the first element a file matches is its type. Tests take the mock platform (docs/platform-abstraction.md §6)
         { type: 'ui-test', mode: 'full', pattern: 'packages/ui/src/**/*.test.{ts,tsx}' },
+        // A component's entry in the design gallery: it takes the gallery's entry format, which the product never does
+        { type: 'ui-gallery', mode: 'full', pattern: 'packages/ui/src/**/*.gallery.tsx' },
         { type: 'ui', mode: 'full', pattern: 'packages/ui/src/**/*' },
         { type: 'agent-host', mode: 'full', pattern: 'packages/agent-host/src/**/*' },
+        // The dev-only design gallery (/design.html), listed before `app`: it draws the components' entries
+        { type: 'design-gallery', mode: 'full', pattern: 'apps/web/src/design/**/*' },
         { type: 'app', mode: 'full', pattern: 'apps/**/*' },
       ],
     },
@@ -161,6 +165,8 @@ export default tseslint.config(
             { from: 'ui', allow: ['ui', 'core', 'common', 'ports', 'protocol'] },
             { from: 'agent-host', allow: ['agent-host', 'common', 'protocol'] },
             { from: 'app', allow: ['app', 'ui', 'core', 'common', 'ports', 'platform-impl', 'platform-mock', 'protocol'] },
+            { from: 'ui-gallery', allow: ['ui', 'design-gallery', 'core', 'common', 'ports', 'protocol'] },
+            { from: 'design-gallery', allow: ['design-gallery', 'ui-gallery', 'ui', 'core', 'common', 'ports', 'platform-mock', 'protocol'] },
           ],
         },
       ],

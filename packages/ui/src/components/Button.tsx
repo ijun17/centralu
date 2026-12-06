@@ -8,8 +8,10 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
  * order of the generated CSS, not of the attribute, so add a variant here instead. Hover reacts only while enabled
  * (a disabled button that brightens looks pressable); disabled is the 50% fade (§10).
  */
-export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'subtle' | 'danger' | 'ghost' | 'choice'
-export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg'
+export const BUTTON_VARIANTS = ['primary', 'secondary', 'quiet', 'subtle', 'danger', 'ghost', 'choice'] as const
+export type ButtonVariant = (typeof BUTTON_VARIANTS)[number]
+export const BUTTON_SIZES = ['xs', 'sm', 'md', 'lg'] as const
+export type ButtonSize = (typeof BUTTON_SIZES)[number]
 
 const VARIANT: Record<ButtonVariant, string> = {
   primary: 'border border-line text-ink enabled:hover:border-line-strong',

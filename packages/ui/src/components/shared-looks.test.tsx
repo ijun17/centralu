@@ -249,6 +249,10 @@ describe('TextField', () => {
     expect(tag(html, 'input')).toContain('aria-invalid="true"')
   })
 
+  it('fades to half when disabled, as every shared control does (design-system §10)', () => {
+    expect(classes(renderToStaticMarkup(<TextInput disabled />), 'input').filter((c) => c.includes('opacity-'))).toEqual(['disabled:opacity-50'])
+  })
+
   it('puts the input under its label and hint, inside the label so a press on the name focuses it', () => {
     const html = renderToStaticMarkup(<TextField label="Branch" hint="blank = automatic" data-testid="f" />)
     expect(html).toMatch(/^<label class="block"><span[^>]*>Branch<span class="text-ink-faint"> · blank = automatic<\/span><\/span><input/)
