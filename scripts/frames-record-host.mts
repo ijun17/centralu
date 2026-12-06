@@ -1,7 +1,7 @@
 #!/usr/bin/env -S npx tsx
 /**
  * Records what Codex or Claude Code really sends and receives for Centralu's own tools (`mail`, `start_agent`, `agent_session`,
- * `ask_project`, `read_session`, `compact_self`), which only a real host can serve (#1498):
+ * `sessions`, `read_session`, `compact_self`), which only a real host can serve (#1498):
  *
  *   pnpm exec tsx scripts/frames-record-host.mts [codex | claude] [scenario ...] [--raw <folder>]
  *
