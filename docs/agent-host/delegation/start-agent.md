@@ -8,7 +8,7 @@ roles ([tool-profiles.md](../tool-profiles.md) "Roles").
 
 | Action | Arguments → what comes back |
 |---|---|
-| `start` | `{ task, project?, worktree?, tool?, difficulty?, machine?, name?, lsp? }` → at once, the new session as `"name" (short id)`, the task mail that went to it, and the call that archives it once it has finished (W20); its reply to that mail is its result. With a card standing first (another project, a first start), "No session yet" and a notice when it starts or is refused. `project` is another project ([ask-project.md](ask-project.md)); `machine` a linked machine ([start-agent-linked-machine.md](start-agent-linked-machine.md)) |
+| `start` | `{ task, project?, worktree?, tool?, difficulty?, machine?, name?, lsp? }` → at once, the new session as `"name" (short id)`, the task mail that went to it, and the call that archives it once it has finished (W20); its reply to that mail is its result. With a card standing first (another project, a first start), "No session yet" and a notice when it starts or is refused. `project` is another project ([start-in-another-project.md](start-in-another-project.md)); `machine` a linked machine ([start-agent-linked-machine.md](start-agent-linked-machine.md)) |
 | `stop` | `{ sessionId }` → its turn stopped. Only a session the caller started (the role's `acts`; the Assistant: any) |
 | `archive` | `{ sessionId }` → the session moved to the session archive, where it stays readable; a worktree child's cleanup keeps its local work there (#608/#637). Only a session the caller started (the Assistant: any), with no card; a starred one is refused |
 

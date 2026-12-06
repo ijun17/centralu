@@ -639,7 +639,7 @@ sequenceDiagram
 The caller is recorded as the new session's starter (`starterOf`), so it may stop or archive it; mail to it is plain mail (#2633). The Assistant starts in any project at once; no other session starts in another project (owner 12-05 B-21)
 ([agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Roles"). How deep started sessions may start others is the
 person's agent limits. A linked machine's session no longer asks this computer's projects (`hub.askProject` went with ask_project, #2633): it
-mails a session here as any session does ([agent-host/delegation/ask-project-linked-machine.md](agent-host/delegation/ask-project-linked-machine.md)).
+mails a session here as any session does ([agent-host/delegation/mail-across-machines.md](agent-host/delegation/mail-across-machines.md)).
 
 ### 5.3 An app calling `run_agent`
 

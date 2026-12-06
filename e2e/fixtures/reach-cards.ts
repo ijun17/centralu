@@ -3,11 +3,12 @@ import { openFolds } from './folds.js'
 import { newSession, setup } from './project-screen.js'
 
 /**
- * One project reaching another (#371) on screen, driven through the mock platform with the events the host
- * sends: the consent card in the caller's session, the caller's card linking to the session it started there, that
- * session's "asked by" mark linking back, and the remembered pairs in Settings.
+ * A session reaching past itself (#371, #561), on screen, driven through the mock platform with the events the host
+ * sends: the consent card for using another project's app and the remembered pairs in Settings; the card of a session
+ * start, which opens the session it started, and that session's "asked by" link back; a start on a linked machine's
+ * card, told in the inbox; and the Assistant's children under its row.
  *
- * A function because it runs in Chromium and in WebKit (ask-project-webkit.spec.ts) — the desktop app is WKWebView,
+ * A function because it runs in Chromium and in WebKit (reach-cards-webkit.spec.ts) — the desktop app is WKWebView,
  * and the card answers by keyboard.
  */
 
@@ -26,8 +27,8 @@ async function start(page: Page): Promise<{ caller: string; consumer: string; to
   return { caller, consumer: await projectId(page, 'consumer'), toolkit: await projectId(page, 'toolkit') }
 }
 
-export function askProjectTests(): void {
-  test.describe('asking another project (#371)', () => {
+export function reachCardsTests(): void {
+  test.describe("using another project's app (#371)", () => {
     test('the consent card asks in words, and "a" answers always for the pair', async ({ page }) => {
       const { caller, consumer, toolkit } = await start(page)
       await emit(page, caller, { type: 'state_change', state: 'working' })
@@ -114,52 +115,6 @@ export function askProjectTests(): void {
     })
 
     // #2633: a session starts work in another project with the sessions tool; its card opens the session its answer names
-    test('the caller\'s card opens the session it started, and the task shows its caller', async ({ page }) => {
-      const { caller, toolkit } = await start(page)
-      const asked = 'd1e9a0b2-7c4f-4e1a-9b3d-5a6c7e8f9012'
-      await emit(page, caller, { type: 'state_change', state: 'working' })
-      await emit(page, caller, {
-        type: 'tool_call',
-        callId: 'ask-1',
-        summary: { tool: 'mcp__centralu__sessions', title: 'Export sprites', paths: [], centralu: { tool: 'sessions', label: 'Started a session' } },
-      })
-      await page.evaluate(
-        ([d, p]) =>
-          (window as any).__mock.emit({
-            type: 'session_created',
-            sessionId: d,
-            session: { id: d, projectId: p, tool: 'claude', externalId: null, name: 'Sprites', autoNamed: false, state: 'working', createdAt: Date.now() },
-          }),
-        [asked, toolkit] as const,
-      )
-      await emit(page, asked, { type: 'user_message', seq: 1, text: 'Export sprites', from: { sessionId: caller, name: 'consumer session' } })
-
-      // Running, the card says so and names no session yet
-      await openFolds(page)
-      const card = page.getByTestId('tool-card').first()
-      await expect(card.getByTestId('centralu-call-label')).toHaveText('Started a session')
-      await expect(card.getByTestId('tool-card-title')).toHaveText('Export sprites')
-      await expect(card.getByTestId('centralu-call-running')).toBeVisible()
-      await expect(card.getByTestId('centralu-call-open')).toHaveCount(0)
-
-      // The answer names the session by its short id: the card opens it, and its words are one click away
-      await emit(page, caller, {
-        type: 'tool_result',
-        callId: 'ask-1',
-        ok: true,
-        summary: 'Started "Sprites" (d1e9a0b2) in toolkit. Its report comes to you by mail; meanwhile do other work or end your turn.',
-      })
-      await expect(card.getByTestId('centralu-call-running')).toHaveCount(0)
-      await expect(card.getByTestId('tool-card-output')).toHaveCount(0)
-      await card.getByTestId('tool-card-toggle').click()
-      await expect(card.getByTestId('tool-card-output')).toContainText('Started "Sprites"')
-      await card.getByTestId('centralu-call-open').click()
-      await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(asked)
-      await expect(page.getByText('Export sprites', { exact: false })).toBeVisible()
-      await expect(page.getByTestId('msg-user-from')).toHaveText('consumer session')
-      await expect(page.getByTestId('session-more')).toHaveCount(0)
-    })
-
     test('Settings lists the pairs allowed always, and revoking one takes it off', async ({ page }) => {
       const { consumer, toolkit } = await start(page)
       await page.evaluate(
@@ -191,6 +146,52 @@ export function askProjectTests(): void {
         requestId,
         detail: { kind: 'agent_start', project: { id: consumer, name: 'consumer' }, tool: 'Codex', preset: 'ask', text: 'write the parser', machine: 'Windows PC' },
       })
+
+    test('a start\'s card opens the session it started, and the task shows who started it', async ({ page }) => {
+      const { caller, consumer } = await start(page)
+      const asked = 'd1e9a0b2-7c4f-4e1a-9b3d-5a6c7e8f9012'
+      await emit(page, caller, { type: 'state_change', state: 'working' })
+      await emit(page, caller, {
+        type: 'tool_call',
+        callId: 'ask-1',
+        summary: { tool: 'mcp__centralu__sessions', title: 'Export sprites', paths: [], centralu: { tool: 'sessions', label: 'Started a session' } },
+      })
+      await page.evaluate(
+        ([d, p]) =>
+          (window as any).__mock.emit({
+            type: 'session_created',
+            sessionId: d,
+            session: { id: d, projectId: p, tool: 'claude', externalId: null, name: 'Sprites', autoNamed: false, state: 'working', createdAt: Date.now() },
+          }),
+        [asked, consumer] as const,
+      )
+      await emit(page, asked, { type: 'user_message', seq: 1, text: 'Export sprites', from: { sessionId: caller, name: 'consumer session' } })
+
+      // Running, the card says so and names no session yet
+      await openFolds(page)
+      const card = page.getByTestId('tool-card').first()
+      await expect(card.getByTestId('centralu-call-label')).toHaveText('Started a session')
+      await expect(card.getByTestId('tool-card-title')).toHaveText('Export sprites')
+      await expect(card.getByTestId('centralu-call-running')).toBeVisible()
+      await expect(card.getByTestId('centralu-call-open')).toHaveCount(0)
+
+      // The answer names the session by its short id: the card opens it, and its words are one click away
+      await emit(page, caller, {
+        type: 'tool_result',
+        callId: 'ask-1',
+        ok: true,
+        summary: 'Started "Sprites" (d1e9a0b2) in consumer. Its report comes to you by mail; meanwhile do other work or end your turn.',
+      })
+      await expect(card.getByTestId('centralu-call-running')).toHaveCount(0)
+      await expect(card.getByTestId('tool-card-output')).toHaveCount(0)
+      await card.getByTestId('tool-card-toggle').click()
+      await expect(card.getByTestId('tool-card-output')).toContainText('Started "Sprites"')
+      await card.getByTestId('centralu-call-open').click()
+      await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(asked)
+      await expect(page.getByText('Export sprites', { exact: false })).toBeVisible()
+      await expect(page.getByTestId('msg-user-from')).toHaveText('consumer session')
+      await expect(page.getByTestId('session-more')).toHaveCount(0)
+    })
 
     /*
      * #853: the Assistant starts sessions outside any project, with no card (owner 12-06), and the session it started hangs

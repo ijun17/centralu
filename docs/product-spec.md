@@ -319,7 +319,7 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
   rules and permissions; the call never waits: the task goes to the new session as mail that needs its reply, and the
   reply comes back by mail, the way a subagent's result comes back. Only the Assistant starts in another project (owner 12-05 B-21); any other session asks the Assistant by mail, and its
   own project on a linked machine (the same repository) counts as its own. A start in an untrusted project is refused
-  (#2654). Details in agent-host/delegation/ask-project.md.
+  (#2654). Details in agent-host/delegation/start-in-another-project.md.
 - **Another project's apps, on demand** (#371 part A, owner decision 2026-10-05): a project session finds an app
   another project shares, or one of the person's own user-folder apps, with `app find`, and calls it with `app call`;
   there is no attach step, and those tools cost no context until called. Sharing is the person's choice per project app

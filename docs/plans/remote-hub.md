@@ -1454,7 +1454,7 @@ consent. As built in §12.7. The questions as they were asked:
 
 ### 12.6 Step 3, as built (#700)
 
-`ask_project` finds the projects of every linked machine, and gives the task to one of their ordinary sessions (agent-host/delegation/ask-project-linked-machine.md
+`ask_project` finds the projects of every linked machine, and gives the task to one of their ordinary sessions (agent-host/delegation/mail-across-machines.md
 has the lookup rules and the choices). An agent on the hub had been told "No project named …" for a project
 that existed on a linked machine and listed only this computer's.
 
@@ -1489,7 +1489,7 @@ that existed on a linked machine and listed only this computer's.
 Tested: `links/links.test.ts` (two real hosts: by bare name, `machine/name`, the machine's name, qualified id; the
 card naming the machine and "always" read as once; the same name on two machines; the machine down, from the
 mirror and unseen; a session waiting on an approval there, then asked again), `sessions/ask-project.test.ts`
-(`matchProjects`), `core/approval/approval.test.ts` and `e2e/fixtures/ask-project.ts` (the card),
+(`matchProjects`), `core/approval/approval.test.ts` and `e2e/fixtures/reach-cards.ts` (the card),
 `links/linked-asks-mail.test.ts` (#2485: a question there answered as `asking` and through the caller's answer; a cancel that
 stops the task's turn, and one that leaves the person's turn running). No live model, no real ssh link, no Windows machine.
 

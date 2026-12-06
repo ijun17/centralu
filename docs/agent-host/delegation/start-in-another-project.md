@@ -1,8 +1,7 @@
 # Work in another project (`sessions` start with `project`)
 
-The tool `ask_project` went with #2633 (design §9). What stays is the Assistant's start in another project:
-`sessions(action="start", args={task, project})` starts a **new session in that project** with the task, and answers at
-once, as every start does ([start-agent.md](start-agent.md)). The code: `startSession` in `tools/sessions-tool.ts`, then
+The Assistant's start in another project: `sessions(action="start", args={task, project})` starts a **new session in
+that project** with the task, and answers at once, as every start does ([start-agent.md](start-agent.md)). The code: `startSession` in `tools/sessions-tool.ts`, then
 `AgentStartFlow.startAgent` (`sessions/start-agent-flow.ts`); who may start where is the role table's `startsIn`
 ([tool-profiles.md](../tool-profiles.md) "Roles").
 

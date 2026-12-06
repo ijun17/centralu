@@ -9,8 +9,8 @@ named project, whose report comes back to the caller by mail ([tool-matrix.md](t
   `sessions/sessions-across.ts`), with one sentence that says to mail the Assistant. A linked machine's project counts
   as the caller's own when it is a checkout of the same repository (the same `origin` by `gitRemoteKey`, as a start with
   `machine` finds the checkout); that start goes behind the machine's card like any start on a machine. A session of no
-  project (an Assistant's child) starts only children outside any project (provisional). The project-pair consent card
-  went with this, and a stored `delegate` consent lets nothing and is not listed. A caller steered by injected text can
+  project (an Assistant's child) starts only children outside any project (provisional). No card asks for the pair of
+  projects, and a stored `delegate` consent lets nothing and is not listed. A caller steered by injected text can
   at most mail the Assistant, which the person talks to.
   The card's names (projects, the machine, an app) are JSON-quoted on one line, as the handoff card's
   are, and the task is one line that says how many characters it has in all when it is cut at 160 (#838): a name
@@ -44,10 +44,9 @@ named project, whose report comes back to the caller by mail ([tool-matrix.md](t
 The reverse direction of linked machines ([plans/remote-hub.md](../plans/remote-hub.md) §12.7). The plan treats a linked
 machine as the less trusted side: a compromised server must not reach the person's computer by default (remote-hub.md §3.2). So:
 
-- **A machine asks this computer for nothing but mail and apps.** Its asks into this computer's projects (`hub.projects`,
-  `hub.askProject`), the switch per machine in Settings → Machines, the pairs approved on its card and the hub's card
-  for each pair went with ask_project (#2633, design §9; [protocol.md](../protocol.md) §3.2): a machine's session reaches
-  a session here by mail, like any session. What it may call is an allowlist (`reverseCalls`, links/reverse-calls.ts),
+- **A machine asks this computer for nothing but mail and apps.** It has no ask into this computer's projects (`hub.projects`
+  and `hub.askProject` are methods a hub does not have, [protocol.md](../protocol.md) §3.2), and no switch or card per
+  machine for one: a machine's session reaches a session here by mail, like any session. What it may call is an allowlist (`reverseCalls`, links/reverse-calls.ts),
   answered only through the handler the hub's link to that machine was given: `hub.mail` and `hub.mailRows`,
   and its apps' `hub.apps`, `hub.appCall`, `hub.appCancel` and `hub.appNotice`. A machine cannot reach any RPC method, the
   router, a session's conversation, a file or the Assistant through it; anything else is "Unknown method". The machine is

@@ -1013,7 +1013,7 @@ definitions (`centralu-tools.test.ts` holds them to the ceilings).
 
 A `read_session` call had no total: 40 lines of up to 2,000 characters came back as about 80,000 characters (about 20k tokens), read
 again on every later request of the reader. It now returns at most `maxChars` (12,000 by default, 2,000 to 40,000, notes included;
-[agent-host/delegation/ask-project.md](agent-host/delegation/ask-project.md)), `tools` is `none`, `titles` or `full` (or the boolean it was), and the notes of a read that
+[agent-host/delegation/start-in-another-project.md](agent-host/delegation/start-in-another-project.md)), `tools` is `none`, `titles` or `full` (or the boolean it was), and the notes of a read that
 stopped early name `before` or `from`, which read on without showing anything twice. All five arguments, with `offset` (#1186), are in
 the Assistant's and the reader's definitions. The reader's carry **no description**; the Assistant's and the scoped seat's keep a
 short one for `tools` and `maxChars`. They have to be listed: Claude's in-process server strips an argument its schema does not list

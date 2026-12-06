@@ -1,11 +1,10 @@
 # Linked machines: mail across (#700)
 
-A session here starts work in another project of this computer ([ask-project.md](ask-project.md)), or in its own
+A session here starts work in another project of this computer ([start-in-another-project.md](start-in-another-project.md)), or in its own
 project on a linked machine ([start-agent-linked-machine.md](start-agent-linked-machine.md)); it reaches an existing
 session on another computer by mail (below). A linked machine may ask this computer for mail only, and for apps where
-the hub offers them (`reverseCalls`, links/reverse-calls.ts). Its asks into this computer's projects (`hub.projects`,
-`hub.askProject`, the switch per machine and the pairs approved on its card) went with ask_project (#2633,
-[protocol.md](../../protocol.md) §3.2).
+the hub offers them (`reverseCalls`, links/reverse-calls.ts). It has no ask into this computer's projects: `hub.projects` and
+`hub.askProject` are methods a hub does not have ([protocol.md](../../protocol.md) §3.2).
 
 **Mail across linked machines** (#2067, [plans/linked-mail.md](../../plans/linked-mail.md)). Every session mails every
 other, on this computer or on one linked to it, both ways (owner decision 2026-11-09). The `mail` tool (`tools/mail-tool.ts`) sends a message for another computer's

@@ -6,8 +6,8 @@ to it is plain mail (#2633).
 
 | File | What it holds |
 |---|---|
-| [ask-project.md](ask-project.md) | A start in another project (`ask_project` the tool went with #2633): the Assistant's only (owner 12-05 B-21), the project, the session, the reply; reading a session's words |
-| [ask-project-linked-machine.md](ask-project-linked-machine.md) | Mail across linked machines (a machine's asks into this computer's projects went with ask_project, #2633) |
+| [start-in-another-project.md](start-in-another-project.md) | A start in another project: the Assistant's only (owner 12-05 B-21), the project, the session, the reply; reading a session's words |
+| [mail-across-machines.md](mail-across-machines.md) | Mail across linked machines: what a machine may ask this computer for, and how mail crosses |
 | [start-agent.md](start-agent.md) | `sessions` start, stop and archive: the actions, a start that never waits, cleaning up after a child, the tool and `auto` |
 | [start-agent-steps.md](start-agent-steps.md) | What one start does: who may, the choice, consent, the child, its task mail, background work |
 | [child-workspace.md](child-workspace.md) | A new worktree, its ancestry and removal, the Codex sandbox; a child's code intelligence and the memory gate |

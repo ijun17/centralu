@@ -394,7 +394,7 @@ words into the machine's session (`host.send`) and followed its turns over the l
 (`LinkedReports`, `RemoteAgents`); that copy of the machine's engine is gone.
 
 - **The task.** `host.mail` with `task: { origin, note?, forPerson?, depth? }` (an addition; `depth` is the agent depth the
-  session counts while it works on it, [security-boundaries/ask-project.md](../security-boundaries/ask-project.md)). The machine writes it as a task (a
+  session counts while it works on it, [security-boundaries/cross-project-and-machines.md](../security-boundaries/cross-project-and-machines.md)). The machine writes it as a task (a
   note) from the hub's session, under the id the hub picked, undelivered, and its own delivery gives it: at once at rest,
   into a turn whose tool takes input, else held until the session is free, as a busy session's task here is (#2189). The
   hub's copy is a task too, so receipts, a withdrawal and a reply go as for any message that crossed. Unlike other mail
