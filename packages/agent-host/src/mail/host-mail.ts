@@ -152,7 +152,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   const live = sessions.mailSessions()
   /*
    * A session the person or a session stopped, not run since (owner 12-06): kept in the store across a host swap, on the mailbox's clock, so what
-   * waited at the stop and its reminders wait (`ReceiverState.stoppedAt`). A turn opening or an archive clears it; purge deletes it by its shape
+   * waited at the stop and its reminders wait (`ReceiverState.stoppedAt`). A turn opening or an archive clears it; purge deletes it by its shape (`SESSION_SETTING_OF`, store/trash.ts)
    */
   const stoppedKey = (sessionId: string) => `mail_stopped:${sessionId}`
   const mailSessions: MailSessions = {
@@ -280,9 +280,8 @@ function stopReason(why: StopWhy, error: string | undefined): StopReason | null 
 
 /** The record methods that change a row or a message: after each, the rows that crossed a link are compared again (`MailAcross.changed`) */
 const MUTATORS = new Set([
-  'insert', 'markAttempt', 'markDelivered', 'hold', 'letGo', 'markRead', 'release', 'closeFor', 'dismiss', 'failedTry', 'takeBack', 'undeliver',
-  'markUncertain', 'markMaybeRepeated', 'deleteHeld', 'deleteRows', 'settle', 'handledWhy', 'answerHeld', 'answerDropped', 'markReleased',
-  'moveRows', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
+  'insert', 'markAttempt', 'markDelivered', 'markRead', 'failedTry', 'takeBack', 'undeliver', 'deleteRows', 'settle', 'handledWhy', 'answerHeld',
+  'answerDropped', 'markReleased', 'moveRows', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
 ])
 
 /** The records, telling `changed` after each change (#2067 item 2): the one place every change of the mail passes */

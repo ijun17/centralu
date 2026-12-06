@@ -351,12 +351,12 @@ export class RemoteAgents {
     return this.host.meta.get(callerId)?.permissionPreset ?? UNKNOWN_PRESET
   }
 
-  /** What the machine says of an `auto` caller's child (#1273): whether it takes `auto` from this computer, or why not */
   /** Whether the caller's `PRESET_ASKS.machineStart` row turns on the machine taking auto (its `risky`) */
   private machineMatters(callerId: string): boolean {
     return this.host.presetAsks(callerId, 'machineStart', true) !== this.host.presetAsks(callerId, 'machineStart', false)
   }
 
+  /** What the machine says of an `auto` caller's child (#1273): whether it takes `auto` from this computer, or why not */
   private async autoThere(machine: { id: string; name: string }, reader: LinkedSessions): Promise<AutoThere | { error: string }> {
     const r = await reader.hubAuto(machine.id)
     if (r.ok) return r.allowed ? { auto: true } : { auto: false, withheld: 'machine_off' }
