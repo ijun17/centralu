@@ -124,8 +124,19 @@ const HELD: Record<string, (recording: Recording) => Held> = {
     let askedToCompact = false
     /** The block of words each message item is */
     const blocks = new Map<string, number>()
-    /** The reasoning items that said something of what they thought */
-    const thoughts = new Set<string>()
+    /**
+     * The reasoning items that said something of what they thought, and the thoughts the screen draws of them: items with nothing
+     * between them that ends a row (words, a call, the turn's end) are one row, as the adapter keeps them (`ReasoningParts`, #1464)
+     */
+    const thoughtItems = new Set<string>()
+    let thoughtRows = 0
+    let rowEnded = true
+    const thought = (id: string) => {
+      if (thoughtItems.has(id)) return
+      thoughtItems.add(id)
+      if (rowEnded) thoughtRows++
+      rowEnded = false
+    }
     /** The person's thread: a child agent's items arrive on the same connection under its own, and are drawn in its card */
     let thread: string | undefined
     for (const f of recording.frames) {
@@ -141,6 +152,7 @@ const HELD: Record<string, (recording: Recording) => Held> = {
         if (m.method === 'initialize' && ended && held.steps.length > 0) held.steps.push({ kind: 'restart' })
         if (m.method === 'initialize') ended = false
         if (m.method === 'turn/start') {
+          rowEnded = true
           thread ??= String(p.threadId)
           held.steps.push({ kind: 'prompt', text: (p.input as { text?: string }[]).map((i) => i.text ?? '').join(''), ...(running ? { during: true } : {}) })
           held.order.push('prompt')
@@ -157,14 +169,21 @@ const HELD: Record<string, (recording: Recording) => Held> = {
       }
       if (thread && p.threadId && p.threadId !== thread) continue
       const item = p.item as { type: string; id: string; text?: string; server?: string; tool?: string } | undefined
+      const endsRow =
+        m.method === 'turn/completed' ||
+        m.method === 'turn/plan/updated' ||
+        m.method === 'error' ||
+        (m.method === 'item/agentMessage/delta' && !!p.delta) ||
+        (m.method === 'item/started' && !!item && !['reasoning', 'agentMessage', 'userMessage'].includes(item.type))
+      if (endsRow) rowEnded = true
       if (m.method === 'turn/completed') running = false
       else if (m.method === 'item/started' && item?.type === 'agentMessage') {
         blocks.set(item.id, held.said.length)
         held.said.push('')
         held.order.push('said')
       } else if (m.method === 'item/agentMessage/delta') held.said[blocks.get(String(p.itemId))!] += String(p.delta)
-      else if (m.method === 'item/reasoning/summaryTextDelta' && p.delta) thoughts.add(String(p.itemId))
-      else if (m.method === 'item/completed' && item?.type === 'reasoning' && ((item as { summary?: string[] }).summary ?? []).some(Boolean)) thoughts.add(item.id)
+      else if (m.method === 'item/reasoning/summaryTextDelta' && p.delta) thought(String(p.itemId))
+      else if (m.method === 'item/completed' && item?.type === 'reasoning' && ((item as { summary?: string[] }).summary ?? []).some(Boolean)) thought(item.id)
       // The words the screen draws are the ones streamed; the whole message is the words of a message that was not streamed
       else if (m.method === 'item/completed' && item?.type === 'agentMessage' && held.said[blocks.get(item.id)!] === '') held.said[blocks.get(item.id)!] = item.text ?? ''
       else if (m.method === 'item/started' && item?.type === 'commandExecution') held.tools.push({ name: 'Bash' })
@@ -176,7 +195,7 @@ const HELD: Record<string, (recording: Recording) => Held> = {
       // Codex says how large the conversation was before and after in no frame
       else if (m.method === 'item/completed' && item?.type === 'contextCompaction') held.compactions.push({})
     }
-    held.thoughts = thoughts.size
+    held.thoughts = thoughtRows
     return held
   },
 }
