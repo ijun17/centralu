@@ -5,7 +5,7 @@ import { isObj } from '../../json-value.js'
 import { parseJson } from './json.js'
 import { MailFacts, RELEASE_WHY, type HandledWhy, type ReleaseWhy } from './mail-facts.js'
 import { oneRow } from './rows.js'
-import { oldKind, oldSettled } from './old-mail-words.js'
+import { oldSettled } from './old-mail-words.js'
 
 /*
  * Mail without threads (#1684, docs/plans/mailbox.md §5, §6, store step v65): messages addressed to parties, and each
@@ -14,7 +14,7 @@ import { oldKind, oldSettled } from './old-mail-words.js'
  * tables before slice M3a.
  *
  * **A word this build does not know reads as a default** (docs/stored-shapes.md): a kind as `notice`, a `settled` word as
- * `done`, a release reason as null. A word an earlier build wrote reads as store step 83 maps it (`old-mail-words.ts`). A `facts` key that does not read is left out, and a `facts` that is not an object
+ * `done`, a release reason as null. A word an earlier build wrote never reaches them: each open rewrites it (`old-mail-words.ts`). A `facts` key that does not read is left out, and a `facts` that is not an object
  * reads as `{}` (`factsFrom`).
  */
 
@@ -69,6 +69,11 @@ export type RecipientRow = {
   remindedAt: number | null
   releasedAt: number | null
   releasedWhy: ReleaseWhy | null
+  /**
+   * When the sender was told what became of this row: that mail an earlier build held for its link never went (`markLinkHeldTold`), or that its
+   * reader stopped and still owes the reply (`markStopTold`). One row never needs both: a link hold is on the sender's copy of mail to another
+   * computer, whose reader's stops that computer tells; a stop is told for a reader here
+   */
   toldAt: number | null
 }
 
@@ -289,12 +294,6 @@ export class MailboxRecords {
       const stored = oneRow(this.db.prepare<[string], MailSql>(`SELECT * FROM mail WHERE id = ?`).get(mail.id))
       return { ...this.toMail(stored), duplicate: false }
     })
-  }
-
-  /** A message's words and facts written again, its rows left as they are (an unread pause update, `updateInPlace`); returns it as stored now */
-  rewrite(id: string, body: string, facts: MailFacts): MailRow | undefined {
-    this.db.prepare(`UPDATE mail SET body = ?, facts = ? WHERE id = ?`).run(body, JSON.stringify(facts), id)
-    return this.message(id)
   }
 
   /** A message's sender changed, its rows left as they are: a task across a link handed over on the hub, under its one id on both sides (#1948 step 6) */
@@ -826,8 +825,8 @@ export class MailboxRecords {
       id: r.id,
       sender: r.sender,
       senderProject: r.sender_project,
-      kind: MAIL_KINDS.find((k) => k === r.kind) ?? oldKind(r.kind)?.kind ?? 'notice',
-      needsReply: r.needs_reply === 1 || oldKind(r.kind)?.needsReply === true,
+      kind: MAIL_KINDS.find((k) => k === r.kind) ?? 'notice',
+      needsReply: r.needs_reply === 1,
       replyTo: r.reply_to,
       rootId: r.root_id,
       causeId: r.cause_id,
@@ -934,7 +933,7 @@ function toRecipient(r: RecipientSql): RecipientRow {
     lastError: r.last_error,
     givenAgainAt: r.given_again_at,
     turnSeq: r.turn_seq,
-    settled: r.settled === null ? null : (SETTLED.find((s) => s === r.settled) ?? oldSettled(r.settled) ?? 'done'),
+    settled: r.settled === null ? null : (SETTLED.find((s) => s === r.settled) ?? 'done'),
     settledAt: r.settled_at,
     answerId: r.answer_id,
     reminded: r.reminded,

@@ -137,7 +137,7 @@ describe('store step 83', () => {
     expect(new Set(back.raw.prepare<[], { settled: string | null }>(`SELECT settled FROM mail_recipients`).all().map((r) => r.settled))).toEqual(new Set([null, 'answered', 'done']))
   })
 
-  it('reads what a rolled-back build writes after the step as the step maps it, and the next open rewrites it so (review D3)', () => {
+  it('rewrites at the next open what a rolled-back build writes after the step, as the step maps it (review D3)', () => {
     const dir = tempRoot('cc-store-83-back-')
     dirs.push(dir)
     const file = `${dir}/store.db`
@@ -148,10 +148,6 @@ describe('store step 83', () => {
     const task = written(back, 'h1.m_late', { kind: 'task' })
     const report = written(back, 'h1.m_lateReport', { kind: 'report', replyTo: 'h1.m_late', settled: 'reported' })
     const gone = written(back, 'h1.m_lateGone', { kind: 'message', needsReply: true, settled: 'gone' })
-    // In between, this build's readers read them as the step maps them
-    expect(back.mailbox.message(task)).toMatchObject({ kind: 'message', needsReply: true })
-    expect(back.mailbox.message(report)).toMatchObject({ kind: 'message', needsReply: false, replyTo: task })
-    expect([back.mailbox.recipient(report, B)?.settled, back.mailbox.recipient(gone, B)?.settled]).toEqual(['answered', 'done'])
     back.close()
     stores.pop()
     // And this build's next open rewrites them

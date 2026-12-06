@@ -125,8 +125,8 @@ export class Store extends MigrationRunner {
       this.db.pragma(`journal_size_limit = ${WAL_SIZE_LIMIT}`)
       this.db.exec(readFileSync(SCHEMA_PATH, 'utf8'))
       this.migrate()
-      // Mail a rolled-back build wrote in its words after store step 83 reads as that step mapped it (#2633)
-      if (this.schemaVersion >= OLD_MAIL_WORDS_STEP) rewriteOldMailWords(this.db)
+      // Mail a rolled-back build wrote in its words after store step 83 reads as that step mapped it (#2633); a newer build's store is its own
+      if (this.schemaVersion >= OLD_MAIL_WORDS_STEP && this.schemaVersion <= this.latestKnownVersion) rewriteOldMailWords(this.db)
     } catch (e) {
       /*
        * A store that is refused or fails a step is closed before the error leaves: nobody holds this object to close it

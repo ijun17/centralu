@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 
-// The mail words earlier builds wrote, and the one mapping to this build's (#2633): store step 83, each open after it, and the readers use it
+// The mail words earlier builds wrote, and the one mapping to this build's (#2633): store step 83 and each open after it rewrite rows by it, and a
+// peer's receipt is stored by it
 
 /** A task is a message that needs a reply, a report one that needs none, its `reply_to` kept */
 export const OLD_KINDS = { task: { kind: 'message', needsReply: true }, report: { kind: 'message', needsReply: false } } as const
@@ -13,12 +14,7 @@ export const OLD_MAIL_WORDS_STEP = 83
 
 const oldWord = <T extends object>(table: T, word: string): word is Extract<keyof T, string> => Object.hasOwn(table, word)
 
-/** A stored kind as this build reads it: an earlier build's word as `OLD_KINDS` maps it, else undefined */
-export function oldKind(word: string): (typeof OLD_KINDS)[keyof typeof OLD_KINDS] | undefined {
-  return oldWord(OLD_KINDS, word) ? OLD_KINDS[word] : undefined
-}
-
-/** A stored settled word as this build reads it, `legacy` left to the rewrite: an earlier build's word as `OLD_SETTLED` maps it, else undefined */
+/** A settled word a peer told, as this build stores it, `legacy` left to the rewrite: an earlier build's word as `OLD_SETTLED` maps it, else undefined */
 export function oldSettled(word: string): (typeof OLD_SETTLED)[keyof typeof OLD_SETTLED] | undefined {
   return oldWord(OLD_SETTLED, word) ? OLD_SETTLED[word] : undefined
 }
