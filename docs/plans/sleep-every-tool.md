@@ -130,7 +130,7 @@ agent pid and whether it survives the agent's exit; for Cursor, a subagent still
 
 Run by a session on the owner's Mac, `gpt-5.6-luna` at low effort, each Codex run in a `CODEX_HOME` of its own (a copy of
 `auth.json` and of the rollout, deleted after; the real `~/.codex` and `~/.centralu` untouched). Scripts:
-`packages/agent-host/scripts/probe-codex-resume.mts` (M1), `probe-codex-shared.mts` (M2), `probe-resume-cache.mts`
+`packages/agent-host/scripts/probe-codex-resume.mts` (M1), `probe-codex-shared.mts` (M2) (both removed once measured; `git log --diff-filter=D -- <path>` finds them), `probe-resume-cache.mts`
 with `--tool` (M1b, M3). **[checked: the runs; raw lines were in the session's temp folders and are summarised here]**
 
 **Rollouts on this Mac** (814 files in `~/.codex/sessions`): median 112 KB, p90 3.1 MB, 201 are ≥ 1 MB (25%), 25 ≥ 10 MB,
