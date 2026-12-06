@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { MachineId } from './machines.js'
 import { AppId } from './entities/ids.js'
-import { LinkedAppCallResult, LinkedAppsResult } from './linked-apps.js'
+import { LinkedAppCallResult, LinkedAppsResult, LinkedApproveResult } from './linked-apps.js'
 
 // The calls a machine makes to its hub (docs/protocol.md §1 "reverse direction", §3 host row); only the host reads
 // them, so the UI's bundle leaves them out (#1648).
@@ -149,9 +149,6 @@ export const LinkedApproveParams = z.object({
   waitMs: z.number().int().min(1_000).max(600_000),
 })
 export type LinkedApproveParams = z.infer<typeof LinkedApproveParams>
-/** null: it may run; else why not, in the deciding host's words */
-export const LinkedApproveResult = z.object({ refused: z.string().max(2000).nullable() })
-export type LinkedApproveResult = z.infer<typeof LinkedApproveResult>
 
 /** Not RPC methods: the router never sees them, and a hub answers them only through its link's handler */
 export const HubMethods = {

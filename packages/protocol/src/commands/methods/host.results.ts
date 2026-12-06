@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { DevTab, HostRequest, UpdateStatus } from '../../entities.js'
-import { LinkedAppCallResult, LinkedAppsResult } from '../../linked-apps.js'
-import { LinkedApproveResult } from '../../machines-hub.js'
+import { LinkedAppCallResult, LinkedAppsResult, LinkedApproveResult } from '../../linked-apps.js'
 import {
   HostActivity,
   HostReadSessionResult,
