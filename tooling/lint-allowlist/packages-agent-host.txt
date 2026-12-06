@@ -309,7 +309,6 @@ packages/agent-host/src/sessions/preferences-flow.ts @typescript-eslint/no-non-n
 packages/agent-host/src/sessions/preferences-flow.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/sessions/project-consent.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/project-creation.ts @typescript-eslint/no-unsafe-type-assertion 6
-packages/agent-host/src/sessions/project-match.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/remote-agents.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/remote-agents.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/sessions/session-apps.ts @typescript-eslint/no-non-null-assertion 9
