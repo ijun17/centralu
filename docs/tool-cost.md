@@ -51,7 +51,7 @@ counter app (the runtime's test fixture) shared with other projects. Live runs u
 logins, as every earlier probe did. A live run asks for nothing to be carried out beyond a tool call:
 selection turns decline consent cards and approvals, so a `sessions` start in the other project starts no session.
 
-What a live run costs: the baseline below spent about $0.74 of Claude usage at list prices (187 haiku
+What a live run costs: the baseline run of §4 spent about $0.74 of Claude usage at list prices (187 haiku
 requests and 3 sonnet ones, mostly cache reads) and a few minutes of Codex usage on the account's plan.
 
 `prompts.json` is the one set kept. The other sets this document names (`prompts-512*.json`, `prompts-561.json`,
@@ -403,7 +403,7 @@ under `safe`: the agent's own tools and the person's skills raise a card the mea
 under every preset. Claude Code's auto memory is off (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`): in a trial the
 assistant kept the weekly procedure in its memory folder, where every later assistant of the run would read it.
 Claude was run twice: a first run with `propose_worktree_session` in the tier too, and, after the findings below,
-the run the tables report. Every run's summary is kept in `baselines/2026-10-12-rare-commands-512-live.json`. The
+the run the tables report. Every run's summary was kept in `baselines/2026-10-12-rare-commands-512-live.json`, since removed (§1). The
 runs cost about $3.90 of Claude usage at haiku's list prices (883 requests, the builder sessions `create_app` started
 included, which run on the CLI's default model; see round 2's spend) and about 45 Codex turns.
 

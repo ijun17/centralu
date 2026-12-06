@@ -68,7 +68,7 @@ and the copies drifted in padding, hover and the disabled fade. the lint rule
 | WS server | **ws** | The de facto standard, sufficient on its own | Fastify etc. (no HTTP server needed) |
 | store | **better-sqlite3**, in dev and in the app alike (the bundle ships its native addon) | The synchronous API is the simplest and fastest at this scale; one store in the host means one implementation and one migration runner | node:sqlite (still experimental) |
 | git | **a git CLI spawn wrapper written here** (parsing `--porcelain=v2`), started by the host through the OS layer (`dev-services/git-exec.ts`), in dev and in the app alike | The CLI is kept: a move to git2 would need a measurement showing git is a bottleneck first, so nothing plans it now | simple-git (a dependency for what a thin wrapper does) |
-| File watcher | **chokidar** | Dev-only, combined with debounce | — |
+| File watcher | Node's **`fs.watch`**, through the OS layer (`os/real.ts`), in dev and in the app alike | No dependency; tests use the in-memory OS layer's watch | chokidar (a dependency for what `fs.watch` does) |
 | MCP server | **@modelcontextprotocol/sdk** | The official SDK, for the Assistant (FR-11) | Writing one (the cost of tracking the spec) |
 
 ## 4. The Tauri side (apps/desktop/src-tauri — after M1)
@@ -76,7 +76,6 @@ and the copies drifted in padding, hover and the disabled fade. the lint rule
 | Area | Choice | Reasoning |
 |---|---|---|
 | Shell | **Tauri 2.x** | Settled in the spec |
-| File watcher | the **notify** crate | Debounce at the app level |
 | OS integration | tauri-plugin-notification / global-shortcut / dialog / opener | Official plugins first, write as little as possible |
 
 ## 5. Development tools

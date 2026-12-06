@@ -454,7 +454,7 @@ sleeps again 15 minutes after the new host started (`sleep.ts`: the quiet period
 
 ## 10. Pull requests
 
-1. **Measure** (scripts only): `probe-codex-resume.mts`, `probe-codex-shared.mts`, `probe-resume-cache.mts` with
+1. **Measure** (scripts only; done, and the two Codex probes removed once measured, §3a): `probe-codex-resume.mts`, `probe-codex-shared.mts`, `probe-resume-cache.mts` with
    `--tool`/`--idle`; their rows in `packages/agent-host/scripts/README.md`; a "Measured" section here with the numbers,
    who ran them on which machine and CLI version, and the choice by §2's rule (or Q1 to the owner).
 2. **Codex**, the chosen outcome (§4 or §5), with agent-cli-updates.md's sleep section, the vendor-drift row and the

@@ -144,7 +144,7 @@ function Changes({
 }
 
 /**
- * The diff view, the one place with chromatic colour (an exception to the screen having no hues, `--color-diff-add/del`): an
+ * The diff view, with the diff's green and red (`--color-diff-add/del`, one of the few hues the design system allows): an
  * approval is made by scanning, which grayscale would slow to reading. The `+`/`-` stay for those who cannot see colour.
  * Copying is rebuilt from the data (issue #36, useVirtualCopy): the rows are virtualized, and the screen's − is a
  * typographic minus no patch tool accepts.
