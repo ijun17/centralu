@@ -145,6 +145,36 @@ export const EXCEPTIONS = {
         capsule: "the same trigger",
       },
     },
+    'packages/ui/src/app/App.tsx': {
+      counts: { popover: 1 },
+      reason: {
+        popover: "the toast, placed at the window's bottom, not hung off a button",
+      },
+    },
+    'packages/ui/src/features/session/KeptDraft.tsx': {
+      counts: { popover: 1 },
+      reason: {
+        popover: "the kept draft's notice, placed over the composer, not hung off a button",
+      },
+    },
+    'packages/ui/src/features/host-requests/HostRequestCards.tsx': {
+      counts: { popover: 1 },
+      reason: {
+        popover: "the host's request cards, laid over the top of the screen, not hung off a button",
+      },
+    },
+    'packages/ui/src/features/pinned-app/MessageAsk.tsx': {
+      counts: { popover: 1 },
+      reason: {
+        popover: "a pinned app's question, laid over the bottom of its pane, not hung off a button",
+      },
+    },
+    'packages/ui/src/features/session/Autocomplete.tsx': {
+      counts: { popover: 1 },
+      reason: {
+        popover: "the composer's completion list, as wide as the composer and moved by its text field's keys, not hung off a button",
+      },
+    },
     'packages/ui/src/features/session/SessionStart.tsx': {
       counts: { capsule: 1 },
       reason: {

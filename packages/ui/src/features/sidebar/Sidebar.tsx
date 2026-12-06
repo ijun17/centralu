@@ -140,18 +140,17 @@ export function Sidebar() {
       >
         <UserApps />
       </div>
-      {choosing && (
-        <AddProjectMachines
-          machines={machines}
-          anchorEl={addAnchor.current}
-          onClose={() => setChoosing(false)}
-          onPick={(machine) => {
-            setChoosing(false)
-            if (machine) setAddingOn(machine)
-            else void pickHere()
-          }}
-        />
-      )}
+      <AddProjectMachines
+        open={choosing}
+        machines={machines}
+        anchorEl={addAnchor.current}
+        onClose={() => setChoosing(false)}
+        onPick={(machine) => {
+          setChoosing(false)
+          if (machine) setAddingOn(machine)
+          else void pickHere()
+        }}
+      />
       {addingOn && <AddRemoteProjectDialog machine={addingOn} onClose={() => setAddingOn(null)} />}
     </aside>
   )

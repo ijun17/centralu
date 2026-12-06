@@ -1,5 +1,5 @@
 import { useStore, type ChatItem } from '../../../store/store.js'
-import { ActionRow } from '../../sidebar/menus/ActionRow.jsx'
+import { MenuItem } from '../../../components/Menu.jsx'
 import { BranchIcon } from '../../../components/icons.jsx'
 
 /*
@@ -49,11 +49,11 @@ export function AskedByRow({ callerId, projectId, onDone }: { callerId: string; 
   const caller = useStore((s) => s.sessions[callerId])
   const projectName = useStore((s) => (caller?.projectId ? s.projects[caller.projectId]?.name : undefined))
   const focus = useStore((s) => s.focusSession)
-  if (!caller) return <ActionRow label="The session that asked is gone" onClick={onDone} testId="asked-by-back" disabled />
+  if (!caller) return <MenuItem label="The session that asked is gone" onClick={onDone} testId="asked-by-back" disabled />
   const sameProject = !!caller.projectId && caller.projectId === projectId
   const label = sameProject || !projectName ? `Go back to ${caller.name}` : `Go back to ${caller.name} in ${projectName}`
   return (
-    <ActionRow
+    <MenuItem
       label={label}
       title={label}
       testId="asked-by-back"

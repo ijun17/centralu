@@ -193,17 +193,16 @@ function SessionListRowView({
               <DotsIcon size={14} />
             </button>
           </span>
-          {sessionMenu?.id === s.id && (
-            <SessionMenu
-              session={s}
-              anchorEl={sessionMenu.el}
-              onClose={() => setSessionMenu(null)}
-              onRename={() => setRenaming(s.id)}
-              onStar={() => void useStore.getState().setStarred(s.id, !s.starred)}
-              onHandoff={() => setHandingOff(s.id)}
-              onDelete={() => setConfirming(s.id)}
-            />
-          )}
+          <SessionMenu
+            open={sessionMenu?.id === s.id}
+            session={s}
+            anchorEl={sessionMenu?.id === s.id ? sessionMenu.el : null}
+            onClose={() => setSessionMenu(null)}
+            onRename={() => setRenaming(s.id)}
+            onStar={() => void useStore.getState().setStarred(s.id, !s.starred)}
+            onHandoff={() => setHandingOff(s.id)}
+            onDelete={() => setConfirming(s.id)}
+          />
         </>
       )}
     </SessionRow>

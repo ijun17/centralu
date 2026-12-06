@@ -186,22 +186,21 @@ export function ProjectHeader({
         </span>
       </header>
       {/* Rendered outside <header> so clicks in the portaled menu do not bubble through React's tree into the row toggle */}
-      {menuOpen && (
-        <ProjectMenu
-          project={project}
-          anchorEl={menuAnchor.current}
-          onClose={() => setMenuOpen(false)}
-          // A worktree proposal (#69) waits in the new-session window with its branch filled in; otherwise start at once
-          onNewSession={() => (proposalHere ? openNewSession(projectId) : void startSessionNow(projectId))}
-          onOpenApp={openRootApp}
-          // Not offered on another machine yet (#82): its views open here (remote-hub.md §11), its making does not
-          // Trusting a project with apps opens the card listing them (#1141); stopping is safe and needs no list
-          onToggleTrust={() => (!project.trusted && appCount > 0 ? askTrust(projectId) : void setProjectTrusted(projectId, !project.trusted))}
-          trustListsApps={!project.trusted && appCount > 0}
-          onOpenInVsCode={remoteIde ? () => void remoteIde.open('') : undefined}
-          onDelete={() => setDeleting(true)}
-        />
-      )}
+      <ProjectMenu
+        open={menuOpen}
+        project={project}
+        anchorEl={menuAnchor.current}
+        onClose={() => setMenuOpen(false)}
+        // A worktree proposal (#69) waits in the new-session window with its branch filled in; otherwise start at once
+        onNewSession={() => (proposalHere ? openNewSession(projectId) : void startSessionNow(projectId))}
+        onOpenApp={openRootApp}
+        // Not offered on another machine yet (#82): its views open here (remote-hub.md §11), its making does not
+        // Trusting a project with apps opens the card listing them (#1141); stopping is safe and needs no list
+        onToggleTrust={() => (!project.trusted && appCount > 0 ? askTrust(projectId) : void setProjectTrusted(projectId, !project.trusted))}
+        trustListsApps={!project.trusted && appCount > 0}
+        onOpenInVsCode={remoteIde ? () => void remoteIde.open('') : undefined}
+        onDelete={() => setDeleting(true)}
+      />
     </>
   )
 }

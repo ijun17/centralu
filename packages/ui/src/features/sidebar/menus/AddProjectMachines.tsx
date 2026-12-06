@@ -1,7 +1,7 @@
 import { useStore } from '../../../store/store.js'
 import { MachineStatusMark } from '../../machines/MachineStatusMark.jsx'
 import { RowMenu } from './RowMenu.jsx'
-import { ActionRow } from './ActionRow.jsx'
+import { MenuItem } from '../../../components/Menu.jsx'
 
 /**
  * Where Add project adds the folder, once a machine is linked (#734): this computer (the folder picker), or a linked
@@ -9,11 +9,13 @@ import { ActionRow } from './ActionRow.jsx'
  * its host checks the path; its state mark says why.
  */
 export function AddProjectMachines({
+  open,
   machines,
   anchorEl,
   onClose,
   onPick,
 }: {
+  open: boolean
   machines: string[]
   anchorEl: HTMLElement | null
   onClose: () => void
@@ -22,14 +24,14 @@ export function AddProjectMachines({
 }) {
   const info = useStore((s) => s.machines)
   return (
-    <RowMenu anchorEl={anchorEl} testId="add-project-machines" onClose={onClose}>
-      <ActionRow label="This computer" onClick={() => onPick(null)} testId="add-project-on-local" />
+    <RowMenu open={open} anchorEl={anchorEl} testId="add-project-machines" onClose={onClose}>
+      <MenuItem label="This computer" onClick={() => onPick(null)} testId="add-project-on-local" />
       {machines.map((m) => {
         const machine = info[m]
         const name = machine?.name ?? m
         const connected = machine?.status === 'connected'
         return (
-          <ActionRow
+          <MenuItem
             key={m}
             label={name}
             onClick={() => onPick(m)}

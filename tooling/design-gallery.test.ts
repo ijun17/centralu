@@ -43,7 +43,7 @@ describe('the gallery entries', () => {
   it('NO_ENTRY_YET only shrinks: each name is still exported, still without an entry, and the list is no longer than now', () => {
     const exported = componentExports()
     expect(NO_ENTRY_YET.filter((name) => !exported.includes(name) || covered.includes(name))).toEqual([])
-    expect(NO_ENTRY_YET.length).toBeLessThanOrEqual(58)
+    expect(NO_ENTRY_YET.length).toBeLessThanOrEqual(57)
   })
 
   it('write no colour as a hex value: a colour is a token', () => {

@@ -93,14 +93,15 @@ export async function unstar(page: Page, id: string): Promise<void> {
  * panel its own composer.
  */
 export async function pickSetting(page: Page, testId: string, scope?: Locator) {
+  // `scope` picks the trigger (a grid panel's); the menu is drawn into the body (Popover), so it is the page's
   const root = scope ?? page
   // If it is already open, use it as is — picking a model leaves the menu open (the contract
   // below), so clicking unconditionally would let the toggle close the menu
-  if (!(await root.getByTestId('settings-menu').isVisible())) {
+  if (!(await page.getByTestId('settings-menu').isVisible())) {
     await root.getByTestId('settings-open').click()
   }
-  await expect(root.getByTestId('settings-menu')).toBeVisible()
-  await root.getByTestId(testId).click()
+  await expect(page.getByTestId('settings-menu')).toBeVisible()
+  await page.getByTestId('settings-menu').getByTestId(testId).click()
 }
 
 /** Inject an approval request into the mock */

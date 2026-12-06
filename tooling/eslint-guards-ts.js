@@ -83,11 +83,15 @@ const USE = {
   input: 'TextInput or TextField (components/TextField.tsx)',
   badge: 'Badge (components/Badge.tsx)',
   capsule: 'Pill (components/Pill.tsx)',
+  menu: 'Menu (components/Menu.tsx)',
+  popover: 'Popover (components/Popover.tsx), or Menu for a menu',
 }
+/** The popover's shadows, cast down and up: what a layer hung off a button wears */
+const POPOVER_SHADOWS = new Set(['shadow-(--shadow-popover)', 'shadow-(--shadow-popover-up)'])
 
 /**
  * Shared looks stay shared (owner, 2026-10-18): a component outside packages/ui/src/components/ may not draw a button, a
- * text field, a small caps label or a capsule by hand. A look is read from the classes an element is given: every string
+ * text field, a small caps label, a capsule, a menu or a popover by hand. A look is read from the classes an element is given: every string
  * and template literal inside the `className` expression counts, and so does a `const` the expression names. Only whole
  * tokens match, and only the resting look: a class behind a variant (`hover:border`) is left out.
  *
@@ -95,6 +99,8 @@ const USE = {
  * - `input`: an `<input>` with `border` of its own, unless its literal `type` is not text. A framed text field is `TextInput` or `TextField`.
  * - `badge`: any element with both `uppercase` and `text-2xs`, the small caps label that is `Badge`.
  * - `capsule`: any element with both `rounded-full` and `border`, the capsule that is `Pill`.
+ * - `menu`: any element given `role="menu"`, the shell that is `Menu`.
+ * - `popover`: any element with a popover shadow (`shadow-(--shadow-popover)`, `-up`), the layer that is `Popover`.
  */
 const handMadeLooks = guard('hand-made-looks', { look: '{{tag}} draws the {{look}} look by hand: use {{use}}' }, (context, add) => {
   const source = context.sourceCode
@@ -127,6 +133,8 @@ const handMadeLooks = guard('hand-made-looks', { look: '{{tag}} draws the {{look
       const typeAttr = node.attributes.find((a) => a.type === 'JSXAttribute' && source.getText(a.name) === 'type')
       // A literal `type="color"`; a type chosen at run time counts as a text field
       const inputType = typeAttr?.value?.type === 'Literal' && typeof typeAttr.value.value === 'string' ? typeAttr.value.value : null
+      const roleAttr = node.attributes.find((a) => a.type === 'JSXAttribute' && source.getText(a.name) === 'role')
+      if (roleAttr?.value?.type === 'Literal' && roleAttr.value.value === 'menu') add(node, 'look', { tag: `<${tag}>`, look: 'menu', use: USE.menu }, 'menu')
       for (const attr of node.attributes) {
         if (attr.type !== 'JSXAttribute' || source.getText(attr.name) !== 'className' || !attr.value) continue
         const tokens = new Set(
@@ -142,6 +150,7 @@ const handMadeLooks = guard('hand-made-looks', { look: '{{tag}} draws the {{look
         if (tag === 'input' && tokens.has('border') && !(inputType && NOT_TEXT.has(inputType))) looks.push('input')
         if (tokens.has('uppercase') && tokens.has('text-2xs')) looks.push('badge')
         if (tokens.has('rounded-full') && tokens.has('border')) looks.push('capsule')
+        if ([...tokens].some((t) => POPOVER_SHADOWS.has(t))) looks.push('popover')
         for (const look of looks) add(node, 'look', { tag: `<${tag}>`, look, use: USE[look] }, look)
       }
     },

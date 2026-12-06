@@ -156,6 +156,19 @@ describe('guard/hand-made-looks', () => {
     expect(await looks('const a = <span className="flex h-7 rounded-full border px-2.5">x</span>')).toEqual(['capsule'])
     expect(await looks('const a = <span className="size-2 rounded-full bg-ink">x</span>')).toEqual([])
   })
+  it('a menu: role="menu" on any element; a popover: a popover shadow, down or up', async () => {
+    expect(await looks('const a = <div role="menu">x</div>')).toEqual(['menu'])
+    expect(await looks('const a = <div role="menuitem">x</div>')).toEqual([])
+    // A selector that finds a menu draws none
+    expect(await looks('const a = <div onClick={(e) => e.target.closest(\'[role="menu"]\')}>x</div>')).toEqual([])
+    expect(await looks('const a = <div className="fixed rounded-lg shadow-(--shadow-popover)">x</div>')).toEqual(['popover'])
+    expect(await looks('const a = <div className="absolute shadow-(--shadow-popover-up)">x</div>')).toEqual(['popover'])
+    expect(await looks('const a = <div className="shadow-(--shadow-modal)">x</div>')).toEqual([])
+    expect(await messages(file, '<div role="menu" className="shadow-(--shadow-popover)">x</div>', 'hand-made-looks')).toEqual([
+      expect.stringContaining('Menu (components/Menu.tsx)'),
+      expect.stringContaining('Popover (components/Popover.tsx)'),
+    ])
+  })
   it('does not count the shared components themselves at their call sites', async () => {
     await quiet(file, 'hand-made-looks', 'const a = <Button variant="quiet" className="mt-2">x</Button>' + NL + 'const b = <TextInput size="sm" className="w-full" />', 'const c = <span className="rounded-full border">x</span>')
   })

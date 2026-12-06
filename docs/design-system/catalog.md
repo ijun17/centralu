@@ -54,6 +54,31 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §10, design-system.md §1. A copy of its look fails guard/hand-made-looks (button).
 
+## Menu, MenuItem, MenuDivider
+
+`packages/ui/src/components/Menu.tsx`
+
+A menu of actions: `Menu`, `MenuItem`, `MenuDivider` (`Menu.tsx`): a `Popover` with the menu role, `w-48` for a row's. ↑ and ↓ move between its items, Tab from its button goes to the first and Shift+Tab back; focus stays on the button when it opens. A dangerous item goes below a `MenuDivider`, apart from the everyday ones; a disabled item stays listed and its title says why
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `danger` | false, true | false |  |
+| `open, anchor, trigger, onClose, side, align` |  |  | As a Popover’s: Menu is a Popover with the menu role |
+| `className` |  |  | Its width: `w-48` for a row’s menu, wider for one that reads out a state |
+| `MenuItem trailing` |  |  | A mark at the item’s right end, a machine’s link state |
+| `MenuItem title` |  |  | With `disabled`, why it cannot be pressed |
+| `MenuItem describedBy` |  |  | The id of text read with the item: why the last attempt failed |
+
+States drawn: disabled, pending; hover and focus are live on the page.
+
+Do:
+- The dangerous item below a MenuDivider, apart from the everyday ones (design-system.md §11)
+
+Don’t:
+- A dangerous item among the everyday ones: a slip on its neighbour lands on it (design-system.md §11)
+
+Drawn by: design-system.md §11, design-system.md §9. A copy of its look fails guard/hand-made-looks (menu).
+
 ## Pill
 
 `packages/ui/src/components/Pill.tsx`
@@ -79,6 +104,30 @@ Don’t:
 - A capsule drawn by hand: its padding, hover and fill drift from the others (design-system.md §11)
 
 Drawn by: design-system.md §6, design-system.md §1, design-system.md §11. A copy of its look fails guard/hand-made-looks (capsule).
+
+## Popover, PopoverSurface
+
+`packages/ui/src/components/Popover.tsx`
+
+A layer hung off a button or a right-click: `Popover` (`Popover.tsx`): drawn into the body, so no panel's overflow or opacity cuts it; placed inside the window by `useAnchoredPlacement`, on the other side of the button when that has more room; closed by `useDismiss`; it comes from the side it opens on (`cc-drop` below, `cc-hang` above, its shadow cast away from the button) and leaves the same way. `PopoverSurface` is its look alone. A layer placed in the window rather than hung off a button (a toast, a notice over the composer) is not one
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `side` | below, above | below |  |
+| `open` |  |  | Shown while true, and for its exit after; its parts are mounted only while it shows |
+| `anchor` |  |  | The element it hangs off, or the point of a right-click; a null anchor while it closes keeps it in place |
+| `trigger` |  |  | The button that opens it: a press on it is not outside, and Escape gives it the keyboard back |
+| `onClose` |  |  | Escape, a press outside, the window losing focus, or a window opening over the screen |
+| `align` | left, right |  | The anchor edge it lines up with; `right` for a button at the right end of a row |
+| `className` |  |  | Its width only |
+
+Do:
+- Above its button when there is no room below: it rises from the button and its shadow falls upward (design-system.md §9)
+
+Don’t:
+- A popover drawn by hand: its corner and padding drift, and it is clipped by the panel it sits in (design-system.md §11)
+
+Drawn by: design-system.md §11, design-system.md §9. A copy of its look fails guard/hand-made-looks (popover).
 
 ## Segmented
 
@@ -153,4 +202,4 @@ Drawn by: design-system.md §11, design-system.md §7. A copy of its look fails 
 
 ## No entry yet
 
-`ChoiceList`, `CommandLogView`, `CommitGraph`, `DragRegion`, `Fold`, `IconButton`, `InlineConfirm`, `LoadFailed`, `LoadFailedFold`, `MarkLine`, `Modal`, `OverlayScrollbar`, `ProgressBar`, `RelativeAge`, `ResizeHandle`, `ShellBanner`, `SkeletonLines`, `ChatSkeleton`, `SpanButton`, `Switch`, `Unreached`, `MenuDivider`, `StateDot`, `Kbd`, `Tooltip`, `PlusIcon`, `GearIcon`, `WindowMinIcon`, `WindowMaxIcon`, `WindowCloseIcon`, `StopIcon`, `RingIcon`, `BackgroundIcon`, `MailIcon`, `SearchIcon`, `DotsIcon`, `CrownIcon`, `AppIcon`, `FolderPlusIcon`, `CentraluMarkIcon`, `CloseIcon`, `ChevronIcon`, `StepIcon`, `SendIcon`, `PencilIcon`, `PlayIcon`, `RestartIcon`, `BranchIcon`, `ChangesIcon`, `BellIcon`, `MonitorIcon`, `ContrastIcon`, `ShieldIcon`, `ArchiveIcon`, `FromArrowIcon`, `MarkIcon`, `PlanStepIcon`, `StarIcon`
+`ChoiceList`, `CommandLogView`, `CommitGraph`, `DragRegion`, `Fold`, `IconButton`, `InlineConfirm`, `LoadFailed`, `LoadFailedFold`, `MarkLine`, `Modal`, `OverlayScrollbar`, `ProgressBar`, `RelativeAge`, `ResizeHandle`, `ShellBanner`, `SkeletonLines`, `ChatSkeleton`, `SpanButton`, `Switch`, `Unreached`, `StateDot`, `Kbd`, `Tooltip`, `PlusIcon`, `GearIcon`, `WindowMinIcon`, `WindowMaxIcon`, `WindowCloseIcon`, `StopIcon`, `RingIcon`, `BackgroundIcon`, `MailIcon`, `SearchIcon`, `DotsIcon`, `CrownIcon`, `AppIcon`, `FolderPlusIcon`, `CentraluMarkIcon`, `CloseIcon`, `ChevronIcon`, `StepIcon`, `SendIcon`, `PencilIcon`, `PlayIcon`, `RestartIcon`, `BranchIcon`, `ChangesIcon`, `BellIcon`, `MonitorIcon`, `ContrastIcon`, `ShieldIcon`, `ArchiveIcon`, `FromArrowIcon`, `MarkIcon`, `PlanStepIcon`, `StarIcon`

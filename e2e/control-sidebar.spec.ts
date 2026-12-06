@@ -1,6 +1,7 @@
-import { test, expect, type Locator, type Page } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { tokenColor } from './fixtures/tokens.js'
 import { setup, newSession, injectApproval, emitEvent } from './fixtures/control.js'
+import { entrancesOver } from './fixtures/motion.js'
 
 /**
  * The control loop's scenarios on the sidebar: projects and session rows, folding, menus, renaming and reordering. Moved out of control-loop.spec.ts by subject (#845); the
@@ -60,6 +61,7 @@ test('The project menu opens below the clicked button, and flips upward when the
     await page.getByTestId(`project-menu-${name}`).click()
     const menu = page.getByTestId(`project-menu-open-${name}`)
     await expect(menu).toBeVisible()
+    await entrancesOver(menu)
     const b = (await page.getByTestId(`project-menu-${name}`).boundingBox())!
     const m = (await menu.boundingBox())!
     const viewport = page.viewportSize()!
@@ -263,9 +265,6 @@ async function hoverSummary(page: Page, name: string) {
   await line.hover()
 }
 
-/** Waits for every entrance and exit on the line to end (the ones that run for ever are left), so a chip's place is the one it keeps */
-const entrancesOver = (line: Locator) =>
-  line.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).map((a) => a.finished)))
 
 test("Sidebar: a marker appears on the name row when a folded project's session is waiting for approval (#205)", async ({
   page,

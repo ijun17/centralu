@@ -1,13 +1,15 @@
 import badge from '../../../../packages/ui/src/components/Badge.gallery.js'
 import button from '../../../../packages/ui/src/components/Button.gallery.js'
+import menu from '../../../../packages/ui/src/components/Menu.gallery.js'
 import pill from '../../../../packages/ui/src/components/Pill.gallery.js'
+import popover from '../../../../packages/ui/src/components/Popover.gallery.js'
 import segmented from '../../../../packages/ui/src/components/Segmented.gallery.js'
 import textInput from '../../../../packages/ui/src/components/TextInput.gallery.js'
 import sessionPane from '../../../../packages/ui/src/features/session/SessionPane.gallery.js'
 import type { Entry } from './entry.js'
 
 /** Every entry, by name: the page, the catalog and the completeness test read this one list */
-export const ENTRIES: readonly Entry[] = [badge, button, pill, segmented, textInput, sessionPane]
+export const ENTRIES: readonly Entry[] = [badge, button, menu, pill, popover, segmented, textInput, sessionPane]
 
 /**
  * The components' exports with no entry yet (tooling/design-gallery.test.ts fails on one that is neither here nor in an
@@ -35,7 +37,6 @@ export const NO_ENTRY_YET: readonly string[] = [
   'SpanButton',
   'Switch',
   'Unreached',
-  'MenuDivider',
   'StateDot',
   'Kbd',
   'Tooltip',

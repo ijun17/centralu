@@ -6,7 +6,7 @@ const LIST = { width: 384, height: 120 }
 
 describe('placeUnder', () => {
   it('hangs under the anchor with the left edges lined up when there is room', () => {
-    expect(placeUnder({ top: 410, bottom: 432, left: 353 }, LIST, WIN)).toEqual({ top: 436, left: 353, maxHeight: 316 })
+    expect(placeUnder({ top: 410, bottom: 432, left: 353 }, LIST, WIN)).toEqual({ top: 436, left: 353, maxHeight: 316, above: false })
   })
 
   it('shifts left so its right edge stays inside the window', () => {
@@ -21,16 +21,17 @@ describe('placeUnder', () => {
     const at = placeUnder({ top: 700, bottom: 722, left: 300 }, LIST, WIN)
     expect(at.top).toBe(700 - 4 - 120)
     expect(at.maxHeight).toBe(700 - 4 - 8)
+    expect(at.above).toBe(true)
   })
 
   it('stays below, scrolling, when it fits neither way and below has the more room', () => {
     const at = placeUnder({ top: 300, bottom: 322, left: 300 }, { width: 384, height: 900 }, WIN)
-    expect(at).toEqual({ top: 326, left: 300, maxHeight: 760 - 8 - 326 })
+    expect(at).toEqual({ top: 326, left: 300, maxHeight: 760 - 8 - 326, above: false })
   })
 
   it('caps its height by the room above when it opens upward, starting at the window top margin', () => {
     const at = placeUnder({ top: 500, bottom: 522, left: 300 }, { width: 384, height: 900 }, WIN)
-    expect(at).toEqual({ top: 8, left: 300, maxHeight: 488 })
+    expect(at).toEqual({ top: 8, left: 300, maxHeight: 488, above: true })
   })
 })
 
@@ -57,7 +58,7 @@ describe('placeUnder, options', () => {
 describe('placeAt', () => {
   const MENU = { width: 224, height: 76 }
   it('puts the corner at the point', () => {
-    expect(placeAt({ x: 300, y: 200 }, MENU, WIN)).toEqual({ top: 200, left: 300, maxHeight: 760 - 8 - 200 })
+    expect(placeAt({ x: 300, y: 200 }, MENU, WIN)).toEqual({ top: 200, left: 300, maxHeight: 760 - 8 - 200, above: false })
   })
 
   it('comes up from the point and out to the left of it near the bottom right corner', () => {
