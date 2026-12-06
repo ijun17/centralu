@@ -5,8 +5,8 @@ import type { ForkFact } from '../dev-services/git-worktree.js'
 
 /**
  * One piece of the original's work a handoff moved to its successor (#693): a session, a start request (handle: its request id), a
- * mail message (handle: its id, #1574), or an app (#1638; name: its `app` find ref). `folded`: a finished child it started, or an
- * unread report of one, counted rather than listed (#1475)
+ * mail message (handle: its id, #1574), or an app (#1638; name: its `app` find ref). `folded`: a finished child it started, counted
+ * rather than listed (#1475)
  */
 export type MovedChild = {
   handle: string; name: string; state: MovedState; can: MovedCan; project?: string
@@ -15,13 +15,13 @@ export type MovedChild = {
   folded?: boolean
 }
 
-export type MovedState = 'question' | 'approval' | 'working' | 'finished' | 'attached' | 'notAttached' | 'task' | 'unread' | 'awaiting'
+export type MovedState = 'question' | 'approval' | 'working' | 'finished' | 'attached' | 'notAttached' | 'unread' | 'awaiting'
 
 /** The Assistant's handoff of the original (#694) */
 export type HandedOffBy = { by: string; tool: string; successorId: string; mode: 'record' | 'agent' }
 
 /** What the new session can do with a moved piece */
-export type MovedCan = 'read' | 'stop' | 'none' | 'callApp' | 'reachApp' | 'doTask' | 'answer'
+export type MovedCan = 'read' | 'stop' | 'none' | 'callApp' | 'reachApp' | 'answer'
 
 /** `count` lines of one side a read did not show; `seq`: where the read that goes on starts */
 export type ReadStopped = { budget: number; count: number; side: 'older' | 'newer'; seq: number; viaHub: boolean }

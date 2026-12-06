@@ -15,7 +15,7 @@ describe('mail an earlier build held for its link', () => {
     const store = new Store()
     store.mailbox.insert(
       {
-        id: ID, sender: at('a'), senderProject: 'p1', kind: 'task', body: 'Port the lexer.', origin: 'mail', needsReply: true, replyTo: null, causeId: null,
+        id: ID, sender: at('a'), senderProject: 'p1', kind: 'message', body: 'Port the lexer.', origin: 'mail', needsReply: true, replyTo: null, causeId: null,
         depth: 0, urgent: false, facts: {}, choices: null, subject: null, dedupeKey: null, legacyThread: null, createdAt: 1,
       },
       [{ recipient: THERE, recipientProject: null, dueAt: 1, held: 'link' }],

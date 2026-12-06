@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test'
 import { HelloServer, NormalizedEvent, RpcMethods, type RpcMethodName } from '@cc/protocol'
 import { withoutDefaultedFields } from '../packages/protocol/src/test-helpers.js'
 import { sessionAddress } from '../packages/agent-host/src/mail/address.js'
-import { movedThread } from '../packages/agent-host/src/mail/moved.test-helpers.js'
 import { RECOVERY_RELAY_PORT, Relay, freePort, hostCall, seedSession, startHost, withStore, workspace, type RealHost } from './fixtures/real-host.js'
 
 /**
@@ -29,9 +28,14 @@ test('a window on an older host draws its sessions and a conversation without cr
     store.projects.addProject({ id: PROJECT, path: ws.project, name: 'older' })
     seedSession(store, PROJECT, SESSION, 'alpha')
     // A mail to the person that needs a reply, from that session: its marks are fields with defaults, which an older host is taken not to send
-    movedThread({ store, reach: { projectOf: () => PROJECT } }, { id: 'hub-aaaaaaaa.t_01ARZ3NDEKTSV4RRFFQ69G5F01', at: Date.now() - 5_000 }, [
-      { id: 'hub-aaaaaaaa.m_01ARZ3NDEKTSV4RRFFQ69G5F02', sender: sessionAddress('hub-aaaaaaaa', SESSION), kind: 'question', body: 'Which branch?', to: [{ recipient: 'person' }] },
-    ])
+    const at = Date.now() - 5_000
+    store.mailbox.insert(
+      {
+        id: 'hub-aaaaaaaa.m_01ARZ3NDEKTSV4RRFFQ69G5F02', sender: sessionAddress('hub-aaaaaaaa', SESSION), senderProject: PROJECT, kind: 'message', body: 'Which branch?',
+        needsReply: true, replyTo: null, causeId: null, depth: 0, urgent: false, facts: {}, choices: null, subject: null, dedupeKey: null, origin: 'mail', legacyThread: null, createdAt: at,
+      },
+      [{ recipient: 'person', dueAt: at }],
+    )
   })
   const port = await freePort()
   const relay = new Relay(() => port)

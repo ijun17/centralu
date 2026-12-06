@@ -29,9 +29,6 @@ import { checkedBody, pickedChoice, refuse } from './rules.js'
  * thrown as `MailRefused` with its facts, for the caller to put in words.
  */
 
-/** How long a chain's subject is, stored (`mail.subject`) or made from its words (`MailPerson`) */
-export const SUBJECT_CHARS = 80
-
 const refused = (r: Refusal): MailRefused => new MailRefused(r)
 
 export class Mailbox {

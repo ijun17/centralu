@@ -469,7 +469,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
     },
     mail: {
       inbox: (before) => rpc.call('mail.inbox', before === undefined ? {} : { before }),
-      tasks: () => rpc.call('mail.tasks', {}),
       read: (id) => rpc.call('mail.read', { id }),
       answer: (id, text, choice) => rpc.call('mail.answer', { id, text, ...(choice !== undefined ? { choice } : {}) }),
       done: (id) => done(rpc.call('mail.done', { id })),

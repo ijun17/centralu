@@ -51,7 +51,6 @@ export const MailFacts = z.looseObject({
   card: z.object({ session: z.string(), requestId: z.string(), handle: z.string(), kind: z.enum(['question', 'approval']) }).optional(),
   /** On Centralu's notice of moved mail; on a task a handoff gave again from the heir (`Handoffs.handOver`): its words are the previous giver's */
   handedOver: z.boolean().optional(),
-  legacyKind: z.string().optional(),
   /** The recipients an older build's person released a moved message to: never held again for them (§6.3) */
   releasedTo: z.array(z.string()).optional(),
   /** On a chain's root: how the person last closed the chain (Mark done `finished`, Drop `dropped`), which the window shows while it stays done */

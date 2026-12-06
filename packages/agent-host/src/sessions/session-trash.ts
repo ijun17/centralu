@@ -52,8 +52,8 @@ export type SessionTrashHost = SessionPurgeHost & {
   readonly cardRests: Pick<CardRests, 'forget'>
   /** The mail it held: its watched rows are settled and their senders told (#1347, `StopNotices.partyGone`). Never throws */
   mailGone: (sessionId: string, how: { deleted: boolean; heir: boolean }) => void
-  /** The first lines of the messages that wait for its answer and of the tasks it owes a report of (what `mailGone` settles); null when the mailbox could not be read */
-  mailWork: (sessionId: string) => { unanswered: string[]; owed: string[] } | null
+  /** The first lines of the messages that wait for its answer (what `mailGone` settles); null when the mailbox could not be read */
+  mailWork: (sessionId: string) => string[] | null
   /** What a handoff's move would give `heir` of its mail if it went now (`Handoffs.handOverPreview`); null when the mailbox could not be read */
   mailHandOverPreview: (sessionId: string, heir: string) => HandedOverMessage[] | null
   /** The session is back: the mail that waited for it may go (#1347). Never throws */
@@ -195,31 +195,22 @@ export class SessionTrash {
     const out: string[] = []
     /*
      * Work in the mailbox (#1512, mailbox §7.7): restoring does not bring it back. What waited for its answer is settled `gone` and its
-     * senders are told; a task it owed a report of is reported as stopped by the old path. A session that handed over gives all of it to
-     * the session that inherited its handoff instead (#1574, `moveChildren` in `trashSessionOnce`), which the lines name.
+     * senders are told. A session that handed over gives all of it to the session that inherited its handoff instead (#1574, `moveChildren`
+     * in `trashSessionOnce`), which the lines name.
      */
     const heir = this.host.handoffHeir(sessionId)
     const plan = heir ? this.host.mailHandOverPreview(sessionId, heir) : null
     const mail = heir && plan ? null : this.host.mailWork(sessionId)
-    const listed = (list: { subject: string }[]) => list.slice(0, 3).map((x) => plainQuoted(x.subject, 60)).join(', ') + (list.length > 3 ? ', …' : '')
+    const subjects = (list: string[]) => list.slice(0, 3).map((x) => plainQuoted(x, 60)).join(', ') + (list.length > 3 ? ', …' : '')
     if (heir && plan) {
       // Exactly what the move would do (#1574, mailbox §7.7): every message it holds that waits for it goes to the heir
       if (plan.length) {
-        const tasks = plan.filter((m) => m.kind === 'task').length
-        const parts = [
-          ...(tasks ? [`${tasks === 1 ? 'a task it was given' : `${tasks} tasks it was given`}`] : []),
-          ...(plan.length - tasks ? [`${plan.length - tasks === 1 ? 'a message' : `${plan.length - tasks} messages`} waiting for it`] : []),
-        ]
-        out.push(`It holds ${parts.join(' and ')} (${listed(plan.map((m) => ({ subject: m.firstLine })))}); ${plan.length === 1 ? 'it goes' : 'they go'} to ${name(heir)}, which took over from it, and ${plan.length === 1 ? 'stays' : 'stay'} there if it is restored.`)
+        out.push(`It holds ${plan.length === 1 ? 'a message' : `${plan.length} messages`} waiting for it (${subjects(plan.map((m) => m.firstLine))}); ${plan.length === 1 ? 'it goes' : 'they go'} to ${name(heir)}, which took over from it, and ${plan.length === 1 ? 'stays' : 'stay'} there if it is restored.`)
       }
     } else if (!mail) out.push('Its mailbox could not be read, so what it holds there is not known.')
     else {
-      const subjects = (list: string[]) => list.slice(0, 3).map((x) => plainQuoted(x, 60)).join(', ') + (list.length > 3 ? ', …' : '')
-      if (mail.unanswered.length) {
-        out.push(`${mail.unanswered.length === 1 ? 'A message waits for its answer' : `${mail.unanswered.length} messages wait for its answer`} (${subjects(mail.unanswered)}); ${mail.unanswered.length === 1 ? 'its sender is' : 'their senders are'} told it is gone.`)
-      }
-      if (mail.owed.length) {
-        out.push(`${mail.owed.length === 1 ? 'It was given a task it has not been reported on' : `It was given ${mail.owed.length} tasks it has not been reported on`} (${subjects(mail.owed)}); ${mail.owed.length === 1 ? 'whoever gave it is' : 'whoever gave them is'} told the work stopped.`)
+      if (mail.length) {
+        out.push(`${mail.length === 1 ? 'A message waits for its answer' : `${mail.length} messages wait for its answer`} (${subjects(mail)}); ${mail.length === 1 ? 'its sender is' : 'their senders are'} told it is gone.`)
       }
     }
     return out

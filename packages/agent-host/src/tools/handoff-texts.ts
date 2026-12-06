@@ -22,8 +22,6 @@ function canText(c: MovedChild): string {
       return `Its tools are yours: ${call('app', 'find', { app: c.name })} lists them.`
     case 'reachApp':
       return `It does not carry over (a one-time "Allow once" answer, or a consent that does not apply to you). If you need it, ${call('app', 'find', { app: c.name })} reaches it again.`
-    case 'doTask':
-      return 'The work is yours to do now: reply to whoever gave it. Read it with the mail tool.'
     case 'answer':
       return 'It was addressed to the previous session and is yours to read and answer now. Read it with the mail tool.'
   }
@@ -36,7 +34,6 @@ const STATES: Record<MovedState, string> = {
   finished: 'finished',
   attached: 'attached to you too',
   notAttached: 'not attached to you',
-  task: 'work given to the previous session, now yours',
   unread: 'unread, now waiting for you',
   awaiting: 'waiting for an answer',
 }
@@ -50,8 +47,7 @@ function movedLabel(c: MovedChild): string {
 /** The section a handoff note opens with when children, mail or apps moved (#693, #1638): what they are, and what can be done with each */
 export function movedWork(moved: readonly MovedChild[]): string {
   const work = moved.some((c) => !c.app)
-  const folded = moved.filter((c) => c.folded && !c.message).length
-  const reports = moved.filter((c) => c.folded && c.message).length
+  const folded = moved.filter((c) => c.folded).length
   const one = folded === 1
   return [
     '## Work handed over with this note (added by Centralu)',
@@ -78,8 +74,7 @@ export function movedWork(moved: readonly MovedChild[]): string {
     ...(folded > 0
       ? [
           `- ${folded} finished session${one ? '' : 's'} — finished. ${call('sessions', 'find')} lists ${one ? 'it' : 'them'} with ${one ? 'its' : 'their'} names, ids and states. ` +
-            `${one ? 'It answers' : 'They answer'} to you as ${one ? 'a session' : 'sessions'} you started: you can stop or archive ${one ? 'it' : 'each'}.` +
-            (reports > 0 ? ` ${reports === 1 ? 'A report' : `${reports} reports`} the previous session had not read came with ${one ? 'it' : 'them'} as mail: ${call('mail', 'read')} lists ${reports === 1 ? 'it' : 'them'}.` : ''),
+            `${one ? 'It answers' : 'They answer'} to you as ${one ? 'a session' : 'sessions'} you started: you can stop or archive ${one ? 'it' : 'each'}.`,
         ]
       : []),
     '',
@@ -101,7 +96,7 @@ export function originalTold({ handedOffBy, heir, moved }: { handedOffBy: Handed
   if (moved.length) {
     // A finished child has no line of its own here: how many there are, and the new session lists them
     const items = moved.filter((c) => !c.folded).map(item)
-    const folded = moved.filter((c) => c.folded && !c.message).length
+    const folded = moved.filter((c) => c.folded).length
     const finished = `${folded} finished session${folded === 1 ? '' : 's'}`
     // After the Assistant's words "it" is the successor they name, and stays the subject until "This session"
     const what = handedOffBy

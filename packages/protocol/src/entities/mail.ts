@@ -44,27 +44,3 @@ export type MailItem = z.infer<typeof MailItem>
 /** A mail opened (`mail.read`): the mail it answers and its replies, oldest first, read through reply links when asked (design §8, as an agent's read) */
 export const MailOpened = z.object({ mail: MailItem, answers: MailItem.nullable().default(null), replies: z.array(MailItem).default([]) })
 export type MailOpened = z.infer<typeof MailOpened>
-
-/**
- * One piece of open work as Tasks lists it: a message that waits for a reply, one row per recipient. The host words its
- * `state`; the window only groups the rows (`groupTasks`). `state`: `open`, `running` (a task of an earlier build its
- * assignee has), `held` (an earlier build held it), `released` (a stop released it, or its assignee is gone), `done` (with
- * `outcome`: `answered`, `reported`, `done`, `withdrawn`, `gone`).
- */
-export const MailTaskRow = z.object({
-  /** The message, as `mail.read` opens it: on a hub, a linked machine's `<machine>.<mail id>` */
-  id: z.string(),
-  subject: z.string(),
-  /** `assign` for a task, `question` for a message that needs a reply */
-  kind: z.string(),
-  /** Its sender */
-  owner: MailParty,
-  /** This row's recipient */
-  assignee: MailParty,
-  state: z.string(),
-  outcome: z.string().nullable().default(null),
-  createdAt: z.number(),
-  /** When it was settled, else when it was sent */
-  updatedAt: z.number(),
-})
-export type MailTaskRow = z.infer<typeof MailTaskRow>

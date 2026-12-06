@@ -1,6 +1,5 @@
 import { usePresence } from '../../components/presence.js'
-import { groupTasks, openTaskCount, shownTasks, taskKey } from '@cc/core'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { EDGE } from '../../components/anchored.js'
 import { useKeepInView } from '../../app/useKeepInView.js'
 import { isTextEntry, pressesItself } from '../../app/keys.js'
@@ -9,16 +8,13 @@ import { projectLabelOf } from '../../store/names.js'
 import { useInbox } from '../../store/selectors.js'
 import { inboxCovered, inboxKeyAction } from './inboxKeys.js'
 import { useFocusReturn } from '../../components/focusReturn.js'
-import type { MailTaskRow } from '@cc/protocol/client'
 import { Kbd } from '../../components/primitives.jsx'
 import { InboxSessionRow, doneable } from './InboxSessionRow.jsx'
 import { useRowsSettled } from '../approval/RowApproval.jsx'
 import { MailRow } from './MailRows.jsx'
 import { AskCard } from './AskCard.jsx'
 import { arrangeInbox, CURSOR_START, rowKeyOf, settleCursor, type InboxCursor } from './inboxList.js'
-import { Segmented } from '../../components/Segmented.jsx'
 import { FoldedGroup } from './FoldedGroup.jsx'
-import { TaskList } from './TaskList.jsx'
 import { mailWaiting } from '../../store/mail.js'
 import { useLeavingCards } from './useLeavingCards.js'
 import { MailView } from './MailView.jsx'
@@ -49,16 +45,6 @@ export function Inbox() {
   // Nothing to act on: every mail folded under Everything is no reason for the list to look as if something waited
   const nothingWaiting = list.length === 0
   const [everythingOpen, setEverythingOpen] = useState(false)
-  // Waiting or Tasks (#1577): what waits on the person, or the host's work by who acts next
-  const [tab, setTab] = useState<'waiting' | 'tasks'>('waiting')
-  const loadTasks = useStore((s) => s.loadTasks)
-  const mailTasks = useStore((s) => s.mailTasks)
-  const tasks = useMemo(() => groupTasks(mailTasks?.tasks ?? []), [mailTasks])
-  // Each list stays on screen for its exit when the other takes over
-  const waitingPane = usePresence(tab === 'waiting')
-  const tasksPane = usePresence(tab === 'tasks')
-  const [doneOpen, setDoneOpen] = useState(false)
-  const taskRows = useMemo(() => shownTasks(tasks, doneOpen), [tasks, doneOpen])
   /*
     The cursor is on a row, not on a row number: a wait that arrives goes in at the top, and the row the cursor is on
     must not slide away from under the key they press. It takes the top row when the list opens and follows that row
@@ -70,17 +56,11 @@ export function Inbox() {
   const placed = settleCursor(list.map(rowKeyOf), at, open)
   if (placed !== at) setAt(placed)
   const cursor = placed.row
-  // Tasks keeps a cursor of its own, by the same rule: switching back finds each list where it was left
-  const [taskAt, setTaskAt] = useState<InboxCursor>(CURSOR_START)
-  const taskPlaced = settleCursor(taskRows.map(taskKey), taskAt, open)
-  if (taskPlaced !== taskAt) setTaskAt(taskPlaced)
-  // A task opens its mail
-  const openTask = useCallback((t: MailTaskRow) => void openMail(t.id), [openMail])
   // The choices of the card the keyboard is on, for the hint: the number keys pick on that card only, never on the one under the pointer
   const onRow = list[cursor]
   const choices = onRow?.kind === 'mail' ? (onRow.mail.choices?.length ?? 0) : 0
   const panelRef = useRef<HTMLDivElement>(null)
-  useKeepInView(panelRef, tab === 'waiting' ? cursor : taskPlaced.row)
+  useKeepInView(panelRef, cursor)
   // Leaves with its exit (usePresence below), so focus inside it is given back as it closes (#115)
   useFocusReturn(open, panelRef)
   // No row answers an approval while the list is still moving (#543): the order is part of what moves it
@@ -91,10 +71,8 @@ export function Inbox() {
     if (!open) {
       closeMail()
       setEverythingOpen(false)
-      setTab('waiting')
-      setDoneOpen(false)
-    } else void loadTasks()
-  }, [open, closeMail, loadTasks])
+    }
+  }, [open, closeMail])
 
   useEffect(() => {
     if (!open) return
@@ -119,15 +97,6 @@ export function Inbox() {
           closeMail()
           e.preventDefault()
         }
-        return
-      }
-      if (tab === 'tasks') {
-        onTaskKey(action, taskRows, taskPlaced.row, {
-          move: (to) => setTaskAt({ key: taskRows[to] ? taskKey(taskRows[to]) : null, row: to }),
-          open: openTask,
-          close: () => toggle(false),
-        })
-        e.preventDefault()
         return
       }
       const row = list[cursor]
@@ -166,7 +135,7 @@ export function Inbox() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, list, cursor, openWaiting, openMail, toggle, markDone, mailOpen, closeMail, tab, taskRows, taskPlaced.row, openTask])
+  }, [open, list, cursor, openWaiting, openMail, toggle, markDone, mailOpen, closeMail])
 
   // Goes back up the way it came down (usePresence keeps it for its exit)
   const { shown, leaving } = usePresence(open)
@@ -206,56 +175,15 @@ export function Inbox() {
         */}
         {!mailOpen && (
           <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1.5 border-b border-line px-4 py-2.5">
-            {/*
-              The list's keys are this screen's heart: a switch by pointer hands them back to the list, so ↑ ↓ walk it. The arrow keys on the switch stay
-              on it, as a radio group's do
-            */}
-            <div className="contents" onClick={() => panelRef.current?.focus()}>
-              <Segmented
-                label="Inbox"
-                size="sm"
-                value={tab}
-                onChange={setTab}
-                testId="inbox-tabs"
-                options={[
-                  {
-                    value: 'waiting',
-                    testId: 'inbox-tab-waiting',
-                    label: (
-                      <>
-                        Waiting{' '}
-                        <span className="readout" data-testid="inbox-count">
-                          {items.length + mailWaiting(mail)}
-                        </span>
-                      </>
-                    ),
-                  },
-                  {
-                    value: 'tasks',
-                    testId: 'inbox-tab-tasks',
-                    label: (
-                      <>
-                        Tasks
-                        {/* No count before the host answers, as the list draws nothing then */}
-                        {mailTasks !== null && (
-                          <>
-                            {' '}
-                            <span className="readout" data-testid="inbox-tasks-count">
-                              {openTaskCount(tasks)}
-                            </span>
-                          </>
-                        )}
-                      </>
-                    ),
-                  },
-                ]}
-              />
-            </div>
+            <h2 className="text-sm font-medium text-ink">Waiting</h2>
+            <span className="readout text-xs text-ink-faint" data-testid="inbox-count">
+              {items.length + mailWaiting(mail)}
+            </span>
             {/* Narrow, the hints wrap a key with its word, never between them */}
             <span className="ml-auto flex flex-wrap items-center justify-end gap-1 text-2xs text-ink-faint">
               <Hint keys={['↑', '↓']} word="Move" />
               <Hint keys={['↵']} word="Open" />
-              {tab === 'waiting' && choices > 0 && <Hint keys={[`1-${choices}`]} word="Choose" />}
+              {choices > 0 && <Hint keys={[`1-${choices}`]} word="Choose" />}
               <Hint keys={['D']} word="Done" />
               <Hint keys={['esc']} word="Close" />
             </span>
@@ -271,103 +199,52 @@ export function Inbox() {
             }}
           />
         ) : (
-          /*
-            The switch fades one list in as the other fades out in the same place (design-system §9). The one column is the panel's width and no more
-            (`minmax(0, …)`): an `auto` column grows to its widest unbroken line, so a long command or preview would widen the row instead of being cut
-            (the row's Allow measures whether its command fits, #683)
-          */
-          <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
-            {tasksPane.shown && (
-              <Pane leaving={tasksPane.leaving}>
-                <TaskList
-                  groups={tasks}
-                  loaded={mailTasks !== null}
-                  capped={mailTasks?.capped ?? null}
-                  unreached={mailTasks?.unreached ?? []}
-                  cursor={taskPlaced.key}
-                  doneOpen={doneOpen}
-                  onToggleDone={() => setDoneOpen((o) => !o)}
-                  onOpen={openTask}
-                />
-              </Pane>
-            )}
-            {waitingPane.shown && (
-              <Pane leaving={waitingPane.leaving}>
-                {nothingWaiting && feed.length === 0 ? (
-                  <Nothing />
-                ) : (
-                  // However much there is, the list keeps to the panel and scrolls inside it (#1772); the header stays put
-                  <div className="flex min-h-0 flex-col overflow-y-auto" data-testid="inbox-list">
-                    {nothingWaiting && <Nothing />}
-                    {list.length > 0 && (
-                      <ul className="flex flex-col gap-0.5 p-1">
-                        {shownRows.map(({ row, place }) =>
-                          row.kind === 'mail' ? (
-                            <AskCard key={`m:${row.mail.id}`} mail={row.mail} active={place === cursor} leaving={place === null} />
-                          ) : (
-                            <InboxSessionRow
-                              key={row.item.id}
-                              it={row.item}
-                              project={projectLabelOf(projects, row.item.projectId)}
-                              active={place === cursor}
-                              settled={settled}
-                              onOpen={() => {
-                                openWaiting(row.item.id, { preferGrid: true })
-                                toggle(false)
-                              }}
-                            />
-                          ),
-                        )}
-                      </ul>
-                    )}
-                    {feed.length > 0 && (
-                      <FoldedGroup label="Everything" count={feed.length} open={everythingOpen} onToggle={() => setEverythingOpen((o) => !o)} testId="inbox-everything">
-                        {feed.map((m) => (
-                          <MailRow key={m.id} mail={m} />
-                        ))}
-                        {mail?.older && (
-                          <li className="text-center">
-                            <Button size="sm" variant="quiet" onClick={() => void loadOlderMail()} data-testid="mail-earlier">
-                              Earlier messages
-                            </Button>
-                          </li>
-                        )}
-                      </FoldedGroup>
-                    )}
-                  </div>
-                )}
-              </Pane>
-            )}
-          </div>
+          nothingWaiting && feed.length === 0 ? (
+            <Nothing />
+          ) : (
+            // However much there is, the list keeps to the panel and scrolls inside it (#1772); the header stays put
+            <div className="flex min-h-0 flex-col overflow-y-auto" data-testid="inbox-list">
+              {nothingWaiting && <Nothing />}
+              {list.length > 0 && (
+                <ul className="flex flex-col gap-0.5 p-1">
+                  {shownRows.map(({ row, place }) =>
+                    row.kind === 'mail' ? (
+                      <AskCard key={`m:${row.mail.id}`} mail={row.mail} active={place === cursor} leaving={place === null} />
+                    ) : (
+                      <InboxSessionRow
+                        key={row.item.id}
+                        it={row.item}
+                        project={projectLabelOf(projects, row.item.projectId)}
+                        active={place === cursor}
+                        settled={settled}
+                        onOpen={() => {
+                          openWaiting(row.item.id, { preferGrid: true })
+                          toggle(false)
+                        }}
+                      />
+                    ),
+                  )}
+                </ul>
+              )}
+              {feed.length > 0 && (
+                <FoldedGroup label="Everything" count={feed.length} open={everythingOpen} onToggle={() => setEverythingOpen((o) => !o)} testId="inbox-everything">
+                  {feed.map((m) => (
+                    <MailRow key={m.id} mail={m} />
+                  ))}
+                  {mail?.older && (
+                    <li className="text-center">
+                      <Button size="sm" variant="quiet" onClick={() => void loadOlderMail()} data-testid="mail-earlier">
+                        Earlier messages
+                      </Button>
+                    </li>
+                  )}
+                </FoldedGroup>
+              )}
+            </div>
+          )
         )}
       </div>
     </>
-  )
-}
-
-/**
- * The list's keys on Tasks. D opens the row's mail, where its Done is. The number keys and Allow / Deny are Waiting's: a
- * task row has no card
- */
-function onTaskKey(
-  action: NonNullable<ReturnType<typeof inboxKeyAction>>,
-  rows: readonly MailTaskRow[],
-  at: number,
-  act: { move: (to: number) => void; open: (row: MailTaskRow) => void; close: () => void },
-): void {
-  const row = rows[at]
-  if (action === 'down') act.move(Math.min(at + 1, rows.length - 1))
-  else if (action === 'up') act.move(Math.max(at - 1, 0))
-  else if ((action === 'open' || action === 'done') && row) act.open(row)
-  else if (action === 'close') act.close()
-}
-
-/** One of the Inbox's two lists while it is on screen: it fades in, and out in the same place when the other takes over, taking no presses or keys as it goes */
-function Pane({ leaving, children }: { leaving: boolean; children: ReactNode }) {
-  return (
-    <div className={`flex min-h-0 min-w-0 flex-col [grid-area:1/1] ${leaving ? 'cc-fade-out pointer-events-none' : 'cc-fade'}`} inert={leaving}>
-      {children}
-    </div>
   )
 }
 

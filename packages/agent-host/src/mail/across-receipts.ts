@@ -188,10 +188,10 @@ export class AcrossReceipts extends AcrossCore {
         const stored = message?.sender
         if (!this.tells(from, side === 'copy' ? recipient : stored)) continue
         // A row a hub passes on from another machine names the sender that machine told; it must be the one stored here. On a hub, a machine's
-        // receipt on a task a handoff moved names the old sender while the machine was not told of the move: the receipt is the machine's to tell,
+        // receipt on a message a handoff moved names the old sender while the machine was not told of the move: the receipt is the machine's to tell,
         // so it is merged, and the machine is told the move again (`tellMove`)
         if (sender !== undefined && sender !== stored) {
-          if (!('machine' in from) || side !== 'copy' || message?.kind !== 'task' || stored === undefined) continue
+          if (!('machine' in from) || side !== 'copy' || message?.kind !== 'message' || stored === undefined) continue
           this.untoldMoves.set(from.machine, [...(this.untoldMoves.get(from.machine) ?? []), { from: sender, to: stored, ids: [row.messageId] }])
           this.changed()
         }
@@ -244,7 +244,7 @@ export class AcrossReceipts extends AcrossCore {
    * Centralu's notice to a session on the other side, passed there as one (`notice`), which that side writes as this computer's words. While that side
    * cannot be reached (a machine counts as reachable once it answered this connection's offer), it stays undelivered here and goes at the next connect or change (`retryOwed`),
    * under that side's dedupe by its id. A side no longer linked at all, or one whose answer said it takes no mail from this one, never reads it: it is
-   * dropped, said in the log. A report an earlier build wrote (#1948) is not passed on: no build takes one now
+   * dropped, said in the log.
    */
   protected async pass(m: MailRow): Promise<void> {
     // Asked again while it is under way (the machine answered the offer while the send before it was in flight): run once more after it, on what is known then
@@ -257,8 +257,8 @@ export class AcrossReceipts extends AcrossCore {
         const hub = r.kind === 'hub' ? this.peers?.hub?.(r.hubId) : undefined
         const machine = r.kind === 'machine' ? this.peers?.machine?.(r.machineId) : undefined
         const peer = hub ?? machine
-        if (!peer || m.kind === 'report' || machine?.mail === false) {
-          const why = m.kind === 'report' ? 'no Centralu takes reports on tasks now' : peer ? `${peer.name} takes no mail from this computer` : 'no such computer is linked'
+        if (!peer || machine?.mail === false) {
+          const why = peer ? `${peer.name} takes no mail from this computer` : 'no such computer is linked'
           this.d.log?.(`[mail] a ${m.kind} to ${row.recipient} could not be passed on, as ${why}, and was dropped`)
           this.passed(row.recipient, m.id)
           continue

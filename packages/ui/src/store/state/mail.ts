@@ -1,4 +1,4 @@
-import type { MailDelivered, MailItem, MailOpened, MailTaskRow, UnreachedMachine } from '@cc/protocol/client'
+import type { MailDelivered, MailItem, MailOpened } from '@cc/protocol/client'
 
 /** A mail line folded open (#2333): the delivered mails still kept, and how many are gone */
 export type DeliveredMail = { messages: MailItem[]; gone: number }
@@ -7,13 +7,6 @@ export type DeliveredMail = { messages: MailItem[]; gone: number }
 export type MailSlice = {
   /** `mail.inbox`, read again on `mail_changed`; `feed` holds every page read so far, and `older` says there are more */
   mail: { waiting: MailItem[]; feed: MailItem[]; older: boolean } | null
-  /**
-   * `mail.tasks` for the Inbox's Tasks (#1577), read on opening and on `mail_changed` while open. Null until answered
-   * and again after a reconnect. A hub lists linked machines' work too; `unreached` names those missing (#2268).
-   */
-  mailTasks: { tasks: MailTaskRow[]; capped: number | null; unreached: UnreachedMachine[] } | null
-  /** Keeps the last list on a failure */
-  loadTasks: () => Promise<void>
   /** The mail open in the Inbox (`mail.read`); null when the list shows */
   mailOpen: MailOpened | null
   /** Keeps the last list on a failure; quiet for a host with no mailbox */

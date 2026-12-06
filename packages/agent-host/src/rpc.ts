@@ -493,7 +493,6 @@ export function createRpcHandler(
       return mgr.searchMessages(query, limit)
     },
     'mail.inbox': async ({ before }) => requireMail().inbox(before),
-    'mail.tasks': async () => requireMail().tasks(),
     'mail.read': async ({ id }) => requireMail().read(id),
     'mail.answer': async ({ id, text, choice }) => requireMail().answer(id, text, choice),
     'mail.done': async ({ id }) => {

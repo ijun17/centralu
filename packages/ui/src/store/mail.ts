@@ -8,12 +8,10 @@ import { coalescedRead } from './single-flight.js'
 
 // The person's mailbox (design §8): the host owns every fact, and nothing is drawn ahead of its answer.
 
-const NO_TASKS = { tasks: [], capped: null, unreached: [] }
-
 // An error with the protocol's code, not a link that dropped, timed out or never sent the call
 const hostAnswered = (e: unknown): boolean => e instanceof Error && 'code' in e && ProtocolErrorCode.safeParse(e.code).success
 
-type MailActions = Pick<AppState, 'loadMail' | 'loadOlderMail' | 'loadTasks' | 'openMail' | 'closeMail' | 'readDeliveredMail' | 'answerMail' | 'doneMail'>
+type MailActions = Pick<AppState, 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'readDeliveredMail' | 'answerMail' | 'doneMail'>
 
 /** The open mail read again, as another window or the host changed it; a mail gone since (retention) leaves it as it was */
 async function refreshOpen(get: StoreGet, set: StoreSet): Promise<void> {
@@ -79,22 +77,6 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
       }
     },
 
-    loadTasks() {
-      /*
-       * A first read the host refuses lists none; one the link failed stays unread, with no count, for the read after the
-       * reconnect; a later failure keeps the list it had.
-       */
-      const read = async (platform: Platform) => {
-        try {
-          return await platform.mail.tasks()
-        } catch (e) {
-          if (get().mailTasks === null && hostAnswered(e)) return NO_TASKS
-          throw e instanceof Error ? e : new Error(errorMessage(e))
-        }
-      }
-      return coalescedRead('mailTasks', get, read, (mailTasks) => void set({ mailTasks }))
-    },
-
     async openMail(id) {
       const platform = get().platform
       if (!platform) return
@@ -144,8 +126,6 @@ export function mailEvent(e: NormalizedEvent, set: StoreSet, get: StoreGet): boo
   const notice = e.arrived ? mailNotification(e.arrived, { appFocused: get().appFocused, policy: notifyPolicyOf(get().prefs) }) : null
   if (notice && e.arrived) alertPerson(notice, `mail:${e.arrived.messageId}`, set, get)
   void get().loadMail()
-  // Tasks, the whole host's work, are read only while someone can see them
-  if (get().inboxOpen) void get().loadTasks()
   void refreshOpen(get, set)
   return true
 }

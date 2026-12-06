@@ -238,7 +238,6 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     toolSetups: {},
     mail: null,
     mailOpen: null,
-    mailTasks: null,
     sleepPolicy: null,
     machines: {} as Record<string, MachineInfo>,
     machineAgentVersions: {} as Record<string, AgentVersions>,

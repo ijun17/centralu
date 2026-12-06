@@ -438,16 +438,11 @@ test('Mail: a crowded row cuts the mail’s line, not the names', async ({ page 
   await expect(page.getByTestId(`mail-people-${row}`)).toContainText('release')
 })
 
-// A line longer than the panel is cut in both lists, never a wider row: the two lists share one grid cell for the switch's fade, whose column is the panel's
-// width (an `auto` one grew to the widest line, and a long command on an approval row then measured as fitting, #683)
-test('Mail and Tasks: a line longer than the panel is cut, and neither list grows wider than the panel', async ({ page }) => {
+// A line longer than the panel is cut, never a wider row: a wider one made a long command on an approval row measure as fitting (#683)
+test('Mail: a line longer than the panel is cut, and the list grows no wider than the panel', async ({ page }) => {
   await setup(page)
   const LONG = 'Move the release signing, the notarization and the upload of every platform build to the new pipeline, and say which identity each used'
   const row = await seed(page, { from: PARSER, body: LONG, needsReply: false })
-  await page.evaluate(
-    (s) => (window as unknown as { __mock: { seedTask(s: Record<string, unknown>): string } }).__mock.seedTask(s),
-    { subject: LONG, owner: { ...PARSER, sessionId: 's9', name: 'Lead', address: 'session:mock/s9' }, assignee: PARSER, state: 'running' },
-  )
   await page.getByTestId('counter').click()
   await page.getByTestId('inbox-everything-toggle').click()
   const cut = (el: HTMLElement) => el.scrollWidth > el.clientWidth
@@ -456,99 +451,6 @@ test('Mail and Tasks: a line longer than the panel is cut, and neither list grow
   await expect(page.getByTestId(`mail-subject-${row}`)).toBeVisible()
   expect(await page.getByTestId(`mail-subject-${row}`).evaluate(cut)).toBe(true)
   expect(await widerThanPanel('inbox-list')).toBe(false)
-  await page.getByTestId('inbox-tab-tasks').click()
-  const subject = page.getByTestId('inbox-tasks').locator('[data-testid^="task-subject-"]')
-  await expect(subject).toBeVisible()
-  expect(await subject.evaluate(cut)).toBe(true)
-  expect(await widerThanPanel('inbox-tasks')).toBe(false)
-})
-
-// #1577 (owner 2026-11-14, option C): Waiting | Tasks inside the Inbox, the host's work grouped by who acts next
-test('Tasks: the switch lists the host’s work by who acts next, opens a mail between sessions to read, and folds Done', async ({ page }) => {
-  await setup(page)
-  const LEAD = { ...PARSER, sessionId: 's9', name: 'Lead', address: 'session:mock/s9' }
-  const seedTask = (spec: Record<string, unknown>) =>
-    page.evaluate((s) => (window as unknown as { __mock: { seedTask(s: Record<string, unknown>): string } }).__mock.seedTask(s), spec)
-  await seedTask({ subject: 'Which branch?', owner: PARSER, assignee: YOU })
-  const between = await seedTask({ subject: 'Port the docs', owner: LEAD, assignee: PARSER, state: 'running', body: 'Translate the guide' })
-  await seedTask({ subject: 'Fix the sidebar fold', owner: LEAD, assignee: PARSER, state: 'released' })
-  await seedTask({ subject: 'Cache headers', owner: YOU, assignee: PARSER, state: 'done', outcome: 'reported' })
-
-  // A host with more open work than it lists says so (`capped`)
-  await page.evaluate(() => ((window as unknown as { __mock: { mockMail: { tasksCapped: number | null } } }).__mock.mockMail.tasksCapped = 2000))
-  // The host's first answer is held back: the switch shows no count before it, as the list draws nothing then
-  await page.evaluate(() => {
-    type Held = { __mock: { mail: { tasks: () => Promise<unknown> } }; __answerTasks?: () => void }
-    const w = window as unknown as Held
-    const real = w.__mock.mail.tasks
-    w.__mock.mail.tasks = () =>
-      new Promise((resolve) => {
-        w.__answerTasks = () => {
-          w.__mock.mail.tasks = real
-          resolve(real())
-        }
-      })
-  })
-  await page.getByTestId('counter').click()
-  await expect(page.getByTestId('inbox-tab-tasks')).toHaveText('Tasks')
-  await expect(page.getByTestId('inbox-tasks-count')).toHaveCount(0)
-  await page.waitForFunction(() => typeof (window as unknown as { __answerTasks?: unknown }).__answerTasks === 'function')
-  await page.evaluate(() => (window as unknown as { __answerTasks: () => void }).__answerTasks())
-  await expect(page.getByTestId('inbox-tasks-count')).toHaveText('3')
-  await page.getByTestId('inbox-tab-tasks').click()
-  await expect(page.getByTestId('tasks-needs-you')).toContainText('Which branch?')
-  await expect(page.getByTestId('tasks-waiting-on-others')).toContainText('Port the docs')
-  await expect(page.getByTestId('tasks-unassigned')).toContainText('Fix the sidebar fold')
-  // Done is folded until pressed
-  await expect(page.getByTestId('tasks-done-toggle')).toContainText('Done1')
-  await expect(page.getByText('Cache headers')).toHaveCount(0)
-
-  // The keys walk the rows: the cursor starts on Needs you, ↓ goes to the work between sessions, ↵ opens its mail to read and nothing more
-  // On Tasks: Waiting, with its card for the same mail, fades out in place (design-system §9)
-  const cursor = page.getByTestId('inbox-tasks').locator('[data-cursor]')
-  await expect(cursor).toContainText('Which branch?')
-  await page.keyboard.press('ArrowDown')
-  await expect(cursor).toContainText('Port the docs')
-  await page.keyboard.press('Enter')
-  await expect(page.getByTestId('mail-view')).toBeVisible()
-  await expect(page.getByTestId('mail-message-mail')).toContainText('Translate the guide')
-  await expect(page.getByTestId('mail-reply')).toHaveCount(0)
-  await expect(page.getByTestId('mail-done')).toHaveCount(0)
-  // Back on the list, Done unfolds when pressed (↵ on a focused button presses the button, as on Waiting)
-  await page.getByTestId('mail-back').click()
-  await page.getByTestId('tasks-done-toggle').click()
-  await expect(page.getByTestId('tasks-done')).toContainText('Cache headers')
-  // A done task reads like read mail (ink-muted), and the list says where it stops
-  await expect(page.getByTestId('tasks-done').locator('[data-testid^="task-subject-"]')).toHaveClass(/text-ink-muted/)
-  await expect(page.getByTestId('tasks-capped')).toHaveText('Showing the newest 2,000 open tasks.')
-  // The switch back: Tasks fades out in place while Waiting comes in (design-system §9), then goes
-  const leaving = await page.evaluate(
-    () =>
-      new Promise<boolean>((resolve) => {
-        document.querySelector<HTMLElement>('[data-testid="inbox-tab-waiting"]')?.click()
-        requestAnimationFrame(() => resolve(document.querySelector('[data-testid="inbox-tasks"]')?.closest('.cc-fade-out') != null))
-      }),
-  )
-  expect(leaving).toBe(true)
-  await expect(page.getByTestId('inbox-tasks')).toHaveCount(0)
-  // Mail between sessions is not the person's own: it is not under Everything
-  await page.getByTestId('inbox-everything-toggle').click()
-  await expect(page.getByTestId(`mail-row-${between}`)).toHaveCount(0)
-  // The Inbox opens on Waiting again
-  await page.keyboard.press('Escape')
-  await page.getByTestId('counter').click()
-  await expect(page.getByTestId('inbox-tab-waiting')).toHaveAttribute('aria-checked', 'true')
-})
-
-test('Tasks: the arrow keys move along the switch and stay on it, both ways', async ({ page }) => {
-  await setup(page)
-  await page.getByTestId('counter').click()
-  await page.getByTestId('inbox-tab-waiting').focus()
-  await page.keyboard.press('ArrowRight')
-  await expect(page.getByTestId('inbox-tab-tasks')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('inbox-tab-tasks')).toBeFocused()
-  await page.keyboard.press('ArrowLeft')
-  await expect(page.getByTestId('inbox-tab-waiting')).toHaveAttribute('aria-checked', 'true')
 })
 
 /** A mail from Boss to session `sid`, as Centralu delivered it into its conversation */
@@ -718,46 +620,6 @@ test('Inbox: a wait arriving above the cursor, then the cursor row done: the cur
   // The cursor row is done: the row at its place (the oldest), not the wait that arrived on top
   await page.keyboard.press('d')
   await cursorOn(oldest)
-})
-
-test('Tasks: a host older than Tasks lists none, and Waiting works as before', async ({ page }) => {
-  await setup(page)
-  await page.evaluate(() => ((window as unknown as { __mock: { mockMail: { knowsTasks: boolean } } }).__mock.mockMail.knowsTasks = false))
-  await seed(page, { from: PARSER, body: 'main or release?' })
-  await page.getByTestId('counter').click()
-  await expect(page.getByTestId('inbox-count')).toHaveText('1')
-  await page.getByTestId('inbox-tab-tasks').click()
-  await expect(page.getByTestId('inbox-tasks-empty')).toHaveText('No tasks')
-})
-
-// #2268: on a hub, a linked machine whose tasks could not be read is named under the list, folding in and out (design-system §9)
-test('Tasks: a machine that could not be reached is named under the list, and the line folds in and out', async ({ page }) => {
-  await setup(page)
-  type Mock = { __mock: { seedTask(s: Record<string, unknown>): string; mockMail: { tasksUnreached: { machineId: string; name: string }[] } } }
-  const LEAD = { ...PARSER, sessionId: 's9', name: 'Lead', address: 'session:mock/s9' }
-  const seedTask = (subject: string) => page.evaluate((s) => (window as unknown as Mock).__mock.seedTask(s), { subject, owner: LEAD, assignee: PARSER, state: 'running' })
-  const unreached = (machines: { machineId: string; name: string }[]) =>
-    page.evaluate((m) => ((window as unknown as Mock).__mock.mockMail.tasksUnreached = m), machines)
-  await seedTask('Port the docs')
-  await page.getByTestId('counter').click()
-  await page.getByTestId('inbox-tab-tasks').click()
-  await expect(page.getByTestId('inbox-tasks').locator('[data-testid^="task-subject-"]')).toHaveCount(1)
-  await expect(page.getByTestId('tasks-unreached')).toHaveCount(0)
-
-  // The next read names the machine: the line folds in and settles open
-  await unreached([{ machineId: 'm1', name: 'Build box' }])
-  await seedTask('Cache headers')
-  const line = page.getByTestId('tasks-unreached')
-  await expect(line).toHaveText('Not listed: the tasks on Build box, which could not be reached just now.')
-  const fold = line.locator('xpath=ancestor::div[contains(@class, "cc-fold")][1]')
-  await expect(fold).toHaveAttribute('data-fold', 'open')
-
-  // Read again with every machine answering: it folds out, keeping its words while it leaves, and is gone
-  await unreached([])
-  await seedTask('Sidebar fold')
-  await expect(fold).toHaveAttribute('data-fold', 'closing')
-  await expect(line).toHaveText('Not listed: the tasks on Build box, which could not be reached just now.')
-  await expect(page.getByTestId('tasks-unreached')).toHaveCount(0)
 })
 
 test('Inbox: while a question waits on the person the whole capsule is the signal and hops, the press area stays put, and it settles when none remains', async ({ page }) => {

@@ -1,11 +1,10 @@
 /**
  * The person's side of the mailbox (design §8, docs/plans/mailbox.md §12.3 B) over the host's own wiring (`hostMail`): one mail at a time,
- * its marks the mail's own, the person's reply and Done on one mail, and the work Tasks lists as the store counts it.
+ * its marks the mail's own, and the person's reply and Done on one mail.
  */
 import type Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PERSON } from './address.js'
-import { HIDDEN_HOLDS, type NewMail } from '../dev-services/store/mailbox.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
 import { MailPerson } from './person.js'
 
@@ -48,7 +47,7 @@ describe('the Inbox', () => {
     expect(inbox.older).toBe(false)
   })
 
-  it('leaves out a row an earlier build kept from the person or they dismissed, as Tasks and the unread count do (review low)', () => {
+  it('leaves out a row an earlier build kept from the person or they dismissed, as the unread count does (review low)', () => {
     const w = ready()
     const kept = w.send(A, PERSON, 'Held by policy', { needsReply: true })
     const dismissed = w.send(B, PERSON, 'Dismissed', { needsReply: true })
@@ -58,7 +57,6 @@ describe('the Inbox', () => {
     const box = w.person.inbox()
     expect(box.waiting.map((m) => m.id)).toEqual([shown])
     expect(box.feed.map((m) => m.id)).toEqual([shown])
-    expect(w.person.tasks().tasks.filter((t) => t.assignee.address === PERSON).map((t) => t.id)).toEqual([shown])
   })
 
   it('pages Everything 50 at a time, from the mail before the last one shown', () => {
@@ -139,75 +137,5 @@ describe('Done on one mail', () => {
     expect(w.store.mailbox.recipient(note, PERSON)?.settled).toBeNull()
     const between = w.send(A, B, 'Between sessions')
     expect(() => w.person.done(between)).toThrow('refused not_yours')
-  })
-})
-
-describe('Tasks', () => {
-  it('OPEN_ROW (the store) and taskState (tasks()) agree on what is not done, row by row, across every branch of either', () => {
-    const w = ready()
-    const set = (id: string, to: string, columns: string, ...values: unknown[]) =>
-      dbOf(w).prepare(`UPDATE mail_recipients SET ${columns} WHERE message_id = ? AND recipient = ?`).run(...values, id, to)
-    const ask = (from: string, to: string) => w.send(from, to, `Ask ${w.clock.t}`)
-    // Work a session was given as a task by an earlier build: the mailbox writes none now
-    let n = 0
-    const task = (from: string, to: string) => {
-      w.clock.t += 10
-      const m: NewMail = {
-        id: `hub-aaaaaaaa.m_task${++n}`, sender: from, senderProject: null, kind: 'task', body: `Task ${n}`, needsReply: true, replyTo: null, causeId: null, depth: 0,
-        urgent: false, facts: {}, choices: null, subject: null, dedupeKey: null, origin: 'mail', legacyThread: null, createdAt: w.clock.t,
-      }
-      return w.store.mailbox.insert(m, [{ recipient: to, dueAt: w.clock.t }]).id
-    }
-    const rows = new Map<string, [string, string]>()
-    rows.set('a session asks the person', [ask(A, PERSON), PERSON])
-    rows.set('a session asks a session', [ask(A, B), B])
-    rows.set('a session tasks a session', [task(A, B), B])
-    const answered = ask(A, B)
-    w.store.mailbox.settle(answered, B, 'answered', w.clock.t)
-    rows.set('settled answered', [answered, B])
-    const done = ask(A, PERSON)
-    w.person.done(done)
-    rows.set('the person’s Done', [done, PERSON])
-    const legacy = ask(A, PERSON)
-    set(legacy, PERSON, `settled = 'legacy'`)
-    rows.set('legacy question to the person, unanswered', [legacy, PERSON])
-    const legacyAnswered = ask(A, PERSON)
-    set(legacyAnswered, PERSON, `settled = 'legacy', answer_id = ?`, 'hub-aaaaaaaa.m_x')
-    rows.set('legacy question to the person, answered', [legacyAnswered, PERSON])
-    const legacySession = ask(A, B)
-    set(legacySession, B, `settled = 'legacy'`)
-    rows.set('legacy question to a session', [legacySession, B])
-    const reported = task(PERSON, B)
-    set(reported, B, `settled = 'reported', settled_at = ?`, w.clock.t)
-    rows.set('a task reported', [reported, B])
-    const dismissed = ask(A, B)
-    set(dismissed, B, `held = 'dismissed'`)
-    rows.set('dismissed', [dismissed, B])
-    for (const why of HIDDEN_HOLDS) {
-      const hidden = ask(A, PERSON)
-      set(hidden, PERSON, 'held = ?', why)
-      rows.set(`to the person, held ${why} (hidden)`, [hidden, PERSON])
-      const toSession = ask(A, B)
-      set(toSession, B, 'held = ?', why)
-      rows.set(`to a session, held ${why}`, [toSession, B])
-    }
-    const uncertain = ask(A, PERSON)
-    set(uncertain, PERSON, `held = 'uncertain'`)
-    rows.set('to the person, held uncertain (shown)', [uncertain, PERSON])
-    const released = task(A, B)
-    set(released, B, 'released_at = ?', w.clock.t)
-    rows.set('released by a stop', [released, B])
-
-    const listed = w.person.tasks().tasks
-    const open = new Set(w.store.mailbox.newestWork(0, 1_000).map((m) => m.id))
-    const sides = [...rows].map(([name, [id, to]]) => {
-      const row = listed.find((t) => t.id === id && t.assignee.address === to)
-      return { name, taskState: row !== undefined && row.state !== 'done', openRow: open.has(id) }
-    })
-    expect(sides.filter((s) => s.taskState !== s.openRow)).toEqual([])
-    // Both sides are swept, not one: some rows are not done, some are, and the totals agree
-    expect(sides.filter((s) => s.openRow).length).toBeGreaterThan(5)
-    expect(sides.filter((s) => !s.openRow).length).toBeGreaterThan(5)
-    expect(w.store.mailbox.openWorkRows(1_000).total).toBe(sides.filter((s) => s.openRow).length)
   })
 })

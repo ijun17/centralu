@@ -9,7 +9,6 @@ import type { MailHooks } from '../sessions/mail-sessions.js'
 import { PERSON, appAddress, parseAddress, sessionAddress } from './address.js'
 import { notice } from '../notice.js'
 import { MailDelivery, type MailDeliveryOptions, type MailSessions } from './delivery.js'
-import type { HandedOverMessage } from './handoff.js'
 import { mailReach, type MailReach } from './reach.js'
 import { WARNING_TEXT, firstLineOf, hourlyKey } from './rules.js'
 import { Mailbox } from './mailbox.js'
@@ -86,12 +85,6 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     const heir = party?.kind === 'session' && party.host === hostId ? liveHeirOf(store, party.sessionId, (id) => sessions.sessionInfo(id) !== undefined) : null
     return heir ? addressOf(heir) : null
   }
-  /** What a handoff moved, with the session a Centralu message is about as the session id the host uses (an address in the mailbox) */
-  const aboutSessions = (list: HandedOverMessage[]): HandedOverMessage[] =>
-    list.map(({ about, ...m }) => {
-      const party = about ? parseAddress(about) : null
-      return party?.kind === 'session' ? { ...m, about: party.sessionId } : m
-    })
   const projects = () => store.projects.listProjects()
   // Filled once `across` exists: the reach names a session on another computer through it
   const far: { across?: MailAcross } = {}
@@ -115,7 +108,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
      */
     starterElsewhere: (id) => {
       if (!sessions.sessionInfo(id)?.startedFromHub) return null
-      const sender = store.mailbox.firstTask(addressOf(id), 'start_agent')?.sender
+      const sender = store.mailbox.firstOf(addressOf(id), 'start_agent')?.sender
       const party = sender ? parseAddress(sender) : null
       return sender && party?.kind === 'session' && party.host !== hostId ? sender : null
     },
@@ -226,10 +219,10 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       const moved = mailbox.handoffs.handOver(addressOf(from), addressOf(to), which === 'all' ? 'all' : { senders: which.senders.map(addressOf) }, children.map(addressOf))
       // Tasks given across a link keep their id there: the machines are told whose they are now (#1948 step 6)
       void across.movedAcross(mailbox.handoffs.takeMoves())
-      return aboutSessions(moved)
+      return moved
     },
-    handOverPreview: (from, to) => aboutSessions(mailbox.handoffs.handOverPreview(addressOf(from), addressOf(to))),
-    openWork: (id) => ({ unanswered: records.owedBy(addressOf(id)).flatMap((r) => records.message(r.messageId)?.body ?? []).map((b) => firstLineOf(b, 160)), owed: [] }),
+    handOverPreview: (from, to) => mailbox.handoffs.handOverPreview(addressOf(from), addressOf(to)),
+    openWork: (id) => records.owedBy(addressOf(id)).flatMap((r) => records.message(r.messageId)?.body ?? []).map((b) => firstLineOf(b, 160)),
     sessionChanged: (id) => delivery.poke(id),
     notice: (id, text) => void mailbox.notice(addressOf(id), { body: notice(text), facts: {} }),
     waiting: (id) => records.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,

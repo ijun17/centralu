@@ -1,4 +1,4 @@
-import type { MailItem, MailParty, MailTaskRow, UnreachedMachine } from '@cc/protocol/client'
+import type { MailItem, MailParty } from '@cc/protocol/client'
 import { offersChoices, offersNoChoices } from '@cc/protocol/client'
 import type { MailPort } from '../ports/index.js'
 import type { MockClock } from './clock.js'
@@ -25,14 +25,6 @@ type Kept = { item: MailItem; owed: boolean }
 export class MailMock {
   /** Oldest first */
   private readonly mails: Kept[] = []
-  /** As `mail.tasks` lists it (#1577) */
-  private taskRows: MailTaskRow[] = []
-  /** How many a host with more open work listed (#1577) */
-  tasksCapped: number | null = null
-  /** The linked machines whose tasks a hub could not read (#2268) */
-  tasksUnreached: UnreachedMachine[] = []
-  /** False stands in for a host that refuses `mail.tasks` */
-  knowsTasks = true
 
   constructor(
     private readonly clock: MockClock,
@@ -44,18 +36,6 @@ export class MailMock {
     const to = spec.to ?? PERSON
     const id = this.write({ sender: spec.from, to, body: spec.body, needsReply: spec.needsReply ?? true, ...(spec.choices ? { choices: spec.choices } : {}), ...(spec.replyTo ? { replyTo: spec.replyTo } : {}) })
     this.emit({ type: 'mail_changed', toPerson: to.kind === 'person' })
-    return id
-  }
-
-  /**
-   * Puts work on the host's task list with the mail it opens: a needs-reply mail from `owner` to `assignee`. `state` and `outcome` are the
-   * host's words (`MailTaskRow`)
-   */
-  seedTask(spec: { subject: string; owner: MailParty; assignee: MailParty; body?: string; state?: string; outcome?: string }): string {
-    const id = this.write({ sender: spec.owner, to: spec.assignee, body: spec.body ?? spec.subject, needsReply: true })
-    const now = this.clock.now()
-    this.taskRows.push({ id, subject: spec.subject, kind: 'question', owner: spec.owner, assignee: spec.assignee, state: spec.state ?? 'open', outcome: spec.outcome ?? null, createdAt: now, updatedAt: now })
-    this.emit({ type: 'mail_changed', toPerson: false })
     return id
   }
 
@@ -105,10 +85,6 @@ export class MailMock {
         feed: page.slice(0, FEED_PAGE).map((k) => this.shown(k)),
         older: page.length > FEED_PAGE,
       }
-    },
-    tasks: async () => {
-      if (!this.knowsTasks) throw mockError('Unknown method: mail.tasks. This Centralu host does not have it; the window may be from another build.')
-      return { tasks: this.taskRows.map((t) => ({ ...t })), capped: this.tasksCapped, unreached: this.tasksUnreached.map((m) => ({ ...m })) }
     },
     read: async (id) => {
       const k = this.must(id)

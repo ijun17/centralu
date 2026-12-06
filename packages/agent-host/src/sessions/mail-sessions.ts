@@ -30,8 +30,8 @@ export type MailHooks = {
   handOver?(fromSessionId: string, toSessionId: string, which: HandOverScope, children: readonly string[]): HandedOverMessage[]
   /** What `handOver` would give the successor of an original that goes, read only: the archive preview says it (#1574) */
   handOverPreview?(fromSessionId: string, toSessionId: string): HandedOverMessage[]
-  /** The first lines of the mail waiting for the session's reply, which `sessionGone` ends (#1512); `owed` stays empty */
-  openWork?(sessionId: string): { unanswered: string[]; owed: string[] }
+  /** The first lines of the mail waiting for the session's reply, which `sessionGone` ends (#1512) */
+  openWork?(sessionId: string): string[]
   /** A session went through `count` compaction cycles in the hour (#2024): the person gets one warning a clock hour */
   compactCycles?(sessionId: string, count: number): void
   /** Mail waits for the session: its turn is coming, and a note of the host's (`sessions` compact's `then`) follows it */

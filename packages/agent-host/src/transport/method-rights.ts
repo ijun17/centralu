@@ -316,7 +316,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   // window holding the token speaks as them. An agent's mail goes through its own tool channel (the bridge's), never here
   'mail.inbox': 'window',
   // Every session's tasks, mail the caller may not be in: the person's window alone reads them (owner, 2026-11-14)
-  'mail.tasks': 'window',
   'mail.read': 'window',
   'mail.answer': 'window',
   'mail.done': 'window',

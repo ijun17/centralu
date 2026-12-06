@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MailParty } from '@cc/protocol'
-import { choicesLabel, mailStateLabel, taskStateLabel } from './mailLabels.js'
+import { choicesLabel, mailStateLabel } from './mailLabels.js'
 
 const party = (over: Partial<MailParty>): MailParty => ({ address: 'x', kind: 'session', sessionId: null, name: null, state: null, ...over })
 const session = party({ kind: 'session', name: 'worker' })
@@ -24,18 +24,3 @@ describe('a mail’s choices', () => {
   })
 })
 
-describe('a task’s state', () => {
-  it('words each state the host names, a question to the person as waiting on them, and a word a newer host wrote as it wrote it', () => {
-    expect(taskStateLabel({ state: 'open', outcome: null, assignee: session })).toBe('Open')
-    expect(taskStateLabel({ state: 'open', outcome: null, assignee: person })).toBe('Waiting on you')
-    expect(taskStateLabel({ state: 'running', outcome: null, assignee: session })).toBe('Running')
-    expect(taskStateLabel({ state: 'held', outcome: null, assignee: session })).toBe('Held')
-    expect(taskStateLabel({ state: 'released', outcome: null, assignee: session })).toBe('Released')
-    expect(taskStateLabel({ state: 'queued', outcome: null, assignee: session })).toBe('queued')
-  })
-
-  it('says Done when the work ended as work ends, and how it ended otherwise', () => {
-    for (const outcome of ['answered', 'reported', 'done', null]) expect(taskStateLabel({ state: 'done', outcome, assignee: session })).toBe('Done')
-    expect(taskStateLabel({ state: 'done', outcome: 'withdrawn', assignee: session })).toBe('Done (withdrawn)')
-  })
-})

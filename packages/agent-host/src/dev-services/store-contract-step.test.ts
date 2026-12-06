@@ -171,6 +171,8 @@ type Moved = { message_id: string; recipient: string; via: string | null; delive
 const receipts = (db: Database.Database) => rows<Receipt>(db, `SELECT message_id, recipient, delivered_at, read_at, handled_at, held FROM mail_receipts ORDER BY message_id, recipient`)
 const moved = (db: Database.Database) => rows<Moved>(db, `SELECT message_id, recipient, via, delivered_at, held, settled FROM mail_recipients ORDER BY message_id, recipient`)
 const movedRow = (db: Database.Database, id: string) => moved(db).find((r) => r.message_id === id)
+/** A moved message's kind as it is stored: step 75 wrote `task` and `report`, which this build reads as no kind of its own since step 83 */
+const storedKind = (db: Database.Database, id: string | undefined): string | undefined => rows<{ kind: string }>(db, `SELECT kind FROM mail WHERE id = ?`, id)[0]?.kind
 /** A moved message's facts as they are stored */
 const storedFacts = (db: Database.Database, id: string | undefined): unknown => JSON.parse(rows<{ facts: string }>(db, `SELECT facts FROM mail WHERE id = ?`, id)[0]?.facts ?? 'null')
 
@@ -194,8 +196,9 @@ describe('step 75: the last move of thread mail', () => {
     const m = (k: string) => s.mailbox.message(ids[k] ?? '')
     expect(m('q')).toMatchObject({ kind: 'message', needsReply: true, legacyThread: COLOURS, origin: 'mail', senderProject: 'p1', facts: { legacyKind: 'question' }, rootId: ids.q, causeId: null, depth: 0 })
     expect(m('n')).toMatchObject({ kind: 'message', needsReply: false, origin: 'mail', facts: { legacyKind: 'note' } })
-    expect(m('t')).toMatchObject({ kind: 'task', needsReply: false, origin: 'start_agent', senderProject: 'p1', facts: { legacyKind: 'assign' } })
-    expect(m('rep')).toMatchObject({ kind: 'report', senderProject: null, origin: 'mail' })
+    expect(m('t')).toMatchObject({ needsReply: false, origin: 'start_agent', senderProject: 'p1', facts: { legacyKind: 'assign' } })
+    expect(m('rep')).toMatchObject({ senderProject: null, origin: 'mail' })
+    expect([storedKind(s.raw, ids.t), storedKind(s.raw, ids.rep)]).toEqual(['task', 'report'])
     // The threads a report waited on are stored as their count
     expect(storedFacts(s.raw, ids.rep)).toEqual({ outcome: 'paused', waitingOn: 2, about: { session: S2 }, legacyKind: 'report', quiet: true })
     expect(m('e')).toMatchObject({ kind: 'notice', facts: { legacyKind: 'event', quiet: true } })
@@ -209,8 +212,8 @@ describe('step 75: the last move of thread mail', () => {
 
     // The question to two recipients is one message with a row each: S2's delivered, S3's not
     expect(s.mailbox.recipients(ids.q ?? '')).toEqual([
-      expect.objectContaining({ recipient: S2, settled: 'legacy', deliveredAt: AT, attempts: 1 }),
-      expect.objectContaining({ recipient: S3, settled: 'legacy', deliveredAt: null, attempts: 0 }),
+      expect.objectContaining({ recipient: S2, deliveredAt: AT, attempts: 1 }),
+      expect.objectContaining({ recipient: S3, deliveredAt: null, attempts: 0 }),
     ])
     expect(moved(s.raw)).toHaveLength(8)
     for (const r of moved(s.raw)) expect(r).toMatchObject({ settled: 'legacy', via: null })
@@ -262,7 +265,8 @@ describe('step 75: the last move of thread mail', () => {
     post(s.raw, 'm_past', { thread: WORK, sender: S1, kind: 'note', to: [S2], at: NOW - 180 * DAY - 1 })
     s.upgrade()
     expect(moved(s.raw).map((r) => r.message_id)).toEqual([asked, edge])
-    expect(s.mailbox.recipient(asked, S2)).toMatchObject({ deliveredAt: AT, readAt: AT, settled: 'legacy' })
+    expect(s.mailbox.recipient(asked, S2)).toMatchObject({ deliveredAt: AT, readAt: AT })
+    expect(movedRow(s.raw, asked)?.settled).toBe('legacy')
     // Read, so not pending for a turn: it is the sender's unanswered question the Inbox shows
     expect(s.mailbox.pendingFor(S2, NOW).map((p) => p.message.id)).toEqual([edge])
   })
@@ -306,7 +310,7 @@ describe('step 75: the last move of thread mail', () => {
     s.upgrade()
     expect(s.mailbox.message(ids.n ?? '')).toMatchObject({ kind: 'message', needsReply: false, facts: { legacyKind: 'from_a_newer_build' } })
     expect(s.mailbox.message(ids.q ?? '')).toMatchObject({ kind: 'message', needsReply: true, facts: { legacyKind: 'question' } })
-    expect(s.mailbox.message(ids.t ?? '')?.kind).toBe('task')
+    expect(storedKind(s.raw, ids.t)).toBe('task')
     expect([storedFacts(s.raw, ids.q), storedFacts(s.raw, ids.t)]).toEqual([{ legacyKind: 'question' }, { legacyKind: 'assign' }])
     // A hold word no build of v64 wrote is no hold
     expect(s.mailbox.recipient(ids.e ?? '', S1)?.held).toBeNull()
@@ -334,7 +338,7 @@ describe('step 75: the last move of thread mail', () => {
       [quiet('q10', S1, 'event', { wake: 'yes' }), true],
     ]
     s.upgrade()
-    const taskOrigins = Object.entries(kinds).filter(([, id]) => s.mailbox.message(id)?.kind === 'task').map(([origin]) => origin)
+    const taskOrigins = Object.entries(kinds).filter(([, id]) => storedKind(s.raw, id) === 'task').map(([origin]) => origin)
     expect(taskOrigins).toEqual(['person', 'start_agent', 'agent_session', 'send_to_session', 'create_session', 'ask_project'])
     expect([s.mailbox.message(kinds.mail ?? '')?.kind, s.mailbox.message(kinds.app ?? '')?.kind]).toEqual(['message', 'message'])
     // The first message of a thread keeps the thread's origin, the rest are `mail`

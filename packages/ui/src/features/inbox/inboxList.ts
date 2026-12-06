@@ -12,7 +12,7 @@ export type InboxCursor = { key: string | null; row: number }
 export const CURSOR_START: InboxCursor = { key: null, row: 0 }
 
 /**
- * Where the cursor is after the rows changed (`keys`: Waiting's `rowKeyOf`, Tasks' `taskKey`); the same object when nothing moved. It
+ * Where the cursor is after the rows changed (`keys`: `rowKeyOf`); the same object when nothing moved. It
  * follows its row; when that row leaves (Done, answered) it takes the row now at that place, or the last, and a row that comes back does
  * not pull it back. Nothing named takes the top row; a closed list resets it.
  */

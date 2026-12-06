@@ -191,7 +191,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `gridPanelKey` | `(p: GridPanel): string` |  | grid/panels.ts |
 | `gridSessionIds` | `(panels: readonly GridPanel[]): string[]` |  | grid/panels.ts |
 | `gridSpanRoom` | `(cols: number, height: number): GridSpan` | Every column across, and as many rows as `columnsFor`'s rows <= cols bound allows; a larger span is cut to it | grid/span.ts |
-| `groupTasks` | `(tasks: readonly MailTaskRow[]): TaskGroups` |  | inbox/task-groups.ts |
 | `hostStartNote` | `(m: Pick<MachineInfo, 'hostStarted' \| 'status'>): string \| null` | A host this computer started there (docs/plans/remote-hub.md §10.9, decision 7): in the background, or only while linked where Windows blocks that. | machines/machines.ts |
 | `initialSession` | `(init: Pick<SessionSummary, 'id' \| 'projectId' \| 'name' \| 'tool'> & Partial<SessionSummary>): SessionSummary` |  | session/reducer.ts |
 | `installNote` | `(m: Pick<MachineInfo, 'install'>): string \| null` |  | machines/machines.ts |
@@ -214,7 +213,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `nextWaitingSession` | `(inbox: readonly InboxItem[], currentId: string \| null): string \| null` | "Go to the next waiting item" (FR-17), in the inbox's order | inbox/inbox.ts |
 | `noteAppArrivals` | `(apps: readonly { key: string; projectId: string \| null; appId: string; title: string; asks: string[] }[], trusted: ReadonlySet<string>, seen: Readonly<Record<string, readonly string[]>>, now: number): { seen: Record<string, string[]>; arrived: AppArrival[] }` | `seen`: per trusted project, its app keys when last looked at. | inbox/inbox.ts |
 | `notificationFor` | `(session: { id: string; name: string; state: SessionState }, prevState: SessionState, ctx: NotifyContext): NotifyRequest \| null` |  | notify/notify.ts |
-| `openTaskCount` | `(g: TaskGroups): number` |  | inbox/task-groups.ts |
 | `operationNote` | `(m: Pick<MachineInfo, 'operation'>): string \| null` |  | machines/machines.ts |
 | `packGrid` | `(spans: readonly GridSpan[], cols: number, room: GridSpan): { rows: number; cells: GridCell[] }` | First fit from the top left, not after the last panel (CSS's default "sparse" flow), so a 1 × 1 after a wide panel fills the hole it left: an empty cell is w… | grid/span.ts |
 | `parsePanelId` | `(id: string): { kind: 'session' \| 'app'; id: string } \| null` | The panel's kind and the id inside it, or null for an id this build does not know | grid/project.ts |
@@ -241,14 +239,12 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `sessionGridPanel` | `(sessionId: string): GridPanel` |  | grid/panels.ts |
 | `sessionPanelId` | `(sessionId: string): string` |  | grid/project.ts |
 | `shouldMarkRead` | `(sig: ReadSignals): boolean` |  | unread/unread.ts |
-| `shownTasks` | `(g: TaskGroups, doneOpen: boolean): MailTaskRow[]` |  | inbox/task-groups.ts |
 | `spanClamped` | `(asked: GridSpan, cell: GridCell, grid: { cols: number; rows: number }, room: GridSpan): boolean` | Whether the top bar says the window has no room for the asked span: only past `windowSpanRoom`, and never for a panel that fills the whole grid. | grid/span.ts |
 | `splitRunTogetherHeadings` | `(text: string): string` |  | session/reasoning-headings.ts |
 | `sshHostDetail` | `(h: Pick<SshHost, 'alias' \| 'hostName' \| 'user' \| 'port'>): string \| null` | What `ssh -G` resolved, as `me@box.lan:2222` (port 22 left out) | machines/add-machine.ts |
 | `stampProposals` | `<T extends { name: string }>(prev: readonly { name: string; at?: number }[], next: readonly T[], now: number): (T & { at: number })[]` | A proposal has no start time of its own: the time this window first saw it orders it | inbox/inbox.ts |
 | `startNumberedLists` | `(text: string): string` |  | session/ordered-list-start.ts |
 | `suggestMatcher` | `(command: string): string` | The whole command: a widened `rm -rf*` would allow `rm -rf /`, and `cmd*` is opened by `cmd; rm -rf /` (#838). | approval/approval.ts |
-| `taskKey` | `(t: Pick<MailTaskRow, 'id' \| 'assignee'>): string` | A message has one row per recipient | inbox/task-groups.ts |
 | `topUsage` | `(rows: readonly UsageHistoryRow[], count: number): UsageTop[]` | The host's folded row (`*`, "Others") is never named as a top | usage/history.ts |
 | `unreadCount` | `(s: ReadTracked): number` |  | unread/unread.ts |
 | `updateStops` | `(name: string, activity: HostActivity \| null \| undefined): string` | With no keeper on the remote, its agents end with its host (docs/plans/remote-hub.md §10.5) | machines/machines.ts |

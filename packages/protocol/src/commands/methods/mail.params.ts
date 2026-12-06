@@ -4,7 +4,6 @@ import { z } from 'zod'
 export const mailParams = {
   /** "Waiting on you" and every mail of the person's by time, the page before the mail `before` (design §8) */
   'mail.inbox': z.object({ before: z.string().optional() }),
-  'mail.tasks': z.object({}),
   /** A mail with the one it answers and its replies; the person's own row of it is read */
   'mail.read': z.object({ id: z.string() }),
   /** The person's reply to a mail: words, or one of its choices by number (0: none of these, with words) */

@@ -101,9 +101,7 @@ export class HandoffChildren {
       return []
     }
     const childCount = moved.length
-    // The unread report of a finished child, which is listed as a count, is no line of its own either
-    const foldedSessions = new Set(moved.filter((c) => c.folded).map((c) => c.handle))
-    moved.push(...threads.map((t) => movedMessage(t, t.kind === 'report' && t.about !== undefined && foldedSessions.has(t.about))))
+    moved.push(...threads.map(movedMessage))
     if (!moved.length) {
       tellOriginal()
       return []
@@ -159,7 +157,6 @@ export class HandoffChildren {
  * A message the handoff moved (#1574, docs/plans/mailbox.md §7.7), as the note lists it: its first line, whether it waits for the successor's
  * answer, and what to do with it. The handle is the message's id, for the `mail` tool
  */
-function movedMessage(m: HandedOverMessage, folded = false): MovedChild {
-  const state: MovedState = m.kind === 'task' ? 'task' : m.unread ? 'unread' : 'awaiting'
-  return { handle: m.messageId, name: m.firstLine, state, can: m.kind === 'task' ? 'doTask' : 'answer', message: true, ...(folded ? { folded: true } : {}) }
+function movedMessage(m: HandedOverMessage): MovedChild {
+  return { handle: m.messageId, name: m.firstLine, state: m.unread ? 'unread' : 'awaiting', can: 'answer', message: true }
 }

@@ -3,12 +3,12 @@
  * the children that move, the Assistant's role moving, and on a machine a hub's handoff of what it sent there (`MessageService.handoffs`). Each runs in
  * the service's transaction (`run`), since what it writes is told to the listeners only once that commits
  */
-import type { HandOverScope, MailFacts, MailKind, MailRow, MailboxRecords } from '../dev-services/store/mailbox.js'
+import type { HandOverScope, MailFacts, MailKind, MailboxRecords } from '../dev-services/store/mailbox.js'
 import { parseAddress } from './address.js'
 import type { MailReach } from './reach.js'
 import { firstLineOf, hash16 } from './rules.js'
 
-export type HandedOverMessage = { messageId: string; firstLine: string; kind: MailKind; unread: boolean; /** The session (its address) a Centralu message is about: a report's child */ about?: string }
+export type HandedOverMessage = { messageId: string; firstLine: string; unread: boolean }
 
 /** What it writes with: the service's records, reach, clock and transaction, and its writer of Centralu's messages */
 type HandoffDeps = {
@@ -53,10 +53,10 @@ export class Handoffs {
         this.d.records.repoint(m.id, to, this.d.reach.projectOf(to), { ...m.facts, handedOver: true })
         if (this.d.across(row.recipient)) across.push(m.id)
       }
-      this.movedNotice(to, fresh.map((p) => p.messageId), this.foldReports(to, fresh.map((p) => p.messageId)))
+      this.movedNotice(to, fresh.map((p) => p.messageId))
       // The start_agent task that started a child across a link names its parent there (`ReachHost.starterElsewhere`, #2520): it moves with the child once reported too
       for (const child of children.filter((c) => this.d.across(c))) {
-        const first = this.d.records.firstTask(child, 'start_agent')
+        const first = this.d.records.firstOf(child, 'start_agent')
         if (first?.sender !== from || across.includes(first.id)) continue
         this.d.records.repoint(first.id, to, this.d.reach.projectOf(to), { ...first.facts, handedOver: true })
         across.push(first.id)
@@ -83,7 +83,7 @@ export class Handoffs {
           moved += this.d.records.moveRows(from, to, 'all', [id]).length
           continue
         }
-        if (!m || m.sender !== from || (m.kind !== 'task' && m.kind !== 'message')) continue
+        if (!m || m.sender !== from || m.kind !== 'message') continue
         if (m.origin !== 'start_agent' && !this.d.records.recipients(id).some((r) => r.settled === null)) continue
         this.d.records.repoint(id, to, null, { ...m.facts, handedOver: true })
         moved++
@@ -101,7 +101,7 @@ export class Handoffs {
   handOverPreview(from: string, to: string, scope: HandOverScope = 'all'): HandedOverMessage[] {
     return this.d.records.movable(from, to, scope).flatMap((id) => {
       const m = this.d.records.message(id)
-      return m ? [{ messageId: id, firstLine: firstLineOf(m.body, 160), kind: m.kind, unread: this.d.records.recipient(id, from)?.readAt === null, ...(m.facts.about ? { about: m.facts.about.session } : {}) }] : []
+      return m ? [{ messageId: id, firstLine: firstLineOf(m.body, 160), unread: this.d.records.recipient(id, from)?.readAt === null }] : []
     })
   }
 
@@ -114,34 +114,13 @@ export class Handoffs {
     })
   }
 
-  /**
-   * Of the reports among `ids` just moved to `to` (Centralu's, and unread: only a watched row moves read, and a report is not watched), each that a
-   * newer one on the same session follows is marked read (#2474): a handoff moves one report per turn ended, days of them, and the newest says how
-   * that session stands. The notice names the others, which may each carry a task's answer, so the heir reads one by its id. Returns their ids
-   */
-  private foldReports(to: string, ids: readonly string[]): string[] {
-    const reports = ids.flatMap((id) => {
-      const m = this.d.records.message(id)
-      const session = m?.kind === 'report' ? m.facts.about?.session : undefined
-      return m && session ? [{ m, session }] : []
-    })
-    const newest = new Map<string, MailRow>()
-    for (const { m, session } of reports) {
-      const kept = newest.get(session)
-      if (!kept || m.createdAt > kept.createdAt || (m.createdAt === kept.createdAt && m.id > kept.id)) newest.set(session, m)
-    }
-    const folded = reports.filter(({ m, session }) => newest.get(session) !== m).map(({ m }) => m.id)
-    if (folded.length > 0) this.d.records.markRead(to, folded, this.d.now())
-    return folded
-  }
-
   /** Rows came to `to` from another holder (a handoff, the role's move): one quiet notice for the move, so it knows why the messages are there (key `handover:`) */
-  private movedNotice(to: string, messageIds: readonly string[], folded: readonly string[] = []): void {
+  private movedNotice(to: string, messageIds: readonly string[]): void {
     if (messageIds.length === 0 || parseAddress(to)?.kind !== 'session') return
     const moved = messageIds.length === 1 ? 'A message addressed to the previous holder was moved to you.' : `${messageIds.length} messages addressed to the previous holder were moved to you.`
     this.d.centralu(to, {
       kind: 'notice',
-      body: folded.length === 0 ? moved : `${moved} Marked read, since a newer report on the same session follows: ${folded.map((id) => `[${id}]`).join(' ')}. The newest report on each session says how it stands; read an older one by its id for its answer.`,
+      body: moved,
       facts: { quiet: true, handedOver: true },
       dedupeKey: `handover:${to}:${hash16(messageIds)}`,
     })

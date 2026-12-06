@@ -314,7 +314,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   // The mailbox is the hub's: a linked machine's mail reaches it there (slice 4 of #1347)
   'mail.inbox': HUB,
   // Every machine's open work in one list (#2268, router.ts); a machine's mail opens there (`<machine>.<mail id>`): reply and Done are the hub's mailbox's
-  'mail.tasks': MERGE,
   'mail.read': { kind: 'chain', result: (r, q) => q.mailOpened(r) },
   'mail.answer': HUB,
   'mail.done': HUB,

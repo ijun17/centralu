@@ -219,7 +219,6 @@ With the limited credential: refused, never a card: the person's own answers and
 - `mail.done`
 - `mail.inbox`
 - `mail.read`
-- `mail.tasks`
 - `requests.answer`
 - `sessions.clearError`
 - `sessions.stopContinue`

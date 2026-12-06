@@ -13,13 +13,13 @@ import { oneRow } from './rows.js'
  * tables before slice M3a.
  *
  * **A word this build does not know reads as a default** (docs/stored-shapes.md): a kind as `notice`, a `settled` word as
- * `legacy`, a release reason as null. A `facts` key that does not read is left out, and a `facts` that is not an object
+ * `done`, a release reason as null. A `facts` key that does not read is left out, and a `facts` that is not an object
  * reads as `{}` (`factsFrom`).
  */
 
-export const MAIL_KINDS = ['message', 'task', 'report', 'notice'] as const
+export const MAIL_KINDS = ['message', 'notice'] as const
 export type MailKind = (typeof MAIL_KINDS)[number]
-const SETTLED = ['answered', 'done', 'withdrawn', 'reported', 'gone', 'legacy'] as const
+const SETTLED = ['answered', 'done', 'withdrawn'] as const
 export type Settled = (typeof SETTLED)[number]
 export { MailFacts, type ReleaseWhy }
 
@@ -38,7 +38,7 @@ export type MailRow = {
   facts: MailFacts
   /** A session's question to the person: the answers it offers to pick from (#1630), the sender's words, so not in `facts`. Null on any other message */
   choices: MailChoices | null
-  /** The subject a `send` gave the chain it starts (#2229), on one line and cut (`SUBJECT_CHARS`): the sender's words, so not in `facts`. Null on any other message */
+  /** The subject a `send` gave the chain it starts (#2229): the sender's words, so not in `facts`. Null on any other message */
   subject: string | null
   dedupeKey: string | null
   origin: string | null
@@ -172,15 +172,15 @@ type RecipientSql = {
 /** A `LIKE … ESCAPE '\'` pattern for what starts with `prefix` */
 const likePrefix = (prefix: string) => `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
-/** A row watched for an answer: of a needsReply message or a task (§4). `m` is the message, `r` the row */
-const WATCHED = `(m.needs_reply = 1 OR m.kind = 'task')`
+/** A row watched for an answer: of a needsReply message (§4). `m` is the message, `r` the row */
+const WATCHED = `m.needs_reply = 1`
 /**
- * A row that may be delivered: not read, not held (or let go by the person), its recipient not gone (§8.2 step 1), and not released. A withdrawn
+ * A row that may be delivered: not read, not held (or let go by the person), and not released. A withdrawn
  * or handled mail is still delivered: either takes only its needs-reply mark down (design §5.4), so a session restored from the archive gets what
  * waited for it. An error or a usage limit releases what it settled before it was delivered (`OwedReplies.stopped`); a stop by the person or a
  * session holds its waiting mail outside this query (`ReceiverState.stoppedAt`, owner 12-06)
  */
-const WAITING = `r.read_at IS NULL AND (r.held IS NULL OR r.held = 'released') AND COALESCE(r.settled, '') <> 'gone' AND r.released_at IS NULL`
+const WAITING = `r.read_at IS NULL AND (r.held IS NULL OR r.held = 'released') AND r.released_at IS NULL`
 /** Held for a reason the person acts on */
 const HELD = `r.held IS NOT NULL AND r.held NOT IN ('released', 'dismissed')`
 /** A row the unanswered reminder watches (`awaitingAnswer`, docs/plans/mailbox.md §10.2) */
@@ -188,8 +188,6 @@ const AWAITING = `m.kind = 'message' AND m.needs_reply = 1 AND r.delivered_at IS
   AND r.answer_id IS NULL AND (r.held IS NULL OR r.held = 'released')`
 /** Message `n` is Centralu's unanswered reminder (`MessageService.remind`) */
 const isReminder = (n: string) => `(${n}.sender = 'centralu' AND ${n}.kind = 'notice' AND json_valid(${n}.facts) AND json_type(${n}.facts, '$.reminder') IS NOT NULL)`
-/** A message that waits for a reply: a task, or a message that needs one (the Inbox's Tasks, #1577) */
-const WORK = `(m.kind = 'task' OR (m.kind = 'message' AND m.needs_reply = 1))`
 /**
  * The `via` of a recipient row sent to the Assistant's role rather than to one session (§7.7). Every build the store's
  * floor admits writes it, and store step 79 rewrote the rows an older build wrote `'orchestrator'` (#2532)
@@ -216,20 +214,6 @@ const linkHoldEnds = (after: string): string => `held = CASE WHEN held = '${LINK
 /** Holds that keep a message from its recipient altogether: it was not told of it, so it reads as a phantom (§5.5) */
 export const HIDDEN_HOLDS = ['policy', 'loop'] as const
 const HIDDEN_SQL = HIDDEN_HOLDS.map((w) => `'${w}'`).join(', ')
-
-/**
- * A recipient row `r` of work `m` that Tasks lists as not done (one row of the list each): not settled, or a question to the person an older build
- * settled `legacy` and nobody answered. Not one dismissed, nor one to the person kept from them, which Tasks leaves out. It mirrors `taskState`
- * and `hiddenFromPerson` in mail/person.ts, in SQL so the cap is the store's; the test "OPEN_ROW (the store) and taskState (tasks()) agree on what is not done" in mail/person.test.ts sweeps every branch of both and keeps them equal
- */
-const OPEN_ROW = `(COALESCE(r.held, '') <> 'dismissed' AND NOT (r.recipient = 'person' AND COALESCE(r.held, '') IN (${HIDDEN_SQL})) AND (
-  r.settled IS NULL
-  OR (r.recipient = 'person' AND r.settled = 'legacy' AND r.answer_id IS NULL)
-))`
-/** Open work, newest first, with the running total of its open rows (`upto`): the newest messages up to a total are the ones a cap on rows lists */
-const OPEN_RUN = `SELECT id, SUM(n) OVER (ORDER BY created_at DESC, id DESC ROWS UNBOUNDED PRECEDING) AS upto FROM (
-  SELECT m.id, m.created_at, (SELECT COUNT(*) FROM mail_recipients r WHERE r.message_id = m.id AND ${OPEN_ROW}) AS n FROM mail m WHERE ${WORK}
-) WHERE n > 0`
 
 /** The ids as one JSON parameter, read with `json_each` */
 const idList = (ids: readonly string[]): string => JSON.stringify(ids)
@@ -383,7 +367,7 @@ export class MailboxRecords {
       where.push('m.created_at >= @since')
       args.since = q.since
     }
-    const open = `m.needs_reply = 1 AND COALESCE(u.settled, 'legacy') = 'legacy' AND u.answer_id IS NULL`
+    const open = `m.needs_reply = 1 AND u.settled IS NULL AND u.answer_id IS NULL`
     if (q.unansweredBy !== undefined) {
       where.push(`EXISTS (SELECT 1 FROM mail_recipients u WHERE u.message_id = m.id AND u.recipient = @by AND ${open})`)
       args.by = q.unansweredBy
@@ -395,40 +379,13 @@ export class MailboxRecords {
     return this.messages(`${where.join(' AND ')} ORDER BY m.created_at DESC, m.id DESC LIMIT @limit`, args)
   }
 
-  /** The oldest task of `origin` to `recipient`, settled or not: the start_agent task a hub's session started a session here with names that session */
-  firstTask(recipient: string, origin: string): MailRow | undefined {
+  /** The oldest message of `origin` to `recipient`, settled or not: the start_agent task a hub's session started a session here with names that session */
+  firstOf(recipient: string, origin: string): MailRow | undefined {
     return this.messages(
-      `m.id IN (SELECT message_id FROM mail_recipients WHERE recipient = ?) AND m.kind = 'task' AND m.origin = ? ORDER BY m.created_at, m.id LIMIT 1`,
+      `m.id IN (SELECT message_id FROM mail_recipients WHERE recipient = ?) AND m.origin = ? ORDER BY m.created_at, m.id LIMIT 1`,
       recipient,
       origin,
     )[0]
-  }
-
-  /**
-   * The messages that wait for a reply (tasks, and messages that need one: the Inbox's Tasks, #1577), newest first: the newest of those still open
-   * whose open rows (`OPEN_ROW`, one row of the list each) come to at most `open`, and the newest `limit` of all. So open work is never pushed out by
-   * what is done, and a message's rows are listed all or none. A scan of the table, which no index serves: measured at 0.17 ms on a store of 164 messages
-   */
-  newestWork(limit: number, open: number): MailRow[] {
-    const newest = 'ORDER BY m.created_at DESC, m.id DESC'
-    return this.messages(
-      `${WORK} AND (
-         m.id IN (SELECT id FROM (${OPEN_RUN}) WHERE upto <= ?)
-         OR m.id IN (SELECT m.id FROM mail m WHERE ${WORK} ${newest} LIMIT ?)
-       ) ${newest}`,
-      open,
-      limit,
-    )
-  }
-
-  /** How many open rows `newestWork(_, open)` lists, and how many there are in all: past `listed`, the oldest are not listed (the Inbox's Tasks says so) */
-  openWorkRows(open: number): { listed: number; total: number } {
-    const n = this.db
-      .prepare<[number], { listed: number; total: number }>(
-        `SELECT COALESCE(MAX(CASE WHEN upto <= ? THEN upto END), 0) AS listed, COALESCE(MAX(upto), 0) AS total FROM (${OPEN_RUN})`,
-      )
-      .get(open)
-    return { listed: n?.listed ?? 0, total: n?.total ?? 0 }
   }
 
   // ── Delivery ──
@@ -443,11 +400,11 @@ export class MailboxRecords {
     )
   }
 
-  /** What `recipient` may read and has not, due or not and delivered or not, with its message, oldest first: not what is held out (a phantom, §5.5) or gone (`mail read` with no id, the Inbox; §8.4) */
+  /** What `recipient` may read and has not, due or not and delivered or not, with its message, oldest first: not what is held out (a phantom, §5.5; `mail read` with no id, the Inbox; §8.4) */
   unreadFor(recipient: string): PendingRow[] {
     return this.withMessages(
       this.rows(
-        `r.recipient = ? AND r.read_at IS NULL AND COALESCE(r.settled, '') <> 'gone' AND COALESCE(r.held, '') NOT IN (${HIDDEN_SQL}, 'dismissed') ORDER BY m.created_at, m.id`,
+        `r.recipient = ? AND r.read_at IS NULL AND COALESCE(r.held, '') NOT IN (${HIDDEN_SQL}, 'dismissed') ORDER BY m.created_at, m.id`,
         recipient,
       ),
     )
@@ -544,8 +501,7 @@ export class MailboxRecords {
   // ── Settling and waiting ──
 
   /**
-   * Settles watched rows not settled yet: one recipient's, or every row of the message with `'all'` (no address). A row moved from an older build
-   * (`legacy`) is answered or marked done too: its recipient's act ends it as it would have there (§6.3). A row held for its link is
+   * Settles watched rows not settled yet: one recipient's, or every row of the message with `'all'` (no address). A row held for its link is
    * held no more (`linkHoldEnds`). Returns how many
    */
   settle(messageId: string, recipient: string, how: Settled, at: number, answerId?: string): number {
@@ -553,7 +509,7 @@ export class MailboxRecords {
       .prepare(
         `UPDATE mail_recipients SET settled = @how, settled_at = @at, answer_id = COALESCE(@answerId, answer_id), ${linkHoldEnds('@how')}
           WHERE message_id = @messageId AND (@recipient = 'all' OR recipient = @recipient)
-            AND (settled IS NULL OR (settled = 'legacy' AND @how IN ('answered', 'done')))
+            AND settled IS NULL
             AND EXISTS (SELECT 1 FROM mail m WHERE m.id = @messageId AND ${WATCHED})`,
       )
       .run({ messageId, recipient, how, at, answerId: answerId ?? null }).changes
@@ -566,12 +522,12 @@ export class MailboxRecords {
 
   /** The recipient's answer is held for the person: the row keeps it and stays open (D8) */
   answerHeld(messageId: string, recipient: string, answerId: string): void {
-    this.db.prepare(`UPDATE mail_recipients SET answer_id = ? WHERE message_id = ? AND recipient = ? AND COALESCE(settled, 'legacy') = 'legacy'`).run(answerId, messageId, recipient)
+    this.db.prepare(`UPDATE mail_recipients SET answer_id = ? WHERE message_id = ? AND recipient = ? AND settled IS NULL`).run(answerId, messageId, recipient)
   }
 
   /** A held answer was dismissed: the rows it was to settle are open again. Returns how many */
   answerDropped(answerId: string): number {
-    return this.db.prepare(`UPDATE mail_recipients SET answer_id = NULL WHERE answer_id = ? AND COALESCE(settled, 'legacy') = 'legacy'`).run(answerId).changes
+    return this.db.prepare(`UPDATE mail_recipients SET answer_id = NULL WHERE answer_id = ? AND settled IS NULL`).run(answerId).changes
   }
 
   /** The rows delivered to `recipient` in its turn `turnSeq`, settled or not, with their messages, oldest first */
@@ -666,7 +622,7 @@ export class MailboxRecords {
 
   /**
    * The rows to `recipient` the unanswered reminder watches (docs/plans/mailbox.md §10.2): of a message that needs a reply, delivered, and neither
-   * settled (an older build's `legacy` row is), released, answered by a held answer nor held. Oldest first
+   * settled, released, answered by a held answer nor held. Oldest first
    */
   awaitingAnswer(recipient: string): RecipientRow[] {
     return this.rows(`r.recipient = ? AND ${AWAITING} ORDER BY r.delivered_at, m.id`, recipient)
@@ -696,7 +652,7 @@ export class MailboxRecords {
   // ── Handoff and trash (§7.7) ──
 
   /**
-   * A handoff: `from`'s rows that are watched and not settled, or not read (settled or not: a moved `legacy` row too),
+   * A handoff: `from`'s rows that are watched and not settled, or not read (settled or not),
    * go to `to`, in `scope`. A row not read is delivered
    * afresh, with the holds about `from`'s delivery let go. Its reminders were `from`'s: their count and clock start again at `to` (docs/plans/mailbox.md §10.11). When `to` already has a row for the message, or sent it, `to`'s
    * side stays as it is: `from`'s row is deleted, or (for `to`'s own message) left. `only`: of those, these messages alone. Returns the ids of the messages moved
@@ -742,13 +698,13 @@ export class MailboxRecords {
 
   /**
    * The Assistant's role is `to`'s (§7.7): rows sent to the role (`isRoleVia`) and held by any other session (trashed, deleted, or
-   * replaced), watched and not settled or not delivered, or moved from an older build unread (held or not, §6.3), go to `to` and are delivered afresh, read or not, their reminders counted again. A row `to` already has stays. Returns the
+   * replaced), watched and not settled or not delivered, go to `to` and are delivered afresh, read or not, their reminders counted again. A row `to` already has stays. Returns the
    * message ids moved
    */
   moveRole(to: string): string[] {
     return this.transaction(() => {
       const rows = this.rows(
-        `r.recipient <> ? AND r.via = '${ROLE_VIA}' AND ((r.settled IS NULL AND ${WATCHED}) OR (r.delivered_at IS NULL AND ${WAITING}) OR (r.settled = 'legacy' AND r.read_at IS NULL))
+        `r.recipient <> ? AND r.via = '${ROLE_VIA}' AND ((r.settled IS NULL AND ${WATCHED}) OR (r.delivered_at IS NULL AND ${WAITING}))
           ORDER BY m.created_at, m.id`,
         to,
       )
@@ -971,7 +927,7 @@ function toRecipient(r: RecipientSql): RecipientRow {
     lastError: r.last_error,
     givenAgainAt: r.given_again_at,
     turnSeq: r.turn_seq,
-    settled: r.settled === null ? null : (SETTLED.find((s) => s === r.settled) ?? 'legacy'),
+    settled: r.settled === null ? null : (SETTLED.find((s) => s === r.settled) ?? 'done'),
     settledAt: r.settled_at,
     answerId: r.answer_id,
     reminded: r.reminded,

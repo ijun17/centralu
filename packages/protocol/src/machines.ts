@@ -11,7 +11,7 @@ export type MachineId = z.infer<typeof MachineId>
 /** What unlinking a machine does, as the window's Remove and the Assistant's remove_machine both say it */
 export const UNLINK_EFFECT = "its sessions and projects leave this computer's lists. Nothing on the machine changes."
 
-/** A linked machine a hub's merged answer could not read just now (`trash.list`, `mail.tasks`) */
+/** A linked machine a hub's merged answer could not read just now (`trash.list`, `subagents.usage`) */
 export const UnreachedMachine = z.object({ machineId: z.string(), name: z.string() })
 export type UnreachedMachine = z.infer<typeof UnreachedMachine>
 

@@ -35,7 +35,7 @@
 >   it arrives when the session runs again; an error, a usage limit, an archive or a delete marks it handled and says why, owner 12-06); §10.7's state table and §10.11
 >   no longer describe the build.
 > - **§11.3, §12.2 to §12.4 (the old tool beside the new, the person's thread methods): gone.** The person's side is
->   `mail.inbox`, `mail.read`, `mail.answer`, `mail.done` and `mail.tasks` per mail, protocol 2 ([protocol.md](../protocol.md)
+>   `mail.inbox`, `mail.read`, `mail.answer` and `mail.done` per mail, protocol 2 ([protocol.md](../protocol.md)
 >   §3, §3.2); §12.3's option B is built per mail, with Done on one mail (design §8). `mail_numbers` is no longer read.
 > - **§13 (apps):** an app's session gets its work as mail from the app and the app reads the replies itself
 >   ([apps/broker-and-rpcs.md](../apps/broker-and-rpcs.md)). **§14 (linked machines):** tasks, reports and depth no
@@ -69,6 +69,12 @@ Each line: what is decided, the alternative not taken, and why. Numbers are cons
 - **D2. Kinds are `message`, `task`, `report` and `notice`.** A `task` is work a delegation tool gave; Centralu
   reports the turn it starts. A `report` is Centralu's account of how a task's turn ended. A `notice` is news from
   Centralu or an app. A `message` is anything a party writes.
+  - **Now (owner 2026-12-06, #2633): two kinds, `message` and `notice`.** Work given is a message that needs a reply,
+    and its answer is the reply; the Inbox's Tasks went with tasks. Store step 83 made each stored `task` a message that
+    needs a reply and each `report` a reply needing none, dropped `facts.legacyKind`, and settled `reported` as
+    `answered`, `gone` as `done`, and `legacy` as open where a held answer is on it or the person still owes it, else
+    `done` ([agent-host/store-migrations.md](../agent-host/store-migrations.md)). Where this plan says task, report,
+    `reported`, `gone` or `legacy` below, it is history.
   - *Not taken:* the seven kinds of today (`assign`, `question`, `answer`, `report`, `notice`, `note`, `event`,
     `store/mail.ts:32`). `assign` and `event` exist for thread state. `question`, `answer` and `note` are one kind with
     or without a reply target and `needsReply`.
@@ -122,7 +128,8 @@ Each line: what is decided, the alternative not taken, and why. Numbers are cons
   - *Not taken:* today's rule, where `send` to a session is an `assign` (`tool.ts:251`), so its turn is reported back.
     A message would then get two answers, the receiver's reply and Centralu's report.
 - **D8. When a recipient's row is settled** (only rows that are watched: a `needsReply` message or a `task`; a held
-  row that the person dismisses is deleted, not settled, §7.4):
+  row that the person dismisses is deleted, not settled, §7.4). Since 2026-12-06 the words are `answered`, `done` and
+  `withdrawn` alone (D2):
   - `answered`: the recipient sent a message whose `reply_to` is this message, **and that answer is not held**
     (settled at send, as today). While the answer is held (§7.4, §7.5), the row keeps `answer_id` and stays unsettled: it is not reminded or
     released, and its sender is told the answer is held for the person (S14). When the hold is let go the row is
@@ -780,7 +787,7 @@ sends.
 | `id` | `<hostId>.m_<ulid>`, minted by the sender's host (`mail/ids.ts`, unchanged) |
 | `sender` | an address, always what the host knows: the calling session, the person for the window's calls, `centralu`. Never an argument |
 | `sender_project` | the sender session's project id when it was sent, else null. Kept so the one hold and the request group outlive the session |
-| `kind` | `message`, `task`, `report`, `notice` (D2). A stored word this build does not know reads as `notice` |
+| `kind` | `message`, `notice` (D2; `task` and `report` until store step 83). A stored word this build does not know reads as `notice` |
 | `needs_reply` | 1 when a `message` waits for an answer (D3). Always 0 for the other kinds |
 | `reply_to` | the message this answers, or null. It must be a message the sender may read (§5.5) |
 | `root_id` | `reply_to`'s root, or the message's own id; given by the forwarding host for mail from another machine (§14) |
@@ -806,7 +813,7 @@ sends.
 | `recipient_project` | the recipient session's project id when it was sent, else null |
 | `via` | `orchestrator` when the sender named the role, else null (D15) |
 | `turn_seq` | the recipient's turn this delivery started or joined (`mail_turns.turn_seq`), null when delivered quietly outside a turn |
-| `settled` | null, or `answered`, `done`, `withdrawn`, `reported`, `gone`, `legacy` (D8) |
+| `settled` | null, or `answered`, `done`, `withdrawn` (D8; `reported`, `gone` and `legacy` until store step 83). A stored word this build does not know reads as `done` |
 | `settled_at`, `answer_id` | when, and the reply that settled it (`answered`); `answer_id` set with `settled` null is an answer still held (D8) |
 | `reminded`, `reminded_at` | how many delivered reminders named this row (0 to 2), and the last one's time |
 | `released_at`, `released_why`, `told_at` | when the row was released (D25) and why (§5.4's `why` words), and when its sender was told what became of the row (its gathered notice listed it); null until then |
@@ -846,7 +853,6 @@ task is never reminded: its report settles it.
 | `pairTurns` | notice | `{ sessions: [a, b], turns }`: the mail between two sessions started more than 20 turns in the hour with no word from the person (D32, S18); for the person only |
 | `asker` | notice | for the orchestrator: whose requests a reminder is about (§7.6) |
 | `handedOver` | notice | a handoff or the role's move put this row here (§7.7) |
-| `legacyKind` | any | the kind it had in its thread (adopted rows) |
 | `fromScript` | task | `{ credential }`: the person's task a script started (§8.1, #1468): the label the host wrote from the script's connection; `mail read` and the Inbox name the script, not the person |
 | `agentDepth` | task | the agent depth a task from another computer's session gives the session here while it works on it (#838, #1948 step 6; [security-boundaries/cross-project-and-machines.md](../security-boundaries/cross-project-and-machines.md)) |
 | `question` | message | `true`: the sending session marked it as a question (`kind: "question"`, or `choices`), kept only on a message that needs a reply; a question to a session's giver holds that giver's turn-ended report until it is answered or handled (#2348, §10.6.3) |
@@ -866,7 +872,7 @@ message is one line: its id, its sender's relation word, and "its words are not 
 The orchestrator's request words are read only in the request's own turn, as today (§7.6).
 
 **The person looks in** (owner 2026-11-14, #1577). The person, through the window's credential alone (`mail.thread` and
-`mail.tasks` are `window` class), may read any chain on their host, read-only. A chain they are not in (no message of it
+`mail.tasks` were `window` class; both are gone, #2633), may read any chain on their host, read-only. A chain they are not in (no message of it
 sent by them, sent to them, or held for them) opens whole, every message shown, with `lookIn: true`; nothing in it is
 marked read, delivered, settled or held for anyone, and neither a reply nor a close is taken (`mail.close` refuses it
 `not_yours`). In a chain they are in, the sessions' messages to each other show too, read-only: what is read for the

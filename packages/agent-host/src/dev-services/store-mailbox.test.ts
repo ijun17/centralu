@@ -121,7 +121,7 @@ describe('writing and the chain', () => {
     expect(box.message(a)?.facts.outcome).toBeUndefined()
     expect(box.message(b)?.facts).toEqual({})
     expect(box.message(b)?.facts).toEqual({})
-    expect(box.recipient(a, B)).toMatchObject({ settled: 'legacy', releasedWhy: null })
+    expect(box.recipient(a, B)).toMatchObject({ settled: 'done', releasedWhy: null })
     expect(warn).toHaveBeenCalledTimes(1)
     // A key a newer build added is kept
     db.prepare(`UPDATE mail SET facts = '{"quiet":true,"newer":{"x":1}}' WHERE id = ?`).run(b)
@@ -143,12 +143,12 @@ describe('reading', () => {
 
 describe('delivery', () => {
   // A withdrawn mail is still delivered: withdrawing takes only its needs-reply mark down (design §5.4)
-  it('pendingFor lists what may be delivered, oldest first, withdrawn too; due, held, read and gone rows are not', () => {
+  it('pendingFor lists what may be delivered, oldest first, withdrawn too; due, held, read and released rows are not', () => {
     const { box, send } = world()
     const ids = [send({ sender: A }, B), send({ sender: A }, to(B, { dueAt: NOW + 1000 })), send({ sender: A }, to(B, { held: 'policy' })), send({ sender: A }, B), send({ sender: A, needsReply: true }, B), send({ sender: A, needsReply: true }, B)]
     box.markRead(B, [ids[3] ?? ''], NOW)
     box.settle(ids[4] ?? '', B, 'withdrawn', NOW)
-    box.settle(ids[5] ?? '', B, 'gone', NOW)
+    box.markReleased(ids[5] ?? '', B, NOW, 'error')
     expect(box.pendingFor(B, NOW).map((p) => p.message.id)).toEqual([ids[0], ids[4]])
     expect(box.pendingFor(B, NOW + 1000).map((p) => p.message.id)).toEqual([ids[0], ids[1], ids[4]])
     expect(box.dueRecipients()).toEqual([B])
@@ -176,7 +176,7 @@ describe('delivery', () => {
   it('a task given again loses its mark whenever it stops waiting for that delivery: released, or moved with the role (#2369)', () => {
     const { box, send } = world()
     const givenAgain = (recipient: string, over: Partial<NewRecipient> = {}) => {
-      const id = send({ sender: A, kind: 'task' }, to(recipient, over))
+      const id = send({ sender: A, needsReply: true }, to(recipient, over))
       box.markDelivered(recipient, [id], NOW, 3)
       expect(box.undeliver(recipient, [id], NOW, { at: NOW + 1 })).toEqual([id])
       expect(box.recipient(id, recipient)?.givenAgainAt).toBe(NOW + 1)
@@ -193,13 +193,12 @@ describe('delivery', () => {
 })
 
 describe('settling and waiting', () => {
-  it('only needsReply messages and tasks are watched and settled; a held answer keeps the row open until dropped', () => {
+  it('only needsReply messages are watched and settled; a held answer keeps the row open until dropped', () => {
     const { box, send } = world()
     const plain = send({ sender: A }, B)
     const ask = send({ sender: A, needsReply: true }, B, C)
-    const task = send({ sender: A, kind: 'task' }, C)
     expect(box.settle(plain, B, 'done', NOW)).toBe(0)
-    expect(box.watchedFrom(A).map((r) => `${r.messageId}>${r.recipient}`)).toEqual([`${ask}>${B}`, `${ask}>${C}`, `${task}>${C}`])
+    expect(box.watchedFrom(A).map((r) => `${r.messageId}>${r.recipient}`)).toEqual([`${ask}>${B}`, `${ask}>${C}`])
 
     box.answerHeld(ask, B, 'h1.m_answer')
     expect(box.recipient(ask, B)).toMatchObject({ settled: null, answerId: 'h1.m_answer' })
@@ -209,7 +208,7 @@ describe('settling and waiting', () => {
     expect(box.settle(ask, B, 'done', NOW)).toBe(0)
     expect(box.recipient(ask, B)).toMatchObject({ settled: 'answered', settledAt: NOW, answerId: 'h1.m_answer2' })
     expect(box.settle(ask, 'all', 'withdrawn', NOW)).toBe(1)
-    expect(box.watchedFrom(A).map((r) => r.messageId)).toEqual([task])
+    expect(box.watchedFrom(A)).toEqual([])
   })
 
   it('markReleased writes once', () => {
@@ -385,17 +384,6 @@ describe('what a store must not trust', () => {
     expect(box.feedOf(A, { before: 'h1.m_gone', limit: 10 })).toEqual([])
   })
 
-  it('a handoff moves the original’s unread rows that are settled legacy (moved from threads) too', () => {
-    const { box, send, db } = world()
-    const report = send({ sender: 'centralu', kind: 'report' }, A)
-    const readOne = send({ sender: C }, A)
-    box.markRead(A, [readOne], NOW)
-    db.prepare(`UPDATE mail_recipients SET settled = 'legacy', settled_at = ?`).run(NOW)
-    expect(box.moveRows(A, B, 'all')).toEqual([report])
-    expect(box.recipient(report, B)).toMatchObject({ settled: 'legacy', readAt: null })
-    expect(box.recipient(readOne, A)).toBeDefined()
-  })
-
   it('the per-recipient reads use an index, not a scan of the tables', () => {
     const { box, send, db } = world()
     const prepare = db.prepare.bind(db)
@@ -437,7 +425,7 @@ describe('what a store must not trust', () => {
 })
 
 describe('what the message service reads (M2)', () => {
-  it('unreadFor lists what a recipient may read and has not, delivered or not and withdrawn or not, and leaves out what is held out, gone or read', () => {
+  it('unreadFor lists what a recipient may read and has not, delivered or not and withdrawn or not, and leaves out what is held out or read', () => {
     const { box, send } = world()
     const plain = send({ sender: A }, B)
     const delivered = send({ sender: C }, B)
@@ -447,12 +435,10 @@ describe('what the message service reads (M2)', () => {
     send({ sender: A }, to(B, { held: 'loop' }))
     const uncertain = send({ sender: A }, to(B, { held: 'uncertain' }))
     const withdrawn = send({ sender: A, needsReply: true }, B)
-    const gone = send({ sender: A, needsReply: true }, B)
     const elsewhere = send({ sender: A }, C)
     box.markDelivered(B, [delivered], NOW, 1)
     box.markRead(B, [read], NOW)
     box.settle(withdrawn, B, 'withdrawn', NOW)
-    box.settle(gone, B, 'gone', NOW)
     expect(box.unreadFor(B).map((p) => p.row.messageId)).toEqual([plain, delivered, uncertain, withdrawn])
     expect(box.unreadFor(B)[0]?.message.id).toBe(plain)
     expect(box.unreadFor(C).map((p) => p.row.messageId)).toEqual([elsewhere])

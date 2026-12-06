@@ -405,13 +405,13 @@ Where it is stored:
 - `mail`: one row per mail (v65, `MailboxRecords` in `dev-services/store/mailbox.ts`). Written and read: `id`, `sender`,
   `sender_project`, `needs_reply`, `reply_to` (the one mail it answers), `root_id` (the first mail of its reply chain, which
   `read` and the person's Inbox follow), `body`, `facts` (Centralu's: the choice picked, why a mail was handled, …),
-  `choices` (v70), `dedupe_key` (one notice per key) and `created_at`. `kind` is `message` or `notice` for this build's mail;
-  `task` and `report` rows an earlier build wrote are read as mail (a task as mail that needs a reply), and a report owed to
-  another computer is dropped, said in the log. `origin` says how a mail came (`mail`, or an earlier build's task's origin). `subject` (v71) is written only when
+  `choices` (v70), `dedupe_key` (one notice per key) and `created_at`. `kind` is `message` or `notice`
+  (owner 12-06, #2633: store step 83 made an earlier build's `task` a message that needs a reply and its `report` a reply
+  that needs none). `origin` says how a mail came (`mail`, or an earlier build's task's origin). `subject` (v71) is written only when
   a mail across carries one and read only as the Inbox's first line of an older chain. Written as their defaults and
   never read, kept for the contract step (design §11): `cause_id` (null), `depth` (0), `urgent` (0), `legacy_thread` (null).
 - `mail_recipients`: one recipient's row for a mail: due, attempted, delivered, read, settled (`answered`, `done`,
-  `withdrawn`; `reported`, `gone` and `legacy` from earlier builds), the reply that answered it, its reminders
+  `withdrawn`), the reply that answered it, its reminders
   (`reminded`, `reminded_at`) and why it was handled.
 - `mail_turns`: who started each turn of a session (`message_id`, `starter_id`, `started_by`) and how it ended, read for
   the warning count per pair. `thread_id` is written null.

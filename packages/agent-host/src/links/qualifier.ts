@@ -305,21 +305,6 @@ export class Qualifier {
     return app?.kind === 'app' && app.host === t.own ? { ...p, address: appAddress(t.hub, this.id(app.projectId), app.appId) } : p
   }
 
-  /** A `mail.tasks` row: its parties in the hub's terms, and its id qualified so the row opens there (`mail.read`) */
-  taskRow(t: unknown): unknown {
-    return isObj(t) ? { ...t, id: this.maybeId(t.id), owner: this.mailParty(t.owner), assignee: this.mailParty(t.assignee) } : t
-  }
-
-  /**
-   * A `mail.tasks` answer's rows in the hub's terms (`taskRow`), but for the items of this machine's own Inbox: a row its own person gave or has, and one
-   * held there by an earlier build. The hub shows nothing of that Inbox (`mail.inbox` is the hub's own), so such a row could be neither
-   * answered nor marked done here, and would stand in the hub's Needs you as the hub's person's own
-   */
-  taskRows(rows: unknown): unknown[] {
-    const own = (p: unknown) => isObj(p) && p.address === PERSON
-    return (Array.isArray(rows) ? rows : []).flatMap((t: unknown) => (isObj(t) && (own(t.owner) || own(t.assignee) || t.state === 'held') ? [] : [this.taskRow(t)]))
-  }
-
   /** A mail of this machine as `mail.read` opens it: every party in the hub's terms. Mail ids are every host's */
   mailOpened(v: unknown): unknown {
     if (!isObj(v)) return v

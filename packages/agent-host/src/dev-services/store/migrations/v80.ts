@@ -58,7 +58,39 @@ export class StepsV80 extends MigrationRange {
          */
         run: () => this.chainsDoneByMail(),
       },
+      {
+        to: 83,
+        breaksOlderReaders: false,
+        /**
+         * Mail has two kinds (#2633, owner 12-06): a message and Centralu's notice. Tasks, reports and the Inbox's Tasks go, and so do the words
+         * earlier builds left that only they read. A task is a message that needs a reply; a report is a message, a reply to the task it answers
+         * (`reply_to` kept), needing none. `facts.legacyKind`, the word a thread message had before step 75, goes. A row settled `reported` is
+         * `answered`, as a reply answers a message now. A row settled `gone` (its session went) is `done`, as this build settles what waited on
+         * an archived session, so a session restored gets it. A row settled `legacy` (step 75's move) is open again where it still waited on
+         * someone: a held answer is on it (`answerHeld`), or it is the person's and needs their reply, which their Inbox still showed; any other
+         * is `done`.
+         *
+         * **Not breaking.** Only kinds and words every build the floor (75) admits writes itself, read there as it reads its own: such a build
+         * after a rollback lists a former task as a question and a former report as a message, and a task the person sent that was reported
+         * shows answered rather than waiting for their review.
+         */
+        run: () => this.twoKinds(),
+      },
     ]
+  }
+
+  /** Step 83: tasks and reports as messages, and the settled words and facts no build reads now as the nearest it does */
+  private twoKinds(): void {
+    if (!this.hasTable('mail') || !this.hasTable('mail_recipients')) return
+    this.db.exec(`
+      UPDATE mail SET kind = 'message', needs_reply = 1 WHERE kind = 'task';
+      UPDATE mail SET kind = 'message', needs_reply = 0 WHERE kind = 'report';
+      UPDATE mail SET facts = json_remove(facts, '$.legacyKind') WHERE json_valid(facts) AND json_type(facts, '$.legacyKind') IS NOT NULL;
+      UPDATE mail_recipients SET settled = 'answered' WHERE settled = 'reported';
+      UPDATE mail_recipients SET settled = NULL, settled_at = NULL
+       WHERE settled = 'legacy' AND (answer_id IS NOT NULL OR (recipient = 'person' AND message_id IN (SELECT id FROM mail WHERE needs_reply = 1)));
+      UPDATE mail_recipients SET settled = 'done' WHERE settled IN ('legacy', 'gone');
+    `)
   }
 
   /** Step 82: in each chain the person closed, the mails sent at or before the close: the person's rows read, and each open mark settled as the close settled it */

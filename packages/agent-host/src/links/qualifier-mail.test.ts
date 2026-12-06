@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Qualifier } from './qualifier.js'
 
 /**
- * A linked machine's mail in the hub's terms (#2268): the hub lists the machine's Tasks and opens its mail, so every party they name reads as the
+ * A linked machine's mail in the hub's terms (#2268): the hub opens the machine's mail, so every party it names reads as the
  * hub's mail names it (docs/plans/linked-mail.md §6), and the machine's mail news reaches the hub's windows without being news for the person.
  */
 
@@ -61,24 +61,6 @@ describe("a linked machine's mail parties in the hub's terms", () => {
     expect(machine(null).mailParty(own)).toEqual(own)
     expect(machine(null).mailParty(party(`session:${HUB}/person`))).toMatchObject({ address: 'person', kind: 'person' })
     expect(new Qualifier('m1', 1).mailParty(own)).toEqual(own)
-  })
-
-  it('qualifies a Tasks row’s id so it opens on the machine', () => {
-    expect(machine().taskRow({ id: ROOT, owner: party(`session:${OWN}/w1`, { sessionId: 'w1' }), assignee: party('person', { kind: 'person' }), state: 'open' })).toEqual({
-      id: `m1.${ROOT}`,
-      owner: party(`session:${HUB}/m1.w1`, { sessionId: 'm1.w1' }),
-      assignee: party('person', { kind: 'person' }),
-      state: 'open',
-    })
-  })
-
-  it("leaves out the items of the machine's own Inbox: what its own person gave or has, and what an earlier build held there for them", () => {
-    const w1 = party(`session:${OWN}/w1`, { sessionId: 'w1' })
-    const me = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
-    const t = (owner: unknown, assignee: unknown, state = 'open') => ({ id: ROOT, owner, assignee, state })
-    const rows = machine().taskRows([t(me, w1), t(w1, me), t(w1, party(`session:${OWN}/w2`), 'held'), t(w1, party(`session:${HUB}/person`)), 3])
-    // What it cannot read passes as it is, for the window's parse
-    expect(rows).toEqual([{ ...t(party(`session:${HUB}/m1.w1`, { sessionId: 'm1.w1' }), me), id: `m1.${ROOT}` }, 3])
   })
 
   it('names every party of an opened mail in the hub’s terms', () => {

@@ -874,7 +874,7 @@ export class SessionManager {
       mailRuns: (id) => self.mail.mailRuns(id),
       mailWork: (id) => {
         try {
-          return self.mail.hooks?.openWork?.(id) ?? { unanswered: [], owed: [] }
+          return self.mail.hooks?.openWork?.(id) ?? []
         } catch (e) {
           console.error(`[mail] ${id.slice(0, 8)}: its open work could not be read (${errorMessage(e)})`)
           return null
