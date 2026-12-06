@@ -5,6 +5,7 @@ import { isObj } from '../../json-value.js'
 import { parseJson } from './json.js'
 import { MailFacts, RELEASE_WHY, type HandledWhy, type ReleaseWhy } from './mail-facts.js'
 import { oneRow } from './rows.js'
+import { oldKind, oldSettled } from './old-mail-words.js'
 
 /*
  * Mail without threads (#1684, docs/plans/mailbox.md §5, §6, store step v65): messages addressed to parties, and each
@@ -13,7 +14,7 @@ import { oneRow } from './rows.js'
  * tables before slice M3a.
  *
  * **A word this build does not know reads as a default** (docs/stored-shapes.md): a kind as `notice`, a `settled` word as
- * `done`, a release reason as null. A `facts` key that does not read is left out, and a `facts` that is not an object
+ * `done`, a release reason as null. A word an earlier build wrote reads as store step 83 maps it (`old-mail-words.ts`). A `facts` key that does not read is left out, and a `facts` that is not an object
  * reads as `{}` (`factsFrom`).
  */
 
@@ -614,7 +615,8 @@ export class MailboxRecords {
                OR answer_id IS NULL AND @answerId IS NOT NULL
                OR released_at IS NULL AND @releasedAt IS NOT NULL)`,
         )
-        .run(row).changes > 0
+        // A peer of an earlier build tells its own words: stored as this build's (`old-mail-words.ts`)
+        .run({ ...row, settled: row.settled === null ? null : (oldSettled(row.settled) ?? row.settled) }).changes > 0
     )
   }
 
@@ -819,8 +821,8 @@ export class MailboxRecords {
       id: r.id,
       sender: r.sender,
       senderProject: r.sender_project,
-      kind: MAIL_KINDS.find((k) => k === r.kind) ?? 'notice',
-      needsReply: r.needs_reply === 1,
+      kind: MAIL_KINDS.find((k) => k === r.kind) ?? oldKind(r.kind)?.kind ?? 'notice',
+      needsReply: r.needs_reply === 1 || oldKind(r.kind)?.needsReply === true,
       replyTo: r.reply_to,
       rootId: r.root_id,
       causeId: r.cause_id,
@@ -927,7 +929,7 @@ function toRecipient(r: RecipientSql): RecipientRow {
     lastError: r.last_error,
     givenAgainAt: r.given_again_at,
     turnSeq: r.turn_seq,
-    settled: r.settled === null ? null : (SETTLED.find((s) => s === r.settled) ?? 'done'),
+    settled: r.settled === null ? null : (SETTLED.find((s) => s === r.settled) ?? oldSettled(r.settled) ?? 'done'),
     settledAt: r.settled_at,
     answerId: r.answer_id,
     reminded: r.reminded,

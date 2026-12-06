@@ -26,6 +26,7 @@ import { SettingsRecords } from './store/settings.js'
 import { UsageRecords } from './store/usage-history.js'
 import { TrashRecords } from './store/trash.js'
 import { SubagentStepRecords } from './store/subagent-steps.js'
+import { OLD_MAIL_WORDS_STEP, rewriteOldMailWords } from './store/old-mail-words.js'
 
 // The shapes the store hands out are defined beside the code that reads them; they are named here as they always were
 
@@ -124,6 +125,8 @@ export class Store extends MigrationRunner {
       this.db.pragma(`journal_size_limit = ${WAL_SIZE_LIMIT}`)
       this.db.exec(readFileSync(SCHEMA_PATH, 'utf8'))
       this.migrate()
+      // Mail a rolled-back build wrote in its words after store step 83 reads as that step mapped it (#2633)
+      if (this.schemaVersion >= OLD_MAIL_WORDS_STEP) rewriteOldMailWords(this.db)
     } catch (e) {
       /*
        * A store that is refused or fails a step is closed before the error leaves: nobody holds this object to close it

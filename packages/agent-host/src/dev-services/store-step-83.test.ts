@@ -74,6 +74,8 @@ function v82(file?: string) {
     heldAnswer: written(s, 'h1.m_held', { kind: 'message', needsReply: true, settled: 'legacy', answerId: 'h1.m_answer' }),
     personOwed: written(s, 'h1.m_person', { kind: 'message', needsReply: true, to: PERSON, settled: 'legacy' }),
     personNote: written(s, 'h1.m_personNote', { kind: 'message', to: PERSON, settled: 'legacy' }),
+    // A task to the person, its needs-reply mark down as an earlier build wrote a task's: never in their Waiting (review L11)
+    personTask: written(s, 'h1.m_personTask', { kind: 'task', to: PERSON, settled: 'legacy' }),
     sessionOwed: written(s, 'h1.m_session', { kind: 'message', needsReply: true, settled: 'legacy' }),
     gone: written(s, 'h1.m_gone', { kind: 'task', settled: 'gone' }),
     answered: written(s, 'h1.m_answered', { kind: 'message', needsReply: true, settled: 'answered', answerId: 'h1.m_a2' }),
@@ -104,6 +106,7 @@ describe('store step 83', () => {
     expect(settled(s, ids.heldAnswer)).toEqual({ settled: null, settled_at: null, answer_id: 'h1.m_answer' })
     expect(settled(s, ids.personOwed)).toEqual({ settled: null, settled_at: null, answer_id: null })
     expect(settled(s, ids.personNote)).toEqual({ settled: 'done', settled_at: 150, answer_id: null })
+    expect(settled(s, ids.personTask)).toEqual({ settled: 'done', settled_at: 150, answer_id: null })
     expect(settled(s, ids.sessionOwed)).toEqual({ settled: 'done', settled_at: 150, answer_id: null })
     expect(settled(s, ids.gone)).toEqual({ settled: 'done', settled_at: 150, answer_id: null })
     expect(settled(s, ids.answered)).toEqual({ settled: 'answered', settled_at: 150, answer_id: 'h1.m_a2' })
@@ -132,5 +135,28 @@ describe('store step 83', () => {
     // The kinds and settled words a build of v82 writes itself (its `MAIL_KINDS` and `SETTLED`): no default stands in for any of them
     expect(back.raw.prepare<[], { kind: string }>(`SELECT DISTINCT kind FROM mail`).all().map((r) => r.kind)).toEqual(['message'])
     expect(new Set(back.raw.prepare<[], { settled: string | null }>(`SELECT settled FROM mail_recipients`).all().map((r) => r.settled))).toEqual(new Set([null, 'answered', 'done']))
+  })
+
+  it('reads what a rolled-back build writes after the step as the step maps it, and the next open rewrites it so (review D3)', () => {
+    const dir = tempRoot('cc-store-83-back-')
+    dirs.push(dir)
+    const file = `${dir}/store.db`
+    v82(file).s.upgrade(83)
+    stores.splice(0).forEach((x) => x.close())
+    // The previous build again, after a rollback: it writes its own words, which step 83, already run, never sees
+    const back = open(82, file)
+    const task = written(back, 'h1.m_late', { kind: 'task' })
+    const report = written(back, 'h1.m_lateReport', { kind: 'report', replyTo: 'h1.m_late', settled: 'reported' })
+    const gone = written(back, 'h1.m_lateGone', { kind: 'message', needsReply: true, settled: 'gone' })
+    // In between, this build's readers read them as the step maps them
+    expect(back.mailbox.message(task)).toMatchObject({ kind: 'message', needsReply: true })
+    expect(back.mailbox.message(report)).toMatchObject({ kind: 'message', needsReply: false, replyTo: task })
+    expect([back.mailbox.recipient(report, B)?.settled, back.mailbox.recipient(gone, B)?.settled]).toEqual(['answered', 'done'])
+    back.close()
+    stores.pop()
+    // And this build's next open rewrites them
+    const again = open(83, file)
+    expect([raw(again, task)?.kind, raw(again, task)?.needs_reply, raw(again, report)?.kind]).toEqual(['message', 1, 'message'])
+    expect([settled(again, report)?.settled, settled(again, gone)?.settled]).toEqual(['answered', 'done'])
   })
 })
