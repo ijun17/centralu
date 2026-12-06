@@ -210,9 +210,9 @@ export class MailDelivery {
     if (state.kind !== 'ready') return
     const items = this.mailbox.pending(recipient)
     if (items.length === 0) return
-    // A stopped session's own rest does not undo the stop by waking it (owner 12-06): mail sent after the stop does, with all that waited
+    // A stopped session's own rest does not undo the stop by waking it (owner 12-06): a message sent after the stop does, with all that waited; a notice does not
     const since = state.stoppedAt
-    if (since !== undefined && !items.some((i) => i.message.createdAt > since)) return
+    if (since !== undefined && !items.some((i) => i.message.kind === 'message' && i.message.createdAt > since)) return
     const ids = items.map((i) => i.message.id)
     const { text, whole } = this.mailbox.input(recipient, items)
     const listed: ListedMail[] = items.map((i) => ({ messageId: i.message.id, relation: relationOf(i.message.sender) }))

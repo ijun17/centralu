@@ -192,7 +192,8 @@ module's (`MailTexts`, `tools/mail-texts.ts`). The plan and its history: [plans/
   and tells no one. A reader that errs, hits a usage limit, is archived or deleted owing replies has them marked handled
   and each sender told why (W19). One the person or another session stopped still owes them (owner 12-06): each sender is
   told once that it gets the mail when the reader runs again. Until it does, what waited at the stop is not delivered and
-  no reminder fires; mail sent after the stop wakes it as any mail, and what waited goes with it. An archived session's is
+  no reminder fires; a message sent after the stop wakes it as any mail, and what waited goes with it (a notice does not wake it,
+  owner 12-06: it waits for the next message). An archived session's is
   kept for it, and a restored one gets it. W16, W18 and W19 are stored as mail
   from Centralu, found with `mail find`; a reply to one is refused.
 - **Who may be mailed.** A session in an untrusted project takes no new mail (the send is refused with why); what it

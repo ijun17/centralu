@@ -210,6 +210,21 @@ describe('a reader that stops owing replies (W19)', () => {
     expect(notices(w, A).map((n) => n.body).sort()).toEqual([`stopped ${m.id} by b: person`, `stopped ${waiting.id} by b: person`].sort())
   })
 
+  // Owner 12-06 (review L1): only mail wakes a stopped session; a notice after the stop waits for the next message and goes with it
+  it('a notice after a stop does not wake the stopped reader; a message after it does, and the notice goes with it', async () => {
+    const w = world()
+    w.hooks.stopped?.('b', 'stopped')
+    w.clock.t += 10
+    const n = w.mailbox.notice(B, { body: 'A child of yours stopped.', facts: {} })
+    await w.advance(0)
+    expect(w.to('b')).toEqual([])
+    const m = send(w, 'Which branch?', true)
+    await w.advance(0)
+    const given = w.to('b').map((x) => x.input.text).join('\n')
+    expect(given).toContain(n!.id)
+    expect(given).toContain(m.id)
+  })
+
   it('tells each sender once per mail, not once per stop: a reader stopped again before it answers tells nobody again (review L2)', async () => {
     const w = world()
     const m = send(w, 'Which branch?', true)
