@@ -16,12 +16,12 @@
     },
     "packages/agent-host": {
       "files": 563,
-      "ftaOver60": 76,
+      "ftaOver60": 71,
       "clones": 16,
       "duplicatedPercent": 0.29,
       "similarFunctions": 4,
-      "sameNameHelpers": 61,
-      "prosePairs": 92,
+      "sameNameHelpers": 60,
+      "prosePairs": 70,
       "classListPairs": 0
     },
     "packages/common": {
@@ -51,7 +51,7 @@
       "duplicatedPercent": 0.27,
       "similarFunctions": 0,
       "sameNameHelpers": 7,
-      "prosePairs": 32,
+      "prosePairs": 19,
       "classListPairs": 0
     },
     "packages/protocol": {
@@ -61,17 +61,17 @@
       "duplicatedPercent": 1.06,
       "similarFunctions": 0,
       "sameNameHelpers": 5,
-      "prosePairs": 6,
+      "prosePairs": 0,
       "classListPairs": 0
     },
     "packages/ui": {
       "files": 340,
-      "ftaOver60": 43,
+      "ftaOver60": 42,
       "clones": 12,
       "duplicatedPercent": 0.35,
       "similarFunctions": 2,
       "sameNameHelpers": 21,
-      "prosePairs": 31,
+      "prosePairs": 27,
       "classListPairs": 236
     }
   },
@@ -79,14 +79,14 @@
     "fanOut": {
       "packages/agent-host/src/main.ts": 83,
       "packages/agent-host/src/sessions/manager.ts": 79,
-      "packages/ui/src/app/App.tsx": 42,
-      "packages/ui/src/features/settings/Settings.tsx": 40,
+      "packages/ui/src/app/App.tsx": 40,
+      "packages/ui/src/features/settings/Settings.tsx": 39,
       "packages/platform/src/mock/index.ts": 39,
       "packages/ui/src/features/files/fileIcon.ts": 38,
-      "packages/agent-host/src/rpc.ts": 33,
-      "packages/agent-host/src/sessions/session-start.ts": 33,
-      "packages/protocol/src/client.ts": 35,
-      "packages/protocol/src/index.ts": 35,
+      "packages/agent-host/src/rpc.ts": 32,
+      "packages/agent-host/src/sessions/session-start.ts": 31,
+      "packages/protocol/src/client.ts": 34,
+      "packages/protocol/src/index.ts": 34,
       "packages/agent-host/src/apps/external/runtime.ts": 32,
       "packages/agent-host/src/sessions/session-events.ts": 27,
       "packages/agent-host/src/adapters/codex/session.ts": 28,

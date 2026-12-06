@@ -12,7 +12,8 @@ session's apps (and so at every call):
 
 | App | When | Asks the person |
 |---|---|---|
-| Another project's app | The person shares it (off by default), its project is trusted, and it is not `invalid`, `untrusted` or `failed` | Once per pair of projects, in the calling session: the consent card (Allow once, Always for this pair, Deny). "Always" is kept per (from project, to project, `apps`) in `project_consents` (store v44) and listed in Settings, where revoking it detaches what it allowed. "Once" lasts for that attachment; a denial is not remembered |
+| A linked machine's shared app (#1938, below) | Its machine lists it for this session: shared there, or its project's root app, of a trusted project | Every time, in the calling session: the project's card naming the machine (Allow once, Deny); nothing is kept. "Once" lasts for that attachment; a denial is not remembered |
+| Another project's inner app on this computer | Never, shared or not: it is that project's (`app find` does not list it, and a call to it is refused with the `mail send` that gives the work to one of that project's sessions) | — |
 | User-folder app | Not `invalid`, `unconfirmed` or `failed` | Never: the person put it in their own folder to use across projects |
 | Another project's root app (#1141) | Its project is trusted (an untrusted project's apps are never attached, under any preset, `auto` included), and it is not `invalid` or `failed`. Found as `<project>/<id>`, and attached by its bare id too when one project's root app has it | Never, as a user-folder app: it took that app's place. It has no share switch: its project's trust decides (owner), and the trust card lists the project's apps ([trust-lifecycle-calls.md](trust-lifecycle-calls.md#trust)) |
 | This project's own app | Already attached by decision 4 | — |
@@ -35,9 +36,11 @@ Assistant had seen, when its folder becomes a project in place (#1141), stays at
 own, under the name it called it by (`UserAppAdoptionRecords.carry`).
 
 **Sharing** is the person's choice, per project app: "Share with other projects" in Settings → Apps,
-or the Share button in the app's header (`apps.setShared`). It is kept in the store's settings table
+or the Share button in the app's header (`apps.setShared`). It lets the sessions of a hub this computer is linked to
+attach the app (a machine lists its shared and root apps, `links/apps-across.ts`); this computer's other projects do not
+attach another project's inner app, shared or not. It is kept in the store's settings table
 (`app_shared:<project>/<app>`, absent means off) and reported in the app list (`shared: true`).
-Turning it off detaches the app from every session that attached it.
+Turning it off detaches the app from every hub session that attached it.
 
 **Attaching, per agent** (#2231): the same on every CLI, ACP agents included. The `app` tool counts the session's apps
 at each call, so an app reached is callable on the next call, the same turn included, and one taken away is refused at
@@ -59,8 +62,9 @@ name, and approval follows the calling session's preset (decision 5).
 
 **How long.** Until the session is deleted. The list is kept per session in
 the store's settings table (`session_apps:<session>`), so it survives the host restarting and the
-session resuming. It is checked again on every count: sharing turned off, the "always" revoked,
-either project untrusted, or the app becoming unusable takes it away at once, on every CLI.
+session resuming. It is checked again on every count: sharing turned off, either project untrusted, or the app
+becoming unusable takes it away at once, on every CLI. An attachment an earlier build kept under a remembered "always"
+for a pair of this computer's projects is not read.
 
 **On another machine** (#1938, [plans/remote-hub.md](../plans/remote-hub.md) §13). On a hub, `app find` also lists
 what each connected machine lets this session attach, as `<machine>/<project>/<app>`, and names a machine it could not

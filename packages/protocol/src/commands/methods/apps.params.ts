@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AppId, ProjectConsentKind, ProjectId, SessionId } from '../../entities.js'
+import { AppId, ProjectId, SessionId } from '../../entities.js'
 import { machineParam } from '../machine-fields.js'
 
 /** Params of the `apps` methods, parsed by the host (docs/apps/broker-and-rpcs.md "RPCs and events"). Results: ./apps.results.ts */
@@ -105,23 +105,12 @@ export const appsParams = {
   }),
   /** Clears a failed app's run of failures and stops it if up; does not start it (the next need does) */
   'apps.restart': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
-  /**
-   * A user-folder app only (git withdraws a project app): its folder goes to `app-trash/` and it is detached from every
-   * session. With `machine`, removed there; this host's app of the same id is untouched.
-   */
+  /** A user-folder app only (git withdraws a project app): to `app-trash/`, detached everywhere; `machine`: removed there only */
   'apps.remove': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
   /** In memory since the host started, newest first. What lasts is `apps.runs` */
   'apps.errors': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
   /** docs/apps/view-theme-layout-drag.md "Dragging an item out of a view": the apps/attaching.md rule and what the live agent has */
   'apps.reach': z.object({ sessionId: SessionId, appId: AppId, projectId: ProjectId.nullable() }),
-  /** 'apps': its apps attach to the caller. Newest first */
-  'projectConsents.list': z.object({}),
-  /** The next reach from that project to that one asks again */
-  'projectConsents.revoke': z.object({
-    fromProjectId: ProjectId,
-    toProjectId: ProjectId,
-    kind: ProjectConsentKind,
-  }),
   'apps.permissions': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
   /** A forgotten deny lets the app use it again; an allow decides nothing (#2633 Q4) */
   'apps.forgetPermission': z.object({

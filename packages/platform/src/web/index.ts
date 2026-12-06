@@ -444,10 +444,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       list: () => rpc.call('approvals.rules', {}),
       remove: (id) => done(rpc.call('approvals.deleteRule', { id })),
     },
-    consents: {
-      list: () => rpc.call('projectConsents.list', {}),
-      revoke: (fromProjectId, toProjectId, kind) => done(rpc.call('projectConsents.revoke', { fromProjectId, toProjectId, kind })),
-    },
     mail: {
       inbox: (before) => rpc.call('mail.inbox', before === undefined ? {} : { before }),
       read: (id) => rpc.call('mail.read', { id }),

@@ -21,8 +21,6 @@ export type AppsSlice = {
   appArrivals: AppArrival[]
   appsSeen: Record<string, string[]>
   dismissAppArrival(key: string): void
-  /** Raised when a cross-project consent is added or revoked (#371): Settings reads its list again */
-  projectConsentsVersion: number
   /**
    * Removes a user-folder app (M4 A-7), on `machine` only (#82); the caller confirms first. Returns whether it was
    * removed; a failure is toasted.

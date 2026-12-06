@@ -198,11 +198,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'commands.state': project(fields({ runs: each(run) })),
   'commands.log': project(fields({ run })),
   'commands.resize': project(),
-  'projectConsents.revoke': {
-    kind: 'project',
-    key: 'fromProjectId',
-    params: (p, q) => ({ ...p, toProjectId: q.strip(p.toProjectId, 'The project the consent reaches') }),
-  },
 
   // ── Per machine, named by an optional `machine` parameter ───────────────────────────────
   'agents.capabilities': { kind: 'machine' },
@@ -237,7 +232,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'projects.reorder': MERGE,
   'messages.search': MERGE,
   'apps.list': MERGE,
-  'projectConsents.list': MERGE,
   'approvals.rules': MERGE,
   'approvals.deleteRule': MERGE,
   'trash.list': MERGE,

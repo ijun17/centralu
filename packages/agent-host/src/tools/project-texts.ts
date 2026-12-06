@@ -48,7 +48,7 @@ export const CONSENT_TEXTS: ConsentTexts = {
   callerGone: CALLER_GONE,
   projectGone: 'That project is no longer registered',
   reachAnswer: (from, to, decision) => {
-    const label = to.machine ? `${to.project} on ${to.machine}` : to.project
+    const label = `${to.project} on ${to.machine}`
     return decision === 'deny' ? `The person did not allow ${from} to reach ${label} this way. Do not ask again unless they tell you to.` : questionWithdrawn(`${label} was not reached`)
   },
 }

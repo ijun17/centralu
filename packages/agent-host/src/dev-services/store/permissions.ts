@@ -1,14 +1,4 @@
 import type Database from 'better-sqlite3'
-import { ProjectConsentKind } from '@cc/protocol'
-
-// What a remembered consent allows (#371): the protocol's kinds, which the settings screen names and revokes
-export type { ProjectConsentKind }
-
-/**
- * One remembered "always" from one project to another (#371, migration v44), as the table holds it. Not the protocol's
- * `ProjectConsent`: that is a row of Settings' list, with the projects' names as they are now and the machine that keeps it.
- */
-export type ConsentRow = { fromProjectId: string; toProjectId: string; kind: ProjectConsentKind; decidedAt: number }
 
 /** One row of app_permissions — the same shape as the runtime's `CapabilityDecision` (locked together structurally, M4 D-4) */
 export type AppPermissionRecord = { capability: string; text: string; decision: 'allow' | 'deny'; stamp: string; decidedAt: number }
@@ -88,49 +78,5 @@ export class PermissionRecords {
         `SELECT capability, text, decision, uses_stamp as stamp, decided_at as decidedAt FROM app_permissions WHERE app_key = ? ORDER BY decided_at DESC`,
       )
       .all(appKey)
-  }
-
-  // ── The person's "always" for one project reaching another (#371) — see migration v44 ──
-
-  getProjectConsent(fromProjectId: string, toProjectId: string, kind: ProjectConsentKind): ConsentRow | null {
-    const row = this.db
-      .prepare<unknown[], ConsentRow>(
-        `SELECT from_project_id as fromProjectId, to_project_id as toProjectId, kind, decided_at as decidedAt
-           FROM project_consents WHERE from_project_id = ? AND to_project_id = ? AND kind = ?`,
-      )
-      .get(fromProjectId, toProjectId, kind)
-    return row ?? null
-  }
-
-  setProjectConsent(fromProjectId: string, toProjectId: string, kind: ProjectConsentKind): void {
-    this.db
-      .prepare(
-        `INSERT INTO project_consents (from_project_id, to_project_id, kind, decided_at) VALUES (?, ?, ?, ?)
-           ON CONFLICT(from_project_id, to_project_id, kind) DO UPDATE SET decided_at = excluded.decided_at`,
-      )
-      .run(fromProjectId, toProjectId, kind, Date.now())
-  }
-
-  forgetProjectConsent(fromProjectId: string, toProjectId: string, kind: ProjectConsentKind): boolean {
-    return (
-      this.db
-        .prepare(`DELETE FROM project_consents WHERE from_project_id = ? AND to_project_id = ? AND kind = ?`)
-        .run(fromProjectId, toProjectId, kind).changes > 0
-    )
-  }
-
-  /**
-   * Only the kinds this build knows (#384). `kind` has no CHECK, so a newer build can add one without a breaking step;
-   * a row of a kind this build cannot name is left in place for that build rather than listed here, where the settings
-   * screen would show it without a label and could not revoke it (`projectConsents.revoke` takes known kinds only).
-   */
-  listProjectConsents(): ConsentRow[] {
-    const rows = this.db
-      .prepare<unknown[], ConsentRow>(
-        `SELECT from_project_id as fromProjectId, to_project_id as toProjectId, kind, decided_at as decidedAt
-           FROM project_consents ORDER BY decided_at DESC`,
-      )
-      .all()
-    return rows.filter((r) => ProjectConsentKind.safeParse(r.kind).success)
   }
 }

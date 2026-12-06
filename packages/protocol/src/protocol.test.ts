@@ -516,7 +516,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'host_request_resolved', requestId: 'r1', outcome: 'allowed' },
   // Carries nothing: the screen refetches both proposal lists
   { type: 'assistant_proposals_changed' },
-  { type: 'project_consents_changed' },
   { type: 'projects_changed' },
   // A project the Assistant added once the person allowed it
   { type: 'projects_changed', added: 'p9' },

@@ -172,7 +172,6 @@ describe('update_centralu: check and install (#581)', () => {
     expect(apply).toHaveBeenCalledTimes(1)
     expect(autoApply).not.toHaveBeenCalled()
     expect(mgr.listSessions().find((s) => s.id === orc.id)?.pendingApproval).toBeFalsy()
-    expect(store.permissions.listProjectConsents()).toEqual([])
   })
 })
 
@@ -243,7 +242,6 @@ describe('applying an installed update for the Assistant (#665)', () => {
     expect((await always).isError).toBeFalsy()
     expect((await update(orc.id, 'apply')).isError).toBeUndefined()
     expect(card(orc.id)).toBeUndefined()
-    expect(store.permissions.listProjectConsents()).toEqual([])
     expect(w.relaunches).toHaveLength(3)
     expect(w.asked.filter((e) => e.type === 'update_apply_go')).toHaveLength(3)
   })

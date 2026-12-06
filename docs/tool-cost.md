@@ -46,8 +46,8 @@ prompt, `fresh` (a new Assistant every repetition, and what the run made is remo
 sessions, apps, proposals). The rare-commands sets of §9 did both.
 
 What a run starts: per CLI, one host on a fresh temporary data folder (`CC_DATA_DIR` and `--db` both
-inside it, never `~/.centralu`), two trusted scratch git projects, `website` and `ops`, and in `ops` a
-counter app (the runtime's test fixture) shared with other projects. Live runs use the person's own CLI
+inside it, never `~/.centralu`), two trusted scratch git projects, `website` and `ops`, and `ops` itself a
+counter app (its root app, the runtime's test fixture), which a `website` session reaches with no card. Live runs use the person's own CLI
 logins, as every earlier probe did. A live run asks for nothing to be carried out beyond a tool call:
 selection turns decline consent cards and approvals, so a `sessions` start in the other project starts no session.
 

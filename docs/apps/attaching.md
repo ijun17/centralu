@@ -8,10 +8,11 @@
 | A project's sessions, worktree sessions included | That project's apps, if the project is trusted |
 | Any other | None |
 
-Beyond this table, a project's session reaches an app **itself** when it needs one: an app another project shares, a
-user-folder app, or another project's root app; and so does the Assistant, a trusted project's root app
-([other-projects-apps.md](other-projects-apps.md)). `app find` lists them beside the session's own, and the first
-`app find {app}` or `app call` on one attaches it, with the consent card where other-projects-apps.md asks one: there is
+Beyond this table, a project's session reaches an app **itself** when it needs one: a user-folder app, another
+project's root app, or on a hub an app a linked machine shares; and so does the Assistant, a trusted project's root app
+([other-projects-apps.md](other-projects-apps.md)). Another project's inner app on this computer is never reached.
+`app find` lists them beside the session's own, and the first
+`app find {app}` or `app call` on one attaches it, with the machine's card where other-projects-apps.md asks one: there is
 no attach or detach step. Apps that are `invalid`, `untrusted` or `failed` are not attached. The rule is checked again
 **at every call**, not only when attaching: the `app` tool counts the session's apps at each call, so an app untrusted or
 broken is refused at once.

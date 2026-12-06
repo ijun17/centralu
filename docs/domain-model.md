@@ -70,7 +70,7 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | Approval detail | What is being asked: `command`, `file_edit`, `other` (from an adapter; the host's apply and handoff cards ride on it too, with an `about`), `capability`, `project_access`, `agent_start`, `centralu_update` and `project_create` (raised by the host) | `ApprovalDetail`, `entities/approvals.ts` | |
 | Approval rule | A remembered "always allow" for commands, matched by a pattern with `*`, scoped to a session or a project (a session with no project keeps a project-scope answer for itself). Only allows are stored; the adapter checks them before it asks | `ApprovalRule`, `packages/core/src/approval/approval.ts`; `rulesFor`, `sessions/approval-rules.ts` | allowlist |
 | Question | A choice the agent asks the person to make (AskUserQuestion), answered with `agents.answerQuestion`. Any number may wait. A session with Centralu's mail may also ask by mail (`mail send` to `person`, with `choices`); the CLI's tool stays on for it too, and its question is the session's card, not mail (owner 2026-12-05, which undid #1630's switch-off) | `Question`, `pendingQuestions`, `entities/sessions.ts` | prompt |
-| Project consent | A remembered "always" letting one project reach another: `delegate` (its sessions may start a session there with `sessions start`) or `apps` (use its shared apps); or, from a project to itself, `agents` (its sessions may start agents, #561) | `ProjectConsent`, `entities/approvals.ts`; `project_consents` (store v44) | |
+| Project consent | Retired word: a remembered "always" letting one project reach another, which earlier builds kept and this one neither reads nor writes; a project's inner app is reached by its own project's sessions only, and a linked machine's card is asked every time | `project_consents` (store v44), kept for earlier builds | |
 | Report mark | What a build before #1948 step 3 kept for "you will be told when it ends": a session that owed a report of its work's end to the session that gave it work (#646, #1233). This build reads and keeps none: an open task is the record of an owed answer, answered by its reply or by the session's last response once it is at rest (plans/mailbox.md §10.6.3). Store step 74 turned each mark left by a build before v70 that had no open task into a delivered task, and raised the store's floor to 70; the builds of v70 to v73 still leave marks as they go, so step 75 raised the floor to 74 and the store refuses them (#2258) | `report_marks` (store v49), dropped by store step 76 | |
 | Delegated turn | Retired word (#1948 step 4): a turn belongs to no one, so no session owns the turn its work started. A card in a session is the person's alone (design §6, §9 #676). Store step 74 deleted the rows of `delegated_turns` (store v51) and step 76 dropped the table (#2258) | (none) | |
 | Mailed send | Retired word (#2633): mail to a session that is working goes into its running turn when its tool takes input mid-turn, else waits for the turn's end, as the person's typing does; it is plain mail, not a task. Store step 74 had turned each queued request (#677) a build before v70 left into mail | `MailDelivery`, `packages/agent-host/src/mail/delivery.ts` | Queued request |
@@ -86,7 +86,7 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | Root app | A project whose own folder has the manifest at its root: the project is the app. Key `<project id>/<manifest id>`; trust, sessions and state follow the project. Added and removed with the file (#1141) | `root` on `ExternalAppInfo`; `packages/agent-host/src/apps/external/discovery.ts`; [plans/root-apps.md](plans/root-apps.md) | app project |
 | Project app | An app in `<project>/.centralu/apps/<id>/`, committed with the repository. Runs only in a trusted project. A root app is also its project's app | `packages/agent-host/src/apps/external/discovery.ts` | |
 | User-folder app | An app in `<data>/apps/<id>/` (project null). Since #1141 each is registered as a project in place and becomes a root app; one stays a user-folder app only until that happens, or on a linked machine running an older build | `packages/agent-host/src/apps/external/discovery.ts` | global app |
-| Shared app | A project app its project lets other projects' sessions attach | `app_shared:<project>/<app>` setting, `packages/agent-host/src/sessions/app-access.ts` | public |
+| Shared app | A project app its project lets a linked hub's sessions attach (this computer's other projects never attach a project's inner app) | `app_shared:<project>/<app>` setting, `packages/agent-host/src/sessions/app-access.ts` | public |
 | Off on this computer | A project app the person turned off on one computer (its switch: "Runs on this computer"), because another computer runs it for the same repository: it never starts there and no session there gets it. Its status reads `stopped`, with `off` | `app_off:<project>/<app>` setting, `off` on `ExternalAppInfo`; [plans/remote-hub.md](plans/remote-hub.md) §13.7 | disabled |
 | Reaching an app | A session uses an app `app find` shows it: its own project's, the root apps, and the apps other projects share with it. There is no attach step: `app call` reaches the app | `packages/agent-host/src/sessions/app-access.ts`, `session-apps.ts`, `tools/app-tool.ts`; [apps/other-projects-apps.md](apps/other-projects-apps.md) | attach, install |
 | App status | Derived each time, first match wins: `invalid`, `untrusted`, `failed`, `running`, `starting`, `crashed`, `stopped` (an app off on this computer reads `stopped`, #1938); `unconfirmed` comes only from an older host | `ExternalAppStatus`, `entities/apps.ts`; `ExternalApps.status`, `runtime.ts` | |
@@ -247,18 +247,12 @@ classDiagram
     scope : session | project
     matcher
   }
-  class ProjectConsent {
-    kind : delegate | apps
-    decidedAt
-  }
   Session "1" *-- "*" Message : conversation
   Message "1" *-- "*" SubagentStep : launch card
   Session "1" *-- "0..1" PendingApproval : while live
   Session "1" *-- "*" PendingQuestion : while live
   Session "1" o-- "*" ApprovalRule : session scope
   Project "1" o-- "*" ApprovalRule : project scope
-  Project "1" --> "*" ProjectConsent : from
-  ProjectConsent "*" --> "1" Project : to
 ```
 
 - A pending approval or question lives in the host's memory while the session's process is alive. What was asked
@@ -266,7 +260,7 @@ classDiagram
   It closes when it is answered, when Stop refuses it, or when the agent withdraws it: Claude Code cancelling the
   permission request, Codex ending the request or the turn it was asked in, or the process going away.
 - An approval rule only ever matches a `command`, and only "always allow" is stored. Answering "always" on a
-  `project_access` card stores a project consent instead; a `capability` card is remembered per app either way
+  `project_access` card (a linked machine's project) stores nothing; a `capability` card is remembered per app either way
   (§2.3).
 - A subagent's steps are stored apart from the conversation so a running subagent never moves the conversation's
   numbering (#222).
@@ -277,7 +271,7 @@ Where it is stored:
 - `messages_fts`: the full-text index over messages (trigram, for conversation search).
 - `subagent_messages`: subagent steps, keyed by the tool call that launched them.
 - `approval_rules`: "always allow" command rules.
-- `project_consents`: one project's remembered consent to reach another.
+- `project_consents`: one project's remembered consent to reach another; no longer read or written, kept for earlier builds.
 - `agent_start_requests`: unread since owner 12-05 Q4 (a start card does not outlive its host); kept, as tables are only added (#673).
 - `usage_readings`: the limit windows' percentages and reset times over time, per tool and account; kept 90 days, on this computer only (agent-host/usage.md "Usage over time").
 - `usage_buckets`: the requests of each hour per session, project, tool and model: tokens, cache reads and writes, rebuilds by cause. Kept 90 days, on this computer only; a purged session's buckets go with it.

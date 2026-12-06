@@ -9,23 +9,20 @@ import { attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
 import { APP_CALL_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
 
 /**
- * Another project's app tools, on demand (#371 part A) — against a real runtime and real app
+ * Apps beyond a session's own project, on demand (#371 part A) — against a real runtime and real app
  * processes. Two trusted projects (p1, p2) and the user folder:
  *
  *   p1     notes                       a session here is the caller
- *   p2     board (shared), secret       the other project
+ *   p2     board (its root app), secret (an inner app)   the other project
  *   user   helper                      the person's own folder: available without a share switch
  *
- * The consent card is part B's (`ensureProjectAccess`); here a fake answers it, and the test pins
- * what this module does with each answer.
+ * A linked machine's card (`ensureProjectAccess`) is a fake here that records each ask: no app of this computer asks.
  */
 
 let w: AttachWorld
 let hub: SessionAppsHub
 let access: AppAccess
-let consents: Set<string>
 let asks: { sessionId: string; to: string; text: string }[]
-let answer: 'always' | 'once' | 'deny'
 const projects = [
   { id: 'p1', name: 'Alpha', trusted: true },
   { id: 'p2', name: 'Beta', trusted: true },
@@ -45,7 +42,6 @@ function newAccess(boundaryOpen?: () => boolean): AppAccess {
       setAppSetting: (k, v) => w.store.settings.setAppSetting(k, v),
       deleteAppSetting: (k) => w.store.settings.deleteAppSetting(k),
     },
-    permissions: { getProjectConsent: (from, to) => (consents.has(`${from}>${to}`) ? { from, to } : null) },
   }
   return new AppAccess({
     hub,
@@ -57,11 +53,7 @@ function newAccess(boundaryOpen?: () => boolean): AppAccess {
     session: (id) => sessions.get(id) ?? null,
     projects: () => projects,
     ensureAccess: async (sessionId, to, what) => {
-      const from = sessions.get(sessionId)!.projectId!
-      if (consents.has(`${from}>${to}`)) return { ok: true }
       asks.push({ sessionId, to, text: what.text })
-      if (answer === 'deny') return { ok: false, error: 'The person declined.' }
-      if (answer === 'always') consents.add(`${from}>${to}`)
       return { ok: true }
     },
     toolListWaitMs: 10_000,
@@ -73,14 +65,11 @@ beforeEach(() => {
   w = holder.w = attachWorld(kit, {}, { shared: (ref) => readAppFlag(holder.w!.store.settings, 'shared', ref) })
   w.trust.p2 = true
   w.plant('p1', 'notes')
-  w.plant('p2', 'board')
+  w.plantRoot('p2', 'board')
   w.plant('p2', 'secret')
   w.plant('user', 'helper')
   w.rt.refresh()
-  writeAppFlag(w.store.settings, 'shared', { projectId: 'p2', appId: 'board' }, true)
-  consents = new Set()
   asks = []
-  answer = 'always'
   sessions.clear()
   hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
     toolListWaitMs: 10_000,
@@ -103,16 +92,14 @@ const refs = (sessionId: string) => {
 }
 
 describe('finding apps (app find)', () => {
-  it("lists another project's app only while it is shared, the person's own apps always, and never this project's own", () => {
+  it("lists another project's root app and the person's own apps, never another project's inner app, shared or not, nor this project's own", () => {
     session('w1', 'p1')
     expect(refs('w1')).toEqual(['board', 'helper'])
-    writeAppFlag(w.store.settings, 'shared', { projectId: 'p2', appId: 'board' }, false)
-    expect(refs('w1')).toEqual(['helper'])
     writeAppFlag(w.store.settings, 'shared', { projectId: 'p2', appId: 'secret' }, true)
-    expect(refs('w1')).toEqual(['secret', 'helper'])
+    expect(refs('w1')).toEqual(['board', 'helper'])
   })
 
-  it("does not list a shared app of a project the person has not trusted — it does not run there either", () => {
+  it("does not list a root app of a project the person has not trusted — it does not run there either", () => {
     session('w1', 'p1')
     w.trust.p2 = false
     w.rt.refresh()
@@ -164,8 +151,8 @@ describe('attaching', () => {
     expect(out.isError).toBe(false)
     const rows = w.rt.runs({ projectId: 'p2', appId: 'board' })
     expect(rows[0]).toMatchObject({ tool: 'poke', callerKind: 'session', callerSessionId: 'w1', status: 'ok' })
-    // One process, started in its own folder in the other project. `sep`, because Windows reports `\p2\`
-    expect(w.records('board').find((r) => r.t === 'start')).toMatchObject({ cwd: expect.stringContaining(`${sep}p2${sep}`) })
+    // One process, started in the other project's folder, which is the root app's own (`sep`: Windows reports `\p2`)
+    expect(w.records('board-p2').find((r) => r.t === 'start')).toMatchObject({ cwd: expect.stringMatching(new RegExp(`\\${sep}p2$`)) })
   })
 
   it("names an app from another project apart from this project's own app of the same id", async () => {
@@ -217,57 +204,26 @@ describe('attaching', () => {
     }
   })
 
-  it('refuses an app that is not shared, and says only the person can share it', async () => {
+  it("refuses another project's inner app, shared or not, as one only its own project's sessions use, and asks nothing", async () => {
     session('w1', 'p1')
-    expect(await access.attach('w1', 'Beta/secret')).toEqual({ ok: false, notAttachable: { ref: 'Beta/secret', why: 'notShared' } })
+    const refused = { ok: false, notAttachable: { ref: 'Beta/secret', why: 'insideProject' } }
+    expect(await access.attach('w1', 'Beta/secret')).toEqual(refused)
+    writeAppFlag(w.store.settings, 'shared', { projectId: 'p2', appId: 'secret' }, true)
+    expect(await access.attach('w1', 'Beta/secret')).toEqual(refused)
     expect(asks).toEqual([])
   })
-})
 
-describe('consent per pair of projects', () => {
-  it('asks once per pair: "always" covers every later attachment from that project, and the reverse pair still asks', async () => {
+  /*
+   * An attachment an earlier build kept with the pair's remembered consent ("always", #371) is not read: the row stays for that
+   * build, and this one neither lists the app nor gives it to the session, even while it is shared
+   */
+  it("an inner app an earlier build attached under a remembered consent is not given to the session", async () => {
     writeAppFlag(w.store.settings, 'shared', { projectId: 'p2', appId: 'secret' }, true)
-    writeAppFlag(w.store.settings, 'shared', { projectId: 'p1', appId: 'notes' }, true)
-    session('w1', 'p1')
-    session('w2', 'p1')
-    session('v1', 'p2')
-    await access.attach('w1', 'Beta/board')
-    expect(asks).toEqual([{ sessionId: 'w1', to: 'p2', text: expect.stringMatching(/^use its app /) }])
-    await access.attach('w2', 'Beta/secret')
-    expect(asks).toHaveLength(1)
-    // p1 → p2 says nothing about p2 → p1
-    await access.attach('v1', 'Alpha/notes')
-    expect(asks.map((a) => `${a.sessionId}>${a.to}`)).toEqual(['w1>p2', 'v1>p1'])
-  })
-
-  it('"once" attaches for this session only, and a denial attaches nothing', async () => {
-    session('w1', 'p1')
-    session('w2', 'p1')
-    answer = 'once'
-    expect(await access.attach('w1', 'Beta/board')).toMatchObject({ ok: true })
-    expect(hub.attach(sessions.get('w1')!).current().map((x) => x.server)).toContain('app-board')
-    answer = 'deny'
-    expect(await access.attach('w2', 'Beta/board')).toEqual({ ok: false, error: 'The person declined.' })
-    expect(hub.attach(sessions.get('w2')!).current().map((x) => x.server)).toEqual(['app-notes'])
-    expect(asks).toHaveLength(2)
-  })
-
-  it('turning sharing off, or revoking the pair, detaches the app — and a call by its old name is refused', async () => {
-    const a = hub.attach(session('w1', 'p1'))
-    await access.attach('w1', 'Beta/board')
-    expect(a.current().map((x) => x.server)).toContain('app-board')
-
-    consents.clear()
-    w.rt.appSettingsChanged()
-    await kit.until(() => a.current().map((x) => x.server), (s) => !s.includes('app-board'))
-    expect((await a.call('app-board', 'peek', {})).content).toEqual([{ type: 'text', text: 'This session has no app named board.' }])
-
-    consents.add('p1>p2')
-    w.rt.appSettingsChanged()
-    await kit.until(() => a.current().map((x) => x.server), (s) => s.includes('app-board'))
-    writeAppFlag(w.store.settings, 'shared', { projectId: 'p2', appId: 'board' }, false)
-    w.rt.appSettingsChanged()
-    await kit.until(() => a.current().map((x) => x.server), (s) => !s.includes('app-board'))
+    const kept = { projectId: 'p2', appId: 'secret', server: 'app-secret', consent: 'always', at: 1 }
+    w.store.settings.setAppSetting('session_apps:w1', JSON.stringify([kept]))
+    const key = session('w1', 'p1')
+    expect(access.attached('w1')).toEqual([])
+    expect(hub.refsFor(key).map((h) => h.server)).toEqual(['app-notes'])
   })
 })
 
@@ -287,6 +243,23 @@ describe('how long an attachment lasts', () => {
     await access.attach('w1', 'Beta/board')
     expect(access.attached('w1')).toEqual([{ ref: { projectId: 'p2', appId: 'board' }, server: 'app-board' }])
     expect(JSON.parse(w.store.settings.appSetting('session_apps:w1')!)).toContainEqual(newer)
+  })
+
+  /*
+   * A handoff (#1638): an "Allow once" answer (a linked machine's card, the only one left) was for the original's attachment,
+   * so it is copied only when the original goes; every other attachment is copied
+   */
+  it('a handoff copies an "Allow once" attachment only when the original goes', () => {
+    session('w1', 'p1')
+    const root = { projectId: 'p2', appId: 'board', server: 'app-board', consent: 'none', at: 1 }
+    const once = { projectId: 'm1.p9', appId: 'far', server: 'app-far', consent: 'once', at: 1 }
+    w.store.settings.setAppSetting('session_apps:w1', JSON.stringify([root, once]))
+    access.dispose()
+    access = newAccess()
+    expect(access.carry('w1', 'w2', false)).toEqual(['m1.p9/far'])
+    expect(access.attached('w2')).toEqual([{ ref: { projectId: 'p2', appId: 'board' }, server: 'app-board' }])
+    expect(access.carry('w1', 'w3', true)).toEqual([])
+    expect(access.attached('w3').map((a) => a.server)).toEqual(['app-board', 'app-far'])
   })
 
   it('outlives the host process (kept in the store) and goes when the session is deleted', async () => {
@@ -312,7 +285,8 @@ describe('a project that is an app (#1141)', () => {
     w.plantRoot('p2', 'kanban')
     w.rt.refresh()
     const a = hub.attach(session('w1', 'p1'))
-    expect(refs('w1')).toEqual(['board', 'kanban', 'helper'])
+    // The project's root app is now kanban, in board's place
+    expect(refs('w1')).toEqual(['kanban', 'helper'])
     expect(await access.attach('w1', 'Beta/kanban')).toMatchObject({ ok: true, server: 'app-kanban' })
     expect(asks).toEqual([])
     expect((await a.call('app-kanban', 'poke', { to: 1 })).isError).toBe(false)
@@ -388,7 +362,7 @@ describe('a project that is an app (#1141)', () => {
       ['app-kit-3', 'p2'],
     ])
     // A project's inner app, shared or not, is that project's
-    expect(await access.attach('o', 'Beta/board')).toEqual({ ok: false, notAttachable: { ref: 'Beta/board', why: 'insideProject' } })
+    expect(await access.attach('o', 'Beta/secret')).toEqual({ ok: false, notAttachable: { ref: 'Beta/secret', why: 'insideProject' } })
     // A session of p1 gets its project's apps, its root app among them, under their own names
     expect(hub.refsFor(session('w1', 'p1')).map((h) => h.server)).toEqual(['app-kit', 'app-notes'])
   })

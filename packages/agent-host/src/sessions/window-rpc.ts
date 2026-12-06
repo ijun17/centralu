@@ -43,8 +43,6 @@ export const WINDOW_METHODS = [
   'sessions.list',
   'apps.permissions',
   'apps.forgetPermission',
-  'projectConsents.list',
-  'projectConsents.revoke',
   'apps.setShared',
   'sessions.rename',
   'sessions.setStarred',

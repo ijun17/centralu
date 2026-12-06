@@ -1,6 +1,4 @@
 import type {
-  ProjectConsent,
-  ProjectConsentKind,
   ProjectInfo,
   SavedCommand,
   GitSource,
@@ -38,24 +36,11 @@ export interface ProjectPort {
    */
   setCommands(projectId: string, commands: SavedCommand[]): Promise<SavedCommand[]>
   setWorktreeSetup(projectId: string, setup: { command: string; copyFiles: string[] } | null): Promise<void>
-  /**
-   * Trust lets the project's apps run and its settings be honored (M4, decision 3); off brings those apps down at once.
-   * App list changes come as `external_apps_changed`.
-   */
+  /** Trust lets its apps run and its settings apply (M4, decision 3); off stops those apps at once (`external_apps_changed`) */
   setTrusted(projectId: string, trusted: boolean): Promise<void>
   /**
    * Where a new worktree forks from and what "merged" is measured against (#76). The caller decides: a default further
    * down would silently bake in the wrong trunk.
    */
   setWorktreeTrunk(projectId: string, baseBranch: string): Promise<void>
-}
-
-/**
- * The person's remembered "always" for one project reaching another (#371): 'apps', its apps attach to the caller's
- * sessions. The host asks on an approval card in the calling session.
- */
-export interface ProjectConsentsPort {
-  list(): Promise<ProjectConsent[]>
-  /** The next reach between them asks again */
-  revoke(fromProjectId: string, toProjectId: string, kind: ProjectConsentKind): Promise<void>
 }

@@ -10,12 +10,12 @@ import { matchProjects } from './project-match.js'
 import type { ProjectChoice } from './project-lookup.js'
 
 /**
- * Another project's app tools, on demand (#371 part A): `app` find and an `app` call. A session reaches further
+ * Apps beyond a session's own project, on demand (#371 part A): `app` find and an `app` call. A session reaches further
  * than its own project's apps only while it needs to: it searches the apps it could attach, attaches one (its tools join this
- * session); an app not attached costs no context. Which app goes to which session (project, share
- * switch, consent, trust): apps/attaching.md "Which session gets which apps"; an untrusted project's apps attach nowhere, as
+ * session); an app not attached costs no context. Which app goes to which session (project, root app, linked machine,
+ * trust): apps/attaching.md "Which session gets which apps"; an untrusted project's apps attach nowhere, as
  * its repository's text could be the one asking. Decided here and asked again on every count of a session's apps; `auto` opens
- * project trust and pair consent through the caller-preset policy (#603), never sharing or remembered grants. The attachment is
+ * project trust and a linked machine's card through the caller-preset policy (#603), never sharing. The attachment is
  * kept per session in the store's settings table (a JSON list under one key), so it survives a host restart and the session's
  * resume, and lasts until the session is deleted. The app is unchanged: it runs where it lives, and every call
  * goes through the runtime's one path with the calling session recorded (§5). This module knows the runtime only through the
@@ -28,19 +28,18 @@ type Record_ = {
   appId: string
   /** The server name chosen when it was attached (`app-<id>`, or `app-<id>-2` if that was taken) — fixed for the session */
   server: string
-  /** Auto grants count only while the caller is auto; remembered and one-time grants retain their own lifetime. */
-  consent: 'always' | 'once' | 'none' | 'auto'
+  /** Auto grants count only while the caller is auto; a one-time grant lasts as long as this attachment */
+  consent: 'once' | 'none' | 'auto'
   at: number
 }
 
-/** The part of the store this module uses — the generic settings table and part B's consent rows */
+/** The part of the store this module uses: the generic settings table */
 export type AppAccessStore = {
   settings: {
     appSetting(key: string): string | null
     setAppSetting(key: string, value: string): void
     deleteAppSetting(key: string): void
   }
-  permissions: { getProjectConsent(from: string, to: string, kind: 'apps'): unknown }
 }
 
 /** Why an app is not attached, as an agent reads it; the MCP module words it (`ATTACH_TEXTS`, tools/app-call-texts.ts) */
@@ -63,10 +62,7 @@ export type AppAccessDeps = {
   /** The session as decision 4 sees it, or null for one that gets no apps at all (a session an app stood up) */
   session(sessionId: string): AppSessionKey | null
   projects(): readonly { id: string; name: string }[]
-  /**
-   * Asks the person for this pair of projects, unless an "always" is remembered (part B's
-   * `ensureProjectAccess`): the consent card in the calling session, Allow once / Always / Deny.
-   */
+  /** Asks the person (`ensureProjectAccess`): the card for a linked machine's project in the calling session */
   ensureAccess(
     sessionId: string,
     toProjectId: string,
@@ -93,10 +89,10 @@ export type FoundApp = {
 
 /**
  * Why an app cannot be attached to a session, which the app tool words: turned off here, the caller's project's own, in an
- * untrusted project, unable to run now (its status and the first line of its error), inside a project (to an Assistant), not shared
+ * untrusted project, unable to run now (its status and the first line of its error), inside its project (any to an Assistant, another project's on this computer to a project session)
  */
 export type NotAttachable =
-  | { ref: string; why: 'off' | 'own' | 'untrusted' | 'insideProject' | 'notShared' | 'other' }
+  | { ref: string; why: 'off' | 'own' | 'untrusted' | 'insideProject' | 'other' }
   | { ref: string; why: 'cannotRun'; status: string; error: string | null }
 
 /** A refused attach: in words, no app of that name (the app tool says which are named like it), or one that cannot be attached */
@@ -152,11 +148,12 @@ export class AppAccess implements OnDemandApps {
     if (app.projectId === null) return true
     // Another project's root app follows its project's trust (owner, #1141): never one of an untrusted project, even under auto
     if (app.root === true && app.projectId !== from) return app.status !== 'untrusted'
-    if (app.projectId === from || app.shared !== true) return false
+    // Another project's inner app only on a linked machine, shared there (#1938); never one of this computer's
+    if (app.projectId === from || app.shared !== true || !LinkedApps.owns(app)) return false
     const r = this.records(session.id).find((x) => sameApp(x, app))
     if (!r) return false
-    // "Once" was this attachment's own answer; "always" holds only while the person keeps it (revoking detaches)
-    return !!this.deps.reachUnasked?.(session.id) || r.consent === 'once' || !!this.deps.store.permissions.getProjectConsent(from, app.projectId, 'apps')
+    // "Once" was this attachment's own answer on the card
+    return !!this.deps.reachUnasked?.(session.id) || r.consent === 'once'
   }
 
   // ── Find and attach ──
@@ -197,7 +194,7 @@ export class AppAccess implements OnDemandApps {
     let consent: Record_['consent'] = 'none'
     // A root app is reached the way a user-folder app is (#1141): no consent card
     if (app.projectId !== null && app.root !== true) {
-      // One on a linked machine (#1938): the card names the machine, and its "always" is read as once (§13.4)
+      // A linked machine's inner app (#1938): the card names the machine, and its "always" is read as once (§13.4)
       const machine = this.linkedMachine(app.projectId)
       const res = await this.deps.ensureAccess(
         sessionId,
@@ -206,11 +203,11 @@ export class AppAccess implements OnDemandApps {
         signal,
       )
       if (!res.ok) return res
-      consent = this.deps.reachUnasked?.(sessionId) ? 'auto' : this.deps.store.permissions.getProjectConsent(session.projectId!, app.projectId, 'apps') ? 'always' : 'once'
+      consent = this.deps.reachUnasked?.(sessionId) ? 'auto' : 'once'
       // The card showed the pair and the app, which stay what they were: whether the app is still shared is read on every count (`allowed`)
     }
 
-    // A record the person's revoked "always" left hidden is replaced, not doubled
+    // A record this session's earlier attach left is replaced, not doubled
     const kept = this.records(sessionId).filter((r) => !(sameApp(r, app)))
     // Nor a name the session's book gives another app, one gone for the moment included (#1141): it gets that name back
     const inUse = [...this.deps.hub.refsFor(session).map((h) => h.server), ...kept.map((r) => r.server)]
@@ -221,9 +218,8 @@ export class AppAccess implements OnDemandApps {
 
   /**
    * Forgets the attachments allowed with "Allow once" (owner decision 2026-10-11, #382). Turning the session tools off
-   * takes every attachment away; when they come back, an "always" (still listed in Settings), a user-folder app (no
-   * card) and nothing else return. "Once" was an answer for that moment, so it does not outlive the person switching
-   * the set off.
+   * takes every attachment away; when they come back, all but those return. "Once" was an answer for that moment, so it
+   * does not outlive the person switching the set off.
    */
   dropOnce(sessionIds: Iterable<string>): void {
     for (const id of sessionIds) {
@@ -235,8 +231,8 @@ export class AppAccess implements OnDemandApps {
 
   /**
    * A handoff's successor starts with the apps its original attached itself (#1638): each keeps its server name and its consent. What the
-   * successor may use is still asked again on every count (`allowed`), under its own preset, trust and the person's consent: `always` against
-   * the pair's consent, `auto` only while it is `auto`, `none` for an app of the person's own folder. A copy: the original keeps its own, which go
+   * successor may use is still asked again on every count (`allowed`), under its own preset and trust: `auto` only while it is `auto`,
+   * `none` for a user-folder or root app. A copy: the original keeps its own, which go
    * when it is deleted (`forget`). An "Allow once" answer was for the original's attachment alone (`dropOnce`), so it is copied only when
    * `keepOnce`: the original goes, and the copy is in effect a move. Otherwise the successor attaches it again and the person is asked. An
    * attachment this build cannot read is not copied: a consent it cannot read grants nothing here. Returns the refs of the ones left behind.
@@ -295,17 +291,19 @@ export class AppAccess implements OnDemandApps {
   }
 
   /**
-   * What this session could attach now: shared apps and root apps (#1141) of other trusted projects, and user-folder apps,
-   * minus what it has. The Assistant's (#1205): the root apps and user-folder apps, never a project's inner app.
+   * What this session could attach now: root apps (#1141) of other trusted projects, a linked machine's shared apps (#1938),
+   * and user-folder apps, minus what it has. The Assistant's (#1205): the root apps and user-folder apps, never a project's
+   * inner app.
    */
   private candidates(session: AppSessionKey): ExternalAppInfo[] {
     const have = this.deps.hub.refsFor(session)
     const assistant = isAssistantKind(session.kind)
+    const reached = (a: ExternalAppInfo) => a.root === true || (a.shared === true && LinkedApps.owns(a))
     return this.deps.hub
       .appsOf(session.id)
       // An untrusted project's apps attach nowhere, auto included (owner, #1141)
       .filter((a) => unusableAs(a) === null)
-      .filter((a) => a.projectId === null || (assistant ? a.root === true : a.projectId !== session.projectId && (a.shared === true || a.root === true)))
+      .filter((a) => a.projectId === null || (assistant ? a.root === true : a.projectId !== session.projectId && reached(a)))
       .filter((a) => !have.some((h) => sameApp(h.ref, a)))
       .sort((x, y) => this.refOf(x).localeCompare(this.refOf(y)))
   }
@@ -316,8 +314,7 @@ export class AppAccess implements OnDemandApps {
     if (app.projectId !== null && app.projectId === session.projectId) return { ref, why: 'own' }
     if (app.status === 'untrusted') return { ref, why: 'untrusted' }
     if (unusableAs(app) !== null) return { ref, why: 'cannotRun', status: app.status, error: app.error ? (app.error.split('\n')[0] ?? '') : null }
-    if (isAssistantKind(session.kind) && app.projectId !== null && app.root !== true) return { ref, why: 'insideProject' }
-    if (app.projectId !== null && app.shared !== true && app.root !== true) return { ref, why: 'notShared' }
+    if (app.projectId !== null && app.root !== true && (isAssistantKind(session.kind) || !LinkedApps.owns(app))) return { ref, why: 'insideProject' }
     return { ref, why: 'other' }
   }
 
@@ -444,6 +441,6 @@ function isUsableRecord(x: Record<string, unknown>): boolean {
     typeof x.appId === 'string' &&
     typeof x.server === 'string' &&
     x.server.startsWith(APP_SERVER_PREFIX) &&
-    (x.consent === 'always' || x.consent === 'once' || x.consent === 'none' || x.consent === 'auto')
+    (x.consent === 'once' || x.consent === 'none' || x.consent === 'auto')
   )
 }

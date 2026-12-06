@@ -2,17 +2,16 @@ import type { AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
 import { durationText, minuteText } from '../../timing.js'
 import type { TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine } from './words.js'
-import { appPlaceLabel, projectPlace, shown } from '../../place-labels.js'
+import { appPlaceLabel, shown } from '../../place-labels.js'
 import type { LookupTexts } from '../../sessions/app-lookup.js'
 import { cardWithdrawn, plainQuoted, counted, cardDenied } from '../../tool-answers.js'
-import { rows } from './projects.js'
 import { call } from '../../call-shape.js'
 
 /** The apps area's words (apps.ts): the trust answers about apps, and the app upkeep answers */
 
 /** The trust answers of the apps area: the answers the person gave apps, and sharing a project app */
 export const APP_TRUST_TEXTS = {
-  grants: ({ apps, more, all, consents }) => {
+  grants: ({ apps, more, all }) => {
     const out: string[] = []
     for (const { app: a, answers } of apps) {
       const sharing = a.root ? "reached through its project's trust" : a.projectId ? (a.shared ? 'shared with your other projects' : 'not shared') : 'a user-folder app, available everywhere'
@@ -28,12 +27,6 @@ export const APP_TRUST_TEXTS = {
       count ? `${count} ${count === 1 ? 'app' : 'apps'}, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one; share_app shares a project app):` : 'No app.',
       ...out,
     ]
-    if (consents) {
-      lines.push(
-        consents.length ? `${consents.length} remembered ${consents.length === 1 ? 'consent' : 'consents'} of one project reaching another (revoke_project_consent revokes one, so the next reach asks again):` : 'No remembered consent of one project reaching another.',
-        ...rows(consents, (c) => `- ${projectPlace({ id: c.fromProjectId, name: c.fromName }, all.machines)} may attach the apps of ${projectPlace({ id: c.toProjectId, name: c.toName, machine: c.machine ?? null }, all.machines)}, since ${new Date(c.decidedAt).toISOString().slice(0, 10)}`),
-      )
-    }
     lines.push(...awayLine(all, 'the apps and answers kept'))
     return lines.join('\n')
   },

@@ -4,7 +4,7 @@ import { startSession } from './new-session.js'
 /**
  * Another project's app tools, on demand (#371 part A) — what a person sees and clicks: the per-app
  * "Share with other projects" switch (Settings → Apps and the app's own header). Real UI on the mock
- * platform; what a session can then find and attach, and the consent per pair of projects, are
+ * platform; what a session can then find and attach is
  * pinned by agent-host's tests against a real runtime. A function, run in Chromium
  * (app-access.spec.ts) and WebKit (app-access-webkit.spec.ts).
  */

@@ -248,8 +248,6 @@ describe('starting another agent in the same project', () => {
     expect(r).toMatchObject({ ok: true, state: 'working' })
     expect(childrenOf(s)).toHaveLength(1)
     expect(w.events.filter((e) => e.type === 'approval_request' && e.sessionId === s)).toEqual([])
-    // Nothing remembered: it is the trust, read at each call
-    expect(w.mgr.consents.projectConsents()).toEqual([])
   })
 
   // Owner 12-05: the project setting went (AGENTS.md does it); an earlier build's text reaches no prompt

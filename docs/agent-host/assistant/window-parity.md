@@ -105,10 +105,8 @@ ids). `centralu(action="help")` lists them with the machine commands ([tool-prof
 - App trust follows the project's since #1141 (a root app and its inner apps run when the project is trusted, and an
   imported app is enabled by trusting its project), so trusting an app is `set_project_trust`. `list_app_grants { app?,
   project? }` lists the apps (`apps.list`) with their trust and sharing and the person's remembered answers to what each
-  asked for (`apps.permissions`, routed to a linked machine as the window routes it), and the remembered consents of one
-  project reaching another (`projectConsents.list`). `forget_app_answer { app, project?, capability }` of an
-  allow and `revoke_project_consent { from, to }` act at once (`apps.forgetPermission`, `projectConsents.revoke`):
-  a revoked consent makes the next attempt ask the person again, and a forgotten allow changes nothing a call reads (#2633).
+  asked for (`apps.permissions`, routed to a linked machine as the window routes it). `forget_app_answer { app, project?,
+  capability }` of an allow acts at once (`apps.forgetPermission`): a forgotten allow changes nothing a call reads (#2633).
   Forgetting a deny widens since #2237 (what the app declares then runs unasked), so it raises a card first and is read again after Allow. `share_app { app, project?, shared }` is the inner app's share switch
   (`apps.setShared`): off acts at once; on asks first, every preset, with a card naming the app, its project and what it
   can do. After Allow the app is read again: one removed, already shared, or whose `uses` changed while the card
@@ -169,7 +167,7 @@ window's channel), grouped, and for each group one of three states.
 | Git and files in a project. `git.*`, `fs.*`, `attachments.save` | **Person** | The window acting on the person's own repository and files. The Assistant hands this to a session in the project, which has the tools and the preset that decide it |
 | Approval rules. `approvals.rules` (read), `approvals.deleteRule` | Has it (#1219, third slice) | `list_approval_rules`, `remove_approval_rule` (it only narrows: no card). No command adds or widens a rule; the window has no such call, and a rule comes only from the person's "always" on a card |
 | Apps. `apps.list` | Has it | `app` (`find`, `call`); reaching an app needs no attach step |
-| App grants. `apps.permissions`, `apps.forgetPermission`, `apps.setShared`, `projectConsents.list`, `projectConsents.revoke` | Has it (#1219, third slice) | `list_app_grants`, `forget_app_answer` (an allow at once; a deny, which widens since #2237, behind a card), `revoke_project_consent` (it only makes the next attempt ask: no card), `share_app` (on asks, with a card naming the app and what it can do, checked again after Allow; off acts at once) |
+| App grants. `apps.permissions`, `apps.forgetPermission`, `apps.setShared` | Has it (#1219, third slice) | `list_app_grants`, `forget_app_answer` (an allow at once; a deny, which widens since #2237, behind a card), `share_app` (on asks, with a card naming the app and what it can do, checked again after Allow; off acts at once) |
 | `apps.setOff` (#1938) | **Person** | Which computer runs a project's app is the person's call (docs/plans/remote-hub.md §13.7): turned on again, a copy could run a second queue beside the other computer's. The Assistant reads it in `apps.list` (`off`) |
 | App trust. `apps.reach`, `apps.setSecret` | **Person** | Enabling an app is trusting its project since #1141 (`set_project_trust`); a secret's value is never handed to an agent |
 | App upkeep. `apps.remove`, `apps.restart`, `apps.versions`, `apps.restoreVersion`, `apps.check`, `apps.runs`, `apps.errors`, `apps.usage` | Has it (#1219, fourth slice) | `remove_app` behind a card (the user-folder app's folder moves to `app-trash/`, and it is detached from every session). `list_app_versions`, `list_app_runs`, `list_app_errors`, `app_usage` read; `restore_app_version` (the code it replaces is kept first), `restart_app` and `check_app` act at once but are refused while another session, screen or app has a call in progress in the app (a restart ends it, as the window's Restart does). What an app wrote is quoted as data |

@@ -2,7 +2,7 @@
 
 ## The data folder (#838)
 
-The data folder (`~/.centralu`, or `CC_DATA_DIR`) holds every conversation (`store.db`), the remembered consents and
+The data folder (`~/.centralu`, or `CC_DATA_DIR`) holds every conversation (`store.db`), the remembered answers and
 the host's log. It was `0755` with `store.db` and `host.log` `0644`, readable by every account on the machine. At each
 start the host makes it its owner's only (`keepDataFolderPrivate` in `data-dir.ts`, before the store or the log opens):
 the folder `0700`, and `store.db`, its WAL and SHM files and the host's logs `0600` when they are wider; a new

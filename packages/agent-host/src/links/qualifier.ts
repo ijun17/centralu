@@ -221,11 +221,6 @@ export class Qualifier {
     return isObj(a) ? { ...a, projectId: this.maybeId(a.projectId), machine: this.machine } : a
   }
 
-  /** `ProjectConsent` */
-  consent(c: unknown): unknown {
-    return isObj(c) ? { ...c, fromProjectId: this.maybeId(c.fromProjectId), toProjectId: this.maybeId(c.toProjectId), machine: this.machine } : c
-  }
-
   /** One `approvals.rules` row: its numeric id folded (`encodeNumber`), its owner qualified */
   rule(r: unknown, encode: (n: number) => number): unknown {
     if (!isObj(r)) return r
@@ -390,7 +385,6 @@ export class Qualifier {
         return { ...base, projectId: this.maybeId(e.projectId) }
       // `projects_changed`: a project another machine made (#515); the hub's windows re-read the merged list
       case 'external_apps_changed':
-      case 'project_consents_changed':
         return base
       // `added` (#1220): a project that machine's assistant added, named as the hub's windows know it
       case 'projects_changed':

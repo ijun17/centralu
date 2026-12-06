@@ -634,9 +634,6 @@ export function createRpcHandler(
       return requireExternalApps().permissions({ appId, projectId })
     },
     'apps.forgetPermission': async ({ appId, projectId, capability }) => ack(requireExternalApps().forgetPermission({ appId, projectId }, capability)),
-    // Cross-project consents (#371) — the host owns them; Settings lists and revokes
-    'projectConsents.list': async () => mgr.consents.projectConsents(),
-    'projectConsents.revoke': async ({ fromProjectId, toProjectId, kind }) => ack(mgr.consents.revokeProjectConsent(fromProjectId, toProjectId, kind)),
     'apps.usage': async ({ appId, projectId }) => {
       return requireExternalApps().agentUse({ appId, projectId })
     },

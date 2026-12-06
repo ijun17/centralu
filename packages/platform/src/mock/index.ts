@@ -64,7 +64,7 @@ export class MockPlatform implements Platform {
   private readonly appReachMock = new AppReachMock(this.store, this.registry)
   private readonly appVersionsMock = new AppVersionsMock(this.clock, this.forward, this.registry)
   private readonly appSettingsMock = new AppSettingsMock(this.forward, this.registry)
-  private readonly rulesMock = new RulesMock(this.forward)
+  private readonly rulesMock = new RulesMock()
   private readonly approvalsMock = new ApprovalsMock(this.clock, this.forward, this.store, this.rulesMock)
   private readonly appsMock = new AppsMock(this.clock, this.forward, this.store, this.registry)
   private readonly terminalsMock = new TerminalsMock(this.clock, this.projectStore)
@@ -130,7 +130,6 @@ export class MockPlatform implements Platform {
   readonly background = this.keeperMock.background
   readonly processes = this.keeperMock.processes
   readonly search = this.rulesMock.search
-  readonly consents = this.rulesMock.consents
   readonly rules = this.rulesMock.rules
 
   constructor(opts: MockOptions = {}) {
@@ -459,8 +458,6 @@ export class MockPlatform implements Platform {
   set searchHold(value: RulesMock['searchHold']) { this.rulesMock.searchHold = value }
   get rulesList() { return this.rulesMock.rulesList }
   set rulesList(value: RulesMock['rulesList']) { this.rulesMock.rulesList = value }
-  get consentsList() { return this.rulesMock.consentsList }
-  set consentsList(value: RulesMock['consentsList']) { this.rulesMock.consentsList = value }
 
   requestApproval(...args: Parameters<ApprovalsMock['requestApproval']>): ReturnType<ApprovalsMock['requestApproval']> { return this.approvalsMock.requestApproval(...args) }
   raiseHostRequest(...args: Parameters<HostRequestsMock['raiseHostRequest']>): string { return this.hostRequestsMock.raiseHostRequest(...args) }

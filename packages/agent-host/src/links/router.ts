@@ -483,8 +483,6 @@ function combine(method: RpcMethodName, acc: unknown, r: unknown, q: Qualifier):
       return [...list(acc), ...list(q.hits(r))]
     case 'apps.list':
       return [...list(acc), ...list(r).map((a) => q.app(a))]
-    case 'projectConsents.list':
-      return [...list(acc), ...list(r).map((c) => q.consent(c))]
     case 'approvals.rules':
       return [...list(acc), ...list(r).map((x) => q.rule(x, (n) => encodeNumber(q.slot, n)))]
     case 'trash.list': {

@@ -101,8 +101,6 @@ With the limited credential: runs.
 - `prefs.get`
 - `processes.stop`
 - `processes.strays`
-- `projectConsents.list`
-- `projectConsents.revoke`
 - `projects.createPreview`
 - `projects.deleteOutlook`
 - `projects.gitStatus`

@@ -183,7 +183,7 @@ export class SessionManager {
   private readonly selfCompaction: SelfCompaction
   /** The quiet notices that tell a growing session to call `sessions` compact (#1492, context-nudges.ts) */
   private readonly contextNudges: ContextNudges
-  /** Whether a session of one project may reach another, and the consents remembered for it (project-consents.ts) */
+  /** Whether a session may use an app of a linked machine's project: the person's card (project-consents.ts) */
   readonly consents: ProjectConsents
   /** The screen's preferences and workspace layout (ui-preferences.ts) */
   readonly prefs: UiPreferenceStore

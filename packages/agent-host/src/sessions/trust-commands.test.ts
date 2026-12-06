@@ -20,7 +20,7 @@ import { COMMAND_NAMES } from '../tools/centralu-tool.js'
  * on a real store, so the host checks it as it checks the window. Widening trust waits for the person's card, which
  * names exactly what changes; narrowing acts at once.
  */
-const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', 'remove_approval_rule', 'list_app_grants', 'forget_app_answer', 'revoke_project_consent', 'share_app', 'set_agent_limits'] as const
+const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', 'remove_approval_rule', 'list_app_grants', 'forget_app_answer', 'share_app', 'set_agent_limits'] as const
 type Command = (typeof COMMANDS)[number]
 
 let root: string
@@ -395,12 +395,11 @@ describe('app grants', () => {
     return p
   }
 
-  it('lists each app with its trust, sharing and the remembered answers, and the consents between projects', async () => {
+  it('lists each app with its trust, sharing and the remembered answers', async () => {
     const a = await inner('Alpha', 'helper')
-    const b = await project('Beta', { app: {} })
+    await project('Beta', { app: {} })
     store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('allow'))
     store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('deny', 'app:other'))
-    store.permissions.setProjectConsent(b.id, a.id, 'apps')
     const orc = await mgr.assistant()
     const r = await run(orc.id, 'list_app_grants')
     expect(r.isError).toBeFalsy()
@@ -409,8 +408,6 @@ describe('app grants', () => {
     expect(r.text).not.toContain('Allowed')
     expect(r.text).toContain('  Denied: "app:other" ("may app:other"), since 2026-10-01')
     expect(r.text).toContain(`- "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust`)
-    expect(r.text).toContain('1 remembered consent of one project reaching another')
-    expect(r.text).toContain(`- Beta (p_${b.id.slice(0, 8)}) may attach the apps of Alpha (p_${a.id.slice(0, 8)}), since `)
     const one = await run(orc.id, 'list_app_grants', { app: 'helper' })
     expect(one.text).toContain('1 app,')
     expect(one.text).not.toContain('Beta')
@@ -476,20 +473,6 @@ describe('app grants', () => {
       { method: 'apps.permissions', machine: 'm1' },
       { method: 'apps.forgetPermission', machine: 'm1' },
     ])
-  })
-
-  it('revokes a remembered consent at once, with no card', async () => {
-    const a = await project('Alpha')
-    const b = await project('Beta')
-    store.permissions.setProjectConsent(b.id, a.id, 'apps')
-    const orc = await mgr.assistant()
-    const r = await run(orc.id, 'revoke_project_consent', { from: 'Beta', to: a.id })
-    expect(card(orc.id)).toBeUndefined()
-    expect(r.isError).toBeFalsy()
-    expect(r.text).toBe('Revoked: "Beta" may no longer attach the apps of "Alpha" unasked; the next time it does, the person is asked again.')
-    expect(store.permissions.listProjectConsents()).toEqual([])
-    const none = await run(orc.id, 'revoke_project_consent', { from: 'Beta', to: 'Alpha' })
-    expect(none.isError).toBe(true)
   })
 
   it('asks before sharing a project app, naming what it may ask for, and shares it once allowed; stops sharing at once', async () => {
@@ -640,8 +623,6 @@ describe('who may run them', () => {
             ? { app: 'x', capability: 'agent:claude' }
             : name === 'set_agent_limits'
               ? { agentDepth: 3 }
-              : name === 'revoke_project_consent'
-              ? { from: target.id, to: p.id, kind: 'apps' }
               : { project: target.id, trusted: true }
       expect(await mgr.runCentraluTool(caller.id, 'centralu', { action: name, args }), name).toMatchObject({
         isError: true,

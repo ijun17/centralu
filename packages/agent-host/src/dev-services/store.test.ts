@@ -732,20 +732,6 @@ describe('migration v43 — an app panel keeps its span', () => {
   })
 })
 
-describe('remembered consents between projects across builds (#384)', () => {
-  it('a kind a newer build added stays in the store but is not listed here', () => {
-    const s = seeded()
-    s.projects.addProject({ id: 'p2', path: '/tmp/p2', name: 'p2' })
-    s.permissions.setProjectConsent('p1', 'p2', 'apps')
-    const db = (s as unknown as { db: Database.Database }).db
-    // 'delegate' is one an earlier build kept (ask_project's, #2633): read as any kind this build does not know
-    db.prepare(`INSERT INTO project_consents (from_project_id, to_project_id, kind, decided_at) VALUES ('p1', 'p2', 'files', 1), ('p1', 'p2', 'delegate', 1)`).run()
-    expect(s.permissions.listProjectConsents().map((c) => c.kind)).toEqual(['apps'])
-    expect(db.prepare(`SELECT kind FROM project_consents ORDER BY kind`).all()).toEqual([{ kind: 'apps' }, { kind: 'delegate' }, { kind: 'files' }])
-    s.close()
-  })
-})
-
 /**
  * There is one marker, kind (#13). There used to be a separate markAssistant, which meant
  * "two write paths." With the project assistant retired (v26), the marked session is once
@@ -1999,40 +1985,6 @@ describe('the session archive (#204)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  })
-})
-
-/**
- * v44: the person's "always" for one project reaching another (#371). One row per (from, to, kind), revocable, and
- * gone with either project.
- */
-describe('migration v44 — consent from one project to another', () => {
-  it('remembers a pair per direction and kind, lists it, and forgets it on revoke', () => {
-    const s = seeded()
-    s.projects.addProject({ id: 'p2', path: '/tmp/p2', name: 'p2' })
-    expect(s.permissions.getProjectConsent('p1', 'p2', 'apps')).toBeNull()
-    s.permissions.setProjectConsent('p1', 'p2', 'apps')
-    expect(s.permissions.getProjectConsent('p1', 'p2', 'apps')).toMatchObject({ fromProjectId: 'p1', toProjectId: 'p2', kind: 'apps' })
-    // The other direction and the other kind are separate consents
-    expect(s.permissions.getProjectConsent('p2', 'p1', 'apps')).toBeNull()
-    s.permissions.setProjectConsent('p1', 'p2', 'apps')
-    expect(s.permissions.listProjectConsents()).toHaveLength(1)
-    expect(s.permissions.forgetProjectConsent('p1', 'p2', 'apps')).toBe(true)
-    expect(s.permissions.forgetProjectConsent('p1', 'p2', 'apps')).toBe(false)
-    expect(s.permissions.listProjectConsents()).toEqual([])
-    s.close()
-  })
-
-  it('a deleted project takes the consents to and from it', () => {
-    const s = seeded()
-    s.projects.addProject({ id: 'p2', path: '/tmp/p2', name: 'p2' })
-    s.projects.addProject({ id: 'p3', path: '/tmp/p3', name: 'p3' })
-    s.permissions.setProjectConsent('p1', 'p2', 'apps')
-    s.permissions.setProjectConsent('p2', 'p3', 'apps')
-    s.permissions.setProjectConsent('p1', 'p3', 'apps')
-    s.trash.deleteProject('p2')
-    expect(s.permissions.listProjectConsents().map((c) => `${c.fromProjectId}>${c.toProjectId}`)).toEqual(['p1>p3'])
-    s.close()
   })
 })
 

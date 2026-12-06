@@ -24,8 +24,6 @@ const READS: Partial<Record<NormalizedEvent['type'], Read>> = {
     const p = added ? get().projects[added] : undefined
     if (p && !p.trusted) set({ trustAsk: p.id })
   },
-  // Settings' list re-reads on the version
-  project_consents_changed: (_get, set) => set((s) => ({ projectConsentsVersion: s.projectConsentsVersion + 1 })),
 }
 
 export function rereadFor(e: NormalizedEvent, set: StoreSet, get: StoreGet): boolean {

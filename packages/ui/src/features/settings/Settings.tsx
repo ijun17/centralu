@@ -37,7 +37,6 @@ import {
 } from '../../components/icons.jsx'
 import { SettingsCard, SettingsEmpty, SettingsGroup, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 import { ArchiveSection } from './ArchiveSection.jsx'
-import { ProjectConsentsSection } from './ProjectConsentsSection.jsx'
 import { DevTabsSection } from './DevTabsSection.jsx'
 import { SettingToggle } from './SettingToggle.jsx'
 import { GrantList } from './GrantList.jsx'
@@ -296,7 +295,6 @@ export function Settings() {
                     testIds={{ list: 'rules-list', empty: 'rules-empty', failed: 'rules-failed', error: 'rules-error' }}
                   />
                 </SettingsGroup>
-                <ProjectConsentsSection />
                 <DevTabsSection />
               </SettingsPage>
             )}

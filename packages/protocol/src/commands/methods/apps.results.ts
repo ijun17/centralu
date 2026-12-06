@@ -8,7 +8,6 @@ import {
   AppUsage,
   AppVersions,
   ExternalAppInfo,
-  ProjectConsent,
 } from '../../entities.js'
 
 const AppHomeViewResult = z.object({
@@ -80,8 +79,6 @@ export const appsResults = {
   'apps.remove': z.object({ ok: z.literal(true) }),
   'apps.errors': z.object({ latest: AppErrorBundle.nullable(), recent: z.array(AppErrorBundle) }),
   'apps.reach': AppReach,
-  'projectConsents.list': z.array(ProjectConsent),
-  'projectConsents.revoke': z.object({ ok: z.literal(true) }),
   'apps.permissions': z.array(AppPermission),
   'apps.forgetPermission': z.object({ ok: z.literal(true) }),
   'apps.usage': AppUsage,

@@ -59,10 +59,11 @@ then who may call it:
   one, with or without a turn running, and closing the session closes its apps, as on Claude and Codex
   (`acp/session.test.ts` "the Stop cancels the session's app calls…").
 - A project's session reaches another project's app only by attaching it (#371 part A, apps/other-projects-apps.md),
-  and only when three things hold, each read again at every count of the session's apps and
-  so at every call: the person shares that app (off by default, per app), the person allowed this
-  pair of projects (a consent card in the calling session; "always" kept per pair and revocable in
-  Settings, "once" for that attachment, a denial not kept), and both projects are trusted. A session
+  and another project's inner app only on a linked machine, when three things hold, each read again
+  at every count of the session's apps and so at every call: the person shares that app there (off
+  by default, per app), the person allowed it on the project's card in the calling session (every
+  time: "once" lasts for that attachment, nothing is kept), and both projects are trusted. Another
+  project's inner app on this computer attaches to no session, shared or not. A session
   in an untrusted project attaches nothing, so a planted AGENTS.md cannot pull another project's
   tools into it. User-folder apps attach without a card, as they are the person's own, and so does
   another trusted project's root app (#1141), which its project's trust covers (the trust card lists
@@ -141,10 +142,9 @@ Limits:
   the character itself (.NET writes `+` as `+`), or JSON nested two levels deep in text, keeps the secret in a
   run record.
 - Visibility decides who may call a tool, not what the tool does.
-- Sharing an app and allowing a pair of projects are about which sessions may call it, not what it
+- Sharing an app and allowing a linked machine's project are about which sessions may call it, not what it
   does with what they send: an attached app receives whatever the calling session's agent passes it,
-  which can include that project's files or conversation. "Always for this pair" covers every app
-  the other project shares, including ones shared later.
+  which can include that project's files or conversation.
 - A permission is per capability, not per request, and in a trusted project it is the app's declaration: an app
   that declares an agent runs agents whenever it decides, with no card, and the app decides what to ask them (#2237,
   #2633). The agent runs under `auto` held to every session with a call open into the app (owner decision 2026-11-05: an

@@ -20,8 +20,6 @@ export type RuleOwners = { all: Projects; sessions: Map<string, string> }
 export type AppGrants = { app: ExternalAppInfo; answers: RpcResult<'apps.permissions'> | null }
 /** A remembered answer, as `apps.permissions` lists it */
 type Answer = RpcResult<'apps.permissions'>[number]
-/** A remembered consent of one project reaching another */
-export type Consent = RpcResult<'projectConsents.list'>[number]
 /** A limit as it reads: which one, and its value in words */
 export type LimitValue = { key: 'agentDepth'; value: string }
 
@@ -42,12 +40,9 @@ export type TrustTexts = LookupTexts & {
   rules(f: { rules: readonly ApprovalRuleRow[]; owners: RuleOwners; of: string | null }): string
   noRule(id: number): string
   ruleRemoved(rule: ApprovalRuleRow, owners: RuleOwners): string
-  grants(f: { apps: readonly AppGrants[]; more: number; all: Projects; consents: readonly Consent[] | null }): string
+  grants(f: { apps: readonly AppGrants[]; more: number; all: Projects }): string
   noAnswer(label: string, capability: string): string
   forgot(label: string, answer: Answer): string
-  noConsent(f: { from: string; to: string }): string
-  consentsMatch(n: number): string
-  revoked(c: Consent): string
   shareUserFolder(label: string): string
   shareRoot(label: string): string
   alreadyShared(label: string, shared: boolean): string
@@ -155,8 +150,6 @@ export class TrustFlow {
           return this.listAppGrants(rpc, req.app, req.project)
         case 'forget_app_answer':
           return this.forgetAnswer(rpc, sessionId, req.app, req.project, req.capability, signal)
-        case 'revoke_consent':
-          return this.revokeConsent(rpc, req.from, req.to)
         case 'share_app':
           return this.shareApp(rpc, sessionId, req.app, req.project, req.shared, signal)
         case 'set_limits':
@@ -272,12 +265,11 @@ export class TrustFlow {
   //
   // An app's own trust follows its project's (#1141: a root app and its inner apps run when the project is trusted, and an
   // imported app is enabled by trusting its project), so trusting is `set_project_trust`. What is left: the answers the
-  // person gave to an app's capability questions (no longer asked, #2633 Q4: a deny still refuses), the remembered consents of one
-  // project reaching another (revoking one makes the next reach ask again), and sharing a project app with the person's
-  // other projects, which widens who can attach it and so asks.
+  // person gave to an app's capability questions (no longer asked, #2633 Q4: a deny still refuses), and sharing a project
+  // app, which lets a linked hub's sessions attach it (#1938) and so asks.
 
   private async listAppGrants(rpc: WindowRpc, named?: string, project?: string): Promise<TrustAnswer> {
-    const [apps, all, consents] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc), callWindow(rpc, 'projectConsents.list', {}).catch(() => [])])
+    const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
     let pool = apps
     if (named?.trim()) {
       const found = findApp(apps, all, named, project, this.texts)
@@ -290,8 +282,7 @@ export class TrustFlow {
     }
     const listed: AppGrants[] = []
     for (const app of pool.slice(0, GRANT_ROWS)) listed.push({ app, answers: await callWindow(rpc, 'apps.permissions', { appId: app.appId, projectId: app.projectId, ...onMachine(app) }).catch(() => null) })
-    const everything = !named?.trim() && !project?.trim()
-    return { ok: true, text: this.texts.grants({ apps: listed, more: Math.max(0, pool.length - GRANT_ROWS), all, consents: everything ? consents : null }) }
+    return { ok: true, text: this.texts.grants({ apps: listed, more: Math.max(0, pool.length - GRANT_ROWS), all }) }
   }
 
   /**
@@ -323,21 +314,6 @@ export class TrustFlow {
     const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
     const found = findApp(apps, all, named, project, this.texts)
     return 'error' in found ? found : { a: found.app, all, label: appPlaceLabel(found.app, all) }
-  }
-
-  private async revokeConsent(rpc: WindowRpc, from: string, to: string): Promise<TrustAnswer> {
-    const [consents, all] = await Promise.all([callWindow(rpc, 'projectConsents.list', {}), readProjects(rpc)])
-    const idOf = (named: string) => {
-      const found = findProject(all, named, this.texts)
-      return 'error' in found ? null : found.project.id
-    }
-    const match = (named: string, id: string, name: string) => named.trim() === id || idOf(named) === id || name.trim().toLowerCase() === named.trim().toLowerCase()
-    const hits = consents.filter((c) => match(from, c.fromProjectId, c.fromName) && match(to, c.toProjectId, c.toName))
-    if (!hits.length) return { ok: false, error: this.texts.noConsent({ from: from.trim(), to: to.trim() }) }
-    if (hits.length > 1) return { ok: false, error: this.texts.consentsMatch(hits.length) }
-    const c = hits[0]!
-    await callWindow(rpc, 'projectConsents.revoke', { fromProjectId: c.fromProjectId, toProjectId: c.toProjectId, kind: c.kind })
-    return { ok: true, text: this.texts.revoked(c) }
   }
 
   private async shareApp(rpc: WindowRpc, caller: string, named: string, project: string | undefined, shared: boolean, signal?: AbortSignal): Promise<TrustAnswer> {

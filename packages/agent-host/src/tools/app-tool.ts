@@ -61,8 +61,6 @@ function notAttachableText(n: NotAttachable): string {
       return `${n.ref} cannot run now (${n.status}${n.error !== null ? `: ${n.error}` : ''}).`
     case 'insideProject':
       return `${n.ref} is an app inside its project, which only that project's sessions use: mail the work to one of them, ${call('mail', 'send', { to: FILL, text: FILL })}.`
-    case 'notShared':
-      return `${n.ref} is not shared with other projects. Only the person can share it (Settings → Apps).`
     case 'other':
       return `${n.ref} cannot be attached to this session.`
   }
@@ -71,7 +69,7 @@ function notAttachableText(n: NotAttachable): string {
 /** An app the session can use but has not reached yet, reached now: nothing is attached or detached by hand */
 async function attached(app: string, ctx: ToolContext) {
   const r = await ctx.apps.reach(ctx.sessionId, app)
-  // The host's reason (not trusted, not shared, refused by the person) is the one the caller is told
+  // The host's reason (not trusted, inside its project, refused by the person) is the one the caller is told
   if (!r.ok) return 'unknown' in r ? undefined : { error: 'notAttachable' in r ? notAttachableText(r.notAttachable) : r.error }
   const now = ctx.apps.live(ctx.sessionId)?.current() ?? []
   return namedApp(now, app) ?? now.find((a) => a.server === r.server)

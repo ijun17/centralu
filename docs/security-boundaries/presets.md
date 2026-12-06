@@ -63,8 +63,8 @@ Changing a session's preset changes how its CLI starts, so it restarts the proce
 
 ## Turning things off
 
-Under `auto`, revoked remembered consents do not close attachment (`PRESET_ASKS.projectAccess`); project trust closes it
-under both presets (#2643). Auto attachments are recorded separately from consent grants and stop counting after the
+Under `auto`, a linked machine's app is attached with no card (`PRESET_ASKS.projectAccess`); project trust closes it
+under both presets (#2643). Auto attachments are recorded apart from "Allow once" and stop counting after the
 preset goes to `ask`. The app-sharing switch applies under both. The session-tools switch is gone (always on, 2026-10-20).
 
 | Change | `assistant` | `session` |

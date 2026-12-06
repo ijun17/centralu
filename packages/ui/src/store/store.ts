@@ -178,7 +178,6 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     themeFiles: [] as ThemeFileEntry[],
     // What the last run showed stands in for a custom theme whose file is broken when the window starts (`cachedThemeFiles`)
     lastGoodThemes: cachedThemeFiles(),
-    projectConsentsVersion: 0,
     skillProposals: [] as { name: string; content: string; why?: string; at?: number }[],
     history: {},
     subagentSteps: {},

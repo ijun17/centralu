@@ -109,7 +109,7 @@ may reach other projects. Capability grants stay as they are (#1173 folds them i
 apps inside it alike, to no session, its own project's included, and under `auto` too; #603's opening
 of an untrusted project's apps to an `auto` session no longer applies to apps. The project's sessions
 still run and may still read its code. Apps inside a project (`.centralu/apps`) keep their share
-switch and the pair consent for reaching other projects.
+switch, which now lets a linked hub's sessions reach them; another project of this computer never attaches them.
 
 **Names are stable.** A session's agent calls an app by its server name (`app-<id>`), and a Codex
 thread keeps the names it started with. Once a session has seen a name, it stays bound to the same app

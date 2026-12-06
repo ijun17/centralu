@@ -2910,7 +2910,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
   })
 
   it("starts it in the machine's checkout of the same repository, behind a card that names the machine, its task as mail", async () => {
-    const { remote, hub, answer, start, nameOf, taskOf } = await rig()
+    const { remote, answer, start, nameOf, taskOf } = await rig()
     const call = start()
     const c = await answer('allow')
     expect(c.detail).toMatchObject({ kind: 'agent_start', machine: 'Remote box', project: { id: 'm1.p-app', name: await nameOf('p-app') }, preset: 'ask' })
@@ -2924,7 +2924,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const again = start({ task: 'once more' })
     await answer('always')
     expect(await again).toMatchObject({ ok: true })
-    expect(hub.store.permissions.listProjectConsents()).toEqual([])
     const third = start({ task: 'and again' })
     await answer('deny')
     expect(await third).toMatchObject({ ok: false, error: expect.stringContaining('did not allow this session to start an agent on Remote box') })

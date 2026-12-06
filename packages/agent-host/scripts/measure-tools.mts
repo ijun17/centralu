@@ -145,7 +145,7 @@ const definitions = Object.fromEntries((['claude', 'codex'] as const).map((cli) 
 const summary: Summary = { definitions }
 const raw: { claudeRequests: RecordedRequest[]; approvals: unknown[]; models: Json } = { claudeRequests: [], approvals: [], models: {} }
 
-/** The scratch world of one host: two trusted git projects, the second sharing a counter app */
+/** The scratch world of one host: two trusted git projects, the second a counter app */
 async function world(cli: Cli, recorder: ApiRecorder | null) {
   const root = mkdtempSync(join(tmpdir(), `cc-measure-tools-${cli}-`))
   const data = join(root, 'data')
@@ -159,10 +159,9 @@ async function world(cli: Cli, recorder: ApiRecorder | null) {
     execFileSync('git', ['-c', 'user.name=measure', '-c', 'user.email=measure@localhost', 'add', '.'], { cwd: d })
     execFileSync('git', ['-c', 'user.name=measure', '-c', 'user.email=measure@localhost', 'commit', '-q', '-m', 'init'], { cwd: d })
   }
-  const appDir = join(there, '.centralu', 'apps', 'counter')
-  mkdirSync(appDir, { recursive: true })
+  // The project is the app (#1141): another project's session reaches its root app with no card
   writeFileSync(
-    join(appDir, 'centralu.app.json'),
+    join(there, 'centralu.app.json'),
     JSON.stringify({
       manifestVersion: 1,
       id: 'counter',
@@ -196,7 +195,6 @@ async function world(cli: Cli, recorder: ApiRecorder | null) {
   const pHere = await host.rpc('projects.add', { path: here })
   const pThere = await host.rpc('projects.add', { path: there })
   for (const p of [pHere, pThere]) await host.rpc('projects.setTrusted', { projectId: p.id, trusted: true })
-  await host.rpc('apps.setShared', { appId: 'counter', projectId: pThere.id, shared: true })
   return { root, here, there, host, pHere, pThere }
 }
 
@@ -364,7 +362,7 @@ async function cachePhase(d: Driver): Promise<void> {
   for (let rep = 0; rep < (LIVE ? REPS : 1); rep++) {
     const key = `cache:${rep}`
     const rows: RequestRow[] = []
-    d.host.approvals = (e) => (e.detail?.kind === 'project_access' ? 'always' : 'deny')
+    d.host.approvals = () => 'deny'
     const s = await d.session('session')
     const step = async (name: string, event: string, text: string, fake?: Parameters<ApiRecorder['queue']>) => {
       const r = await d.turn(key, s.id, name, event, text, { fake })
