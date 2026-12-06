@@ -1,6 +1,5 @@
 /**
- * Evidence that the boundary rules "actually work" (the completion criterion for M1 plan
- * T0-2). Checks that code violating the documented rules (docs/architecture.md §2,
+ * Evidence that the boundary rules "actually work". Checks that code violating the documented rules (docs/architecture.md §2,
  * platform-abstraction.md §6) triggers a lint error. Lints a virtual path without creating a
  * file.
  */

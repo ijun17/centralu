@@ -4,7 +4,7 @@ When the Node sidecar became the deployment path in M1.5, the plan to "move it t
 was **put on hold**. This directory is used as is in prod today. The name is a historical remnant.
 
 - **git**: spawn the `git` CLI + parse `--porcelain=v2/-z`. status·diff·log·branches·checkout·stage·commit·push.
-  Moving to git2 (Rust) **is not done until measurement confirms a bottleneck** (m2-plan decision 3).
+  Moving to git2 (Rust) **is not done until measurement confirms a bottleneck**.
   The port interface is the same, so moving it later leaves the UI unchanged.
 - **store**: better-sqlite3 + a `user_version` migration runner. `Store` (`store.ts`) opens the file and runs the
   migrations through the two classes it extends: the runner (`store/migrate-runner.ts`) and, below it, the min-reader version gate (`store/reader-gate.ts`); an owed `VACUUM` is

@@ -1,5 +1,5 @@
 /**
- * The L5-1 visual-regression floor (docs/plans/m1.5-plan.md verification protocol).
+ * A floor under visual regressions: the built CSS has the styles the screen needs.
  *
  * Background: Tailwind v4's automatic source detection once failed to find the monorepo's
  * packages/ui, and **all 16 E2E tests passed even though the CSS was entirely empty.**

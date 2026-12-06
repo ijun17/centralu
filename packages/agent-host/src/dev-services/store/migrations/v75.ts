@@ -72,7 +72,7 @@ export class StepsV75 extends MigrationRange {
          * `grid_panels` goes: step 47 copied it into the workspace, and only migration steps up to 47 name it. The builds the floor (75) admits
          * neither read nor write it, so they open the store.
          *
-         * Every "always allow" rule whose matcher ends in `*` goes (#838; the owner's yes on #1143, 2026-11-12, session-manager-split.md §7). A build
+         * Every "always allow" rule whose matcher ends in `*` goes (#838; the owner's yes on #1143, 2026-11-12). A build
          * before #908 read such a rule as a prefix; since #908 a rule matches exactly and none of them allows anything. Every start deleted them
          * until now. Once is enough: the builds before #908 are far below the floor and cannot open the store, so a rule ending in `*` written
          * later is inert in every build that can.

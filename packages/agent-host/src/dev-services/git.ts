@@ -9,8 +9,8 @@ import { rpcError } from '../rpc-error.js'
 
 /**
  * Reads git (B-1). The writes the person asks for are in git-write.ts, worktrees and their branches in git-worktree.ts,
- * a branch's pull request in git-pr.ts. A move to Rust git2 waits until measurement shows this is a bottleneck (m2-plan
- * decision 3); the port interface keeps such a move invisible to the UI.
+ * a branch's pull request in git-pr.ts. It spawns the git CLI: a move to Rust git2 waits until a measurement shows this is a
+ * bottleneck, and the port interface keeps such a move invisible to the UI.
  */
 
 /**
