@@ -19,8 +19,8 @@
  *                number, `poke` sets it), shared by the person; the consent card is answered "always".
  *                TRIALS=5 repeats the asking turn in fresh sessions, to count how often the model finds the tools.
  *   reader       #320: does an ordinary session find and read its project's sessions, and does the project boundary
- *                hold? Three haiku turns seed two projects; the fourth asks about its project. Passes when it calls `sessions find` and
- *                `sessions read`, finds the sibling's decision, and gets nothing from the other project.
+ *                hold? Three haiku turns seed two projects; the fourth asks about its project. Passes when it calls
+ *                `sessions find` and `sessions read`, finds the sibling's decision, and gets nothing from the other project.
  *
  * TOOL=codex runs the asking session of app-access and reader on Codex (through the bridge). An app is called through
  * Centralu's `app` tool on every CLI (#2231).
