@@ -294,13 +294,12 @@ export class AppProcess {
     })
     died.catch(() => {})
     /*
-     * An app that breaks its connection (#2680) is told so as the shutdown rule tells it, stdin and fd 3 closed: a well-built app ends, and its
-     * exit is the failure every caller already handles (`onUnexpectedExit`). Its log names what it wrote
+     * An app that broke its connection (#2680) is a dead app, whether or not its process ends: reported as an exit is (`onUnexpectedExit`), so the
+     * lifecycle counts the failure and stops the process (`crashed`); while it starts, the connect that fails stops it. Its log names what it wrote
      */
     const onBroken = (why: string) => {
       this.log.note(why)
-      this.child.stdin?.end()
-      this.fd3?.end()
+      if (!this.stopping) this.onUnexpectedExit?.(this.reason(why))
     }
     const transport = new StreamTransport(stdout, stdin, { pid: this.child.pid ?? null, onBroken })
     const opts = { timeout: spec.connectTimeoutMs }

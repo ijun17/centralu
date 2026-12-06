@@ -121,6 +121,23 @@ describe('keeps recent errors per app', () => {
     expect(recent.find((b) => b.kind === 'tool')).toMatchObject({ tool: 'boom' })
   })
 
+  // #2680 (review D1): an app that writes a line past the read buffer's ceiling and keeps running is a dead app, not a running one whose calls all fail
+  it('broke its connection with an over-long line and kept running — it is a crash, and its process is stopped', async () => {
+    app('flood', tools(`centralu.tool(server, 'flood', { description: 'Floods', annotations: { readOnlyHint: true } }, async () => {
+    // Ignores the end of its input and every way out but a kill
+    process.exit = () => {}
+    setInterval(() => {}, 1000)
+    process.stdout.write('x'.repeat(11 * 1024 * 1024))
+    return { content: [{ type: 'text', text: 'never read' }] }
+  })`))
+    const r = make()
+    const out = await r.call(ref('flood'), 'flood', {}, SESSION)
+    expect(out.status).toBe('error')
+    const recent = await until(() => r.errors(ref('flood')).recent, (l) => l.some((b) => b.kind === 'crash'))
+    expect(recent.find((b) => b.kind === 'crash')!.message).toContain('its connection was closed')
+    await until(() => r.list().find((a) => a.appId === 'flood')?.status, (s) => s !== 'running')
+  })
+
   it('secrets stay out of the reason, the arguments and stderr alike', async () => {
     app(
       'secretive',
