@@ -30,32 +30,6 @@ describe('auto Centralu boundaries (#603)', () => {
   const handle = (id: string) => w.adapters.get('claude')!.handles.get(id)!
   const start = (id: string) =>
     w.mgr.startAgent(id, { task: 'check' })
-  /** The cross-project card is a linked machine's project's (#1938) */
-  const there = { text: 'check', machine: { name: 'Remote box', project: 'Target' } }
-
-  it('allows and logs a linked project consent without a card, and starts with no card', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const id = await session()
-    expect(await start(id)).toMatchObject({ ok: true, state: 'working' })
-    expect(await w.mgr.consents.ensureProjectAccess(id, w.target.id, there, AbortSignal.timeout(1000))).toEqual({ ok: true })
-    expect(w.events.filter((e) => e.type === 'approval_request')).toEqual([])
-    expect(log.mock.calls.flat().join('\n')).toMatch(/project_access .*allowed/)
-  })
-
-  it.each(['ask'] as const)(
-    '%s still asks at each cross-project consent; a start asks nothing (owner 12-06)',
-    async (preset) => {
-      const id = await session(preset)
-      expect(await start(id)).toMatchObject({ ok: true, state: 'working' })
-      expect(w.mgr.listSessions().find((s) => s.id === id)?.pendingApproval).toBeFalsy()
-      {
-        const call = w.mgr.consents.ensureProjectAccess(id, w.target.id, there)
-        await w.until(() => !!w.card(id))
-        w.mgr.inputs.respondApproval(id, w.card(id)!.requestId, 'deny')
-        expect((await call).ok).toBe(false)
-      }
-    },
-  )
 
   it("does not open the project-trust gate under auto: trust is the person's alone (#2643)", async () => {
     await w.mgr.setProjectTrusted(w.caller.id, false)
@@ -157,16 +131,6 @@ describe('auto Centralu boundaries (#603)', () => {
       w.mgr.prefs.setUiPreferences({ agentDepth: 3 })
       expect(await start(grandchild)).toMatchObject({ ok: true })
     })
-  })
-
-  it('reads changes to the caller preset and never remembers an auto consent', async () => {
-    const id = await session()
-    expect(await w.mgr.consents.ensureProjectAccess(id, w.target.id, there)).toEqual({ ok: true })
-    await w.mgr.updateSettings(id, { permissionPreset: 'ask' })
-    const call = w.mgr.consents.ensureProjectAccess(id, w.target.id, there)
-    await w.until(() => !!w.card(id))
-    w.mgr.inputs.respondApproval(id, w.card(id)!.requestId, 'deny')
-    expect((await call).ok).toBe(false)
   })
 
   // #2133: a child's question to its parent (or to any other session) is delivered as mail, never given to it as a task

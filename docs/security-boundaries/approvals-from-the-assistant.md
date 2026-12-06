@@ -62,10 +62,9 @@ sessions included). `set_project_trust` with `trusted: true` raises a card that 
 (the same wording as the window's trust card, `appCanLines`). What the card named is checked again after Allow, so a
 project whose apps changed while the card stood is not trusted on an answer about other apps. Approval rules only
 narrow from the Assistant: it may list and remove them, and no command adds one, so a standing "allow" still comes
-only from the person's own "always" on a card. An app's remembered allows and the consents between projects can only
-be forgotten or revoked from the Assistant (a revoked consent asks the person at the next attempt; a forgotten allow
+only from the person's own "always" on a card. An app's remembered allows can only be forgotten from the Assistant (a forgotten allow
 changes nothing a call reads, #2633). Forgetting a deny widens since #2237, as what the app declares then runs unasked,
-so it waits for the person on a card like any widening; sharing an app with other projects asks. Every card quotes what a manifest supplies (an app's
+so it waits for the person on a card like any widening. Every card quotes what a manifest supplies (an app's
 name, description, the background work it declares) with control and format characters escaped, so a line break or a
 bidi override in someone's repository cannot make the card say something it does not; a project's folder is named whole.
 An app's id, which is its folder's name, is quoted too. A project whose machine cannot be reached is refused before any

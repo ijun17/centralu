@@ -45,8 +45,8 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
    */
   z.object({ kind: z.literal('other'), raw: z.string(), about: z.string().optional() }),
   /**
-   * A session of one project using another project's apps, raised by the host the first time a session of `from` asks. Three
-   * answers: allow once, always (remembered for the pair, revocable in Settings), deny (not remembered).
+   * A session of one project using another project's apps. Only a host of v0.1.0-beta.85 or beta.86 raises it (protocol.md §3.2):
+   * kept so a newer window still answers such a host's card. Three answers: allow once, always, deny.
    */
   z.object({
     kind: z.literal('project_access'),

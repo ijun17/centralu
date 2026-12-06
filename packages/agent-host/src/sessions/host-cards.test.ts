@@ -15,7 +15,7 @@ let events: NormalizedEvent[]
 let open: boolean
 let cards: HostCards
 
-const access: HostAsk['detail'] = { kind: 'project_access', from: { id: 'p1', name: 'One' }, to: { id: 'p2', name: 'Two', trusted: true }, text: 'One asks Two' }
+const access: HostAsk['detail'] = { kind: 'other', raw: 'One asks Two' }
 
 beforeEach(() => {
   store = new Store()
@@ -56,7 +56,7 @@ const raised = () => events.filter((e) => e.type === 'approval_request').map((e)
 describe('the approval slot', () => {
   it("an action the session's preset does not ask about answers allow and raises nothing; a card with no action stands under every preset", async () => {
     open = true
-    expect(await cards.askHost('s', access, undefined, { action: 'projectAccess' })).toBe('allow')
+    expect(await cards.askHost('s', access, undefined, { action: 'cloneProject' })).toBe('allow')
     expect(events).toEqual([])
     const asked = cards.askHost('s', access, undefined, { requestId: 'xp-1' })
     expect(raised()).toEqual(['xp-1'])

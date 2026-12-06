@@ -3,10 +3,9 @@ import type { AppPermission, AppUsage } from '@cc/protocol/client'
 import type { AppRegistry } from './app-registry.js'
 import type { Emit } from './event-bus.js'
 
-/** What a person decides about an app: remembered permissions, usage, sharing and secrets (M4 D, E) */
+/** What a person decides about an app: remembered permissions, usage, whether it runs here and secrets (M4 D, E) */
 export class AppSettingsMock {
   readonly secretWrites: { appId: string; projectId: string | null; name: string; value: string | null }[] = []
-  readonly sharedWrites: { appId: string; projectId: string; shared: boolean }[] = []
   readonly appPermissions = new Map<string, AppPermission[]>()
   readonly appUsage = new Map<string, AppUsage>()
   readonly forgottenPermissions: { appId: string; projectId: string | null; capability: string }[] = []
@@ -26,16 +25,6 @@ export class AppSettingsMock {
           month: { runs: 0, durationMs: 0, tokens: null },
         },
       ),
-    /** As `ExternalApps.updateSecret`: declared names only, an empty value refused, the list says only present/absent */
-    /** As the host (#371): only an app that exists */
-    setShared: async (appId: string, projectId: string, shared: boolean): Promise<void> => {
-      const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId }))
-      if (!a) throw new Error(`No such app: ${appId}`)
-      if (shared) a.shared = true
-      else delete a.shared
-      this.sharedWrites.push({ appId, projectId, shared })
-      this.emit({ type: 'external_apps_changed' })
-    },
     /** As the host (#1938): a project app only, marked `stopped` */
     setOff: async (appId: string, projectId: string, off: boolean): Promise<void> => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId }))
@@ -44,6 +33,7 @@ export class AppSettingsMock {
       else delete a.off
       this.emit({ type: 'external_apps_changed' })
     },
+    /** As `ExternalApps.updateSecret`: declared names only, an empty value refused, the list says only present/absent */
     setSecret: async (appId: string, projectId: string | null, name: string, value: string | null, machine?: string): Promise<void> => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId, machine }))
       if (!a) throw new Error(noSuchAppText({ projectId, appId }))

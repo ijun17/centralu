@@ -10,8 +10,8 @@ describe('the preset table (PRESET_ASKS)', () => {
   it('cards under ask what it always did, and under auto only a start on a machine that does not take auto', () => {
     const cards = (preset: PermissionPreset, risky: boolean) =>
       (Object.keys(PRESET_ASKS[preset]) as PresetAction[]).filter((a) => asksAbout(preset, a, risky)).sort()
-    expect(cards('ask', true)).toEqual(['appTool', 'cloneProject', 'handoff', 'machineStart', 'projectAccess', 'updateApply'])
-    expect(cards('ask', false)).toEqual(['cloneProject', 'machineStart', 'projectAccess', 'updateApply'])
+    expect(cards('ask', true)).toEqual(['appTool', 'cloneProject', 'handoff', 'machineStart', 'updateApply'])
+    expect(cards('ask', false)).toEqual(['cloneProject', 'machineStart', 'updateApply'])
     expect(cards('auto', true)).toEqual(['machineStart'])
     expect(cards('auto', false)).toEqual([])
   })

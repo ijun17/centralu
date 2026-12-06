@@ -237,7 +237,6 @@ type AppActions = Pick<
   AppState,
   | 'refreshExternalApps'
   | 'dismissAppArrival'
-  | 'setAppShared'
   | 'setAppOff'
   | 'removeUserApp'
   | 'closeInlineView'
@@ -270,16 +269,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
         followAppCode(get, set)
       },
     )
-  },
-
-  async setAppShared(projectId, appId, shared) {
-    const platform = get().platform
-    if (!platform) return
-    try {
-      await platform.apps.setShared(appId, projectId, shared)
-    } catch (e) {
-      set({ toast: `Could not change sharing: ${errorMessage(e)}` })
-    }
   },
 
   async setAppOff(projectId, appId, off) {

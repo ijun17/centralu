@@ -111,11 +111,6 @@ export interface AppsPort {
    */
   setSecret(appId: AppId, projectId: string | null, name: string, value: string | null, machine?: MachineRef): Promise<void>
   /**
-   * Off by default (#371): a session in another project can attach it once the person allows that pair of projects.
-   * Off detaches it from every session.
-   */
-  setShared(appId: AppId, projectId: string, shared: boolean): Promise<void>
-  /**
    * For the copy of an app another computer runs for the same repository (#1938): off, it never starts here, no session
    * here gets it, and a running copy stops.
    */

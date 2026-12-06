@@ -76,7 +76,7 @@ import { offRefusal } from './unusable.js'
 /** Joins together the text parts of a result (`app-calls.ts`) — leaves through this door */
 export { resultText } from './app-calls.js'
 /** What keeps a listed app from being given or run, and its wording to an agent (`unusable.ts`) — the same door */
-export { offRefusal, unusableAs } from './unusable.js'
+export { insideProjectRefusal, offRefusal, unusableAs } from './unusable.js'
 
 export class ExternalApps {
   /** Scope key → (app id → entry) */
@@ -773,9 +773,6 @@ export class ExternalApps {
       // The panel span the app recommends on the grid (#306), already clamped by the manifest's reading
       ...(m?.view?.span ? { span: m.view.span } : {}),
       ...this.startEnv.secretSlots(e),
-      // A user-folder app is available to every project already, so only a project app carries the mark (#371)
-      // A root app has no share switch: its project's trust decides (#1141), so it never carries the mark
-      ...(e.ref.projectId !== null && !e.found.root && this.deps.shared?.(e.ref) ? { shared: true } : {}),
       ...(e.found.root ? { root: true } : {}),
       ...(this.isOff(e) ? { off: true } : {}),
       // What it declares it will ask for, for the project's trust card (#1141). Always, once the manifest is read, an empty

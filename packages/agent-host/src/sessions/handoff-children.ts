@@ -137,17 +137,16 @@ export class HandoffChildren {
 
   /**
    * The apps of a handoff's original (#1638), as the note lists them: those the successor can call now (copied before it started, `AppAccess.carry`,
-   * and counted under its own preset and the person's consent), and those it must attach again, which `leftBehind` (an "Allow once" answer) and
-   * a copied consent that does not apply to it make up.
+   * and counted under its own trust), and those it must attach again, an attachment that does not apply to it.
    */
-  carriedApps(to: string, leftBehind: readonly string[]): MovedChild[] {
+  carriedApps(to: string): MovedChild[] {
     const access = this.host.apps.appAccess
     return [
       ...(access?.held(to) ?? []).map((a): MovedChild => ({
         handle: a.server, name: a.ref, app: true, state: 'attached',
         can: 'callApp',
       })),
-      ...[...leftBehind, ...(access?.notHeld(to) ?? [])].map((ref): MovedChild => ({
+      ...(access?.notHeld(to) ?? []).map((ref): MovedChild => ({
         handle: ref, name: ref, app: true, state: 'notAttached',
         can: 'reachApp',
       })),

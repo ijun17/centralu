@@ -20,7 +20,6 @@ import type { CompactTexts } from './self-compaction.js'
 import type { WindowRpc } from './window-rpc.js'
 import { ProjectCreation, type ProjectCreationHost } from './project-creation.js'
 import { UpdatesAsked, type UpdatesAskedHost } from './updates-asked.js'
-import { ProjectConsents, type ProjectConsentsHost } from './project-consents.js'
 import { UiPreferenceStore, type UiPreferenceStoreHost } from './ui-preferences.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 // The MCP module (design §10), plugged in where the sessions module is built: a session's tools over the ports, and the words of a start's facts
@@ -92,7 +91,7 @@ import type { AgentStartFlow } from './start-agent-flow.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { WorktreeSessions, type WorktreeHost } from './worktree-sessions.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
-import { HostCards, type HostAsk, type HostCardsHost } from './host-cards.js'
+import { HostCards, type HostCardsHost } from './host-cards.js'
 import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
 import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
@@ -106,7 +105,7 @@ import { SessionTrash, type SessionTrashHost } from './session-trash.js'
  * module writes (tools/), and the MCP module itself over the ports. The sessions module imports neither
  */
 export type ManagerWiring = {
-  texts: { parts: Pick<ManagerParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'creationTexts' | 'consentTexts' | 'registryTexts' | 'updatesTexts' | 'mailSessionTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'appCheckTexts' | 'runStatusSpec' | 'archiveTexts' | 'trustTexts' | 'appUpkeepTexts' | 'preferencesTexts' | 'machineTexts'>; seat: SeatTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
+  texts: { parts: Pick<ManagerParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'creationTexts' | 'registryTexts' | 'updatesTexts' | 'mailSessionTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'appCheckTexts' | 'runStatusSpec' | 'archiveTexts' | 'trustTexts' | 'appUpkeepTexts' | 'preferencesTexts' | 'machineTexts'>; seat: SeatTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
   tools(parts: ManagerParts, ports: { sessions: SessionsPort; apps: AppsPort }): AgentTools
 }
 
@@ -114,7 +113,7 @@ export type ManagerWiring = {
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
 export type ManagerParts = ToolsParts & HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & DelegationHost & SessionRoleHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
+  SessionRecordHost & ExternalConversationsHost & DelegationHost & SessionRoleHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -183,8 +182,6 @@ export class SessionManager {
   private readonly selfCompaction: SelfCompaction
   /** The quiet notices that tell a growing session to call `sessions` compact (#1492, context-nudges.ts) */
   private readonly contextNudges: ContextNudges
-  /** Whether a session may use an app of a linked machine's project: the person's card (project-consents.ts) */
-  readonly consents: ProjectConsents
   /** The screen's preferences and workspace layout (ui-preferences.ts) */
   readonly prefs: UiPreferenceStore
   /** The external app runtime as the sessions meet it: attached apps, on-demand access, the broker (session-app-wiring.ts) */
@@ -286,7 +283,6 @@ export class SessionManager {
     this.tools = this.wiring.tools(this.parts(), { sessions: this.sessions, apps: localApps(this.parts()) })
     this.apps = new SessionAppWiring(this.parts())
     this.prefs = new UiPreferenceStore(this.parts())
-    this.consents = new ProjectConsents(this.parts())
     this.updatesAsked = new UpdatesAsked(this.parts())
     this.projectCreation = new ProjectCreation(this.parts())
     this.machineFlow = new MachineFlow(this.parts())
@@ -496,8 +492,7 @@ export class SessionManager {
    * So deletion goes **leaves first**.
    */
   async deleteProject(projectId: string): Promise<void> {
-    // Cards that reach into it or out of it end first, before any wait: none outlives the project. Mail its sessions sent or were sent goes with them (§7.7)
-    this.withdrawReachCards((d) => d.from.id === projectId || d.to.id === projectId, false)
+    // Mail its sessions sent or were sent goes with them (§7.7)
     const mine = [...this.meta.values()].filter((s) => s.projectId === projectId)
     const leavesFirst = [...mine].sort(
       (a, b) => Number(!!b.parentSessionId) - Number(!!a.parentSessionId),
@@ -536,22 +531,7 @@ export class SessionManager {
     }
     // Every window re-reads the project: the trust mark, the ⋯ menu and the project's apps follow the host (#719)
     if (was !== trusted) this.emit({ type: 'projects_changed' })
-    if (!trusted) {
-      // Its sessions' cards to reach another project rest on the trust just taken away. Mail its sessions sent out waits for its trust (§7.4)
-      this.withdrawReachCards((d) => d.from.id === projectId, true)
-    }
     return this.launches.refreshLaunchSettings(projectId, true)
-  }
-
-  /**
-   * Withdraws the cards that rest on a project's trust or on the project itself, when the person takes it away: the cards a session raised to reach another
-   * project (`project_access`). A call waiting on a card reads the gate that now refuses it. `keepUnasked`: trust does not close the reach of a session whose preset does not ask about it (#603, `PRESET_ASKS`), so its cards stay; a removed project keeps nothing
-   */
-  private withdrawReachCards(cards: (d: Extract<HostAsk['detail'], { kind: 'project_access' }>) => boolean, keepUnasked: boolean): void {
-    for (const ask of [...this.hostCards.hostAsks.values()]) {
-      const kept = keepUnasked && !asksAbout(this.meta.get(ask.sessionId)?.permissionPreset ?? UNKNOWN_PRESET, 'projectAccess')
-      if (ask.detail.kind === 'project_access' && !kept && cards(ask.detail)) this.hostCards.withdrawHostAsk(ask.requestId)
-    }
   }
 
   /** The linked machines' sessions, for the Assistant's and a trusted reader's reading tools (#82 phase 4, #984). None without links */
@@ -846,7 +826,6 @@ export class SessionManager {
       get endpoint() {
         return self.endpoint
       },
-      ensureProjectAccess: (...a) => self.consents.ensureProjectAccess(...a),
       exportHandoffRecord: (...a) => self.handoffNotes.exportHandoffRecord(...a),
       get events() {
         return self.events

@@ -36,7 +36,7 @@ const TEMPLATE_TOOLS = [
   },
 ]
 
-type FakeApp = Pick<ExternalAppInfo, 'appId' | 'projectId' | 'root' | 'status' | 'name' | 'description' | 'shared'>
+type FakeApp = Pick<ExternalAppInfo, 'appId' | 'projectId' | 'root' | 'status' | 'name' | 'description'>
 
 /** Only what the hub and AppAccess read of the runtime: the list, the known tools, its change signal, and where the hub decides calls */
 function fakeRuntime(apps: FakeApp[]): ExternalApps {
@@ -84,7 +84,6 @@ function world(rootApps: number, extra: FakeApp[] = []): World {
       throw new Error('the Assistant passed the project-trust gate')
     },
     projects: () => projects,
-    ensureAccess: async () => ({ ok: false, error: 'no card in this test' }),
   }))
   const w = { hub, access, apps, projects }
   worlds.push(w)
@@ -164,8 +163,8 @@ describe("the Assistant's tool list as root apps are trusted (#1205)", () => {
     expect((await live.call('app-app2', 'show', {})).isError).toBe(true)
   })
 
-  it("never offers the Assistant a project's inner app, shared or not: its scope is the user folder and the root apps", () => {
-    const inner: FakeApp = { appId: 'board', projectId: 'p1', status: 'stopped', shared: true, name: 'Board', description: '' }
+  it("never offers the Assistant a project's inner app: its scope is the user folder and the root apps", () => {
+    const inner: FakeApp = { appId: 'board', projectId: 'p1', status: 'stopped', name: 'Board', description: '' }
     const { access } = world(1, [inner])
     const found = access.find(ORCH.id)
     expect(found.ok && found.apps.map((a) => a.ref)).toEqual(['app1'])

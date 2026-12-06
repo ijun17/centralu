@@ -943,16 +943,4 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     // The card's buttons stay in reach under it
     await expect(page.getByTestId('trust-ask-yes-many')).toBeInViewport()
   })
-
-  test("a root app has no share switch, in Settings or on its screen: its project's trust decides", async ({ page }) => {
-    const pid = await addProject(page, '/tmp/board')
-    await setApps(page, [app('timer', pid, { name: 'Board', dir: '/tmp/board', root: true }), app('notes', pid, { name: 'Notes' })])
-    await page.getByTestId('project-app-board').click()
-    await expect(page.getByTestId(`pinned-app-${pid}/timer`)).toBeVisible()
-    await expect(page.getByTestId('pinned-share-toggle')).toHaveCount(0)
-    await openAppsSettings(page)
-    await expect(page.getByTestId(`external-app-${pid}/timer`).getByTestId('external-app-share')).toHaveCount(0)
-    // An app inside the project keeps its switch
-    await expect(page.getByTestId(`external-app-${pid}/notes`).getByTestId('external-app-share')).toBeVisible()
-  })
 })

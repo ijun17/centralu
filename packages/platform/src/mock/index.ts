@@ -321,7 +321,6 @@ export class MockPlatform implements Platform {
 
   // app-settings.ts
   get secretWrites() { return this.appSettingsMock.secretWrites }
-  get sharedWrites() { return this.appSettingsMock.sharedWrites }
   get appPermissions() { return this.appSettingsMock.appPermissions }
   get appUsage() { return this.appSettingsMock.appUsage }
   get forgottenPermissions() { return this.appSettingsMock.forgottenPermissions }

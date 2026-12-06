@@ -43,7 +43,6 @@ export const WINDOW_METHODS = [
   'sessions.list',
   'apps.permissions',
   'apps.forgetPermission',
-  'apps.setShared',
   'sessions.rename',
   'sessions.setStarred',
   'agents.clearBackgroundTasks',

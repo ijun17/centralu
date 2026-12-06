@@ -9,13 +9,13 @@ import { call } from '../../call-shape.js'
 
 /** The apps area's words (apps.ts): the trust answers about apps, and the app upkeep answers */
 
-/** The trust answers of the apps area: the answers the person gave apps, and sharing a project app */
+/** The trust answers of the apps area: the answers the person gave apps */
 export const APP_TRUST_TEXTS = {
   grants: ({ apps, more, all }) => {
     const out: string[] = []
     for (const { app: a, answers } of apps) {
-      const sharing = a.root ? "reached through its project's trust" : a.projectId ? (a.shared ? 'shared with your other projects' : 'not shared') : 'a user-folder app, available everywhere'
-      out.push(`- ${appPlaceLabel(a, all)}: ${a.trusted ? 'trusted' : 'not trusted'}; ${sharing}`)
+      const reach = a.root ? "reached through its project's trust" : a.projectId ? null : 'a user-folder app, available everywhere'
+      out.push(`- ${appPlaceLabel(a, all)}: ${a.trusted ? 'trusted' : 'not trusted'}${reach ? `; ${reach}` : ''}`)
       if (answers === null) out.push('  Its remembered answers could not be read just now.')
       for (const p of answers ?? []) {
         out.push(`  ${p.decision === 'allow' ? 'Allowed' : 'Denied'}: ${shown(p.capability)} (${plainQuoted(p.text, 300)}), since ${new Date(p.decidedAt).toISOString().slice(0, 10)}`)
@@ -24,7 +24,7 @@ export const APP_TRUST_TEXTS = {
     if (more) out.push(`- and ${more} more apps`)
     const count = apps.length + more
     const lines = [
-      count ? `${count} ${count === 1 ? 'app' : 'apps'}, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one; share_app shares a project app):` : 'No app.',
+      count ? `${count} ${count === 1 ? 'app' : 'apps'}, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one):` : 'No app.',
       ...out,
     ]
     lines.push(...awayLine(all, 'the apps and answers kept'))
@@ -35,11 +35,6 @@ export const APP_TRUST_TEXTS = {
     const after = answer.decision === 'allow' ? 'it decided nothing, as what the app declares runs unasked' : 'the app can use that again'
     return `Forgot the answer ${answer.decision === 'allow' ? 'allowing' : 'denying'} ${shown(answer.capability)} for ${label}: ${after}.`
   },
-  shareUserFolder: (label) => `${label} is a user-folder app, available to every project already; it has no share switch.`,
-  shareRoot: (label) => `${label} is its project's root app: it is reached through its project's trust (set_project_trust) and has no share switch.`,
-  alreadyShared: (label, shared) => `${label} is already ${shared ? 'shared' : 'not shared'}; nothing changed.`,
-  unshared: (label) => `${label} is not shared any more: it is detached from every session of another project that attached it.`,
-  shared: (label) => `${label} is shared now: a session in another project can attach it once the person allows that pair of projects.`,
 } satisfies Partial<TrustTexts>
 
 /** How many rows of an app's history name their items */

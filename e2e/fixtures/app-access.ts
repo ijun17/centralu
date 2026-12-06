@@ -2,10 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { startSession } from './new-session.js'
 
 /**
- * Another project's app tools, on demand (#371 part A) — what a person sees and clicks: the per-app
- * "Share with other projects" switch (Settings → Apps and the app's own header). Real UI on the mock
- * platform; what a session can then find and attach is
- * pinned by agent-host's tests against a real runtime. A function, run in Chromium
+ * Another project's app tools (#371 part A) — what a person sees and clicks: a project app's "Runs on this computer"
+ * switch, and the card an earlier build's host raises for another project's app. Real UI on the mock platform; what a
+ * session can find and attach is pinned by agent-host's tests against a real runtime. A function, run in Chromium
  * (app-access.spec.ts) and WebKit (app-access-webkit.spec.ts).
  */
 
@@ -21,7 +20,6 @@ type AppInfo = {
   status: string
   error: string | null
   warnings: string[]
-  shared?: boolean
 }
 
 function app(appId: string, projectId: string | null, over: Partial<AppInfo> = {}): AppInfo {
@@ -57,31 +55,7 @@ async function newSession(page: Page, project: string): Promise<string> {
   return page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
 }
 
-const sharedWrites = (page: Page) => page.evaluate(() => (window as any).__mock.sharedWrites as { appId: string; projectId: string; shared: boolean }[])
-
 export function appAccessTests(): void {
-  test('a project app is shared from Settings → Apps, off by default; a user-folder app has no switch', async ({ page }) => {
-    await page.goto('/?mock=1')
-    const pid = await addProject(page, '/tmp/ops')
-    await page.evaluate((l) => (window as any).__mock.setExternalApps(l), [app('counter', pid, { name: 'Counter' }), app('helper', null)])
-    await page.getByTestId('open-settings').click()
-    await page.getByTestId('settings-tab-apps').click()
-
-    const row = page.getByTestId(`external-app-${pid}/counter`)
-    const box = row.getByTestId('external-app-share').getByRole('checkbox')
-    await expect(row.getByTestId('external-app-share')).toContainText('Share with other projects')
-    await expect(box).not.toBeChecked()
-    await expect(page.getByTestId('external-app-_user/helper').getByTestId('external-app-share')).toHaveCount(0)
-
-    await box.check()
-    expect(await sharedWrites(page)).toEqual([{ appId: 'counter', projectId: pid, shared: true }])
-    // The list the host broadcast again says it is shared
-    await expect(box).toBeChecked()
-    await box.uncheck()
-    await expect(box).not.toBeChecked()
-    expect((await sharedWrites(page)).at(-1)).toEqual({ appId: 'counter', projectId: pid, shared: false })
-  })
-
   test('a project app runs on this computer until its switch in Settings → Apps is turned off (#1938): then it reads Off with why', async ({ page }) => {
     await page.goto('/?mock=1')
     const pid = await addProject(page, '/tmp/ops')
@@ -110,29 +84,9 @@ export function appAccessTests(): void {
     await expect(row.getByTestId('external-app-reason')).toBeHidden()
   })
 
-  test("the app's own header shares it too, and says when it is shared", async ({ page }) => {
-    await page.goto('/?mock=1')
-    const pid = await addProject(page, '/tmp/ops')
-    await page.evaluate((l) => (window as any).__mock.setExternalApps(l), [app('counter', pid, { name: 'Counter', shared: true }), app('helper', null)])
-    await page.getByTestId(`app-row-${pid}/counter`).click()
-    const toggle = page.getByTestId(`pinned-app-${pid}/counter`).getByTestId('pinned-share-toggle')
-    await expect(toggle).toHaveText('Shared')
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    await toggle.click()
-    await expect(toggle).toHaveText('Share')
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-    expect(await sharedWrites(page)).toEqual([{ appId: 'counter', projectId: pid, shared: false }])
-
-    // A user-folder app is everyone's already: no switch in its header
-    await page.getByTestId('app-row-_user/helper').click()
-    await expect(page.getByTestId('pinned-app-_user/helper').getByTestId('pinned-title')).toHaveText('App helper')
-    await expect(page.getByTestId('pinned-app-_user/helper').getByTestId('pinned-share-toggle')).toHaveCount(0)
-  })
-
   /*
-   * The card an app call raises the first time a project uses another project's app (the card is part B's,
-   * `project_access`, naming the app). The host side — that "always" is kept per pair and the
-   * app then attaches — is app-access-manager.test.ts.
+   * The card an earlier build's host raises the first time a project uses another project's app (`project_access`, naming
+   * the app): a newer host raises none, and the window still answers this one.
    */
   test("attaching another project's app asks once for the pair, naming the app, and 'a' answers always", async ({ page }) => {
     await page.goto('/?mock=1')

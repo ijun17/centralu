@@ -129,7 +129,6 @@ The schemas are in `packages/protocol/src/commands/methods/apps.ts` (the `apps.*
 | `apps.restart`, `apps.remove` | Clear a stopped app's failures and stop it (the next need starts it; a view's Stop for a busy app, [trust-lifecycle-calls.md](trust-lifecycle-calls.md#lifecycle)); remove a user-folder app |
 | `apps.check` | The build loop's check ([build-loop.md](build-loop.md)) |
 | `apps.setSecret` | Set, replace or clear one declared secret ([what-an-app-is.md](what-an-app-is.md#where-apps-live)); the value is never returned |
-| `apps.setShared` | Share a project app with the person's other projects, or stop ([other-projects-apps.md](other-projects-apps.md)) |
 | `apps.setOff` | Turn a project app off on this computer, or back on: the copy of an app another computer runs ([plans/remote-hub.md](../plans/remote-hub.md) §13.7) |
 | `apps.versions`, `apps.restoreVersion` | Kept versions of a user-folder app, or the git commits that touched a project app; restore a kept version ([handing-over.md](handing-over.md)) |
 | `projects.setTrusted` | Trust ([trust-lifecycle-calls.md](trust-lifecycle-calls.md#trust)) |

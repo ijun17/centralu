@@ -48,7 +48,7 @@ path that answers 401 for a repository that needs a sign-in (`sessions/clone-pro
 **The Assistant's `create_project { name?, parent?, git?, branch? }`**, a command of the `centralu` tool, makes the project
 rather than lighting up the sidebar's Add project button. It raises a card in the Assistant's own approval slot
 (`project_create`: the name, the full path and, for a clone, the repository and branch), and the call waits for the answer, as a start's
-consent card in another project does (`askHost`). Nothing is made until the person chooses Create; "always" is read as
+card on a linked machine does (`askHost`). Nothing is made until the person chooses Create; "always" is read as
 allow and nothing is remembered; deny, or the call stopping, makes nothing. The target is checked
 before the card (a refusal costs the person nothing) and again after it. A project made this way is
 announced with `projects_changed`, which every window answers by re-reading the project list. It is

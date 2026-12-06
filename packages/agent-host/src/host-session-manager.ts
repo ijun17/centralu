@@ -7,7 +7,7 @@ import { MACHINE_TEXTS } from './tools/centralu/machines.js'
 import { APP_UPKEEP_ALL_TEXTS, HOUSEKEEPING_TEXTS, PREFERENCES_ALL_TEXTS, TRUST_TEXTS } from './tools/centralu/texts.js'
 import { COMPACT_TEXTS } from './tools/compact-texts.js'
 import { SESSION_TEXTS } from './tools/session-texts.js'
-import { CONSENT_TEXTS, PROJECT_CREATION_TEXTS, PROJECT_LOOKUP_TEXTS, REGISTRY_TEXTS } from './tools/project-texts.js'
+import { PROJECT_CREATION_TEXTS, PROJECT_LOOKUP_TEXTS, REGISTRY_TEXTS } from './tools/project-texts.js'
 import { APP_CALL_TEXTS, APP_CHECK_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from './tools/app-call-texts.js'
 import { LOCAL_PORTS_TEXTS, MAIL_SESSION_TEXTS, SEAT_TEXTS, UPDATES_ASKED_TEXTS } from './tools/seat-texts.js'
 
@@ -20,7 +20,6 @@ const AGENT_WIRING: ManagerWiring = {
       sessionTexts: SESSION_TEXTS,
       projectLookupTexts: PROJECT_LOOKUP_TEXTS,
       creationTexts: PROJECT_CREATION_TEXTS,
-      consentTexts: CONSENT_TEXTS,
       registryTexts: REGISTRY_TEXTS,
       updatesTexts: UPDATES_ASKED_TEXTS,
       mailSessionTexts: MAIL_SESSION_TEXTS,

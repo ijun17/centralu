@@ -24,7 +24,7 @@ import { hostMail, mailSessionsOf } from './mail/host-mail.js'
 import { PERSON } from './mail/address.js'
 import { mailPeers } from './links/mail-peers.js'
 import { recordStartingHub } from './sessions/hub-preset.js'
-import { readAppFlag } from './sessions/app-access.js'
+import { readAppOff } from './sessions/app-access.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
 import { createRpcHandler } from './rpc.js'
@@ -436,10 +436,8 @@ const externalApps = new ExternalApps({
   emitChanged: appChanges.emit,
   // Every time an entry visible in the run panel starts or ends — the signal for the run panel to re-read (the UI store carries this to RunsPanel)
   emitRunsChanged: appRunChanges.emit,
-  // Whether the person shares a project app with their other projects (#371 part A) — read fresh, like trust
-  shared: (ref) => readAppFlag(store.settings, 'shared', ref),
   // A project app the person turned off on this computer (#1938) — read fresh, like trust
-  off: (ref) => readAppFlag(store.settings, 'off', ref),
+  off: (ref) => readAppOff(store.settings, ref),
   // A user-folder app registered as a project in place is that project's root app now (#1141)
   adoptedUserApp: (appId, dir) => adoptedUserApp(store, appId, dir),
   adoptedProjectOf: (appId) => adoptedProjectOf(store, appId),

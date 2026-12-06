@@ -14,8 +14,8 @@ import type { ProjectChoice } from './project-lookup.js'
  * than its own project's apps only while it needs to: it searches the apps it could attach, attaches one (its tools join this
  * session); an app not attached costs no context. Which app goes to which session (project, root app, linked machine,
  * trust): apps/attaching.md "Which session gets which apps"; an untrusted project's apps attach nowhere, as
- * its repository's text could be the one asking. Decided here and asked again on every count of a session's apps; `auto` opens
- * project trust and a linked machine's card through the caller-preset policy (#603), never sharing. The attachment is
+ * its repository's text could be the one asking. Decided here and asked again on every count of a session's apps; no card
+ * asks, as only user-folder apps and other projects' root apps attach. The attachment is
  * kept per session in the store's settings table (a JSON list under one key), so it survives a host restart and the session's
  * resume, and lasts until the session is deleted. The app is unchanged: it runs where it lives, and every call
  * goes through the runtime's one path with the calling session recorded (§5). This module knows the runtime only through the
@@ -28,8 +28,8 @@ type Record_ = {
   appId: string
   /** The server name chosen when it was attached (`app-<id>`, or `app-<id>-2` if that was taken) — fixed for the session */
   server: string
-  /** Auto grants count only while the caller is auto; a one-time grant lasts as long as this attachment */
-  consent: 'once' | 'none' | 'auto'
+  /** Always `none`, as no card asks: written for an earlier build, which reads it. Its `once` or `auto`, kept from a card for an inner app, is not read */
+  consent: 'none'
   at: number
 }
 
@@ -53,22 +53,12 @@ export type AttachTexts = {
 export type AppAccessDeps = {
   hub: SessionAppsHub
   texts: AttachTexts
-  /** The manager reads the calling session's preset at each boundary. */
-  /** Whether the session's preset reaches another project with no card (`PRESET_ASKS.projectAccess`) */
-  reachUnasked?(sessionId: string): boolean
   /** The project-trust gate (`ProjectRegistry.trustGate`, #2159) */
   trustGate(sessionId: string, projectId: string, boundary: string): string | null
   store: AppAccessStore
   /** The session as decision 4 sees it, or null for one that gets no apps at all (a session an app stood up) */
   session(sessionId: string): AppSessionKey | null
   projects(): readonly { id: string; name: string }[]
-  /** Asks the person (`ensureProjectAccess`): the card for a linked machine's project in the calling session */
-  ensureAccess(
-    sessionId: string,
-    toProjectId: string,
-    what: { text: string; app: { appId: string; name: string }; machine?: { name: string; project: string } },
-    signal?: AbortSignal,
-  ): Promise<{ ok: true } | { ok: false; error: string }>
   /** How long to wait for an app's tool list when it is attached (the hub's own cap by default) */
   toolListWaitMs?: number
 }
@@ -103,23 +93,19 @@ export type AttachOutcome = { ok: true; server: string; tools: string[]; already
 
 const KEY = (sessionId: string) => `session_apps:${sessionId}`
 /**
- * A switch the person sets on one project app, stored as `app_<flag>:<project>/<app>` = `1` and absent when not set:
- *   shared  shared with their other projects (#371 part A), the runtime's `shared` dep
- *   off     turned off on this computer (#1938, docs/plans/remote-hub.md §13.7): the copy its project's checkout here
- *           carries of an app another computer runs, the runtime's `off` dep
- * A user-folder app has neither.
+ * A project app the person turned off on this computer (#1938, docs/plans/remote-hub.md §13.7): the copy its project's
+ * checkout here carries of an app another computer runs, the runtime's `off` dep. Stored as `app_off:<project>/<app>` =
+ * `1`, absent when on. A user-folder app has none. An earlier build's `app_shared:` rows are not read.
  */
-export type AppFlag = 'shared' | 'off'
+const OFF_KEY = (ref: { projectId: string; appId: string }) => `app_off:${appKeyOf(ref)}`
 
-const FLAG_KEY = (flag: AppFlag, ref: { projectId: string; appId: string }) => `app_${flag}:${appKeyOf(ref)}`
-
-export function readAppFlag(store: Pick<AppAccessStore['settings'], 'appSetting'>, flag: AppFlag, ref: AppRef): boolean {
-  return ref.projectId !== null && store.appSetting(FLAG_KEY(flag, { projectId: ref.projectId, appId: ref.appId })) === '1'
+export function readAppOff(store: Pick<AppAccessStore['settings'], 'appSetting'>, ref: AppRef): boolean {
+  return ref.projectId !== null && store.appSetting(OFF_KEY({ projectId: ref.projectId, appId: ref.appId })) === '1'
 }
 
-export function writeAppFlag(store: Pick<AppAccessStore['settings'], 'setAppSetting' | 'deleteAppSetting'>, flag: AppFlag, ref: { projectId: string; appId: string }, on: boolean): void {
-  if (on) store.setAppSetting(FLAG_KEY(flag, ref), '1')
-  else store.deleteAppSetting(FLAG_KEY(flag, ref))
+export function writeAppOff(store: Pick<AppAccessStore['settings'], 'setAppSetting' | 'deleteAppSetting'>, ref: { projectId: string; appId: string }, off: boolean): void {
+  if (off) store.setAppSetting(OFF_KEY(ref), '1')
+  else store.deleteAppSetting(OFF_KEY(ref))
 }
 
 export class AppAccess implements OnDemandApps {
@@ -144,16 +130,11 @@ export class AppAccess implements OnDemandApps {
     const from = session.projectId
     // Re-read on every count: the crossing was logged when the app was attached
     if (from === null || this.deps.trustGate(session.id, from, 'attaching apps')) return false
-    // A user-folder app, or another project's root app (#1141, which took the user-folder app's place): no switch, no card
+    // A user-folder app: no card
     if (app.projectId === null) return true
-    // Another project's root app follows its project's trust (owner, #1141): never one of an untrusted project, even under auto
-    if (app.root === true && app.projectId !== from) return app.status !== 'untrusted'
-    // Another project's inner app only on a linked machine, shared there (#1938); never one of this computer's
-    if (app.projectId === from || app.shared !== true || !LinkedApps.owns(app)) return false
-    const r = this.records(session.id).find((x) => sameApp(x, app))
-    if (!r) return false
-    // "Once" was this attachment's own answer on the card
-    return !!this.deps.reachUnasked?.(session.id) || r.consent === 'once'
+    // Another project's root app (#1141, which took the user-folder app's place), here or on a linked machine (#1938), follows its
+    // project's trust (owner): never one of an untrusted project, even under auto. Another project's inner app attaches nowhere
+    return app.root === true && app.projectId !== from && app.status !== 'untrusted'
   }
 
   // ── Find and attach ──
@@ -175,7 +156,7 @@ export class AppAccess implements OnDemandApps {
     return { ok: true, apps: find(words, all, (f) => [f.ref, f.name, f.project, f.description, ...(f.tools ?? [])]) }
   }
 
-  async attach(sessionId: string, ref: string, signal?: AbortSignal): Promise<AttachOutcome> {
+  async attach(sessionId: string, ref: string): Promise<AttachOutcome> {
     const gate = this.gate(sessionId)
     if (!gate.ok) return gate
     const { session } = gate
@@ -191,58 +172,23 @@ export class AppAccess implements OnDemandApps {
       return { ok: false, notAttachable: this.whyNot(session, app) }
     }
 
-    let consent: Record_['consent'] = 'none'
-    // A root app is reached the way a user-folder app is (#1141): no consent card
-    if (app.projectId !== null && app.root !== true) {
-      // A linked machine's inner app (#1938): the card names the machine, and its "always" is read as once (§13.4)
-      const machine = this.linkedMachine(app.projectId)
-      const res = await this.deps.ensureAccess(
-        sessionId,
-        app.projectId,
-        { text: `use its app ${app.name ?? app.appId}`, app: { appId: app.appId, name: app.name ?? app.appId }, ...(machine ? { machine } : {}) },
-        signal,
-      )
-      if (!res.ok) return res
-      consent = this.deps.reachUnasked?.(sessionId) ? 'auto' : 'once'
-      // The card showed the pair and the app, which stay what they were: whether the app is still shared is read on every count (`allowed`)
-    }
-
     // A record this session's earlier attach left is replaced, not doubled
     const kept = this.records(sessionId).filter((r) => !(sameApp(r, app)))
     // Nor a name the session's book gives another app, one gone for the moment included (#1141): it gets that name back
     const inUse = [...this.deps.hub.refsFor(session).map((h) => h.server), ...kept.map((r) => r.server)]
     const server = this.deps.hub.claimAttachName(sessionId, target, inUse)
-    this.save(sessionId, [...kept, { projectId: app.projectId, appId: app.appId, server, consent, at: Date.now() }])
+    this.save(sessionId, [...kept, { projectId: app.projectId, appId: app.appId, server, consent: 'none', at: Date.now() }])
     return { ok: true, server, tools: await this.toolNames(sessionId, target) }
   }
 
   /**
-   * Forgets the attachments allowed with "Allow once" (owner decision 2026-10-11, #382). Turning the session tools off
-   * takes every attachment away; when they come back, all but those return. "Once" was an answer for that moment, so it
-   * does not outlive the person switching the set off.
+   * A handoff's successor starts with the apps its original attached itself (#1638), each with its server name. What the successor may
+   * use is still asked again on every count (`allowed`), under its own trust. A copy: the original keeps its own, which go when it is
+   * deleted (`forget`). An attachment this build cannot read is not copied.
    */
-  dropOnce(sessionIds: Iterable<string>): void {
-    for (const id of sessionIds) {
-      const mine = this.records(id)
-      const kept = mine.filter((r) => r.consent !== 'once')
-      if (kept.length !== mine.length) this.save(id, kept)
-    }
-  }
-
-  /**
-   * A handoff's successor starts with the apps its original attached itself (#1638): each keeps its server name and its consent. What the
-   * successor may use is still asked again on every count (`allowed`), under its own preset and trust: `auto` only while it is `auto`,
-   * `none` for a user-folder or root app. A copy: the original keeps its own, which go
-   * when it is deleted (`forget`). An "Allow once" answer was for the original's attachment alone (`dropOnce`), so it is copied only when
-   * `keepOnce`: the original goes, and the copy is in effect a move. Otherwise the successor attaches it again and the person is asked. An
-   * attachment this build cannot read is not copied: a consent it cannot read grants nothing here. Returns the refs of the ones left behind.
-   */
-  carry(from: string, to: string, keepOnce: boolean): string[] {
+  carry(from: string, to: string): void {
     const mine = this.records(from)
-    const left = keepOnce ? [] : mine.filter((r) => r.consent === 'once')
-    const copy = mine.filter((r) => !left.includes(r))
-    if (copy.length > 0) this.save(to, copy)
-    return left.map((r) => this.refOf(r))
+    if (mine.length > 0) this.save(to, mine)
   }
 
   /** What this session attached itself and may use now, as `app` find names it and the server its tools come under — the handoff note lists them */
@@ -250,7 +196,7 @@ export class AppAccess implements OnDemandApps {
     return this.seen(sessionId).filter((x) => x.usable).map((x) => ({ ref: x.ref, server: x.server }))
   }
 
-  /** What this session attached itself and cannot use now (a consent that does not apply to it, a project no longer trusted), by ref */
+  /** What this session attached itself and cannot use now (a project no longer trusted, an app gone or not runnable), by ref */
   notHeld(sessionId: string): string[] {
     return this.seen(sessionId).filter((x) => !x.usable).map((x) => x.ref)
   }
@@ -291,19 +237,17 @@ export class AppAccess implements OnDemandApps {
   }
 
   /**
-   * What this session could attach now: root apps (#1141) of other trusted projects, a linked machine's shared apps (#1938),
-   * and user-folder apps, minus what it has. The Assistant's (#1205): the root apps and user-folder apps, never a project's
-   * inner app.
+   * What this session could attach now: root apps (#1141) of other trusted projects, here or on a linked machine (#1938), and
+   * user-folder apps, minus what it has; never a project's inner app. The Assistant's (#1205): every trusted project's root apps.
    */
   private candidates(session: AppSessionKey): ExternalAppInfo[] {
     const have = this.deps.hub.refsFor(session)
     const assistant = isAssistantKind(session.kind)
-    const reached = (a: ExternalAppInfo) => a.root === true || (a.shared === true && LinkedApps.owns(a))
     return this.deps.hub
       .appsOf(session.id)
       // An untrusted project's apps attach nowhere, auto included (owner, #1141)
       .filter((a) => unusableAs(a) === null)
-      .filter((a) => a.projectId === null || (assistant ? a.root === true : a.projectId !== session.projectId && reached(a)))
+      .filter((a) => a.projectId === null || (a.root === true && (assistant || a.projectId !== session.projectId)))
       .filter((a) => !have.some((h) => sameApp(h.ref, a)))
       .sort((x, y) => this.refOf(x).localeCompare(this.refOf(y)))
   }
@@ -314,7 +258,7 @@ export class AppAccess implements OnDemandApps {
     if (app.projectId !== null && app.projectId === session.projectId) return { ref, why: 'own' }
     if (app.status === 'untrusted') return { ref, why: 'untrusted' }
     if (unusableAs(app) !== null) return { ref, why: 'cannotRun', status: app.status, error: app.error ? (app.error.split('\n')[0] ?? '') : null }
-    if (app.projectId !== null && app.root !== true && (isAssistantKind(session.kind) || !LinkedApps.owns(app))) return { ref, why: 'insideProject' }
+    if (app.projectId !== null && app.root !== true) return { ref, why: 'insideProject' }
     return { ref, why: 'other' }
   }
 
@@ -327,7 +271,7 @@ export class AppAccess implements OnDemandApps {
     if (slash === -1) {
       const id = want.startsWith(APP_SERVER_PREFIX) && !all.some((a) => a.appId === want) ? want.slice(APP_SERVER_PREFIX.length) : want
       /*
-       * An app by its id alone, while no other app it can use has that id (design §12, two shared apps with one id): two that do are
+       * An app by its id alone, while no other app it can use has that id (design §12, two apps of other projects with one id): two that do are
        * named "project/app", and the call is refused with both. A user-folder app has no project to be named by, so its id alone
        * names it (provisional, owner question). One it cannot use is still found by its id, so the refusal says why
        */
@@ -421,8 +365,8 @@ export class AppAccess implements OnDemandApps {
 
   /**
    * The session's row, read and rewritten by more than one build (#384, `listSetting`): an attachment this build cannot
-   * read (a consent a newer build added) is not used, a consent that cannot be read granting nothing, and is kept when
-   * the list is written back
+   * read (an earlier build's card answer, a consent a newer build added) is not used, granting nothing, and is kept
+   * when the list is written back
    */
   private stored(sessionId: string) {
     return listSetting<Record_>(this.deps.store.settings, KEY(sessionId), isUsableRecord)
@@ -441,6 +385,6 @@ function isUsableRecord(x: Record<string, unknown>): boolean {
     typeof x.appId === 'string' &&
     typeof x.server === 'string' &&
     x.server.startsWith(APP_SERVER_PREFIX) &&
-    (x.consent === 'once' || x.consent === 'none' || x.consent === 'auto')
+    x.consent === 'none'
   )
 }

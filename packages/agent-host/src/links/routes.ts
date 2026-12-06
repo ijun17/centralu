@@ -251,7 +251,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'apps.usage': app(),
   // It may name the view it came from, whose instance is qualified like any view's (plan §11)
   'apps.check': project(),
-  'apps.setShared': project(),
   'apps.setOff': project(),
   'apps.setSecret': app(),
   'apps.versions': app(),

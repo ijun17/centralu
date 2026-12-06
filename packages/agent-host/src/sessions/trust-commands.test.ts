@@ -9,7 +9,6 @@ import { ExternalApps, MANIFEST_FILE } from '../apps/external/runtime.js'
 import { storePermissionBook } from '../app-permission-book.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { readAppFlag } from './app-access.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
@@ -20,8 +19,7 @@ import { COMMAND_NAMES } from '../tools/centralu-tool.js'
  * on a real store, so the host checks it as it checks the window. Widening trust waits for the person's card, which
  * names exactly what changes; narrowing acts at once.
  */
-const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', 'remove_approval_rule', 'list_app_grants', 'forget_app_answer', 'share_app', 'set_agent_limits'] as const
-type Command = (typeof COMMANDS)[number]
+const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', 'remove_approval_rule', 'list_app_grants', 'forget_app_answer', 'set_agent_limits'] as const
 
 let root: string
 let store: Store
@@ -33,7 +31,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-trust-')))
   mkdirSync(join(root, 'data'))
   store = new Store()
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(root, 'data'), reservedIds: ['control'], permissions: storePermissionBook(store), shared: (ref) => readAppFlag(store.settings, 'shared', ref) })
+  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(root, 'data'), reservedIds: ['control'], permissions: storePermissionBook(store) })
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
   mgr = new HostSessionManager(store, agents, () => {})
   mgr.apps.useExternalApps(rt)
@@ -222,15 +220,6 @@ describe('set_project_trust', () => {
     })
   })
 
-  it("the share card says when the app's project is untrusted: it attaches nowhere until then", async () => {
-    const p = await project('Closed')
-    manifest(join(p.path, '.centralu', 'apps', 'helper'), 'helper')
-    rt.refresh()
-    const orc = await mgr.assistant()
-    const { question } = await answered(orc.id, 'share_app' as Command, { app: 'helper', shared: true }, 'deny')
-    expect(question).toContain('Its project is untrusted, so it attaches nowhere until you trust "Closed".')
-  })
-
   it('trusts nothing when the person denies it', async () => {
     const p = await project('Denied')
     const orc = await mgr.assistant()
@@ -384,9 +373,7 @@ describe('approval rules', () => {
 
 describe('app grants', () => {
   const answer = (decision: 'allow' | 'deny', capability = 'agent:claude') => ({ capability, text: `may ${capability}`, decision, stamp: 's', decidedAt: Date.UTC(2026, 9, 1) })
-  type App = { appId: string; projectId: string | null; shared?: boolean }
-  const app = async (appId: string) => ((await rpc('apps.list', {})) as App[]).find((a) => a.appId === appId)!
-  /** A trusted project with an inner app (`.centralu/apps/<id>`), which is what can be shared */
+  /** A trusted project with an inner app (`.centralu/apps/<id>`) */
   async function inner(projectName: string, appId: string, over: Record<string, unknown> = {}): Promise<ProjectInfo> {
     const p = await project(projectName)
     manifest(join(p.path, '.centralu', 'apps', appId), appId, over)
@@ -395,7 +382,7 @@ describe('app grants', () => {
     return p
   }
 
-  it('lists each app with its trust, sharing and the remembered answers', async () => {
+  it('lists each app with its trust and the remembered answers', async () => {
     const a = await inner('Alpha', 'helper')
     await project('Beta', { app: {} })
     store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('allow'))
@@ -403,7 +390,7 @@ describe('app grants', () => {
     const orc = await mgr.assistant()
     const r = await run(orc.id, 'list_app_grants')
     expect(r.isError).toBeFalsy()
-    expect(r.text).toContain(`- "App helper" (id "helper") of the project "Alpha": trusted; not shared`)
+    expect(r.text).toContain(`- "App helper" (id "helper") of the project "Alpha": trusted`)
     // An allow decides nothing now (#2633 Q4), so only the deny is listed
     expect(r.text).not.toContain('Allowed')
     expect(r.text).toContain('  Denied: "app:other" ("may app:other"), since 2026-10-01')
@@ -475,50 +462,6 @@ describe('app grants', () => {
     ])
   })
 
-  it('asks before sharing a project app, naming what it may ask for, and shares it once allowed; stops sharing at once', async () => {
-    await inner('Alpha', 'helper', { uses: { agent: true } })
-    const orc = await mgr.assistant()
-    const { question, r } = await answered(orc.id, 'share_app', { app: 'helper', shared: true }, 'allow')
-    expect(question).toContain('Share the app "App helper" (id "helper") of the project "Alpha" with your other projects?')
-    expect(question).toContain('after you allow that pair of projects once')
-    expect(question).toContain('Can run your default agent in a new session')
-    expect(r.isError).toBeFalsy()
-    expect((await app('helper')).shared).toBe(true)
-    const off = await run(orc.id, 'share_app', { app: 'helper', shared: false })
-    expect(card(orc.id)).toBeUndefined()
-    expect(off.text).toContain('is not shared any more')
-    expect((await app('helper')).shared).toBeFalsy()
-  })
-
-  it('shares nothing when the person denies it', async () => {
-    await inner('Alpha', 'helper')
-    const orc = await mgr.assistant()
-    const { r } = await answered(orc.id, 'share_app', { app: 'helper', shared: true }, 'deny')
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain('nothing was shared')
-    expect((await app('helper')).shared).toBeFalsy()
-  })
-
-  it('refuses a root app, which follows its project\'s trust, before any card', async () => {
-    await project('Rooted', { app: {} })
-    const orc = await mgr.assistant()
-    const r = await run(orc.id, 'share_app', { app: 'rooted', shared: true })
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain("is its project's root app: it is reached through its project's trust")
-    expect(card(orc.id)).toBeUndefined()
-  })
-
-  // Owner 12-05: what runs is the state once the card is allowed
-  it('shares the app when what it may ask for changed while the card stood', async () => {
-    const p = await inner('Alpha', 'helper')
-    const orc = await mgr.assistant()
-    const changed = await answered(orc.id, 'share_app', { app: 'helper', shared: true }, 'allow', async () => {
-      manifest(join(p.path, '.centralu', 'apps', 'helper'), 'helper', { uses: { agent: true } })
-      rt.refresh()
-    })
-    expect(changed.r.isError, changed.r.text).toBeFalsy()
-    expect((await app('helper')).shared).toBe(true)
-  })
 })
 
 describe('set_agent_limits', () => {
@@ -617,9 +560,7 @@ describe('who may run them', () => {
     for (const name of COMMANDS) {
       const args = name.includes('rule')
         ? { id: ruleId }
-        : name === 'share_app'
-          ? { app: 'x', shared: true }
-          : name === 'forget_app_answer'
+        : name === 'forget_app_answer'
             ? { app: 'x', capability: 'agent:claude' }
             : name === 'set_agent_limits'
               ? { agentDepth: 3 }

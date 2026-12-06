@@ -125,8 +125,6 @@ export type CrossWorld = {
   target: { id: string; name: string; path: string }
   /** A session in the caller project */
   callerSession(): Promise<string>
-  /** The project_access card raised in a session, if one is up */
-  card(sessionId: string): Extract<NormalizedEvent, { type: 'approval_request' }> | undefined
   until(ok: () => boolean, ms?: number): Promise<void>
   dispose(): Promise<void>
 }
@@ -164,11 +162,6 @@ export async function crossWorld(): Promise<CrossWorld> {
     caller: { id: caller.id, name: caller.name, path: callerPath },
     target: { id: target.id, name: target.name, path: targetPath },
     callerSession: async () => (await mgr.createSession({ projectId: caller.id, cwd: callerPath, tool: 'claude', permissionPreset: 'ask' })).id,
-    card: (sessionId) => {
-      const pending = mgr.listSessions().find((s) => s.id === sessionId)?.pendingApproval
-      if (!pending || pending.detail.kind !== 'project_access') return undefined
-      return { type: 'approval_request', sessionId, requestId: pending.requestId, detail: pending.detail }
-    },
     until,
     dispose: async () => {
       await mgr.tenure.disposeAll()

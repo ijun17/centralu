@@ -26,8 +26,6 @@ export type AppsSlice = {
    * removed; a failure is toasted.
    */
   removeUserApp(appId: string, machine?: string | null): Promise<boolean>
-  /** Shares a project app with the person's other projects (#371); the list follows the host's broadcast. */
-  setAppShared(projectId: string, appId: string, shared: boolean): Promise<void>
   /** Off on this computer (#1938), for an app another computer runs for the same repository. */
   setAppOff(projectId: string, appId: string, off: boolean): Promise<void>
 }

@@ -7,7 +7,7 @@ import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
 import type { RoleName } from '../apps/contract.js'
 import type { AppRef, BrokerHost, ExternalApps } from '../apps/external/runtime.js'
 import { rpcError } from '../rpc-error.js'
-import { AppAccess, writeAppFlag, type AppFlag, type AttachTexts } from './app-access.js'
+import { AppAccess, writeAppOff, type AttachTexts } from './app-access.js'
 import type { AppCallTexts } from './app-results.js'
 import type { AppSessions } from './app-sessions.js'
 import type { DelegationHost } from './delegation-host.js'
@@ -29,7 +29,7 @@ export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
  * What the app wiring reaches of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'presetAsks' | 'trustGate' | 'ensureProjectAccess' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'store'> &
+export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'trustGate' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'store'> &
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
   Pick<ToolQueriesHost, 'cacheLedger'> &
@@ -131,7 +131,7 @@ export class SessionAppWiring {
     this.appsHub?.dispose()
     /*
      * What a session attached itself (#371 part A) is counted by the hub on every count, through this
-     * port — the hub keeps no copy, so the person's sharing switch and consent are read fresh each time.
+     * port — the hub keeps no copy, so trust and an app's state are read fresh each time.
      */
     const settings = this.host.store.settings
     this.appsHub = new SessionAppsHub(rt, {
@@ -170,7 +170,6 @@ export class SessionAppWiring {
     if (this.linkedApprove) this.appsHub.useLinkedApprovals(this.linkedApprove)
     this.appAccess = new AppAccess({
       texts: this.host.attachTexts,
-      reachUnasked: (id) => !this.host.presetAsks(id, 'projectAccess', true),
       trustGate: (...a) => this.host.trustGate(...a),
       hub: this.appsHub,
       store: this.host.store,
@@ -180,7 +179,6 @@ export class SessionAppWiring {
         return { id: m.id, kind: m.kind, projectId: m.projectId }
       },
       projects: () => this.host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name })),
-      ensureAccess: (id, to, what, signal) => this.host.ensureProjectAccess(id, to, what, signal),
       ...(opts?.toolListWaitMs !== undefined ? { toolListWaitMs: opts.toolListWaitMs } : {}),
     })
     /*
@@ -251,16 +249,16 @@ export class SessionAppWiring {
   }
 
   /**
-   * Sets one of a project app's switches (`AppFlag`): sharing (#371 part A), or off on this computer (#1938, `apps.setOff`,
-   * docs/plans/remote-hub.md §13.7). The runtime reads them fresh; off also stops a running copy, and the session side
-   * recounts, so no session here keeps an app that is off.
+   * Turns a project app off on this computer, or on again (#1938, `apps.setOff`, docs/plans/remote-hub.md §13.7). The
+   * runtime reads it fresh; off also stops a running copy, and the session side recounts, so no session here keeps an
+   * app that is off.
    */
-  setAppFlag(flag: AppFlag, ref: { projectId: string; appId: string }, on: boolean): void {
+  setAppOff(ref: { projectId: string; appId: string }, off: boolean): void {
     const rt = this.requireAppsHub().rt
     if (!rt.list().some((a) => sameApp(a, ref))) {
       throw rpcError(`No such app: ${ref.appId}`)
     }
-    writeAppFlag(this.host.store.settings, flag, ref, on)
+    writeAppOff(this.host.store.settings, ref, off)
     rt.appSettingsChanged(ref)
   }
 

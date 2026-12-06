@@ -89,7 +89,6 @@ export const appsResults = {
       z.object({ level: z.enum(['problem', 'warning']), where: z.string(), message: z.string() }),
     ),
   }),
-  'apps.setShared': z.object({ ok: z.literal(true) }),
   'apps.setOff': z.object({ ok: z.literal(true) }),
   'apps.setSecret': z.object({ ok: z.literal(true) }),
   'apps.versions': AppVersions,

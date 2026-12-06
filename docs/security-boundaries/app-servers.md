@@ -59,14 +59,11 @@ then who may call it:
   one, with or without a turn running, and closing the session closes its apps, as on Claude and Codex
   (`acp/session.test.ts` "the Stop cancels the session's app calls…").
 - A project's session reaches another project's app only by attaching it (#371 part A, apps/other-projects-apps.md),
-  and another project's inner app only on a linked machine, when three things hold, each read again
-  at every count of the session's apps and so at every call: the person shares that app there (off
-  by default, per app), the person allowed it on the project's card in the calling session (every
-  time: "once" lasts for that attachment, nothing is kept), and both projects are trusted. Another
-  project's inner app on this computer attaches to no session, shared or not. A session
+  and never another project's inner app, on this computer or a linked machine: no app is shared (owner, 2026-12-07),
+  and a hub leaves out and refuses an inner app a machine of an earlier build still lists. A session
   in an untrusted project attaches nothing, so a planted AGENTS.md cannot pull another project's
   tools into it. User-folder apps attach without a card, as they are the person's own, and so does
-  another trusted project's root app (#1141), which its project's trust covers (the trust card lists
+  another trusted project's root app (#1141), here or on a linked machine, which its project's trust covers (the trust card lists
   each app with what it can do, and the inbox says once when a trusted project gains
   one); that does not widen what the session could already run, since the calls follow the session's
   preset. An untrusted project's apps attach to no session, under any preset. The app
@@ -142,7 +139,7 @@ Limits:
   the character itself (.NET writes `+` as `+`), or JSON nested two levels deep in text, keeps the secret in a
   run record.
 - Visibility decides who may call a tool, not what the tool does.
-- Sharing an app and allowing a linked machine's project are about which sessions may call it, not what it
+- Reaching an app from another project or a linked hub is about which sessions may call it, not what it
   does with what they send: an attached app receives whatever the calling session's agent passes it,
   which can include that project's files or conversation.
 - A permission is per capability, not per request, and in a trusted project it is the app's declaration: an app

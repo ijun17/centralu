@@ -1,5 +1,5 @@
 import { LinkedApproveResult, type LinkedAppNoticeParams } from '@cc/protocol'
-import type { ExternalApps } from '../apps/external/runtime.js'
+import { insideProjectRefusal, type ExternalApps } from '../apps/external/runtime.js'
 import { sessionAddress } from '../mail/address.js'
 import type { Mailbox } from '../mail/mailbox.js'
 import { startingHub } from '../sessions/hub-preset.js'
@@ -31,17 +31,24 @@ export function hubAppCalls(rt: Runtime, o: { selfName: () => string; parentProj
     reach: (from, session, app) => app.projectId !== null && o.parentProject(qualify(from.id, session)) === app.projectId,
     refusal: (from, session) =>
       o.parentProject(qualify(from.id, session)) === null ? `Only the agents ${o.selfName()}'s sessions started on ${from.name} use ${o.selfName()}'s apps; other sessions there cannot yet. Nothing ran.` : null,
+    appRefusal: () => null,
     projectName: o.projectName,
   })
 }
 
 /**
  * What a machine answers its hub (`host.apps`, `host.appCall`): what a session of another project here may attach (the
- * "May attach" table of domain-model.md): a shared app, or a trusted project's root app. Whether the person allowed that
- * session's project to use it is the hub's card (§13.4)
+ * "May attach" table of domain-model.md): a trusted project's root app, with no card. A project's inner app is that
+ * project's, and a call to it is told so as a session here is (`insideProjectRefusal`), named `<project>/<app>`
  */
 export function machineAppCalls(rt: Runtime, o: { projectName: (id: string) => string }): LinkedAppCalls {
-  return new LinkedAppCalls({ rt, reach: (_from, _session, app) => app.shared === true || app.root === true, refusal: () => null, projectName: o.projectName })
+  return new LinkedAppCalls({
+    rt,
+    reach: (_from, _session, app) => app.root === true,
+    refusal: () => null,
+    appRefusal: (app) => (app.projectId !== null && app.root !== true ? insideProjectRefusal(`${o.projectName(app.projectId)}/${app.appId}`) : null),
+    projectName: o.projectName,
+  })
 }
 
 /**

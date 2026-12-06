@@ -247,7 +247,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'apps.forgetPermission': 'everyday',
   'apps.usage': 'everyday',
   'apps.check': 'everyday',
-  'apps.setShared': { asks: switchedOn('shared'), when: 'it shares the app' },
   // Off only narrows (the copy stops, and this computer's sessions lose it); on gives it back to them unasked (#1938)
   'apps.setOff': { asks: (params) => asObj(params).off !== true, when: 'it turns the app back on' },
   'apps.setSecret': 'window',

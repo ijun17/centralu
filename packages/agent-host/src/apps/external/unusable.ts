@@ -1,4 +1,5 @@
 import type { ExternalAppInfo } from '@cc/protocol'
+import { call, FILL } from '../../call-shape.js'
 
 /*
  * What keeps an app from being given or run, read from its listing (`ExternalApps.list`) by every path that decides it:
@@ -23,3 +24,10 @@ export function unusableAs(a: Pick<ExternalAppInfo, 'status' | 'off'>): string |
  * and for an `app` call alike: one wording. `app` as the agent names it
  */
 export const offRefusal = (app: string): string => `${app} is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).`
+
+/**
+ * What an agent is told about another project's inner app, on this computer or a linked machine, for an `app` call and a
+ * linked host's call alike: one wording. `app` as the agent names it
+ */
+export const insideProjectRefusal = (app: string): string =>
+  `${app} is an app inside its project, which only that project's sessions use: mail the work to one of them, ${call('mail', 'send', { to: FILL, text: FILL })}.`

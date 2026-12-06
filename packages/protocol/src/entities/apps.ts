@@ -72,11 +72,6 @@ export const ExternalAppInfo = z.object({
   /** The panel span the manifest recommends (`view.span`), clamped by the host: a default the person's choices override; absent: 1 × 1 */
   span: GridSpan.optional(),
   /**
-   * A project app shared with the person's other projects (`apps.setShared`). Absent: not shared, also from an older
-   * host (the safe default). A user-folder app never carries it: every project has it already
-   */
-  shared: z.boolean().optional(),
-  /**
    * Turned off on this computer (`apps.setOff`, docs/plans/remote-hub.md §13.7): a copy of an app another computer runs,
    * never started, called or given to a session here; `status` reads `stopped`. Absent: on
    */

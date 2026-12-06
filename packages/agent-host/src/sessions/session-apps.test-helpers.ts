@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AdapterCapabilities, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { storeRunLedger } from '../app-run-ledger.js'
-import { ExternalApps, type ExternalAppsDeps, type RuntimeTiming } from '../apps/external/runtime.js'
+import { ExternalApps, type RuntimeTiming } from '../apps/external/runtime.js'
 import { Store } from '../dev-services/store.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
 
@@ -30,11 +30,12 @@ export const FIXTURE_APP = fileURLToPath(new URL('../apps/external/test-fixtures
  * The fixture app (`--mode attach`: echo, peek, poke, hold) planted in a project folder, logging into `logs` (#1938's
  * linked hosts). `open()` lets its `hold` calls end
  */
-export function plantAttachApp(kit: PlantKit, projectPath: string, id: string, logs: string): { open(): void } {
+export function plantAttachApp(kit: PlantKit, projectPath: string, id: string, logs: string, o: { root?: boolean } = {}): { open(): void } {
   const gate = join(logs, `${id}.gate`)
-  kit.plantApp(join(projectPath, ...kit.PROJECT_APPS), id, {
-    server: { command: process.execPath, args: [FIXTURE_APP, '--log', join(logs, `${id}.jsonl`), '--gate', gate, '--mode', 'attach'] },
-  })
+  const server = { command: process.execPath, args: [FIXTURE_APP, '--log', join(logs, `${id}.jsonl`), '--gate', gate, '--mode', 'attach'] }
+  // A root app's manifest stands in the project folder itself (#1141)
+  if (o.root) kit.plantApp(dirname(projectPath), basename(projectPath), { id, server })
+  else kit.plantApp(join(projectPath, ...kit.PROJECT_APPS), id, { server })
   return { open: () => writeFileSync(gate, '') }
 }
 
@@ -58,7 +59,7 @@ export type AttachWorld = {
   dispose(): Promise<void>
 }
 
-export function attachWorld(kit: PlantKit, timing: Partial<RuntimeTiming> = {}, deps: Pick<ExternalAppsDeps, 'shared'> = {}): AttachWorld {
+export function attachWorld(kit: PlantKit, timing: Partial<RuntimeTiming> = {}): AttachWorld {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-apps-attach-')))
   const dataRoot = join(root, 'data')
   const roots = { p1: join(root, 'p1'), p2: join(root, 'p2') }
@@ -76,7 +77,6 @@ export function attachWorld(kit: PlantKit, timing: Partial<RuntimeTiming> = {}, 
     watchFlushMs: 40,
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, ...timing },
     runs: storeRunLedger(store),
-    ...deps,
   })
   rt.refresh()
   const world: AttachWorld = {

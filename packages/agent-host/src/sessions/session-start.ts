@@ -286,8 +286,6 @@ export class SessionStarts {
     let handle: SessionHandle
     let apps: SessionApps | undefined
     let noCodeIntelligence = false
-    // The apps of a handoff's original that the successor was not given (an "Allow once" answer), for its note
-    let leftBehind: string[] = []
     this.host.record.unborn.set(id, [])
     // Everything from here until the session is saved is inside the cleanup below: a throw before the adapter starts
     // left the new worktree with no session pointing at it (#774)
@@ -300,10 +298,10 @@ export class SessionStarts {
        * fixes them when it starts (the app server's reload takes no servers of ours, so a later one would not reach it), and Claude reads them
        * as it loads. What an app is allowed to see of this session (its role, its preset) is read from the host's record of sessions,
        * which does not have this one yet, so `starting` gives the checks those two until the row is saved. A copy, not a move, as the original
-       * keeps what it can still use; they leave with it when it is deleted. An "Allow once" answer is the original's only, unless the original goes
+       * keeps what it can still use; they leave with it when it is deleted
        */
       this.host.apps.starting.set(id, { permissionPreset, role })
-      if (params.handoff?.fromSessionId) leftBehind = this.host.apps.appAccess?.carry(params.handoff.fromSessionId, id, !!params.handoff.removesOriginal) ?? []
+      if (params.handoff?.fromSessionId) this.host.apps.appAccess?.carry(params.handoff.fromSessionId, id)
       apps = this.host.apps.appsFor(info)
       // Code intelligence (#686): decided once, here, from what the session is, and recorded below for every wake
       noCodeIntelligence = codeIntelligenceOff({
@@ -483,7 +481,7 @@ export class SessionStarts {
       const moved = fromSessionId
         ? [
             ...this.host.handoffChildren.moveChildren(fromSessionId, id, params.handoff.removesOriginal ? 'goes' : 'kept', params.handedOffBy?.(id)),
-            ...this.host.handoffChildren.carriedApps(id, leftBehind),
+            ...this.host.handoffChildren.carriedApps(id),
           ]
         : []
       if (moved.length) {

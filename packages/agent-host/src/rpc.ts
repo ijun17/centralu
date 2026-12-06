@@ -588,15 +588,9 @@ export function createRpcHandler(
       requireExternalApps().updateSecret({ appId, projectId }, name, value)
       return { ok: true as const }
     },
-    'apps.setShared': async (p) => {
-      // Sharing a project app with the person's other projects (#371 part A) — the manager stores it and recounts sessions
-      const { appId, projectId, shared } = p
-      mgr.apps.setAppFlag('shared', { projectId, appId }, shared)
-      return { ok: true as const }
-    },
     'apps.setOff': async ({ appId, projectId, off }) => {
       // The copy of an app another computer runs, off on this one (#1938) — the manager stores it and the runtime stops it
-      mgr.apps.setAppFlag('off', { projectId, appId }, off)
+      mgr.apps.setAppOff({ projectId, appId }, off)
       return { ok: true as const }
     },
     /*

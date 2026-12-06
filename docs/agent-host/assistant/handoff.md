@@ -30,13 +30,10 @@ session takes the original's children over as it is created, before its first tu
   child, the mail it owes or is owed, a standing start card), since two owners would act twice. An app is a capability, not work: two sessions can
   hold the same one, every call records the session that made it, and an original that stays may still be used, so it
   keeps what it can use. A deleted one forgets its own (`AppAccess.forget`). The copy is the original's stored list
-  `session_apps:<id>` (`AppAccess.carry`), so each app keeps its server name and its consent (`always`, `auto`, `none`) as
-  it was. **An "Allow once" answer is not copied** unless the original goes (`removesOriginal`, the person's own action,
-  so the copy is in effect a move): it was for that attachment only (`dropOnce`), and a second holder without a card would
-  outlive the moment it was given for. Using that app again in the successor may ask the person. What the new
-  session may use is read again on every count under **its own** preset, trust and the person's consent, as for any
-  session that holds them: `auto` counts only while the new session is `auto`, a revoked "always" takes the app from
-  it, and the apps of its own project come from the project as before. The copy runs in `createSession` ahead of the
+  `session_apps:<id>` (`AppAccess.carry`), so each app keeps its server name as
+  it was; an attachment an earlier build kept under a card's answer is not read, so not copied. What the new
+  session may use is read again on every count under **its own** trust, as for any
+  session that holds them, and the apps of its own project come from the project as before. The copy runs in `createSession` ahead of the
   adapter's start, not inside `moveChildren`'s transaction: Claude reads its servers as it loads, and a Codex thread
   fixes its servers at `thread/start` (the app server's `config/mcpServer/reload` takes no parameters, so it cannot carry a
   server that only this thread's start config holds, and a thread with no turn yet has no rollout to resume), so what is

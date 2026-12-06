@@ -27,6 +27,8 @@ export type LinkedAppCallsDeps = {
   reach(from: LinkedCaller, session: string, app: ExternalAppInfo): boolean
   /** Why nothing here is offered to this session, said to its agent; null when it may reach some apps */
   refusal(from: LinkedCaller, session: string): string | null
+  /** Why a call to this app, listed here but not reachable, is refused, said to its agent; null: the general refusal */
+  appRefusal(app: ExternalAppInfo): string | null
   projectName(projectId: string): string
 }
 
@@ -91,7 +93,7 @@ export class LinkedAppCalls {
       const ref: AppRef = { projectId: p.projectId, appId: p.appId }
       const refused = this.deps.refusal(from, p.session)
       const app = refused ? undefined : this.reachable(from, p.session).find((a) => sameApp(a, ref))
-      if (!app) return rejected(refused ?? `${from.name} cannot use that app of this computer now: it is not shared, its project is not trusted, or it is gone. Nothing ran.`)
+      if (!app) return rejected(refused ?? this.whyNot(ref) ?? `${from.name} cannot use that app of this computer now: its project is not trusted, or it is gone. Nothing ran.`)
       if (p.tool === RUN_STATUS_TOOL) return this.runStatus(from, p.session, ref, p.args)
       open = this.start(key, from, p, ref)
     }
@@ -108,6 +110,12 @@ export class LinkedAppCalls {
     // Not here yet: kept, so the call that is still on its way never starts
     this.withdrawn.set(key, Date.now())
     for (const [k, at] of this.withdrawn) if (Date.now() - at > DETACHED_KEEP_MS || this.withdrawn.size > KEPT_PER_LINK) this.withdrawn.delete(k)
+  }
+
+  /** Why an app listed here is not reachable, when its side says (`appRefusal`) */
+  private whyNot(ref: AppRef): string | null {
+    const here = this.deps.rt.list().find((a) => sameApp(a, ref))
+    return here ? this.deps.appRefusal(here) : null
   }
 
   private reachable(from: LinkedCaller, session: string): ExternalAppInfo[] {

@@ -1,14 +1,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ExternalAppInfo, SessionInfo, ToolName } from '@cc/protocol'
+import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../adapters/contract.js'
 import { ExternalApps } from '../apps/external/runtime.js'
 import { handoffNotePath, writeHandoffNote } from '../dev-services/handoff-notes.js'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { readAppFlag } from './app-access.js'
+import { readAppOff } from './app-access.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
@@ -104,7 +104,7 @@ beforeEach(async () => {
   ])
   mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], shared: (ref) => readAppFlag(store.settings, 'shared', ref), off: (ref) => readAppFlag(store.settings, 'off', ref) })
+  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], off: (ref) => readAppOff(store.settings, ref) })
   mgr.apps.useExternalApps(rt, { toolListWaitMs: 10_000 })
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   alpha = ((await rpc('projects.add', { path: a })) as { id: string }).id
@@ -125,7 +125,7 @@ afterEach(async () => {
 const create = async (projectId: string, t: ToolName) =>
   (await rpc('agents.createSession', { projectId, cwd: join(root, projectId === alpha ? 'alpha' : 'beta'), tool: t })) as SessionInfo
 
-describe('trust and the share switch', () => {
+describe('trust', () => {
   /*
    * An untrusted project's apps attach nowhere, auto included (owner, #1141): #603 opened them to an auto session; it no
    * longer does for apps. The caller under auto may still reach out from its untrusted project, to a trusted one's app
@@ -154,16 +154,6 @@ describe('trust and the share switch', () => {
     expect(listed).toContain('No app matches.')
     expect(listed).toContain('not trusted')
     expect(card(s.id)).toBeUndefined()
-  })
-
-  it('the share switch is off by default, shows in the app list when on, and is refused for an app that does not exist', async () => {
-    const secret = () => (rt.list() as ExternalAppInfo[]).find((x) => x.appId === 'secret')!
-    expect(secret().shared).toBeUndefined()
-    await rpc('apps.setShared', { appId: 'secret', projectId: beta, shared: true })
-    expect(secret().shared).toBe(true)
-    await rpc('apps.setShared', { appId: 'secret', projectId: beta, shared: false })
-    expect(secret().shared).toBeUndefined()
-    await expect(rpc('apps.setShared', { appId: 'nope', projectId: beta, shared: true })).rejects.toThrow(/No such app/)
   })
 })
 
@@ -218,15 +208,10 @@ describe('reaching an app from a session (app find, app call)', () => {
     expect(adapter.seen).toHaveLength(1)
   })
 
-  /*
-   * Another project's inner app is that project's alone on this computer (D5): the share switch no longer lets another
-   * project's session attach it, so shared or not it is refused as an app only its own project's sessions use, with no card
-   */
-  it("another project's inner app is refused, shared or not, with no card; the session's own project's apps are its own", async () => {
+  // Another project's inner app is that project's alone: refused as an app only its own project's sessions use, with no card
+  it("another project's inner app is refused with no card; the session's own project's apps are its own", async () => {
     const s = await create(alpha, 'claude')
     const inside = { isError: true, text: expect.stringContaining(refusedBy('beta/secret is an app inside its project, which only that project\'s sessions use', 'called')) }
-    expect(await call(s.id, 'beta/secret', 'peek')).toEqual(inside)
-    await rpc('apps.setShared', { appId: 'secret', projectId: beta, shared: true })
     expect((await find(s.id)).text).not.toContain('secret')
     expect(await call(s.id, 'beta/secret', 'peek')).toEqual(inside)
     expect(card(s.id)).toBeUndefined()

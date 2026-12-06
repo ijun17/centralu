@@ -168,13 +168,6 @@ export type ExternalAppsDeps = {
   /** Handover's (E-1) folder remover — replaced with a failing one by tests. Uses the product's if absent */
   handover?: HandoverOptions
   /**
-   * Whether the person shares this project app with their other projects (#371 part A) — read from
-   * the store on every `list()`, like trust. Absent means nothing is shared. The runtime only reports
-   * it (`ExternalAppInfo.shared`); who may attach a shared app is decided by the session side
-   * (sessions/app-access.ts), and every call is checked there again.
-   */
-  shared?: (ref: AppRef) => boolean
-  /**
    * Whether the person turned this project app off on this computer (#1938, docs/plans/remote-hub.md §13.7: the copy of
    * an app another computer runs) — read from the store whenever `blocker` asks, like trust. Absent means none is off.
    */

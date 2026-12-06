@@ -2,7 +2,7 @@ import { storePermissionBook } from '../app-permission-book.js'
 import { storeRunLedger } from '../app-run-ledger.js'
 import { ExternalApps } from '../apps/external/runtime.js'
 import type { Store } from '../dev-services/store.js'
-import { readAppFlag, writeAppFlag } from '../sessions/app-access.js'
+import { readAppOff } from '../sessions/app-access.js'
 import type { SessionManager } from '../sessions/manager.js'
 import { plantAttachApp, type PlantKit } from '../sessions/session-apps.test-helpers.js'
 import { LinkedApps } from './linked-apps.js'
@@ -22,8 +22,7 @@ export function hostApps(store: Store, mgr: SessionManager) {
     reservedIds: ['control'],
     runs: storeRunLedger(store),
     permissions: storePermissionBook(store),
-    shared: (ref) => readAppFlag(store.settings, 'shared', ref),
-    off: (ref) => readAppFlag(store.settings, 'off', ref),
+    off: (ref) => readAppOff(store.settings, ref),
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
@@ -37,13 +36,12 @@ export function hostApps(store: Store, mgr: SessionManager) {
     linked,
     projectName,
     /**
-     * The fixture app (`--mode attach`: peek, poke, hold) in a project here; `shared`: the person shares it. `kit` comes from
-     * the test file, as for `attachWorld`: the host core takes nothing from the app runtime but its door
+     * The fixture app (`--mode attach`: peek, poke, hold) in a project here, an inner app; `root`: the project's root app.
+     * `kit` comes from the test file, as for `attachWorld`: the host core takes nothing from the app runtime but its door
      */
-    plant(kit: PlantKit, projectId: string, id: string, o: { shared?: boolean } = {}) {
+    plant(kit: PlantKit, projectId: string, id: string, o: { root?: boolean } = {}) {
       const path = store.projects.listProjects().find((p) => p.id === projectId)!.path
-      gates.set(id, plantAttachApp(kit, path, id, logs))
-      if (o.shared) writeAppFlag(store.settings, 'shared', { projectId, appId: id }, true)
+      gates.set(id, plantAttachApp(kit, path, id, logs, o))
       rt.refresh()
     },
     /** Lets the app's `hold` calls end */

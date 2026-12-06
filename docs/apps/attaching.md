@@ -9,10 +9,10 @@
 | Any other | None |
 
 Beyond this table, a project's session reaches an app **itself** when it needs one: a user-folder app, another
-project's root app, or on a hub an app a linked machine shares; and so does the Assistant, a trusted project's root app
-([other-projects-apps.md](other-projects-apps.md)). Another project's inner app on this computer is never reached.
+project's root app, or on a hub a linked machine's root app; and so does the Assistant, a trusted project's root app
+([other-projects-apps.md](other-projects-apps.md)). Another project's inner app, here or on a machine, is never reached.
 `app find` lists them beside the session's own, and the first
-`app find {app}` or `app call` on one attaches it, with the machine's card where other-projects-apps.md asks one: there is
+`app find {app}` or `app call` on one attaches it, with no card: there is
 no attach or detach step. Apps that are `invalid`, `untrusted` or `failed` are not attached. The rule is checked again
 **at every call**, not only when attaching: the `app` tool counts the session's apps at each call, so an app untrusted or
 broken is refused at once.
@@ -28,7 +28,7 @@ sessions included and under `auto` too (owner, #1141): the runtime refuses them 
 no app's tools ride in a request; `app find {app}` lists them when the session asks. A server per app made every
 request carry every attached app (Claude deferred them behind tool search, so their names still cost; Codex loaded
 them), and giving the Assistant every trusted project's root app (#1141) meant ten servers it mostly never called for
-ten projects that are apps. A rule that gives a session apps by a count that grows on its own (projects, shares) is not
+ten projects that are apps. A rule that gives a session apps by a count that grows on its own (projects) is not
 added to decision 4; such apps are reached on demand ([other-projects-apps.md](other-projects-apps.md)). What it is
 given is bounded by things the person set up for that session: its own project's apps, and
 for the Assistant the user folder, where an MCP server the person approved for it lands (A-7). Measured with the template's app
@@ -56,7 +56,7 @@ name and schema envelope in every request.
 | Call | Does | Answer |
 |---|---|---|
 | `app find {words?}` | The session's own apps (decision 4's and those it reached) and those it can reach (another project's, a user-folder app, a linked machine's), one per line with where it is, its name and the first line of its description; the words narrow the list | Names `app find {app}` for the first; `app guide` when nothing matches |
-| `app find {app}` | That app's tools, with the read-only mark and the input schema; one app at a time. Reaches the app first if the session has not (the consent card where one is asked), and starts it if its list was never read (15 s bound, `TOOL_LIST_WAIT_MS`) | Names `app call`, on the app's `help` tool where it has one |
+| `app find {app}` | That app's tools, with the read-only mark and the input schema; one app at a time. Reaches the app first if the session has not, and starts it if its list was never read (15 s bound, `TOOL_LIST_WAIT_MS`) | Names `app call`, on the app's `help` tool where it has one |
 | `app call {app, tool, input?}` | Runs one tool of an app the session can use, reaching it first as `find` does | The app's own result under `From the app "<name>":` (`content` and `structuredContent` as the app gave them); a mismatch answers with the tool's schema and runs nothing |
 | `app guide {topic?}` | How to build an app ([build-loop.md](build-loop.md)) | The guide's text |
 | `app check {app?}` | Restarts an app the session can edit (in its folder, or one it made) and reports its problems; the app it builds when left out | The report, or a refusal naming a session in the app's project |

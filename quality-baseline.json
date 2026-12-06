@@ -78,7 +78,7 @@
   "hubs": {
     "fanOut": {
       "packages/agent-host/src/main.ts": 83,
-      "packages/agent-host/src/sessions/manager.ts": 79,
+      "packages/agent-host/src/sessions/manager.ts": 78,
       "packages/ui/src/app/App.tsx": 40,
       "packages/ui/src/features/settings/Settings.tsx": 39,
       "packages/platform/src/mock/index.ts": 39,

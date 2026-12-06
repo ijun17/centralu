@@ -3,8 +3,8 @@ import { trimmed, trustedJsonText } from '../../json-value.js'
 import { trustFlow, upkeepFlow, command, proposal } from './command.js'
 
 /*
- * Apps: their upkeep (versions, restarts, runs, errors, removal), their grants and sharing, and making new ones. Reads and
- * what undoes itself act at once; removing an app and sharing it wait for the person's card.
+ * Apps: their upkeep (versions, restarts, runs, errors, removal) and their grants. Reads and what undoes itself act at once;
+ * removing an app waits for the person's card.
  */
 
 const APP = z.string().describe('Its id or name.')
@@ -64,15 +64,8 @@ export const APPS = [
     run: ({ app, project }, ctx) => upkeepFlow({ action: 'remove', app, ...inProject(project) }, ctx),
   }),
   command('apps', {
-    name: 'share_app',
-    about: "Grants a project's inner app to the other projects (shares it), or stops. Sharing waits for the person's card; stopping acts at once.",
-    asks: (a) => `to ${a.shared ? 'share' : 'stop sharing'} ${trustedJsonText(a.app)}`,
-    args: z.object({ app: APP, project: PROJECT, shared: z.boolean() }),
-    run: ({ app, project, shared }, ctx) => trustFlow({ action: 'share_app', app, ...inProject(project), shared }, ctx),
-  }),
-  command('apps', {
     name: 'list_app_grants',
-    about: "Lists apps with their trust, sharing and the person's remembered answers to what each asked for, and the consents of one project reaching another.",
+    about: "Lists apps with their trust and the person's remembered answers to what each asked for.",
     args: z.object({ app: APP.optional().describe('Only this app: its id or name.'), project: z.string().optional().describe("Only this project's apps, or where app is.") }),
     run: ({ app, project }, ctx) => trustFlow({ action: 'list_app_grants', ...(trimmed(app) ? { app: trimmed(app) } : {}), ...inProject(project) }, ctx),
   }),

@@ -22,7 +22,7 @@ import { AppSecrets, missingSecrets } from '../pinned-app/AppSecrets.jsx'
 import { SpanButton } from '../../components/SpanPicker.jsx'
 import { Segmented } from '../../components/Segmented.jsx'
 import { ASSISTANT_DEMANDS, useRefusals } from '../project/useToolChoice.js'
-import { RunsHereLine, ShareLine } from './AppSwitchLines.jsx'
+import { RunsHereLine } from './AppSwitchLines.jsx'
 import { Fold } from '../../components/Fold.jsx'
 import {
   AppIcon,
@@ -428,7 +428,6 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
       <SecretsLine app={app} />
       {/* What can be set on the app, on one line under what it says about itself */}
       <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 empty:hidden">
-        <ShareLine app={app} />
         <RunsHereLine app={app} />
         <GridSpanLine app={app} />
         {app.projectId === null && !confirming && (

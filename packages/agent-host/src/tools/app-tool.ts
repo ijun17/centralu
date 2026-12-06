@@ -7,8 +7,8 @@ import { appToolsText, counted, toolOutputOf } from '../tool-answers.js'
 import { trustedJsonText } from '../json-value.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolDone, quote, toolRefusal, wordsRefused } from './answer.js'
-import { call, FILL } from '../call-shape.js'
-import { appPlaces, offRefusal } from '../apps/external/runtime.js'
+import { call } from '../call-shape.js'
+import { appPlaces, insideProjectRefusal, offRefusal } from '../apps/external/runtime.js'
 import type { NotAttachable } from '../sessions/app-access.js'
 import type { ToolContext } from './context.js'
 import type { AppChecked } from '../sessions/ports.js'
@@ -60,7 +60,7 @@ function notAttachableText(n: NotAttachable): string {
     case 'cannotRun':
       return `${n.ref} cannot run now (${n.status}${n.error !== null ? `: ${n.error}` : ''}).`
     case 'insideProject':
-      return `${n.ref} is an app inside its project, which only that project's sessions use: mail the work to one of them, ${call('mail', 'send', { to: FILL, text: FILL })}.`
+      return insideProjectRefusal(n.ref)
     case 'other':
       return `${n.ref} cannot be attached to this session.`
   }

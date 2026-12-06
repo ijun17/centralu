@@ -43,11 +43,6 @@ export type TrustTexts = LookupTexts & {
   grants(f: { apps: readonly AppGrants[]; more: number; all: Projects }): string
   noAnswer(label: string, capability: string): string
   forgot(label: string, answer: Answer): string
-  shareUserFolder(label: string): string
-  shareRoot(label: string): string
-  alreadyShared(label: string, shared: boolean): string
-  unshared(label: string): string
-  shared(label: string): string
   limitsAsAsked(limits: readonly LimitValue[]): string
   limitsChanged(limits: readonly LimitValue[]): string
 }
@@ -150,8 +145,6 @@ export class TrustFlow {
           return this.listAppGrants(rpc, req.app, req.project)
         case 'forget_app_answer':
           return this.forgetAnswer(rpc, sessionId, req.app, req.project, req.capability, signal)
-        case 'share_app':
-          return this.shareApp(rpc, sessionId, req.app, req.project, req.shared, signal)
         case 'set_limits':
           return this.setLimits(rpc, sessionId, req.changes, signal)
       }
@@ -265,8 +258,7 @@ export class TrustFlow {
   //
   // An app's own trust follows its project's (#1141: a root app and its inner apps run when the project is trusted, and an
   // imported app is enabled by trusting its project), so trusting is `set_project_trust`. What is left: the answers the
-  // person gave to an app's capability questions (no longer asked, #2633 Q4: a deny still refuses), and sharing a project
-  // app, which lets a linked hub's sessions attach it (#1938) and so asks.
+  // person gave to an app's capability questions (no longer asked, #2633 Q4: a deny still refuses).
 
   private async listAppGrants(rpc: WindowRpc, named?: string, project?: string): Promise<TrustAnswer> {
     const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
@@ -314,31 +306,6 @@ export class TrustFlow {
     const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
     const found = findApp(apps, all, named, project, this.texts)
     return 'error' in found ? found : { a: found.app, all, label: appPlaceLabel(found.app, all) }
-  }
-
-  private async shareApp(rpc: WindowRpc, caller: string, named: string, project: string | undefined, shared: boolean, signal?: AbortSignal): Promise<TrustAnswer> {
-    const found = await this.namedApp(rpc, named, project)
-    if ('error' in found) return { ok: false, error: found.error }
-    const { a, all, label } = found
-    if (!a.projectId) return { ok: false, error: this.texts.shareUserFolder(label) }
-    if (a.root) return { ok: false, error: this.texts.shareRoot(label) }
-    if (!!a.shared === shared) return { ok: true, text: this.texts.alreadyShared(label, shared) }
-    const ref = { appId: a.appId, projectId: a.projectId }
-    if (!shared) {
-      await callWindow(rpc, 'apps.setShared', { ...ref, shared: false })
-      return { ok: true, text: this.texts.unshared(label) }
-    }
-    const home = all.projects.find((x) => x.id === a.projectId)
-    const question = [
-      `Share the app ${appPlaceLabel(a, all)} with your other projects?`,
-      'A session in another project can then find and use it, after you allow that pair of projects once.',
-      ...(home && !home.trusted ? [`Its project is untrusted, so it attaches nowhere until you trust ${shown(home.name)}.`] : []),
-      ...canLines(a, ''),
-    ].join('\n')
-    const refused = await this.ask(caller, question, signal, 'shared')
-    if (refused) return { ok: false, error: refused }
-    await callWindow(rpc, 'apps.setShared', { ...ref, shared: true })
-    return { ok: true, text: this.texts.shared(label) }
   }
 
   // ── The limits on agents ──

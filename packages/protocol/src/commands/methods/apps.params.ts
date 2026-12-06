@@ -127,7 +127,6 @@ export const appsParams = {
    * docs/apps/other-projects-apps.md. Off by default; turning it off detaches it from every session. A user-folder app is
    * everywhere already: refused.
    */
-  'apps.setShared': z.object({ appId: AppId, projectId: ProjectId, shared: z.boolean() }),
   /**
    * For a copy another computer runs for the same repository (docs/plans/remote-hub.md §13.7): off, it never starts, is
    * never called or given to a session here, and a running copy stops. A user-folder app: refused.

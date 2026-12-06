@@ -1,11 +1,10 @@
 import { trustedJsonText } from '../json-value.js'
 import { awayPhrase, machineAwayRefusal, notAsked, tryAgainAfter } from './remote-texts.js'
-import type { ConsentTexts } from '../sessions/project-consents.js'
 import type { FolderRefused, ProjectCreationTexts } from '../sessions/project-creation.js'
 import type { ProjectChoice, ProjectLookupTexts } from '../sessions/project-lookup.js'
 import type { ProjectRegistryTexts } from '../sessions/project-registry.js'
 import { ASK_THE_PERSON } from './start-texts.js'
-import { cardDenied, cardWithdrawn, questionWithdrawn, withoutStop } from '../tool-answers.js'
+import { cardDenied, cardWithdrawn, withoutStop } from '../tool-answers.js'
 
 /* What a project lookup, project creation, the cross-project gate and the trust gate tell an agent, worded from the facts they pass */
 
@@ -43,15 +42,6 @@ export const PROJECT_CREATION_TEXTS: ProjectCreationTexts = {
 
 /** A command whose calling session went before it answered */
 export const CALLER_GONE = 'The calling session is gone'
-
-export const CONSENT_TEXTS: ConsentTexts = {
-  callerGone: CALLER_GONE,
-  projectGone: 'That project is no longer registered',
-  reachAnswer: (from, to, decision) => {
-    const label = `${to.project} on ${to.machine}`
-    return decision === 'deny' ? `The person did not allow ${from} to reach ${label} this way. Do not ask again unless they tell you to.` : questionWithdrawn(`${label} was not reached`)
-  },
-}
 
 export const REGISTRY_TEXTS: ProjectRegistryTexts = {
   untrusted: (project, boundary, toAgent) =>

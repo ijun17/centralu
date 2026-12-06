@@ -83,7 +83,7 @@ describe('the limited credential never runs what the Assistant asks the person f
   it("finds the Assistant's window calls and the cards before them (the scan reads the flows)", () => {
     // Known carded calls (docs/agent-host/assistant/window-parity.md "The inventory behind #1219"): if the scan stops seeing them, it is the scan that broke
     const carded = new Set(calls.filter((c) => c.carded).map((c) => c.method))
-    for (const m of ['trash.purge', 'trash.purgeSubagentSteps', 'trash.purgeRuns', 'projects.setTrusted', 'apps.setShared', 'prefs.set']) expect(carded, m).toContain(m)
+    for (const m of ['trash.purge', 'trash.purgeSubagentSteps', 'trash.purgeRuns', 'projects.setTrusted', 'prefs.set']) expect(carded, m).toContain(m)
     // And reads as uncarded what acts at once
     expect(calls.find((c) => c.method === 'trash.list')?.carded).toBe(false)
   })

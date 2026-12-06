@@ -40,8 +40,8 @@ type Asks = 'always' | 'risky' | 'never'
  * successor above the caller's own preset (`presetWithin`); machineStart, a linked machine that does not take `auto`
  */
 export const PRESET_ASKS = {
-  ask: { appTool: 'risky', projectAccess: 'always', cloneProject: 'always', handoff: 'risky', updateApply: 'always', machineStart: 'always' },
-  auto: { appTool: 'never', projectAccess: 'never', cloneProject: 'never', handoff: 'never', updateApply: 'never', machineStart: 'risky' },
+  ask: { appTool: 'risky', cloneProject: 'always', handoff: 'risky', updateApply: 'always', machineStart: 'always' },
+  auto: { appTool: 'never', cloneProject: 'never', handoff: 'never', updateApply: 'never', machineStart: 'risky' },
 } as const satisfies Record<PermissionPreset, Record<string, Asks>>
 
 export type PresetAction = keyof (typeof PRESET_ASKS)['ask']

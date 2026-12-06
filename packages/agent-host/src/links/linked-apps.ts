@@ -45,7 +45,7 @@ export type LinkedAppsDeps = {
 
 /** The linked hosts whose apps a session here uses (`appsPeers`, links/apps-across.ts) */
 export type AppsPeers = {
-  /** The machines this host links (on a hub): their shared and root apps, behind the attach card */
+  /** The machines this host links (on a hub): their projects' root apps */
   machines(): AppsPeer[]
   /**
    * The hub that started a session here, as recorded with the session (`startingHub`), and its link when it offered since
@@ -260,8 +260,10 @@ export class LinkedApps {
           const params = { session: sessionId, ...(there && start ? { start: { projectId: there.id, appId: start.appId } } : {}) }
           const r = LinkedAppsResult.safeParse(await peer.call('apps', params, there ? START_LIST_MS : (this.deps.lookupMs ?? LOOKUP_MS)))
           if (r.success) {
-            this.lists.set(k, { apps: r.data.apps, at: Date.now() })
-            for (const a of r.data.apps) this.labels.set(qualify(peer.id, a.projectId), `${peer.name}/${oneLineText(a.project, 120) || a.projectId}`)
+            // A machine's apps are its projects' root apps only: one of an earlier build still lists the inner apps shared there
+            const apps = peer.gives ? r.data.apps : r.data.apps.filter((a) => a.root === true)
+            this.lists.set(k, { apps, at: Date.now() })
+            for (const a of apps) this.labels.set(qualify(peer.id, a.projectId), `${peer.name}/${oneLineText(a.project, 120) || a.projectId}`)
             return
           }
           away.push({ name: peer.name, why: 'its answer could not be read' })
@@ -405,8 +407,6 @@ function info(peer: AppsPeer, a: LinkedApp): ExternalAppInfo {
     error: peer.reachable ? null : `${peer.name} is ${NOT_REACHABLE}`,
     warnings: [],
     machine: peer.id,
-    // Listed by its host as one this session may reach: shared with it, or its project's root app
-    shared: true,
     ...(a.root ? { root: true } : {}),
   }
 }
