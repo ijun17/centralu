@@ -406,8 +406,8 @@ describe('starting another agent in the same project', () => {
     expect(handleOf(c)!.sent[0]).toContain(`needs its sender's decision first, ask, and back what you say with evidence so a mistake does not spread: mail(action="send", args={to: "${s.slice(0, 8)}"`)
   })
 
-  // Owner 12-06 (F3): what a stop settled is not delivered to the stopped session; mail sent after the stop is new, and goes as any mail
-  it('a stop settles the mail its busy child had queued: the child is not woken and gets nothing, and the sender is told (W19)', async () => {
+  // Owner 12-06 (#2633 stop rule): a stop leaves what its busy child had queued owed and waiting; only mail sent after the stop wakes it
+  it('a stop leaves the mail its busy child had queued owed and waiting: the stop does not wake the child, the sender is told it still owes the reply, and new mail wakes it with what waited (W19)', async () => {
     const { delivery } = mailOn()
     delivery.start()
     const s = await session()
@@ -424,18 +424,19 @@ describe('starting another agent in the same project', () => {
     // The tool ends the turn it was told to stop, as Claude does
     handleOf(c)!.event({ type: 'state_change', sessionId: c, state: 'waiting_input', reason: 'interrupted' })
     await rested(c)
-    expect(w.store.mailbox.recipient(queued.id, addr(c))).toMatchObject({ settled: 'done' })
     await w.until(() => notices(s).some((n) => n.includes(queued.id)))
+    expect(notices(s).find((n) => n.includes(queued.id))).toContain('It still owes you the reply, and gets your mail when it runs again.')
+    expect(w.store.mailbox.recipient(queued.id, addr(c))).toMatchObject({ settled: null, deliveredAt: null })
     // Long enough for the delivery's pokes and its sweep to have woken it
     await delivery.sweep()
     await new Promise((r) => setTimeout(r, 200))
     expect(handleOf(c)!.sent).toHaveLength(1)
-    expect(w.store.mailbox.recipient(queued.id, addr(c))).toMatchObject({ deliveredAt: null })
-    // Mail sent after the stop is new: it goes, and wakes the child
+    expect(w.store.mailbox.recipient(queued.id, addr(c))).toMatchObject({ settled: null, deliveredAt: null })
+    // Mail sent after the stop wakes the child, and what waited goes with it
     await w.mgr.runCentraluTool(s, 'mail', { action: 'send', args: { to: c.slice(0, 8), text: 'One more thing.', needsReply: false } })
     await w.until(() => handleOf(c)!.sent.length === 2)
     expect(handleOf(c)!.sent[1]).toContain('One more thing.')
-    expect(handleOf(c)!.sent[1]).not.toContain('And the docs?')
+    expect(handleOf(c)!.sent[1]).toContain('And the docs?')
     delivery.stop()
   })
 
