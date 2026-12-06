@@ -70,7 +70,7 @@ afterEach(async () => {
 })
 
 describe('chains', () => {
-  it('an app call chain goes at most 3 hops deep — the fourth hop is never even started', async () => {
+  it('an app call chain goes at most 3 hops deep — the fourth hop is never even started, and the person is never asked', async () => {
     plant('a', { apps: ['b'] })
     plant('b', { apps: ['c'] })
     plant('c', { apps: ['d'] })
