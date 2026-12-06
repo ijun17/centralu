@@ -1,4 +1,4 @@
-import type { LinkedAppNoticeParams } from '@cc/protocol'
+import { LinkedApproveResult, type LinkedAppNoticeParams } from '@cc/protocol'
 import type { ExternalApps } from '../apps/external/runtime.js'
 import { sessionAddress } from '../mail/address.js'
 import type { Mailbox } from '../mail/mailbox.js'
@@ -7,6 +7,7 @@ import { LinkedAppCalls } from './linked-app-calls.js'
 import type { AppsPeers, LinkedApps, TellSession } from './linked-apps.js'
 import type { LinkedHubs } from './linked-hubs.js'
 import { qualify, splitQualified } from './machine-ids.js'
+import type { LinkedApprove } from '../sessions/session-apps.js'
 
 /**
  * A project's app used from another machine (#1938, docs/plans/remote-hub.md §13), wired one way for main.ts and the
@@ -15,7 +16,7 @@ import { qualify, splitQualified } from './machine-ids.js'
  */
 
 /** A linked machine as the hub's links hold it */
-type Machine = { id: string; name: string; reachable: boolean; answersApps: boolean; call(method: string, params: unknown, timeoutMs?: number): Promise<unknown> }
+type Machine = { id: string; name: string; reachable: boolean; answersApps: boolean; call(method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<unknown> }
 type Machines = { get(id: string): Machine | undefined; all(): Machine[] }
 type Runtime = Pick<ExternalApps, 'list' | 'knownTools' | 'tools' | 'call' | 'runs'>
 
@@ -57,7 +58,7 @@ export function appsPeers(o: { machines?: Machines; hubs?: Pick<LinkedHubs, 'app
         reachable: m.reachable,
         answers: m.answersApps,
         gives: false,
-        call: (method, params, timeoutMs) => m.call(`host.${method}`, params, timeoutMs),
+        call: (method, params, timeoutMs, signal) => m.call(`host.${method}`, params, timeoutMs, signal),
       })),
     startedBy: (sessionId) => {
       const hub = o.settings ? startingHub(o.settings, sessionId) : null
@@ -83,6 +84,24 @@ export function linkedNotices(o: { machines?: Machines; hubs?: Pick<LinkedHubs, 
     return null
   }
 }
+
+/**
+ * Where a hop of an app chain made for a linked host's session is decided (#2633, owner 12-06): that session's own host, asked as
+ * `host.approveAppCall` (a machine) or `hub.approveAppCall` (a hub), its answer read as the protocol says. The ask outlives the card by
+ * a margin, and `signal` withdraws it there (`call.cancel`). null for a host not linked here
+ */
+export function linkedApprovals(o: { machines?: Machines; hubs?: Pick<LinkedHubs, 'appsPeer'> }): LinkedApprove {
+  return (peer, p, signal) => {
+    const within = p.waitMs + APPROVE_MARGIN_MS
+    const machine = o.machines?.get(peer)
+    const hub = machine ? undefined : o.hubs?.appsPeer(peer)
+    const asked = machine ? machine.call('host.approveAppCall', p, within, signal) : hub?.call('approveAppCall', p, within, signal)
+    return asked ? asked.then((r) => LinkedApproveResult.parse(r)) : null
+  }
+}
+
+/** How much longer than its card an ask across waits, so the card's own end is what answers */
+const APPROVE_MARGIN_MS = 15_000
 
 /**
  * When a linked host that refused a session's app call may be back (`LinkedApps.back`): a hub that offers again, as one

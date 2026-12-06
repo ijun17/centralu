@@ -30,6 +30,7 @@ export const APP_CALL_TEXTS: AppCallTexts = {
   appCardLate: (seconds) =>
     `The person did not answer the card for this call within ${seconds} s, so it was withdrawn and nothing ran. Tell them what you want to do, and call again once they agree.`,
   appCardWithdrawn: 'The card for this call was withdrawn. Nothing ran.',
+  appLinkedCannotAsk: "That computer's Centralu cannot ask about it; update it. Nothing ran.",
   runNeedsId: RUN_NEEDS_ID,
   runRunning: (runId, seconds) => `Run ${runId} is still running${seconds === undefined ? '' : ` (${seconds} s so far)`}. Check again a little later.`,
   runFinished: (runId, status, durationMs) => `Run ${runId} has finished (${status}${durationMs === undefined ? '' : `, ${durationText(durationMs)}`}). Its result:`,

@@ -32,8 +32,8 @@ export type AppsPeer = {
   answers: boolean
   /** Its apps are the session's own, with no attach step: a hub's, for a session it started here (§13.5) */
   gives: boolean
-  /** `apps`, `appCall`, `appCancel` or `appNotice` on the link: `host.*` from a hub, `hub.*` from a machine */
-  call(method: 'apps' | 'appCall' | 'appCancel' | 'appNotice', params: unknown, timeoutMs: number): Promise<unknown>
+  /** `apps`, `appCall`, `appCancel`, `appNotice` or `approveAppCall` on the link: `host.*` from a hub, `hub.*` from a machine. `signal` withdraws it there */
+  call(method: 'apps' | 'appCall' | 'appCancel' | 'appNotice' | 'approveAppCall', params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown>
 }
 
 export type LinkedAppsDeps = {

@@ -136,6 +136,22 @@ export const LinkedAppNoticeParams = z.object({
   text: z.string().min(1).max(8_000),
 })
 export type LinkedAppNoticeParams = z.infer<typeof LinkedAppNoticeParams>
+/**
+ * A hop of an app chain made for a session of the other host (#2633, owner 12-06): that host decides it as one of its own sessions' calls
+ * (`SessionAppsHub.approveCall`), with its card in the session's slot. `unasked`: the tool runs unasked as the host running the app reads it
+ */
+export const LinkedApproveParams = z.object({
+  session: z.string().min(1).max(200),
+  app: z.string().min(1).max(300),
+  tool: z.string().min(1).max(200),
+  args: z.record(z.string(), z.unknown()),
+  unasked: z.boolean(),
+  waitMs: z.number().int().min(1_000).max(600_000),
+})
+export type LinkedApproveParams = z.infer<typeof LinkedApproveParams>
+/** null: it may run; else why not, in the deciding host's words */
+export const LinkedApproveResult = z.object({ refused: z.string().max(2000).nullable() })
+export type LinkedApproveResult = z.infer<typeof LinkedApproveResult>
 
 /** Not RPC methods: the router never sees them, and a hub answers them only through its link's handler */
 export const HubMethods = {
@@ -145,5 +161,6 @@ export const HubMethods = {
   'hub.appCall': { params: LinkedAppCallParams, result: LinkedAppCallResult },
   'hub.appCancel': { params: LinkedAppCancelParams, result: z.object({ ok: z.literal(true) }) },
   'hub.appNotice': { params: LinkedAppNoticeParams, result: z.object({ ok: z.literal(true) }) },
+  'hub.approveAppCall': { params: LinkedApproveParams, result: LinkedApproveResult },
 } as const
 export type HubMethodName = keyof typeof HubMethods

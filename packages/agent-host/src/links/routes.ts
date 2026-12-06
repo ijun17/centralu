@@ -376,6 +376,7 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'host.appCall': HUB,
   'host.appCancel': HUB,
   'host.appNotice': HUB,
+  'host.approveAppCall': HUB,
   // The hub's own answer; a hub asks a remote's through `machines.activity`
   'host.activity': HUB,
   // The hub's own sessions; the hub's Assistant asks each machine's directly (links/linked-sessions.ts, plan §12)

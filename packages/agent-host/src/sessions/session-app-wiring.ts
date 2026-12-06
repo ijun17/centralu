@@ -1,6 +1,6 @@
 import { parseJson } from '../dev-services/store/json.js'
 import { isObj } from '../json-value.js'
-import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
+import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { LINKED_FRESH_MS } from '../links/linked-apps.js'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
@@ -16,7 +16,7 @@ import type { HostCards } from './host-cards.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionRoleHost } from './delegation-host.js'
-import { APP_NAMES_PREFIX, SessionAppsHub } from './session-apps.js'
+import { APP_NAMES_PREFIX, SessionAppsHub, type LinkedApprove } from './session-apps.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { ToolQueriesHost } from './tool-queries.js'
 import { isAppAgent } from './session-facts.js'
@@ -95,6 +95,20 @@ export class SessionAppWiring {
     this.linkedNotice = fn
   }
 
+  /** Where a hop for a linked host's session is decided (links/apps-across.ts `linkedApprovals`) */
+  private linkedApprove: LinkedApprove | null = null
+
+  useLinkedApprovals(fn: LinkedApprove): void {
+    this.linkedApprove = fn
+    this.appsHub?.useLinkedApprovals(fn)
+  }
+
+  /** A linked host's ask about a hop of a chain made for a session here (`host.approveAppCall`, `hub.approveAppCall`): decided as its own */
+  async linkedApproveIn(p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }> {
+    if (!this.host.meta.get(p.session) || !this.appsHub) throw rpcError('That session is not here')
+    return { refused: (await this.appsHub.approveForLinked(p, signal)) ?? null }
+  }
+
   /**
    * A linked host's app's notice to a session here (#1938, `host.appNotice` / `hub.appNotice`): mail from that app, needing no
    * reply, as an app here sends (design §12), only to a session that has that app now (it called it, so it holds it). The
@@ -151,6 +165,7 @@ export class SessionAppWiring {
         },
       },
     })
+    if (this.linkedApprove) this.appsHub.useLinkedApprovals(this.linkedApprove)
     this.appAccess = new AppAccess({
       texts: this.host.attachTexts,
       reachUnasked: (id) => !this.host.presetAsks(id, 'projectAccess', true),

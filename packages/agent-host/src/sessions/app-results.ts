@@ -16,6 +16,8 @@ export type AppCallTexts = {
   /** The card for an app call not answered within `seconds`, so withdrawn */
   appCardLate(seconds: number): string
   appCardWithdrawn: string
+  /** A hop for a linked host's session whose host does not answer the ask (an older build) */
+  appLinkedCannotAsk: string
   runNeedsId: string
   /** `seconds`: unknown for a run on a linked host */
   runRunning(runId: string, seconds?: number): string

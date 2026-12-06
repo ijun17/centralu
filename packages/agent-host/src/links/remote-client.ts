@@ -249,20 +249,40 @@ export class RemoteClient {
     return this.opts.credential
   }
 
-  call(method: string, params: unknown, timeoutMs?: number): Promise<unknown> {
+  /**
+   * `signal`, or the time running out, withdraws the call on the machine (`call.cancel`), as a host withdraws its calls to a hub
+   * (transport/server.ts `call`): a card standing there for it goes. A machine of a build without it answers the withdrawal with an
+   * unknown-method error, which no call here waits for
+   */
+  call(method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<unknown> {
     if (this.closed) return Promise.reject(linkError('The link is closed', false, { reason: 'closed' }))
     // Fails now rather than waiting for a machine that may not come back (see the header)
     if (!this.ready || !this.ws) return Promise.reject(linkError('The machine is not reachable right now', true, { reason: 'unreachable' }))
+    if (signal?.aborted) return Promise.reject(rpcError('The call was cancelled', 'internal'))
     const ws = this.ws
     const id = String(this.nextId++)
+    const withdraw = () => {
+      try {
+        ws.send(JSON.stringify({ kind: 'rpc', id: String(this.nextId++), method: CANCEL_CALL_METHOD, params: { id } }))
+      } catch {
+        // A socket that is gone withdrew the call with it
+      }
+    }
     const within = this.opts.callTimeoutMs ?? timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS
-    const answer = this.pending.wait(id, within, () => rpcError(`The machine did not answer ${method} in time`, 'internal', { retryable: true, data: { reason: 'no_answer', within } }))
+    const answer = this.pending.wait(id, within, () => {
+      withdraw()
+      return rpcError(`The machine did not answer ${method} in time`, 'internal', { retryable: true, data: { reason: 'no_answer', within } })
+    })
+    const onAbort = () => {
+      if (this.pending.reject(id, rpcError('The call was cancelled', 'internal'))) withdraw()
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
     try {
       ws.send(JSON.stringify({ kind: 'rpc', id, method, params }))
     } catch (e) {
       this.pending.reject(id, e instanceof Error ? e : new Error(errorMessage(e)))
     }
-    return answer
+    return signal ? answer.finally(() => signal.removeEventListener('abort', onAbort)) : answer
   }
 
   close(): void {

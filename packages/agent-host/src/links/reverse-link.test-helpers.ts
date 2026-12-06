@@ -1,4 +1,4 @@
-import { APP_VERSION, PROTOCOL_VERSION, type HubMailParams, type LinkedAppNoticeParams, type SessionInfo } from '@cc/protocol'
+import { APP_VERSION, PROTOCOL_VERSION, type HubMailParams, type LinkedAppNoticeParams, type LinkedApproveParams, type SessionInfo } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
@@ -22,7 +22,7 @@ import { MailPerson, personSessions } from '../mail/person.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import { recordStartingHub, startedFromHubKey } from '../sessions/hub-preset.js'
 import { REMOTE_AGENTS_KEY, type RemoteAgent } from '../sessions/remote-agents.js'
-import { appsBackNotice, appsBackOn, appsPeers, hubAppCalls, linkedNotices, machineAppCalls } from './apps-across.js'
+import { appsBackNotice, appsBackOn, appsPeers, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from './apps-across.js'
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { hostApps } from './apps-across.test-helpers.js'
 
@@ -127,6 +127,7 @@ export async function machineHost(
     apps?.linked.usePeers(appsPeers({ hubs, settings: store.settings }), mail ? appsBackNotice(mail.mailbox, id) : undefined)
     if (apps) appsBackOn(apps.linked, { hubs })
     if (apps) mgr.apps.useLinkedNotices(linkedNotices({ hubs }))
+    if (apps) mgr.apps.useLinkedApprovals(linkedApprovals({ hubs }))
     const appsAcross =
       apps && o.apps === true ? { appsAcross: { calls: machineAppCalls(apps.rt, { projectName: apps.projectName }), notice: (hub: { id: string }, p: LinkedAppNoticeParams) => mgr.apps.linkedNoticeIn(hub.id, p) } } : {}
     const handler = createRpcHandler(mgr, adapters, { hubs, ...(mail ? { mailAcross: mail.across, mail: personOf(mgr, mail) } : {}), ...appsAcross })
@@ -260,6 +261,7 @@ export async function hubHost(
                       projectName: apps.projectName,
                     }),
                     notice: (machine: { id: string }, p: LinkedAppNoticeParams) => mgr.apps.linkedNoticeIn(machine.id, p),
+                    approve: (p: LinkedApproveParams, signal: AbortSignal) => mgr.apps.linkedApproveIn(p, signal),
                   },
                 }
               : {}),
@@ -293,6 +295,7 @@ export async function hubHost(
   const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links, ...(mail ? { mail: personOf(mgr, mail) } : {}) }), machines: () => links.all() })
   apps?.linked.usePeers(appsPeers({ machines: links }), mail ? appsBackNotice(mail.mailbox, hubSelfId(store)) : undefined)
   if (apps) mgr.apps.useLinkedNotices(linkedNotices({ machines: links }))
+  if (apps) mgr.apps.useLinkedApprovals(linkedApprovals({ machines: links }))
   // Mail across linked machines (#2067 items 2 and 3), as main.ts wires it
   across?.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.linkedHost.remoteAgentParent(id) }))
   // The machines' sessions, as main.ts wires them: what its sessions read, mail by id and start children on

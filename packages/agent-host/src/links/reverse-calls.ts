@@ -1,4 +1,4 @@
-import { HubMethods, type LinkedAppNoticeParams } from '@cc/protocol'
+import { HubMethods, type LinkedAppNoticeParams, type LinkedApproveParams } from '@cc/protocol'
 import type { MailAcross } from '../mail/across.js'
 import type { LinkedAppCalls } from './linked-app-calls.js'
 import { rpcError } from '../rpc-error.js'
@@ -20,9 +20,14 @@ export function reverseCalls(o: {
    * This computer's apps used from the machine (#1938, docs/plans/remote-hub.md §13.5): answered with no switch,
    * as `LinkedAppCalls` decides who may reach what; and a machine's app's notice to a session here that called it
    */
-  apps?: { calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>; notice(machine: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void> }
+  apps?: {
+    calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>
+    notice(machine: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void>
+    /** A machine's ask about a hop of a chain made for a session here, decided as its own (`hub.approveAppCall`) */
+    approve(p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }>
+  }
 }): ReverseCalls {
-  return async (machine, method, params) => {
+  return async (machine, method, params, signal) => {
     const apps = o.apps
     if (apps && method === 'hub.apps') {
       const p = read(HubMethods['hub.apps'].params.safeParse(params))
@@ -33,6 +38,7 @@ export function reverseCalls(o: {
       apps.calls.cancel(machine, read(HubMethods['hub.appCancel'].params.safeParse(params)).call)
       return { ok: true }
     }
+    if (apps && method === 'hub.approveAppCall') return apps.approve(read(HubMethods['hub.approveAppCall'].params.safeParse(params)), signal)
     if (apps && method === 'hub.appNotice') {
       await apps.notice(machine, read(HubMethods['hub.appNotice'].params.safeParse(params)))
       return { ok: true }

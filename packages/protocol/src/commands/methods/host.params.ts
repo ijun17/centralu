@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { SessionId } from '../../entities.js'
 import { HostHandover } from '../../host-logon.js'
 import { MachineId, RemoteShell } from '../../machines.js'
-import { HostMailParams, HubOffer, LinkedAppCallParams, LinkedAppCancelParams, LinkedAppNoticeParams, LinkedAppsParams, MailMoveParams, MailRowsParams } from '../../machines-hub.js'
+import { HostMailParams, HubOffer, LinkedAppCallParams, LinkedAppCancelParams, LinkedAppNoticeParams, LinkedAppsParams, LinkedApproveParams, MailMoveParams, MailRowsParams } from '../../machines-hub.js'
 
 /** Params of the `host` methods, parsed by the host (docs/protocol.md §3). Results: ./host.results.ts */
 export const hostParams = {
@@ -191,4 +191,5 @@ export const hostParams = {
   'host.appCall': LinkedAppCallParams,
   'host.appCancel': LinkedAppCancelParams,
   'host.appNotice': LinkedAppNoticeParams,
+  'host.approveAppCall': LinkedApproveParams,
 } as const

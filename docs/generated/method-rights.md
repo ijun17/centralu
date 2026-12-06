@@ -234,6 +234,7 @@ With the limited credential: refused: a hub linked to this host calls it, with t
 - `host.appCall`
 - `host.appCancel`
 - `host.appNotice`
+- `host.approveAppCall`
 - `host.apps`
 - `host.credentials`
 - `host.hubAuto`

@@ -8,6 +8,7 @@ import { issuesText } from '../tool-answers.js'
 import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../apps/external/runtime.js'
 import { LINKED_FRESH_MS, LinkedApps, type LinkedTool } from '../links/linked-apps.js'
 import { splitQualified } from '../links/machine-ids.js'
+import type { LinkedApproveParams, LinkedApproveResult } from '@cc/protocol'
 import { linkedRunStatus, runsNotHere, standIns, type GivenApp } from './linked-session-apps.js'
 import { failure, toResult, type AppCallTexts } from './app-results.js'
 import { raceTimeout, withTimeout } from '../timing.js'
@@ -165,6 +166,11 @@ export const appNameOf = (server: string): string => (server.startsWith(APP_SERV
 const byNameOrder = (x: Pick<ExternalAppInfo, 'appId' | 'projectId'>, y: Pick<ExternalAppInfo, 'appId' | 'projectId'>): number =>
   x.appId.localeCompare(y.appId) || (x.projectId === y.projectId ? 0 : x.projectId === null ? -1 : y.projectId === null ? 1 : x.projectId.localeCompare(y.projectId))
 
+/** Asks a linked host to decide a hop for one of its sessions; null when that host is not linked here */
+export type LinkedApprove = (peer: string, p: LinkedApproveParams, signal: AbortSignal) => Promise<LinkedApproveResult> | null
+/** The longest a card for a linked session's hop stands when the call names no wait (the protocol's ceiling) */
+const LINKED_ASK_MAX_MS = 600_000
+
 export class SessionAppsHub {
   /** session id → the attachment of the handle currently alive for it. Swapping the handle out lets a new one take its place */
   private live = new Map<string, Attachment>()
@@ -239,9 +245,10 @@ export class SessionAppsHub {
     waitMs?: number,
   ): Promise<string | null> | null {
     const approval = this.opts.approval
-    // A linked host's session (`<machine>.<id>`): its own host decided the call that came across the link, under its preset
-    if (!approval || splitQualified(call.sessionId)) return null
-    const session = this.live.get(call.sessionId)?.session
+    if (!approval) return null
+    // A linked host's session (`<machine>.<id>`): its own host decides, as for one of its own sessions (owner 12-06); never "own" here
+    const linked = splitQualified(call.sessionId)
+    const session = linked ? undefined : this.live.get(call.sessionId)?.session
     /*
      * "Own" is read from the session, not from the app: the app is a project's own when the session belongs to that project
      * (`givesApp`), and only an app whose project is trusted is found. The Assistant has no project, and an app the session
@@ -249,8 +256,36 @@ export class SessionAppsHub {
      */
     const own = !!session && !isAssistantKind(session.kind) && call.ref.projectId !== null && (call.ref.projectId === session.projectId || this.gives(session, call.ref))
     const unasked = !!call.found && (call.found.annotations?.readOnlyHint === true || runsUnasked(call.found, { own, args: call.args }))
+    if (linked) return this.askLinked(linked, { session: linked.id, app: call.app, tool: call.tool, args: call.args, unasked, waitMs: waitMs ?? LINKED_ASK_MAX_MS }, signal)
+    return this.decide(call, unasked, approval, signal, waitMs)
+  }
+
+  /** A linked host's ask for one of the sessions here (`host.approveAppCall`, `hub.approveAppCall`): decided as its own calls are */
+  approveForLinked(p: LinkedApproveParams, signal: AbortSignal): Promise<string | null> | null {
+    const approval = this.opts.approval
+    return approval ? this.decide({ sessionId: p.session, app: p.app, tool: p.tool, args: p.args }, p.unasked, approval, signal, p.waitMs) : null
+  }
+
+  private decide(call: { sessionId: string; app: string; tool: string; args: Record<string, unknown> }, unasked: boolean, approval: AppApproval, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> | null {
     if (!asksAbout(approval.preset(call.sessionId), 'appTool', !unasked)) return null
     return this.cardFor(call, approval, signal, waitMs)
+  }
+
+  private linkedApprove: LinkedApprove | null = null
+
+  useLinkedApprovals(fn: LinkedApprove): void {
+    this.linkedApprove = fn
+  }
+
+  /** The session's own host decides; an older one that does not know the ask, or none linked, refuses the hop */
+  private async askLinked(peer: { machine: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<string | null> {
+    const asked = this.linkedApprove?.(peer.machine, p, signal)
+    if (!asked) return this.opts.texts.appLinkedCannotAsk
+    try {
+      return (await asked).refused
+    } catch (e) {
+      return /Unknown method/.test(errorMessage(e)) ? this.opts.texts.appLinkedCannotAsk : `${errorMessage(e).replace(/\.$/, '')}. Nothing ran.`
+    }
   }
 
   private async cardFor(call: { sessionId: string; app: string; tool: string; args: Record<string, unknown> }, approval: AppApproval, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> {

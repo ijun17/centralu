@@ -1605,8 +1605,8 @@ second call path exists.
 
 - **Across the link**, one call with an id the caller picks (a resend is the same call, as mail's unsure sends,
   [linked-mail.md](linked-mail.md)):
-  - hub to machine: `host.appCall`, withdrawn with `host.appCancel {call}` (no generic cancel exists for a hub-to-machine
-    call: `call.cancel` is only sent by transport/server.ts l.940, for a reverse call);
+  - hub to machine: `host.appCall`, withdrawn with `host.appCancel {call}` (a run outlives the call that started it, so
+    `call.cancel`, which every hub-to-machine call carries since #2633, does not withdraw it);
   - machine to hub: `hub.appCall` through `reverseCalls` (links/reverse-calls.ts), withdrawn with the existing
     `call.cancel`;
   - machine to machine: to the hub, which passes it on as `host.appCall` with the caller qualified by the link it came

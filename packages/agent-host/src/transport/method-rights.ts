@@ -358,6 +358,7 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'host.apps': 'link',
   'host.appCall': 'link',
   'host.appCancel': 'link',
+  'host.approveAppCall': 'link',
   'host.appNotice': 'link',
 
   // The window's own state, preferences, themes and approval rules

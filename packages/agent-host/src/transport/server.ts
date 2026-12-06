@@ -1,4 +1,5 @@
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
+import { isObj } from '../json-value.js'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import {
   CANCEL_CALL_METHOD,
@@ -68,6 +69,8 @@ export type RpcContext = {
    * (`SHOWS_HOST_REQUESTS`). A hub, a bridge or the limited credential never does
    */
   window?: true
+  /** Fires when the caller withdraws the call (`call.cancel`, a hub linked to this host) or its socket goes */
+  signal?: AbortSignal
 }
 
 /** The same, as a caller inside the host builds it (a card's run, the Assistant's window calls): `rights` defaults to full */
@@ -291,6 +294,8 @@ export class HostServer {
   private sweepTimer: ReturnType<typeof setInterval> | undefined
   private byClient = new Map<number, WebSocket>()
   private calls = new Map<WebSocket, Map<string, ReverseCall>>()
+  /** The calls a socket made that are still running, by id: what `call.cancel` withdraws */
+  private incoming = new Map<WebSocket, Map<string, AbortController>>()
   private lastCall = 0
   private closing: Promise<void> | null = null
   private readonly limits: {
@@ -763,6 +768,12 @@ export class HostServer {
       }
 
       const { method, params, id } = frame.data
+      // A caller withdraws a call it made on this socket (#2633): its handler's signal fires, and nothing is answered for the withdrawal itself
+      if (method === CANCEL_CALL_METHOD) {
+        const target = isObj(params) && typeof params.id === 'string' ? params.id : null
+        if (target !== null) this.incoming.get(ws)?.get(target)?.abort()
+        return
+      }
       if (bridgeOf !== null) {
         const refusal = bridgeRefusal(bridgeOf, method, params)
         if (refusal !== null) return this.sendError(ws, id, { code: 'internal', message: refusal, retryable: false })
@@ -802,6 +813,12 @@ export class HostServer {
           return this.sendError(ws, id, { code: 'internal', message: refusal.message, retryable: false, data: { refused: 'rights', rights: refusal.rights } })
         }
       }
+      const withdrawn = new AbortController()
+      const onLeave = () => withdrawn.abort()
+      leaving.signal.addEventListener('abort', onLeave, { once: true })
+      let calls = this.incoming.get(ws)
+      if (!calls) this.incoming.set(ws, (calls = new Map<string, AbortController>()))
+      calls.set(id, withdrawn)
       try {
         const covered = limited && conditionalRight(method)
         const run = () =>
@@ -813,6 +830,7 @@ export class HostServer {
             ...(session ? { session } : {}),
             ...(limited && this.opts.devTabs?.trusts(client) ? { trustedDev: true as const } : {}),
             ...(this.showing.has(ws) ? { window: true as const } : {}),
+            signal: withdrawn.signal,
           })
         const result = await (this.opts.drain ? this.opts.drain.track(`rpc ${method}`, run) : run())
         this.sendTo(ws, JSON.stringify({ kind: 'res', id, ok: true, result }))
@@ -828,6 +846,9 @@ export class HostServer {
           retryable: err instanceof DrainCut || e.retryable === true,
           ...(e.data !== undefined ? { data: e.data } : {}),
         })
+      } finally {
+        calls.delete(id)
+        leaving.signal.removeEventListener('abort', onLeave)
       }
     })
 
@@ -844,6 +865,7 @@ export class HostServer {
       leaving.abort()
       if (this.byClient.get(client) === ws) this.byClient.delete(client)
       this.failCalls(ws, 'The connection ended before it answered')
+      this.incoming.delete(ws)
       // 'error' is followed by 'close': said once
       if (!authed || gone) return
       gone = true
@@ -865,7 +887,7 @@ export class HostServer {
     if (opts.signal?.aborted) return Promise.reject(rpcError('The call was cancelled', 'internal'))
     const id = `h${++this.lastCall}`
     let pending = this.calls.get(ws)
-    if (!pending) this.calls.set(ws, (pending = new Map()))
+    if (!pending) this.calls.set(ws, (pending = new Map<string, ReverseCall>()))
     const calls = pending
     return new Promise((resolve, reject) => {
       const done = () => {

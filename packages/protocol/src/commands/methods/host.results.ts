@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { DevTab, HostRequest, UpdateStatus } from '../../entities.js'
 import { LinkedAppCallResult, LinkedAppsResult } from '../../linked-apps.js'
+import { LinkedApproveResult } from '../../machines-hub.js'
 import {
   HostActivity,
   HostReadSessionResult,
@@ -96,4 +97,5 @@ export const hostResults = {
   'host.appCall': LinkedAppCallResult,
   'host.appCancel': z.object({ ok: z.literal(true) }),
   'host.appNotice': z.object({ ok: z.literal(true) }),
+  'host.approveAppCall': LinkedApproveResult,
 } as const

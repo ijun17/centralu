@@ -24,7 +24,7 @@ const MAIL_MS = 30_000
 
 export type LinkedHubsDeps = {
   /** A call to a connected client (`HostServer.call`) */
-  call: (client: number, method: string, params: unknown, opts: { timeoutMs?: number }) => Promise<unknown>
+  call: (client: number, method: string, params: unknown, opts: { timeoutMs?: number; signal?: AbortSignal }) => Promise<unknown>
   /** How long one message may wait for the hub's answer (30 s when absent). For tests */
   mailTimeoutMs?: number
   /** Records the hub that started a session here (`recordStartingHub`), for one created before that hub offered (`awaitOffer`) */
@@ -171,10 +171,10 @@ export class LinkedHubs {
       reachable: h.client !== null,
       answers: h.apps,
       gives: true,
-      call: (method, params, timeoutMs) => {
+      call: (method, params, timeoutMs, signal) => {
         const client = this.hubs.get(hubId)?.client
         if (client === null || client === undefined) return Promise.reject(new Error(`${h.name} is ${NOT_REACHABLE}`))
-        return this.deps.call(client, `hub.${method}`, params, { timeoutMs })
+        return this.deps.call(client, `hub.${method}`, params, { timeoutMs, ...(signal ? { signal } : {}) })
       },
     }
   }
