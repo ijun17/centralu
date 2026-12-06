@@ -5,7 +5,7 @@ import type { ReaderMail, MailView, Refusal } from '../mail/port.js'
 import type { ToolOutput } from '../apps/contract.js'
 import { toolRefusal } from './answer.js'
 import { call, FILL } from '../call-shape.js'
-import { choicesText, mailText, partyText, quotedFirstLine } from './mail-reading.js'
+import { choicesText, mailText, partyText, quotedFirstLine, settledWords } from './mail-reading.js'
 import { sessionLabel, shortId, unresolvedText } from '../session-ref.js'
 import { notice } from '../notice.js'
 import { acrossRefused } from './remote-texts.js'
@@ -30,7 +30,8 @@ function deliveredLine(i: ReaderMail, view: MailView): string {
   const m = i.message
   if (m.sender === CENTRALU) return `- Centralu, ${m.id}: ${quotedFirstLine(m)}`
   const from = isPerson(m.sender) ? 'the person' : partyText(m.sender, view)
-  const what = m.replyTo !== null && !m.needsReply ? `, a reply to your ${m.replyTo}` : m.needsReply ? `, needs your reply${m.choices ? ', with choices' : ''}` : m.choices ? ', with choices, needs no reply' : ''
+  const settled = settledWords(i)
+  const what = m.replyTo !== null && !m.needsReply ? `, a reply to your ${m.replyTo}` : settled ? `, ${settled}` : m.needsReply ? `, needs your reply${m.choices ? ', with choices' : ''}` : m.choices ? ', with choices, needs no reply' : ''
   return `- ${from}, ${m.id}${what}: ${quotedFirstLine(m)}`
 }
 

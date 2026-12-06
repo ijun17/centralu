@@ -61,6 +61,28 @@ describe('MAIL_TEXTS', () => {
     ])
   })
 
+  // #2683: a needs-reply mail settled while it waited for its reader (withdrawn mail is still delivered, design §5.4) says why it needs nothing
+  it('W9: a mail settled while it waited says why it needs no reply in the list of several', async () => {
+    const w = world()
+    send(w, 'Start.', false)
+    await w.advance(0)
+    const withdrawn = send(w, 'Still needed?', true)
+    const handled = send(w, 'Seen this?', true)
+    const open = send(w, 'Which one?', true)
+    w.store.mailbox.settle(withdrawn.id, B, 'withdrawn', w.clock.t)
+    w.store.mailbox.settle(handled.id, B, 'done', w.clock.t)
+    w.endTurn('b')
+    await w.advance(0)
+    expect(w.to('b')[1]!.input.text).toBe(
+      [
+        '[Centralu] 3 messages. Read them with mail(action="read") before you act on them:',
+        `- "alpha" (a), ${withdrawn.id}, its sender withdrew it; it needs no reply: "Still needed?"`,
+        `- "alpha" (a), ${handled.id}, handled; it needs no reply: "Seen this?"`,
+        `- "alpha" (a), ${open.id}, needs your reply: "Which one?"`,
+      ].join('\n'),
+    )
+  })
+
   it('W17 and W18: the reminder names each mail and its reply call; after two, the sender is told', async () => {
     const w = world()
     const m = send(w, 'Which branch?', true)

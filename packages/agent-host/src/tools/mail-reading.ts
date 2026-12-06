@@ -1,4 +1,4 @@
-import { oneLineText } from '@cc/protocol'
+import { oneLineText, sentenceStart } from '@cc/protocol'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, isPerson, senderKind } from '../mail/address.js'
 import type { ReaderMail, MailView } from '../mail/port.js'
@@ -60,10 +60,12 @@ export function listLine(i: ReaderMail, ops: MailView): string {
 export function mailText(i: ReaderMail, ops: MailView): string {
   const m = i.message
   if (m.sender === CENTRALU) return m.body
+  // A settled mail needs nothing from its reader, so neither its choices nor a line tell it how to answer
+  const owed = !settledWords(i)
   const lines = [headOf(i, ops), quote(m.body)]
-  if (m.choices) lines.push(choicesText(m.choices))
+  if (m.choices && owed) lines.push(choicesText(m.choices))
   if (m.facts.choice) lines.push(`It picks ${m.facts.choice.n === 0 ? 'none of the choices' : `choice ${m.facts.choice.n}: ${JSON.stringify(m.facts.choice.text)}`}.`)
-  if (i.row) lines.push(answerLine(m, ops))
+  if (i.row && owed) lines.push(answerLine(m, ops))
   return lines.join('\n')
 }
 
@@ -78,10 +80,27 @@ function headOf(i: ReaderMail, ops: MailView): string {
     const answered = ops.message(m.replyTo)
     return `[Centralu] Reply from ${from}${agent ? `${agent},` : ''} to your ${m.replyTo}${answered ? ` ${quotedFirstLine(answered)}` : ''}. Id: ${m.id}`
   }
-  const needs = m.needsReply ? 'It needs your reply.' : m.choices ? 'It needs no reply; if you answer, pick a choice.' : 'It needs no reply.'
+  const settled = settledWords(i)
+  const needs = !m.needsReply
+    ? m.choices
+      ? 'It needs no reply; if you answer, pick a choice.'
+      : 'It needs no reply.'
+    : settled
+      ? `${sentenceStart(settled)}.`
+      : 'It needs your reply.'
   // An app's mail that needs a reply is only ever the work of a session it started (design §7); its other mail, `notify`'s (§12), needs none
   const startedYou = senderKind(m.sender) === 'app' && m.needsReply ? ', which started you' : ''
   return `[Centralu] Mail from ${from}${startedYou || agent}. ${needs} Id: ${m.id}`
+}
+
+/**
+ * Why a needs-reply mail settled before its reader saw it needs nothing now (owner 12-06, #2683): a withdrawn mail is still delivered (design
+ * §5.4). Null when its reader still owes the reply. The frame and the list line of several delivered at once both say it
+ */
+export function settledWords(i: ReaderMail): string | null {
+  const settled = i.row?.settled ?? null
+  if (!i.message.needsReply || settled === null) return null
+  return settled === 'withdrawn' ? 'its sender withdrew it; it needs no reply' : 'handled; it needs no reply'
 }
 
 /** W11 */
