@@ -420,7 +420,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/ui/src/store/state/conversation.ts': 55,
     'packages/ui/src/store/state/layers.ts': 45,
     'packages/ui/src/store/state/layout.ts': 54,
-    'packages/ui/src/store/state/mail.ts': 55,
+    'packages/ui/src/store/state/mail.ts': 50,
     'packages/ui/src/store/state/notifications.ts': 43,
     'packages/ui/src/store/state/preferences.ts': 50,
     'packages/ui/src/store/state/projects.ts': 54,
