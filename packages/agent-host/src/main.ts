@@ -739,7 +739,7 @@ const links = new Links(linkDepsFor(store, {
         projectName: projectNameHere,
       }),
       notice: (machine, p) => mgr.apps.linkedNoticeIn(machine.id, p),
-      approve: (p, signal) => mgr.apps.linkedApproveIn(p, signal),
+      approve: (machine, p, signal) => mgr.apps.linkedApproveIn(machine, p, signal),
     },
   }),
 }))

@@ -18,13 +18,14 @@ export function reverseCalls(o: {
   across?: Pick<MailAcross, 'fromMachine' | 'rows'>
   /**
    * This computer's apps used from the machine (#1938, docs/plans/remote-hub.md §13.5): answered with no switch,
-   * as `LinkedAppCalls` decides who may reach what; and a machine's app's notice to a session here that called it
+   * as `LinkedAppCalls` decides who may reach what; a machine's app's notice to a session here that called it; and the machine's ask
+   * about a chain hop for a session here, taken only while that session has an app call into the machine (`approveForLinked`)
    */
   apps?: {
     calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>
     notice(machine: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void>
     /** A machine's ask about a hop of a chain made for a session here, decided as its own (`hub.approveAppCall`) */
-    approve(p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }>
+    approve(machine: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }>
   }
 }): ReverseCalls {
   return async (machine, method, params, signal) => {
@@ -38,7 +39,7 @@ export function reverseCalls(o: {
       apps.calls.cancel(machine, read(HubMethods['hub.appCancel'].params.safeParse(params)).call)
       return { ok: true }
     }
-    if (apps && method === 'hub.approveAppCall') return apps.approve(read(HubMethods['hub.approveAppCall'].params.safeParse(params)), signal)
+    if (apps && method === 'hub.approveAppCall') return apps.approve(machine, read(HubMethods['hub.approveAppCall'].params.safeParse(params)), signal)
     if (apps && method === 'hub.appNotice') {
       await apps.notice(machine, read(HubMethods['hub.appNotice'].params.safeParse(params)))
       return { ok: true }
@@ -49,7 +50,7 @@ export function reverseCalls(o: {
       await across.rows(read(HubMethods['hub.mailRows'].params.safeParse(params)).rows, { machine: machine.id })
       return { ok: true }
     }
-    const asks = [across ? 'mail with hub.mail and hub.mailRows' : '', apps ? 'its apps with hub.apps, hub.appCall, hub.appCancel and hub.appNotice' : ''].filter(Boolean)
+    const asks = [across ? 'mail with hub.mail and hub.mailRows' : '', apps ? 'its apps with hub.apps, hub.appCall, hub.appCancel, hub.appNotice and hub.approveAppCall' : ''].filter(Boolean)
     throw rpcError(`Unknown method: ${method}. A linked machine may ask this computer ${asks.length ? asks.join(', and ') : 'nothing'}.`)
   }
 }

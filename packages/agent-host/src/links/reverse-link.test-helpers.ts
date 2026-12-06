@@ -261,7 +261,7 @@ export async function hubHost(
                       projectName: apps.projectName,
                     }),
                     notice: (machine: { id: string }, p: LinkedAppNoticeParams) => mgr.apps.linkedNoticeIn(machine.id, p),
-                    approve: (p: LinkedApproveParams, signal: AbortSignal) => mgr.apps.linkedApproveIn(p, signal),
+                    approve: (machine: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal) => mgr.apps.linkedApproveIn(machine, p, signal),
                   },
                 }
               : {}),

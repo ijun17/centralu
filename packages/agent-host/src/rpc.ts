@@ -910,10 +910,7 @@ export function createRpcHandler(
       calls.cancel(hub, p.call)
       return { ok: true as const }
     },
-    'host.approveAppCall': async (p, ctx) => {
-      appsHub(ctx)
-      return mgr.apps.linkedApproveIn(p, ctx?.signal ?? new AbortController().signal)
-    },
+    'host.approveAppCall': async (p, ctx) => mgr.apps.linkedApproveIn(appsHub(ctx).hub, p, ctx?.signal ?? new AbortController().signal),
     'host.appNotice': async (p, ctx) => {
       await appsHub(ctx).notice(p)
       return { ok: true as const }

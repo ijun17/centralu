@@ -48,7 +48,10 @@ machine as the less trusted side: a compromised server must not reach the person
   and `hub.askProject` are methods a hub does not have, [protocol.md](../protocol.md) §3.2), and no switch or card per
   machine for one: a machine's session reaches a session here by mail, like any session. What it may call is an allowlist (`reverseCalls`, links/reverse-calls.ts),
   answered only through the handler the hub's link to that machine was given: `hub.mail` and `hub.mailRows`,
-  and its apps' `hub.apps`, `hub.appCall`, `hub.appCancel` and `hub.appNotice`. A machine cannot reach any RPC method, the
+  and its apps' `hub.apps`, `hub.appCall`, `hub.appCancel`, `hub.appNotice` and `hub.approveAppCall`. That last asks the person here
+  about a hop of an app chain on the machine, only for a session here with an app call into that machine open or ended within
+  an hour (`LinkedApps.calledInto`); for any other session it is refused and raises no card. `host.approveAppCall`, the hub's ask
+  of a machine, follows the same rule there. A machine cannot reach any RPC method, the
   router, a session's conversation, a file or the Assistant through it; anything else is "Unknown method". The machine is
   the link's own, never what a call says. A build without the handler drops such a call.
 - **Mail** (#2067, owner decision 2026-11-09: every agent may mail every other, across machines) has no switch. A message is

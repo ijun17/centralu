@@ -8,6 +8,7 @@ import { issuesText } from '../tool-answers.js'
 import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../apps/external/runtime.js'
 import { LINKED_FRESH_MS, LinkedApps, type LinkedTool } from '../links/linked-apps.js'
 import { splitQualified } from '../links/machine-ids.js'
+import { rpcError } from '../rpc-error.js'
 import type { LinkedApproveParams, LinkedApproveResult } from '@cc/protocol'
 import { linkedRunStatus, runsNotHere, standIns, type GivenApp } from './linked-session-apps.js'
 import { failure, toResult, type AppCallTexts } from './app-results.js'
@@ -168,8 +169,10 @@ const byNameOrder = (x: Pick<ExternalAppInfo, 'appId' | 'projectId'>, y: Pick<Ex
 
 /** Asks a linked host to decide a hop for one of its sessions; null when that host is not linked here */
 export type LinkedApprove = (peer: string, p: LinkedApproveParams, signal: AbortSignal) => Promise<LinkedApproveResult> | null
-/** The longest a card for a linked session's hop stands when the call names no wait (the protocol's ceiling) */
-const LINKED_ASK_MAX_MS = 600_000
+
+/** Whether a tool runs without a card, as this host reads it: read-only, or unasked by its risk; one this host has not listed asks */
+const unaskedHere = (found: RiskTool | undefined, own: boolean, args: Record<string, unknown>): boolean =>
+  !!found && (found.annotations?.readOnlyHint === true || runsUnasked(found, { own, args }))
 
 export class SessionAppsHub {
   /** session id → the attachment of the handle currently alive for it. Swapping the handle out lets a new one take its place */
@@ -211,7 +214,13 @@ export class SessionAppsHub {
       linked?: LinkedApps
     },
   ) {
-    rt.approveCallsWith((sessionId, call, signal, waitMs) => this.approveCall({ sessionId, ...call, tool: call.tool.name, found: call.tool }, signal, waitMs))
+    rt.approveCallsWith((sessionId, call, signal, waitMs) => {
+      // A linked host's session (`<machine>.<id>`): its own host decides, as for one of its own sessions (owner 12-06); never "own" here
+      const linked = splitQualified(sessionId)
+      if (!linked || !this.opts.approval) return this.approveCall({ sessionId, ...call, tool: call.tool.name, found: call.tool }, signal, waitMs)
+      const unasked = unaskedHere(call.tool, false, call.args)
+      return this.askLinked(linked, { session: linked.id, app: call.app, tool: call.tool.name, args: call.args, unasked, waitMs }, signal)
+    })
   }
 
   /** The apps a session may be given or attach: this host's, and what its linked hosts last listed for it (#1938) */
@@ -246,24 +255,24 @@ export class SessionAppsHub {
   ): Promise<string | null> | null {
     const approval = this.opts.approval
     if (!approval) return null
-    // A linked host's session (`<machine>.<id>`): its own host decides, as for one of its own sessions (owner 12-06); never "own" here
-    const linked = splitQualified(call.sessionId)
-    const session = linked ? undefined : this.live.get(call.sessionId)?.session
+    const session = this.live.get(call.sessionId)?.session
     /*
      * "Own" is read from the session, not from the app: the app is a project's own when the session belongs to that project
      * (`givesApp`), and only an app whose project is trusted is found. The Assistant has no project, and an app the session
      * attached itself belongs to another project or to the user: neither is covered by this project's trust
      */
     const own = !!session && !isAssistantKind(session.kind) && call.ref.projectId !== null && (call.ref.projectId === session.projectId || this.gives(session, call.ref))
-    const unasked = !!call.found && (call.found.annotations?.readOnlyHint === true || runsUnasked(call.found, { own, args: call.args }))
-    if (linked) return this.askLinked(linked, { session: linked.id, app: call.app, tool: call.tool, args: call.args, unasked, waitMs: waitMs ?? LINKED_ASK_MAX_MS }, signal)
-    return this.decide(call, unasked, approval, signal, waitMs)
+    return this.decide(call, unaskedHere(call.found, own, call.args), approval, signal, waitMs)
   }
 
-  /** A linked host's ask for one of the sessions here (`host.approveAppCall`, `hub.approveAppCall`): decided as its own calls are */
-  approveForLinked(p: LinkedApproveParams, signal: AbortSignal): Promise<string | null> | null {
+  /**
+   * A linked host's ask for one of the sessions here (`host.approveAppCall`, `hub.approveAppCall`), decided as its own calls are, the card
+   * naming that host. Taken only for a session with a call into that host (`LinkedApps.calledInto`, review H1): any other raises no card
+   */
+  approveForLinked(peer: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<string | null> | null {
+    if (!this.opts.linked?.calledInto(p.session, peer.id)) throw rpcError(`That session called no app on ${peer.name}`)
     const approval = this.opts.approval
-    return approval ? this.decide({ sessionId: p.session, app: p.app, tool: p.tool, args: p.args }, p.unasked, approval, signal, p.waitMs) : null
+    return approval ? this.decide({ sessionId: p.session, app: `${p.app} on ${peer.name}`, tool: p.tool, args: p.args }, p.unasked, approval, signal, p.waitMs) : null
   }
 
   private decide(call: { sessionId: string; app: string; tool: string; args: Record<string, unknown> }, unasked: boolean, approval: AppApproval, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> | null {
@@ -284,6 +293,7 @@ export class SessionAppsHub {
     try {
       return (await asked).refused
     } catch (e) {
+      // The words are the only sign: a build without the ask answers it as any method it lacks, `internal` with no data (rpc.ts, reverse-calls.ts)
       return /Unknown method/.test(errorMessage(e)) ? this.opts.texts.appLinkedCannotAsk : `${errorMessage(e).replace(/\.$/, '')}. Nothing ran.`
     }
   }

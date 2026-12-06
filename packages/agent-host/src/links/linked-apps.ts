@@ -5,7 +5,7 @@ import { NOT_REACHABLE } from '../adapters/contract.js'
 import type { AppCallOutcome, AppRef } from '../apps/external/runtime.js'
 import { LOOKUP_MS, awayRefusal } from './machine-reach.js'
 import { qualify, splitQualified } from './machine-ids.js'
-import { RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../sessions/app-call-bounds.js'
+import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../sessions/app-call-bounds.js'
 
 /** How long an app call refused while its host was away is still named to its session once the host is back (docs/plans/remote-hub.md §13.6): older, the session has moved on */
 export const LINK_HOLD_MS = 10 * 60_000
@@ -82,6 +82,11 @@ export class LinkedApps {
   private labels = new Map<string, string>()
   /** Runs whose call lost its link: `run_status` asks the app's host about them. The oldest go past `LOST_KEPT` */
   private lost = new Set<string>()
+  /**
+   * Each session's calls into a linked host, by `key(peer, session)`: how many are open, and until when one that ended still counts (a run
+   * handed back as running goes on there). A chain hop's ask from that host is taken only for such a session (`calledInto`, review H1)
+   */
+  private into = new Map<string, { open: number; until: number }>()
   /** By host id: its name, and the apps each session here called there while it was away, with when (`back`) */
   private refusedAway = new Map<string, { name: string; sessions: Map<string, Map<string, number>> }>()
 
@@ -297,6 +302,7 @@ export class LinkedApps {
     let runId = ''
     const cancel = () => void peer.call('appCancel', { call }, this.deps.lookupMs ?? LOOKUP_MS).catch(() => {})
     opts.signal?.addEventListener('abort', cancel, { once: true })
+    const into = this.openInto(peer.id, sessionId)
     try {
       for (let wait = Math.min(FIRST_MS, this.deps.chunkMs ?? CHUNK_MS); ; wait = this.deps.chunkMs ?? CHUNK_MS) {
         if (opts.signal?.aborted) return { runId, status: 'cancelled', result: null, error: 'The call was cancelled', durationMs: 0 }
@@ -324,7 +330,24 @@ export class LinkedApps {
       }
     } finally {
       opts.signal?.removeEventListener('abort', cancel)
+      into.open -= 1
+      into.until = Date.now() + DETACHED_KEEP_MS
     }
+  }
+
+  /** Whether the session has a call into that host open, or one that ended within `DETACHED_KEEP_MS` */
+  calledInto(sessionId: string, peer: string): boolean {
+    const e = this.into.get(key(peer, sessionId))
+    return !!e && (e.open > 0 || e.until > Date.now())
+  }
+
+  private openInto(peer: string, sessionId: string): { open: number; until: number } {
+    const now = Date.now()
+    for (const [k, e] of this.into) if (e.open === 0 && e.until <= now) this.into.delete(k)
+    const e = this.into.get(key(peer, sessionId)) ?? { open: 0, until: 0 }
+    e.open += 1
+    this.into.set(key(peer, sessionId), e)
+    return e
   }
 
   /** Whether this side has the run's outcome, or never had a call of it lose its link; false: `run_status` asks the app's host */

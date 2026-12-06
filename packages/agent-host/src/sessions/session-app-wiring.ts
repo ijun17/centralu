@@ -103,10 +103,10 @@ export class SessionAppWiring {
     this.appsHub?.useLinkedApprovals(fn)
   }
 
-  /** A linked host's ask about a hop of a chain made for a session here (`host.approveAppCall`, `hub.approveAppCall`): decided as its own */
-  async linkedApproveIn(p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }> {
+  /** A linked host's ask about a hop of a chain made for a session here (`host.approveAppCall`, `hub.approveAppCall`): `approveForLinked` */
+  async linkedApproveIn(peer: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }> {
     if (!this.host.meta.get(p.session) || !this.appsHub) throw rpcError('That session is not here')
-    return { refused: (await this.appsHub.approveForLinked(p, signal)) ?? null }
+    return { refused: (await this.appsHub.approveForLinked(peer, p, signal)) ?? null }
   }
 
   /**
