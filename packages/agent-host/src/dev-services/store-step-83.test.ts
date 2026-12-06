@@ -118,12 +118,17 @@ describe('store step 83', () => {
     const dir = tempRoot('cc-store-83-')
     dirs.push(dir)
     const file = `${dir}/store.db`
-    const { s } = v82(file)
+    const { s, ids } = v82(file)
     s.upgrade(83)
     s.close()
     stores.pop()
     const back = open(82, file)
     expect([back.migrationsRun, back.schemaVersion]).toEqual([0, 83])
+    // What it shows changed in meaning, not in shape: a former task is a question waiting for a reply, its report a plain message answering it
+    expect([raw(back, ids.task), raw(back, ids.report)]).toEqual([
+      { kind: 'message', needs_reply: 1, reply_to: null, facts: JSON.stringify({ handedOver: true }) },
+      { kind: 'message', needs_reply: 0, reply_to: ids.task, facts: JSON.stringify({ quiet: true }) },
+    ])
     // The kinds and settled words a build of v82 writes itself (its `MAIL_KINDS` and `SETTLED`): no default stands in for any of them
     expect(back.raw.prepare<[], { kind: string }>(`SELECT DISTINCT kind FROM mail`).all().map((r) => r.kind)).toEqual(['message'])
     expect(new Set(back.raw.prepare<[], { settled: string | null }>(`SELECT settled FROM mail_recipients`).all().map((r) => r.settled))).toEqual(new Set([null, 'answered', 'done']))
