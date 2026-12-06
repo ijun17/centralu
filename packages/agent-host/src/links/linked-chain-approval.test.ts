@@ -16,9 +16,11 @@ import { eventually } from '../../../../tooling/test-timing.js'
 
 afterEach(runCleanups)
 
-/** The machine's session `w1`, started by the hub, and the fixture app `board` in the hub's project that `w1` may call */
+/** The machine's session `w1`, started by the hub, and the fixture app `board` in the hub's project that `w1` calls */
 async function linked() {
   const machine = await machineHost({ sessions: ['w1'], apps: true })
+  // Its copy in the machine's checkout gives the name `w1` calls; the hub's runs (reverse-app-calls.test.ts)
+  machine.apps!.plant(kit, 'p-remote', 'board')
   const hub = await hubHost(machine.port, { apps: true, children: [remoteChild('w1')] })
   await hub.mgr.setProjectTrusted('p-hub', true)
   hub.apps!.plant(kit, 'p-hub', 'board')
