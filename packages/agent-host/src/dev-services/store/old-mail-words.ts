@@ -1,21 +1,11 @@
 import type Database from 'better-sqlite3'
 
-/*
- * The mail words earlier builds wrote and this one does not (#2633, owner 12-06: mail has two kinds), and the one mapping of each to
- * this build's: store step 83 rewrites them once, `rewriteOldMailWords` again at each open for rows a rolled-back build wrote after the
- * step, and the readers (`toMail`, `toRecipient`, a receipt merged from another computer) read them so in between. A word no build
- * of this list wrote still reads as the reader's default.
- */
+// The mail words earlier builds wrote, and the one mapping to this build's (#2633): store step 83, each open after it, and the readers use it
 
-/** A kind an earlier build wrote: a task is a message that needs a reply, a report a message that needs none (its `reply_to` kept) */
+/** A task is a message that needs a reply, a report one that needs none, its `reply_to` kept */
 export const OLD_KINDS = { task: { kind: 'message', needsReply: true }, report: { kind: 'message', needsReply: false } } as const
 
-/**
- * A settled word an earlier build wrote whose meaning does not depend on its row: `reported` is `answered`, as a reply answers a message;
- * `gone` is `done`, as this build settles what waited on an archived session. `legacy` (store step 75's move) depends on its row, so only
- * `rewriteOldMailWords` maps it: open where a held answer is on it, or it is the person's and its message needed their reply as written (a
- * task to the person never stood in their Waiting); else `done`
- */
+/** A settled word whose meaning does not depend on its row. `legacy` does, so only the rewrite maps it (docs/agent-host/store-migrations.md, step 83) */
 export const OLD_SETTLED = { reported: 'answered', gone: 'done' } as const
 
 /** The store step that first rewrote these words: a store below it is an earlier build's, left as it is */
@@ -33,10 +23,7 @@ export function oldSettled(word: string): (typeof OLD_SETTLED)[keyof typeof OLD_
   return oldWord(OLD_SETTLED, word) ? OLD_SETTLED[word] : undefined
 }
 
-/**
- * Rewrites every row in an earlier build's words into this build's, by the mapping above, and drops `facts.legacyKind`. The `legacy` rows go
- * first, read against `needs_reply` as written, before a task's is raised. Returns how many rows changed
- */
+/** Rewrites every row in an earlier build's words. `legacy` goes first, read against `needs_reply` as written, before a task's is raised */
 export function rewriteOldMailWords(db: Database.Database): number {
   let n = 0
   const run = (sql: string, ...args: unknown[]) => (n += db.prepare(sql).run(...args).changes)

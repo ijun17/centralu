@@ -63,28 +63,18 @@ export class StepsV80 extends MigrationRange {
         to: 83,
         breaksOlderReaders: false,
         /**
-         * Mail has two kinds (#2633, owner 12-06): a message and Centralu's notice. Tasks, reports and the Inbox's Tasks go, and so do the words
-         * earlier builds left that only they read. A task is a message that needs a reply; a report is a message, a reply to the task it answers
-         * (`reply_to` kept), needing none. `facts.legacyKind`, the word a thread message had before step 75, goes. A row settled `reported` is
-         * `answered`, as a reply answers a message now. A row settled `gone` (its session went) is `done`, as this build settles what waited on
-         * an archived session, so a session restored gets it. A row settled `legacy` (step 75's move) is open again where it still waited on
-         * someone: a held answer is on it (`answerHeld`), or it is the person's and its message needed their reply as written, which their
-         * Inbox still showed (a task to the person did not stand there, so it does not now); any other is `done`. One mapping
-         * (`store/old-mail-words.ts`), which each open runs again for what a rolled-back build wrote after this step.
+         * Mail has two kinds (#2633, owner 12-06): a message and Centralu's notice. What earlier builds wrote in their words (a task, a report,
+         * settled `reported`, `gone` or `legacy`, `facts.legacyKind`) is rewritten by the one mapping, `store/old-mail-words.ts`, which each open
+         * runs again for what a rolled-back build wrote after this step.
          *
-         * **Not breaking.** Only kinds and words every build the floor (75) admits writes itself, read there as it reads its own: such a build
-         * after a rollback lists a former task as a question and a former report as a message, and a task the person sent that was reported
-         * shows answered rather than waiting for their review. It also loses what it reads off kind `task`: its `firstTask` finds no parent
-         * for a session a hub's session started here (its `to: "parent"` mail has none; the parent's replies do not wake it as a parent's;
-         * a hub's handoff does not move that start), and its delegation readers list no open work. This build writes no `task`, so its own
-         * children are so after a rollback anyway (docs/agent-host/store-migrations.md, the row of step 83).
+         * **Not breaking**, but the meaning a rolled-back build shows changes, and it loses what it reads off kind `task`: the row of step 83 in
+         * docs/agent-host/store-migrations.md says each.
          */
         run: () => this.twoKinds(),
       },
     ]
   }
 
-  /** Step 83: tasks and reports as messages, and the settled words and facts no build reads now as the nearest it does */
   private twoKinds(): void {
     if (this.hasTable('mail') && this.hasTable('mail_recipients')) rewriteOldMailWords(this.db)
   }
