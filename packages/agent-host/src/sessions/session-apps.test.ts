@@ -2,7 +2,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
-import { APP_CALL, type PermissionPreset } from '@cc/protocol'
+import { APP_CALL, type LinkedApproveParams, type LinkedApproveResult, type PermissionPreset } from '@cc/protocol'
 import { MANIFEST_FILE } from '../apps/external/manifest.js'
 import * as kit from '../apps/external/test-helpers.js'
 import { qualify } from '../links/machine-ids.js'
@@ -376,16 +376,24 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     await holding
   })
 
-  // Re-check RM5: a chain under a hub session's call came across the link already decided there, where its card can be seen
-  it("a chain a linked host's session started is not carded here: its own host decided the call that came across", async () => {
+  // Owner 12-06 (review D2): a chain under a linked host's session is decided by that session's own host, as one of its own sessions' calls
+  it("a chain a linked host's session started is asked of that session's own host, never run unasked here; one that does not know the ask refuses it", async () => {
     const notes = { projectId: 'p1', appId: 'notes' }
     let parent = ''
     preset = 'ask'
+    const asks: LinkedApproveParams[] = []
+    let reply = (): Promise<LinkedApproveResult> => Promise.resolve({ refused: 'The person denied this call. Nothing ran.' })
+    hub.useLinkedApprovals((peer, p) => (asks.push(p), peer === 'hub' ? reply() : null))
     const holding = w.rt.call(notes, 'hold', {}, { kind: 'session', sessionId: qualify('hub', 'sess-far') }, { onRun: (id) => (parent = id) })
     await kit.until(() => w.records('notes'), (recs) => recs.some((r) => (r as { t?: string }).t === 'holding'))
-    answer = 'deny'
-    expect(await w.rt.call(notes, 'poke', { to: 9 }, { kind: 'app', parentRunId: parent })).toMatchObject({ status: 'ok' })
+    const hop = () => w.rt.call(notes, 'poke', { to: 9 }, { kind: 'app', parentRunId: parent })
+    expect(await hop()).toMatchObject({ status: 'rejected', error: 'The person denied this call. Nothing ran.' })
+    expect(asks).toEqual([expect.objectContaining({ session: 'sess-far', tool: 'poke', args: { to: 9 }, unasked: false })])
     expect(asked).toEqual([])
+    reply = () => Promise.reject(new Error('Unknown method: hub.approveAppCall. This Centralu host does not have it; the window may be from another build.'))
+    expect(await hop()).toMatchObject({ status: 'rejected', error: "That computer's Centralu cannot ask about it; update it. Nothing ran." })
+    reply = () => Promise.resolve({ refused: null })
+    expect(await hop()).toMatchObject({ status: 'ok' })
     writeFileSync(w.gate('notes'), '')
     await holding
   })
