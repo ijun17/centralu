@@ -210,6 +210,20 @@ describe('a reader that stops owing replies (W19)', () => {
     expect(notices(w, A).map((n) => n.body).sort()).toEqual([`stopped ${m.id} by b: person`, `stopped ${waiting.id} by b: person`].sort())
   })
 
+  it('tells each sender once per mail, not once per stop: a reader stopped again before it answers tells nobody again (review L2)', async () => {
+    const w = world()
+    const m = send(w, 'Which branch?', true)
+    await w.advance(0)
+    w.hooks.stopped?.('b', 'stopped')
+    w.hooks.runs?.('b')
+    w.hooks.stopped?.('b', 'stopped')
+    expect(notices(w, A).map((n) => n.body)).toEqual([`stopped ${m.id} by b: person`])
+    // Mail sent after both stops is told of at the next one
+    const later = send(w, 'And the tests?', true)
+    w.hooks.stopped?.('b', 'stopped')
+    expect(notices(w, A).map((n) => n.body).sort()).toEqual([`stopped ${m.id} by b: person`, `stopped ${later.id} by b: person`].sort())
+  })
+
   it('marks its mail handled and tells each sender when the reader is archived, or deleted', async () => {
     const w = world()
     const m = send(w, 'Which branch?', true)

@@ -488,6 +488,11 @@ export class MailboxRecords {
     for (const r of rows) this.update('told_at = ?', [at], r.recipient, [r.messageId], `held = '${LINK_HOLD}'`)
   }
 
+  /** The sender of `messageId` was told at `at` that `recipient` stopped owing it a reply (W19): told once, whatever stops come after. False when it was already */
+  markStopTold(messageId: string, recipient: string, at: number): boolean {
+    return this.update('told_at = ?', [at], recipient, [messageId], 'told_at IS NULL') > 0
+  }
+
   /** Rows that have served (the refused records of a project that was trusted or dismissed, §7.4): deleted, and each message left with no row */
   deleteRows(rows: readonly RowKey[]): number {
     return this.transaction(() => {

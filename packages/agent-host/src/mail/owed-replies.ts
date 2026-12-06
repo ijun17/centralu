@@ -81,6 +81,8 @@ export class OwedReplies {
         const m = this.d.records.message(row.messageId)
         if (!m) continue
         if (owed && senderKind(m.sender) === 'app') continue
+        // Left owed, its sender is told once (review L2): a session stopped again before it answers tells nobody again
+        if (owed && !this.d.records.markStopTold(m.id, session, this.d.now())) continue
         if (!owed) {
           if (this.d.records.settle(m.id, session, 'done', this.d.now()) === 0) continue
           if (release && row.deliveredAt === null) this.d.records.markReleased(m.id, session, this.d.now(), release)
