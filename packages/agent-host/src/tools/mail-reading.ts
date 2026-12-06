@@ -78,7 +78,17 @@ function headOf(i: ReaderMail, ops: MailView): string {
     const answered = ops.message(m.replyTo)
     return `[Centralu] Reply from ${from}${agent ? `${agent},` : ''} to your ${m.replyTo}${answered ? ` ${quotedFirstLine(answered)}` : ''}. Id: ${m.id}`
   }
-  const needs = m.needsReply ? 'It needs your reply.' : m.choices ? 'It needs no reply; if you answer, pick a choice.' : 'It needs no reply.'
+  // A row settled before its reader saw it (a withdrawn mail is still delivered, design §5.4) says why it needs nothing now (owner 12-06, #2683)
+  const settled = i.row.settled
+  const needs = !m.needsReply
+    ? m.choices
+      ? 'It needs no reply; if you answer, pick a choice.'
+      : 'It needs no reply.'
+    : settled === 'withdrawn'
+      ? 'Its sender withdrew it; it needs no reply.'
+      : settled !== null
+        ? 'Handled; it needs no reply.'
+        : 'It needs your reply.'
   // An app's mail that needs a reply is only ever the work of a session it started (design §7); its other mail, `notify`'s (§12), needs none
   const startedYou = senderKind(m.sender) === 'app' && m.needsReply ? ', which started you' : ''
   return `[Centralu] Mail from ${from}${startedYou || agent}. ${needs} Id: ${m.id}`

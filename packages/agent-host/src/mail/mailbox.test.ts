@@ -251,6 +251,21 @@ describe('find and read', () => {
     expect(w.row(q, at(B))?.readAt).not.toBeNull()
   })
 
+  // #2683: a needs-reply mail settled before its reader saw it says why it needs nothing now, not that it needs a reply
+  it('a mail its sender withdrew, or one handled, says so in place of needing a reply; an open one still needs it', async () => {
+    const w = world()
+    const head = async (id: string) => (await w.tool(B, 'read', { mailId: id })).text.split('\n')[0]
+    const withdrawn = sentId((await w.tool(A, 'send', { to: B, text: 'Still needed?', needsReply: true })).text)
+    await w.tool(A, 'handled', { mailId: withdrawn })
+    expect(w.row(withdrawn, at(B))?.settled).toBe('withdrawn')
+    expect(await head(withdrawn)).toBe(`[Centralu] Mail from "alpha" (a1111111), an agent, not the person. Its sender withdrew it; it needs no reply. Id: ${withdrawn}`)
+    const handled = sentId((await w.tool(A, 'send', { to: B, text: 'Seen this?', needsReply: true })).text)
+    await w.tool(B, 'handled', { mailId: handled })
+    expect(await head(handled)).toBe(`[Centralu] Mail from "alpha" (a1111111), an agent, not the person. Handled; it needs no reply. Id: ${handled}`)
+    const open = sentId((await w.tool(A, 'send', { to: B, text: 'Which one?', needsReply: true })).text)
+    expect(await head(open)).toBe(`[Centralu] Mail from "alpha" (a1111111), an agent, not the person. It needs your reply. Id: ${open}`)
+  })
+
   it('a reply read whole names the mail it answers by its id and first line (W8)', async () => {
     const w = world()
     const q = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?\nThe fix is ready.', needsReply: true })).text)
