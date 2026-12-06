@@ -22,7 +22,7 @@ import { isCovered, type CoveringLayers } from '../../store/layers.js'
 import { useShortcut } from '../../app/shortcut.js'
 import { composingKey, isTextEntry, letterOf } from '../../app/keys.js'
 import { Kbd } from '../../components/primitives.jsx'
-import { WaitCard, WaitFooter } from './WaitCard.jsx'
+import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
 
 /**
  * Approval card (FR-3; look: docs/design-system.md §8). Keyboard first: y/n/a, ⌥a for the project; from this session's
@@ -100,7 +100,7 @@ export function ApprovalCard({
   if (detail.kind === 'project_add') return <ProjectAddCard detail={detail} {...card} />
 
   return (
-    <WaitCard
+    <WaitingCard
       testId="approval-card"
       keys={inComposer ? 'composer' : 'bare'}
       subtitle="Agent is blocked, waiting"
@@ -112,7 +112,7 @@ export function ApprovalCard({
         {detailText(detail)}
       </pre>
 
-      <WaitFooter>
+      <WaitingFooter>
         <ActionKey
           k={keys.allow}
           label="Allow"
@@ -158,8 +158,8 @@ export function ApprovalCard({
             <Kbd alt /> <Kbd>a</Kbd> whole project
           </span>
         )}
-      </WaitFooter>
-    </WaitCard>
+      </WaitingFooter>
+    </WaitingCard>
   )
 }
 
@@ -179,7 +179,7 @@ function ProjectAccessCard({
   onAnswer: (decision: 'allow' | 'deny' | 'always') => void
 }) {
   return (
-    <WaitCard
+    <WaitingCard
       testId="approval-card"
       kind="project_access"
       keys={keys === BARE_KEYS ? 'bare' : 'composer'}
@@ -201,7 +201,7 @@ function ProjectAccessCard({
           settings.
         </p>
       )}
-      <WaitFooter>
+      <WaitingFooter>
         <ActionKey
           k={keys.allow}
           label="Allow once"
@@ -225,8 +225,8 @@ function ProjectAccessCard({
           testId="approve-deny"
           disabled={busy}
         />
-      </WaitFooter>
-    </WaitCard>
+      </WaitingFooter>
+    </WaitingCard>
   )
 }
 
@@ -246,7 +246,7 @@ function AgentStartCard({
   onAnswer: (decision: 'allow' | 'deny') => void
 }) {
   return (
-    <WaitCard
+    <WaitingCard
       testId="approval-card"
       kind="agent_start"
       keys={keys === BARE_KEYS ? 'bare' : 'composer'}
@@ -258,7 +258,7 @@ function AgentStartCard({
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
         {`It opens on ${detail.machine ?? 'another machine'}, in that machine's checkout of this repository, with that machine's own logins and its own approvals and Stop there; its answer comes back here. Nothing is remembered for another machine: it asks each time.`}
       </p>
-      <WaitFooter>
+      <WaitingFooter>
         <ActionKey
           k={keys.allow}
           label="Allow once"
@@ -273,8 +273,8 @@ function AgentStartCard({
           testId="approve-deny"
           disabled={busy}
         />
-      </WaitFooter>
-    </WaitCard>
+      </WaitingFooter>
+    </WaitingCard>
   )
 }
 
@@ -291,7 +291,7 @@ function ProjectCreateCard({
   onAnswer: (decision: 'allow' | 'deny') => void
 }) {
   return (
-    <WaitCard
+    <WaitingCard
       testId="approval-card"
       kind="project_create"
       keys={keys === BARE_KEYS ? 'bare' : 'composer'}
@@ -332,7 +332,7 @@ function ProjectCreateCard({
           ? `It is cloned with ${detail.machine ? `${detail.machine}'s` : "this machine's"} own git and saved sign-ins, without its submodules, and added to the sidebar. Nothing is made unless you choose Create.`
           : 'An empty folder is made there and added to the sidebar. Nothing is made unless you choose Create.'}
       </p>
-      <WaitFooter>
+      <WaitingFooter>
         <ActionKey
           k={keys.allow}
           label="Create"
@@ -347,8 +347,8 @@ function ProjectCreateCard({
           testId="approve-deny"
           disabled={busy}
         />
-      </WaitFooter>
-    </WaitCard>
+      </WaitingFooter>
+    </WaitingCard>
   )
 }
 
@@ -366,7 +366,7 @@ function ProjectAddCard({
 }) {
   const found = !detail.exists ? 'Nothing is there' : detail.folder ? 'A folder that exists' : 'Not a folder'
   return (
-    <WaitCard
+    <WaitingCard
       testId="approval-card"
       kind="project_add"
       keys={keys === BARE_KEYS ? 'bare' : 'composer'}
@@ -408,11 +408,11 @@ function ProjectAddCard({
         It is added to the sidebar as Add project adds a folder, not trusted until you trust it. Nothing is added unless you
         choose Add.
       </p>
-      <WaitFooter>
+      <WaitingFooter>
         <ActionKey k={keys.allow} label="Add" onClick={() => onAnswer('allow')} testId="approve-allow" disabled={busy} />
         <ActionKey k={keys.deny} label="Deny" onClick={() => onAnswer('deny')} testId="approve-deny" disabled={busy} />
-      </WaitFooter>
-    </WaitCard>
+      </WaitingFooter>
+    </WaitingCard>
   )
 }
 

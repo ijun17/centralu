@@ -731,7 +731,7 @@ describe('the guard rules as a set', () => {
       }
     }
     // A ceiling: lowered when a line goes, raised only by a new look's guard for the sites it starts with (#1606, #1607)
-    expect(count).toBeLessThanOrEqual(37)
+    expect(count).toBeLessThanOrEqual(38)
     expect(ARCHIVE_ALLOWED.length).toBeLessThanOrEqual(11)
     for (const a of ARCHIVE_ALLOWED) expect(a.why.length, a.text).toBeGreaterThan(10)
   })

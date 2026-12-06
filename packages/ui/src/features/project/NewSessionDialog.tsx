@@ -13,6 +13,7 @@ import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { Button } from '../../components/Button.jsx'
 import { Segmented } from '../../components/Segmented.jsx'
 import { TextInput } from '../../components/TextField.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { MachineTag } from '../machines/MachineTag.jsx'
 import { useToolChoice } from './useToolChoice.js'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
@@ -263,9 +264,9 @@ export function NewSessionDialog({ projectId, onClose }: { projectId: string; on
               </p>
             )}
             {past.status === 'ok' && past.sessions.length === 0 && (
-              <p className="px-2.5 py-2 text-xs text-ink-faint" data-testid="past-empty">
+              <EmptyState className="px-2.5 py-2" testId="past-empty">
                 No past conversations in this folder.
-              </p>
+              </EmptyState>
             )}
             {past.status === 'ok' &&
               past.sessions.map((s) => (

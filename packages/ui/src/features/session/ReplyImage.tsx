@@ -3,6 +3,7 @@ import { errorMessage, type MessageImage } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { loadReplyImage } from './localImages.js'
 import { ZoomableImage } from './ZoomableImage.jsx'
+import { Surface } from '../../components/Surface.jsx'
 
 type Shown = { kind: 'waiting' } | { kind: 'answer'; answer: MessageImage } | { kind: 'failed'; message: string }
 
@@ -66,9 +67,10 @@ export function ReplyImage({ path, alt, sessionId }: { path: string; alt: string
   }
   if (shown.kind === 'waiting') {
     return (
-      <span
+      <Surface
+        as="span"
         ref={box}
-        className="my-1 block h-20 w-full max-w-60 rounded-lg border border-line bg-surface-raised"
+        className="my-1 block h-20 w-full max-w-60"
         data-testid="reply-image-waiting"
         data-path={path}
         aria-label={alt ? `Loading the image ${alt}` : 'Loading an image'}
@@ -112,8 +114,9 @@ function ImageNotShown({
   const remote = useStore((s) => !!s.sessions[sessionId]?.machine)
   const reveal = file && !remote && platform ? file : null
   return (
-    <span
-      className="my-1 block max-w-full rounded-lg border border-line bg-surface-raised px-3 py-2 text-sm text-ink-faint"
+    <Surface
+      as="span"
+      className="my-1 block max-w-full px-3 py-2 text-sm text-ink-faint"
       data-testid="reply-image-refused"
       data-reason={reason}
     >
@@ -143,6 +146,6 @@ function ImageNotShown({
           Reveal in {platform.capabilities.fileManagerName}
         </button>
       )}
-    </span>
+    </Surface>
   )
 }

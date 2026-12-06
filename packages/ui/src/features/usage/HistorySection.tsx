@@ -5,6 +5,7 @@ import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { formatCount } from '../../app/format.js'
 import { useLoad } from '../../app/useLoad.js'
 import { LoadFailedFold } from '../../components/LoadFailed.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { barSeries } from './weekly.js'
 
 const DAY_MS = 24 * 3_600_000
@@ -107,9 +108,9 @@ export function HistoryView({
       {drawn && <UsageLine series={drawn} from={from} to={to} />}
 
       {top.length === 0 ? (
-        <p className="mt-2 text-xs text-ink-muted" data-testid="usage-history-empty">
+        <EmptyState className="mt-2" testId="usage-history-empty">
           No model requests recorded in the last {DAYS} days
-        </p>
+        </EmptyState>
       ) : (
         <ul className="mt-2 space-y-px" data-testid="usage-history-top">
           {top.map((t) => {

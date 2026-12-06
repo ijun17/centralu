@@ -10,6 +10,7 @@ import { useRemoteIde } from '../machines/remoteIde.js'
 import { useVirtualCopy } from '../viewer/useVirtualCopy.js'
 import { Button } from '../../components/Button.jsx'
 import { Badge } from '../../components/Badge.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { diffFileLabel, diffPlaceAt, renderableDiffRows, type DiffPlace } from './diff.js'
 
 type SubTab = 'changes' | 'history' | 'branches'
@@ -204,12 +205,9 @@ function DiffView({
 
   if (!path) {
     return (
-      <div
-        className="flex flex-1 items-center justify-center text-sm text-ink-faint"
-        data-testid="diff-empty"
-      >
+      <EmptyState as="div" size="sm" className="flex flex-1 items-center justify-center" testId="diff-empty">
         {emptyHint ?? 'Select a file to see its diff'}
-      </div>
+      </EmptyState>
     )
   }
   if (data?.binary) {

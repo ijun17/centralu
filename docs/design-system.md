@@ -118,7 +118,7 @@ A capsule is `rounded-full`, 1px border, on a translucent `surface-hover` fill; 
 
 ## 8. Waiting cards: approval and question
 
-Every card that waits on the person is drawn alike (*owner, 2026-10-18*, `ApprovalCard.tsx`, `QuestionCard.tsx`):
+Every card that waits on the person is drawn alike (*owner, 2026-10-18*), by `WaitingCard` (`ApprovalCard.tsx`, `QuestionCard.tsx`, `HostRequestCards.tsx`):
 
 - `rounded-bubble`, on `surface-raised`, with a **white edge** all round (`ink-signal` at full strength: an
   edge that waits on the person is never a fraction of the signal, *owner, 2026-10-18*).
@@ -171,11 +171,14 @@ strings: a copy drifts (padding, hover, disabled fade) and the next screen copie
 | A layer's enter and exit | `usePresence` (`presence.ts`) with the `cc-drop` / `cc-fade` classes |
 | A layer hung off a button or a right-click | `Popover` (`Popover.tsx`): drawn into the body, so no panel's overflow or opacity cuts it; placed inside the window by `useAnchoredPlacement`, on the other side of the button when that has more room; closed by `useDismiss`; it comes from the side it opens on (`cc-drop` below, `cc-hang` above, its shadow cast away from the button) and leaves the same way. `PopoverSurface` is its look alone. A layer placed in the window rather than hung off a button (a toast, a notice over the composer) is not one |
 | A menu of actions | `Menu`, `MenuItem`, `MenuDivider` (`Menu.tsx`): a `Popover` with the menu role, `w-48` for a row's. ↑ and ↓ move between its items, Tab from its button goes to the first and Shift+Tab back; focus stays on the button when it opens. A dangerous item goes below a `MenuDivider`, apart from the everyday ones; a disabled item stays listed and its title says why |
+| A card that rests on the floor (a form, a settings card, a note in the conversation) | `Surface` (`Surface.tsx`): corner `lg`, a `line` edge on `surface-raised`; `as` picks the element; `dim` lets the floor show through while it is not available. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one |
+| A card that waits on the person (an approval, a question, a program's request) | `WaitingCard` and `WaitingFooter` (`WaitingCard.tsx`), drawn as §8 says |
 | A tooltip, or a list with a look of its own, placed under its anchor | `useAnchoredPlacement` (`anchored.ts`), closed by `useDismiss` |
 | "Are you sure?" in place | `InlineConfirm` (Cancel first, then the action, disabled while busy) |
 | A tool's setup (install, sign in, the terminal hint) | `ToolSetupLine` (`features/tools/`): one piece in the new-session dialog, the first-run card, the new-app dialog and under the empty session's tool capsule, where the tool being set up takes the capsule's fill until it is ready or the session's own tool is picked again (for Antigravity the first-run card and the new-app dialog show its refusal, with no action, until it takes role text); a button that halts work in progress (the install, the sign-in) reads **Stop**, never Cancel, which belongs to the dialog (*owner, 2026-10-28*) |
 | A bar for work with a known end | `ProgressBar` (`value` 0 to 1; null breathes) |
 | A list that failed to load | `LoadFailed` (what could not be read, why, Retry), never an empty list |
+| A list or a pane with nothing to show | `EmptyState` (`EmptyState.tsx`): `pane` for an empty pane (the title, a fainter hint, the action that fills it), `line` for a quiet line inside a list; the words say there is none and how to get some ([ux-writing.md](ux-writing.md) §1.6) |
 | A hub's merged list that a linked machine could not add to | `Unreached` ("Not listed: <what> on <machines>, which could not be reached just now."), folding in and out under the list: the session archive |
 | Still loading | `SkeletonLines`, `ChatSkeleton` (invisible for 150ms, then fade in) |
 | A scroller with its bar over the content | `OverlayScrollbar` |
@@ -201,8 +204,8 @@ strings: a copy drifts (padding, hover, disabled fade) and the next screen copie
 | A conversation, on its own screen or inside another | `SessionPane` (`features/session/SessionView.tsx`): the focus view, a grid panel and the project screen draw one, and so does another screen that shows a conversation, through it only (the dependency rule `inbox-shows-a-conversation-through-session-pane`). There `header="compact"` draws the session's name, its project and Open session, with nothing that moves the window or changes the session, and the composer can be a mail's reply box (`replyMode`): it does what the open mail's reply box does, the words go to the mail and never to the session as a turn, a refused reply stays in the box, and none of the session composer's parts show. Its draft is the mail's, kept until the window closes and never saved |
 
 **The guard.** The lint rule `guard/hand-made-looks` fails when a screen outside `components/` draws a
-framed button, a framed text field, a small caps label, a capsule, a menu (`role="menu"`) or a popover (a
-popover shadow) by hand, naming the component to use
+framed button, a framed text field, a small caps label, a capsule, a menu (`role="menu"`), a popover (a
+popover shadow) or a card surface (`rounded-lg`, a `line` border, `surface-raised`) by hand, naming the component to use
 (the patterns are in `tooling/eslint-guards-ts.js`). Its list of sites not moved yet
 (`tooling/guard-exceptions.js`) **can only shrink**,
 as the corner guard's does.

@@ -7,6 +7,7 @@ import { useStore } from '../../store/store.js'
 import { COMMIT_LIMIT, hasMultipleAuthors } from './commits.js'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { useGitRefreshKey } from './GitChanges.jsx'
 
@@ -50,9 +51,9 @@ export function CommitHistory({ projectId }: { projectId: string }) {
     return (
       <>
         {failed}
-        <p className="px-3 py-2 text-xs text-ink-faint" data-testid="evidence-history-empty">
+        <EmptyState className="px-3 py-2" testId="evidence-history-empty">
           No commits yet
-        </p>
+        </EmptyState>
       </>
     )
   }

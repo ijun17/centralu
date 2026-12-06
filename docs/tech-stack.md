@@ -46,9 +46,9 @@ arbitrary size or line height outside a short list of exceptions, and on a corne
 outside the shared components, with a list of sites that can only shrink.
 
 **Shared looks.** A framed button, a pick-one toggle, a small uppercase label, a capsule, a framed
-text field, a menu and a popover are components in `packages/ui/src/components/`: `Button` (primary, secondary, quiet,
+text field, a menu, a popover and a card surface are components in `packages/ui/src/components/`: `Button` (primary, secondary, quiet,
 subtle, danger, ghost; xs, sm, md), `Segmented` (a radio group with the arrow keys of one), `Badge`,
-`Pill`, `TextInput` / `TextField`, `Menu` and `Popover`. They used to be class strings copied from screen to screen,
+`Pill`, `TextInput` / `TextField`, `Menu`, `Popover` and `Surface`. They used to be class strings copied from screen to screen,
 and the copies drifted in padding, hover and the disabled fade. the lint rule
 `guard/hand-made-looks` fails when a component outside that folder draws one of these looks by hand (the patterns are in
 `tooling/eslint-guards-ts.js`); its list of sites not moved yet can only shrink.

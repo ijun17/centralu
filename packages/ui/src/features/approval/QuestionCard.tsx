@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { Question, QuestionAnswer } from '@cc/protocol/client'
 import { Button } from '../../components/Button.js'
 import { useStore } from '../../store/store.js'
-import { WaitCard, WaitFooter } from './WaitCard.jsx'
+import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
 
 // AskUserQuestion: the answer is content for the model, not whether something runs, so apart from the approval card.
 // Nothing is truncated: a cut option cannot be answered. Several questions are tabs, not a stack (#8): stacked, they
@@ -99,7 +99,7 @@ export function QuestionCard({
   }
 
   return (
-    <WaitCard
+    <WaitingCard
       pill="Agent is asking"
       testId="question-card"
       subtitle={tabbed ? `${questions.length} questions` : 'Pick an option'}
@@ -206,7 +206,7 @@ export function QuestionCard({
         )}
       </div>
 
-      <WaitFooter question>
+      <WaitingFooter question>
         <Button shape="pill" variant="choice" data-testid="question-submit" disabled={!ready || sending} onClick={() => void submit()}>
           {sending ? 'Sending…' : 'Answer'}
         </Button>
@@ -219,7 +219,7 @@ export function QuestionCard({
                 ? 'Click an option to answer, or write your own'
                 : 'Choose an option'}
         </span>
-      </WaitFooter>
-    </WaitCard>
+      </WaitingFooter>
+    </WaitingCard>
   )
 }

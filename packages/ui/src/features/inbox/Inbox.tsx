@@ -19,6 +19,7 @@ import { mailWaiting } from '../../store/mail.js'
 import { useLeavingCards } from './useLeavingCards.js'
 import { MailView } from './MailView.jsx'
 import { Button } from '../../components/Button.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 
 /**
  * The inbox (FR-15): what waits on the person now across projects, the mail that waits on their reply first, then the
@@ -283,9 +284,12 @@ function Hint({ keys, word }: { keys: string[]; word: string }) {
 
 function Nothing() {
   return (
-    <p className="px-4 py-10 text-center text-md text-ink-muted" data-testid="inbox-empty">
-      Nothing waiting
-      <span className="mt-1 block text-xs text-ink-faint">Finished agents and mail that needs your reply show up here</span>
-    </p>
+    <EmptyState
+      form="pane"
+      className="px-4 py-10"
+      testId="inbox-empty"
+      title="Nothing waiting"
+      hint="Finished agents and mail that needs your reply show up here"
+    />
   )
 }

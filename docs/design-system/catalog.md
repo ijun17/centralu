@@ -54,6 +54,29 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §10, design-system.md §1. A copy of its look fails guard/hand-made-looks (button).
 
+## EmptyState
+
+`packages/ui/src/components/EmptyState.tsx`
+
+A list or a pane with nothing to show: `EmptyState` (`EmptyState.tsx`): `pane` for an empty pane (the title, a fainter hint, the action that fills it), `line` for a quiet line inside a list; the words say there is none and how to get some ([ux-writing.md](../ux-writing.md) §1.6)
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `form` | pane, line | line |  |
+| `title, hint` |  |  | A pane’s words: that there is none, then how to get some |
+| `children` |  |  | A line’s words; under a pane, the action that fills it |
+| `size` | xs, sm |  | A line’s, as the rows of its list: `xs` for what a machine wrote, `sm` for a list of controls |
+| `as` | p, li, div |  | A line’s element: `li` inside a list |
+| `className` |  |  | Where it sits: its padding, and a pane’s height |
+
+Do:
+- The action that fills it right under the words (design-system.md §11)
+
+Don’t:
+- "Empty" says less than its neighbours: say what is missing, and how to get some (design-system.md §11)
+
+Drawn by: design-system.md §11, design-system.md §4.
+
 ## Menu, MenuItem, MenuDivider
 
 `packages/ui/src/components/Menu.tsx`
@@ -153,6 +176,27 @@ Don’t:
 
 Drawn by: design-system.md §11, design-system.md §10.
 
+## Surface
+
+`packages/ui/src/components/Surface.tsx`
+
+A card that rests on the floor (a form, a settings card, a note in the conversation): `Surface` (`Surface.tsx`): corner `lg`, a `line` edge on `surface-raised`; `as` picks the element; `dim` lets the floor show through while it is not available. A card with a look of its own (a tool card's tint, a waiting card's signal edge) is not one
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `as` | div, button | div |  |
+| `as` |  |  | The element: a form, a list item, a span inside text, a button for a card pressed whole |
+| `dim` |  |  | Not available now: the floor shows through, as a tool card does until its tool is ready |
+| `className` |  |  | Where it sits and what it holds: its padding, its width, a shadow when it hangs over the screen |
+
+Do:
+- One card for a list, its rows split by hairlines, as a settings card is (design-system.md §11)
+
+Don’t:
+- A card inside a card reads as a box in a box (design-system.md §7)
+
+Drawn by: design-system.md §11, design-system.md §1. A copy of its look fails guard/hand-made-looks (surface).
+
 ## TextInput, TextField
 
 `packages/ui/src/components/TextField.tsx`
@@ -179,6 +223,27 @@ Don’t:
 - A framed text field drawn by hand (design-system.md §11)
 
 Drawn by: design-system.md §11, design-system.md §10. A copy of its look fails guard/hand-made-looks (input).
+
+## WaitingCard, WaitingFooter
+
+`packages/ui/src/components/WaitingCard.tsx`
+
+A card that waits on the person (an approval, a question, a program's request): `WaitingCard` and `WaitingFooter` (`WaitingCard.tsx`), drawn as §8 says
+
+| Prop | Values | Default | What it is for |
+|---|---|---|---|
+| `WaitingFooter question` | false, true | false |  |
+| `pill` |  |  | The kind, in the capsule at the top left: "Awaiting approval" unless it asks |
+| `subtitle` |  |  | The quiet line beside the capsule: what is blocked |
+| `keys` | composer, bare |  | Which keys answer it, the composer’s or bare ones, as data for the tests |
+| `kind` |  |  | What it asks for, as data for the tests (project_access) |
+
+Do:
+- The answers at its foot below a hairline, each with its key (design-system.md §8)
+
+Don’t:
+
+Drawn by: design-system.md §8, design-system.md §11.
 
 ## SessionPane
 

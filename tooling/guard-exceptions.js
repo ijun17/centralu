@@ -96,9 +96,10 @@ export const EXCEPTIONS = {
       },
     },
     'packages/ui/src/features/assistant/AssistantView.tsx': {
-      counts: { button: 3 },
+      counts: { button: 2, surface: 1 },
       reason: {
-        button: "two approve buttons brighter than primary on purpose (a proposal waits on the person), and the suggestion tiles",
+        button: "two approve buttons brighter than primary on purpose (a proposal waits on the person)",
+        surface: "the question field, dressed as the session composer that takes its place a moment later",
       },
     },
     'packages/ui/src/features/palette/SearchField.tsx': {
@@ -108,15 +109,17 @@ export const EXCEPTIONS = {
       },
     },
     'packages/ui/src/features/sidebar/GridButton.tsx': {
-      counts: { button: 1 },
+      counts: { button: 1, surface: 1 },
       reason: {
         button: "a sidebar navigation tile (rounded-lg), lit while its screen is open",
+        surface: "the same tile",
       },
     },
     'packages/ui/src/features/sidebar/AssistantButton.tsx': {
-      counts: { button: 1 },
+      counts: { button: 1, surface: 1 },
       reason: {
         button: "a sidebar navigation tile (rounded-lg), lit while its screen is open",
+        surface: "the same tile",
       },
     },
     'packages/ui/src/features/session/chat-stream/StickyUser.tsx': {
@@ -167,6 +170,12 @@ export const EXCEPTIONS = {
       counts: { popover: 1 },
       reason: {
         popover: "a pinned app's question, laid over the bottom of its pane, not hung off a button",
+      },
+    },
+    'packages/ui/src/features/inbox/MailView.tsx': {
+      counts: { surface: 1 },
+      reason: {
+        surface: "the open mail's reply field, dressed as the session composer",
       },
     },
     'packages/ui/src/features/session/Autocomplete.tsx': {

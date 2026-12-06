@@ -9,7 +9,7 @@ import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { Unreached } from '../../components/Unreached.jsx'
 import { useToolMeta } from '../../store/selectors.js'
-import { ReaderItem } from './ArchiveReaderItem.jsx'
+import { ReaderMessages } from './ArchiveReaderItem.jsx'
 import { ArchiveRunReader, ArchiveRuns, runsHaveRow } from './ArchiveRuns.jsx'
 import { SubagentStepsHeldList, TrashedSubagentStepsRow, stepsCount } from './SubagentStepsArchive.jsx'
 import { SettingsCard, SettingsEmpty, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
@@ -389,20 +389,7 @@ function ArchiveReader({ session, onBack }: { session: TrashedSession; onBack: (
         <span className="ml-auto shrink-0 text-2xs text-ink-faint">read-only</span>
       </div>
       {error && <p className="mt-2 text-sm text-ink">Could not read it: {error}</p>}
-      {more && oldest !== null && (
-        <button
-          type="button"
-          className="mt-2 text-xs text-ink-faint hover:text-ink"
-          onClick={() => page(oldest)}
-          data-testid="trash-reader-older"
-        >
-          Load earlier messages
-        </button>
-      )}
-      <ol className="mt-2 space-y-2" data-testid="trash-reader-messages">
-        {items?.length === 0 && <li className="text-sm text-ink-faint">Nothing was said in this session</li>}
-        {items?.map((it, i) => <ReaderItem key={`${it.storedSeq ?? 'x'}-${i}`} item={it} />)}
-      </ol>
+      <ReaderMessages items={items} older={more && oldest !== null ? () => page(oldest) : null} nothing="Nothing was said in this session" />
     </section>
   )
 }

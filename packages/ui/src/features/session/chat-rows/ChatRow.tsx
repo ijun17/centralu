@@ -16,6 +16,8 @@ import { WorktreeProposalRow } from './delegation.jsx'
 import { CentraluCallHeader } from './CentraluCall.jsx'
 import { CentraluCallBody } from './CentraluCallBody.jsx'
 import { Badge } from '../../../components/Badge.jsx'
+import { Surface } from '../../../components/Surface.jsx'
+import { EmptyState } from '../../../components/EmptyState.jsx'
 
 /*
  * One row of the conversation (#428). `ToolCard` and `SubagentSteps` stay in this file: a launch card
@@ -182,13 +184,9 @@ function ImageNote({ path, name: viewed, note }: { path?: string; name?: string;
   const name = file?.split(/[\\/]/).filter(Boolean).pop()
   const reason = note ? ` (${note})` : ''
   return (
-    <div
-      className="cc-fade rounded-lg border border-line bg-surface-raised px-3 py-2 text-sm text-ink-faint"
-      data-testid="msg-image-missing"
-      title={file}
-    >
+    <Surface className="cc-fade px-3 py-2 text-sm text-ink-faint" data-testid="msg-image-missing" title={file}>
       {name ? `Viewed an image: ${name} — could not be read${reason}` : `An image from the agent — could not be shown${reason}`}
-    </div>
+    </Surface>
   )
 }
 
@@ -461,10 +459,10 @@ export function SubagentSteps({
           )}
           {steps && !steps.loading && !steps.error && !steps.trashed && items.length === 0 && (
             /* Steps deleted for good from the session archive (#418) leave the card as empty as one that never kept any */
-            <p className="text-xs text-ink-faint" data-testid="subagent-steps-empty">
+            <EmptyState testId="subagent-steps-empty">
               No steps are kept for this agent: it ran before Centralu kept them, or its steps were deleted from the
               session archive.
-            </p>
+            </EmptyState>
           )}
           {steps?.more && !steps.loading && (
             <button

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../../store/store.js'
-import { WaitCard, WaitFooter } from '../approval/WaitCard.jsx'
+import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
 
 /** How long a card stands before its buttons take a click: the next card must not take a click meant for the last */
 const HOST_REQUEST_ARM_MS = 500
@@ -41,7 +41,7 @@ export function HostRequestCards() {
       data-method={first.method}
       data-armed={live ? 'true' : 'false'}
     >
-      <WaitCard
+      <WaitingCard
         subtitleTestId="host-request-from"
         subtitle={
           <>
@@ -60,7 +60,7 @@ export function HostRequestCards() {
         <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
           It came from outside this window, so it runs only if you allow it. If you did not ask for this, deny it.
         </p>
-        <WaitFooter>
+        <WaitingFooter>
           <button className={BUTTON} onClick={() => answer('allow')} disabled={!live} data-testid="host-request-allow">
             Allow
           </button>
@@ -72,8 +72,8 @@ export function HostRequestCards() {
               {more === 1 ? '1 more waits' : `${more} more wait`}
             </span>
           )}
-        </WaitFooter>
-      </WaitCard>
+        </WaitingFooter>
+      </WaitingCard>
     </div>
   )
 }

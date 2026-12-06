@@ -6,6 +6,7 @@ import { SessionPane } from '../session/SessionView.jsx'
 import { fitComposerHeight } from '../session/composerFit.js'
 import { useSendKey } from '../session/useSendKey.js'
 import { guiCommandFor } from '../session/guiCommands.js'
+import { Surface } from '../../components/Surface.jsx'
 
 /**
  * Control by talking: SessionPane itself once a session exists, so no copy holds a stale model. Before, an empty
@@ -151,15 +152,16 @@ function Suggestions({ ask }: { ask: (text: string) => void }) {
       </p>
       <div className="mt-3 space-y-2">
         {QUESTIONS.map((q) => (
-          <button
+          <Surface
+            as="button"
             key={q.key}
             data-testid={`suggest-${q.key}`}
             disabled={waking || offline}
             onClick={() => ask(q.text)}
-            className="block w-full rounded-lg border border-line bg-surface-raised px-4 py-3 text-left text-md text-ink transition-colors hover:border-line-strong disabled:opacity-50"
+            className="block w-full px-4 py-3 text-left text-md text-ink transition-colors hover:border-line-strong disabled:opacity-50"
           >
             {q.text}
-          </button>
+          </Surface>
         ))}
       </div>
       {waking && !offline && (

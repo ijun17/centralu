@@ -10,6 +10,7 @@ import { Button } from '../../components/Button.jsx'
 import { Badge } from '../../components/Badge.jsx'
 import { TextInput } from '../../components/TextField.jsx'
 import { Pill } from '../../components/Pill.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { Tooltip } from '../../components/primitives.jsx'
 
 /** The list and committing; a diff opens in the wide overlay */
@@ -97,9 +98,9 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
           <SkeletonLines lines={3} className="px-3 pb-2 pt-1" label="Loading the changes" />
         )
       ) : files.length === 0 ? (
-        <p className="px-3 pb-2 text-xs text-ink-faint" data-testid="evidence-clean">
+        <EmptyState className="px-3 pb-2" testId="evidence-clean">
           No changes
-        </p>
+        </EmptyState>
       ) : (
         <>
           {/*

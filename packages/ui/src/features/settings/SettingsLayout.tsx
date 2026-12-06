@@ -1,4 +1,6 @@
 import { useState, type HTMLAttributes, type ReactNode } from 'react'
+import { Surface } from '../../components/Surface.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 
 // The parts every Settings category is laid out with, so the pages read as one window. `More` stays in the page while
 // closed (`hidden`): what a row says for safety stays there for a screen reader's search and a test reading the text.
@@ -70,18 +72,18 @@ export function SettingsCard({
   testId?: string
 } & Omit<HTMLAttributes<HTMLElement>, 'className' | 'children'>) {
   return (
-    <Tag className={`divide-y divide-line rounded-lg border border-line bg-surface-raised ${className}`.trim()} data-testid={testId} {...rest}>
+    <Surface as={Tag} className={`divide-y divide-line ${className}`.trim()} data-testid={testId} {...rest}>
       {children}
-    </Tag>
+    </Surface>
   )
 }
 
 /** A quiet line inside a card, where its list is empty */
 export function SettingsEmpty({ children, testId }: { children: ReactNode; testId?: string }) {
   return (
-    <p className="px-4 py-3 text-sm text-ink-faint" data-testid={testId}>
+    <EmptyState size="sm" className="px-4 py-3" testId={testId}>
       {children}
-    </p>
+    </EmptyState>
   )
 }
 

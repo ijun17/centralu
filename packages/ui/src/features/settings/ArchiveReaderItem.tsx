@@ -1,4 +1,5 @@
 import type { ChatItem } from '../../store/store.js'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { Markdown } from '../session/Markdown.jsx'
 
 /**
@@ -43,3 +44,27 @@ export function ReaderItem({ item }: { item: ChatItem }) {
   }
 }
 
+
+/**
+ * An archived conversation's messages, as both readers list them: the way to earlier ones while there are more, then the items,
+ * or the line saying nothing was said
+ */
+export function ReaderMessages({ items, older, nothing }: { items: ChatItem[] | null; older: (() => void) | null; nothing: string }) {
+  return (
+    <>
+      {older && (
+        <button type="button" className="mt-2 text-xs text-ink-faint hover:text-ink" onClick={older} data-testid="trash-reader-older">
+          Load earlier messages
+        </button>
+      )}
+      <ol className="mt-2 space-y-2" data-testid="trash-reader-messages">
+        {items?.length === 0 && (
+          <EmptyState as="li" size="sm">
+            {nothing}
+          </EmptyState>
+        )}
+        {items?.map((it, i) => <ReaderItem key={`${it.storedSeq ?? 'x'}-${i}`} item={it} />)}
+      </ol>
+    </>
+  )
+}

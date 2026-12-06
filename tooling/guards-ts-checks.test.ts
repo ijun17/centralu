@@ -169,6 +169,15 @@ describe('guard/hand-made-looks', () => {
       expect.stringContaining('Popover (components/Popover.tsx)'),
     ])
   })
+  it('a card surface: rounded-lg, a line border and surface-raised together, on any element', async () => {
+    expect(await looks('const a = <form className="rounded-lg border border-line bg-surface-raised px-4">x</form>')).toEqual(['surface'])
+    expect(await looks('const a = <div className={`rounded-lg border ${on ? "border-line-strong" : "border-line bg-surface-raised"}`}>x</div>')).toEqual(['surface'])
+    // A translucent tint, another corner or another edge is a look of its own
+    expect(await looks('const a = <div className="rounded-lg border border-line bg-surface-raised/40">x</div>')).toEqual([])
+    expect(await looks('const a = <div className="rounded-md border border-line bg-surface-raised">x</div>')).toEqual([])
+    expect(await looks('const a = <div className="rounded-lg border border-ink-signal bg-surface-raised">x</div>')).toEqual([])
+    expect(await messages(file, '<div className="rounded-lg border border-line bg-surface-raised">x</div>', 'hand-made-looks')).toEqual([expect.stringContaining('Surface (components/Surface.tsx)')])
+  })
   it('does not count the shared components themselves at their call sites', async () => {
     await quiet(file, 'hand-made-looks', 'const a = <Button variant="quiet" className="mt-2">x</Button>' + NL + 'const b = <TextInput size="sm" className="w-full" />', 'const c = <span className="rounded-full border">x</span>')
   })
@@ -181,8 +190,8 @@ describe('guard/hand-made-looks', () => {
     expect(found).toEqual({ 'packages/ui/src/components/Pill.tsx': [], 'packages/ui/src/features/x.test.tsx': [], 'packages/ui/src/features/y.tsx': [1], 'apps/web/src/x.tsx': [] })
   })
   it('lets a listed file hold its counts: more fails with every one of that kind, fewer says the line is stale', async () => {
-    // GridButton.tsx: one framed button (a sidebar tile). A framed button is not a capsule unless it is rounded-full
-    const intro = 'packages/ui/src/features/sidebar/GridButton.tsx'
+    // SearchField.tsx: one framed button (the top bar's search box). A framed button is not a capsule unless it is rounded-full
+    const intro = 'packages/ui/src/features/palette/SearchField.tsx'
     const one = 'const a = <button className="rounded-md border">x</button>'
     expect(await lines(intro, one, 'hand-made-looks')).toEqual([])
     expect(await lines(intro, one + NL + one, 'hand-made-looks')).toEqual([1, 2])

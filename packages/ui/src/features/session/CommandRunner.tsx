@@ -13,6 +13,8 @@ import {
 import { IconButton } from '../../components/IconButton.jsx'
 import { Button } from '../../components/Button.jsx'
 import { TextInput } from '../../components/TextField.jsx'
+import { Surface } from '../../components/Surface.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { Kbd } from '../../components/primitives.jsx'
 import { RelativeAge } from '../../components/RelativeAge.jsx'
 import { useOpenLayer } from '../../components/Modal.jsx'
@@ -191,10 +193,10 @@ export function CommandRunnerOverlay({
       }}
     >
       {/* A dropdown under the header's run button (2026-09-06): only as tall as its rows, and taller once a log opens */}
-      <div
+      <Surface
         role="dialog"
         aria-label="Commands"
-        className={`flex max-h-full w-[min(520px,100%)] flex-col overflow-hidden rounded-lg border border-line bg-surface-raised shadow-(--shadow-dropdown) ${
+        className={`flex max-h-full w-[min(520px,100%)] flex-col overflow-hidden shadow-(--shadow-dropdown) ${
           leaving ? 'cc-drop-out' : 'cc-drop'
         }`}
       >
@@ -236,14 +238,14 @@ export function CommandRunnerOverlay({
           className="min-h-0 flex-1 overflow-y-auto p-1 focus:outline-none"
         >
           {commands.length === 0 && (
-            <li className="px-2 py-4 text-center text-sm text-ink-muted" data-testid="run-empty">
+            <EmptyState as="li" size="sm" className="px-2 py-4 text-center" testId="run-empty">
               No saved commands
-              <span className="mt-0.5 block text-xs text-ink-faint">
+              <span className="mt-0.5 block text-xs">
                 {suggestions.length > 0
                   ? 'Add one below, or keep one the agent ran'
                   : 'Add one below to run it in the project folder'}
               </span>
-            </li>
+            </EmptyState>
           )}
           {commands.map((c, i) => (
             <CommandRow
@@ -347,7 +349,7 @@ export function CommandRunnerOverlay({
             </div>
           )}
         </div>
-      </div>
+      </Surface>
     </div>
   )
 }

@@ -85,13 +85,14 @@ const USE = {
   capsule: 'Pill (components/Pill.tsx)',
   menu: 'Menu (components/Menu.tsx)',
   popover: 'Popover (components/Popover.tsx), or Menu for a menu',
+  surface: 'Surface (components/Surface.tsx)',
 }
 /** The popover's shadows, cast down and up: what a layer hung off a button wears */
 const POPOVER_SHADOWS = new Set(['shadow-(--shadow-popover)', 'shadow-(--shadow-popover-up)'])
 
 /**
  * Shared looks stay shared (owner, 2026-10-18): a component outside packages/ui/src/components/ may not draw a button, a
- * text field, a small caps label, a capsule, a menu or a popover by hand. A look is read from the classes an element is given: every string
+ * text field, a small caps label, a capsule, a menu, a popover or a card surface by hand. A look is read from the classes an element is given: every string
  * and template literal inside the `className` expression counts, and so does a `const` the expression names. Only whole
  * tokens match, and only the resting look: a class behind a variant (`hover:border`) is left out.
  *
@@ -101,6 +102,7 @@ const POPOVER_SHADOWS = new Set(['shadow-(--shadow-popover)', 'shadow-(--shadow-
  * - `capsule`: any element with both `rounded-full` and `border`, the capsule that is `Pill`.
  * - `menu`: any element given `role="menu"`, the shell that is `Menu`.
  * - `popover`: any element with a popover shadow (`shadow-(--shadow-popover)`, `-up`), the layer that is `Popover`.
+ * - `surface`: any element with `rounded-lg`, `border`, `border-line` and `bg-surface-raised`, the card that is `Surface`.
  */
 const handMadeLooks = guard('hand-made-looks', { look: '{{tag}} draws the {{look}} look by hand: use {{use}}' }, (context, add) => {
   const source = context.sourceCode
@@ -151,6 +153,7 @@ const handMadeLooks = guard('hand-made-looks', { look: '{{tag}} draws the {{look
         if (tokens.has('uppercase') && tokens.has('text-2xs')) looks.push('badge')
         if (tokens.has('rounded-full') && tokens.has('border')) looks.push('capsule')
         if ([...tokens].some((t) => POPOVER_SHADOWS.has(t))) looks.push('popover')
+        if (tokens.has('rounded-lg') && tokens.has('border') && tokens.has('border-line') && tokens.has('bg-surface-raised')) looks.push('surface')
         for (const look of looks) add(node, 'look', { tag: `<${tag}>`, look, use: USE[look] }, look)
       }
     },

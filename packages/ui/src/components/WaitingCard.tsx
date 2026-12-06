@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
-import { Pill } from '../../components/Pill.jsx'
+import { Pill } from './Pill.jsx'
 
 /** The shell of every card that waits on the person (docs/design-system.md §8) */
-export function WaitCard({
+export function WaitingCard({
   pill = 'Awaiting approval',
   subtitle,
   subtitleTestId,
@@ -39,8 +39,8 @@ export function WaitCard({
   )
 }
 
-/** The answers at the foot of a `WaitCard`; a question's is spaced and ruled a little wider */
-export function WaitFooter({ question = false, children }: { question?: boolean; children: ReactNode }) {
+/** The answers at the foot of a `WaitingCard`; a question's is spaced and ruled a little wider */
+export function WaitingFooter({ question = false, children }: { question?: boolean; children: ReactNode }) {
   return (
     <div
       className={

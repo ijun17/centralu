@@ -4,6 +4,7 @@ import { shouldMarkRead } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import { useFocusedSession } from '../../store/selectors.js'
 import { Kbd } from '../../components/primitives.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { useSessionAway, useSessionFolder } from '../../store/selectors.js'
 import { lazyComponent } from '../../components/lazy.jsx'
 import { usePresence } from '../../components/presence.js'
@@ -43,15 +44,17 @@ export function SessionView() {
   if (!session) {
     if (!listed) return <div className="flex-1" data-testid="empty-focus-waiting" />
     return (
-      <div
-        className="cc-fade flex flex-1 flex-col items-center justify-center gap-3 text-center"
-        data-testid="empty-focus"
-      >
-        <p className="text-md text-ink-muted">Select a project or session</p>
-        <p className="text-xs text-ink-faint">
-          <Kbd mod /> <Kbd>I</Kbd> shows everything waiting on you
-        </p>
-      </div>
+      <EmptyState
+        form="pane"
+        className="cc-fade flex-1"
+        testId="empty-focus"
+        title="Select a project or session"
+        hint={
+          <>
+            <Kbd mod /> <Kbd>I</Kbd> shows everything waiting on you
+          </>
+        }
+      />
     )
   }
 

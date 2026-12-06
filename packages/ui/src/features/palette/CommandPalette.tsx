@@ -8,6 +8,7 @@ import { useNavShortcut, useShortcut } from '../../app/shortcut.js'
 import { Kbd } from '../../components/primitives.jsx'
 import { Badge } from '../../components/Badge.jsx'
 import { Button } from '../../components/Button.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { useFocusReturn } from '../../components/focusReturn.js'
 import { useDialogFocus } from '../../components/dialogFocus.js'
 import { composingKey } from '../../app/keys.js'
@@ -352,9 +353,9 @@ export function CommandPalette() {
             <LoadFailedFold what="the message search" error={searching ? search.error : null} onRetry={() => void search.reload()} className="px-4 py-2" testId="palette-search-failed" />
             <ul id={listId} role="listbox" aria-label="Results" className="max-h-[calc(50vh/var(--text-zoom))] overflow-y-auto">
               {items.length === 0 ? (
-                <li role="presentation" className="px-4 py-6 text-center text-sm text-ink-faint" data-testid="palette-empty">
+                <EmptyState as="li" role="presentation" size="sm" className="px-4 py-6 text-center" testId="palette-empty">
                   No results
-                </li>
+                </EmptyState>
               ) : (
                 items.map((item, i) => (
                   <li key={`${item.kind}-${item.id}`} role="presentation">

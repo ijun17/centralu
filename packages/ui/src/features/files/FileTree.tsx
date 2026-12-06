@@ -5,6 +5,7 @@ import { errorMessage, wireParent } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { useStore } from '../../store/store.js'
 import { useProjectMachine } from '../../store/selectors.js'
 import { useRemoteIde, type RemoteIde } from '../machines/remoteIde.js'
@@ -291,7 +292,11 @@ function Dir({
           <FileRow key={e.path} entry={e} depth={depth} />
         ),
       )}
-      {entries?.length === 0 && depth === 0 && <li className="px-3 py-2 text-sm text-ink-faint">Empty</li>}
+      {entries?.length === 0 && depth === 0 && (
+        <EmptyState as="li" size="sm" className="px-3 py-2">
+          Empty
+        </EmptyState>
+      )}
       {/* A failed read says so, not "Empty" at the top or nothing inside a folder (#850 item 8) */}
       {read.error !== null && (
         <li>
