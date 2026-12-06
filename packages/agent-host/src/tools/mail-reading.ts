@@ -60,11 +60,12 @@ export function listLine(i: ReaderMail, ops: MailView): string {
 export function mailText(i: ReaderMail, ops: MailView): string {
   const m = i.message
   if (m.sender === CENTRALU) return m.body
+  // A settled mail needs nothing from its reader, so neither its choices nor a line tell it how to answer
+  const owed = !settledWords(i)
   const lines = [headOf(i, ops), quote(m.body)]
-  if (m.choices) lines.push(choicesText(m.choices))
+  if (m.choices && owed) lines.push(choicesText(m.choices))
   if (m.facts.choice) lines.push(`It picks ${m.facts.choice.n === 0 ? 'none of the choices' : `choice ${m.facts.choice.n}: ${JSON.stringify(m.facts.choice.text)}`}.`)
-  // A settled mail needs nothing from its reader, so no line tells it how to answer
-  if (i.row && !settledWords(i)) lines.push(answerLine(m, ops))
+  if (i.row && owed) lines.push(answerLine(m, ops))
   return lines.join('\n')
 }
 
