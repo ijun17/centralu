@@ -1,15 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
 
 /**
- * Sharing (M4 E) — real UI on a mock platform. Secret fields, import review, reverting to a
- * previous version, deep links.
+ * Sharing (M4 E) — real UI on a mock platform. Secret fields, an older host's imported app not turned on,
+ * reverting to a previous version.
  *
  * Discovery on the mock is `__mock.setExternalApps` (it changes the list and broadcasts
  * `external_apps_changed` the way the host would). Anything that reaches the host (a secret that
- * was entered, an import, enabling, reverting) is checked against what the mock recorded. The core
- * of the verdict (whether the value leaks, whether an imported app runs before review, the
- * snapshot logic) is covered with a real app by agent-host's tests. Here what is checked is what a
- * person sees and clicks.
+ * was entered, reverting) is checked against what the mock recorded. The core of the verdict
+ * (whether the value leaks, the snapshot logic) is covered with a real app by agent-host's tests.
+ * Here what is checked is what a person sees and clicks.
  */
 
 type AppInfo = {
@@ -158,177 +157,23 @@ test.describe('secret fields (E)', () => {
   })
 })
 
-/** The review the host would return — planted into the mock's `importSources` */
-function review(over: Record<string, unknown> = {}) {
-  return {
-    appId: 'notes',
-    name: 'Notes',
-    version: '1.2.0',
-    description: 'Shared notes for the team.',
-    server: { command: 'node', args: ['server.mjs', '--port', '3'] },
-    uses: { agent: true, apps: ['other'] },
-    secrets: ['API_KEY'],
-    home: 'show',
-    viewOrigin: 'opaque',
-    files: [
-      { path: 'centralu.app.json', bytes: 420 },
-      { path: 'server.mjs', bytes: 2048 },
-      { path: 'ui/index.html', bytes: 900 },
-    ],
-    totalBytes: 3368,
-    skipped: [{ path: '.claude/', why: 'hidden' }],
-    warnings: [],
-    reviewKey: 'k'.repeat(64),
-    source: '/tmp/notes.zip',
-    changed: null,
-    ...over,
-  }
-}
-
-const mockList = <T,>(page: Page, name: string) => page.evaluate((n) => (window as any).__mock[n] as T, name)
-
-/** The import dialog's door: the command palette's "Import an app" */
-async function openImport(page: Page) {
-  await page.evaluate(() => (window as any).__store.getState().openImport())
-}
-
-/** The project an import landed as, by its folder name */
-const projectNamed = (page: Page, name: string) =>
-  page.evaluate(async (n) => ((await (window as any).__mock.projects.list()) as { id: string; name: string; trusted: boolean }[]).find((p) => p.name === n), name)
-
-test.describe('import (E-3)', () => {
-  test('a picker the shell refuses says why in the dialog, for a folder and a .zip alike (#972)', async ({ page }) => {
+test.describe('an app an earlier build imported (E-3)', () => {
+  test("an older host's app not turned on yet shows its status and the host's reason, with no way to review it here", async ({ page }) => {
     await page.goto('/?mock=1')
-    await page.evaluate(() => ((window as any).__mock.pickFails = 'dialog.open not allowed'))
-    await openImport(page)
-    const dialog = page.getByTestId('import-app-dialog')
-    await dialog.getByTestId('import-pick-folder').click()
-    await expect(dialog.getByTestId('import-error')).toHaveText('dialog.open not allowed')
-    await page.evaluate(() => ((window as any).__mock.pickFails = 'zip picker refused'))
-    await dialog.getByTestId('import-pick-zip').click()
-    await expect(dialog.getByTestId('import-error')).toHaveText('zip picker refused')
-  })
-
-  test('picking a source and clicking Review shows what it runs, what it uses, its secrets, and its files, and "Import and enable" brings it in, enables it, and opens the app', async ({ page }) => {
-    await page.goto('/?mock=1')
-    await page.evaluate((r) => (window as any).__mock.importSources.set('/tmp/notes.zip', r), review())
-    await openImport(page)
-    const dialog = page.getByTestId('import-app-dialog')
-    await expect(dialog).toBeVisible()
-    // Nothing reaches the host before Review is clicked
-    await dialog.getByTestId('import-source').fill('/tmp/notes.zip')
-    expect(await mockList<string[]>(page, 'importPrepares')).toEqual([])
-    await dialog.getByTestId('import-review').click()
-
-    const details = dialog.getByTestId('app-review')
-    await expect(details.getByTestId('review-command')).toHaveText('node server.mjs --port 3')
-    await expect(details.getByTestId('review-uses')).toContainText('Can run your default agent in a new session')
-    await expect(details.getByTestId('review-uses')).toContainText('Can call other apps: other')
-    await expect(details.getByTestId('review-uses-note')).toHaveText('Once enabled, it does these without asking, unless a session set to Safe calls it.')
-    await expect(details.getByTestId('review-secrets')).toContainText('API_KEY')
-    await expect(details.getByTestId('review-file-list')).toContainText('server.mjs')
-    await expect(details.getByTestId('review-file-list')).toContainText('ui/index.html')
-    await expect(details.getByTestId('review-skipped')).toHaveText('Not copied: .claude/ (hidden)')
-    await expect(details.getByTestId('review-source')).toHaveText('From /tmp/notes.zip')
-    // Not imported yet
-    expect(await mockList<unknown[]>(page, 'importCommits')).toEqual([])
-    await expect(page.getByTestId('app-row-_user/notes')).toHaveCount(0)
-
-    await dialog.getByTestId('import-enable').click()
-    await expect(dialog).toHaveCount(0)
-    expect(await mockList<unknown[]>(page, 'importCommits')).toEqual([{ token: expect.any(String), enable: true, appId: 'notes' }])
-    // It lands as a project of its own (#1141), trusted since the person enabled it, marked as an app
-    const project = (await projectNamed(page, 'notes'))!
-    expect(project.trusted).toBe(true)
-    await expect(page.getByTestId('project-app-mark-notes')).toHaveAttribute('data-status', 'stopped')
-    // Enabled it, so the app opens — the host calls home
-    await expect(page.getByTestId(`pinned-app-${project.id}/notes`)).toBeVisible()
-    await expect.poll(() => mockList<unknown[]>(page, 'openedViews')).toEqual([{ appId: 'notes', projectId: project.id }])
-  })
-
-  test('"Import" brings it in as an untrusted project (#1141) — its mark says not trusted, its view asks for trust and calls nothing, and trusting the project launches the app right there', async ({ page }) => {
-    await page.goto('/?mock=1')
-    await page.evaluate((r) => (window as any).__mock.importSources.set('/tmp/notes.zip', r), review())
-    await openImport(page)
-    const dialog = page.getByTestId('import-app-dialog')
-    await dialog.getByTestId('import-source').fill('/tmp/notes.zip')
-    await dialog.getByTestId('import-review').click()
-    await dialog.getByTestId('import-commit').click()
-    await expect(dialog).toHaveCount(0)
-
-    const project = (await projectNamed(page, 'notes'))!
-    expect(project.trusted).toBe(false)
-    await expect(page.getByTestId('project-app-mark-notes')).toHaveAttribute('data-status', 'untrusted')
-    const pinned = page.getByTestId(`pinned-app-${project.id}/notes`)
-    await expect(pinned.getByTestId('pinned-untrusted')).toBeVisible()
-    // Nothing is called before it is trusted — not even home
-    expect(await mockList<unknown[]>(page, 'openedViews')).toEqual([])
-
-    await pinned.getByTestId('pinned-trust').click()
-    await pinned.getByTestId('pinned-trust-card-yes').click()
-    await expect(pinned.getByTestId('pinned-untrusted')).toHaveCount(0)
-    await expect.poll(() => mockList<unknown[]>(page, 'openedViews')).toEqual([{ appId: 'notes', projectId: project.id }])
-    await expect(page.getByTestId('project-app-mark-notes')).toHaveAttribute('data-status', 'stopped')
-  })
-
-  test('a host refusal shows verbatim in the dialog with nothing imported, and closing the dialog clears the staging area', async ({ page }) => {
-    await page.goto('/?mock=1')
-    await page.evaluate(() => {
-      const m = (window as any).__mock
-      m.importRefusals.set('/tmp/evil.zip', "An entry's path leaves the archive or is malformed: ../evil.txt")
-    })
-    await page.evaluate((r) => (window as any).__mock.importSources.set('/tmp/notes.zip', r), review())
-    await openImport(page)
-    const dialog = page.getByTestId('import-app-dialog')
-    await dialog.getByTestId('import-source').fill('/tmp/evil.zip')
-    await dialog.getByTestId('import-review').click()
-    await expect(dialog.getByTestId('import-error')).toHaveText("An entry's path leaves the archive or is malformed: ../evil.txt")
-    await expect(dialog.getByTestId('app-review')).toHaveCount(0)
-
-    // Closing after it was prepared clears the host's staging area
-    await dialog.getByTestId('import-source').fill('/tmp/notes.zip')
-    await dialog.getByTestId('import-review').click()
-    await expect(dialog.getByTestId('app-review')).toBeVisible()
-    await dialog.getByTestId('import-cancel').click()
-    await expect(dialog).toHaveCount(0)
-    await expect.poll(() => mockList<string[]>(page, 'importCancels')).toHaveLength(1)
-    expect(await mockList<unknown[]>(page, 'importCommits')).toEqual([])
-  })
-
-  test('an app that changed after being enabled is reviewed again, showing what it used to run and could do', async ({ page }) => {
-    await page.goto('/?mock=1')
-    const changed = review({
-      server: { command: 'node', args: ['server.mjs', '--port', '4'] },
-      uses: {},
-      changed: { server: true, uses: true, was: { server: { command: 'node', args: ['server.mjs', '--port', '3'] }, uses: { agent: true, apps: ['other'] } } },
-    })
-    await page.evaluate((r) => (window as any).__mock.appReviews.set('_user/notes', r), changed)
+    const reason = 'This app was imported and is not enabled yet. Review what it runs, then enable it'
     await setApps(page, [
-      app('notes', null, {
-        name: 'Notes',
-        status: 'unconfirmed',
-        error: 'This app changed what it runs or what it uses since you enabled it. Review it and enable it again',
-        imported: { source: '/tmp/notes.zip', at: 1, confirmedAt: 2 },
-      } as Partial<AppInfo>),
+      app('notes', null, { name: 'Notes', status: 'unconfirmed', error: reason, imported: { source: '/tmp/notes.zip', at: 1, confirmedAt: null } } as Partial<AppInfo>),
     ])
     await page.getByTestId('app-row-_user/notes').click()
-    const gate = page.getByTestId('pinned-app-_user/notes').getByTestId('pinned-review')
-    await expect(gate.getByTestId('pinned-review-title')).toHaveText('This app changed. Review it before it runs again.')
-    await expect(gate.getByTestId('review-changed')).toContainText('It used to run node server.mjs --port 3')
-    await expect(gate.getByTestId('review-command')).toHaveText('node server.mjs --port 4')
-    await expect(gate.getByTestId('review-uses-was')).toHaveText('What it could do before:Can run your default agent in a new sessionCan call other apps: other')
-    // It uses nothing now: no note that it does these without asking
-    await expect(gate.getByTestId('review-uses')).toContainText('Uses nothing beyond its own tools')
-    await expect(gate.getByTestId('review-uses-note')).toHaveCount(0)
-    // The settings row gives both where it came from and a path to review
+    const blocked = page.getByTestId('pinned-app-_user/notes').getByTestId('pinned-blocked')
+    await expect(blocked).toContainText('Not enabled')
+    await expect(blocked.getByTestId('pinned-reason')).toHaveText(reason)
+    await expect(blocked.getByRole('button')).toHaveCount(0)
     await page.getByTestId('open-settings').click()
     await page.getByTestId('settings-tab-apps').click()
     const row = page.getByTestId('external-app-_user/notes')
-    await expect(row.getByTestId('external-app-status')).toHaveText('Needs review')
-    await expect(row.getByTestId('external-app-imported')).toHaveText('Imported from /tmp/notes.zip')
-    await row.getByTestId('external-app-review').click()
-    await expect(page.getByTestId('settings')).toHaveCount(0)
-    await expect(gate).toBeVisible()
+    await expect(row.getByTestId('external-app-status')).toHaveText('Not enabled')
+    await expect(row.getByRole('button', { name: /review/i })).toHaveCount(0)
   })
 })
 
@@ -459,48 +304,5 @@ test.describe('versions (E-1)', () => {
       await page.clock.runFor(9000)
       await expect(page.getByTestId('toast')).toHaveCount(0)
     })
-  })
-})
-
-test.describe('app links (E-4)', () => {
-  const openLink = (page: Page, link: string) => page.evaluate((l) => (window as any).__mock.openAppLink(l), link)
-
-  test('a centralu://app?url= link handed off by the OS opens the import dialog with that source, and nothing reaches the host before Review is clicked', async ({ page }) => {
-    await page.goto('/?mock=1')
-    const source = 'https://example.com/team/notes.zip'
-    await page.evaluate(([s, r]) => (window as any).__mock.importSources.set(s, r), [source, review({ source })] as const)
-    await openLink(page, `centralu://app?url=${encodeURIComponent(source)}`)
-
-    const dialog = page.getByTestId('import-app-dialog')
-    await expect(dialog).toBeVisible()
-    await expect(dialog.getByTestId('import-from-link')).toContainText('Nothing is read or downloaded until you choose Review')
-    await expect(dialog.getByTestId('import-source')).toHaveValue(source)
-    // The link only opened the dialog — downloading (preparing) happens only after the person clicks.
-    // The dialog drawn with the link's source is the link handled; a prepare it asked for would be
-    // sent by then or by an effect of that render, which runs within two frames
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-    expect(await mockList<string[]>(page, 'importPrepares')).toEqual([])
-
-    await dialog.getByTestId('import-review').click()
-    await expect(dialog.getByTestId('review-source')).toHaveText(`From ${source}`)
-    expect(await mockList<string[]>(page, 'importPrepares')).toEqual([source])
-    await dialog.getByTestId('import-enable').click()
-    // It lands as a project of its own (#1141), and its app opens
-    await expect(page.getByTestId('project-app-mark-notes')).toBeVisible()
-    const project = (await projectNamed(page, 'notes'))!
-    await expect(page.getByTestId(`pinned-app-${project.id}/notes`)).toBeVisible()
-  })
-
-  test('a malformed link does not open the dialog and states the reason in one line — http, a path, or a different destination', async ({ page }) => {
-    await page.goto('/?mock=1')
-    await openLink(page, `centralu://app?url=${encodeURIComponent('http://example.com/a.zip')}`)
-    await expect(page.getByTestId('toast')).toHaveText(
-      'Ignored a link Centralu cannot open: Only https links and files on this machine can be imported: http://example.com/a.zip',
-    )
-    await expect(page.getByTestId('import-app-dialog')).toHaveCount(0)
-    await openLink(page, 'centralu://settings?url=https://example.com/a.zip')
-    await expect(page.getByTestId('toast')).toHaveText('Ignored a link Centralu cannot open: Centralu links open apps: centralu://app?url=…')
-    await expect(page.getByTestId('import-app-dialog')).toHaveCount(0)
-    expect(await mockList<string[]>(page, 'importPrepares')).toEqual([])
   })
 })

@@ -39,7 +39,6 @@ fn main() {
             "window_controls_drawn",
             "shortcut_keys",
             "quit_app",
-            "take_app_links",
             "host_build",
             "background_mode",
             "set_background_mode",

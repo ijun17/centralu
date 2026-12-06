@@ -6,6 +6,7 @@ import type { AgentAdapter } from './adapters/contract.js'
 import { returnAppFiles } from './apps/external/carry.js'
 import { ExternalApps, MANIFEST_FILE } from './apps/external/runtime.js'
 import { MANIFEST_VERSION } from './apps/external/manifest.js'
+import { plantImportedApp } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { ADOPTED_USER_APPS_KEY } from './dev-services/store/user-app-adoption.js'
 import { createRpcHandler } from './rpc.js'
@@ -714,17 +715,14 @@ describe('what is not moved, and when', () => {
   })
 })
 
-describe('an imported app the person never enabled', () => {
-  it('becomes an untrusted project: it does not run until the person trusts it', async () => {
-    const src = join(root, 'src', 'gift')
-    mkdirSync(src, { recursive: true })
-    writeFileSync(join(src, MANIFEST_FILE), JSON.stringify({ manifestVersion: MANIFEST_VERSION, id: 'gift', name: 'Gift', version: '1', description: 'd', server: { command: 'node', args: ['x.mjs'] } }))
-    const { token } = await rt.prepareImport(src)
-    rt.commitImport(token, { enable: false })
-    expect(rt.list().find((a) => a.appId === 'gift')?.status).toBe('unconfirmed')
+describe('an app an earlier build imported and the person never enabled', () => {
+  it('becomes a trusted project like any user-folder app (the accepted consequence of the review gate going)', async () => {
+    plantImportedApp(dataRoot, 'gift', { server: { command: 'node', args: ['x.mjs'] } })
+    rt.refresh()
+    expect(rt.list().find((a) => a.appId === 'gift')?.status).toBe('stopped')
     expect(await adoption.run()).toBe(1)
     const gift = rt.list().find((a) => a.appId === 'gift')!
-    expect(gift).toMatchObject({ root: true, status: 'untrusted', trusted: false })
+    expect(gift).toMatchObject({ root: true, status: 'stopped', trusted: true })
   })
 })
 

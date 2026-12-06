@@ -7,7 +7,7 @@ import { MANIFEST_FILE } from '../apps/external/manifest.js'
 import * as kit from '../apps/external/test-helpers.js'
 import { qualify } from '../links/machine-ids.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
-import { FIXTURE_APP, attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
+import { attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
 
 /**
  * Which session receives which app (M4 A-5, decision 4) — verified against a real runtime and
@@ -70,20 +70,6 @@ describe('decision 4 — which apps attach', () => {
 
     await w.rt.restart({ projectId: 'p1', appId: 'broken' })
     await kit.until(() => a.current().map((x) => x.server).join(), (n) => n === 'app-broken,app-notes')
-  })
-
-  it('an imported app does not attach to the Assistant before the person turns it on, calling it by name is refused, and turning it on attaches it (M4 E-3)', async () => {
-    const source = kit.plantApp(join(w.root, 'src'), 'imp', { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] } })
-    const { token, review } = await w.rt.prepareImport(source)
-    w.rt.commitImport(token, { enable: false })
-    const a = hub.attach(ORCH)
-    expect(a.current().map((x) => x.server)).toEqual(['app-helper'])
-    // Even holding the old name, as a Codex thread would — the runtime blocks it again on every call
-    const refused = await w.rt.call({ projectId: null, appId: 'imp' }, 'peek', {}, { kind: 'session', sessionId: 'o1' })
-    expect(refused).toMatchObject({ status: 'rejected', error: expect.stringContaining('not enabled yet') })
-
-    w.rt.enableApp({ projectId: null, appId: 'imp' }, review.reviewKey)
-    await kit.until(() => a.current().map((x) => x.server).join(), (n) => n === 'app-helper,app-imp')
   })
 })
 

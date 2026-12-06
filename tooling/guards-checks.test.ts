@@ -908,7 +908,7 @@ describe('guard/comments (#2355)', () => {
   })
   it('holds a listed file at its own share, not at 35%', async () => {
     const held = 'packages/platform/src/ports/system.ts'
-    expect(COMMENT_SHARE_HELD.files[held]).toBe(63)
+    expect(COMMENT_SHARE_HELD.files[held]).toBe(62)
     // `codeLines` lines of code, then the comments in blocks of five, each block followed by a line of code
     const shareOf = (comments: number, codeLines: number) =>
       [code(codeLines), ...Array.from({ length: comments }, (_, i) => `// n${i}`).flatMap((c, i) => (i % 5 === 4 ? [c, 'f()'] : [c]))].join(NL)

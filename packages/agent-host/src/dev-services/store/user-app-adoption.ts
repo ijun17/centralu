@@ -46,16 +46,17 @@ export class UserAppAdoptionRecords {
    * Registers the folder as a project (unless it already is one: its id and trust are then kept), carries the store's
    * part of one app from the user folder to that project, and records the folder as adopted — one transaction, so the
    * project never stands without its app's state, nor the record without what it says was carried. Returns the
-   * project's id and the ids of the sessions moved into it (the manager holds them in memory too).
+   * project's id and the ids of the sessions moved into it (the manager holds them in memory too). A new project is
+   * trusted: a user-folder app is trusted because the person put it there.
    */
-  carry(appId: string, project: { path: string; name: string; trusted: boolean; newId: string }, mark: string): { projectId: string; sessions: string[] } {
+  carry(appId: string, project: { path: string; name: string; newId: string }, mark: string): { projectId: string; sessions: string[] } {
     return this.db.transaction(() => {
       const known = this.db.prepare<unknown[], { id: string }>(`SELECT id FROM projects WHERE path = ?`).get(project.path)
       const projectId = known?.id ?? project.newId
       if (!known) {
         this.db
-          .prepare(`INSERT INTO projects (id, path, name, created_at, trusted) VALUES (?, ?, ?, ?, ?)`)
-          .run(projectId, project.path, project.name, Date.now(), project.trusted ? 1 : 0)
+          .prepare(`INSERT INTO projects (id, path, name, created_at, trusted) VALUES (?, ?, ?, ?, 1)`)
+          .run(projectId, project.path, project.name, Date.now())
       }
       const from = appKeyOf(null, appId)
       const to = appKeyOf(projectId, appId)

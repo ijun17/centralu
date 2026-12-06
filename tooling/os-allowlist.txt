@@ -90,10 +90,7 @@ packages/agent-host/src/apps/external/folder-walk.test.ts
 packages/agent-host/src/apps/external/folder-walk.ts
 packages/agent-host/src/apps/external/handover.ts
 packages/agent-host/src/apps/external/host-data.test.ts
-packages/agent-host/src/apps/external/import-book.ts
-packages/agent-host/src/apps/external/import-links.test.ts
 packages/agent-host/src/apps/external/imports.test.ts
-packages/agent-host/src/apps/external/imports.ts
 packages/agent-host/src/apps/external/lifecycle.test.ts
 packages/agent-host/src/apps/external/limits.test.ts
 packages/agent-host/src/apps/external/mediation.test.ts

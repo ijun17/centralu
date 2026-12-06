@@ -24,7 +24,7 @@ const APP_HINT: Partial<Record<ExternalAppStatus, string>> = {
   failed: 'failed',
   untrusted: 'not trusted',
   invalid: 'invalid',
-  // An imported app awaits confirmation (M4 E-3); opening it asks
+  // An imported app an older host has not had turned on (M4 E-3)
   unconfirmed: 'not enabled',
 }
 

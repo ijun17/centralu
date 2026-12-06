@@ -275,25 +275,6 @@ export class ProjectCreation {
   }
 
   /**
-   * The folder a new app project would get (#1141): `<parent>/<id>`, in `~/Centralu` unless a parent is given — the
-   * same default, rules and refusals as a new project's folder (`projectFolderTarget`). Checked, nothing made.
-   */
-  appProjectTarget(id: string, parent?: string): ProjectFolderTarget {
-    return projectFolderTarget({ name: id, parent }, parent?.trim() ? null : this.projectsHome())
-  }
-
-  /**
-   * Registers a folder Centralu just made for a new app (#1141) and tells every window. Trusted by default, as an empty
-   * folder Centralu made is (#655): only Centralu's template is in it. An imported app's folder holds someone else's
-   * code, so it is trusted only when the person chose "Import and enable".
-   */
-  async registerMadeFolder(path: string, opts: { trusted?: boolean } = {}): Promise<ProjectInfo> {
-    const info = await this.addProject(path, { trusted: opts.trusted ?? true })
-    this.host.emit({ type: 'projects_changed' })
-    return info
-  }
-
-  /**
    * create_project (#515): a card in the Assistant's own approval slot, with the full path (and the repository, for a
    * clone) on it, and the folder is made only when the person allows it; an empty folder that needs none (`cardFor`) is
    * made and trusted at once. Checked before the card (a refusal costs the person nothing) and again after it (a folder

@@ -29,8 +29,8 @@ const SCANNED: &[&str] = &["keeper/src", "src"];
 const MAY_ASK: &[&str] = &["keeper/src/os/", "keeper/src/start_plan.rs"];
 
 /// The window's OS integration, not the runtime: finding VS Code's `code`, the badge, sounds, the
-/// trash and the file manager, app links and the Quit menu item.
-const WINDOW_INTEGRATION: &[&str] = &["src/ide.rs", "src/os_integration.rs", "src/app_links.rs", "src/quit.rs", "src/sidecar/ending.rs"];
+/// trash and the file manager, and the Quit menu item.
+const WINDOW_INTEGRATION: &[&str] = &["src/ide.rs", "src/os_integration.rs", "src/quit.rs", "src/sidecar/ending.rs"];
 
 /// Today's sites outside the OS layer, with how many each has. Only shrinks.
 const NOT_YET: &[(&str, usize)] = &[
@@ -40,7 +40,7 @@ const NOT_YET: &[(&str, usize)] = &[
     ("src/bin/centralu-keeper.rs", 2),
     // The window's start and quit (step 7). Its own OS integration (the badge, the trash, app links,
     // the Quit menu item) is in `WINDOW_INTEGRATION`'s files, so what is left here is runtime.
-    ("src/lib.rs", 14),
+    ("src/lib.rs", 13),
     ("src/sidecar/mod.rs", 25),
 ];
 

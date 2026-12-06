@@ -172,11 +172,7 @@ packages/agent-host/src/apps/external/desk.ts @typescript-eslint/no-unsafe-type-
 packages/agent-host/src/apps/external/desk.ts @typescript-eslint/unbound-method 1
 packages/agent-host/src/apps/external/discovery.test.ts @typescript-eslint/no-floating-promises 1
 packages/agent-host/src/apps/external/discovery.ts @typescript-eslint/no-unsafe-type-assertion 2
-packages/agent-host/src/apps/external/handover.ts @typescript-eslint/no-unsafe-type-assertion 2
-packages/agent-host/src/apps/external/import-book.ts @typescript-eslint/no-unsafe-type-assertion 3
-packages/agent-host/src/apps/external/imports.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/apps/external/imports.ts @typescript-eslint/no-non-null-assertion 4
-packages/agent-host/src/apps/external/imports.ts @typescript-eslint/no-unsafe-type-assertion 3
+packages/agent-host/src/apps/external/handover.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/apps/external/manifest.ts @typescript-eslint/no-unsafe-type-assertion 4
 packages/agent-host/src/apps/external/notices.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/apps/external/notices.ts @typescript-eslint/no-unsafe-type-assertion 4

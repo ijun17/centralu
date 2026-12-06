@@ -260,8 +260,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'apps.setShared': project(),
   'apps.setOff': project(),
   'apps.setSecret': app(),
-  'apps.review': project(),
-  'apps.enable': project(appInfo),
   'apps.versions': app(),
   'apps.restoreVersion': app(appInfo),
   'apps.reach': session(undefined, (p, q) => ({ ...p, projectId: q.stripMaybe(p.projectId, 'The app') })),
@@ -287,9 +285,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'apps.closeView': view(['instanceId']),
   // The hub's own leases; another machine's ids are passed over (views/view-host.ts `hold`)
   'apps.holdViews': HUB,
-  'apps.importPrepare': HUB,
-  'apps.importCommit': HUB,
-  'apps.importCancel': HUB,
 
   // ── The hub's own ───────────────────────────────────────────────────────────────────────
   'agents.mcpProposals': HUB,

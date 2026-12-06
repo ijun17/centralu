@@ -165,7 +165,7 @@ export type ExternalAppsDeps = {
    * again once the host restarts.
    */
   permissions?: CapabilityBook
-  /** Handover's (E) limits and download — reduced and replaced with a fake by tests. Uses the product's values if absent */
+  /** Handover's (E-1) folder remover — replaced with a failing one by tests. Uses the product's if absent */
   handover?: HandoverOptions
   /**
    * Whether the person shares this project app with their other projects (#371 part A) — read from

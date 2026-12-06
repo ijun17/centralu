@@ -86,7 +86,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `oneLineText` | `(value: unknown, max = Infinity): string` | The one reduction of a name, a task line or a label to one line: a narrower copy lets a bidi override or a NEL through. | app-frames.ts |
 | `osPathBaseName` | `(path: string): string` | The last segment of a native path, under either separator, for code without `node:path` (the mock names a project as the host's `basename` does, on Windows t… | paths.ts |
 | `parseAppKey` | `(key: string): { projectId: string \| null; appId: string; machine?: string } \| null` | Neither id can hold `/`, so the first splits it; a project id never holds `:` (a UUID, or `<machine>.<uuid>`) | app-key.ts |
-| `parseAppLink` | `(link: string): AppLinkParse` |  | app-link.ts |
 | `parseClientFrame` | `(raw: unknown)` |  | client-frames.ts |
 | `parseCliVersion` | `(text: string): string \| null` | Measured shapes (2026-10-05): `2.1.289 (Claude Code)`, `codex-cli 0.160.0`, and Codex's initialize userAgent `centralu/0.160.0 (…) unknown (centralu; 0.1.0)`… | agent-version.ts |
 | `parseEventLenient` | `(raw: unknown): NormalizedEvent \| null` | Drops an unknown event type (docs/protocol.md §4). | events.ts |
@@ -132,7 +131,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `turnsRunning` | `(a: HostActivity \| null \| undefined): number` | Leaves out terminals and project commands: they are kept open for hours, and an update that waited for them would wait for good. | machines.ts |
 | `turnStop` | `(s: { state: SessionState; interruption?: Interruption \| null }): TurnStop \| null` |  | turn-stop.ts |
 | `unheard` | `<T extends { state?: unknown; backgroundTasks?: unknown }>(row: T): T` | A linked machine's session while the hub cannot reach it (docs/state-management.md §7 "An away session is not working"). | session-state.ts |
-| `usesLines` | `(uses: AppUses): string[]` | `uses` in plain words, one line per capability: the one wording on every card that asks (review, trust, notice) | entities/apps.ts |
+| `usesLines` | `(uses: AppUses): string[]` | `uses` in plain words, one line per capability: the one wording on every card that asks (trust, notice) | entities/apps.ts |
 | `waitStands` | `(i: Interruption \| null \| undefined): boolean` | A limit wait always has its time (the reset, or 30 minutes after the stop); one without is no wait | turn-stop.ts |
 | `wireBaseName` | `(path: string): string` | `sub/` is still `sub`. | paths.ts |
 | `wireJoin` | `(...parts: string[]): string` | The empty part (the root) must vanish: `/a.ts` would be absolute, which every check downstream refuses | paths.ts |

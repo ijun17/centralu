@@ -3,7 +3,7 @@ import { changedFileCount, type DevTab, type NormalizedEvent, type SavedCommand 
 import type { AgentPort, DiagnosticsPort, Platform } from '../ports/index.js'
 import { AgentVersionsMock } from './agent-versions.js'
 import { AppReachMock } from './app-reach.js'
-import { AppImportsMock } from './app-imports.js'
+import { AppVersionsMock } from './app-versions.js'
 import { AppRegistry } from './app-registry.js'
 import { AppSettingsMock } from './app-settings.js'
 import { ApprovalsMock } from './approvals.js'
@@ -62,7 +62,7 @@ export class MockPlatform implements Platform {
   private readonly registry = new AppRegistry(this.forward)
   private readonly assistantMock = new AssistantMock(this.clock, this.store, this.toolsMock)
   private readonly appReachMock = new AppReachMock(this.store, this.registry)
-  private readonly appImportsMock = new AppImportsMock(this.clock, this.forward, this.registry)
+  private readonly appVersionsMock = new AppVersionsMock(this.clock, this.forward, this.registry)
   private readonly appSettingsMock = new AppSettingsMock(this.forward, this.registry)
   private readonly rulesMock = new RulesMock(this.forward)
   private readonly approvalsMock = new ApprovalsMock(this.clock, this.forward, this.store, this.rulesMock)
@@ -101,7 +101,7 @@ export class MockPlatform implements Platform {
     ...this.appsMock.apps,
     ...this.appReachMock.apps,
     ...this.appSettingsMock.apps,
-    ...this.appImportsMock.apps,
+    ...this.appVersionsMock.apps,
   }
   readonly projects = {
     ...this.projectsMock.projects,
@@ -135,12 +135,6 @@ export class MockPlatform implements Platform {
 
   constructor(opts: MockOptions = {}) {
     if (opts.now) this.clock.now = opts.now
-    // An app imported without a project lands in a new project folder, as on the host (#1141)
-    this.appImportsMock.makeProject = async (name, parent, trusted) => {
-      const made = await this.projectsMock.projects.create(name, parent)
-      if (!trusted) await this.projectsMock.projects.setTrusted(made.id, false)
-      return { ...made, trusted }
-    }
   }
 
   // The Mac name, so on-screen text does not vary with the machine e2e runs on (Chromium and WebKit)
@@ -333,16 +327,9 @@ export class MockPlatform implements Platform {
   get appUsage() { return this.appSettingsMock.appUsage }
   get forgottenPermissions() { return this.appSettingsMock.forgottenPermissions }
 
-  // app-imports.ts
-  get importSources() { return this.appImportsMock.importSources }
-  get importRefusals() { return this.appImportsMock.importRefusals }
-  get appReviews() { return this.appImportsMock.appReviews }
-  get importPrepares() { return this.appImportsMock.importPrepares }
-  get importCommits() { return this.appImportsMock.importCommits }
-  get importCancels() { return this.appImportsMock.importCancels }
-  get enabledApps() { return this.appImportsMock.enabledApps }
-  get appVersions() { return this.appImportsMock.appVersions }
-  get restoredVersions() { return this.appImportsMock.restoredVersions }
+  // app-versions.ts
+  get appVersions() { return this.appVersionsMock.appVersions }
+  get restoredVersions() { return this.appVersionsMock.restoredVersions }
 
   // projects.ts
   get takenPaths() { return this.projectsMock.takenPaths }
@@ -488,7 +475,6 @@ export class MockPlatform implements Platform {
   emitTerminalExit(...args: Parameters<TerminalsMock['emitTerminalExit']>): ReturnType<TerminalsMock['emitTerminalExit']> { return this.terminalsMock.emitTerminalExit(...args) }
   emitCommandOutput(...args: Parameters<CommandsMock['emitCommandOutput']>): ReturnType<CommandsMock['emitCommandOutput']> { return this.commandsMock.emitCommandOutput(...args) }
   exitCommand(...args: Parameters<CommandsMock['exitCommand']>): ReturnType<CommandsMock['exitCommand']> { return this.commandsMock.exitCommand(...args) }
-  openAppLink(...args: Parameters<SystemMock['openAppLink']>): ReturnType<SystemMock['openAppLink']> { return this.systemMock.openAppLink(...args) }
   setHostBusy(...args: Parameters<KeeperMock['setHostBusy']>): ReturnType<KeeperMock['setHostBusy']> { return this.keeperMock.setHostBusy(...args) }
   agentApply(...args: Parameters<UpdatesMock['agentApply']>): ReturnType<UpdatesMock['agentApply']> { return this.updatesMock.agentApply(...args) }
   offerUpdate(...args: Parameters<UpdatesMock['offerUpdate']>): ReturnType<UpdatesMock['offerUpdate']> { return this.updatesMock.offerUpdate(...args) }

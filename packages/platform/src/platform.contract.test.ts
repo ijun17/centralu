@@ -1328,51 +1328,6 @@ describe('Platform contract: app secrets (web + real host)', () => {
   })
 })
 
-/** An app lands as a project of its own (#1141); a rejection arrives in the host's words */
-describe('Platform contract: app import (web + real host)', () => {
-  it('preparing does not admit it; "Import" lands it as an untrusted project, "Import and enable" as a trusted one where asked — a different key is rejected with the host wording', async () => {
-    const fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-contract-import-')))
-    mkdirSync(join(fixture, 'data'))
-    const source = plantApp(join(fixture, 'src'), 'notes', { uses: { agent: true } })
-    const store = new Store()
-    const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    mgr.projectCreation.useProjectsHome(() => join(fixture, 'Centralu'))
-    const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
-    rt.refresh()
-    mgr.apps.useExternalApps(rt)
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
-    const port = await server.listen()
-    const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
-    try {
-      await waitFor(() => platform.agents.listSessions().then(() => true).catch(() => false))
-      const { token, review } = await platform.apps.importPrepare(source)
-      expect(review).toMatchObject({ appId: 'notes', uses: { agent: true }, source, changed: null })
-      expect(await platform.apps.list()).toEqual([])
-
-      const app = await platform.apps.importCommit(token, { enable: false })
-      expect(app).toMatchObject({ appId: 'notes', root: true, dir: join(fixture, 'Centralu', 'notes'), trusted: false, status: 'untrusted' })
-      expect((await platform.projects.list()).find((p) => p.id === app.projectId)).toMatchObject({ trusted: false })
-
-      const again = await platform.apps.importPrepare(source)
-      // Its folder in ~/Centralu is taken by the first: refused before anything is written, as for a new project
-      await expect(platform.apps.importCommit(again.token, { enable: false })).rejects.toThrow('Something named "notes" is already in')
-      const parent = join(fixture, 'elsewhere')
-      mkdirSync(parent)
-      await expect(platform.apps.importCommit(again.token, { enable: true, reviewKey: 'nope', parent })).rejects.toThrow('What would be enabled is not what you reviewed. Review it again')
-      const enabled = await platform.apps.importCommit(again.token, { enable: true, reviewKey: again.review.reviewKey, parent })
-      expect(enabled).toMatchObject({ appId: 'notes', root: true, dir: join(parent, 'notes'), trusted: true, status: 'stopped' })
-      await expect(platform.apps.importPrepare('http://example.com/a.zip')).rejects.toThrow('Only folders and .zip files on this machine, or https links, can be imported')
-    } finally {
-      await platform.dispose()
-      await mgr.tenure.disposeAll()
-      await rt.dispose()
-      await server.close()
-      store.close()
-      rmSync(fixture, { recursive: true, force: true })
-    }
-  })
-})
 
 /**
  * A local image a reply names, across the real wire: the schema carries the answer both ways, a refusal arrives as an

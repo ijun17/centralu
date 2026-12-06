@@ -276,11 +276,6 @@ export function createRpcHandler(
     'agents.applyVersions': async (p: unknown) => requireAgentVersions().applyNow({ keepQuiet: RpcMethods['agents.applyVersions'].params.parse(p).keepQuiet === true }),
     'agents.setSleepPolicy': async (p: unknown) => requireSleeper().setAfterMinutes(RpcMethods['agents.setSleepPolicy'].params.parse(p).afterMinutes),
     'apps.inlineViews': async (p: unknown) => inlineViews?.list(RpcMethods['apps.inlineViews'].params.parse(p).sessionId) ?? [],
-    'apps.importPrepare': async (p: unknown) => requireExternalApps().prepareImport(RpcMethods['apps.importPrepare'].params.parse(p).source),
-    'apps.importCancel': async (p: unknown) => {
-      requireExternalApps().cancelImport(RpcMethods['apps.importCancel'].params.parse(p).token)
-      return { ok: true as const }
-    },
     'projects.deleteOutlook': async (p: unknown) => ({ folder: (await deleteOutlook?.(RpcMethods['projects.deleteOutlook'].params.parse(p).projectId)) ?? 'stays' }),
     'terminal.close': async (p: unknown) => {
       requireTerminals().close(RpcMethods['terminal.close'].params.parse(p).terminalId)
@@ -603,19 +598,6 @@ export function createRpcHandler(
       // The copy of an app another computer runs, off on this one (#1938) — the manager stores it and the runtime stops it
       mgr.apps.setAppFlag('off', { projectId, appId }, off)
       return { ok: true as const }
-    },
-    // Import (M4 E-3) — prepare (waiting room) → the person looks it over → admit (disabled at first,
-    // with a review step if requested). All the judgment calls are made by the runtime's handoff
-    'apps.importCommit': async ({ token, enable, reviewKey, parent }) => {
-      // An import lands as a project of its own (#1141): `<parent>/<id>`, `~/Centralu` unless the person chose a parent
-      requireExternalApps()
-      return mgr.appSessions.commitImport(token, { enable, ...(reviewKey !== undefined ? { reviewKey } : {}) }, parent)
-    },
-    'apps.review': async ({ appId, projectId }) => {
-      return requireExternalApps().reviewApp({ appId, projectId })
-    },
-    'apps.enable': async ({ appId, projectId, reviewKey }) => {
-      return requireExternalApps().enableApp({ appId, projectId }, reviewKey)
     },
     /*
      * App versions (M4 E-1). For a user-folder app, versions are snapshots the runtime took; for a

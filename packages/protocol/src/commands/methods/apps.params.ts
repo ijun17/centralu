@@ -159,30 +159,6 @@ export const appsParams = {
       .nullable(),
   }),
   /**
-   * docs/apps/handing-over.md "Import (E-3)": stages a folder or .zip (a path, a `file:` address, an https .zip) and
-   * answers the `review`. Discovery never scans the staging, so nothing appears yet. A failed check clears it.
-   */
-  'apps.importPrepare': z.object({ source: z.string().max(4096) }),
-  /**
-   * Arrives turned off (`unconfirmed`); with `enable`, `reviewKey` must be the preparation's, so what turns on is what the
-   * person reviewed. Refused if the id was created meanwhile. Lands as a project `<parent>/<id>` (`~/Centralu` when
-   * absent), trusted only with `enable`; an older host ignores `parent` and uses its user folder.
-   */
-  'apps.importCommit': z.object({
-    token: z.string(),
-    enable: z.boolean().default(false),
-    reviewKey: z.string().optional(),
-    parent: z.string().max(4096).optional(),
-  }),
-  'apps.importCancel': z.object({ token: z.string() }),
-  /**
-   * An import not enabled yet, or one whose `server`/`uses` changed since (`changed`: the declaration it was enabled
-   * with). User-folder apps only; a project app follows the project's trust.
-   */
-  'apps.review': z.object({ appId: AppId, projectId: ProjectId.nullable() }),
-  /** `reviewKey` is checked against the current manifest: refused if it changed since, or if the app was not imported */
-  'apps.enable': z.object({ appId: AppId, projectId: ProjectId.nullable(), reviewKey: z.string() }),
-  /**
    * A user-folder app: host-kept snapshots, `current` the one matching the code. A project app: the git commits that
    * touched its folder (`repo: false` and an empty list outside a repository).
    */

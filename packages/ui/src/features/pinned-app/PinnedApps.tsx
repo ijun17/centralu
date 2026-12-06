@@ -12,7 +12,6 @@ import { MessageAsk } from './MessageAsk.jsx'
 import { useMessageAsk } from './useMessageAsk.js'
 import { UpdatedCue } from './UpdatedCue.jsx'
 import { SecretsPanel, missingSecrets } from './AppSecrets.jsx'
-import { ReviewAndEnable } from '../app-share/ReviewAndEnable.jsx'
 import { VersionsPanel } from '../app-share/VersionsPanel.jsx'
 import { registerSlottedView } from './slots.js'
 import { registerShieldHost } from './dragShield.jsx'
@@ -387,8 +386,6 @@ function Body({
     )
   }
   if (!app) return null
-  // An import awaiting confirmation (M4 E-3), first whether or not it has a view; enabling opens it right here
-  if (app.info.status === 'unconfirmed') return <ReviewAndEnable app={app} />
   if (!app.info.home) {
     return (
       <Notice testId="pinned-no-screen" title="This app has no screen.">

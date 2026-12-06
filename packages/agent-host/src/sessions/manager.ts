@@ -758,8 +758,6 @@ export class SessionManager {
           console.error(`[compact] ${e.sessionId?.slice(0, 8) ?? '?'}: ${errorMessage(err)}`)
         }
       },
-      appProjectTarget: (...a) => self.projectCreation.appProjectTarget(...a),
-      registerMadeFolder: (...a) => self.projectCreation.registerMadeFolder(...a),
       applyStateHint: (...a) => self.events.applyStateHint(...a),
       get appsHub() {
         return self.apps.appsHub

@@ -2,10 +2,10 @@ import { inflateRawSync } from 'node:zlib'
 import { errorMessage } from '@cc/protocol'
 
 /**
- * Zip reading that unpacks an imported app's bundle while validating it, here and not a library: what must be blocked depends
+ * Zip reading that validates an archive while it unpacks it, here and not a library: what must be blocked depends
  * on this file's shape (entry names for zip slip, symlink entries, a declared size that disagrees with the unpacked size,
  * encryption) and a general library defaults toward unpacking anyway, where anything unrecognized is rejected here. It only
- * returns bytes: the caller builds the path from the name it validated (`imports.ts`), so the validated string is the one used.
+ * returns bytes: the caller builds the path from the name it validated, so the validated string is the one used.
  * The need is small: stored (0) and deflate (8), no ZIP64. PKWARE APPNOTE 6.3.x; the central directory is authoritative (the
  * local header's size is 0 with a data descriptor)
  */

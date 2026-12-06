@@ -54,8 +54,8 @@ export function ProjectView({ projectId }: { projectId: string }) {
   // resize observer reports, and the app view laid over it has to move with it
   useLayoutEffect(() => placeSlots())
 
-  // Every app on the screen has its pinned view, which opens itself (`home` when the app can run), so an untrusted or
-  // unconfirmed app shows its reason and button here as in the app view
+  // Every app on the screen has its pinned view, which opens itself (`home` when the app can run), so an untrusted app
+  // shows its reason and button here as in the app view
   const appKeys = visible.flatMap((id) => {
     const p = parsePanelId(id)
     return p?.kind === 'app' ? [p.id] : []

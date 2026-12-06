@@ -1,7 +1,8 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { inspect } from 'node:util'
 import { MANIFEST_FILE, MANIFEST_VERSION } from './manifest.js'
+import { appsFolderOf } from './placement.js'
 import type { AgentTokens, AppRunListed, AppRunRow, RunLedger } from './runs.js'
 import type { BrokerHost } from './desk.js'
 import { eventually } from '../../../../../tooling/test-timing.js'
@@ -36,6 +37,27 @@ export function plantApp(
   }
   writeFileSync(join(dir, MANIFEST_FILE), raw ?? JSON.stringify(manifest, null, 2))
   return dir
+}
+
+/** The marks file an earlier build kept of the apps it imported (M4 E-3); this build leaves it unread */
+export const IMPORTS_FILE = 'app-imports.json'
+
+/**
+ * An app an earlier build imported into the user folder (M4 E-3): its folder under `<dataRoot>/apps`, and the mark that
+ * build wrote in the data folder's marks file, not enabled
+ */
+export function plantImportedApp(dataRoot: string, id: string, over: Record<string, unknown> = {}): string {
+  const dir = plantApp(appsFolderOf(dataRoot, null), id, over)
+  writeImportMark(dataRoot, id, dir)
+  return dir
+}
+
+/** The mark an earlier build wrote when it imported `source` into `dir` as `id`, not enabled, beside the marks already in the file */
+export function writeImportMark(dataRoot: string, id: string, dir: string, at = Date.now(), source = dir): void {
+  const file = join(dataRoot, IMPORTS_FILE)
+  const marks = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>) : {}
+  marks[id] = { source, importedAt: at, inoExact: statSync(dir, { bigint: true }).ino.toString(), confirmed: null }
+  writeFileSync(file, JSON.stringify(marks, null, 2), { mode: 0o600 })
 }
 
 /**

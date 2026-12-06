@@ -2,13 +2,12 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from '
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { folderFingerprint, walkCode } from './fingerprint.js'
-import { IMPORT_LIMITS, listAppFiles, stageLocal } from './imports.js'
 import { AppVersions } from './versions.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
 /**
- * Every reader of an app folder walks it the same way (`folder-walk.ts`): what an import copies is
- * what the fingerprint measures and what a version keeps, as deep as an import may nest folders.
+ * Every reader of an app folder walks it the same way (`folder-walk.ts`): what the fingerprint measures is what a
+ * version keeps, as deep as an app may nest folders.
  */
 
 let root = ''
@@ -28,7 +27,7 @@ const write = (rel: string, text: string) => {
 }
 
 /**
- * A file in the 12th nested folder: deeper than an older build's walk (8, `Snapshot.depth`), within what an import accepts (16)
+ * A file in the 12th nested folder: deeper than an older build's walk (8, `Snapshot.depth`), within the shared depth (16)
  */
 const DEEP = 'a/b/c/d/e/f/g/h/i/j/k/l/deep.mjs'
 
@@ -88,7 +87,7 @@ describe('one walk over an app folder', () => {
     expect(folderFingerprint(app)).toBe(snap.stamp)
   })
 
-  it('an import copies what the fingerprint measures, as deep, plus the node_modules it brings — never a dot-name or __MACOSX', () => {
+  it("the fingerprint measures the app's own code, as deep as an app nests it, never the node_modules, a dot-name or __MACOSX", () => {
     write('centralu.app.json', '{}')
     write('server.mjs', '// server')
     write('ui/index.html', '<p>hi</p>')
@@ -97,29 +96,6 @@ describe('one walk over an app folder', () => {
     write('__MACOSX/._server.mjs', '')
     write('node_modules/dep/index.js', '// installed')
     write('lib/node_modules/nested/index.js', '// installed')
-
-    const staged = stageLocal(app, join(root, 'staged'), IMPORT_LIMITS)
-    const code = ['a/b/c/d/e/f/g/h/i/j/k/l/deep.mjs', 'centralu.app.json', 'server.mjs', 'ui/index.html']
-    const deps = ['lib/node_modules/nested/index.js', 'node_modules/dep/index.js']
-    // The fingerprint and a version measure the app's own code, as deep as an import nests it
-    expect(measured(app)).toEqual(code)
-    // An import moves the installed packages too, as it always did
-    expect(staged.files.map((f) => f.path).sort()).toEqual([...code, ...deps].sort())
-    expect(readFileSync(join(root, 'staged', 'node_modules', 'dep', 'index.js'), 'utf8')).toBe('// installed')
-    expect(measured(join(root, 'staged'))).toEqual(code)
-    expect(staged.skipped).toEqual([
-      { path: '.env', why: 'hidden' },
-      { path: '__MACOSX/', why: 'hidden' },
-    ])
-  })
-
-  it("the re-review of an imported app lists the node_modules files it has on disk, never as 'not copied'", () => {
-    write('centralu.app.json', '{}')
-    write('server.mjs', '// server')
-    write('node_modules/dep/index.js', '// installed')
-    write('.env', 'SECRET=1')
-    const listed = listAppFiles(app, IMPORT_LIMITS)
-    expect(listed.files.map((f) => f.path)).toEqual(['centralu.app.json', 'node_modules/dep/index.js', 'server.mjs'])
-    expect(listed.skipped).toEqual([{ path: '.env', why: 'hidden' }])
+    expect(measured(app)).toEqual(['a/b/c/d/e/f/g/h/i/j/k/l/deep.mjs', 'centralu.app.json', 'server.mjs', 'ui/index.html'])
   })
 })

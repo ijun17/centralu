@@ -226,7 +226,6 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     composerFocusFor: null as string | null,
     usageOpen: false,
     settingsOpen: false,
-    importDialog: null as { source: string; fromLink: boolean; at: number } | null,
     update: null,
     hostRequests: [],
     hostRequestsHeard: 0,

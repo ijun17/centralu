@@ -4,9 +4,9 @@ import { GridSpan } from './grid.js'
 import { AppId } from './ids.js'
 
 /**
- * An external app's status (docs/apps/trust-lifecycle-calls.md; `error` says why). `untrusted` and `unconfirmed` (an
- * import not turned on yet, or whose `server`/`uses` changed since) never start, attach to no session and refuse every
- * call. `stopped` starts on first need; `crashed` starts again after a backoff; `failed` waits for `apps.restart`.
+ * An external app's status (docs/apps/trust-lifecycle-calls.md; `error` says why). `untrusted` and `unconfirmed` never start,
+ * attach to no session and refuse every call; `unconfirmed` is sent only by an older host, kept as the protocol only grows.
+ * `stopped` starts on first need; `crashed` starts again after a backoff; `failed` waits for `apps.restart`.
  */
 export const ExternalAppStatus = z.enum([
   'invalid',
@@ -67,15 +67,9 @@ export const ExternalAppInfo = z.object({
     .optional(),
   /** Which linked machine the app lives on; absent or null for the hub's own (a user-folder app is otherwise ambiguous) */
   machine: z.string().nullable().optional(),
-  /**
-   * A user-folder app imported from outside: where from, when, and when the person turned it on (null: not yet). Kept
-   * by the host outside the app's folder
-   */
+  /** A user-folder app imported from outside, and when the person turned it on: sent only by an older host, kept as the protocol only grows */
   imported: z.object({ source: z.string(), at: z.number(), confirmedAt: z.number().nullable() }).optional(),
-  /**
-   * The panel span the manifest recommends (`view.span`), checked and clamped by the host. A default only: the person's
-   * choices come first; absent: 1 × 1
-   */
+  /** The panel span the manifest recommends (`view.span`), clamped by the host: a default the person's choices override; absent: 1 × 1 */
   span: GridSpan.optional(),
   /**
    * A project app shared with the person's other projects (`apps.setShared`). Absent: not shared, also from an older
@@ -101,41 +95,6 @@ export const ExternalAppInfo = z.object({
   busy: z.string().optional(),
 })
 export type ExternalAppInfo = z.infer<typeof ExternalAppInfo>
-
-/**
- * What a person sees before turning an imported app on: what it runs, what it will use, its secrets and files, and
- * what is not carried over (a dot name, a symlink) with why. `reviewKey` binds `server` and `uses`: sent back to turn it
- * on and checked against that same manifest, so what was reviewed is what runs. `changed`: null for a first import.
- */
-
-export const AppReview = z.object({
-  appId: AppId,
-  name: z.string(),
-  version: z.string(),
-  description: z.string(),
-  server: z.object({ command: z.string(), args: z.array(z.string()) }),
-  uses: AppUses,
-  secrets: z.array(z.string()),
-  home: z.string().nullable(),
-  viewOrigin: z.enum(['opaque', 'app']),
-  files: z.array(z.object({ path: z.string(), bytes: z.number() })),
-  totalBytes: z.number(),
-  skipped: z.array(z.object({ path: z.string(), why: z.string() })),
-  warnings: z.array(z.string()),
-  reviewKey: z.string(),
-  source: z.string(),
-  changed: z
-    .object({
-      server: z.boolean(),
-      uses: z.boolean(),
-      was: z.object({
-        server: z.object({ command: z.string(), args: z.array(z.string()) }),
-        uses: AppUses,
-      }),
-    })
-    .nullable(),
-})
-export type AppReview = z.infer<typeof AppReview>
 
 /**
  * One run of an external app. Arguments only as a summary and a hash; the raw ones are kept in `failure` for the last
@@ -244,7 +203,7 @@ export const AppVersions = z.discriminatedUnion('kind', [
 ])
 export type AppVersions = z.infer<typeof AppVersions>
 
-/** `uses` in plain words, one line per capability: the one wording on every card that asks (review, trust, notice) */
+/** `uses` in plain words, one line per capability: the one wording on every card that asks (trust, notice) */
 export function usesLines(uses: AppUses): string[] {
   const out: string[] = []
   if (uses.agent === true) out.push('Run your default agent in a new session')

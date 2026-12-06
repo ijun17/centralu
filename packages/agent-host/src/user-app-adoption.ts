@@ -349,8 +349,6 @@ export class UserAppAdoption {
 
   private async adopt(app: ExternalAppInfo): Promise<void> {
     const path = spelled(app.dir)
-    // An import the person has not enabled stays off: its project starts untrusted, and trusting it is enabling it
-    const held = app.status === 'unconfirmed' || (app.imported !== undefined && app.imported.confirmedAt === null)
     let projectId = this.deps.store.projects.findProjectByPath(path)?.id ?? randomUUID()
     // The files first: copies, made only where the new key has none, so an interrupted run repeats them harmlessly. The copy
     // can take a while (it does not hold the host): a project added at this folder meanwhile is the one the files belong to
@@ -366,8 +364,8 @@ export class UserAppAdoption {
     mkdirSync(join(app.dir, ADOPTION_MARK[0]), { recursive: true })
     writeFileSync(join(app.dir, ...ADOPTION_MARK), `${mark}\n`)
     this.retries.delete(app.appId)
-    const moved = this.deps.store.adoption.carry(app.appId, { path, name: basename(path), trusted: !held, newId: projectId }, mark)
+    const moved = this.deps.store.adoption.carry(app.appId, { path, name: basename(path), newId: projectId }, mark)
     this.deps.sessionsMoved(moved.sessions, moved.projectId)
-    console.error(`[apps] user-folder app ${app.appId} is now the app of project ${moved.projectId} (${path})${held ? ', untrusted until enabled' : ''}`)
+    console.error(`[apps] user-folder app ${app.appId} is now the app of project ${moved.projectId} (${path})`)
   }
 }

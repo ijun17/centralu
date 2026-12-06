@@ -47,7 +47,6 @@ With the limited credential: runs.
 - `apps.reach`
 - `apps.restart`
 - `apps.restoreVersion`
-- `apps.review`
 - `apps.runs`
 - `apps.usage`
 - `apps.versions`
@@ -148,8 +147,6 @@ With the limited credential: waits for the person's card in the window and runs 
 - `agents.deleteSession`
 - `agents.installTool`
 - `agents.signIn`
-- `apps.enable`
-- `apps.importCommit`
 - `apps.remove`
 - `host.trustDevTab`
 - `machines.acceptVersions`
@@ -193,8 +190,6 @@ With the limited credential: refused, never a card: the person's own answers and
 - `agents.respondApproval`
 - `apps.closeView`
 - `apps.holdViews`
-- `apps.importCancel`
-- `apps.importPrepare`
 - `apps.inlineReopen`
 - `apps.invoke`
 - `apps.openView`

@@ -31,7 +31,7 @@ them is reviewed at the deep tier (`.centralu/tiers.json`, `pnpm tier`).
 | [keeper.md](keeper.md) | The keeper's control socket and the front door |
 | [signed-content.md](signed-content.md) | Signed content, and local content signing |
 | [app-servers.md](app-servers.md) | An app's server: code running as the person |
-| [imported-apps.md](imported-apps.md) | Imported apps and app links |
+| [imported-apps.md](imported-apps.md) | Apps an earlier build imported |
 | [app-views.md](app-views.md) | An app's views: the sandbox in layers |
 | [desktop.md](desktop.md) | Desktop command permissions, project files and native handoff, images a reply names |
 | [windows.md](windows.md) | What differs on Windows, and what holds it |

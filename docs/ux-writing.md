@@ -92,8 +92,7 @@ The common shape is "Could not <verb> <what>: <reason>", with a way to try again
   sidebar" then "They keep running — this is another way to look at them" (`grid/GridView.tsx`); "No
   versions yet. One is kept the first time the app starts." (`app-share/VersionsPanel.tsx`).
 - Short where the next step is plain: "No commits yet", "No changes", "No results", "The session archive is empty".
-- Breaks it: "Empty" (`files/FileTree.tsx`) and "None." (`app-share/AppReviewDetails.tsx`) say less than
-  their neighbours. Periods are mixed: "No projects yet." and "No runs yet." have one, most do not
+- Breaks it: "Empty" (`files/FileTree.tsx`) says less than its neighbours. Periods are mixed: "No projects yet." and "No runs yet." have one, most do not
   (settled in section 3).
 
 ### 1.7 Counts and times

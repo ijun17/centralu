@@ -99,8 +99,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'apps.errors': { appId: 'no-such-app', projectId: P },
   // A conversation that never opened a view — holds no view (M4 B-1)
   'apps.inlineViews': { sessionId: S },
-  // Cancels a nonexistent import — passes through quietly (M4 E-3)
-  'apps.importCancel': { token: 'no-such-import' },
   // A capability question and its remembered answer (M4 D-4) — nothing is being asked, and a nonexistent app has no remembered answer (an empty list). Forgetting something that does not exist is fine
   'apps.permissions': { appId: 'no-such-app', projectId: P },
   'apps.forgetPermission': { appId: 'no-such-app', projectId: P, capability: 'agent:claude' },
@@ -203,10 +201,6 @@ const SKIP: Record<string, string> = {
   'apps.viewMessage': 'needs an open inline view from an app tool with a view that the session called (covered by inline-views.test.ts with a real app)',
   'apps.inlineReopen': 'needs a collapsed inline view — covered by the same test (the cap and reopening)',
   'apps.setSecret': 'needs an app that declares a secret — writes the secret value onto this machine (covered by app-secrets.test.ts with a real app)',
-  'apps.importPrepare': "needs a folder or zip to import — writes into the data folder's staging area (covered by apps/external/imports.test.ts and platform.contract.test.ts)",
-  'apps.importCommit': 'needs the token from a prepared import — brings the app into the user folder (covered by the same test)',
-  'apps.review': 'needs an imported app (covered by the same test)',
-  'apps.enable': 'needs an imported app and the key from its confirmation dialog (covered by the same test)',
   'apps.versions': 'needs an external app — user-folder apps use a snapshot, project apps use git (covered by app-versions.test.ts with a real repository)',
   'apps.restoreVersion': 'needs a user-folder app with a saved version — overwrites the app folder (covered by apps/external/versions.test.ts)',
 }

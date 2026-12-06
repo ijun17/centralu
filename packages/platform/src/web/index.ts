@@ -365,10 +365,6 @@ class WebSystemPort implements SystemPort {
     if (!tab) throw new Error('The browser blocked the new tab — allow pop-ups for this page')
     tab.opener = null
   }
-  onAppLink(_cb: (link: string) => void): () => void {
-    // No OS hands links to a browser
-    return () => {}
-  }
 }
 
 const NO_DESKTOP_TRASH = 'A browser has no trash — use the desktop app to delete files'
@@ -436,12 +432,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       setShared: (appId, projectId, shared) => done(rpc.call('apps.setShared', { appId, projectId, shared })),
       setOff: (appId, projectId, off) => done(rpc.call('apps.setOff', { appId, projectId, off })),
       setSecret: (appId, projectId, name, value, machine) => done(rpc.call('apps.setSecret', { appId, projectId, name, value, ...on(machine) })),
-      importPrepare: (source) => rpc.call('apps.importPrepare', { source }),
-      importCommit: (token, { enable, reviewKey, parent }) =>
-        rpc.call('apps.importCommit', { token, enable, ...(reviewKey !== undefined ? { reviewKey } : {}), ...(parent ? { parent } : {}) }),
-      importCancel: (token) => done(rpc.call('apps.importCancel', { token })),
-      review: (appId, projectId) => rpc.call('apps.review', { appId, projectId }),
-      enable: (appId, projectId, reviewKey) => rpc.call('apps.enable', { appId, projectId, reviewKey }),
       versions: (appId, projectId, machine) => rpc.call('apps.versions', { appId, projectId, ...on(machine) }),
       restoreVersion: (appId, projectId, id, machine) => rpc.call('apps.restoreVersion', { appId, projectId, id, ...on(machine) }),
     },

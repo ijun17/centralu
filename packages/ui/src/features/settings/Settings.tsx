@@ -383,8 +383,6 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
   const stopApp = useStore((s) => s.stopApp)
   // Kept running for background work (#1236): what for, and Stop, as on its sidebar row
   const busy = app.info.status === 'running' ? (app.info.busy ?? null) : null
-  const toggleSettings = useStore((s) => s.toggleSettings)
-  const openApp = useStore((s) => s.openApp)
   const removeUserApp = useStore((s) => s.removeUserApp)
   const [confirming, setConfirming] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -428,27 +426,6 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
       {app.info.status === 'untrusted' && app.projectId && (
         // The same card as the project's row, with its apps listed (#1141)
         <TrustProjectButton projectId={app.projectId} testId="external-app-trust" className="mt-1.5" />
-      )}
-      {/* An imported app (M4 E-3) — where it came from, and, if it is waiting on the person's confirmation, the path to that confirmation */}
-      {app.info.imported && (
-        <p className="mt-1 break-words text-xs text-ink-faint" data-testid="external-app-imported">
-          Imported from {app.info.imported.source}
-        </p>
-      )}
-      {app.info.status === 'unconfirmed' && (
-        <Button
-          variant="primary"
-          onRaised
-          size="sm"
-          className="mt-1.5"
-          onClick={() => {
-            toggleSettings(false)
-            openApp(app.projectId, app.appId)
-          }}
-          data-testid="external-app-review"
-        >
-          Review and enable…
-        </Button>
       )}
       <SecretsLine app={app} />
       {/* What can be set on the app, on one line under what it says about itself */}

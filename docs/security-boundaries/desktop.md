@@ -16,11 +16,9 @@ the grants and the call sites to each other, and fails on `remote` or a wildcard
 permissions have no call site to hold them to, so the test names every one that is granted: adding
 a plugin, or widening one, is a change to that list. The one widening so far is a scoped `opener:allow-open-url` for
 `vscode://vscode-remote/ssh-remote+*` (VS Code's Remote-SSH links for a linked machine's project, #82); the test holds
-it to that one pattern. It also holds the app-link setup (M4 E-4) to
-one URL scheme, `centralu`, and no deep-link plugin.
+it to that one pattern.
 
-Measured on a real Tauri instance (#186, when there were 12; `take_app_links` came with app links,
-M4 E-4, and the five keeper commands came with #280 — `host_build`, `switch_host_build` (gone with #1895 step 4 PR 3), `background_mode`,
+Measured on a real Tauri instance (#186, when there were 12; the five keeper commands came with #280 — `host_build`, `switch_host_build` (gone with #1895 step 4 PR 3), `background_mode`,
 `set_background_mode`, `quit_and_stop_agents` — and none of those has been measured this way): all 12 answer from the main page, in dev and in a
 `tauri://localhost` debug build. From an app frame holding a leaked invoke key, 60 of 60 calls were
 refused by the permission check and none reached a handler.

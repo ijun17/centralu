@@ -412,8 +412,6 @@ export class InlineViews {
     const info = this.deps.rt.list().find((a) => sameApp(a, ref))
     if (!info) return 'This app was removed'
     if (info.status === 'untrusted') return "This app's project is no longer trusted"
-    // An imported app waiting for review (E-3) — if what runs after enabling it changed, the view's HTML is also code from before the person reviewed it again
-    if (info.status === 'unconfirmed') return info.error ?? 'This imported app is not enabled'
     if (info.status === 'invalid') return `This app's manifest is invalid: ${info.error ?? 'unknown error'}`
     // Turned off on this computer (#1938): it reads stopped, but no call restarts it, so its view has nothing to call
     if (info.off === true) return 'This app was turned off on this computer'

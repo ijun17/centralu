@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -180,35 +180,6 @@ describe('restore', () => {
     expect(() => rt.restoreVersion(ref, 'nope')).toThrow('That version is no longer kept')
     expect(() => rt.restoreVersion({ projectId: 'p1', appId: 'ver' }, 'x')).toThrow("A project app's versions are its git history; restore it with git")
     expect(() => rt.snapshots({ projectId: 'p1', appId: 'ver' })).toThrow('Project apps are versioned by git')
-  })
-})
-
-describe('an imported app\'s versions', () => {
-  it('the state it arrived in is the first version, and restoring to a version with a different server asks again', async () => {
-    rmSync(appDir(), { recursive: true })
-    const src = join(root, 'src', 'imp')
-    mkdirSync(src, { recursive: true })
-    writeFileSync(join(src, MANIFEST_FILE), JSON.stringify(manifest({ id: 'imp' })))
-    writeFileSync(join(src, 'version.txt'), 'imported')
-    make()
-    const imp: AppRef = { projectId: null, appId: 'imp' }
-    const { token, review } = await rt.prepareImport(src)
-    rt.commitImport(token, { enable: true, reviewKey: review.reviewKey })
-    const [first] = rt.snapshots(imp)
-    expect(first).toMatchObject({ reason: 'imported', current: true })
-
-    // The person changes the command, re-enables it, and runs it
-    const dir = join(dataRoot, 'apps', 'imp')
-    writeFileSync(join(dir, MANIFEST_FILE), JSON.stringify(manifest({ id: 'imp', server: { command: process.execPath, args: [APP, '--env', 'OTHER'] } })))
-    rt.refresh()
-    rt.enableApp(imp, rt.reviewApp(imp).reviewKey)
-    expect((await rt.call(imp, 'version', {}, { kind: 'view' })).status).toBe('ok')
-    expect(rt.snapshots(imp)).toHaveLength(2)
-
-    // Restoring to the imported version differs from what server was enabled with — asks again
-    const back = rt.restoreVersion(imp, first!.id)
-    expect(back.status).toBe('unconfirmed')
-    expect((await rt.call(imp, 'version', {}, { kind: 'view' })).status).toBe('rejected')
   })
 })
 

@@ -89,8 +89,8 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | Shared app | A project app its project lets other projects' sessions attach | `app_shared:<project>/<app>` setting, `packages/agent-host/src/sessions/app-access.ts` | public |
 | Off on this computer | A project app the person turned off on one computer (its switch: "Runs on this computer"), because another computer runs it for the same repository: it never starts there and no session there gets it. Its status reads `stopped`, with `off` | `app_off:<project>/<app>` setting, `off` on `ExternalAppInfo`; [plans/remote-hub.md](plans/remote-hub.md) §13.7 | disabled |
 | Reaching an app | A session uses an app `app find` shows it: its own project's, the root apps, and the apps other projects share with it. There is no attach step: `app call` reaches the app | `packages/agent-host/src/sessions/app-access.ts`, `session-apps.ts`, `tools/app-tool.ts`; [apps/other-projects-apps.md](apps/other-projects-apps.md) | attach, install |
-| App status | Derived each time, first match wins: `invalid`, `untrusted`, `unconfirmed`, `failed`, `running`, `starting`, `crashed`, `stopped` (an app off on this computer reads `stopped`, #1938) | `ExternalAppStatus`, `entities/apps.ts`; `ExternalApps.status`, `runtime.ts` | |
-| Unconfirmed | An imported user-folder app the person has not enabled, or whose `server` or `uses` changed since. An import now lands as a root app, whose project's trust is its enabling | `packages/agent-host/src/apps/external/import-book.ts` | |
+| App status | Derived each time, first match wins: `invalid`, `untrusted`, `failed`, `running`, `starting`, `crashed`, `stopped` (an app off on this computer reads `stopped`, #1938); `unconfirmed` comes only from an older host | `ExternalAppStatus`, `entities/apps.ts`; `ExternalApps.status`, `runtime.ts` | |
+| Unconfirmed | An older host's imported user-folder app the person has not enabled there. This build reviews no app: a user-folder app is trusted because the person put it there | `ExternalAppStatus`, `entities/apps.ts` | |
 | View | An app's screen (an MCP Apps `ui://` resource). An open one is a **view instance** with its own id | `packages/agent-host/src/views/view-host.ts` | iframe |
 | Inline view | A view opened under the tool card of the call that produced it | `app_view` event, `events.ts`; `packages/agent-host/src/inline-views.ts` | |
 | Pinned view | The view the manifest's `home` tool opens in the app's screen (and reused by the project screen's panel) | `packages/agent-host/src/app-home-view.ts` | home page |
@@ -358,7 +358,7 @@ Where it is stored:
   bookkeeping (`min_reader_version`, deferred migrations) and settings such as updates.
 
 Outside the store: the app's code (its folder), data (`<data>/app-data/`), secrets (`<data>/app-secrets.json`),
-import confirmations (`<data>/app-imports.json`), kept versions (`<data>/app-versions/`), logs (`<data>/app-logs/`).
+an earlier build's import marks (`<data>/app-imports.json`, unread), kept versions (`<data>/app-versions/`), logs (`<data>/app-logs/`).
 
 ### 2.4 Layout, history and usage
 

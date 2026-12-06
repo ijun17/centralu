@@ -4,7 +4,7 @@ import type { TrashFlow } from './trash-flow.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
 import { APP_BUILDERS_KEY } from '../dev-services/store/user-app-adoption.js'
 import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapability } from '../apps/external/runtime.js'
-import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, ProjectInfo, SessionInfo, ToolName } from '@cc/protocol'
+import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
 import { lowestPreset, UNKNOWN_PRESET } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
@@ -18,7 +18,6 @@ import { isInside } from '../dev-services/path-guard.js'
 import { rpcError } from '../rpc-error.js'
 import { bodyRefusal } from '../mail/rules.js'
 import { MailRefused } from '../mail/port.js'
-import { realOs } from '../os/real.js'
 
 /** Why app check has no app to check, as an agent reads it; the MCP module words it (`APP_CHECK_TEXTS`, tools/app-call-texts.ts) */
 export type AppCheckTexts = {
@@ -37,10 +36,6 @@ export type AppSessionsHost = {
   createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; askedBy?: string; forkedFrom?: string; lsp?: boolean; }) => Promise<SessionInfo>
   /** The project's trust as a git read needs it (`ProjectRegistry.gitTrust`) */
   gitTrust: (projectId: string | null) => { trusted: boolean }
-  /** Where a new app project's folder goes (#1141): `ProjectCreation.appProjectTarget` */
-  appProjectTarget: (id: string, parent?: string) => { path: string; isDefault: boolean }
-  /** Registers a folder made for a new app as a trusted project, and tells the windows: `ProjectCreation.registerMadeFolder` */
-  registerMadeFolder: (path: string, opts?: { trusted?: boolean }) => Promise<ProjectInfo>
   /** Mail from an app to a session, its task (`MailSessionsView.appMail`): the mail's id */
   appMail: (app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }) => string
   listSessions: () => SessionInfo[]
@@ -57,33 +52,6 @@ export type AppSessionsHost = {
  */
 export class AppSessions {
   constructor(private readonly host: AppSessionsHost) {}
-
-  /**
-   * Brings a staged import in as a new project of its own (#1141, `apps.importCommit`): a folder `<parent>/<id>`
-   * (`~/Centralu` unless a parent is given), registered trusted only for "Import and enable" — an untrusted project's
-   * app never runs, and trusting the project is enabling it. The code it arrived with is kept as its first version
-   * when Centralu keeps its versions (outside git). A folder that fails to register is removed again.
-   */
-  async commitImport(token: string, opts: { enable: boolean; reviewKey?: string }, parent?: string): Promise<ExternalAppInfo> {
-    const rt = this.host.appsHub?.rt
-    if (!rt) throw rpcError('External apps are unavailable — there is nowhere to bring an app in')
-    const id = rt.stagedAppId(token)
-    if (id === null) throw rpcError('This import is no longer waiting (it was cancelled, or 30 minutes passed). Review it again')
-    const target = this.host.appProjectTarget(id, parent)
-    rt.commitImportAsProject(token, opts, target)
-    let projectId: string
-    try {
-      projectId = (await this.host.registerMadeFolder(target.path, { trusted: opts.enable })).id
-    } catch (e) {
-      realOs().files.rmSync(target.path, { recursive: true, force: true })
-      throw e
-    }
-    rt.refresh()
-    const app = rt.list().find((a) => a.projectId === projectId && a.root === true)
-    if (!app) throw rpcError(`The app was brought in and registered, but discovery did not find it: ${target.path}`)
-    rt.keepArrivedVersion({ projectId, appId: app.appId })
-    return rt.list().find((a) => a.projectId === projectId && a.root === true) ?? app
-  }
 
   /**
    * The app `app check` restarts for a session: one it can edit, which is an app in its folder (design §6 "app check").

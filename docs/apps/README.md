@@ -47,8 +47,6 @@ another host has not been tested.
   project reaches none.
 - Export (plan E-2) and sharing through a team server are not built: an app is shared by sending
   its folder or a zip of it, or by committing a project app.
-- App links arrive on macOS only, and have been exercised by hand, not in CI ([handing-over.md](handing-over.md#app-links-e-4)). An https
-  host given by name is not checked for resolving to a private address.
 - Dragging an item out of a view ([view-theme-layout-drag.md](view-theme-layout-drag.md#dragging-an-item-out-of-a-view-308)) has run only in Playwright's Chromium and WebKit, not in the
   packaged app's WKWebView or in WebView2; the end point's coordinates there are taken from those
   engines' measurements. During such a drag the page hears nothing, so no drop target lights up.
@@ -65,4 +63,4 @@ another host has not been tested.
 | [attaching.md](attaching.md) | Attaching apps to sessions: which session gets which apps, Claude and Codex, long calls and cancellation |
 | [other-projects-apps.md](other-projects-apps.md) | Another project's apps, on demand |
 | [broker-and-rpcs.md](broker-and-rpcs.md) | The broker (agents, other apps, host data), RPCs and events |
-| [handing-over.md](handing-over.md) | Handing apps over: import, versions, app links |
+| [handing-over.md](handing-over.md) | Handing apps over: versions |

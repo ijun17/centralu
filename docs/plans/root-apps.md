@@ -74,7 +74,7 @@ MCP server) follows while the host runs. Its state is carried from `_user/<id>` 
 | Runs and kept failures | Moved to the project (`project_id` set) |
 | Builder map, sessions | Map entry added; the app's sessions (builder, its agents) move into the project |
 | Attachments (`session_apps:*`), grid panels, view origin port, the window's spans and open app | Rewritten or copied to the new key |
-| Trust | Trusted, except an imported app the person never enabled (untrusted: trusting it is enabling it) |
+| Trust | Trusted: the app's own code already runs without a person's check, so holding back its folder's hooks and settings would add a rule without adding safety (owner) |
 
 The adopted folders are recorded (`apps.adoptedUserApps`, bound to a random mark written in the folder,
 `.centralu/adopted`), so a project the person later deletes is not brought back at the next start, and a

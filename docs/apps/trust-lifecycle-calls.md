@@ -48,9 +48,8 @@ either to act.
   the names until their next thread, but every call is checked again and refused. Repository
   settings follow at a session's next restart or resume, and the UI says so when sessions are
   running.
-- **User-folder apps** are trusted: the person put them there. An app **imported** from elsewhere
-  is someone else's code, so it gets its own confirmation: it arrives turned off and runs only
-  after the person has seen what it runs ([handing-over.md](handing-over.md)). A project app that arrives with `git pull` is
+- **User-folder apps** are trusted: the person put them there, an app an earlier build imported
+  included ([imported-apps.md](../security-boundaries/imported-apps.md)). A project app that arrives with `git pull` is
   governed by the project's trust above; it gets no second gate. That trust also stands for what an
   app declares in `uses` (#2237): it runs with no card under every preset (#2633; [app-servers.md](../security-boundaries/app-servers.md#design-2237-2633-a-trusted-projects-declared-uses-is-the-consent)).
 
@@ -74,8 +73,8 @@ The app's environment is the host's **minus** every `CC_*` and `CENTRALU_*` vari
 WebSocket token is among them, and with it an app could call every RPC), plus the declared secrets,
 `CENTRALU_APP_ID` and `CENTRALU_APP_DATA`. Its working directory is its folder.
 
-Status in the list: `invalid`, `untrusted`, `unconfirmed` (an imported app the person has not
-enabled, or whose `server` or `uses` changed since, [handing-over.md](handing-over.md)), `stopped`, `starting`, `running`,
+Status in the list: `invalid`, `untrusted`, `unconfirmed` (only from an older host: an imported app the person
+has not enabled there, [imported-apps.md](../security-boundaries/imported-apps.md)), `stopped`, `starting`, `running`,
 `crashed` (the last start or run failed; the next need retries), `failed` (stopped after three).
 
 ## One call path

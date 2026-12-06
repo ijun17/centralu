@@ -1,6 +1,5 @@
 import type { AlertKind, SystemPort, WindowAction } from '../ports/index.js'
 import { badgeCount } from '../capabilities.js'
-import { deliver } from '../deliver.js'
 
 /** The OS side the mock stands in for: notifications, the dock badge, pickers, the window and app links */
 export class SystemMock {
@@ -10,14 +9,6 @@ export class SystemMock {
   /** As a shell refusing the dialog (#972) */
   pickFails: string | null = null
   readonly pickedFileAsks: { title: string; extensions: string[] }[] = []
-  private readonly appLinkListeners = new Set<(link: string) => void>()
-  /** Kept until taken, as Tauri's `take_app_links` (#424: WebKit starts the UI after e2e hands the link over) */
-  private readonly pendingAppLinks: string[] = []
-  /** Raw, unfiltered by the shell */
-  openAppLink(link: string): void {
-    if (this.appLinkListeners.size === 0) this.pendingAppLinks.push(link)
-    deliver(this.appLinkListeners, link)
-  }
   readonly notifications: { title: string; body: string }[] = []
   readonly opened: { path: string; line?: number }[] = []
   readonly openedUrls: string[] = []
@@ -57,11 +48,6 @@ export class SystemMock {
       this.pickedFileAsks.push(opts)
       if (this.pickFails) throw new Error(this.pickFails)
       return this.nextPickedFile
-    },
-    onAppLink: (cb: (link: string) => void) => {
-      this.appLinkListeners.add(cb)
-      for (const link of this.pendingAppLinks.splice(0)) cb(link)
-      return () => void this.appLinkListeners.delete(cb)
     },
   }
 

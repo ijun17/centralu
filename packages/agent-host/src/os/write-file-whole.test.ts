@@ -36,7 +36,7 @@ describe.each(['posix', 'windows'] as const)('writeFileWhole on %s', (family) =>
     const files = f.wrap({
       renameSync: (real, from, to) => (temps.push({ path: from, mode: f.os.files.statSync(String(from)).mode & 0o777 }), real(from, to)),
     })
-    expect(writeFileWhole(files, f.path, 'a', { mode: 0o600 })).toBe(true)
+    writeFileWhole(files, f.path, 'a', { mode: 0o600 })
     writeFileWhole(files, f.path, 'b', { mode: 0o600 })
     expect(f.read()).toBe('b')
     expect(f.names()).toEqual(['file.json'])
@@ -67,16 +67,6 @@ describe.each(['posix', 'windows'] as const)('writeFileWhole on %s', (family) =>
     const files = f.wrap({ renameSync: () => { throw refusal('ENOSPC') }, rmSync: () => { throw refusal('EBUSY') } })
     expect(() => writeFileWhole(files, f.path, 'new')).toThrow(/ENOSPC/)
     expect(f.names().filter((n) => n.endsWith('.tmp'))).toHaveLength(1)
-  })
-
-  it('with create, writes while there is no file, and answers false over one, leaving it and no temp file', () => {
-    const f = folder(family)
-    expect(writeFileWhole(f.os.files, f.path, 'first', { create: true })).toBe(true)
-    expect(writeFileWhole(f.os.files, f.path, 'second', { create: true })).toBe(false)
-    expect(f.read()).toBe('first')
-    expect(f.names()).toEqual(['file.json'])
-    expect(() => writeFileWhole(f.wrap({ linkSync: () => { throw refusal('EPERM') } }), f.path + '2', 'x', { create: true })).toThrow(/EPERM/)
-    expect(f.names()).toEqual(['file.json'])
   })
 })
 

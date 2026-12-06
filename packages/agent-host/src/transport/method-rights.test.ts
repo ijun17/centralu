@@ -24,8 +24,6 @@ describe('the method classification (#1405)', () => {
       'projects.setCommands',
       'projects.setWorktreeSetup',
       'apps.remove',
-      'apps.enable',
-      'apps.importCommit',
       'machines.add',
       'machines.remove',
       'machines.install',

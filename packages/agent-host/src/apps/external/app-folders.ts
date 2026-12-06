@@ -33,13 +33,9 @@ export type FoldersHost = {
   /** Apps being removed, by `appKeyOf` — none of them starts again while its folder moves (`blocker`) */
   readonly removing: Set<string>
   readonly lifecycle: AppLifecycle
-  /** Drops the imported-app mark (E-3) */
-  forgetImport(appId: string): void
 }
 
 export type UserAppSpec = { id: string; name: string; description: string; server: { command: string; args: string[] } }
-/** Where a new app project goes (#1141): its folder, checked free by the caller, and whether its parent is the default one to make */
-export type AppProjectTarget = { path: string; isDefault: boolean }
 
 /**
  * Creates a screen-less app in the user folder (M4 A-7, decision 8): where an MCP server a person approved turns into an app,
@@ -143,7 +139,5 @@ export async function removeUserApp(host: FoldersHost, ref: AppRef): Promise<voi
   } finally {
     host.removing.delete(key)
   }
-  // Also drops the imported-app mark (E-3) — a folder restored from the trash is one a person moved back by hand (decision 3: a user-folder app is trusted)
-  host.forgetImport(ref.appId)
   host.rescanUser()
 }

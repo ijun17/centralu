@@ -253,11 +253,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   // Off only narrows (the copy stops, and this computer's sessions lose it); on gives it back to them unasked (#1938)
   'apps.setOff': { asks: (params) => asObj(params).off !== true, when: 'it turns the app back on' },
   'apps.setSecret': 'window',
-  'apps.importPrepare': 'window',
-  'apps.importCommit': 'asks',
-  'apps.importCancel': 'window',
-  'apps.review': 'everyday',
-  'apps.enable': 'asks',
   'apps.versions': 'everyday',
   /** A snapshot comes back, and the one it replaces is kept */
   'apps.restoreVersion': 'everyday',

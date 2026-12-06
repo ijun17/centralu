@@ -57,8 +57,8 @@ tests. What differs from macOS and Linux, and what holds it:
 
 Limits:
 
-- The files written `0600` here (`app-secrets.json`, `app-imports.json`) get no mode on Windows,
-  which has no mode bits; they are as private as the folder they are in. The default data folder
+- The file written `0600` here (`app-secrets.json`) gets no mode on Windows,
+  which has no mode bits; it is as private as the folder it is in. The default data folder
   is in the user's profile, which only that user (and administrators) can read. A `CC_DATA_DIR`
   elsewhere gets that folder's ACL.
 - Junctions are reported as links by `lstat` and so are treated like symlinks, except one whose target

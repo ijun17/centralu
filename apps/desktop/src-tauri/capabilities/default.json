@@ -46,7 +46,6 @@
     "allow-window-controls-drawn",
     "allow-shortcut-keys",
     "allow-quit-app",
-    "allow-take-app-links",
     "allow-host-build",
     "allow-background-mode",
     "allow-set-background-mode",

@@ -1,11 +1,8 @@
-import { chmodSync, existsSync, mkdirSync, utimesSync, readdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AppHandover, STAGING_REL } from './handover.js'
-import { ImportRefused, discard } from './imports.js'
-import { MANIFEST_FILE, MANIFEST_VERSION } from './manifest.js'
+import { AppHandover, STAGING_REL, discard } from './handover.js'
 import { placeAppFolder } from './placement.js'
-import { makeZip } from './zip.test-helpers.js'
 import { AppVersions, VERSIONS_KEPT } from './versions.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -37,20 +34,6 @@ afterEach(async () => {
   await removeTree(dir)
 })
 
-const host = () => ({ dataRoot, reservedIds: [], rescanUser: () => {}, userApp: () => null, changed: () => {} })
-
-/** A folder an import would accept */
-function source(): string {
-  const src = join(dir, 'src-app')
-  mkdirSync(src)
-  writeFileSync(
-    join(src, MANIFEST_FILE),
-    JSON.stringify({ manifestVersion: MANIFEST_VERSION, id: 'cleanup', name: 'Cleanup', version: '1.0.0', description: 'x', server: { command: 'node', args: ['a.mjs'] } }),
-  )
-  writeFileSync(join(src, 'a.mjs'), '')
-  return src
-}
-
 describe('discard', () => {
   it('logs a refusal instead of throwing it', () => {
     expect(() => discard(join(dir, 'x'), busy)).not.toThrow()
@@ -67,43 +50,10 @@ describe('discard', () => {
 describe('the staging area', () => {
   it('the host still starts when a leftover staging folder cannot be removed', () => {
     mkdirSync(join(dataRoot, STAGING_REL, 'left-over'), { recursive: true })
-    expect(() => new AppHandover(host(), { remove: busy })).not.toThrow()
+    expect(() => new AppHandover(dataRoot, { remove: busy })).not.toThrow()
     expect(logged.join('\n')).toMatch(/EBUSY/)
   })
 
-  it('the 30-minute timer does not throw out of setTimeout when the folder is locked', async () => {
-    vi.useFakeTimers()
-    const h = new AppHandover(host(), { remove: busy, stagingMs: 1000 })
-    await h.prepare(source())
-    expect(() => vi.advanceTimersByTime(1000)).not.toThrow()
-    expect(logged.join('\n')).toMatch(/EBUSY/)
-  })
-
-  it('a refused import keeps its own reason when the staging folder cannot be removed', async () => {
-    const h = new AppHandover(host(), { remove: busy })
-    await expect(h.prepare(join(dir, 'does-not-exist'))).rejects.toThrow(new ImportRefused(`Nothing to import at ${join(dir, 'does-not-exist')}`).message)
-    // The folder that could not be removed is still there, and the log says so
-    expect(readdirSync(join(dataRoot, STAGING_REL))).toHaveLength(1)
-    expect(logged.join('\n')).toMatch(/EBUSY/)
-  })
-
-  it('a download that is prepared is not turned into a failure by its temp folder', async () => {
-    const zip = makeZip([
-      { name: MANIFEST_FILE, data: JSON.stringify({ manifestVersion: MANIFEST_VERSION, id: 'cleanup', name: 'Cleanup', version: '1.0.0', description: 'x', server: { command: 'node', args: ['a.mjs'] } }) },
-      { name: 'a.mjs', data: '' },
-    ])
-    const fetchZip = (async () => new Response(new Uint8Array(zip), { status: 200, headers: { 'content-length': String(zip.length) } })) as unknown as typeof fetch
-    // The temp folder that cannot be removed is left behind, so keep it in a temp folder of this test, out of the shared one
-    const mine = join(dir, 'tmp')
-    mkdirSync(mine)
-    vi.stubEnv('TMPDIR', mine)
-    vi.stubEnv('TEMP', mine)
-    vi.stubEnv('TMP', mine)
-    const h = new AppHandover(host(), { remove: busy, fetch: fetchZip })
-    const out = await h.prepare('https://example.com/app.zip')
-    expect(out.review.appId).toBe('cleanup')
-    expect(readdirSync(mine)).toHaveLength(1)
-  })
 })
 
 describe('versions', () => {

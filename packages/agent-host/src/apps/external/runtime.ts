@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ListResourcesResult, ReadResourceResult, Tool } from '@modelcontextprotocol/client'
 import { createListeners } from '@cc/common'
-import { USER_APP_SCOPE, appKeyOf, appLabel, noSuchAppText, type AppReview, type ExternalAppInfo } from '@cc/protocol'
+import { USER_APP_SCOPE, appKeyOf, appLabel, noSuchAppText, type ExternalAppInfo } from '@cc/protocol'
 import { DirWatchers } from '../../dev-services/watch.js'
 import type { AppProcess } from './app-process.js'
 import { BrokerDesk, type BrokerHost, type CapabilityDecisionListed } from './desk.js'
@@ -10,7 +10,7 @@ import { memoryCapabilityBook } from './capabilities.js'
 import type { AppCheckReport } from './check.js'
 import { AppCalls, type AppCallOptions, type ApproveCall } from './app-calls.js'
 import { checkApp } from './app-check.js'
-import { appTrashEntry, installUserApp, moveToAppTrash, removeUserApp, type AppProjectTarget, type FoldersHost, type UserAppSpec } from './app-folders.js'
+import { appTrashEntry, installUserApp, moveToAppTrash, removeUserApp, type FoldersHost, type UserAppSpec } from './app-folders.js'
 import { AppLifecycle } from './app-lifecycle.js'
 import { ChangeReflector } from './change-reflector.js'
 import { ErrorLog } from './error-log.js'
@@ -102,7 +102,7 @@ export class ExternalApps {
    * where the answer's storage (`deps.permissions`) and the wait cap (`timing`) are decided.
    */
   private desk: BrokerDesk
-  /** Handover (E) — the staging area for an imported app and the person's confirmation (`handover.ts`) */
+  /** Handover (E-1) — the versions of an app outside git (`handover.ts`) */
   private handover: AppHandover
 
   /** The apps holding busy, kept so the next host resumes them (#1236) — `busy-book.ts` */
@@ -192,20 +192,7 @@ export class ExternalApps {
     const settled = deps.runs?.settleUnfinished('the host stopped before this call finished') ?? 0
     const pruned = deps.runs?.prune(Date.now() - RUN_RETENTION_MS) ?? 0
     if (settled || pruned) console.error(`[apps] run records: ${settled} unfinished closed, ${pruned} past retention removed`)
-    // Handover (E) — an imported app's staging area and confirmation. The runtime never starts an app still waiting on confirmation (`held`)
-    this.handover = new AppHandover(
-      {
-        dataRoot: deps.dataRoot,
-        reservedIds: deps.reservedIds,
-        rescanUser: () => this.rescanUser(),
-        userApp: (appId) => {
-          const e = this.find({ projectId: null, appId })
-          return e ? { dir: e.dir, manifest: e.manifest } : null
-        },
-        changed: () => this.appsChanged(),
-      },
-      deps.handover,
-    )
+    this.handover = new AppHandover(deps.dataRoot, deps.handover)
   }
 
   /**
@@ -300,7 +287,7 @@ export class ExternalApps {
    * anything": an app that keeps working on its own clock (a merge queue) would otherwise stand still from a restart or
    * a swap until something calls it. Each record is spent here: a started app that still has work holds busy again
    * (and is recorded again), one that has none goes on the idle rule. An app that is gone, may not run (untrusted,
-   * unconfirmed, failed) or no longer declares `uses.background` is not started.
+   * failed) or no longer declares `uses.background` is not started.
    */
   private resumeBusy(): void {
     this.resumeTimer = null
@@ -547,7 +534,6 @@ export class ExternalApps {
       dataDirOf: (ref) => this.startEnv.dataDirOf(ref),
       removing: this.removing,
       lifecycle: this.lifecycle,
-      forgetImport: (appId) => this.handover.forget(appId),
     }
   }
 
@@ -671,70 +657,6 @@ export class ExternalApps {
     this.appsChanged()
   }
 
-  // ── Handover: importing (E-3) ──────────────────────────────────────────────────────
-  //
-  // The body lives in `handover.ts`. Here, a denial worded for a person is translated into an RPC
-  // error, and the list-shape of an app brought in is returned. The one place that blocks an imported
-  // app from starting before confirmation is `held`, which a call, a startup, a check, and status all
-  // check against.
-
-  /** Prepares an import — stages it and returns what a person reviews. Nothing has been brought in yet */
-  prepareImport(source: string): Promise<{ token: string; review: AppReview }> {
-    if (this.disposed) throw new AppUnavailableError('The app runtime has shut down')
-    return this.handover.prepare(source)
-  }
-
-  /** Brings a staged app into the user folder — disabled, or with `enable`, records the confirmation with the key the person reviewed. **This never starts it** */
-  commitImport(token: string, opts: { enable: boolean; reviewKey?: string }): ExternalAppInfo {
-    const id = this.handover.commit(token, opts)
-    const made = this.find({ projectId: null, appId: id })
-    if (!made) throw new AppUnavailableError(`The app was brought in, but discovery did not find it: ${id}`)
-    return this.info(made)
-  }
-
-  /**
-   * Brings a staged app in as a new project of its own (#1141): its folder becomes `target.path`, which the host then
-   * registers as a project (trusted only when the person chose "Import and enable"; trusting it later is enabling it).
-   * The same checks as `commitImport` (the reviewed key, the manifest read again) come first. **This never starts it**
-   * @returns the app's id
-   */
-  commitImportAsProject(token: string, opts: { enable: boolean; reviewKey?: string }, target: AppProjectTarget): string {
-    if (this.disposed) throw new AppUnavailableError('The app runtime has shut down')
-    return this.handover.commitTo(token, opts, target)
-  }
-
-  /** The id of the app an import is staging, or null once it is gone — so the host can say where it would go */
-  stagedAppId(token: string): string | null {
-    return this.handover.stagedId(token)
-  }
-
-  /** Keeps the code an app arrived with as its first version, when Centralu keeps its versions (an import, E-1) */
-  keepArrivedVersion(ref: AppRef): void {
-    ref = this.resolve(ref)
-    this.rescanScopeOf(ref)
-    const e = this.find(ref)
-    if (e && keepsVersions(e)) this.handover.snapshot(appKeyOf(ref), e.dir, 'imported')
-  }
-
-  cancelImport(token: string): void {
-    this.handover.cancel(token)
-  }
-
-  /** The review dialog for an imported app — user-folder apps only (a project app follows the project's trust, decision 3) */
-  reviewApp(ref: AppRef): AppReview {
-    ref = this.resolve(ref)
-    if (ref.projectId !== null) throw new AppUnavailableError("A project's apps follow the project's trust; there is nothing to review here")
-    return this.handover.review(ref.appId)
-  }
-
-  /** Enables an imported app — only if the key from the confirmation dialog the person saw matches the current manifest */
-  enableApp(ref: AppRef, key: string): ExternalAppInfo {
-    ref = this.resolve(ref)
-    if (ref.projectId !== null) throw new AppUnavailableError("A project's apps follow the project's trust; they are not enabled one by one")
-    this.handover.enable(ref.appId, key)
-    return this.info(this.require(ref))
-  }
-
   // ── Handover: versions (E-1) ────────────────────────────────────────────────────────────
 
   /**
@@ -786,7 +708,6 @@ export class ExternalApps {
     this.disposed = true
     if (this.resumeTimer) clearTimeout(this.resumeTimer)
     this.watchers.close()
-    this.handover.dispose()
     this.reflector.dispose()
     this.appsListeners.clear()
     const all = [...this.scopes.values()].flatMap((s) => [...s.apps.values()])
@@ -844,7 +765,7 @@ export class ExternalApps {
       home: m?.home ?? null,
       trusted: e.scope.trusted,
       status: this.status(e),
-      error: e.error ?? this.held(e) ?? e.life.lastError,
+      error: e.error ?? e.life.lastError,
       warnings: [...e.warnings, ...e.life.toolWarnings],
       // The full fingerprint is not needed — it is only ever a key for comparison, so the first 16 characters are enough
       ...(e.life.loaded ? { codeStamp: e.life.loaded.slice(0, 16) } : {}),
@@ -852,7 +773,6 @@ export class ExternalApps {
       // The panel span the app recommends on the grid (#306), already clamped by the manifest's reading
       ...(m?.view?.span ? { span: m.view.span } : {}),
       ...this.startEnv.secretSlots(e),
-      ...this.importMark(e),
       // A user-folder app is available to every project already, so only a project app carries the mark (#371)
       // A root app has no share switch: its project's trust decides (#1141), so it never carries the mark
       ...(e.ref.projectId !== null && !e.found.root && this.deps.shared?.(e.ref) ? { shared: true } : {}),
@@ -868,29 +788,12 @@ export class ExternalApps {
   }
 
   /**
-   * Whether an imported app is waiting on the person's confirmation (E-3) — the reason, or null. Only
-   * a user-folder app can be an imported app (a project app is governed by project trust, decision 3).
-   * On every call, the mark is checked against the current manifest (`AppHandover.gate`).
-   */
-  private held(e: AppEntry): string | null {
-    return e.ref.projectId === null && e.manifest ? this.handover.gate(e.ref.appId, e.dir, e.manifest) : null
-  }
-
-  /** The mark of an imported app, for the list (E-3) — absent for an app that was not imported */
-  private importMark(e: AppEntry): Pick<ExternalAppInfo, 'imported'> {
-    const imported = e.ref.projectId === null ? this.handover.imported(e.ref.appId, e.dir) : undefined
-    return imported ? { imported } : {}
-  }
-
-  /**
    * Why this app may not run right now, or null — **the one rule** a call, a start, a check, a reload and the list's
    * status all read, so none of them can let through what another refuses. In order:
    *
    *   invalid      the manifest did not pass validation
    *   untrusted    its project is not trusted: an untrusted project's apps run for nobody, a session under `auto`
    *                included (owner, #1141; #603's opening no longer applies to apps, so no caller is asked about)
-   *   unconfirmed  an imported app the person has not reviewed and enabled (E-3) — checked on every call: if server
-   *                or uses changes after being enabled, it is blocked starting from the next startup
    *   off          a project app the person turned off on this computer (#1938, §13.7): the copy of an app another
    *                computer runs, so it never starts here, and a busy one is not started again after a restart
    *   removing     its folder is moving to the trash (`removeUserApp`) — nothing starts it meanwhile
@@ -902,8 +805,6 @@ export class ExternalApps {
     if (!e.scope.trusted) {
       return { kind: 'untrusted', reason: "This app's project is not trusted, so the app does not start — trust the project and it will" }
     }
-    const held = this.held(e)
-    if (held) return { kind: 'unconfirmed', reason: held }
     if (this.isOff(e)) return { kind: 'off', reason: offRefusal(e.ref.appId) }
     if (this.removing.has(appKeyOf(e.ref))) return { kind: 'removing', reason: 'This app is being removed' }
     if (e.life.gaveUp && !opts.fresh) {

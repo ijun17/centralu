@@ -319,42 +319,6 @@ export class TauriSystemPort implements SystemPort {
       if (rgb) await win.setBackgroundColor([Number(rgb[1]), Number(rgb[2]), Number(rgb[3])])
     })
   }
-
-  /**
-   * The shell queues the links the OS opened it with and sends `app-link` to say "come get them"; `take_app_links`
-   * takes and clears them. Drains once at once: a link that launched the app is already queued. A link taken for a
-   * listener that left meanwhile goes to another or waits for the next, kept per window since a new platform makes a
-   * new port.
-   */
-  onAppLink(cb: (link: string) => void): () => void {
-    let alive = true
-    const drain = () =>
-      void invoke<string[]>('take_app_links')
-        .then((links) => {
-          if (alive) for (const l of links) cb(l)
-          else handOnAppLinks(links)
-        })
-        .catch(() => {})
-    appLinkListeners.add(cb)
-    for (const l of heldAppLinks.splice(0)) cb(l)
-    const un = listen('app-link', drain)
-    drain()
-    return () => {
-      alive = false
-      appLinkListeners.delete(cb)
-      void un.then((f) => f()).catch(() => {})
-    }
-  }
-}
-
-/** The app-link listeners of this window, on any port */
-const appLinkListeners = new Set<(link: string) => void>()
-const heldAppLinks: string[] = []
-
-function handOnAppLinks(links: string[]): void {
-  const listener = appLinkListeners.values().next().value
-  if (!listener) return void heldAppLinks.push(...links)
-  for (const l of links) listener(l)
 }
 
 export async function focusWindow(): Promise<void> {

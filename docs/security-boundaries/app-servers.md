@@ -8,8 +8,9 @@ then who may call it:
 - A project's apps start only in a trusted project (previous section). A cloned repository's
   `.centralu/apps/` does nothing until the user trusts the project, and an app that arrives later
   with `git pull` is governed by that same trust: there is no second gate for it. User-folder apps,
-  approved MCP servers included, are trusted because the user put them there. An app **imported**
-  into the user folder from elsewhere is not: see [imported-apps.md](imported-apps.md).
+  approved MCP servers included, are trusted because the user put them there, an app an earlier
+  build imported included ([imported-apps.md](imported-apps.md)), and so is the project such an app
+  becomes when the host adopts it ([what-an-app-is.md](../apps/what-an-app-is.md#where-apps-live)).
 - The host withholds its own environment: every `CC_*` and `CENTRALU_*` variable is removed (the
   WebSocket token is one; with it an app could call every RPC). The app receives its declared
   secrets, `CENTRALU_APP_ID` and `CENTRALU_APP_DATA` (`app-start-env.ts` `spawnSpec`; test "receives its
@@ -80,8 +81,7 @@ then who may call it:
   cancelled with the call it serves, down to an agent session it started. The one exception is
   `busy` (#1236): an app says it is busy with background work, or no longer, without a run id. It
   asks for nothing outside the app: it only keeps the app's own process from the idle rule, and only
-  when the manifest declares `uses.background` (in `uses`, so an imported app adding it is reviewed
-  again and the trust card lists it). The hold shows on the app's sidebar row as its Stop icon button,
+  when the manifest declares `uses.background` (in `uses`, so the trust card lists it). The hold shows on the app's sidebar row as its Stop icon button,
   whose tooltip and label carry the reason ("Running: <reason>. Stop it; …"; the row writes no busy
   text, #1928). It ends with the process, and the person stops it from that button, its row in Settings or its view
   (`app-lifecycle.ts` `setBusy`; `busy.test.ts`, `e2e/apps.spec.ts`). A host that starts again
@@ -98,7 +98,7 @@ then who may call it:
   `notices.test.ts`, `app-mail.test.ts`).
 - What an app may ask the broker for is declared in its manifest's `uses`, and what is declared is
   the consent (#2237): the person decided to run the app with its `uses` shown (the project's trust,
-  the user folder, an import's review), so a declared request (an agent tool, another app, a host
+  the user folder), so a declared request (an agent tool, another app, a host
   data name) runs with no card and nothing remembered, under every preset (#2633, owner 2026-12-06 Q4). Undeclared
   requests never run. `BrokerDesk.permit` refuses only a deny the person remembered (on an older build's card), at any
   `uses`, and so does a stored word this build does not know (#384), until they forget it in Runs → Permissions

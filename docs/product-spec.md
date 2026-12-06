@@ -943,8 +943,8 @@ In:
 - **D. Broker** — an app asks, through the host, for the person's agent, another app's tools or host data; what its
   manifest declares is the consent, under every preset (#2237, #2633); limits on chains and rates; cancellation and records that follow the chain
 
-Light: **E. Handing over, the local half** — snapshots for apps outside git, a confirmation screen when importing, a
-`centralu://` deep link. An app committed with the project is already shared with the team.
+Light: **E. Handing over, the local half** — snapshots for apps outside git; apps are no longer imported, and
+one an earlier build imported runs as the person's own. An app committed with the project is already shared with the team.
 
 Out: the team server (permissions, distribution, central run records — the paid boundary); an app marketplace; apps waking
 up by themselves (timers, watchers — the broker refuses a call that no run started); also a process sandbox for app servers,

@@ -3,7 +3,6 @@ import type {
   AppId,
   AppPermission,
   AppUsage,
-  AppReview,
   AppRun,
   AppVersions,
   ExternalAppInfo,
@@ -121,12 +120,6 @@ export interface AppsPort {
    * here gets it, and a running copy stops.
    */
   setOff(appId: AppId, projectId: string, off: boolean): Promise<void>
-  importPrepare(source: string): Promise<{ token: string; review: AppReview }>
-  importCommit(token: string, opts: { enable: boolean; reviewKey?: string; parent?: string }): Promise<ExternalAppInfo>
-  importCancel(token: string): Promise<void>
-  /** Not yet enabled, or `server`/`uses` changed since; `changed` is then the enabled declaration (M4 E-3) */
-  review(appId: AppId, projectId: string | null): Promise<AppReview>
-  enable(appId: AppId, projectId: string | null, reviewKey: string): Promise<ExternalAppInfo>
   versions(appId: AppId, projectId: string | null, machine?: MachineRef): Promise<AppVersions>
   restoreVersion(appId: AppId, projectId: string | null, id: string, machine?: MachineRef): Promise<ExternalAppInfo>
 }
