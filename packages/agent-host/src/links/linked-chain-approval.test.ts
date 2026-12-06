@@ -33,7 +33,10 @@ async function linked() {
   /** `w1` calls a tool on the hub whose run goes on until `done`, as a chain on the hub starts: meanwhile the hub may ask about it */
   const holding = async () => {
     const call = live.call('app-board', 'hold', {})
-    await eventually(() => hub.apps!.rt.runs({ projectId: 'p-hub', appId: 'board' }).some((r) => r.tool === 'hold'))
+    // `hold` changes things, so `w1`'s own call asks first; allowed, it goes to the hub and stays open there
+    await eventually(() => cardOf(machine, W1) !== null)
+    machine.mgr.inputs.respondApproval(W1, cardOf(machine, W1)!.requestId, 'allow')
+    await eventually(() => cardOf(machine, W1) === null && machine.apps!.linked.calledInto(W1, hub.id))
     return {
       done: async () => {
         hub.apps!.open('board')
