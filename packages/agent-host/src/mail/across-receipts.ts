@@ -1,12 +1,11 @@
-import { TASK_REPORT_ANSWER_MAX, TASK_REPORT_COVERS_MAX, TaskReport as TaskReportShape, errorMessage, oneLineText, type HostMailParams, type HubMailParams, type MailMoveParams, type MailRowState, type TaskReport } from '@cc/protocol'
+import { errorMessage, oneLineText, type HostMailParams, type HubMailParams, type MailMoveParams, type MailRowState } from '@cc/protocol'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
-import { CENTRALU, PERSON, PERSON_ID, parseAddress, sessionAddress } from './address.js'
-import { AcrossCore, older, type AcrossPeers, type Route } from './across-core.js'
-import { clipped } from './last-response.js'
+import { CENTRALU, PERSON_ID, parseAddress, sessionAddress } from './address.js'
+import { AcrossCore, type AcrossPeers, type Route } from './across-core.js'
 
 /**
- * What became of mail that crossed a link (docs/plans/linked-mail.md §6): receipts both ways as the rows' state (`*.mailRows`), Centralu's reports and
- * notices owed to the other side and passed there, the reports a machine's ask holds back, and a hub's handoff moves told to its machines
+ * What became of mail that crossed a link (docs/plans/linked-mail.md §6): receipts both ways as the rows' state (`*.mailRows`), Centralu's notices
+ * owed to the other side and passed there, and a hub's handoff moves told to its machines
  */
 
 /**
@@ -29,34 +28,12 @@ export class AcrossReceipts extends AcrossCore {
   private readonly passAgain = new Set<string>()
   /** On a hub: handoff moves a machine has not been told yet (`movedAcross`), by machine id, told again at each round of receipts */
   private readonly untoldMoves = new Map<string, MailMoveParams[]>()
-  /** Tasks whose reports wait for the answer of the call that asked (`holdReports`) */
-  private readonly held = new Set<string>()
 
   /** The links, once they exist. Rows the other side may not have heard of yet are sent now and at each connect */
   usePeers(peers: AcrossPeers): void {
     this.peers = peers
     peers.onConnect?.(() => this.changed())
     this.changed()
-  }
-
-  /**
-   * On a hub: the reports on `taskId`, a machine's session's ask, wait while the call that asks answers (`MachineAsks`), so none reaches the machine
-   * before that answer. Its answer carries a report it read (`carried`): that one is marked passed; any other goes once the hold ends
-   */
-  holdReports(taskId: string): (carried: boolean) => void {
-    this.held.add(taskId)
-    return (carried) => {
-      this.held.delete(taskId)
-      const now = this.now()
-      for (const r of carried ? this.d.records.reportsOn(taskId) : []) {
-        const rows = this.d.records.recipients(r.id).filter((row) => this.foreign(row.recipient) && row.deliveredAt === null)
-        for (const row of rows) {
-          this.d.records.markDelivered(row.recipient, [r.id], now, null)
-          this.d.records.markRead(row.recipient, [r.id], now)
-        }
-      }
-      this.changed()
-    }
   }
 
   /**
@@ -90,8 +67,7 @@ export class AcrossReceipts extends AcrossCore {
       const r = m?.reachable ? await m.call('host.mailMove', part).then(() => null, (e: unknown) => errorMessage(e)) : 'not reachable'
       if (!r) continue
       this.d.log?.(`[mail] ${m?.name ?? machineId} could not be told that ${part.ids.length} message(s) went from ${params.from} to ${params.to} in a handoff: ${r}; told again later`)
-      // A machine from before `host.mailMove` never takes it
-      if (!older(r)) this.untoldMoves.set(machineId, [...(this.untoldMoves.get(machineId) ?? []), part])
+      this.untoldMoves.set(machineId, [...(this.untoldMoves.get(machineId) ?? []), part])
     }
   }
 
@@ -109,7 +85,7 @@ export class AcrossReceipts extends AcrossCore {
       this.d.log?.(`[mail] ${hub.name} asked to move tasks from ${oneLineText(p.from, 200)} to ${oneLineText(p.to, 200)}, which are not both its sessions: refused`)
       return { ok: false, why: 'not_allowed', text: `${hub.name} may move only work its own sessions gave here.` }
     }
-    const moved = this.d.service.handoffs.moveAcross(from, to, p.ids)
+    const moved = this.d.mailbox.handoffs.moveAcross(from, to, p.ids)
     if (moved < p.ids.length) this.d.log?.(`[mail] ${hub.name} moved ${moved} of ${p.ids.length} message(s) from ${from}: the rest are no open task it gave here, nor unread or open mail a session here sent it`)
     return { ok: true, moved }
   }
@@ -181,8 +157,7 @@ export class AcrossReceipts extends AcrossCore {
           for (let i = 0; i < b.rows.length; i += 200) await p.call(b.peer.kind === 'hub' ? 'hub.mailRows' : 'host.mailRows', { rows: b.rows.slice(i, i + 200) })
           for (const [key, sig] of b.keys) this.told.set(key, sig)
         } catch (e) {
-          // Told again at the next change or connect; one from before item 2 never hears it, and does not hold the mark back
-          if (older(e)) return
+          // Told again at the next change or connect
           all = false
           this.d.log?.(`[mail] ${p.name} could not be told what became of ${b.rows.length} message(s): ${errorMessage(e)}`)
         }
@@ -213,22 +188,20 @@ export class AcrossReceipts extends AcrossCore {
         const stored = message?.sender
         if (!this.tells(from, side === 'copy' ? recipient : stored)) continue
         // A row a hub passes on from another machine names the sender that machine told; it must be the one stored here. On a hub, a machine's
-        // receipt on a task a handoff moved names the old sender while the machine was not told of the move: the receipt is the machine's to tell,
-        // so it is merged, and the machine is told the move again (`tellMove`)
+        // receipt on a message a handoff moved (fact `handedOver`, `Handoffs.handOver`) names the old sender while the machine was not told of the
+        // move: the receipt is the machine's to tell, so it is merged, and the machine is told the move again (`tellMove`). Any other sender
+        // named that is not the stored one is refused, a reply or a plain message included (review L9)
         if (sender !== undefined && sender !== stored) {
-          if (!('machine' in from) || side !== 'copy' || message?.kind !== 'task' || stored === undefined) continue
+          if (!('machine' in from) || side !== 'copy' || message?.facts.handedOver !== true || stored === undefined) continue
           this.untoldMoves.set(from.machine, [...(this.untoldMoves.get(from.machine) ?? []), { from: sender, to: stored, ids: [row.messageId] }])
           this.changed()
         }
-        // A task's copy is settled by its report, which carries the answer (#1948 step 6): a row that says so first would make the report a stale one.
-        // The report it names (one that covered it, #2348) is the other side's, which this side does not have
-        const merge = side === 'copy' && message?.kind === 'task' && row.settled === 'reported' ? { ...row, settled: null, settledAt: null, answerId: null } : row
-        if (this.d.records.mergeAcross(merge, side)) {
-          // What this side now has is what the other side told: not told back
+        if (this.d.records.mergeAcross(row, side)) {
+          // What this side now has is what the other side told: not told back. A row that also changed here while the link was down (a withdrawal
+          // here, a read there) holds more than the other side told, and that part is still owed to it
           const merged = this.d.records.recipient(row.messageId, recipient)
-          // A question of a session here settled there with no answer: the report it held is owed (#2348)
-          if (side === 'copy' && merged?.settled != null && merged.settled !== 'answered') this.d.service.questionSettled(row.messageId)
-          if (merged) this.told.set(`${row.messageId}|${recipient}`, JSON.stringify(stateOf(merged)))
+          const sig = merged && JSON.stringify(stateOf(merged))
+          if (sig && sig === JSON.stringify(stateOf(row))) this.told.set(`${row.messageId}|${recipient}`, sig)
         }
         continue
       }
@@ -262,26 +235,17 @@ export class AcrossReceipts extends AcrossCore {
 
   // ── Notices ──
 
-  /**
-   * A Centralu notice or report written here to a session on the other side (`pass`): a stop notice, the "no longer watched" notice to a sender there,
-   * a report on a task that side gave a session here
-   */
+  /** A Centralu notice written here to a session on the other side (`pass`): a stop notice, the "no longer watched" notice to a sender there */
   async passOn(messageId: string): Promise<void> {
     const m = this.d.records.message(messageId)
     if (m?.sender === CENTRALU) return this.pass(m)
   }
 
   /**
-   * Centralu's mail to a session on the other side, passed there; owed like the work it is about, so while that side cannot be reached it stays
-   * undelivered here and goes at the next connect or change (`retryOwed`), under that side's dedupe (a report's on its task, a notice's by its id). A
-   * stop notice is owed as the report it stands for (#1948 step 6): a host that restarts while a session works on another computer's task tells that
-   * computer once it is linked again. A notice goes as one (`notice`), which that side writes as this computer's words.
-   *
-   * A report is Centralu's on a task the other side gave a session here (#1948 step 6): on a machine, a hub's session's; on a hub, a machine's session's
-   * ask_project. That side writes it on its copy, in its words from the facts. One that side refuses is said in the log, and it is not tried again. A
-   * side no longer linked at all will never take it: the person here is told of a report, with where the answer is; a notice is dropped, said in the
-   * log. A machine that takes no tasks (an older build) reads a report by asking again (`MachineAsks`), and one the call that asks carries waits for it
-   * (`holdReports`)
+   * Centralu's notice to a session on the other side, passed there as one (`notice`), which that side writes as this computer's words. While that side
+   * cannot be reached (a machine counts as reachable once it answered this connection's offer), it stays undelivered here and goes at the next connect or change (`retryOwed`),
+   * under that side's dedupe by its id. A side no longer linked at all, or one whose answer said it takes no mail from this one, never reads it: it is
+   * dropped, said in the log.
    */
   protected async pass(m: MailRow): Promise<void> {
     // Asked again while it is under way (the machine answered the offer while the send before it was in flight): run once more after it, on what is known then
@@ -291,27 +255,20 @@ export class AcrossReceipts extends AcrossCore {
       for (const row of this.d.records.recipients(m.id)) {
         const r = this.route(row.recipient)
         if (!r || r.kind === 'here' || row.deliveredAt !== null) continue
-        const report = m.kind === 'report'
-        if (report && m.replyTo !== null && this.held.has(m.replyTo)) continue
         const hub = r.kind === 'hub' ? this.peers?.hub?.(r.hubId) : undefined
         const machine = r.kind === 'machine' ? this.peers?.machine?.(r.machineId) : undefined
         const peer = hub ?? machine
-        // A machine whose answer to this connection's offer said it takes no mail from this hub never reads a notice: dropped, as a side no longer linked
-        const mailless = !report && machine !== undefined && machine.tasks !== undefined && machine.mail !== true
-        if (!peer || mailless) {
-          if (report) this.uncrossed(m, row.recipient)
-          else {
-            this.d.log?.(`[mail] a notice to ${row.recipient} could not be passed on, as ${peer ? `${peer.name} takes no mail from this computer` : 'no such computer is linked'}, and was dropped`)
-            this.passed(row.recipient, m.id)
-          }
+        if (!peer || machine?.mail === false) {
+          const why = peer ? `${peer.name} takes no mail from this computer` : 'no such computer is linked'
+          this.d.log?.(`[mail] a ${m.kind} to ${row.recipient} could not be passed on, as ${why}, and was dropped`)
+          this.passed(row.recipient, m.id)
           continue
         }
-        if (!peer.reachable || (hub && !hub.you) || (report && machine && machine.tasks !== true)) continue
+        if (!peer.reachable) continue
         const sent = await this.ask(peer, r.kind === 'hub' ? 'hub.mail' : 'host.mail', this.frameOf(m, r, row.recipient))
-        // Not known to have arrived: tried again at the next change or connect. A notice the other side answered with an error is not: it is news, and a
-        // side that takes no mail from this one answers every try so
-        if (!sent.ok && (sent.why === 'link_down' || (report && sent.maybe))) continue
-        if (!sent.ok) this.d.log?.(`[mail] ${peer.name} refused the ${m.kind} ${m.id}: ${sent.text}`)
+        // Not known to have arrived: tried again at the next change or connect. One the other side answered with an error is not: it is news
+        if (!sent.ok && sent.why === 'link_down') continue
+        if (!sent.ok) this.d.log?.(`[mail] ${peer.name} refused the ${m.kind} ${m.id}: ${sent.text ?? sent.why}`)
         this.passed(row.recipient, m.id)
       }
     } finally {
@@ -327,17 +284,13 @@ export class AcrossReceipts extends AcrossCore {
   }
 
   /**
-   * The frame Centralu's mail `m` goes in to the other side: a report's facts, which that side words itself (`reportFrom`), so `text` is this host's
-   * wording, which it does not keep; a notice as a notice, with its id. `hub.mail` names a session of the machine as its sender; a notice has none,
+   * The frame Centralu's notice `m` goes in to the other side, with its id. `hub.mail` names a session of the machine as its sender; a notice has none,
    * and the hub writes it as that machine's Centralu's
    */
   protected frameOf(m: MailRow, r: Exclude<Route, { kind: 'here' }>, recipient: string): HubMailParams | HostMailParams {
-    const rest = m.kind === 'report'
-      ? { ...(m.replyTo ? { replyTo: m.replyTo } : {}), report: reportOf(m) }
-      : { notice: true, id: m.id }
     return r.kind === 'hub'
-      ? ({ sessionId: CENTRALU, to: this.asHubNames(r.hubId, recipient), text: m.body, ...rest } satisfies HubMailParams)
-      : ({ from: CENTRALU, to: r.sessionId, text: m.body, ...rest } satisfies HostMailParams)
+      ? ({ sessionId: CENTRALU, to: this.asHubNames(r.hubId, recipient), text: m.body, notice: true, id: m.id } satisfies HubMailParams)
+      : ({ from: CENTRALU, to: r.sessionId, text: m.body, notice: true, id: m.id } satisfies HostMailParams)
   }
 
   /** Centralu's mail to the other side, its row here marked delivered and read: passed on, refused there, or told here instead */
@@ -354,43 +307,6 @@ export class AcrossReceipts extends AcrossCore {
       for (const p of this.d.records.pendingFor(recipient, Number.MAX_SAFE_INTEGER)) if (p.message.sender === CENTRALU) this.passSoon(p.message)
     }
   }
-
-  /**
-   * A report whose other side is no longer linked to this computer: it ends here, told to the person here once, never dropped without a word. Names
-   * only, as the person knows them, never an id or an address: the computer as last heard on this run, else in words
-   */
-  protected uncrossed(m: MailRow, recipient: string): void {
-    const about = m.facts.about as { session?: unknown } | undefined
-    const child = typeof about?.session === 'string' ? this.label(about.session) : 'a session here'
-    const r = this.route(recipient)
-    const known = r?.kind === 'hub' ? this.computers.get(r.hubId) : r?.kind === 'machine' ? this.computers.get(r.machineId) : undefined
-    const computer = known === undefined ? undefined : oneLineText(known, 120)
-    const sender = this.names.get(recipient) ?? `a session on ${computer ?? 'another computer'}`
-    this.d.service.notice(PERSON, {
-      body: `[Centralu] ${child} finished work that ${oneLineText(sender, 200)} gave it, but ${computer ?? 'that computer'} is no longer linked to this computer, so its report cannot be delivered. The answer is in ${child}.`,
-      facts: { uncrossed: { message: m.id } },
-      dedupeKey: `uncrossed:${m.id}`,
-    })
-    this.passed(recipient, m.id)
-  }
-}
-
-/** The facts of a report that cross with it (`TaskReport`) */
-const REPORT_FACTS = ['outcome', 'answer', 'error', 'reason', 'paused', 'waitingOn', 'personSince', 'after', 'covers'] as const
-
-/** A report's words cut to what `TaskReport` takes (2,000 for the answer, 200 for an error or reason), so a long one still crosses as what it says */
-const clip = (v: unknown, max: number): unknown => (typeof v === 'string' ? clipped(v, max) : v)
-
-/**
- * The tasks a report covers, as many as `TaskReport` takes: the newest. The other side's copies of the rest stay open (a row that crosses never
- * settles a copy `reported`) until their sender withdraws them or the session is gone
- */
-const newestCovers = (v: unknown): unknown => (Array.isArray(v) ? v.slice(-TASK_REPORT_COVERS_MAX) : v)
-
-/** A report's facts as `TaskReport` takes them; one whose facts do not fit is a turn that ended */
-function reportOf(m: MailRow): TaskReport {
-  const facts = TaskReportShape.safeParse(Object.fromEntries(REPORT_FACTS.flatMap((k) => (m.facts[k] === undefined ? [] : [[k, k === 'covers' ? newestCovers(m.facts[k]) : clip(m.facts[k], k === 'answer' ? TASK_REPORT_ANSWER_MAX : 200)]]))))
-  return facts.success ? facts.data : { outcome: 'finished' }
 }
 
 /** A row as the other side reads it: a stored row, or one the other side sent */

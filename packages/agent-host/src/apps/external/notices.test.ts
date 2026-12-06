@@ -13,7 +13,7 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
  * An app's notice into a session that called it (#1161 item 1): with `uses.notices` declared, a call a session started
  * carries that session's address, and the app posts there later from a timer, with no call in progress. Exercised with
  * an app expanded from the template (the helper, the broker, the desk and the address are the product's own); the
- * session side is a recording `appNotice`, and the manager's delivery has its own test (app-notice.test.ts).
+ * session side is a recording `appNotice`, and the manager's half, mail that needs no reply, has its own test (sessions/app-mail.test.ts).
  */
 
 let root = ''
@@ -173,7 +173,7 @@ describe("the desk's own checks on a notice (#1161 item 1)", () => {
   function desk() {
     const told: string[] = []
     const apps = { noticeSession: () => 's1', redactor: () => (t: string) => t } as unknown as DeskApps
-    const d = new BrokerDesk(apps, memoryCapabilityBook(), () => ({ questionMs: 1_000, agentRateWindowMs: 60_000 }), memoryLedger())
+    const d = new BrokerDesk(apps, memoryCapabilityBook(), memoryLedger())
     d.attach(fakeBrokerHost({ appNotice: async (_sessionId, text) => void told.push(text) }))
     const app = (uses: AppManifest['uses']) => ({ ref: ref('queue'), name: 'queue', manifest: { uses } as AppManifest })
     return { d, told, app }
@@ -186,15 +186,5 @@ describe("the desk's own checks on a notice (#1161 item 1)", () => {
     expect(told).toEqual([])
     expect(await d.notice(app({ notices: true }), 's1.any', 'hello')).toBe(null)
     expect(told).toEqual(['hello'])
-  })
-
-  it('refuses empty text, text over the cap, and more than 10 a minute', async () => {
-    const { d, told, app } = desk()
-    const a = app({ notices: true })
-    expect(await d.notice(a, 's1.any', '   ')).toMatch(/empty/)
-    expect(await d.notice(a, 's1.any', 'x'.repeat(4_001))).toMatch(/over 4000/)
-    for (let i = 0; i < 10; i++) expect(await d.notice(a, 's1.any', `n${i}`)).toBe(null)
-    expect(await d.notice(a, 's1.any', 'one too many')).toMatch(/10 notices in the last minute/)
-    expect(told).toHaveLength(10)
   })
 })

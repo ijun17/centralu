@@ -4,8 +4,8 @@ import { LIMIT_NOTE, NETWORK_NOTE, RETRY_NOTE } from '../adapters/input-receipts
 import { RATE_LIMITED, RETRY_LATER_REASONS, SERVER_OVERLOADED, type RetryLaterReason } from '../adapters/overloaded.js'
 import { inTurn } from '../idle.js'
 import { updateNote, type Stopped } from '../lifecycle/update-stopped.js'
-import type { WaitEnd } from '../mail/stop-notices.js'
 import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE } from './interruptions.js'
+import type { SessionTexts } from './session-texts.js'
 
 /**
  * The one owner of "continue a stopped turn once its cause clears" (#1693, #1415, #2238, #1618; docs/agent-host/lifecycle/auto-continue.md holds
@@ -99,6 +99,8 @@ type Probe = { step: number; next: number; out: boolean; failed: number }
 
 /** What the engine reaches of the host */
 export type TurnContinueHost = {
+  /** The line a held retry's end adds to the turn's error (tools/session-texts.ts) */
+  readonly texts: Pick<SessionTexts, 'retryEnded'>
   meta: ReadonlyMap<string, SessionInfo>
   /** The host is leaving (a quit or a swap) */
   leaving(): boolean
@@ -116,11 +118,6 @@ export type TurnContinueHost = {
   note(e: NormalizedEvent): void
   /** The session's interruption changed outside an event of its: stored and said to the windows */
   changed(m: SessionInfo): void
-  /**
-   * A stop's wait ended: `continued` when its continue went in (`first` of a run of stops), else it was dropped (Stop, a message, Don't continue,
-   * the trash, the setting, the tries spent). Who the stop's notice was held from hears it now, once (the stop notice path, #1948)
-   */
-  waitEnded(sessionId: string, cause: StopCause, end: WaitEnd): void
   /** An update's wake moved (`UpdateStep`): its owner keeps the list and tells whoever is owed */
   updateStep(cut: UpdateCut, step: UpdateStep, err?: unknown): void
 }
@@ -134,17 +131,16 @@ export type RetryPhase = 'waiting' | 'sending' | 'handed'
 /** A held retry and the error it stands in for, to say if the turn ends without it */
 type Held = { timer: ReturnType<typeof setTimeout> | null; message: string; phase: RetryPhase }
 
-/** The provider's refusals a held turn is retried for (`hold`), and the words of its notice and of its spent tries */
-type RetryWords = { now: string; stayed: string; then: string }
-const RETRY_WORDS: Record<RetryLaterReason, RetryWords> = {
-  [SERVER_OVERLOADED]: { now: "The model's servers are at capacity", stayed: 'the servers stayed at capacity', then: 'try again later or pick another model' },
-  [RATE_LIMITED]: { now: 'The provider is limiting how often requests are sent', stayed: 'the provider kept limiting its requests', then: 'try again later' },
+/** The provider's refusals a held turn is retried for (`hold`), and the words of the person's notice of a retry */
+const RETRY_NOW: Record<RetryLaterReason, string> = {
+  [SERVER_OVERLOADED]: "The model's servers are at capacity",
+  [RATE_LIMITED]: 'The provider is limiting how often requests are sent',
 }
 const isRetryLater = (reason: unknown): reason is RetryLaterReason => RETRY_LATER_REASONS.some((r) => r === reason)
-/** The words of an error the host holds and retries (its `data.reason`), or null for any other */
-const retryWords = (data: unknown): RetryWords | null => {
+/** Why the host holds and retries an error (its `data.reason`), or null for any other */
+const retryReason = (data: unknown): RetryLaterReason | null => {
   const reason = typeof data === 'object' && data !== null ? (data as { reason?: unknown }).reason : undefined
-  return isRetryLater(reason) ? RETRY_WORDS[reason] : null
+  return isRetryLater(reason) ? reason : null
 }
 /** A stop's wait: its cause, its tool (the account it waits with), and for a limit when */
 /** `reset`: the limit's reset the wait was timed from (`Interruption.resetAt`), so a later report of another reset retimes it */
@@ -175,8 +171,8 @@ export class TurnContinue {
    */
   hold(e: Extract<NormalizedEvent, { type: 'error' }>): NormalizedEvent {
     const id = e.sessionId
-    const words = retryWords(e.error.data)
-    if (!id || !words) return e
+    const reason = retryReason(e.error.data)
+    if (!id || !reason) return e
     const m = this.host.meta.get(id)
     // One still to be sent already stands for this turn's end. Once the note is sent, an error is the retried turn's own: retried in its turn, the count kept
     if (!m || !inTurn(m.state) || this.host.leaving() || this.host.compactTurn(id) || this.held.get(id)?.phase === 'waiting') return e
@@ -184,7 +180,7 @@ export class TurnContinue {
     if (tries >= DELAYS_MS.length) {
       this.heldTries.delete(id)
       this.held.delete(id)
-      return { ...e, error: { ...e.error, message: `${e.error.message}\n${spentWords(tries, words)}` } }
+      return { ...e, error: { ...e.error, message: `${e.error.message}\n${this.host.texts.retryEnded({ how: 'spent', tries, reason })}` } }
     }
     const wait = DELAYS_MS[tries] ?? 0
     this.heldTries.set(id, tries + 1)
@@ -198,7 +194,7 @@ export class TurnContinue {
       level: 'warning',
       from: 'Centralu',
       label: 'retry',
-      text: `${words.now}, which is not your usage limit. Centralu retries this turn in ${durationText(wait)} (retry ${tries + 1} of ${DELAYS_MS.length}). Stop cancels it.`,
+      text: `${RETRY_NOW[reason]}, which is not your usage limit. Centralu retries this turn in ${durationText(wait)} (retry ${tries + 1} of ${DELAYS_MS.length}). Stop cancels it.`,
     }
   }
 
@@ -257,11 +253,11 @@ export class TurnContinue {
     if (u?.phase === 'waking' && wakeEnded(e)) this.endUpdate(id, u, null)
     else if (u && e.type === 'session_deleted') this.endUpdate(id, u, 'dropped')
     if (e.type === 'turn_complete' || e.type === 'error' || e.type === 'limit_reached' || e.type === 'session_deleted' || (e.type === 'state_change' && e.state !== 'working')) this.cancelHeld(id)
-    if (e.type === 'session_deleted') this.dropStop(id, false)
+    if (e.type === 'session_deleted') this.dropStop(id)
     // A turn starts that is not this engine's continue (that one's wait went when it was handed): mail the mailbox gave, a wake. It carries
     // the work on, so the wait goes, and who the stop's notice was held from hears it now (#2239). Before the interruption is
     // cleared (`trackInterruption` runs after this), so the stored wait is still there to say it
-    if (e.type === 'state_change' && e.state === 'working' && this.stops.has(id)) this.dropStop(id, 'went on')
+    if (e.type === 'state_change' && e.state === 'working' && this.stops.has(id)) this.dropStop(id)
     // Codex says a credits limit when it likes, also after the turn it ended (#1415): a wait armed on the error's words goes
     if (e.type === 'limit_reached' && e.credits && this.stops.get(id)?.cause === 'limit') this.stopContinue(id)
     if (e.type !== 'turn_complete') return
@@ -322,13 +318,13 @@ export class TurnContinue {
   /** The message that took a held retry away was refused: the turn is over, ended by the error the retry stood in for */
   lost(sessionId: string, message: string): void {
     if (!inTurn(this.host.meta.get(sessionId)?.state ?? 'idle')) return
-    this.host.note(failure(sessionId, `${message}\nCentralu was going to retry this turn, but a message to the session came first and was not delivered. Send a message to go on.`))
+    this.host.note(failure(sessionId, `${message}\n${this.host.texts.retryEnded({ how: 'preempted' })}`))
   }
 
   /** Don't continue (`sessions.stopContinue`), or the person acted on the session: its stop waits for the person. Whether a wait stood */
   stopContinue(sessionId: string): boolean {
     this.stopTries.delete(sessionId)
-    return this.dropStop(sessionId, 'stopped')
+    return this.dropStop(sessionId)
   }
 
   /**
@@ -336,14 +332,13 @@ export class TurnContinue {
    * once the message went in (`ok`: the work went on) or did not (the stop). Null when no wait stood. Any other message of the person's is them
    * taking the work over: told as the stop (`supersede`)
    */
-  personContinues(sessionId: string): ((ok: boolean) => void) | null {
+  personContinues(sessionId: string): void {
     const i = this.host.meta.get(sessionId)?.interruption
-    if (!this.stops.has(sessionId) || !i?.autoContinue || (i.reason !== 'network' && i.reason !== 'limit')) return null
-    const cause = i.reason
-    const first = this.endRun(sessionId)
-    this.dropStop(sessionId, false)
-    return (ok) => this.host.waitEnded(sessionId, cause, ok ? { continued: 'other', first } : { continued: false, first: false })
+    if (!this.stops.has(sessionId) || !i?.autoContinue || (i.reason !== 'network' && i.reason !== 'limit')) return
+    this.stopTries.delete(sessionId)
+    this.dropStop(sessionId)
   }
+
 
   /** The work went on in a turn of its own: the run of continues ends; whether this engine had continued none of it (the starter hears of the first) */
   private endRun(sessionId: string): boolean {
@@ -378,7 +373,7 @@ export class TurnContinue {
     for (const [id, w] of [...this.held]) {
       this.cancelHeld(id)
       if (w.phase === 'handed') continue
-      this.host.note(failure(id, `${w.message}\nCentralu was going to retry this turn, but it restarted first. Send a message to go on.`))
+      this.host.note(failure(id, `${w.message}\n${this.host.texts.retryEnded({ how: 'restarted' })}`))
     }
     this.stops.clear()
     // An update's wake not settled yet stays in its list, for the host after this one
@@ -401,8 +396,7 @@ export class TurnContinue {
    * continue (`stopped`) or that the work went on in a turn of its own (`went on`, with the starter on the first of a run); false: the caller tells,
    * or nobody is owed
    */
-  private dropStop(sessionId: string, tell: false | 'stopped' | 'went on'): boolean {
-    const first = tell === 'went on' && this.endRun(sessionId)
+  private dropStop(sessionId: string): boolean {
     const had = this.stops.delete(sessionId)
     const m = this.host.meta.get(sessionId)
     const i = m?.interruption
@@ -410,11 +404,11 @@ export class TurnContinue {
       const { autoContinue: _, ...stop } = i
       m.interruption = stop
       this.host.changed(m)
-      if (tell && (i.reason === 'network' || i.reason === 'limit')) this.host.waitEnded(sessionId, i.reason, tell === 'went on' ? { continued: 'other', first } : { continued: false, first: false })
     }
     if (!this.stops.size) this.idle()
     return had
   }
+
 
   private wait(sessionId: string, w: StopWait): void {
     this.stops.set(sessionId, w)
@@ -505,7 +499,7 @@ export class TurnContinue {
         // Handed: the stored wait goes before the tool has it, so a host that starts after this one does not continue the turn again
         handed: () => {
           handed = true
-          this.dropStop(id, false)
+          this.dropStop(id)
         },
       })
     } catch (err) {
@@ -514,7 +508,6 @@ export class TurnContinue {
       if (handed) {
         this.stopTries.delete(id)
         this.host.note({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: words })
-        this.host.waitEnded(id, w.cause, { continued: false, first: false })
         return
       }
       if (!standing()) return
@@ -524,7 +517,6 @@ export class TurnContinue {
     }
     // Not handed and still standing: the gate said no at the last check (the setting went off, the session was taken over), so the wait ends without a continue
     if (standing()) this.stopContinue(id)
-    if (handed) this.host.waitEnded(id, w.cause, { continued: 'centralu', first: n === 1 })
   }
 
   /** The sessions an update's stop left, once this host's start is done (`HostTenure.restoreAtStart`): cut turns first, then the ones at rest */
@@ -614,7 +606,7 @@ export class TurnContinue {
       // Cancelled meanwhile (a Stop, a message, another end): nothing is owed
       if (!live()) return
       this.cancelHeld(id)
-      this.host.note(failure(id, `${w.message}\nCentralu could not retry the turn: ${errorMessage(err)}`))
+      this.host.note(failure(id, `${w.message}\n${this.host.texts.retryEnded({ how: 'failed', error: errorMessage(err) })}`))
       return
     }
     if (live()) this.held.delete(id)
@@ -631,6 +623,3 @@ function failure(sessionId: string, message: string): NormalizedEvent {
   return { type: 'error', sessionId, error: { code: 'internal', message, retryable: true } }
 }
 
-function spentWords(tries: number, words: RetryWords): string {
-  return `Centralu retried this turn ${tries} ${tries === 1 ? 'time' : 'times'} and ${words.stayed}. This is not a usage limit: ${words.then}.`
-}

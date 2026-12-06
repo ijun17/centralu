@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SESSION_TEXTS } from '../tools/session-texts.js'
 import type { AdapterCapabilities, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, ExternalSessionSummary, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
@@ -6,7 +7,7 @@ import { recordUpdateCut, type UpdateResumeFolder } from '../lifecycle/update-re
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { TurnContinue, UPDATE_SLOT_MS, UPDATE_WAKES_AT_ONCE } from './turn-continue.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -80,7 +81,7 @@ const dir = (prefix: string) => {
   dirs.push(d)
   return d
 }
-const hosts: SessionManager[] = []
+const hosts: HostSessionManager[] = []
 afterEach(async () => {
   for (const m of hosts.splice(0)) await m.tenure.disposeAll()
   for (const d of dirs.splice(0)) await removeTree(d)
@@ -90,7 +91,7 @@ function host(store: Store, folder: UpdateResumeFolder) {
   const adapter = new Adapter()
   const events: NormalizedEvent[] = []
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: dir('wakes-data-'), updateResume: folder })
+  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: dir('wakes-data-'), updateResume: folder })
   hosts.push(mgr)
   const session = (id: string) => mgr.listSessions().find((s) => s.id === id)!
   return { mgr, adapter, events, session, rpc: createRpcHandler(mgr, adapters) }
@@ -104,7 +105,7 @@ async function updated(cut: number, idle: number) {
   const ids = { cut: [] as string[], idle: [] as string[] }
   for (let i = 0; i < cut + idle; i++) {
     const p = (await trustedProject(a.rpc, dir(`wakes-p${i}-`))) as { id: string }
-    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir(`wakes-c${i}-`), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir(`wakes-c${i}-`), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
     await a.mgr.inputs.send(s.id, 'hello')
     const h = a.adapter.handles.get(s.id)!
     if (i < cut) {
@@ -130,8 +131,8 @@ function engine(n: number) {
   const sent: string[] = []
   const steps: string[] = []
   const engine = new TurnContinue({
-    meta, leaving: () => false, compactTurn: () => false, running: () => true, settings: () => ({ network: true, limit: true }), reachable: async () => true,
-    note: () => {}, changed: () => {}, waitEnded: () => {}, updateStep: (c, step) => void steps.push(`${c.sessionId}:${step}`),
+    texts: SESSION_TEXTS, meta, leaving: () => false, compactTurn: () => false, running: () => true, settings: () => ({ network: true, limit: true }), reachable: async () => true,
+    note: () => {}, changed: () => {}, updateStep: (c, step) => void steps.push(`${c.sessionId}:${step}`),
     send: async (id, _note, gate) => {
       sent.push(id)
       if (gate.live()) gate.handed()

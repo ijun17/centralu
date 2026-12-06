@@ -30,7 +30,7 @@ const session = (await rpc('agents.createSession', {
   projectId: project.id,
   cwd,
   tool: 'claude',
-  permissionPreset: 'normal',
+  permissionPreset: 'ask',
 })) as { id: string }
 const term = (await rpc('terminal.create', { projectId: project.id, cols: 80, rows: 24 })) as { terminalId: string }
 
@@ -57,8 +57,9 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'agents.commands': { sessionId: S },
   'agents.listExternalSessions': { projectId: P, tool: 'claude', limit: 3 },
   'agents.switchTool': { sessionId: S, tool: 'claude' },
-  'agents.updateSettings': { sessionId: S, model: null, effort: null, permissionPreset: 'normal' },
+  'agents.updateSettings': { sessionId: S, model: null, effort: null, permissionPreset: 'ask' },
   'sessions.rename': { sessionId: S, name: 'for the check' },
+  'sessions.setStarred': { sessionId: S, starred: true },
   'sessions.markRead': { sessionId: S, seq: 0 },
   'agents.interrupt': { sessionId: S },
   'agents.clearBackgroundTasks': { sessionId: S },
@@ -84,7 +85,7 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'terminal.input': { terminalId: T, data: '\n' },
   'terminal.resize': { terminalId: T, cols: 80, rows: 24 },
   'terminal.restart': { terminalId: T, cols: 80, rows: 24 },
-  'agents.createSession': { projectId: P, cwd, tool: 'claude', permissionPreset: 'normal' },
+  'agents.createSession': { projectId: P, cwd, tool: 'claude', permissionPreset: 'ask' },
   // A disposable temp repository — actually committing and checking out loses nothing
   'git.commit': { projectId: P, message: 'commit for the check' },
   'git.checkout': { projectId: P, branch: 'main', dryRun: true },
@@ -102,7 +103,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   // Cancels a nonexistent import — passes through quietly (M4 E-3)
   'apps.importCancel': { token: 'no-such-import' },
   // A capability question and its remembered answer (M4 D-4) — nothing is being asked, and a nonexistent app has no remembered answer (an empty list). Forgetting something that does not exist is fine
-  'apps.questions': {},
   'apps.permissions': { appId: 'no-such-app', projectId: P },
   'apps.forgetPermission': { appId: 'no-such-app', projectId: P, capability: 'agent:claude' },
   'apps.usage': { appId: 'no-such-app', projectId: P },
@@ -130,18 +130,15 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'updates.status': {},
   'machines.list': {},
   'machines.sshHosts': {},
-  'machines.askConsents': {},
   'host.activity': {},
   'host.sessions': {},
   'host.hubAuto': {},
   'host.readSession': { sessionId: S },
   'host.recall': { query: 'the check' },
-  'host.lastAnswer': { sessionId: S },
-  'mail.list': {},
+  'mail.inbox': {},
   'prefs.get': {},
   'themes.list': {},
   // Writes into the temporary store that the checks after them do not read
-  'projects.setAgentInstructions': { projectId: P, text: '' },
   'projects.setWorktreeSetup': { projectId: P, setup: null },
   'assistant.configure': { tool: 'claude' },
   'git.cancel': { projectId: P },
@@ -167,14 +164,14 @@ const skipped = (why: string, methods: string[]) => Object.fromEntries(methods.m
 /** What cannot be called, and why — leaving it out silently would read as "everything was checked" */
 const SKIP: Record<string, string> = {
   ...skipped('needs a linked machine, which a headless host does not have (machines.test.ts, links.test.ts)', [
-    ...['add', 'probe', 'remove', 'reconnect', 'disconnect', 'setAutoReconnect', 'setConnect', 'need', 'acceptVersions', 'install', 'update', 'cancelUpdate', 'rollback', 'uninstall', 'autostart', 'activity', 'hubAuto', 'setAsks', 'withdrawAsk'].map((m) => `machines.${m}`),
+    ...['add', 'probe', 'remove', 'reconnect', 'disconnect', 'setAutoReconnect', 'setConnect', 'need', 'acceptVersions', 'install', 'update', 'cancelUpdate', 'rollback', 'uninstall', 'autostart', 'activity', 'hubAuto'].map((m) => `machines.${m}`),
     'host.hubOffer',
   ]),
   ...skipped('installs, signs in, updates, or ends the host, an agent tool or a process for real', [
     'agents.installTool', 'agents.cancelInstallTool', 'agents.signIn', 'agents.cancelSignIn', 'agents.applyVersions', 'updates.apply', 'updates.answerApply', 'updates.reportApply', 'host.stop', 'host.handover', 'processes.stop', 'commands.stop',
   ]),
   ...skipped('destructive, or writes outside the temporary store', [
-    'agents.archiveIfAtRest', 'agents.deleteAgentChild', 'agents.deleteAssistantSkill', 'trash.purgeRuns', 'trash.purgeSubagentSteps', 'trash.restoreSubagentSteps', 'fs.move', 'fs.importFile', 'projects.delete', 'projects.create', 'worktrees.createManager', 'worktrees.setTrunk', 'themes.save', 'themes.import',
+    'agents.archiveIfAtRest', 'agents.deleteAssistantSkill', 'trash.purgeRuns', 'trash.purgeSubagentSteps', 'trash.restoreSubagentSteps', 'fs.move', 'fs.importFile', 'projects.delete', 'projects.create', 'worktrees.createManager', 'worktrees.setTrunk', 'themes.save', 'themes.import',
   ]),
   ...skipped('needs something that does not exist here: a pending proposal, a running task, a failed turn, an image, a subagent run, a running command, an open app view, a shared app, a consent, a mail thread', [
     'agents.resolveMcpProposal', 'agents.resolveSkillProposal', 'agents.stopBackgroundTask', 'messages.image', 'sessions.clearError', 'messages.subagent', 'messages.subagentTrashed', 'trash.readRun', 'subagents.trash', 'commands.log', 'commands.resize', 'apps.viewFrame', 'apps.recoverView', 'apps.readResource', 'apps.invoke', 'apps.restart', 'apps.setShared', 'projectConsents.revoke', 'host.send',
@@ -212,7 +209,6 @@ const SKIP: Record<string, string> = {
   'apps.inlineReopen': 'needs a collapsed inline view — covered by the same test (the cap and reopening)',
   'apps.askBuilder': "feeds a message into the app's builder session (a real agent) (covered by builder-requests.test.ts and platform.contract.test.ts)",
   'apps.sendError': "needs the app's error bundle and its builder session (a real agent) — covered by builder-requests.test.ts",
-  'apps.answerQuestion': 'needs a pending capability question from a chain that started in a view (covered by sessions/app-capabilities.test.ts with a real app)',
   'apps.setSecret': 'needs an app that declares a secret — writes the secret value onto this machine (covered by app-secrets.test.ts with a real app)',
   'apps.importPrepare': "needs a folder or zip to import — writes into the data folder's staging area (covered by apps/external/imports.test.ts and platform.contract.test.ts)",
   'apps.importCommit': 'needs the token from a prepared import — brings the app into the user folder (covered by the same test)',
@@ -229,7 +225,7 @@ const failed: { m: string; why: string }[] = []
 // assistant.tool can only be called by the Assistant itself — get its id first
 try {
   const orc = (await rpc('assistant.get', {})) as { id: string }
-  CASES['assistant.tool'] = { sessionId: orc.id, name: 'list_sessions', args: {} }
+  CASES['assistant.tool'] = { sessionId: orc.id, name: 'sessions', args: { action: 'find' } }
 } catch {
   SKIP['assistant.tool'] = 'could not create the Assistant'
 }

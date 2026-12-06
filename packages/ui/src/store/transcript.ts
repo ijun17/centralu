@@ -232,7 +232,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
       return replaceAt(items, real, { ...target, live })
     }
     case 'approval_request':
-      // The host re-raises a capability card once the card over it closes (apps-plan D-4); it has a row already
+      // The host re-raises a card it raised once the card over it closes (#371); it has a row already
       if (
         items.some(
           (it) => it.kind === 'approval' && it.requestId === e.requestId && it.decision === undefined,
@@ -252,9 +252,7 @@ export function appendChat(items: ChatItem[], e: NormalizedEvent): ChatItem[] {
               ? e.detail.command
               : e.detail.kind === 'file_edit'
                 ? e.detail.path
-                : e.detail.kind === 'capability'
-                  ? `${e.detail.app.name} wants to ${e.detail.text}`
-                  : e.detail.kind === 'project_access'
+                : e.detail.kind === 'project_access'
                     ? projectAccessQuestion(e.detail)
                     : e.detail.kind === 'project_create'
                       ? projectCreateQuestion(e.detail)

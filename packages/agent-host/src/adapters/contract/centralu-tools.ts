@@ -1,21 +1,17 @@
-import type { IfBusy, MailToolArgs } from '../../mail/tool.js'
-import type { SessionAppTools } from './session-apps.js'
 import type {
   UsageHistory,
   AgentDifficulty,
-  BackgroundTask,
   GitSource,
   Interruption,
   LineHeight,
   MachineInfo,
   RpcResult,
-  ApprovalDetail,
-  Question,
   SessionInfo,
   PermissionPreset,
   ToolName,
   UpdateStatus,
 } from '@cc/protocol'
+import type { AcrossFact } from '../../mail/across-fact.js'
 
 /** One request of the Assistant's machine commands (#1219), as the tool runner reads its arguments */
 export type MachineRequest =
@@ -75,8 +71,6 @@ export type TrashRequest =
   | { action: 'list' }
   | { action: 'restore'; sessionId: string; what: 'session' | 'steps' }
   | { action: 'archive_steps'; sessionId: string }
-  /** #1219: a session that is not the caller's child, archived (reversible) */
-  | { action: 'delete_session'; sessionId: string }
   | { action: 'delete'; sessionId: string; what: 'session' | 'steps' }
   | { action: 'empty' }
 
@@ -91,7 +85,7 @@ export type TrustRequest =
   | { action: 'remove_rule'; id: number }
   | { action: 'list_app_grants'; app?: string; project?: string }
   | { action: 'forget_app_answer'; app: string; project?: string; capability: string }
-  | { action: 'revoke_consent'; from: string; to: string; kind: 'delegate' | 'apps' | 'agents' }
+  | { action: 'revoke_consent'; from: string; to: string }
   | { action: 'share_app'; app: string; project?: string; shared: boolean }
   | { action: 'set_limits'; changes: AgentLimitChanges }
 
@@ -112,17 +106,16 @@ export type AppUpkeepRequest =
 export type HousekeepingRequest =
   | { action: 'rename_session'; sessionId: string; name: string }
   | { action: 'clear_background_tasks'; sessionId: string }
+  | { action: 'star_session'; sessionId: string; starred: boolean }
   | { action: 'agent_status'; tool?: string }
   | { action: 'agent_models'; tool: string }
   | { action: 'git_status'; project: string }
   | { action: 'search_files'; project: string; query: string; limit?: number }
 
-/** What `set_agent_limits` changes (#1219): the person's limits on agents; absent means leave it */
+/** What `set_agent_limits` changes (#1219): the person's limit on how deep sessions start agents */
 export type AgentLimitChanges = {
-  /** Running agents per project: a number (0 is unlimited), or 'preset' for the preset's own */
-  agentCeiling?: number | 'preset'
-  /** How many levels of sessions may start agents, 1 to 3 */
-  agentDepth?: number
+  /** The levels of sessions, the first included (2..4, owner 12-05 Q4) */
+  levels: number
 }
 
 export type OrchestratedSession = {
@@ -142,21 +135,19 @@ export type OrchestratedSession = {
   lastActive?: string
   /** The linked machine it runs on, by the name the person gave it (#82 phase 4); absent for this computer's own */
   machine?: string
-  /** Why that machine could not be asked just now, so the row is what the hub last knew of it */
-  away?: string
   /** Why its last turn did not run to its end (#698), until it works again */
   interruption?: Interruption
   /** Its card is a question, not an approval: `state` says waiting_approval for both (#428) */
   waitingOn?: 'question'
 }
 
-/** One `recall` hit: where it was said, and the seq that opens it with read_session */
+/** One `recall` hit: where it was said, and the seq that opens it with `sessions` read */
 export type RecallHit = {
   sessionId: string
   session: string
   project: string
   snippet: string
-  /** Pass this as read_session's around to jump straight to that passage */
+  /** Pass this as `sessions` read's around to jump straight to that passage */
   seq: number
   at?: string
   /** The linked machine it was said on (#82 phase 4); absent for this computer's own */
@@ -174,20 +165,10 @@ export const NOT_REACHABLE = 'not reachable right now'
  */
 export const NOT_CONNECTED = 'not connected until the person connects it'
 
-/** What `awayPhrase` says for `NOT_CONNECTED`: the model is told to ask the person, who is the one who can */
+/** The verb phrase after a machine's name for `NOT_CONNECTED`: the model is told to ask the person, who is the one who can */
 export const NOT_CONNECTED_PHRASE = 'is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect)'
 
-/**
- * A machine that cannot be asked (`LinkedProject.away`), as the verb phrase after its name: the words a model reads for
- * not reachable and for not connected, its plain cause for any other
- */
-export function awayPhrase(why: string): string {
-  if (why === NOT_CONNECTED) return NOT_CONNECTED_PHRASE
-  // "not reachable right now", alone or with the attempt a call just made to connect it and how that failed (#1532)
-  return why === NOT_REACHABLE || why.startsWith(`${NOT_REACHABLE};`) ? `is ${why}` : `could not be asked just now (${why})`
-}
-
-/** What an act that looks projects up needs: the project it names (`ref`, as ask_project takes it), or the machine it is about */
+/** What an act that looks projects up needs: the project it names (`ref`, as `matchProjects` reads it), or the machine it is about */
 export type ProjectNeed = {
   ref?: string
   machineId?: string
@@ -205,9 +186,9 @@ export type ProjectNeed = {
  * What a lookup of projects answers: the projects, the machines it could not ask (`away`), and every machine it saw, up
  * or not and with projects or not (`machines`), which a name qualified with a machine's id is told from a bare name by (#1547)
  */
-export type ProjectLookup = {
+type ProjectLookup = {
   projects: LinkedProject[]
-  away: { machine: string; machineId: string; why: string }[]
+  away: { machine: string; machineId: string; said: AcrossFact }[]
   machines: { machine: string; machineId: string }[]
 }
 
@@ -222,14 +203,17 @@ export type LinkedProject = {
   machineId: string
   /** Whether the person trusts the project on that machine (#382). Absent from a machine that predates it: not saying, which is not "not trusted" */
   trusted?: boolean
-  /** Set when the machine cannot be asked just now: why. The project is then what the headers mirror last held */
-  away?: string
-  /** The person's instructions there for agents started in it (#1161 item 2); absent when none, or from a machine that predates them */
-  agentInstructions?: string
+  /** Set when the machine cannot be asked just now: why, as a fact the tools word. The project is then what the headers mirror last held */
+  away?: AcrossFact
 }
 
-/** Failed with a sentence the model reads, or done */
-type Outcome<T = object> = ({ ok: true } & T) | { ok: false; error: string }
+/**
+ * Done, or why not as facts (`AcrossFact`): the machine away, not linked, older, its refusal's code, no such session or project there. The tools word
+ * them (design §10); a machine's own sentence never reaches an agent as the answer
+ */
+export type Outcome<T = object> = ({ ok: true } & T) | AcrossRefusal
+
+export type AcrossRefusal = { ok: false; said: AcrossFact }
 
 /**
  * The sessions of the machines this host links to, for its Assistant (#82, docs/plans/remote-hub.md §12;
@@ -237,27 +221,22 @@ type Outcome<T = object> = ({ ok: true } & T) | { ok: false; error: string }
  * Assistant reaches through it: a manager, a lead and an ordinary session keep their own machine's view
  */
 export type LinkedSessions = {
+  /** The machines' sessions as their mirrors hold them, ids qualified `<machine>.<id>`: what a short id of another machine resolves among */
+  mirrored(): { id: string; name: string; project: string | null; state: string; machine: string; isAssistant: boolean; startedBy: string | null; starred?: boolean; lastActive?: number }[]
   /** A machine's session's model, effort or verbosity (`agents.updateSettings` there); the answer in the hub's terms */
   updateSettings(
     sessionId: string,
     s: { model?: string | null; effort?: string | null; verbosity?: string | null },
   ): Promise<Outcome<{ info: SessionInfo & { applied?: string } }>>
   /**
-   * Every linked machine's projects (ask_project, #700). A machine that cannot be asked contributes what the headers
+   * Every linked machine's projects (#700), for a start or an app that names one. A machine that cannot be asked contributes what the headers
    * mirror last held, each project marked `away` with why, and is named in `away` whether or not the mirror held
    * anything: a project there is reported as unreachable, never as missing. `need` is what the act is about (#1532): a
    * machine it needs that is down is tried to connect, bounded, before it is listed; one it does not need is never waited for
    */
   projects(need?: ProjectNeed): Promise<ProjectLookup>
-  /** A machine project's ordinary sessions (its workers, not an app's) as that machine reports them now; ids qualified */
-  projectSessions(project: LinkedProject): Promise<Outcome<{ sessions: { id: string; name: string; state: string }[] }>>
   /**
-   * When each of that project's sessions last moved, by qualified id, for the refusal that lists them. A separate read, since
-   * the machine builds it for all its sessions: asked for only once a refusal is built. Never fails; none known: empty. Absent: none
-   */
-  sessionsMoved?(project: LinkedProject): Promise<Record<string, string>>
-  /**
-   * A new session in a machine's project, under `preset` (`normal` when none is given; the caller caps it, #838), named
+   * A new session in a machine's project, under `preset` (`ask` when none is given; the caller caps it, #838), named
    * if a name is given. For start_agent's child there (#1038): its model and effort, a new worktree on `worktreeBranch`,
    * and the agent depth it is kept at (`CreateSessionParams.agentDepth`); `callerPreset`, the preset its caller carries
    * there (#1273, `CreateSessionParams.fromHub`), `auto` only once the machine said it takes it (`hubAuto`). `preset` in
@@ -277,44 +256,19 @@ export type LinkedSessions = {
    * A machine project's `origin` remote, as git there has it (`projects.origin`, #1038); null with none
    */
   origin(project: LinkedProject): Promise<Outcome<{ origin: string | null }>>
-  /** Stops a machine's session's running turn (`agents.interrupt` there, #1038) */
-  interrupt(sessionId: string): Promise<Outcome>
-  /** Moves a machine's session to that machine's session archive, its worktree left in place (`agents.deleteSession` there, #1038) */
-  deleteSession(sessionId: string): Promise<Outcome>
-  /**
-   * The project's instructions for started agents as the machine has them now (#1161 item 2), '' for none; an error
-   * when it cannot be asked, so the caller keeps what it listed before. Optional, as is `deleteAgentChild`: a reader
-   * from before them (a stand-in, a build that predates #1161) has neither, and its caller does as it did then
-   */
-  agentInstructions?(project: LinkedProject): Promise<Outcome<{ text: string }>>
-  /**
-   * A start_agent child deleted there with the worktree made for it on `branch`, when nothing would be lost
-   * (`agents.deleteAgentChild` there, #1161 item 3)
-   */
-  deleteAgentChild?(sessionId: string, branch: string): Promise<Outcome<{ worktree: 'removed' | 'kept' | 'none'; path?: string; branch?: string; why?: string; note?: string }>>
-  /**
-   * The cards a machine's session shows `callerId` (a session here) as a giver of work there, each with whether it may answer (`host.cards`, #1948
-   * step 6): that machine alone judges, by its own rule (docs/plans/mailbox.md §10.6.4)
-   */
-  cards(sessionId: string, callerId: string): Promise<Outcome<{ cards: RoutedCard[] }>>
-  /** Answers a card of a machine's session by the handle `callerId` read (`host.answerCard`): refused there unless that machine's rule lets that giver */
-  answerCard(sessionId: string, callerId: string, card: string, text: string): Promise<Outcome>
-  /**
-   * The call of `callerId` that gave task `taskId` to a machine's session was cancelled (`host.stopTask`, #2485): that machine stops the session's turn
-   * only when the task alone started it. Optional, as `agentInstructions` is: a stand-in has none
-   */
-  stopTask?(sessionId: string, callerId: string, taskId: string): Promise<Outcome<{ stopped: boolean }>>
+  /** Stops a machine's session's running turn (`agents.interrupt` there, #1038); `by`: the mail address of the session that stops it */
+  interrupt(sessionId: string, by?: string): Promise<Outcome>
+  /** Moves a machine's session to that machine's session archive, its worktree left in place (`agents.deleteSession` there, #1038); `starred`: the person's star there kept it */
+  deleteSession(sessionId: string): Promise<Outcome | { ok: false; starred: true }>
   /** A linked machine by its id or the name the person gave it, case aside */
   machineNamed(ref: string): { id: string; name: string } | null
   /** Whether the machine with this id is still linked: a removed machine is not (#723) */
   machineLinked(machineId: string): boolean
   /**
-   * Each session's background work as the machine lists it now (`sessions.list`, #723), ids qualified; null when the
-   * machine cannot be asked. What the hub knows of that work is otherwise only the changes relayed since its link came up
+   * Where `projects.create` would make the folder on that machine, or why it would refuse: `refusal` is that machine's fact
+   * (`projects.createPreview`'s `refusal`; from a machine that sends none, its `error` as the cause)
    */
-  backgroundTasks(machineId: string): Promise<{ sessionId: string; tasks: BackgroundTask[] }[] | null>
-  /** Where `projects.create` would make the folder on that machine, or why it would refuse */
-  previewProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ name: string; path: string }>>
+  previewProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ name: string; path: string }> | { ok: false; error: string }>
   createProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ projectId: string; name: string; path: string }>>
   /**
    * What a folder on that machine is, as its host reads it (`projects.inspect` there, #1220). A machine on a Centralu
@@ -325,56 +279,28 @@ export type LinkedSessions = {
   addProject(machineId: string, path: string): Promise<Outcome<{ projectId: string; name: string; path: string }>>
   /**
    * What an ordinary session's reader view needs of a machine's session (#984, #1941), from the headers mirror and the
-   * coordinators the hub keeps without showing them: whether its project is trusted there (one with no project is). Null
+   * sessions the hub keeps without showing them: whether its project is trusted there (one with no project is). Null
    * for the machine's assistant, and when the hub holds no row of it, which the reader treats as not readable.
    */
   readerFacts(sessionId: string): { trusted: boolean } | null
   /** A machine's session as the hub last knew it (the headers mirror): its name, its project's as shown (`<name> on <machine>`), and its project's own (`projectName`) */
   describe(sessionId: string): { name: string; project: string; projectName: string } | null
-  /**
-   * The last thing a machine's session said (`host.lastAnswer` there, #1186): its head up to `maxChars` (an ellipsis
-   * past it), its length in all, and the seq its first message has there (`around` for read_session), or null when
-   * the machine does not say (an older one, read from its lines). A read that failed says why: it used to be an empty
-   * answer, which read as "it said nothing". `turn` (#1604): the answer of the turn it last ran, not the last response of the
-   * record (which a note stored in the turn before, run by this one, joins to that turn's); a machine that does not say where a
-   * turn began reads it as the last response. `since` (#1812): that turn's, the one that began after the row (`TurnWho.since`)
-   */
-  lastWords(sessionId: string, maxChars: number, opts?: { turn?: boolean; since?: number }): Promise<Outcome<{ text: string; length: number; seq: number | null }>>
-  /** Every linked machine's sessions, the hub's view of each (its Assistant and coordinators left out) */
-  list(): Promise<OrchestratedSession[]>
-  /** Every linked machine's sessions, the hub's view of each (its Assistant and coordinators left out) */
+  /** Every linked machine's sessions, the hub's view of each (its Assistant left out) */
   list(): Promise<OrchestratedSession[]>
   /** The name of the linked machine a qualified id names, or null for an id of this host */
   machineOf(sessionId: string): string | null
   read(
     sessionId: string,
     limit?: number,
-    opts?: { around?: number; tools?: boolean | 'none' | 'titles' | 'full'; offset?: number; maxChars?: number; before?: number; from?: number },
-  ): Promise<{ ok: boolean; error?: string; lines?: string[]; state?: string }>
+    opts?: { around?: number; tools?: boolean | 'none' | 'titles' | 'full'; maxChars?: number; before?: number; from?: number },
+  ): Promise<Outcome<{ lines: string[]; state: string; name?: string; trusted?: boolean }>>
   /** Each machine's hits in its own rank order, one list per machine, and the machines that could not be searched, as `<name> (<why>)` */
-  recall(query: string, limit: number): Promise<{ hits: RecallHit[][]; notSearched: string[] }>
+  recall(query: string, limit?: number): Promise<{ hits: RecallHit[][]; notSearched: AcrossFact[] }>
 }
 
-/**
- * A card standing in a session the caller has work open in (#676, docs/plans/mailbox.md §10.6.4), as the caller reads it: a question or an
- * approval it may answer as the gate allows (the person may too, and the first answer wins), or is only told of. The questions and the approval's
- * detail are the target's text: rendered fenced, never as an instruction.
- */
-export type RoutedCard = {
-  /** The handle the caller answers with (`cardHandle`): the request id bound to the turn and to what the card asks */
-  card: string
-  /** The adapter's own id for the card, which a new process may reuse */
-  requestId: string
-  /** Whether the caller may answer it (docs/plans/mailbox.md §10.6.4): otherwise it is only told, and the card is the person's */
-  answerable: boolean
-} & ({ kind: 'question'; questions: Question[] } | { kind: 'approval'; detail: ApprovalDetail })
 
-/** A busy session's fork instead of a mail task (`IfBusy`, mail/tool.ts) */
-export type { IfBusy }
 export type BusyAnswer =
-  /** `lowMemory` (#686): mailed instead of the fork asked for, since memory was low; what was read */
-  | { state: 'mailed'; sessionId: string; sessionName: string; messageId: string; lowMemory?: string; /** A note that owes no answer (#2258): nobody is told when its turn ends */ note?: true }
-  | { state: 'forked'; sessionId: string; sessionName: string; forkedFrom: string }
+  | { state: 'mailed'; sessionId: string; sessionName: string; messageId: string; /** A note that owes no answer (#2258): nobody is told when its turn ends */ note?: true }
 
 /**
  * Where a running turn is, as a wait past its bound and a busy answer tell the caller (#1186): how long the session has
@@ -383,57 +309,13 @@ export type BusyAnswer =
  */
 export type TurnProgress = { quietFor: string; lastStep?: string }
 
-/** What one ask_project call comes back with (#371 part B) — rendered for the model by runCentraluTool */
-export type AskProjectResult =
-  | {
-      ok: true
-      state: 'done'
-      project: string
-      sessionId: string
-      sessionName: string
-      /** The delegated turn's final answer, cut in the middle when long */
-      answer: string
-      /** Named paths inside the target project the caller may now read (files, or output folders) */
-      readable: string[]
-      /** Named paths outside it: listed, not granted */
-      outside: string[]
-      /**
-       * The turn ended while the session's own background work still runs there (#1457, a linked machine's): `answer` is
-       * what it said so far, and a report follows when that work's last turn ends
-       */
-      paused?: string
-    }
-  | {
-      ok: true
-      state: 'working'
-      project: string
-      sessionId: string
-      sessionName: string
-      /** What the delegated session waits on, when it waits on the person (an approval, a question) */
-      notice?: string
-      /** Where its turn is (#1186), when this host records it */
-      progress?: TurnProgress
-    }
-  | {
-      ok: true
-      /** The delegated turn stopped on a card the caller may read and answer (#676): agent_session answers it */
-      state: 'asking'
-      project: string
-      sessionId: string
-      sessionName: string
-      cards: RoutedCard[]
-    }
-  | ({ ok: true; project: string } & Extract<BusyAnswer, { state: 'mailed' }>)
-  | { ok: false; error: string }
-
 /**
  * What start_agent and agent_session come back with (#561) — rendered for the model by runCentraluTool.
  *
  *   done      the turn the caller gave it ended; `answer` is its final text, cut in the middle when long
- *   working   still running past the wait's bound (or not waited on); `reported` says the caller will be told when it ends
+ *   working   still running past the wait's bound (or not waited on)
  *   at_rest   nothing the caller gave it is running (agent_session status/wait); `answer` is its last final text
- *   asking    the turn the caller gave it waits on a card the caller reads here and answers with agent_session (#676)
- *   answered  agent_session answer reached the card
+ *   asking    the turn the caller gave it waits on a card, which only the person answers (#2633)
  *   busy      the session is busy with a turn that is not the caller's: nothing was sent, the choices are listed (#677)
  *   stopped   agent_session stop ended the turn
  *   deleted   agent_session delete put a child in the session archive; worktree children also report branch cleanup
@@ -447,29 +329,19 @@ export type ChildRunResult =
       sessionName: string
       tool: string
       notice?: string
-      /** A fork of the busy session ran (`IfBusy`): `sessionId` is the fork */
-      via?: 'fork'
-      /** For a fork: the session it was copied from */
-      forkedFrom?: string
-      /** A session the caller gave ask_project work, as ask_project names its project (#2485): ask_project with no task waits on it, and agent_session neither waits nor stops it */
-      askedOf?: string
+      /** The mail a start gave the child its task as (#2633), which needs the child's reply */
+      taskMail?: string
     } & (
       /**
        * `cleanUp` (#690): the caller's own child, its work over, so the answer names its delete. Not for a session it
        * only observes or reads under `auto`, a turn cut short, or a report still owed over its background work
        */
       | { state: 'done'; answer: string; readable: string[]; outside: string[]; cleanUp?: boolean }
-      | { state: 'working'; reported: boolean; progress?: TurnProgress }
+      | { state: 'working'; progress?: TurnProgress }
       | { state: 'at_rest'; answer: string; sessionState: string; interruption?: Interruption; cleanUp?: boolean }
-      | { state: 'asking'; cards: RoutedCard[] }
-      | { state: 'answered'; card: string }
-      | { state: 'mailed'; messageId: string; lowMemory?: string }
       | { state: 'stopped' }
-      /**
-       * No session yet (#673): the person has not answered the card; or, with `lowMemory`, the start is allowed and
-       * queued until memory recovers (#686)
-       */
-      | { state: 'pending'; lowMemory?: { available: string; floor: string; maxWaitMinutes: number } }
+      /** No session yet (#673): the person has not answered the card */
+      | { state: 'pending' }
       | { state: 'deleted'; branch?: undefined; setAside?: undefined; warning?: undefined; note?: undefined }
       | { state: 'deleted'; branch: string; warning?: string; note?: string; setAside: { changedFiles: number; commits: number } }
     ))
@@ -486,43 +358,49 @@ export type StartAgentOpts = {
   effort?: string
   /** #729: without `model`, the person's model for this tool and difficulty (prefs.agentModels) */
   difficulty?: AgentDifficulty
-  wait?: boolean
   worktree?: boolean
   branch?: string
   lsp?: boolean
   /** A short name for the new session (#861), shown in the sidebar; a new worktree's branch is made from it */
   name?: string
-  /** A linked machine to start it on (#1038), by its id or name: in that machine's checkout of the caller's repository */
-  machine?: string
-}
-
-/**
- * One session the caller started, as agent_session list shows it (#690): a parent that forgot to clean up after using
- * its children's answers sweeps them in one call. `finished` is a child at rest with nothing standing on it, the one a
- * parent deletes; `asleep` says its process stopped (#568), which costs no memory but still leaves its row and
- * worktree. `unmerged` is a worktree branch git and the PR do not show as landed: a delete keeps that work in the session archive.
- */
-export type AgentListRow = {
-  sessionId: string
-  name: string
-  tool: string
-  /** `paused`: its turn ended while its own background work runs (`pausedOnBackground`, #2146) */
-  state: 'working' | 'waiting' | 'paused' | 'finished' | 'stopped'
-  asleep: boolean
-  lastActive?: string
-  worktree?: { branch: string; unmerged: boolean }
-  /** The linked machine it runs on (#1038), by name; absent: this computer */
-  machine?: string
+  /** Another project of this computer to start it in: the Assistant's only (the role table) */
+  project?: { id: string }
 }
 
 /** agent_session's arguments (#561) */
 export type AgentSessionOpts = {
   sessionId: string
-  action: 'status' | 'wait' | 'stop' | 'delete' | 'answer'
-  text?: string
-  /** answer (#676): which card, when more than one stands */
-  card?: string
+  action: 'delete'
 }
+
+/** A session refused a handoff because a turn runs in it: `why` is what it waits on, or its state */
+/**
+ * Why a handoff was refused, which the tool words: the caller itself, a linked machine's session, no such session (`hint`: the
+ * stale-id hint), one already being handed off, not an ordinary session, in a worktree, background work, a turn running (`busy`: the card it
+ * waits on, question or approval, or its state), an error state in agent mode, the person's no or a withdrawn card, gone meanwhile, the caller left
+ * auto, a note that did not come (`ms`, `error`), the presets changed before the successor, or a failure's own words
+ */
+export type HandoffRefused =
+  | { why: 'self' | 'remote' | 'withdrawn' }
+  | { why: 'unknown'; id: string; hint: string }
+  | { why: 'running' | 'notOrdinary' | 'worktree' | 'background' | 'errorState' | 'denied' | 'gone' | 'disappeared' | 'noNote' | 'presetChanged'; name: string }
+  | { why: 'midTurn'; sessionId: string; name: string; busy: string }
+  | { why: 'askFailed' | 'noteFailed'; name: string; error: string }
+  | { why: 'noteTimeout'; name: string; ms: number }
+  | { why: 'failed'; error: string }
+
+/**
+ * Why a proposal was refused, which the tool words: a server name the apps' rule refuses (`error`: its words), a name an installed
+ * app, an approved skill or a waiting proposal has, a skill name outside the rule, empty or too long content, or a full skill list
+ */
+export type ProposalRefused =
+  | { why: 'serverName'; error: string }
+  | { why: 'installed' | 'skillExists' | 'pending'; name: string }
+  | { why: 'skillName' | 'empty' }
+  | { why: 'tooLong'; length: number; max: number }
+  | { why: 'full'; max: number }
+
+export type ProposalAnswer = { ok: true } | { ok: false; refused: ProposalRefused }
 
 /**
  * What handoff_session answers (#694): refused, done (the successor is `sessionId`, named as the original `from`), or
@@ -530,9 +408,9 @@ export type AgentSessionOpts = {
  * that run and no other.
  */
 export type HandoffResult =
-  | { ok: false; error: string }
+  | { ok: false; refused: HandoffRefused }
   | { ok: true; state: 'done'; sessionId: string; sessionName: string; tool: ToolName; mode: 'record' | 'agent'; from: string; path: string }
-  | { ok: true; state: 'writing'; sessionId: string; sessionName: string; handle: string }
+  | { ok: true; state: 'writing'; sessionId: string; sessionName: string }
 
 /**
  * The tools given only to the Assistant (FR-11).
@@ -544,51 +422,18 @@ export type HandoffResult =
  * Kept tool-neutral. Claude exposes it through an in-process MCP server; other tools can expose
  * it their own way — SDK types must not step even one foot outside adapters/<tool>/.
  */
-export type CentraluTools = {
-  /**
-   * Checks or starts installing Centralu itself; ordinary sessions need the person's consent first. "apply" (#665) asks
-   * a window to relaunch into the installed build, by the caller's own preset: auto applies, normal asks, safe is
-   * refused. `relaunched` says a relaunch started, with the version it starts when known.
-   */
-  updateCentralu?(
-    action: 'check' | 'install' | 'apply',
-    signal?: AbortSignal,
-  ): Promise<{ ok: boolean; error?: string; status?: UpdateStatus; relaunched?: { version?: string } }>
-  /**
-   * Whether `readSession` reads this session for the seat, this host's or a linked machine's, and whether its lines are marked as a project nobody
-   * trusted (#984); null when it does not. The one read rule (#984, #1941), which a stop notice's quote of a session's words and the last response
-   * a read report shows ask too (security-boundaries/inter-agent-content.md). Absent: it reads none
-   */
-  readsAs?(sessionId: string): { untrusted: boolean } | null
-  /** Whether a refusal may name what an archived or handed-off id was to this seat (#2594). Absent: never */
-  knowsArchived?(sessionId: string): boolean
-  /** Whether this is a project reader whose reads trust narrows to its own project (#984), read now: its mail looks only there too (#2601). Absent: no */
-  untrustedReader?(): boolean
-  /** Sessions this app currently manages (excludes the Assistant itself and archived sessions); `project` narrows by name or id */
+/**
+ * What a session reads of the others (sessions/session-reads.ts): the sessions port's reads, and what a hub's window reads of a
+ * linked machine
+ */
+export type SessionReads = {
+  /** Sessions this app currently manages, as a hub's window lists a linked machine's (`LinkedHost`); no tool lists them this way (excludes the Assistant itself and archived sessions); `project` narrows by name or id */
   listSessions(opts?: { project?: string }): Promise<OrchestratedSession[]>
-  /**
-   * Sends work to a session. Returns a reason if the target does not exist — does not fail silently.
-   *
-   * With `reportBack`, the Assistant is notified once when that session's turn ends. Off by
-   * default, because waking it up on every turn end would create a loop where they wake each
-   * other, and would also double the turn cost.
-   *
-   * A session that cannot take it now (in a turn, on a card, at a limit) is sent it as mail (`busy.state` `mailed`,
-   * docs/plans/mailbox.md §10.6.2): a task with `reportBack`, reported as any task's; without it a note that needs no reply, at rest too (#2258).
-   * On a linked machine, a new instruction without `reportBack` still replaces this Assistant's earlier request (#166). `held`: why it waits here
-   */
-  sendToSession(
-    sessionId: string,
-    text: string,
-    reportBack?: boolean,
-    /** A fork instead of mail when the session cannot take it now */
-    ifBusy?: IfBusy,
-  ): Promise<{ ok: boolean; error?: string; busy?: BusyAnswer; held?: string }>
   /**
    * Reads a session's recent conversation.
    *
    * Without this, the Assistant had **no way at all to check** when a report seemed thin — the
-   * one-line summary from list_sessions and the report itself came from the same source, so there
+   * one-line summary from `sessions` find and the report itself came from the same source, so there
    * was no way around it either. This tool has been in the spec (FR-11) from the start.
    */
   readSession(
@@ -608,23 +453,18 @@ export type CentraluTools = {
       before?: number
       /** Lines from this seq on, forward: the read on a budget's note names for what it left out after its last line (#1480) */
       from?: number
-      /**
-       * With `around`, the one line that starts there, read from this character on (#1186): a line past
-       * `LINE_MAX_CHARS` is cut, and its cut names this offset to read on from
-       */
-      offset?: number
     },
   ): Promise<{
     ok: boolean
     error?: string
     lines?: string[]
     state?: string
-    /** Cards in its delegated turn waiting on this seat (#676) */
-    cards?: RoutedCard[]
     /** Its project is not trusted, told to a trusted reader that reached it (#984): its text may be planted */
     untrusted?: boolean
     /** The session read is the reader's handoff predecessor, or one before it (#1487): its lines are not the reader's own */
     predecessor?: string
+    /** Its name as its machine has it: a linked machine's session the hub does not mirror (one archived there) */
+    name?: string
   }>
   /**
    * Searches past conversations — **memory that crosses project boundaries**.
@@ -633,42 +473,26 @@ export type CentraluTools = {
    * remember, and a distilled summary stays frozen even after the original changes. We never
    * delete a single conversation, so **being findable is already being remembered.**
    */
+  recall(
+    query: string,
+    limit?: number,
+  ): Promise<{
+    hits: RecallHit[]
+    /** Linked machines that could not be searched just now, each with why (#82: one that is off says so instead of finding nothing) */
+    notSearched?: AcrossFact[]
+  }>
+}
+
+export type CentraluTools = {
   /**
-   * Archives or restores a session.
-   *
-   * Without this, the only way to unstick a jammed window was to restart the app or to archive
-   * and then restore, and the Assistant could do neither, so it always had to hand off to a
-   * person (dogfooding). We give it this because it is reversible.
+   * Checks or starts installing Centralu itself; ordinary sessions need the person's consent first. "apply" (#665) asks
+   * a window to relaunch into the installed build, by the caller's own preset: auto applies, normal asks, safe is
+   * refused. `relaunched` says a relaunch started, with the version it starts when known.
    */
-  /**
-   * Creates a worker session (#13).
-   *
-   * Why creation is given but deletion is not: a session that gets created is visible to the
-   * person in the list and can be reversed (both archiving and deletion stay in the person's
-   * hands), but deletion also erases the conversation record and cannot be undone.
-   */
-  createSession(opts: {
-    /** The project's name or id — the Assistant belongs to no project, so this must always be pointed to */
-    project?: string
-    tool?: ToolName
-    /** The session name. If given, the automatic name does not override it */
-    name?: string
-    /**
-     * The preset it runs under. Absent: the Assistant's own preset. One named above that is refused (`createdPreset`)
-     */
-    preset?: PermissionPreset
-    /**
-     * The first instruction to send right after creation. Its turn is the Assistant's (#1233), as a send to a
-     * session at rest is: its cards come to the Assistant, and its later words go in as notes with no busy answer
-     */
-    firstMessage?: string
-    /**
-     * Whether the Assistant is told once when that first turn ends (#1233). On unless false: work it hands out is
-     * work it hears the end of, as start_agent's is. Means nothing without `firstMessage`
-     */
-    reportBack?: boolean
-    /** In the answer, `held`: as `sendToSession`'s, for the first instruction */
-  }): Promise<{ ok: boolean; error?: string; sessionId?: string; name?: string; held?: string }>
+  updateCentralu?(
+    action: 'check' | 'install' | 'apply',
+    signal?: AbortSignal,
+  ): Promise<{ ok: boolean; error?: string; status?: UpdateStatus; relaunched?: { version?: string } }>
   /**
    * Changes a session's performance settings (#30).
    *
@@ -681,53 +505,7 @@ export type CentraluTools = {
   updateSessionSettings(
     sessionId: string,
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null },
-  ): Promise<{ ok: boolean; error?: string; /** takes effect once the running turn ends (#164) */ deferred?: boolean }>
-  /**
-   * Asks another project to do a task (#371 part B, ask_project) — an ordinary session's only reach outside its own
-   * project, and only with the person's consent for the pair. Selects an existing ordinary session in the target
-   * project with that project's folder, instructions, tool and permissions, sends the task, and waits for the turn,
-   * up to a bound (`ASK_WAIT_MS`): past it, the answer is "still working" and a call with no task waits again.
-   * `signal` is the caller's tool call: aborted, the delegated turn is stopped too.
-   */
-  askProject(opts: { project: string; session?: string; task?: string }, signal?: AbortSignal): Promise<AskProjectResult>
-  /**
-   * Starts another agent in the caller's own project (#561, start_agent): a visible session marked `askedBy` the
-   * caller, under the caller's permission preset, behind the person's consent. Waits like askProject unless
-   * `wait` is false; `signal` is the caller's tool call, and aborted it stops the turn being waited on.
-   */
-  startAgent(opts: StartAgentOpts, signal?: AbortSignal): Promise<ChildRunResult>
-  /** The mailbox for the session that has these tools (#1347, mail): an ordinary session's alone; absent where there is none */
-  mail?(args: MailToolArgs, signal?: AbortSignal): { text: string; isError?: boolean } | Promise<{ text: string; isError?: boolean }>
-  /**
-   * The id read_session, send_to_session and agent_session take for the session their argument names: an id, `<machine>.<id>`, a name or a role word,
-   * read as mail reads `to` (`SessionRefs`). Absent: the argument is the id
-   */
-  session?(text: string): { ok: true; id: string } | { ok: false; error: string }
-  /**
-   * This session's apps (#2231), what the `app` tool lists and calls: its live attachment, or null when the session has no
-   * live agent (nothing calls then) or the host runs no apps. Absent on a bundle that has no session behind it
-   */
-  apps?(): SessionAppTools | null
-  /** compact_self (#1451): asks Centralu to compact this session when its turn ends, with an optional focus line and (#2024) the step to continue with after it. The answer says what will happen */
-  compactSelf?(focus?: string, then?: string): { text: string; isError?: boolean }
-  /** Works with a session the caller started (#561, agent_session): status, wait, stop, delete, answer; more work is mail (#1948) */
-  agentSession(opts: AgentSessionOpts, signal?: AbortSignal): Promise<ChildRunResult>
-  /** The sessions the caller started with start_agent that are still here (#690, agent_session list) */
-  listAgents(): Promise<{ ok: true; agents: AgentListRow[] } | { ok: false; error: string }>
-  /**
-   * Answers a card standing in a session this seat has work open in (#676, answer_question): the directing seats
-   * way, as agent_session's `answer` is an ordinary session's. Same rules (`RoutedCards.answerRoutedCard`,
-   * sessions/routed-cards.ts).
-   */
-  answerQuestion(opts: { sessionId: string; card?: string; text: string }): Promise<ChildRunResult>
-  recall(
-    query: string,
-    limit?: number,
-  ): Promise<{
-    hits: RecallHit[]
-    /** Linked machines that could not be searched just now, each with why (#82: one that is off says so instead of finding nothing) */
-    notSearched?: string[]
-  }>
+  ): Promise<{ ok: boolean; error?: string; /** takes effect once the running turn ends (#164) */ deferred?: boolean; said?: AcrossFact }>
   /**
    * **Proposes to the person** that an MCP server be installed (a dogfooding request — wanting to
    * equip itself with a capability like Playwright). Follows the propose-not-power rule exactly:
@@ -740,7 +518,7 @@ export type CentraluTools = {
     command: string
     args: string[]
     why?: string
-  }): Promise<{ ok: boolean; error?: string }>
+  }): Promise<ProposalAnswer>
   /**
    * **Proposes to the person** a reusable procedure (a skill) (#71). A skill lives in the app's
    * database, not as a file — a worker session can write files but not the database, so this
@@ -749,7 +527,7 @@ export type CentraluTools = {
    * an agent that can instruct every session, so if self-authorship survived without approval,
    * injected text would effectively become permanent authority.
    */
-  proposeSkill(spec: { name: string; content: string; why?: string }): Promise<{ ok: boolean; error?: string }>
+  proposeSkill(spec: { name: string; content: string; why?: string }): Promise<ProposalAnswer>
   /**
    * Makes a new project — an empty folder, or a clone of `source`, by default in this computer's `~/Centralu` — **only once
    * the person approves the card it raises** (#515). The card stands in the calling session's approval slot with the full path on it, and
@@ -760,7 +538,7 @@ export type CentraluTools = {
     /** `machine`: a linked machine by name or id (#82 phase 4); this computer when absent */
     spec: { name: string; parent?: string; source?: { git: string; branch?: string }; machine?: string },
     signal?: AbortSignal,
-  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string }>
+  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string } | AcrossRefusal>
   /**
    * Adds a folder that already exists as a project, on this computer or a linked machine (#1220, the add_project
    * command), **only once the person allows the card it raises**, which shows the folder's facts as its machine read
@@ -770,7 +548,7 @@ export type CentraluTools = {
     /** `machine`: a linked machine by name or id; this computer when absent */
     spec: { path: string; machine?: string },
     signal?: AbortSignal,
-  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string }>
+  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string } | AcrossRefusal>
   /** The linked machines as `machines.list` answers (#1220, the list_machines command); absent on seats that cannot */
   listMachines?(): MachineInfo[]
   /**
@@ -805,7 +583,7 @@ export type CentraluTools = {
    * The rules of who may hand off what are `HandoffFlow`'s (handoff-flow.ts). Absent on seats that cannot hand off.
    */
   handoffSession?(
-    spec: { sessionId?: string; tool?: ToolName; mode?: 'record' | 'agent'; instructions?: string; waitFor?: string },
+    spec: { sessionId: string; tool?: ToolName; mode?: 'record' | 'agent'; instructions?: string },
     signal?: AbortSignal,
   ): Promise<HandoffResult>
   /**
@@ -813,12 +591,6 @@ export type CentraluTools = {
    * over time, docs/agent-host/usage.md "Usage over time"), by session, project, model or tool. The Assistant's; counts only.
    */
   usageHistory?(spec: { days: number; by: 'session' | 'project' | 'model' | 'tool' }): Promise<UsageHistory>
-  /**
-   * Checks its own app (M4 C-3) — for a session that creates an app only. Which app is decided by
-   * the calling session itself (the app it is creating): it takes no name, so there is no way to
-   * probe someone else's app. `text` is the report meant for the agent to read.
-   */
-  checkApp(): Promise<{ ok: boolean; text: string }>
   /**
    * Creates a new app from a template (M4 C-1b) — assistant only. The same path as the "New
    * app" button (`apps.create`).
@@ -850,19 +622,4 @@ export type CentraluTools = {
     builder?: { sessionId: string; name: string }
     builderError?: string
   }>
-  /**
-   * Another project's app tools, on demand (#371 part A, sessions/app-access.ts) — for a project's
-   * ordinary session. `findApps` lists what it could attach (apps other projects share, and the
-   * person's own user-folder apps), `attachApp` attaches one (asking the person once per pair of
-   * projects for another project's app), `detachApp` takes it away again. The `app` tool reaches it
-   * from the next call, on every CLI (#2231). Every other seat answers with a refusal.
-   */
-  findApps(query?: string): Promise<
-    | { ok: true; apps: { ref: string; name: string; project: string | null; machine?: string; description: string; tools: string[] | null }[]; away?: { name: string; why: string }[] }
-    | { ok: false; error: string }
-  >
-  attachApp(app: string): Promise<
-    { ok: true; server: string; tools: string[]; already?: boolean } | { ok: false; error: string }
-  >
-  detachApp(app: string): Promise<{ ok: true; server: string } | { ok: false; error: string }>
 }

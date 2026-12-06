@@ -1,10 +1,11 @@
-import { sameApp, appKeyOf } from '@cc/protocol'
+import { APP_CARD_ANSWER_MS, sameApp, appKeyOf } from '@cc/protocol'
 import { randomUUID } from 'node:crypto'
-import type { CallToolResult } from '@modelcontextprotocol/client'
+import type { CallToolResult, Tool } from '@modelcontextprotocol/client'
 import type { AppLifecycle } from './app-lifecycle.js'
 import type { AppEntry, Blocker, OpenRun } from './app-entry.js'
 import type { AppProcess } from './app-process.js'
 import { RUN_META } from './broker.js'
+import { chainStart, madeFor as madeForSession } from './chain-start.js'
 import type { AgentCaller, CapabilityDenial, CapabilityOrigin } from './desk.js'
 import type { HeldErrorBundle } from './errors.js'
 import { NOTICE_META } from './notices.js'
@@ -25,7 +26,12 @@ export type CallsHost = {
   emitChanged(ref: AppRef, cause?: AppCaller | null): void
   /** The address this app may later post a notice to for that session (#1161 item 1), or null: not declared, or no key */
   noticeAddress(e: AppEntry, sessionId: string): string | null
+  /** The person's say on a call made for a session that did not make it itself (`madeFor`, chain-start.ts): null to run, else why not */
+  approveCall: ApproveCall
 }
+
+/** `SessionAppsHub.approveCall` as the runtime asks it (`ExternalApps.approveCallsWith`) */
+export type ApproveCall = (sessionId: string, call: { ref: AppRef; app: string; tool: Tool; args: Record<string, unknown> }, signal: AbortSignal, waitMs: number) => Promise<string | null> | null
 
 /** How a caller follows one call (`ExternalApps.call`) */
 export type AppCallOptions = {
@@ -121,12 +127,9 @@ export class AppCalls {
   }
 
   chainOrigin(runId: string): CapabilityOrigin | null {
-    let run = this.openRuns.get(runId)
-    for (let hops = 0; run && run.caller.kind === 'app' && hops < 32; hops++) run = this.openRuns.get(run.caller.parentRunId)
-    if (!run) return null
-    if (run.caller.kind === 'session') return { kind: 'session', sessionId: run.caller.sessionId }
-    if (run.caller.kind === 'view') return { kind: 'view', app: run.entry.ref }
-    return null
+    const run = chainStart(this.openRuns, runId)
+    if (run?.caller.kind === 'session') return { kind: 'session', sessionId: run.caller.sessionId }
+    return run?.caller.kind === 'view' ? { kind: 'view', app: run.entry.ref } : null
   }
 
   async call(e: AppEntry, name: string, args: Record<string, unknown>, caller: AppCaller, opts: AppCallOptions = {}): Promise<AppCallOutcome> {
@@ -230,6 +233,10 @@ export class AppCalls {
         if (opts.notListed) return done('rejected', null, `${name} was not in the caller's tool list when it called`)
 
         const upstream = [opts.signal, parent?.abort.signal].filter((x): x is AbortSignal => !!x)
+        const madeFor = madeForSession(this.openRuns, caller)
+        const asking = madeFor && this.host.approveCall(madeFor, { ref: e.ref, app: e.manifest?.name ?? e.ref.appId, tool: found.tool, args }, AbortSignal.any(upstream), APP_CARD_ANSWER_MS)
+        const refused = madeFor === null ? 'The call that started this chain has ended' : asking && (await asking)
+        if (refused) return done('rejected', null, refused)
         /*
          * If it was cancelled while the app was starting, this is never sent. Measured: a call
          * cancelled while starting ran a 5-second tool to completion anyway — a listener attached to a

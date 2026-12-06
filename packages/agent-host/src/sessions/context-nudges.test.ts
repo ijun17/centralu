@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { DEFAULT_AUTO_COMPACT, nudgeShares, readAutoCompact } from '@cc/protocol'
 import { managerWorld, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { ContextNudges, type ContextNudgesHost } from './context-nudges.js'
+import { COMPACT_TEXTS } from '../tools/compact-texts.js'
 
 /**
- * Telling a growing session to call compact_self (#1492). The first part reads the rule on a fake host; the second runs it
+ * Telling a growing session to compact itself (#1492). The first part reads the rule on a fake host; the second runs it
  * through a real session manager and a fake tool.
  */
 
@@ -35,6 +36,7 @@ function world(over: { window?: number | null; setting?: Partial<typeof DEFAULT_
     answers: null as null | ((ok: boolean) => void)[],
   }
   const host: ContextNudgesHost = {
+    texts: COMPACT_TEXTS,
     session: () => session,
     window: () => state.modelWindow,
     setting: () => state.setting,
@@ -68,7 +70,7 @@ function world(over: { window?: number | null; setting?: Partial<typeof DEFAULT_
   return { n, state, told, notices, emit, request, session }
 }
 
-describe('telling a growing session to call compact_self (#1492)', () => {
+describe('telling a growing session to compact itself (#1492)', () => {
   it('says nothing when the host knows no full window of the model: a share of a floor under it would be told wrong (#1553)', () => {
     const w = world({ window: null })
     w.session.context = { used: 0, window: 633_000, exactness: 'exact', capped: true }
@@ -112,7 +114,7 @@ describe('telling a growing session to call compact_self (#1492)', () => {
     w.request(310_000)
     expect(w.told).toHaveLength(1)
     expect(w.told[0]).toMatch(/about 31% full \(310k of 1000k tokens\)/)
-    expect(w.told[0]).toMatch(/call compact_self with "then" set to what you do next, and end your turn/)
+    expect(w.told[0]).toMatch(/call sessions\(action="compact", args=\{then: "…"\}\) with then set to what you do next, and end your turn/)
     // Once: more requests under the second share say nothing
     w.request(330_000)
     w.request(480_000)
@@ -122,7 +124,7 @@ describe('telling a growing session to call compact_self (#1492)', () => {
     expect(w.told).toHaveLength(2)
     expect(w.told[1]).toMatch(/about 51% full/)
     expect(w.told[1]).toMatch(/compacts it by itself in the middle of work at 60%/)
-    expect(w.told[1]).toMatch(/call compact_self with "then" set to what you do next, and end your turn/)
+    expect(w.told[1]).toMatch(/call sessions\(action="compact", args=\{then: "…"\}\) with then set to what you do next, and end your turn/)
     w.request(590_000)
     expect(w.told).toHaveLength(2)
     expect(w.notices).toHaveLength(2)
@@ -218,7 +220,7 @@ describe('telling a growing session to call compact_self (#1492)', () => {
   })
 
   it('says nothing under the compaction floor, with the notices off, with Centralu’s control off, or to a session without the tool', () => {
-    // 30% of a 200k window is 60k: compact_self would refuse that; the first notice waits for the floor, where it is over both shares
+    // 30% of a 200k window is 60k: a compact would refuse that; the first notice waits for the floor, where it is over both shares
     const small = world({ window: 200_000 })
     small.request(70_000)
     expect(small.told).toEqual([])
@@ -376,7 +378,7 @@ describe('on the session manager (#1492)', () => {
   async function session(window = 1_000_000) {
     const { rpc, mgr, adapter } = world
     const p = (await trustedProject(rpc, dir('nudge-'))) as { id: string }
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('nudge-cwd-'), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('nudge-cwd-'), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
     const h = adapter.last!
     await mgr.inputs.send(s.id, 'hello')
     // The reading of the turn before gives the window; the turn then grows past the share on its own
@@ -449,7 +451,7 @@ describe('on the session manager (#1492)', () => {
     h.finishTurn()
     await world.mgr.tenure.disposeAll()
     // The next host reads the session as the last one stored it, and the session is woken
-    const next = new SessionManager(world.store, new Map<ToolName, AgentAdapter>([['claude', world.adapter]]), () => {})
+    const next = new HostSessionManager(world.store, new Map<ToolName, AgentAdapter>([['claude', world.adapter]]), () => {})
     try {
       await next.inputs.send(id, 'go on')
       const woken = world.adapter.last!
@@ -473,7 +475,7 @@ describe('on the session manager (#1492)', () => {
     h.emitContext(550_000, 1_000_000, undefined, 600_000)
     h.finishTurn()
     await world.mgr.tenure.disposeAll()
-    const next = new SessionManager(world.store, new Map<ToolName, AgentAdapter>([['claude', world.adapter]]), () => {})
+    const next = new HostSessionManager(world.store, new Map<ToolName, AgentAdapter>([['claude', world.adapter]]), () => {})
     try {
       await next.inputs.send(id, 'go on')
       const woken = world.adapter.last!

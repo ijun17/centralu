@@ -3,15 +3,12 @@ import { resolve } from 'node:path'
 import type { ApprovalDecision, ApprovalScope, PermissionPreset, QuestionAnswer } from '@cc/protocol'
 import { alwaysAllowKey } from '../always-allow.js'
 import type { CreateSessionOpts, EventSink } from '../contract.js'
-import { Grants, type GrantAnswer, type StepAnswer } from '../core/grants.js'
-import { claudeEditPath } from '../edit-grant.js'
+import { Grants, type GrantAnswer } from '../core/grants.js'
 import { CardIds, PendingCards } from '../session-kit.js'
 import { newFile } from './new-file.js'
 import { approvalDetail } from './normalize.js'
-import { isCentraluToolName, parseQuestions, READ_TOOLS, readTarget } from './permissions.js'
+import { isCentraluToolName, parseQuestions } from './permissions.js'
 import { asObj } from '../../json-value.js'
-
-const ALLOW: StepAnswer = { grant: 'allow' }
 
 type PendingApproval = { resolve: (r: { behavior: 'allow'; updatedInput: unknown } | { behavior: 'deny'; message: string }) => void; input: unknown }
 
@@ -22,21 +19,18 @@ export type CardsHost = {
   emit: EventSink
   /** This session was given Centralu's own server (#382) */
   ownServer(): boolean
-  /** The preset the session is set to now (#1525): the grant of `edits` is read from it at each call */
-  livePreset(): PermissionPreset
 }
 
+/** What the CLI says about why it asks (the SDK's `canUseTool` options) */
 /**
- * The reasons the CLI gives for asking about an edit that do not stand for a decision of the person's or a safety check
- * (`decisionReason` is free text in the SDK, so only these are known to be benign): none at all, or the permission mode
- * itself asking, as it does for any edit in `default` mode. Any other reason, known or not, keeps the card (#1525).
+ * The reasons the CLI gives for an ask that say nothing beyond the mode asking (`decisionReason` is free text in the SDK, so
+ * only these are known): none at all, or the permission mode itself asking
  */
 const BENIGN_ASK_REASONS: readonly RegExp[] = [/^(the )?(current )?permission mode[^.]*(requires|needs)[^.]*(approval|permission)/i]
 
 /** Whether the `decisionReason` of an ask is empty or one of the known benign ones (`BENIGN_ASK_REASONS`) */
 export const benignAskReason = (reason: string | undefined): boolean => reason === undefined || reason.trim() === '' || BENIGN_ASK_REASONS.some((re) => re.test(reason.trim()))
 
-/** What the CLI says about why it asks (the SDK's `canUseTool` options) */
 type AskCause = { matchedAskRule?: unknown; decisionReason?: string }
 
 /**
@@ -80,23 +74,7 @@ export class ClaudeCards {
   private readonly grants = new Grants('deny')
   /** The ids of the cards this handle raises (see `CardIds`) */
   private readonly ids = new CardIds()
-  /** The person's settings have an ask rule for an editing tool (`editAskRuleExists`): no `edits` grant (#1525) */
-  editAskRule = true
-
   constructor(private readonly host: CardsHost) {}
-
-  /**
-   * Whether the `edits` grant is on for this call (#1525): the preset it launched under is `normal`'s or `edits`'s (a
-   * launch under `safe` waits for its restart), the session is set to `edits` now (read live, so lowering it takes effect at
-   * once), the person's settings have no ask rule for an editing tool, and the CLI did not say this ask was forced by one
-   * (`matchedAskRule`) or by a safety check (`decisionReason`).
-   */
-  private mayGrantEdit(launched: PermissionPreset, options?: { matchedAskRule?: unknown; decisionReason?: string }): boolean {
-    if (launched !== 'normal' && launched !== 'edits') return false
-    if (this.host.livePreset() !== 'edits' || this.editAskRule) return false
-    if (options?.matchedAskRule) return false
-    return benignAskReason(options?.decisionReason)
-  }
 
   /**
    * The permission callback (`canUseTool`, see the query options in `ClaudeSession.start` for why auto still reaches
@@ -127,7 +105,6 @@ export class ClaudeCards {
         this.releaseOnCancel(requestId, options?.signal)
       })
     }
-    const editPath = this.mayGrantEdit(preset, options) ? claudeEditPath(toolName, toolInput) : null
     const answer = this.grants.decide({
       /*
        * **We vouch for our own tools ourselves**: they reach only the sessions this app manages, and what a target session
@@ -139,9 +116,7 @@ export class ClaudeCards {
        * `centralu` server can come from the person's own `~/.claude`, and its tools are not ours to vouch for.
        */
       ownTool: isCentraluToolName(toolName) && this.host.ownServer(),
-      before: [],
       auto: preset === 'auto',
-      after: [() => this.readGranted(toolName, toolInput)],
       /*
        * The rule's key: a command's full text, a file edit's **path** (#170), as the UI's "always allow" and the Codex
        * adapter key it (protocol's `alwaysAllowKey`, #428). Other kinds (`other`) have no key: what "always" means for them
@@ -149,26 +124,17 @@ export class ClaudeCards {
        * says), so it is read without the disk, and only when the step is reached.
        */
       alwaysAllowKey: () => alwaysAllowKey(approvalDetail(toolName, toolInput, this.host.opts.cwd)),
-      /*
-       * **`edits`: a file edit inside the session's folder needs no card** (#1525). Not the SDK's `acceptEdits` mode,
-       * which also approves `rm`, `mv`, `sed` and the like in the folder: the mode stays `normal`'s and this one grant
-       * rides on the card the SDK is about to raise. A path outside the folder (links resolved) or under a protected
-       * name (`.git`, `.claude`, ...) still asks. See `edit-grant.ts`.
-       */
-      edit: editPath === null ? null : { folder: this.host.opts.cwd, paths: [editPath] },
     })
-    // A card that needs no wait is raised at once, before this callback yields (the SDK's next call may come meanwhile)
-    return answer instanceof Promise ? answer.then((a) => this.answered(a, toolName, toolInput, options)) : this.answered(answer, toolName, toolInput, options)
+    // The card is raised at once, before this callback yields (the SDK's next call may come meanwhile)
+    return this.answered(answer, toolName, toolInput, options)
   }
 
   /** The order's answer as the SDK takes it; `ask` raises the approval card */
   private async answered(answer: GrantAnswer, toolName: string, toolInput: Record<string, unknown>, options: (AskCause & { signal?: AbortSignal }) | undefined): Promise<PermissionResult> {
     const signal = options?.signal
     if (answer.grant === 'allow') return { behavior: 'allow' as const, updatedInput: toolInput }
-    if (answer.grant === 'deny') {
-      const auto = autoRefusal(toolName, options)
-      return { behavior: 'deny' as const, message: answer.by === 'auto' ? auto : (answer.message ?? auto) }
-    }
+    // Only `auto` denies
+    if (answer.grant === 'deny') return { behavior: 'deny' as const, message: autoRefusal(toolName, options) }
     // Whether a Write makes a new file is said on its card (#843), read without holding the host up (`newFile`)
     const target = toolName === 'Write' && typeof toolInput.file_path === 'string' ? toolInput.file_path : ''
     const detail = approvalDetail(toolName, toolInput, this.host.opts.cwd, target ? await newFile(resolve(this.host.opts.cwd, target)) : undefined)
@@ -178,18 +144,6 @@ export class ClaudeCards {
       this.pending.set(requestId, { resolve: resolve as PendingApproval['resolve'], input: toolInput })
       this.releaseOnCancel(requestId, signal)
     })
-  }
-
-  /**
-   * **A read of a file another project handed back** (#371 part B). ask_project grants the caller the paths
-   * the delegated session named, after this process started — so not `additionalDirectories`, which is fixed
-   * at launch. A read outside the working folder lands here (measured, see `readableDirs`), and the host
-   * answers whether that path was granted. Only reads: a write to the same path still asks.
-   */
-  private readGranted(toolName: string, toolInput: Record<string, unknown>): StepAnswer | null {
-    if (!READ_TOOLS.has(toolName) || !this.host.opts.mayRead) return null
-    const target = readTarget(toolName, toolInput)
-    return target && this.host.opts.mayRead(target) ? ALLOW : null
   }
 
   respondApproval(requestId: string, decision: ApprovalDecision, scope?: ApprovalScope, matcher?: string): boolean {

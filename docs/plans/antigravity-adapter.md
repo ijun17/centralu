@@ -435,7 +435,7 @@ each of those paths. No watchdog is needed.
   readings kept for `ModelWindows` should a window source appear (open question 3).
 - **Compaction:** `agy` compacts automatically (changelog) and has `/compact` interactively, but print mode has no
   `/compact` (measured: it went to the model as text), no compaction event was seen, and no hook fires on it. So
-  `compactCommand` is absent, `compact_self` and break-time compaction are not offered for `agy` sessions, and an
+  `compactCommand` is absent, `sessions compact` and break-time compaction are not offered for `agy` sessions, and an
   automatic compaction is not marked. A large drop in the per-call input tokens is **not** taken for a compaction, and
   neither is any message text. If a compaction step type turns up in a recording (the vendor's step protos have one),
   it maps to `compaction` then.

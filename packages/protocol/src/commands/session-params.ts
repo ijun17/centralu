@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PermissionPreset, ProjectId, SessionId, ToolName } from '../entities.js'
+import { HOST_DEFAULT_PRESET, PermissionPreset, ProjectId, SessionId, ToolName } from '../entities.js'
 
 /** What the host validates when a session is created or its settings change; a client only builds them, so the UI's bundle leaves them out. */
 
@@ -13,7 +13,7 @@ export const CreateSessionParams = z.object({
   verbosity: z.string().optional(),
   /** codex's service_tier; the model list (ModelOption.tiers) names the tiers */
   serviceTier: z.string().optional(),
-  permissionPreset: PermissionPreset.default('normal'),
+  permissionPreset: PermissionPreset.default(HOST_DEFAULT_PRESET),
   initialPrompt: z.string().optional(),
   /** Pinned as a marker, not sent as the first message (which carries its path): it is lost once its author is gone */
   handoff: z
@@ -38,7 +38,7 @@ export const CreateSessionParams = z.object({
   agentDepth: z.number().int().min(1).max(100).optional(),
   /**
    * From a session on a computer this host is hub to: `auto` only when `callerPreset` is and `UiPreferences.hubAuto` is
-   * on, else `permissionPreset` (a hub sends `normal` at most), as an older host does. Sets `startedFromHub`.
+   * on, else `permissionPreset` (a hub sends `ask`), as an older host does. Sets `startedFromHub`.
    */
   fromHub: z.object({ callerPreset: PermissionPreset }).optional(),
 })
@@ -53,9 +53,8 @@ export const UpdateSettingsParams = z.object({
   serviceTier: z.string().nullable().optional(),
   permissionPreset: PermissionPreset.optional(),
   /**
-   * Absent: a person's client, no toast. A hub's Assistant tool sends `assistant` (`orchestrator` from a hub of beta.57
-   * to beta.84, docs/plans/assistant-rename.md §3.4), toasted as the Assistant's; an older host strips it.
+   * Absent: a person's client, no toast. A hub's Assistant tool sends `assistant`, toasted as the Assistant's
    */
-  by: z.enum(['orchestrator', 'assistant']).optional(),
+  by: z.enum(['assistant']).optional(),
 })
 export type UpdateSettingsParams = z.infer<typeof UpdateSettingsParams>

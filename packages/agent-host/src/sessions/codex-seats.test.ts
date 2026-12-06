@@ -9,10 +9,8 @@ import { CodexAdapter } from '../adapters/codex/index.js'
 import { ExternalApps } from '../apps/external/runtime.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
-import { ASSISTANT_ROLE, assistantRole } from './assistant-home.js'
-import { joinedAgentText } from './agent-text.js'
-import { instructionsFor, readerInstructions } from './centralu-tools.js'
+import { HostSessionManager } from '../host-session-manager.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -21,7 +19,8 @@ import { trustedProject } from './trusted-project.test-helpers.js'
  *
  *   - `thread/start` names a thread, but nothing is written to resume until the thread's first turn: `thread/resume`
  *     before then is refused with "no rollout found for thread id …" (#524)
- *   - a server's `instructions` reach no model; the thread's `developerInstructions` do (#525)
+ *   - a server's `instructions` reach no model; the thread's `developerInstructions` do (#525), so the one system prompt
+ *     goes there
  */
 
 const state = vi.hoisted(() => ({
@@ -66,7 +65,7 @@ let root = ''
 let repo = ''
 let store: Store
 let rt: ExternalApps
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 
@@ -89,7 +88,7 @@ beforeEach(async () => {
   const adapters = new Map<ToolName, AgentAdapter>([['codex', codex]])
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], builderBusy: (ref) => mgr.appSessions.builderBusy(ref) })
   rt.refresh()
-  mgr = new SessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   // Where an app made without a project goes (#1141): this test's ~/Centralu
   mgr.projectCreation.useProjectsHome(() => join(root, 'Centralu'))
   mgr.prLookup = async () => null
@@ -140,36 +139,24 @@ describe('a Codex session whose settings change before its first message (#524)'
   })
 })
 
-describe('a Codex seat gets its tools\' instructions in the thread\'s developer instructions (#525)', () => {
+describe("a Codex session gets the one system prompt in the thread's developer instructions (#525)", () => {
   const developerInstructions = () => String(sent('thread/start').at(-1)!.params.developerInstructions ?? '')
 
-  it('the Assistant: its role, then the same instructions Claude gets from the server', async () => {
+  it("the Assistant: the shared lines, then its role's", async () => {
     mgr.assistantSlot.configureAssistant('codex')
     const o = await mgr.assistant()
     await mgr.processes.resumeSession(o.id)
-    const text = developerInstructions()
-    // The role as the session is given it: the preamble (on by default, #564), then the role
-    expect(text.startsWith(assistantRole())).toBe(true)
-    expect(assistantRole().endsWith(ASSISTANT_ROLE)).toBe(true)
-    expect(text).toContain(instructionsFor('assistant', undefined, false, 'spawn_agent')!)
-    // #1587: its light-work line names Codex's own subagent tool, not Claude's
-    expect(text).toContain('with the start_agent command, not your spawn_agent tool.')
-    expect(text).not.toContain('Agent tool.')
+    expect(developerInstructions()).toBe(`${SHARED_PROMPT}\n\n${ASSISTANT_PROMPT}`)
   })
 
-  it("an app's building session, after the role it was made with", async () => {
+  it("an app's building session: the shared lines alone, as any session (the building rules are the app guide's)", async () => {
     await rpc('apps.create', { projectId: null, id: 'timer', name: 'Timer', tool: 'codex' })
-    const text = developerInstructions()
-    expect(text).toContain(instructionsFor('builder')!)
-    expect(text.indexOf(instructionsFor('builder')!)).toBeGreaterThan(0)
+    expect(developerInstructions()).toBe(SHARED_PROMPT)
   })
 
-  it("an ordinary session: the reader set's instructions alone, since it has no role (#564)", async () => {
+  it('an ordinary session: the shared lines alone, since it has no role', async () => {
     await rpc('agents.createSession', { projectId, cwd: repo, tool: 'codex' })
-    expect(sent('thread/start').at(-1)!.params.developerInstructions).toBe(joinedAgentText({ tools: instructionsFor('reader', undefined, false, 'spawn_agent') }))
-    expect(developerInstructions()).toContain(readerInstructions('spawn_agent'))
-    // #1587: Codex's own subagent tool is spawn_agent, not Claude's Agent
-    expect(developerInstructions()).toContain('start_agent, not your spawn_agent tool, for long work')
-    expect(new CodexAdapter().capabilities.subagentTool).toBe('spawn_agent')
+    expect(developerInstructions()).toBe(SHARED_PROMPT)
+    expect(developerInstructions()).not.toContain(ASSISTANT_PROMPT)
   })
 })

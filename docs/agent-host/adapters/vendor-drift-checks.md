@@ -24,18 +24,17 @@ CLI, so they are compared at run time instead: the init message's `slash_command
 limitations, one host.log line each (`initSurfaceLines`); a limitation the adapter already follows by
 itself (`followsOffer`, `/goal`) says nothing.
 
-Claude's `normal` preset resolves `permissions.defaultMode` with the SDK's `resolveSettings` and
+Claude's `ask` preset resolves `permissions.defaultMode` with the SDK's `resolveSettings` and
 `filterEscalatingDefaultMode`, using the same settings sources as the session, then sends it explicitly.
 With no valid mode, or a failed read, it sends `default` so tool calls needing permission still reach
 `canUseTool`. A session reading no settings files carries only the person's user-tier mode (#382).
 A configured bypass still bypasses the callback; neither an absent mode nor an escalating mode in a
-committed project file selects bypass. Normal's launch fingerprint is now v2: after a keeper handoff,
+committed project file selects bypass. Ask's launch fingerprint is v2: after a keeper handoff,
 the host refresh restarts retained v1 processes, immediately when idle or after the current turn finishes
-(#589). The resumed process receives the explicit mode. Safe's derived flags did not change, so its
-fingerprint stays at v1. Auto's is v3 since the cross-session controls reached it (the mailbox plan's slice 0): a kept `auto`
+(#589). The resumed process receives the explicit mode. Auto's is v3 since the cross-session controls reached it (the mailbox plan's slice 0): a kept `auto`
 process from before them is restarted the same way, once.
 
-Released betas since beta.1 sent no `--permission-mode` under `normal`. With the person's Claude Code
+Released betas since beta.1 sent no `--permission-mode` under `normal` (now `ask`). With the person's Claude Code
 CLI >= 2.1.285 and a third-party provider or telemetry off, headless sessions start in auto mode when
 no configured settings mode overrides that default: a classifier, rather than Centralu's approval,
 decided tool use. The exposure depends on the person's installed CLI, not just the pinned SDK.

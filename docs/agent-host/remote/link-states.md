@@ -44,8 +44,8 @@ and goes ahead either way.
 Nothing connects a machine on a need any more (`machines.need`, `NEED_HOLD_MS`, the idle disconnect and the 60 s wait of
 `linked-sessions.ts` are gone). An agent's call that needs a machine nothing here will connect (the person disconnected
 it, or its switch is off and the attempt at the hub's start is over: `LinkedMachineConnection.waitsForPerson`) is answered
-at once: `start_agent` with the machine, `ask_project` on one of its projects, `agent_session`, a send to or a read of
-one of its sessions say "is not connected, and nothing here connects it by itself; ask the person to connect it (Settings,
+at once: `sessions start` with the machine, `sessions stop` or `archive`, a `mail send` to or a
+`sessions read` of one of its sessions say "is not connected, and nothing here connects it by itself; ask the person to connect it (Settings,
 Machines, Connect)" (`NOT_CONNECTED` / `awayPhrase`, `adapters/contract/centralu-tools.ts`), and its projects are listed as
 away with that reason. A machine with the switch on that is away between attempts is not waited out either (#1532): a call that
 needs it starts one attempt at once, `LinkedMachineConnection.reachForCall` through the same `connect` that the row's Connect,
@@ -56,9 +56,9 @@ connect it just now failed: <ssh's words>" (or "an attempt to connect it is stil
 a call that finds one under way (the backoff's, the person's press, another call's) waits on it and starts none, so a press and a
 call at the same moment make one attempt. Calls cannot defeat the backoff: a machine takes at most one attempt started by a call
 per `CALL_WINDOW_MS` (15 s); a call inside the window is answered at once with the last attempt's reason. The calls are those that
-reach the machine through `linkedSessions` (`start_agent`, `ask_project` and `create_session` through their project lookup, but
-only for the machine the act needs: `start_agent`'s `machine`, or the one a project name, qualified id or `machine/name` points to
-(`projects(need)`); a lookup never waits on another machine, nor on an attempt to one, with one exception (#1547): a bare name that matches no project at all (not on this computer, not on a machine that is up, not in any machine's mirror, which is empty after a restart and cannot know a project made since) tries every machine that is down, within the same bound (`ProjectNeed.anyDown`, asked by `ask_project` and `create_session` after their first lookup found nothing; the machines that are up are not asked again, their rows are the first answer, `prior`), and only then answers "No project named" (`create_session`: "No such project"), naming the machines it could not ask. A machine is waited for once per its call window (`callWindowMs`, 15 s) that way, counted from the guess whether it started an attempt or only joined one under way: a call inside the window joins the wait if it is still going, or is answered at once, without joining an attempt under way as `reachForCall` would. A name qualified with a machine or hub is answered by the first lookup alone, and the machines that did not answer stand as it held them. `create_session` names a project by the same match as `ask_project` (`matchProjects`: id, exact name, `machine/name`, the name in any case), over this computer and the machines, and says which machines it could not ask; a qualified name speaks only of its own machine (`awayFor`, which tells a machine's id from a bare name by the machines the lookup saw, `ProjectLookup.machines`, not by their projects), and the name is trimmed as `ask_project` trims it. The answer waits for the slowest of the down machines, since a same name on another one would make the choice ambiguous. A name qualified with a machine or hub never widens to the others; `agent_session`, a send to or a read of one
+reach the machine through `linkedSessions` (`sessions start` with its `machine`, and the project lookup of `createSession`
+in `sessions/assistant-seat.ts`, but only for the machine the act needs: the one a project name, qualified id or `machine/name`
+points to (`projects(need)`)); a lookup never waits on another machine, nor on an attempt to one, with one exception (#1547): a bare name that matches no project at all (not on this computer, not on a machine that is up, not in any machine's mirror, which is empty after a restart and cannot know a project made since) tries every machine that is down, within the same bound (`ProjectNeed.anyDown`, asked by that lookup after its first pass found nothing; the machines that are up are not asked again, their rows are the first answer, `prior`), and only then answers "No project named" (the router's `agents.createSession`: "No such project"), naming the machines it could not ask. A machine is waited for once per its call window (`callWindowMs`, 15 s) that way, counted from the guess whether it started an attempt or only joined one under way: a call inside the window joins the wait if it is still going, or is answered at once, without joining an attempt under way as `reachForCall` would. A name qualified with a machine or hub is answered by the first lookup alone, and the machines that did not answer stand as it held them. The lookup names a project by one match (`matchProjects`: id, exact name, `machine/name`, the name in any case), over this computer and the machines, and says which machines it could not ask; a qualified name speaks only of its own machine (`awayFor`, which tells a machine's id from a bare name by the machines the lookup saw, `ProjectLookup.machines`, not by their projects), and the name is trimmed. The answer waits for the slowest of the down machines, since a same name on another one would make the choice ambiguous. A name qualified with a machine or hub never widens to the others; `sessions stop` and `archive`, a send to or a read of one
 of its sessions) and the router's calls that come from no socket (no `ctx`: an agent's, an app view's);
 a socket's calls (a window's, a hub's, a script's) start nothing, they poll. A refusal tells only the person where Connect is:
 a call from their window (a full socket that shows their cards, `RpcContext.window`) or an app view (#1143); a hub, a script,
@@ -102,27 +102,24 @@ connection the hub opened. Until the person turns it on for that machine, the hu
 dispatching it (`remote-client.test.ts`), so a compromised remote cannot reach the hub through the link; once on, it answers only the handler
 its link was given (`links/reverse-calls.ts`).
 
-**The Assistant reads every machine** (phase 4 step 1, [plans/remote-hub.md](../../plans/remote-hub.md) §12.3;
-`linked-sessions.ts`). The hub's Assistant's `list_sessions`, `read_session` and `recall` include each linked
+**Sessions read every machine** (phase 4 step 1, [plans/remote-hub.md](../../plans/remote-hub.md) §12.3;
+`linked-sessions.ts`). On the hub, `sessions find` and `sessions read` include each linked
 machine's sessions, asked of that machine with `host.sessions`, `host.readSession` and `host.recall` (additive), which
 it answers with the Assistant's own code over the view the hub's window has (`LinkedHost.hostReader`: no
-assistant or coordinator; at most 200 lines and 50 hits per call). The hub qualifies the ids, names the machine on
+Assistant; at most 200 lines and 50 hits per call). The hub qualifies the ids, names the machine on
 each row and hit (`project api on Ubuntu box`), lists a machine it cannot ask from the headers mirror with why, and says
 which machines it could not search. What a machine answers is fenced as a worker's text is (#121): names on one line,
-ids that are not ids dropped, a conversation line that is not one line quoted. A manager, a lead and an ordinary
-session keep their own machine's view.
+ids that are not ids dropped, a conversation line that is not one line quoted. The role's read rule applies to each row
+and hit as to one here ([../tool-profiles.md "Roles"](../tool-profiles.md)): no session reads an Assistant's conversation.
 
-**And directs them** (phase 4 step 2, remote-hub.md §12.4). `send_to_session` goes to the machine as a task across the link (#1948 step 6,
-`MailAcross.sendTask`, `host.mail` with `task`), from `<assistant> on <this computer>`, said to be the Assistant's for the person
-(`forPerson`, which only this hub's Assistant's `send_to_session` says, and the machine takes only on the link of the hub that says it); without
-`reportBack` it is a note, which asks for nothing back. That machine's delivery gives it to the session, held while it is busy, and its engine
-reports its end, which comes back as Centralu's report on the hub's copy of the task, as for a session here
-([../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)). A machine that takes no tasks from this hub is
-refused, with a line to update it there.
-`update_session_settings` and `create_session` go through the router (`agents.updateSettings`,
+**And directs them** (phase 4 step 2, remote-hub.md §12.4). A `mail send` to one of a machine's sessions is mail across the link
+(`MailAcross.send`, `host.mail`), written by that machine's host with its own send and delivered by its own delivery, as any mail
+there; the reply comes back the same way ([../delegation/mail-across-machines.md](../delegation/mail-across-machines.md)).
+A start on a machine sends its task the same way, as mail that needs the child's reply
+([../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)).
+The Assistant's `update_session_settings` command and a session created in a machine's project go through the router (`agents.updateSettings`,
 `agents.createSession`), a project found by name or qualified id on any reachable machine, a name two machines share
-refused with the ids. `create_session`'s first message goes as a task across the link too (origin `create_session`), its turn's end
-reported the same way unless `reportBack` is false, when it is a note (#1233). `create_project { machine }` raises the same card, naming the machine, except for an empty folder in that machine's default location (#2643) (`project_create`'s
+refused with the ids. `sessions start` with `machine` starts in that machine's checkout of the project named, or of the caller's own ([../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)). `create_project { machine }` raises the same card, naming the machine, except for an empty folder in that machine's default location (#2643) (`project_create`'s
 `machine`, additive), with the path that machine's `projects.createPreview` gives, and has that machine make it.
 
 **Measured through the hub** (probe 3, 2026-10-05; a MacBook on Wi-Fi, the remote a Windows 11 laptop on the same

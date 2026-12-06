@@ -3,7 +3,7 @@
  *
  * The adapter read `params.item.changes` from `item/fileChange/requestApproval`, a field the generated
  * type does not have, so the card showed no path and no diff. This drives `codex app-server` directly
- * under the app's `safe` preset (approvalPolicy `untrusted`, sandbox `workspace-write`), asks for one
+ * under the settings the app's `safe` preset set before #2633 (approvalPolicy `untrusted`, sandbox `workspace-write`), asks for one
  * small file edit in a throwaway folder, and records every frame in the order it arrived — so the
  * answer to "is the fileChange item there before the request, and does it carry the diff" is read off
  * the wire rather than off the upstream documentation.

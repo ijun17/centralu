@@ -11,7 +11,7 @@ describe('the mock project defaults', () => {
     const held = await m.projects.add('/tmp/defaults')
     // The object add returned is the one watched, so trust is given beside it rather than through trustedProject's copy
     await m.projects.setTrusted(held.id, true)
-    const s = await m.agents.createSession({ projectId: held.id, cwd: held.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await m.agents.createSession({ projectId: held.id, cwd: held.path, tool: 'claude', permissionPreset: 'ask' })
     await m.agents.updateSettings(s.id, { model: 'opus', effort: 'high' })
     expect(held.defaultModels).toEqual({})
     expect((await m.projects.list()).find((p) => p.id === held.id)!.defaultModels.claude).toEqual({ model: 'opus', effort: 'high' })

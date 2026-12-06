@@ -42,6 +42,16 @@ class Build extends Store {
     return this.db
   }
 
+  /** The rows an earlier build held for the person to act on, the earliest due first (the Inbox listed them before #2633) */
+  held(): { messageId: string; held: string }[] {
+    return this.db
+      .prepare<[], { messageId: string; held: string }>(
+        `SELECT message_id AS messageId, held FROM mail_recipients WHERE held IS NOT NULL AND held NOT IN ('released', 'dismissed', 'link')
+          AND read_at IS NULL AND COALESCE(settled, '') <> 'gone' ORDER BY due_at, message_id, recipient`,
+      )
+      .all()
+  }
+
   /** Runs the steps up to `to` on this connection, as the build whose newest step that is does when it opens the store */
   upgrade(to = STEP): void {
     newest = to
@@ -161,6 +171,8 @@ type Moved = { message_id: string; recipient: string; via: string | null; delive
 const receipts = (db: Database.Database) => rows<Receipt>(db, `SELECT message_id, recipient, delivered_at, read_at, handled_at, held FROM mail_receipts ORDER BY message_id, recipient`)
 const moved = (db: Database.Database) => rows<Moved>(db, `SELECT message_id, recipient, via, delivered_at, held, settled FROM mail_recipients ORDER BY message_id, recipient`)
 const movedRow = (db: Database.Database, id: string) => moved(db).find((r) => r.message_id === id)
+/** A moved message's kind as it is stored: step 75 wrote `task` and `report`, which this build reads as no kind of its own since step 83 */
+const storedKind = (db: Database.Database, id: string | undefined): string | undefined => rows<{ kind: string }>(db, `SELECT kind FROM mail WHERE id = ?`, id)[0]?.kind
 /** A moved message's facts as they are stored */
 const storedFacts = (db: Database.Database, id: string | undefined): unknown => JSON.parse(rows<{ facts: string }>(db, `SELECT facts FROM mail WHERE id = ?`, id)[0]?.facts ?? 'null')
 
@@ -184,8 +196,9 @@ describe('step 75: the last move of thread mail', () => {
     const m = (k: string) => s.mailbox.message(ids[k] ?? '')
     expect(m('q')).toMatchObject({ kind: 'message', needsReply: true, legacyThread: COLOURS, origin: 'mail', senderProject: 'p1', facts: { legacyKind: 'question' }, rootId: ids.q, causeId: null, depth: 0 })
     expect(m('n')).toMatchObject({ kind: 'message', needsReply: false, origin: 'mail', facts: { legacyKind: 'note' } })
-    expect(m('t')).toMatchObject({ kind: 'task', needsReply: false, origin: 'start_agent', senderProject: 'p1', facts: { legacyKind: 'assign' } })
-    expect(m('rep')).toMatchObject({ kind: 'report', senderProject: null, origin: 'mail' })
+    expect(m('t')).toMatchObject({ needsReply: false, origin: 'start_agent', senderProject: 'p1', facts: { legacyKind: 'assign' } })
+    expect(m('rep')).toMatchObject({ senderProject: null, origin: 'mail' })
+    expect([storedKind(s.raw, ids.t), storedKind(s.raw, ids.rep)]).toEqual(['task', 'report'])
     // The threads a report waited on are stored as their count
     expect(storedFacts(s.raw, ids.rep)).toEqual({ outcome: 'paused', waitingOn: 2, about: { session: S2 }, legacyKind: 'report', quiet: true })
     expect(m('e')).toMatchObject({ kind: 'notice', facts: { legacyKind: 'event', quiet: true } })
@@ -199,8 +212,8 @@ describe('step 75: the last move of thread mail', () => {
 
     // The question to two recipients is one message with a row each: S2's delivered, S3's not
     expect(s.mailbox.recipients(ids.q ?? '')).toEqual([
-      expect.objectContaining({ recipient: S2, settled: 'legacy', deliveredAt: AT, attempts: 1 }),
-      expect.objectContaining({ recipient: S3, settled: 'legacy', deliveredAt: null, attempts: 0 }),
+      expect.objectContaining({ recipient: S2, deliveredAt: AT, attempts: 1 }),
+      expect.objectContaining({ recipient: S3, deliveredAt: null, attempts: 0 }),
     ])
     expect(moved(s.raw)).toHaveLength(8)
     for (const r of moved(s.raw)) expect(r).toMatchObject({ settled: 'legacy', via: null })
@@ -236,9 +249,9 @@ describe('step 75: the last move of thread mail', () => {
     // The auto receiver's first-contact hold went with D10: a note within one project is held by nothing now
     expect(s.mailbox.recipient(ids.pol ?? '', S1)).toMatchObject({ held: 'dismissed', attempts: 0 })
     expect(s.mailbox.recipient(ids.ap ?? '', S1)?.held).toBe('loop')
-    expect(s.mailbox.heldRows().map((r) => r.messageId)).toEqual([ids.ap])
+    expect(s.held().map((r) => r.messageId)).toEqual([ids.ap])
     // A moved row is settled `legacy`: never watched, so neither reminded nor waited on
-    expect(s.mailbox.watchedTo(S3)).toEqual([])
+    expect(rows(s.raw, `SELECT r.message_id FROM mail_recipients r JOIN mail m ON m.id = r.message_id WHERE r.recipient = ? AND r.settled IS NULL AND (m.needs_reply = 1 OR m.kind = 'task')`, S3)).toEqual([])
   })
 
   it('moves a question read and not answered, and mail of exactly 180 days, and nothing a millisecond older', () => {
@@ -252,7 +265,8 @@ describe('step 75: the last move of thread mail', () => {
     post(s.raw, 'm_past', { thread: WORK, sender: S1, kind: 'note', to: [S2], at: NOW - 180 * DAY - 1 })
     s.upgrade()
     expect(moved(s.raw).map((r) => r.message_id)).toEqual([asked, edge])
-    expect(s.mailbox.recipient(asked, S2)).toMatchObject({ deliveredAt: AT, readAt: AT, settled: 'legacy' })
+    expect(s.mailbox.recipient(asked, S2)).toMatchObject({ deliveredAt: AT, readAt: AT })
+    expect(movedRow(s.raw, asked)?.settled).toBe('legacy')
     // Read, so not pending for a turn: it is the sender's unanswered question the Inbox shows
     expect(s.mailbox.pendingFor(S2, NOW).map((p) => p.message.id)).toEqual([edge])
   })
@@ -296,7 +310,7 @@ describe('step 75: the last move of thread mail', () => {
     s.upgrade()
     expect(s.mailbox.message(ids.n ?? '')).toMatchObject({ kind: 'message', needsReply: false, facts: { legacyKind: 'from_a_newer_build' } })
     expect(s.mailbox.message(ids.q ?? '')).toMatchObject({ kind: 'message', needsReply: true, facts: { legacyKind: 'question' } })
-    expect(s.mailbox.message(ids.t ?? '')?.kind).toBe('task')
+    expect(storedKind(s.raw, ids.t)).toBe('task')
     expect([storedFacts(s.raw, ids.q), storedFacts(s.raw, ids.t)]).toEqual([{ legacyKind: 'question' }, { legacyKind: 'assign' }])
     // A hold word no build of v64 wrote is no hold
     expect(s.mailbox.recipient(ids.e ?? '', S1)?.held).toBeNull()
@@ -324,7 +338,7 @@ describe('step 75: the last move of thread mail', () => {
       [quiet('q10', S1, 'event', { wake: 'yes' }), true],
     ]
     s.upgrade()
-    const taskOrigins = Object.entries(kinds).filter(([, id]) => s.mailbox.message(id)?.kind === 'task').map(([origin]) => origin)
+    const taskOrigins = Object.entries(kinds).filter(([, id]) => storedKind(s.raw, id) === 'task').map(([origin]) => origin)
     expect(taskOrigins).toEqual(['person', 'start_agent', 'agent_session', 'send_to_session', 'create_session', 'ask_project'])
     expect([s.mailbox.message(kinds.mail ?? '')?.kind, s.mailbox.message(kinds.app ?? '')?.kind]).toEqual(['message', 'message'])
     // The first message of a thread keeps the thread's origin, the rest are `mail`
@@ -421,7 +435,7 @@ describe('step 75: the last move of thread mail', () => {
     held(s.raw, nowhere, S1, 'policy')
     held(s.raw, stray, S1, 'policy')
     s.upgrade()
-    expect(s.mailbox.heldRows().map((h) => [h.messageId, h.held]).sort()).toEqual([[request, 'policy'], [stray, 'policy']])
+    expect(s.held().map((h) => [h.messageId, h.held]).sort()).toEqual([[request, 'policy'], [stray, 'policy']])
     // What goes is `dismissed`, with no retry left: same project, the token guard, a trusted project, a task (only a message is held), a recipient
     // that is no session here or a trashed one, a sender of no project
     for (const [id, to] of [[auto, S1], [budget, S3], [trusted, S1], [given, S1], [away, far], [left, trashed], [bin, trashed], [nowhere, S1]] as const) {
@@ -575,8 +589,9 @@ describe('step 76: what only migration steps name goes', () => {
     stores.push(build)
     expect([build.migrationsRun, build.schemaVersion, floor(build.raw), moved(build.raw)]).toEqual([0, 76, '75', after])
     // What that build reads at a start, and what it deletes when a session leaves the trash
-    expect(build.sessions.listSessions().map((x) => x.id)).toEqual(['s1', 's2'])
-    expect(build.mailbox.openTurns().map((t) => [t.sessionId, t.turnSeq])).toEqual([['s1', 1]])
+    // As it reads them, by the columns it knows
+    expect(rows<{ id: string }>(build.raw, `SELECT id FROM sessions WHERE deleted_at IS NULL ORDER BY id`).map((x) => x.id)).toEqual(['s1', 's2'])
+    expect(rows<{ session_id: string; turn_seq: number }>(build.raw, `SELECT session_id, turn_seq FROM mail_turns WHERE ended_at IS NULL`).map((t) => [t.session_id, t.turn_seq])).toEqual([['s1', 1]])
     expect(await build.trash.purgeSession('s3')).toBe(true)
     expect(build.trash.isTrashed('s3')).toBe(false)
   })

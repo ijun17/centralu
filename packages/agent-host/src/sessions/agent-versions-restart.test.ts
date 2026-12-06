@@ -5,7 +5,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { AgentVersionService } from '../agent-versions.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -86,7 +86,7 @@ function host(adapter: Adapter) {
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   const events: NormalizedEvent[] = []
   const ref: { svc?: AgentVersionService } = {}
-  const mgr = new SessionManager(
+  const mgr = new HostSessionManager(
     store,
     adapters,
     (e) => {
@@ -115,7 +115,7 @@ describe('moving a session to a newly installed CLI (#297)', () => {
     const a = host(adapter)
     await a.svc.check(true)
     const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
-    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
     const agent = adapter.created.at(-1)!
     // A background shell is running in the agent
     agent.emit({ type: 'background_tasks', sessionId: s.id, live: [{ id: 't1', kind: 'shell', description: 'sleep 100', status: 'running' }] })

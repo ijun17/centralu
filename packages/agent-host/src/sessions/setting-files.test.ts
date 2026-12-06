@@ -1,3 +1,4 @@
+import { wireHostMail } from './host-mail.test-helpers.js'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,7 +11,7 @@ import { CodexAdapter } from '../adapters/codex/index.js'
 import { ExternalApps } from '../apps/external/runtime.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -98,7 +99,7 @@ let repo = ''
 let adapters: Map<ToolName, AgentAdapter>
 let store: Store
 let rt: ExternalApps
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 
@@ -126,8 +127,10 @@ beforeEach(async () => {
 
 /** A host over the store as it is now — again, for a session only an older build could have made */
 function openManager(): void {
-  mgr = new SessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
+  // The host's mail, as main.ts wires it: a start gives its task as mail
+  wireHostMail(mgr, store)
   mgr.apps.useExternalApps(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
 }
@@ -183,7 +186,7 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   // An agent another session started in a new worktree (#561), which took the retired worktree manager's place here
   'worktree agent': async (tool) => {
     const parent = ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id
-    return (await mgr.createSession({ projectId, cwd: repo, tool, permissionPreset: 'normal', worktree: true, askedBy: parent })).id
+    return (await mgr.createSession({ projectId, cwd: repo, tool, permissionPreset: 'ask', worktree: true, askedBy: parent })).id
   },
   'project-app builder': async (tool) => {
     return ((await rpc('apps.create', { projectId, id: 'notes', name: 'Notes', tool })) as Created).builder!.id
@@ -200,38 +203,31 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   'user-folder-app agent': (tool) => appAgent(tool, null, 'timer'),
   'start_agent child': async (tool) => {
     adapters.get(tool)!.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
-    store.permissions.setProjectConsent(projectId, projectId, 'agents')
     const caller = await MAKE.worker(tool)
-    const result = await mgr.startAgent(caller, { task: 'look around', tool, wait: false })
+    const result = await mgr.startAgent(caller, { task: 'look around', tool })
     expect(result.ok).toBe(true)
     return mgr.listSessions().find((s) => s.askedBy === caller)!.id
   },
 }
 
 /**
- * An agent an app assigned (M4 D-1) — stood up through the same door the intermediary calls
- * (`runAppAgent`). The id is received the moment the session stands up, and the turn is never
- * finished (the fake tool never answers) — what is checked here is only what it received at
- * launch. The adapter is made to report that it is installed and logged in: Codex is not logged
- * in on this machine, and being logged in is not what this test checks.
+ * A session an app started (M4 D-1, design §7) — stood up through the same door the broker calls (`startAppAgent`); its
+ * task goes as mail, which this world does not carry, and what is checked here is only what it received at launch. The
+ * adapter is made to report that it is installed and logged in: Codex is not logged in on this machine, and being logged
+ * in is not what this test checks.
  */
 async function appAgent(tool: ToolName, appProjectId: string | null, appId: string): Promise<string> {
   const adapter = adapters.get(tool)!
   adapter.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
-  return new Promise<string>((resolve, reject) => {
-    mgr
-      .appSessions.runAppAgent(
-        { app: { projectId: appProjectId, appId }, appName: `App ${appId}`, tool, prompt: 'look around', callers: [{ kind: 'person' }] },
-        { signal: new AbortController().signal, progress: () => {}, onSession: resolve },
-      )
-      .catch(reject)
-  })
+  vi.spyOn(mgr.mail, 'appMail').mockReturnValue('m_task')
+  const { sessionId } = await mgr.appSessions.startAppAgent({ app: { projectId: appProjectId, appId }, appName: `App ${appId}`, tool, task: 'look around', callers: [{ kind: 'person' }] })
+  return sessionId
 }
 
-const PRESETS: PermissionPreset[] = ['safe', 'normal', 'edits', 'auto']
-// No defaultMode is configured in these fixtures: normal must request manual approvals explicitly (#578).
-const CLAUDE_PERMISSION: Record<PermissionPreset, string> = { safe: 'default', normal: 'default', edits: 'default', auto: 'bypassPermissions' }
-const CODEX_PERMISSION: Record<PermissionPreset, string> = { safe: 'untrusted/workspace-write', normal: 'from-settings', edits: 'from-settings', auto: 'never/danger-full-access' }
+const PRESETS: PermissionPreset[] = ['ask', 'auto']
+// No defaultMode is configured in these fixtures: ask must request manual approvals explicitly (#578).
+const CLAUDE_PERMISSION: Record<PermissionPreset, string> = { ask: 'default', auto: 'bypassPermissions' }
+const CODEX_PERMISSION: Record<PermissionPreset, string> = { ask: 'from-settings', auto: 'never/danger-full-access' }
 /** Codex does not turn off the user's ~/.codex per thread — only the store layer can be turned off, so none and user share the same value */
 const CODEX_FILES: Record<Files, string> = { none: 'repo-off', user: 'repo-off', all: 'all' }
 
@@ -280,8 +276,8 @@ describe.each(['claude', 'codex'] as const)('%s — the session\'s kind decides 
   it.each(kinds)('%s: at creation, and again on every wake across trust × preset', async (kind) => {
     const id = await MAKE[kind](tool)
     await settle()
-    // An app's agent and builder start under auto, the default a new session gets (owner decision 2026-11-05); the rest here name normal
-    const born: PermissionPreset = kind.endsWith('app agent') || kind.endsWith('app builder') ? 'auto' : 'normal'
+    // An app's agent and builder start under auto, the default a new session gets (owner decision 2026-11-05); the rest here name ask
+    const born: PermissionPreset = kind.endsWith('app agent') || kind.endsWith('app builder') ? 'auto' : 'ask'
     const seen = [launched(tool, id, born)]
     const want = [expected(tool, kind, trustedNow(), born, 'new')]
     // A session whose files follow its project's trust is one of that project: it does not wake while the project is untrusted (#2643)

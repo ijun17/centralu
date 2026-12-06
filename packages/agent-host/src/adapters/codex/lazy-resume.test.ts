@@ -64,7 +64,7 @@ describe('codex lazy resume — like Claude', () => {
 
     const t0 = Date.now()
     const h = await adapter.createSession(
-      { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', resumeExternalId: 'big-thread' },
+      { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'big-thread' },
       (e) => events.push(e),
     )
     const waited = Date.now() - t0
@@ -95,7 +95,7 @@ describe('codex lazy resume — like Claude', () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
     const h = await new CodexAdapter().createSession(
-      { sessionId: 's4', cwd: '/tmp', permissionPreset: 'normal', resumeExternalId: 'big-thread' },
+      { sessionId: 's4', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'big-thread' },
       (e) => events.push(e),
     )
     h.send('message sent before it woke up')
@@ -115,7 +115,7 @@ describe('codex lazy resume — like Claude', () => {
     const adapter = new CodexAdapter()
     await expect(
       adapter.createSession(
-        { sessionId: 's2', cwd: '/tmp', permissionPreset: 'normal', resumeExternalId: 'locked' },
+        { sessionId: 's2', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'locked' },
         () => {},
       ),
     ).rejects.toThrow(/already open elsewhere/)
@@ -131,7 +131,7 @@ describe('codex lazy resume — like Claude', () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
     const h = await new CodexAdapter().createSession(
-      { sessionId: 's5', cwd: '/tmp', permissionPreset: 'normal', resumeExternalId: 'held' },
+      { sessionId: 's5', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'held' },
       (e) => events.push(e),
     )
     h.send('message sent while it was opening')
@@ -164,7 +164,7 @@ describe('codex lazy resume — like Claude', () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
     const h = await new CodexAdapter().createSession(
-      { sessionId: 's6', cwd: '/tmp', permissionPreset: 'normal', resumeExternalId: 'big-thread' },
+      { sessionId: 's6', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'big-thread' },
       (e) => events.push(e),
     )
     h.send('first message while it wakes')
@@ -191,7 +191,7 @@ describe('codex lazy resume — like Claude', () => {
       state.hang.add('thread/resume')
       const events: NormalizedEvent[] = []
       const h = await new CodexAdapter().createSession(
-        { sessionId: 's7', cwd: '/tmp', permissionPreset: 'normal', resumeExternalId: 'slow-thread' },
+        { sessionId: 's7', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'slow-thread' },
         (e) => events.push(e),
       )
       h.send('message while it wakes')
@@ -220,7 +220,7 @@ describe('codex lazy resume — like Claude', () => {
     const events: NormalizedEvent[] = []
     const adapter = new CodexAdapter()
     await adapter.createSession(
-      { sessionId: 's3', cwd: '/tmp', permissionPreset: 'normal', resumeExternalId: 'doomed' },
+      { sessionId: 's3', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'doomed' },
       (e) => events.push(e),
     )
 

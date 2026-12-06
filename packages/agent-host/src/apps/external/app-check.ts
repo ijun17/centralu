@@ -39,7 +39,8 @@ export async function checkApp(host: CheckHost, ref: AppRef): Promise<AppCheckRe
   let tools: CheckedTool[] = []
   const screens: { uri: string; chars: number }[] = []
   let procLine: string | null = null
-  const report = (stderr: string | null) => formatReport(label, { findings, tools, screens }, { process: procLine, notes, stderr })
+  let restarted = false
+  const report = (stderr: string | null) => formatReport(label, { findings, tools, screens }, { process: procLine, notes, stderr, restarted })
 
   host.rescanNow(ref)
   const e = host.find(ref)
@@ -56,7 +57,6 @@ export async function checkApp(host: CheckHost, ref: AppRef): Promise<AppCheckRe
   }
 
   // Restarts with the current files — stopped in **the very same tick** the call finishes (see the comment on drain)
-  let restarted = false
   for (;;) {
     if (e.life.inflight === 0) {
       const wasStopped = e.life.gaveUp

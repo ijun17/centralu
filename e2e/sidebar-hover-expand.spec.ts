@@ -117,7 +117,7 @@ test('Project row: clicking the menu button or an item inside the menu does not 
   await expect(page.getByTestId('project-menu-open-alpha')).toBeVisible()
   await expect(rows(page, 'alpha')).toHaveCount(0)
   // Clicking a menu item must not bubble into <header> and expand the folded project
-  await page.getByTestId('agent-instructions-alpha').click()
+  await page.getByTestId('toggle-trust-alpha').click()
   await expect(rows(page, 'alpha')).toHaveCount(0)
   await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
 })

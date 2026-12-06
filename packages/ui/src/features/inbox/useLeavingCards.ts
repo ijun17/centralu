@@ -7,7 +7,7 @@ export type ShownRow = { row: WaitingRow; place: number | null }
 
 type Ghost = { row: WaitingRow; at: number }
 
-const isCard = (r: WaitingRow) => r.kind === 'mail' && r.thread.ask !== null
+const isCard = (r: WaitingRow) => r.kind === 'mail'
 
 /**
  * The list's rows, with the cards that just left kept for their exit (#2229): an answered card fades out in place for

@@ -1,49 +1,50 @@
 import { parseJson } from '../dev-services/store/json.js'
 import { isObj } from '../json-value.js'
-import { USER_APP_SCOPE, appKeyOf, oneLineText, type AppReach, type LinkedAppNoticeParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
+import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { LINKED_FRESH_MS } from '../links/linked-apps.js'
 import { qualify } from '../links/machine-ids.js'
-import type { SessionApps } from '../adapters/contract.js'
-import type { ToolProfile } from '../apps/contract.js'
+import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
+import type { RoleName } from '../apps/contract.js'
 import type { AppRef, BrokerHost, ExternalApps } from '../apps/external/runtime.js'
 import { rpcError } from '../rpc-error.js'
-import { AppAccess, writeAppFlag, type AppFlag } from './app-access.js'
+import { AppAccess, writeAppFlag, type AppFlag, type AttachTexts } from './app-access.js'
+import type { AppCallTexts } from './app-results.js'
 import type { AppSessions, AppSessionsHost } from './app-sessions.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
+import type { AppMail } from '../mail/mail-reads.js'
 import type { HostCards } from './host-cards.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { RestartHost } from './restart-policy.js'
-import type { RoutedCardsHost } from './routed-cards.js'
-import { APP_NAMES_PREFIX, SessionAppsHub } from './session-apps.js'
+import type { SessionRoleHost } from './delegation-host.js'
+import { APP_NAMES_PREFIX, SessionAppsHub, type LinkedApprove } from './session-apps.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { ToolQueriesHost } from './tool-queries.js'
-import { isAppAgent } from './tool-profiles.js'
-import { seatHas } from './tool-seats.js'
+import { isAppAgent } from './session-facts.js'
 
 /** `orchestrator_apps_notice:<session id>`: set once an Assistant's first turn by a build since #1205 has gone in (purged with the session) */
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
-
-/** The line an Assistant that had root apps attached reads once, on its first turn since #1205 */
-export const ROOT_APPS_NOTICE =
-  'Project apps are no longer attached by default: find them with the find_apps command (centralu_run) and attach the one you need.'
 
 /**
  * What the app wiring reaches of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'autoBoundaryOpen' | 'trustGate' | 'builderRefOf' | 'ensureProjectAccess' | 'handles' | 'meta' | 'onEvent' | 'store'> &
+export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'presetAsks' | 'trustGate' | 'builderRefOf' | 'ensureProjectAccess' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'store'> &
   Pick<AppSessionsHost, 'defaultToolFor'> &
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
   Pick<ToolQueriesHost, 'cacheLedger'> &
-  Pick<RoutedCardsHost, 'toolProfileOf'> & {
+  Pick<SessionRoleHost, 'roleOf'> & {
     /** A session's row, or `session_not_found` */
     sessionOf: (sessionId: string) => SessionInfo
-    readonly appSessions: Pick<AppSessions, 'appHostData' | 'runAppAgent' | 'agentRunEnded' | 'callersPreset'>
-    /** An app's notice into a session that called it (#1161 item 1) — `TurnInputs.appNotice` */
-    appNotice: (sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void>
-    readonly hostCards: Pick<HostCards, 'askCapability' | 'askHost'>
+    readonly appSessions: Pick<AppSessions, 'appHostData' | 'startAppAgent' | 'archiveAppAgent'>
+    /** Mail from an app to a session, and what an app reads of its mail (design §7, §12): `MailSessionsView` */
+    readonly mail: AppMail
+    readonly hostCards: Pick<HostCards, 'askHost'>
     migrateApprovedMcpServers: AssistantProposals['migrateApprovedMcpServers']
+    /** The MCP module's words for an app call and an attach, and the `run_status` tool it adds to every app (tools/app-call-texts.ts) */
+    readonly appCallTexts: AppCallTexts
+    readonly attachTexts: AttachTexts
+    readonly runStatusSpec: AppToolSpec
   }
 
 /**
@@ -66,21 +67,24 @@ export class SessionAppWiring {
    * What the app checks need of a session being started (`createSession`), by id, until its row is saved (#1638): the tool profile and the preset
    * are read from the host's record of sessions, which does not have it yet, and a handoff's copied apps are counted when the process starts
    */
-  readonly starting = new Map<string, { permissionPreset: PermissionPreset; profile: ToolProfile | null }>()
+  readonly starting = new Map<string, { permissionPreset: PermissionPreset; role: RoleName | null }>()
 
   /** The session's share of the broker's body (M4 D) — called only after the runtime's gate has verified the
    * declaration */
   private brokerHost(): BrokerHost {
     return {
       defaultAgentTool: (projectId) => this.host.defaultToolFor(projectId),
-      runAgent: (req, ctx) => this.host.appSessions.runAppAgent(req, ctx),
+      startAgent: (req) => this.host.appSessions.startAppAgent(req),
       hostData: (name, app) => this.host.appSessions.appHostData(name, app),
       agentLabel: (tool) => this.host.adapters.get(tool)?.descriptor.label ?? tool,
-      askCapability: (q, signal) => this.host.hostCards.askCapability(q, signal),
-      asksPerson: (callers) => this.host.appSessions.callersPreset(callers) === 'safe',
-      agentRunEnded: (run) => this.host.appSessions.agentRunEnded(run),
-      // A session of a linked host that called the app hears it there (#1938); one of this host's, here
-      appNotice: (sessionId, text, app) => this.linkedNotice?.(sessionId, text, app) ?? this.host.appNotice(sessionId, text, app),
+      // A session of a linked host that called the app hears it there (#1938); one of this host's gets it as mail, needing no reply
+      appNotice: async (sessionId, text, app) => {
+        const linked = this.linkedNotice?.(sessionId, text, app)
+        if (linked) return linked
+        this.host.mail.appMail({ projectId: app.projectId, appId: app.appId }, sessionId, { text, needsReply: false })
+      },
+      appAnswers: (app, mailId) => this.host.mail.appAnswers(app, mailId),
+      appArchive: (app, sessionId) => this.host.appSessions.archiveAppAgent(app, sessionId),
     }
   }
 
@@ -91,9 +95,23 @@ export class SessionAppWiring {
     this.linkedNotice = fn
   }
 
+  /** Where a hop for a linked host's session is decided (links/apps-across.ts `linkedApprovals`) */
+  private linkedApprove: LinkedApprove | null = null
+
+  useLinkedApprovals(fn: LinkedApprove): void {
+    this.linkedApprove = fn
+    this.appsHub?.useLinkedApprovals(fn)
+  }
+
+  /** A linked host's ask about a hop of a chain made for a session here (`host.approveAppCall`, `hub.approveAppCall`): `approveForLinked` */
+  async linkedApproveIn(peer: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }> {
+    if (!this.host.meta.get(p.session) || !this.appsHub) throw rpcError('That session is not here')
+    return { refused: (await this.appsHub.approveForLinked(peer, p, signal)) ?? null }
+  }
+
   /**
-   * A linked host's app's notice to a session here (#1938, `host.appNotice` / `hub.appNotice`): delivered as a notice of an
-   * app here is, framed as that app's words, only to a session that has that app now (it called it, so it holds it). The
+   * A linked host's app's notice to a session here (#1938, `host.appNotice` / `hub.appNotice`): mail from that app, needing no
+   * reply, as an app here sends (design §12), only to a session that has that app now (it called it, so it holds it). The
    * app's project is named by the host it came from (`hostId`, the link's), never by the notice
    */
   async linkedNoticeIn(hostId: string, p: LinkedAppNoticeParams): Promise<void> {
@@ -104,9 +122,9 @@ export class SessionAppWiring {
     await hub.opts.linked?.refresh(m.id, LINKED_FRESH_MS, undefined, hostId)
     const key = { id: m.id, kind: m.kind, projectId: m.projectId, builderOf: this.host.builderRefOf(m) }
     if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this app')
-    await this.host.appNotice(m.id, p.text, { appId: p.appId, projectId: ref.projectId, name: oneLineText(p.name, 120) || p.appId })
+    this.host.mail.appMail(ref, m.id, { text: p.text, needsReply: false })
   }
-  useExternalApps(rt: ExternalApps, opts?: Omit<NonNullable<ConstructorParameters<typeof SessionAppsHub>[1]>, 'onDemand'>): void {
+  useExternalApps(rt: ExternalApps, opts?: Omit<ConstructorParameters<typeof SessionAppsHub>[1], 'onDemand' | 'texts' | 'runStatus'>): void {
     this.appAccess?.dispose()
     this.appsHub?.dispose()
     /*
@@ -116,12 +134,13 @@ export class SessionAppWiring {
     const settings = this.host.store.settings
     this.appsHub = new SessionAppsHub(rt, {
       ...opts,
-      // The person's say on an app call, at the call (#2231): the preset now, the person's own bypass on the live agent, the host's card
+      texts: this.host.appCallTexts,
+      runStatus: this.host.runStatusSpec,
+      // The person's say on an app call, at the call (#2231): the preset now, and the host's card
       approval: {
-        preset: (id) => (this.host.meta.get(id) ?? this.starting.get(id))?.permissionPreset ?? 'safe',
-        bypassed: (id) => this.host.handles.get(id)?.bypassesApprovals?.() === true,
-        // The preset is decided here (`presetAsks`), so the card asks whatever auto's boundary would say
-        ask: (id, detail, signal) => this.host.hostCards.askHost(id, detail, signal, { alwaysAsk: true }),
+        preset: (id) => (this.host.meta.get(id) ?? this.starting.get(id))?.permissionPreset ?? UNKNOWN_PRESET,
+        // The preset is decided at the call (`asksAbout`), so the card stands whatever the session's preset
+        ask: (id, detail, signal) => this.host.hostCards.askHost(id, detail, signal),
       },
       // The names a session has seen stay with their apps for its life (#1141), kept with the session
       names: {
@@ -135,19 +154,21 @@ export class SessionAppWiring {
       onDemand: {
         attached: (id) => this.appAccess?.attached(id) ?? [],
         /*
-         * Only while the session holds the reader set (#382): attach_app and detach_app are part of it, so a
+         * Only while the session holds the reader set (#382): an `app` call and detach_app are part of it, so a
          * session the person turned the set off for (or that became a manager) would keep tools it can no
          * longer detach. The records stay; they count again once the set is back. The Assistant holds them
          * as commands (#1205), for the root apps it attaches.
          */
         allowed: (session, app) => {
-          const profile = this.host.toolProfileOf(session.id) ?? this.starting.get(session.id)?.profile ?? null
-          return seatHas(profile, 'apps') && (this.appAccess?.allowed(session, app) ?? false)
+          const role = this.host.roleOf(session.id) ?? this.starting.get(session.id)?.role ?? null
+          return role !== null && (this.appAccess?.allowed(session, app) ?? false)
         },
       },
     })
+    if (this.linkedApprove) this.appsHub.useLinkedApprovals(this.linkedApprove)
     this.appAccess = new AppAccess({
-      boundaryOpen: (id, boundary) => this.host.autoBoundaryOpen(id, boundary),
+      texts: this.host.attachTexts,
+      reachUnasked: (id) => !this.host.presetAsks(id, 'projectAccess', true),
       trustGate: (...a) => this.host.trustGate(...a),
       hub: this.appsHub,
       store: this.host.store,
@@ -157,7 +178,7 @@ export class SessionAppWiring {
         return { id: m.id, kind: m.kind, projectId: m.projectId, builderOf: this.host.builderRefOf(m) }
       },
       projects: () => this.host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name })),
-      ensureAccess: (id, to, what, signal) => this.host.ensureProjectAccess(id, to, 'apps', what, signal),
+      ensureAccess: (id, to, what, signal) => this.host.ensureProjectAccess(id, to, what, signal),
       ...(opts?.toolListWaitMs !== undefined ? { toolListWaitMs: opts.toolListWaitMs } : {}),
     })
     /*
@@ -224,7 +245,7 @@ export class SessionAppWiring {
     if (!isObj(book)) return null
     const attached = new Set((this.appAccess?.attached(sessionId) ?? []).map((x) => appKeyOf(x.ref)))
     const hadRootApp = Object.keys(book).some((k) => !k.startsWith(`${USER_APP_SCOPE}/`) && !attached.has(k))
-    return hadRootApp ? ROOT_APPS_NOTICE : null
+    return hadRootApp ? this.host.sessionTexts.rootApps : null
   }
 
   /**

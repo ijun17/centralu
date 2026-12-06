@@ -2,7 +2,7 @@ import { notSignedIn, type AdapterCapabilities, type ToolDescriptor, type UsageS
 import { dataRoot } from '../../data-dir.js'
 import type { Platform } from '../../os.js'
 import { rpcError } from '../../rpc-error.js'
-import { agentTextOf, joinedAgentText } from '../../sessions/agent-text.js'
+import { agentTextOf } from '../../tools/agent-text.js'
 import type { AgentProcess, AgentSpawnSpec, DetectResult } from '../contract.js'
 import { AcpAdapter } from '../acp/adapter.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
@@ -18,7 +18,7 @@ import { agyUsageSnapshot, readAgyUsage, type UsageReadDeps } from './usage.js'
 import { toModelOptions } from '../acp/models.js'
 import { listAgyModels, saveAgyModels } from './models.js'
 
-/** What Antigravity calls its own subagent tool: named in Centralu's tool instructions before `start_agent` */
+/** What Antigravity calls its own subagent tool: named where Centralu's instructions prefer its `sessions` start */
 const AGY_SUBAGENT_TOOL = 'invoke_subagent'
 
 /**
@@ -27,7 +27,7 @@ const AGY_SUBAGENT_TOOL = 'invoke_subagent'
  * - **Presets: all four.** The agent stays in its `default` mode, where it asks for every command, edit, web fetch, MCP
  *   call and subagent; Centralu's preset answers each request as it answers any tool's, with no request refused for what
  *   it names (owner decision on #59, 2026-10-28: the agent runs as shipped). Its own viewer and search read files without
- *   asking, as under Claude's Safe, its own folder too (plan §4.2); a subagent runs once its card is allowed (or at once
+ *   asking, its own folder too (plan §4.2); a subagent runs once its card is allowed (or at once
  *   under Auto), and its events are not read as a child's (`builtInSubagents: false`). Its own `auto_edit` and `yolo`
  *   would skip Centralu, so they are never set, and `allow_always` is never sent (spike §5)
  * - **Context: exact** (`usage_update {used, size: 1048576}`), no cost
@@ -159,9 +159,9 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
         const models = toModelOptions(options)
         if (models.length > 0) void saveAgyModels(setup.home, models).catch(() => {})
       },
-      // Sent on session/new, load and resume; the bridge sends no `initialize` instructions (centralu-bridge.mjs)
+      // Sent on session/new, load and resume
       sessionMeta: (opts) => {
-        const append = joinedAgentText(agentTextOf(opts, AGY_SUBAGENT_TOOL, !!(opts.centraluTools && opts.centraluBridge)))
+        const append = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
         return append ? { antigravity: { systemPrompt: { append } } } : undefined
       },
     },

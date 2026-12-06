@@ -9,7 +9,7 @@ import type { SessionIdle } from '../idle.js'
 import { createRpcHandler } from '../rpc.js'
 import { ClaudeStreamNormalizer } from '../adapters/claude/normalize.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import {
   DEFAULT_SLEEP_AFTER_MINUTES,
   parseSleepSetting,
@@ -209,13 +209,13 @@ class Adapter implements AgentAdapter {
 describe('a session put to sleep, on the manager', () => {
   let store: Store
   let adapter: Adapter
-  let mgr: SessionManager
+  let mgr: HostSessionManager
   let events: NormalizedEvent[]
   let rpc: ReturnType<typeof createRpcHandler>
 
   const build = (s: Store) => {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    const m = new SessionManager(s, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(s, adapters, (e) => events.push(e))
     return { m, rpc: createRpcHandler(m, adapters) }
   }
 
@@ -232,7 +232,7 @@ describe('a session put to sleep, on the manager', () => {
 
   async function idleSession(): Promise<string> {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string }
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
     // One finished turn, so there is a conversation to resume
     await mgr.inputs.send(s.id, 'hello')
     adapter.last.emit({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: 'hi' })
@@ -355,7 +355,7 @@ describe('a session put to sleep, on the manager', () => {
 
   it('a wake starts the process with the options it was created with, and the conversation to resume', async () => {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string }
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal', model: 'm1', effort: 'high' })) as { id: string }
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask', model: 'm1', effort: 'high' })) as { id: string }
     await mgr.inputs.send(s.id, 'hello')
     adapter.last.emit({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: 'hi' })
     adapter.last.emit({ type: 'turn_complete', sessionId: s.id })
@@ -372,7 +372,7 @@ describe('a session put to sleep, on the manager', () => {
     const { resumeExternalId: _b, runningCost: _d, ...b } = plain(woken)
     expect(b).toEqual(a)
     expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort())
-    expect(a).toMatchObject({ sessionId: s.id, model: 'm1', effort: 'high', permissionPreset: 'normal', toolProfile: 'reader', mayRead: 'function' })
+    expect(a).toMatchObject({ sessionId: s.id, model: 'm1', effort: 'high', permissionPreset: 'ask', centraluTools: ['role', 'run', 'standing'] })
   })
 })
 
@@ -387,9 +387,8 @@ describe('a parent and the agents it started (start_agent, #561)', () => {
   })
 
   it('a parent stays awake while a child runs the turn it gave it, and may sleep once the child has answered; the child sleeps by the ordinary rule', async () => {
-    w.store.permissions.setProjectConsent(w.caller.id, w.caller.id, 'agents')
     const parent = await w.callerSession()
-    const r = await w.mgr.startAgent(parent, { task: 'write the parser', wait: false })
+    const r = await w.mgr.startAgent(parent, { task: 'write the parser' })
     expect(r).toMatchObject({ ok: true, state: 'working' })
     const child = r.ok ? r.sessionId : ''
     await w.until(() => !!w.adapters.get('claude')!.handles.get(child)?.sent.length)
@@ -422,11 +421,11 @@ describe('a Codex session, on the recording of a real app-server (#2027)', () =>
     const store = new Store()
     const events: NormalizedEvent[] = []
     const adapters = replayAdapters(REPLAYED.filter((r) => r.tool === 'codex'))
-    const mgr = new SessionManager(store, adapters, (e) => events.push(e))
+    const mgr = new HostSessionManager(store, adapters, (e) => events.push(e))
     const rpc = createRpcHandler(mgr, adapters)
     try {
       const p = (await trustedProject(rpc, cwd)) as { id: string }
-      const { id } = (await rpc('agents.createSession', { projectId: p.id, cwd, tool: 'codex', permissionPreset: 'normal' })) as { id: string }
+      const { id } = (await rpc('agents.createSession', { projectId: p.id, cwd, tool: 'codex', permissionPreset: 'ask' })) as { id: string }
       const ends = () => events.filter((e) => e.sessionId === id && e.type === 'turn_complete').length
       await mgr.inputs.send(id, 'Remember the code word: pelican. Reply with exactly: noted')
       await vi.waitFor(() => expect(ends()).toBe(1), { timeout: 10_000 * SLOW })

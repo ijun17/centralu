@@ -43,9 +43,14 @@ export function PastConversations({
   /*
    * The empty session held nothing (no message, no turn), so it goes without a word: through the port, not the store's
    * deleteSession, whose "Archived" toast answers a deletion the person asked for. The host's
-   * session_deleted takes it off the screen either way.
+   * session_deleted takes it off the screen either way. Made in the window, it carries the person's star, which the archive
+   * refuses, so the star goes first
    */
-  const discardEmpty = () => void platform?.agents.deleteSession(sessionId).catch(() => {})
+  const discardEmpty = () =>
+    void platform?.agents
+      .setStarred(sessionId, false)
+      .then(() => platform.agents.deleteSession(sessionId))
+      .catch(() => {})
 
   const pick = async (s: ExternalSession) => {
     if (busy) return

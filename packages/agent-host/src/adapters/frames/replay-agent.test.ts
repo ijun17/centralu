@@ -24,7 +24,7 @@ function project(name: string): string {
   return `${root.path}/${name}`
 }
 
-const open = async (cwd: string, preset: 'edits' | 'normal' | 'auto' = 'edits', tool: 'claude' | 'codex' = 'claude') => {
+const open = async (cwd: string, preset: 'ask' | 'auto' = 'ask', tool: 'claude' | 'codex' = 'claude') => {
   const events: NormalizedEvent[] = []
   /** The inputs each start of a turn was announced for, as the host reads them as the event arrives */
   const started: (readonly string[])[] = []
@@ -70,7 +70,7 @@ describe('a recorded session as the agent of a host', () => {
 
   it('refuses a folder named after no recording, naming the ones there are', async () => {
     const adapter = replayAdapters().get('claude')!
-    await expect(adapter.createSession({ sessionId: 's2', cwd: project('no-such-scenario'), permissionPreset: 'normal' }, () => {})).rejects.toThrow(/no claude recording "no-such-scenario".*recorded: .*basic/)
+    await expect(adapter.createSession({ sessionId: 's2', cwd: project('no-such-scenario'), permissionPreset: 'ask' }, () => {})).rejects.toThrow(/no claude recording "no-such-scenario".*recorded: .*basic/)
   })
 
   it('plays a Codex recording to a session as a host drives it: the commands asked for and the messages it names are not problems', async () => {

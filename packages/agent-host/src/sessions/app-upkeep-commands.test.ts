@@ -11,7 +11,7 @@ import { storePermissionBook } from '../app-permission-book.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { readAppFlag } from './app-access.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
@@ -27,7 +27,7 @@ const FIXTURE = fileURLToPath(new URL('../apps/external/test-fixtures/app.mjs', 
 let root: string
 let data: string
 let store: Store
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rt: ExternalApps
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
@@ -45,7 +45,7 @@ beforeEach(() => {
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
-  mgr = new SessionManager(store, agents, () => {})
+  mgr = new HostSessionManager(store, agents, () => {})
   mgr.apps.useExternalApps(rt)
   const handler = createRpcHandler(mgr, agents, { externalApps: rt })
   rpc = (method, params) => handler(method, params)
@@ -255,7 +255,7 @@ describe('restart_app, check_app and the reads', () => {
     const orc = await mgr.assistant()
     const missing = await run(orc.id, 'restart_app', { app: 'ghost' })
     expect(missing.isError).toBe(true)
-    expect(missing.text).toContain('No app is called "ghost"; find_apps or list_app_grants names them.')
+    expect(missing.text).toContain('No app is called "ghost"; app(action="find") or centralu(action="list_app_grants") names them.')
     const twice = await run(orc.id, 'restart_app', { app: 'notes' })
     expect(twice.isError).toBe(true)
     expect(twice.text).toContain('2 apps are called "notes"')
@@ -311,24 +311,14 @@ describe('remove_app', () => {
     expect(card(orc.id)).toBeUndefined()
     expect(await listed()).toContain(`${p.id}/inner`)
   })
-
-  it('does nothing more when the app was removed while the card stood', async () => {
-    userApp('notes')
-    const orc = await mgr.assistant()
-    const { r } = await answered(orc.id, 'remove_app', { app: 'notes' }, 'allow', async () => {
-      await rpc('apps.remove', ref('notes'))
-    })
-    expect(r.isError).toBeFalsy()
-    expect(r.text).toContain('was already gone while the card stood; nothing more was done.')
-  })
 })
 
 describe('who may run them', () => {
-  it('only the Assistant, as rare commands in the default tier; no other seat in any tier', () => {
+  it('only the Assistant: commands of its centralu tool, which no other role is shown', () => {
     expectOnlyAssistantRuns(COMMANDS)
   })
 
-  it("refuses an ordinary session's calls by name and through centralu_run, and changes nothing", async () => {
+  it("refuses an ordinary session's calls by name and through the centralu tool, and changes nothing", async () => {
     const dir = userApp('notes')
     const projectDir = join(root, 'ordinary')
     mkdirSync(projectDir)
@@ -339,8 +329,8 @@ describe('who may run them', () => {
     const orc = await mgr.assistant()
     expect((await run(orc.id, 'list_app_errors', { app: 'notes' })).isError).toBeFalsy()
     for (const name of COMMANDS) {
-      await expect(mgr.runCentraluTool(s.id, name, { app: 'notes' }), name).rejects.toThrow(`Not a tool of this session: ${name}`)
-      await expect(mgr.runCentraluTool(s.id, 'centralu_run', { command: name, args: { app: 'notes' } }), name).rejects.toThrow(/Not a tool of this session/)
+      expect(await mgr.runCentraluTool(s.id, 'centralu', { action: name, args: { app: 'notes' } }), name).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
+      expect(await mgr.runCentraluTool(s.id, name, { app: 'notes' }), name).toMatchObject({ isError: true, text: expect.stringContaining(`No tool "${name}" in Centralu`) })
     }
     expect(existsSync(dir)).toBe(true)
     expect(card(s.id)).toBeUndefined()

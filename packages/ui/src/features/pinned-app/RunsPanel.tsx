@@ -71,21 +71,19 @@ export function RunsPanel({ appId, projectId, machine }: { appId: string; projec
 }
 
 /**
- * Remembered capability answers for this app (M4 D-4). Asked only when a `safe` session calls in (#2237); otherwise
- * the declared uses run unasked. A decline holds for every caller until Forget; forgetting an allow matters only to a
- * `safe` caller, asked again. An allow given against older `uses` shows "outdated"; a decline never does (this build's
- * host). Re-read on open, on history changes, on the view's question changing, and after Forget.
+ * Remembered capability answers for this app (M4 D-4). Nothing asks any more (owner 12-06 Q4): the declared uses run
+ * unasked, a decline holds for every caller until Forget, and a remembered allow decides nothing ("outdated").
+ * Re-read on open, on history changes and after Forget.
  */
 function Permissions({ appId, projectId, machine, changed }: { appId: string; projectId: string | null; machine?: string | null; changed: number }) {
   const platform = usePlatform()
-  const asked = useStore((s) => s.appQuestionsVersion)
   const setToast = useStore((s) => s.setToast)
   const [again, setAgain] = useState(0)
   // A failed read shows no section, as an empty one does: the runs below say when the host does not answer
   const list: AppPermission[] | undefined = useLoad(
     () => platform.apps.permissions(appId, projectId, machine),
     [platform, appId, projectId, machine],
-    [changed, asked, again],
+    [changed, again],
   ).data
   const forget = async (p: AppPermission) => {
     try {
@@ -108,7 +106,7 @@ function Permissions({ appId, projectId, machine, changed }: { appId: string; pr
               {p.text}
             </span>
             <span className={`readout shrink-0 ${p.decision === 'deny' ? 'text-ink' : 'text-ink-faint'}`} data-testid="permission-decision">
-              {p.current ? (p.decision === 'allow' ? 'allowed' : 'denied') : 'outdated'}
+              {p.current ? 'denied' : 'outdated'}
             </span>
             <button
               type="button"

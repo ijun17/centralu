@@ -51,7 +51,7 @@ async function start(using: AcpProfile = profile) {
     return seen ? Promise.resolve(seen) : new Promise<NormalizedEvent>((resolve) => waiting.push({ pick, resolve }))
   }
   const adapter = new FakeAdapter(using, () => (peers.push(new FakeAcpPeer(script)), peers.at(-1)!), 60_000)
-  const handle = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'normal', projectTrusted: true }, emit)
+  const handle = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true }, emit)
   return { peer: () => peers.at(-1)!, events, event, handle }
 }
 

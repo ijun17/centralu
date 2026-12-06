@@ -6,25 +6,23 @@ import { join } from 'node:path'
 import { Store } from '../dev-services/store.js'
 import { scriptedAdapters } from '../links/scripted-agent.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { agentDepthRefusal } from './agent-depth.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
  * What a machine answers a hub that starts a child there (#1038): its project's `origin` (`projects.origin`), by which
- * the hub finds its checkout of the caller's repository, and a new session kept at the agent depth the hub gives it
- * (`agents.createSession`'s `agentDepth`), so a child of a child stays within the setting on this machine too.
+ * the hub finds its checkout of the caller's repository, and a new session there, at level 1 of its project.
  */
 let root: string
 let store: Store
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-linked-start-')))
   store = new Store()
   const adapters = scriptedAdapters()
-  mgr = new SessionManager(store, adapters, () => {})
+  mgr = new HostSessionManager(store, adapters, () => {})
   const handler = createRpcHandler(mgr, adapters)
   rpc = (method, params) => handler(method, params)
 })
@@ -55,18 +53,12 @@ describe("a project's origin remote (#1038)", () => {
   })
 })
 
-describe('a session another machine starts, at the depth it gives (#1038)', () => {
-  it('keeps that depth as its own, so it starts agents here only as far as the setting allows', async () => {
+describe('a session another machine starts (#1038)', () => {
+  it('is level 1 here, as one the person starts, whatever depth an older hub sends', async () => {
     const project = (await trustedProject(rpc, repo('app', null))) as { id: string; path: string }
-    const child = (await rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal', agentDepth: 1 })) as { id: string }
-    expect(store.settings.appSetting(`agent_depth:${child.id}`)).toBe('1')
-    // The default setting lets only the person's own sessions start agents
-    const host = { meta: new Map(mgr.listSessions().map((s) => [s.id, s])), children: { delegations: new Map() }, uiPreferences: () => mgr.prefs.uiPreferences(), store }
-    expect(agentDepthRefusal(host, child.id, 'start agents')).toContain('1 level below')
-    // One the person makes there has none
-    const own = (await rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })) as { id: string }
-    expect(store.settings.appSetting(`agent_depth:${own.id}`)).toBeNull()
-    expect(agentDepthRefusal(host, own.id, 'start agents')).toBeNull()
+    const child = (await rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask', agentDepth: 1 })) as { id: string; level?: number | null }
+    expect(child.level).toBe(1)
+    expect(store.settings.appSetting(`agent_depth:${child.id}`)).toBeNull()
   })
 })
 
@@ -84,28 +76,28 @@ describe('a session a linked computer starts, under the preset it carries (#1273
 
   it("runs an auto caller's child under auto while the switch is on, says so to the hub, and marks it as started from there", async () => {
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: true })
-    const child = await create({ permissionPreset: 'normal', fromHub: { callerPreset: 'auto' } })
+    const child = await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })
     expect(child).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
     expect(store.settings.appSetting(`started_from_hub:${child.id}`)).toBe('true')
   })
 
   it('starts nothing in an untrusted project, whatever preset the hub carries', async () => {
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: true })
-    await expect(create({ permissionPreset: 'normal', fromHub: { callerPreset: 'auto' } }, false)).rejects.toThrow('starting sessions is refused')
+    await expect(create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } }, false)).rejects.toThrow('starting sessions is refused')
     expect(mgr.listSessions()).toEqual([])
   })
 
   it('runs it under normal once the person turns the switch off, and says so to the hub', async () => {
     await rpc('prefs.set', { patch: { hubAuto: false } })
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: false })
-    expect(await create({ permissionPreset: 'normal', fromHub: { callerPreset: 'auto' } })).toMatchObject({ permissionPreset: 'normal', startedFromHub: true })
+    expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })).toMatchObject({ permissionPreset: 'ask', startedFromHub: true })
   })
 
   // #1273 (owner decision): the switch only restricts, so a damaged record reads as off, never as on
   it('reads a damaged record as off, and an absent switch as on', async () => {
     store.settings.setAppSetting('ui_preferences', 'not a json object')
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: false })
-    expect(await create({ permissionPreset: 'normal', fromHub: { callerPreset: 'auto' } })).toMatchObject({ permissionPreset: 'normal' })
+    expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })).toMatchObject({ permissionPreset: 'ask' })
     store.settings.setAppSetting('ui_preferences', JSON.stringify({ hubAuto: 'yes' }))
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: false })
     store.settings.setAppSetting('ui_preferences', JSON.stringify({ sessionTools: true }))
@@ -118,28 +110,28 @@ describe('a session a linked computer starts, under the preset it carries (#1273
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: false })
     expect(mgr.prefs.uiPreferences().hubAuto).toBe(false)
     expect(await rpc('host.setHubAuto', { allowed: true })).toEqual({ allowed: true })
-    expect(await create({ permissionPreset: 'normal', fromHub: { callerPreset: 'auto' } })).toMatchObject({ permissionPreset: 'auto' })
+    expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })).toMatchObject({ permissionPreset: 'auto' })
   })
 
   // #1273: the mark lives beside the row, so a session read back from the store must carry it
   it('keeps the mark through a host restart and through the session archive and back', async () => {
-    const child = await create({ permissionPreset: 'normal', fromHub: { callerPreset: 'auto' } })
+    const child = await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })
     await rpc('agents.deleteSession', { sessionId: child.id })
     const back = (await rpc('trash.restore', { sessionId: child.id })) as { session: { startedFromHub?: boolean } }
     expect(back.session.startedFromHub).toBe(true)
     expect(mgr.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
     await mgr.tenure.disposeAll()
-    mgr = new SessionManager(store, scriptedAdapters(), () => {})
+    mgr = new HostSessionManager(store, scriptedAdapters(), () => {})
     expect(mgr.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
   })
 
   it("keeps a normal or safe caller's preset, never above normal, and leaves the window's own start alone", async () => {
-    expect(await create({ permissionPreset: 'normal', fromHub: { callerPreset: 'normal' } })).toMatchObject({ permissionPreset: 'normal' })
-    expect(await create({ permissionPreset: 'safe', fromHub: { callerPreset: 'safe' } })).toMatchObject({ permissionPreset: 'safe' })
-    expect(await create({ permissionPreset: 'auto', fromHub: { callerPreset: 'normal' } })).toMatchObject({ permissionPreset: 'normal' })
+    expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'ask' } })).toMatchObject({ permissionPreset: 'ask' })
+    expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'ask' } })).toMatchObject({ permissionPreset: 'ask' })
+    expect(await create({ permissionPreset: 'auto', fromHub: { callerPreset: 'ask' } })).toMatchObject({ permissionPreset: 'ask' })
     // `edits` (#1525) is above normal: a linked machine's child gets no more than normal, while the window's own start keeps it
-    expect(await create({ permissionPreset: 'edits', fromHub: { callerPreset: 'normal' } })).toMatchObject({ permissionPreset: 'normal' })
-    expect(await create({ permissionPreset: 'edits' })).toMatchObject({ permissionPreset: 'edits' })
+    expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'ask' } })).toMatchObject({ permissionPreset: 'ask' })
+    expect(await create({ permissionPreset: 'ask' })).toMatchObject({ permissionPreset: 'ask' })
     const own = await create({ permissionPreset: 'auto' })
     expect(own.permissionPreset).toBe('auto')
     expect(own.startedFromHub).toBeUndefined()

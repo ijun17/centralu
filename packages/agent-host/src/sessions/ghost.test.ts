@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { Store } from '../dev-services/store.js'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -25,12 +25,12 @@ const failingAdapter: AgentAdapter = {
 describe('session creation failure', () => {
   it('a session is not saved if the adapter fails (preventing ghost sessions)', async () => {
     const store = new Store()
-    const mgr = new SessionManager(store, new Map([['claude', failingAdapter]]), () => {})
+    const mgr = new HostSessionManager(store, new Map([['claude', failingAdapter]]), () => {})
     await trustedProject(mgr, tmpdir())
 
     const project = (await mgr.projectRegistry.listProjects())[0]!
     await expect(
-      mgr.createSession({ projectId: project.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' }),
+      mgr.createSession({ projectId: project.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' }),
     ).rejects.toThrow('Could not start')
 
     expect(mgr.listSessions()).toHaveLength(0)
@@ -40,11 +40,11 @@ describe('session creation failure', () => {
 
   it('the failure reason is passed through as-is (the user needs to know the cause to fix it)', async () => {
     const store = new Store()
-    const mgr = new SessionManager(store, new Map([['claude', failingAdapter]]), () => {})
+    const mgr = new HostSessionManager(store, new Map([['claude', failingAdapter]]), () => {})
     await trustedProject(mgr, tmpdir())
     const project = (await mgr.projectRegistry.listProjects())[0]!
     await expect(
-      mgr.createSession({ projectId: project.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' }),
+      mgr.createSession({ projectId: project.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' }),
     ).rejects.toThrow('Native CLI binary')
     store.close()
   })

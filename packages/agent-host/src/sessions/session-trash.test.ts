@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
-import { codeIntelligenceKey } from './tool-profiles.js'
+import { codeIntelligenceKey } from './session-facts.js'
 import { branchWasThereKey } from './worktree-sessions.js'
 import type { Store } from '../dev-services/store.js'
 import { SessionTrash, type SessionTrashHost } from './session-trash.js'
@@ -24,7 +24,7 @@ type Private = {
 const privates = (t: SessionTrash) => t as unknown as Private
 
 function trashWith(host: Partial<SessionTrashHost>): SessionTrash {
-  return new SessionTrash(host as SessionTrashHost)
+  return new SessionTrash({ meta: new Map(), ...host } as SessionTrashHost)
 }
 
 describe('deleting', () => {
@@ -65,7 +65,7 @@ describe('the session archive itself', () => {
   it('emptying goes on past a failure and says which', async () => {
     const store = { trash: { listTrash: () => [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }] }, subagentSteps: { listTrashed: () => [] } } as unknown as Store
     const trash = trashWith({ store })
-    trash.purgeSession = async (id: string) => {
+    trash.purge.purgeSession = async (id: string) => {
       if (id === 'b') throw new Error('the folder is in use')
     }
     expect(await trash.emptyTrash()).toEqual({ purged: 2, failed: [{ sessionId: 'b', name: 'B', error: 'the folder is in use' }] })

@@ -8,12 +8,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdapterCapabilities, NormalizedEvent, Question, ToolName } from '@cc/protocol'
-import type { AgentAdapter, CreateSessionOpts, EventSink, CentraluTools, SessionHandle } from '../adapters/contract.js'
+import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { hostBusy } from '../idle.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { ASK_WINDOW_MS, CARD_RESTS_KEY } from './card-rest.js'
-import { runCentraluTool } from './centralu-tools.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 const QUESTION: Question[] = [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }]
@@ -76,7 +75,7 @@ class Adapter implements AgentAdapter {
 let store: Store
 let root: string
 let events: NormalizedEvent[]
-const hosts: SessionManager[] = []
+const hosts: HostSessionManager[] = []
 
 beforeEach(() => {
   store = new Store()
@@ -92,7 +91,7 @@ afterEach(async () => {
 
 function host() {
   const claude = new Adapter()
-  const mgr = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
+  const mgr = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   hosts.push(mgr)
   return { mgr, claude }
@@ -101,7 +100,7 @@ function host() {
 async function session() {
   const a = host()
   const project = await trustedProject(a.mgr, root)
-  const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
+  const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
   const h = a.claude.handles.get(s.id)!
   const info = () => a.mgr.listSessions().find((x) => x.id === s.id)!
   const busy = () => hostBusy({ sessions: a.mgr.listSessions(), terminals: 0, commandRuns: 0 })
@@ -232,23 +231,15 @@ describe('a session at rest stays at rest (#428)', () => {
     expect(since).not.toBeNull()
   })
 
-  it('an agent reading the list is told the card is a question, not an approval', async () => {
-    const { mgr, claude, h } = await session()
-    const orch = await mgr.createSession({ projectId: null, cwd: root, tool: 'claude', permissionPreset: 'normal', kind: 'orchestrator' })
-    const tools = claude.handles.get(orch.id)!.opts.centraluTools!
+  it("the list of sessions the Assistant's tools read marks the card as a question, not an approval", async () => {
+    const { mgr, h } = await session()
+    const orch = await mgr.createSession({ projectId: null, cwd: root, tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })
+    const tools = mgr.sessionReads(orch.id)
     h.send()
     h.ev({ type: 'question_request', requestId: 'q1', questions: QUESTION })
     expect((await tools.listSessions()).find((r) => r.sessionId === h.sessionId)).toMatchObject({ state: 'waiting_approval', waitingOn: 'question' })
     h.ev({ type: 'approval_request', requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
     expect((await tools.listSessions()).find((r) => r.sessionId === h.sessionId)?.waitingOn).toBeUndefined()
-  })
-
-  it('list_sessions prints an open question as one', async () => {
-    const row = { sessionId: 'w1', name: 'Worker', project: 'p', state: 'waiting_approval', waitingOn: 'question' as const, tool: 'claude', preview: '' }
-    const tools = { listSessions: async () => [row] } as unknown as CentraluTools
-    const { text } = await runCentraluTool(tools, 'list_sessions', {}, { sessionId: 'o', profile: 'assistant' } as Parameters<typeof runCentraluTool>[3])
-    expect(text).toContain('· claude · waiting on a question')
-    expect(text).not.toContain('waiting_approval')
   })
 
   it('logs a transition it ignores, as the window does', async () => {

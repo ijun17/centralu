@@ -1,15 +1,18 @@
 import { z } from 'zod'
 import { createListeners } from '@cc/common'
-import { APP_SERVER_PREFIX, appKeyOf, appServerName, APP_CALL, errorMessage, isAssistantKind, sameApp } from '@cc/protocol'
+import { APP_SERVER_PREFIX, appKeyOf, appServerName, APP_CALL, asksAbout, errorMessage, isAssistantKind, sameApp } from '@cc/protocol'
 import type { AppReach, ExternalAppInfo, PermissionPreset, SessionKind } from '@cc/protocol'
 import type { AppCallOpts, AppToolResult, AppToolSpec, SessionAppEntry, SessionApps, SessionAppTools } from '../adapters/contract.js'
-import { presetAsks, runsUnasked } from '../apps/contract.js'
-import { issuesText } from './tool-answers.js'
+import { runsUnasked, type RiskTool } from '../apps/contract.js'
+import { issuesText } from '../tool-answers.js'
 import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../apps/external/runtime.js'
 import { LINKED_FRESH_MS, LinkedApps, type LinkedTool } from '../links/linked-apps.js'
+import { splitQualified } from '../links/machine-ids.js'
+import { rpcError } from '../rpc-error.js'
+import type { LinkedApproveParams, LinkedApproveResult } from '@cc/protocol'
 import { linkedRunStatus, runsNotHere, standIns, type GivenApp } from './linked-session-apps.js'
-import { failure, toResult } from './app-results.js'
-import { durationText, raceTimeout, withTimeout } from '../timing.js'
+import { failure, toResult, type AppCallTexts } from './app-results.js'
+import { raceTimeout, withTimeout } from '../timing.js'
 import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from './app-call-bounds.js'
 
 /**
@@ -31,19 +34,6 @@ export type AppSessionKey = { id: string; kind: SessionKind; projectId: string |
 
 /** The number of early-returned calls one session may hold — past this, the oldest finished ones are dropped first */
 const DETACHED_PER_SESSION = 50
-
-const RUN_STATUS_SPEC: AppToolSpec = {
-  name: RUN_STATUS_TOOL,
-  title: 'Run status',
-  description:
-    'If a call to this app took long and you got "still running" with a run id (run_…) first, pass that id here to see its state now and its result once it has finished. Check with this instead of calling the tool again.',
-  inputSchema: {
-    type: 'object',
-    properties: { run_id: { type: 'string', description: 'The run id you got first (it starts with run_)' } },
-    required: ['run_id'],
-  },
-  annotations: { title: 'Run status', readOnlyHint: true, openWorldHint: false },
-}
 
 /** One call that was already handed back early — filled in once its outcome arrives */
 type Detached = { sessionId: string; server: string; startedAt: number; outcome: AppCallOutcome | null }
@@ -91,7 +81,7 @@ export type SessionAppCall = {
 type Hit = { ref: AppRef; server: string; withheld?: string }
 
 /**
- * Apps a session attached **itself**, outside decision 4's scope (#371 part A, `attach_app`): a
+ * Apps a session attached **itself**, outside decision 4's scope (#371 part A, an `app` call): a
  * project app another project shares, or a user-folder app attached to a project's session. The
  * hub does not keep them or judge them; it asks this port (sessions/app-access.ts) every time it
  * counts a session's apps, so the answer is never a copy that outlives the person's choice.
@@ -115,7 +105,7 @@ export type OnDemandApps = {
  *
  * Not the root apps for the Assistant (#1205): each one was its own MCP server in every Assistant
  * request, so the list grew with every project the person trusted (#1141 had given them all). It finds and
- * attaches the one it needs (`find_apps` / `attach_app`, sessions/app-access.ts), as a project's session does.
+ * attaches the one it needs (`app` find, sessions/app-access.ts), as a project's session does.
  * The user-folder apps stay: an MCP server the person approved for the Assistant is one (A-7), and it is
  * promised from the start.
  */
@@ -177,6 +167,13 @@ export const appNameOf = (server: string): string => (server.startsWith(APP_SERV
 const byNameOrder = (x: Pick<ExternalAppInfo, 'appId' | 'projectId'>, y: Pick<ExternalAppInfo, 'appId' | 'projectId'>): number =>
   x.appId.localeCompare(y.appId) || (x.projectId === y.projectId ? 0 : x.projectId === null ? -1 : y.projectId === null ? 1 : x.projectId.localeCompare(y.projectId))
 
+/** Asks a linked host to decide a hop for one of its sessions; null when that host is not linked here */
+export type LinkedApprove = (peer: string, p: LinkedApproveParams, signal: AbortSignal) => Promise<LinkedApproveResult> | null
+
+/** Whether a tool runs without a card, as this host reads it: read-only, or unasked by its risk; one this host has not listed asks */
+const unaskedHere = (found: RiskTool | undefined, own: boolean, args: Record<string, unknown>): boolean =>
+  !!found && (found.annotations?.readOnlyHint === true || runsUnasked(found, { own, args }))
+
 export class SessionAppsHub {
   /** session id → the attachment of the handle currently alive for it. Swapping the handle out lets a new one take its place */
   private live = new Map<string, Attachment>()
@@ -194,6 +191,10 @@ export class SessionAppsHub {
   constructor(
     readonly rt: ExternalApps,
     readonly opts: {
+      /** The words of a call's refusals (tools/app-call-texts.ts) */
+      texts: AppCallTexts
+      /** The host's `run_status` tool, added to every app's list (tools/app-call-texts.ts `RUN_STATUS_SPEC`) */
+      runStatus: AppToolSpec
       toolListWaitMs?: number
       callJoinWaitMs?: number
       onDemand?: OnDemandApps
@@ -211,8 +212,10 @@ export class SessionAppsHub {
        * hub's apps a session it started on a machine is given. Absent: this host's apps only
        */
       linked?: LinkedApps
-    } = {},
-  ) {}
+    },
+  ) {
+    rt.approveCallsWith((sessionId, call, signal, waitMs) => this.approveChainHop(sessionId, call, signal, waitMs))
+  }
 
   /** The apps a session may be given or attach: this host's, and what its linked hosts last listed for it (#1938) */
   appsOf(sessionId: string): ExternalAppInfo[] {
@@ -229,6 +232,94 @@ export class SessionAppsHub {
   listTools(sessionId: string, ref: AppRef): Promise<readonly (RuntimeTool | LinkedTool)[]> {
     if (!LinkedApps.owns(ref)) return this.rt.tools(ref, 'model')
     return this.opts.linked ? this.opts.linked.tools(sessionId, ref) : Promise.resolve([])
+  }
+
+  /**
+   * The person's say on one call of an app tool made for this session (#2231, owner 12-06), wherever it comes from: its own
+   * `app` call, an inline view in its conversation or a chain of app calls it started (`madeFor` (apps/external/chain-start.ts)). null when the
+   * call may run, else why not. A tool that runs unasked never asks (`runsUnasked`; "own" is read from the session, as a
+   * tool the list does not show is not); otherwise the preset decides (`PRESET_ASKS.appTool`), with the card in the
+   * session's slot. A card the person has not answered within `waitMs` is withdrawn, so a bridge's ceiling never cuts a
+   * call that is waiting on them. null at once when no card stands, so a call that asks nothing waits on nothing
+   */
+  approveCall(
+    call: { sessionId: string; ref: AppRef; app: string; tool: string; found: RiskTool | undefined; args: Record<string, unknown> },
+    signal: AbortSignal,
+    waitMs?: number,
+  ): Promise<string | null> | null {
+    const approval = this.opts.approval
+    if (!approval) return null
+    const session = this.live.get(call.sessionId)?.session
+    /*
+     * "Own" is read from the session, not from the app: the app is a project's own when the session belongs to that project
+     * (`givesApp`), and only an app whose project is trusted is found. The Assistant has no project, and an app the session
+     * attached itself belongs to another project or to the user: neither is covered by this project's trust
+     */
+    const own = !!session && !isAssistantKind(session.kind) && call.ref.projectId !== null && (call.ref.projectId === session.projectId || this.gives(session, call.ref))
+    return this.decide(call, unaskedHere(call.found, own, call.args), approval, signal, waitMs)
+  }
+
+  /**
+   * A call an app makes in a chain a session started. A linked host's session (`<machine>.<id>`): its own host decides, as for one of its own
+   * sessions (owner 12-06), never "own" here; any other as the session's own call
+   */
+  private approveChainHop(sessionId: string, call: { ref: AppRef; app: string; tool: RiskTool & { name: string }; args: Record<string, unknown> }, signal: AbortSignal, waitMs: number): Promise<string | null> | null {
+    const linked = splitQualified(sessionId)
+    if (!linked || !this.opts.approval) return this.approveCall({ sessionId, ...call, tool: call.tool.name, found: call.tool }, signal, waitMs)
+    const unasked = unaskedHere(call.tool, false, call.args)
+    return this.askLinked(linked, { session: linked.id, app: call.app, tool: call.tool.name, args: call.args, unasked, waitMs }, signal)
+  }
+
+  /**
+   * A linked host's ask for one of the sessions here (`host.approveAppCall`, `hub.approveAppCall`), decided as its own calls are, the card
+   * naming that host. Taken only for a session with a call into that host (`LinkedApps.calledInto`, review H1): any other raises no card
+   */
+  approveForLinked(peer: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<string | null> | null {
+    if (!this.opts.linked?.calledInto(p.session, peer.id)) throw rpcError(`That session called no app on ${peer.name}`)
+    const approval = this.opts.approval
+    return approval ? this.decide({ sessionId: p.session, app: `${p.app} on ${peer.name}`, tool: p.tool, args: p.args }, p.unasked, approval, signal, p.waitMs) : null
+  }
+
+  private decide(call: { sessionId: string; app: string; tool: string; args: Record<string, unknown> }, unasked: boolean, approval: AppApproval, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> | null {
+    if (!asksAbout(approval.preset(call.sessionId), 'appTool', !unasked)) return null
+    return this.cardFor(call, approval, signal, waitMs)
+  }
+
+  private linkedApprove: LinkedApprove | null = null
+
+  useLinkedApprovals(fn: LinkedApprove): void {
+    this.linkedApprove = fn
+  }
+
+  /** The session's own host decides; an older one that does not know the ask, or none linked, refuses the hop */
+  private async askLinked(peer: { machine: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<string | null> {
+    const asked = this.linkedApprove?.(peer.machine, p, signal)
+    if (!asked) return this.opts.texts.appLinkedCannotAsk
+    try {
+      return (await asked).refused
+    } catch (e) {
+      // The words are the only sign: a build without the ask answers it as any method it lacks, `internal` with no data (rpc.ts, reverse-calls.ts)
+      return /Unknown method/.test(errorMessage(e)) ? this.opts.texts.appLinkedCannotAsk : `${errorMessage(e).replace(/\.$/, '')}. Nothing ran.`
+    }
+  }
+
+  private async cardFor(call: { sessionId: string; app: string; tool: string; args: Record<string, unknown> }, approval: AppApproval, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> {
+    const card = new AbortController()
+    const withdraw = () => card.abort()
+    signal.addEventListener('abort', withdraw, { once: true })
+    let late = false
+    const timer = waitMs === undefined ? null : setTimeout(() => ((late = true), card.abort()), waitMs)
+    try {
+      const raw = `${call.app}: ${call.tool} ${JSON.stringify(call.args).slice(0, 300)}`
+      const answer = await approval.ask(call.sessionId, { kind: 'other', raw, about: APP_CALL }, card.signal)
+      const texts = this.opts.texts
+      if (answer === 'deny') return texts.appCallDenied
+      if (answer !== null) return null
+      return late ? texts.appCardLate(Math.round(waitMs! / 1000)) : texts.appCardWithdrawn
+    } finally {
+      if (timer) clearTimeout(timer)
+      signal.removeEventListener('abort', withdraw)
+    }
   }
 
   /** Whether the session is given this app (decision 4), a linked host's included: a started agent's parent project's (§13.5) */
@@ -395,7 +486,7 @@ export class SessionAppsHub {
   }
 
   /**
-   * The server name `attach_app` gives an app (#1141, third review): the one this session saw it under before, if no other
+   * The server name an `app` call gives an app (#1141, third review): the one this session saw it under before, if no other
    * app of the session holds it now, else the first free `app-<id>`, `app-<id>-2`, …. Never a name the session's book
    * gives another app, so an app gone for a moment (its manifest broken while it is edited) finds its name free when it
    * returns, and the name is written in the book, so it stays with this app too. `inUse` is what the session holds now.
@@ -420,7 +511,7 @@ export class SessionAppsHub {
    * (trust, then the app's own state). `session` is null for a session that gets no apps at all (one stood
    * up by an app, manager `appsFor`). Every agent reaches its apps through Centralu's `app` tool (#2231), so
    * what the rule gives is what the agent can call, at once. A root app the Assistant may attach and has not
-   * is reachable (#1205): its agent attaches it with `attach_app`, and the person has nothing to do.
+   * is reachable (#1205): its agent attaches it with an `app` call, and the person has nothing to do.
    */
   reach(session: AppSessionKey | null, ref: AppRef): AppReach {
     const app = this.rt.list().find((a) => sameApp(a, ref))
@@ -476,13 +567,12 @@ export function namedApp<T extends { server: string }>(apps: readonly T[], name:
 export type SessionAppAttachment = SessionApps & SessionAppTools
 
 /**
- * The person's say on an app call (#2231): the session's preset now, whether its live agent runs under the person's own
- * bypass (`SessionHandle.bypassesApprovals`), and the host's card in the session's approval slot (`HostCards.askHost`)
+ * The person's say on an app call (#2231): the session's preset now, and the host's card in the session's approval slot
+ * (`HostCards.askHost`). The person's own CLI settings are not read: a session under them gets the card (owner 12-06)
  */
 export type AppApproval = {
   preset(sessionId: string): PermissionPreset
-  bypassed(sessionId: string): boolean
-  ask(sessionId: string, detail: { kind: 'other'; raw: string; about: typeof APP_CALL }, signal: AbortSignal): Promise<'allow' | 'always' | 'always_project' | 'deny' | null>
+  ask(sessionId: string, detail: { kind: 'other'; raw: string; about: typeof APP_CALL }, signal: AbortSignal): Promise<'allow' | 'always' | 'deny' | null>
 }
 
 /** The attachment for one handle — what the adapter and the `app` tool see of a session's apps */
@@ -520,27 +610,27 @@ class Attachment implements SessionAppAttachment {
         appId: ref.appId,
         title: info?.name ?? ref.appId,
         description: info?.description ?? '',
-        tools: withheld ? [] : known ? withRunStatus(known.map(toSpec)) : null,
+        tools: withheld ? [] : known ? withRunStatus(known.map(toSpec), this.hub.opts.runStatus) : null,
       }
     })
   }
 
   async tools(server: string): Promise<AppToolSpec[]> {
     const hit = this.find(server)
-    if (!hit) throw new Error(`This session has no app named ${appNameOf(server)}`)
+    if (!hit) throw new Error(this.hub.opts.texts.appNotHere(appNameOf(server)))
     if (hit.withheld) return []
     const known = LinkedApps.owns(hit.ref) ? null : this.hub.knownTools(this.session.id, hit.ref)
-    if (known) return withRunStatus(known.map(toSpec))
+    if (known) return withRunStatus(known.map(toSpec), this.hub.opts.runStatus)
     /*
      * This is the first moment it is needed — spin up the app and read its list. If the cap is exceeded or it fails to
      * start, answer with an empty list and log the reason. Starting itself keeps going in the background, and the next
      * listing has the tools.
      */
     try {
-      return withRunStatus((await withTimeout(this.hub.listTools(this.session.id, hit.ref), this.hub.opts.toolListWaitMs ?? TOOL_LIST_WAIT_MS, 'Its tool list')).map(toSpec))
+      return withRunStatus((await withTimeout(this.hub.listTools(this.session.id, hit.ref), this.hub.opts.toolListWaitMs ?? TOOL_LIST_WAIT_MS, 'Its tool list')).map(toSpec), this.hub.opts.runStatus)
     } catch (err) {
       console.error(`[apps] ${server} listed no tools for now: ${errorMessage(err).split('\n')[0]}`)
-      return withRunStatus([])
+      return withRunStatus([], this.hub.opts.runStatus)
     }
   }
 
@@ -556,7 +646,7 @@ class Attachment implements SessionAppAttachment {
       await this.ready()
       hit = this.find(server)
     }
-    if (!hit) return failure(`This session has no app named ${appNameOf(server)}.`)
+    if (!hit) return failure(this.hub.opts.texts.appNotHere(appNameOf(server)))
     if (hit.withheld) {
       this.hub.opts.linked?.withheldCall(this.session.id, appNameOf(server))
       return failure(hit.withheld)
@@ -571,10 +661,10 @@ class Attachment implements SessionAppAttachment {
       const refused = await this.callNow(server, tool, args, { notListed: true, ...(opts.callId ? { callId: opts.callId } : {}) })
       // A linked host's app with no list here (its host away since this host started): that host's answer says why
       if (LinkedApps.owns(hit.ref) && tools.every((t) => t.name === RUN_STATUS_TOOL)) return refused
-      return failure(`${appNameOf(server)} has no tool ${JSON.stringify(tool)}. Nothing ran. Its tools: ${tools.map((t) => t.name).join(', ') || '(none listed yet)'}.`)
+      return failure(this.hub.opts.texts.appNoTool(appNameOf(server), tool, tools.map((t) => t.name)))
     }
     const issues = schemaIssues(spec.inputSchema, args)
-    if (issues) return failure(`Wrong arguments for ${tool}: ${issues}. Nothing ran. Its arguments: ${JSON.stringify(spec.inputSchema)}`)
+    if (issues) return failure(this.hub.opts.texts.appWrongArgs(tool, issues, spec.inputSchema))
     const abort = new AbortController()
     const onUp = () => abort.abort()
     if (opts.signal?.aborted) abort.abort()
@@ -583,7 +673,10 @@ class Attachment implements SessionAppAttachment {
     const deadline = opts.waitMs ? Date.now() + opts.waitMs : null
     const left = () => (deadline === null ? undefined : Math.max(1_000, deadline - Date.now()))
     try {
-      const refused = await this.approve(server, tool, args, abort.signal, left())
+      // The host's `run_status` only reads; the tool as last listed, none when this host has not read the list (it asks)
+      const found = tool === RUN_STATUS_TOOL ? { annotations: { readOnlyHint: true } } : this.hub.knownTools(this.session.id, hit.ref)?.find((t) => t.name === tool)
+      const call = { sessionId: this.session.id, ref: hit.ref, app: appNameOf(server), tool, found, args }
+      const refused = await this.hub.approveCall(call, abort.signal, left())
       return refused ? failure(refused) : await this.callNow(server, tool, args, { signal: abort.signal, waitMs: left(), callId: opts.callId })
     } finally {
       this.inflight.delete(abort)
@@ -591,34 +684,6 @@ class Attachment implements SessionAppAttachment {
     }
   }
 
-  /**
-   * Decision 5 at the call (#2231): null when the call may run, else why it may not. A tool that runs unasked never asks;
-   * otherwise the preset decides (`presetAsks`), and a card the person has not answered within the path's bound is
-   * withdrawn, so the bridge's ceiling never cuts a call that is waiting on them.
-   */
-  private async approve(server: string, tool: string, args: Record<string, unknown>, signal: AbortSignal, waitMs: number | undefined): Promise<string | null> {
-    const approval = this.hub.opts.approval
-    if (!approval || tool === RUN_STATUS_TOOL) return null
-    const preset = approval.preset(this.session.id)
-    if (this.unasked(server, tool, preset, args) || !presetAsks(preset, approval.bypassed(this.session.id))) return null
-    const card = new AbortController()
-    const withdraw = () => card.abort()
-    signal.addEventListener('abort', withdraw, { once: true })
-    let late = false
-    const timer = waitMs === undefined ? null : setTimeout(() => ((late = true), card.abort()), waitMs)
-    try {
-      const raw = `${appNameOf(server)}: ${tool} ${JSON.stringify(args).slice(0, 300)}`
-      const answer = await approval.ask(this.session.id, { kind: 'other', raw, about: APP_CALL }, card.signal)
-      if (answer === 'deny') return 'The person denied this call. Nothing ran.'
-      if (answer !== null) return null
-      return late
-        ? `The person did not answer the card for this call within ${Math.round(waitMs! / 1000)} s, so it was withdrawn and nothing ran. Tell them what you want to do, and call again once they agree.`
-        : 'The card for this call was withdrawn. Nothing ran.'
-    } finally {
-      if (timer) clearTimeout(timer)
-      signal.removeEventListener('abort', withdraw)
-    }
-  }
 
   private async callNow(
     server: string,
@@ -628,7 +693,7 @@ class Attachment implements SessionAppAttachment {
   ): Promise<AppToolResult> {
     const hit = this.find(server)
     // An unattached app never reaches the runtime — the only apps this session can call are the ones decision 4 gave it
-    if (!hit) return failure(`This session has no app named ${appNameOf(server)}.`)
+    if (!hit) return failure(this.hub.opts.texts.appNotHere(appNameOf(server)))
     if (hit.withheld) return failure(hit.withheld)
     if (tool === RUN_STATUS_TOOL) return await this.runStatus(hit, args)
 
@@ -676,7 +741,7 @@ class Attachment implements SessionAppAttachment {
       callId: (card = this.joinCall(server, tool, args, opts.callId)),
       outcome: pending,
     })
-    if (!opts.waitMs) return toResult(await pending)
+    if (!opts.waitMs) return toResult(await pending, this.hub.opts.texts)
 
     /*
      * **The call on the timed-out side** (the plan's "long-running calls"). Codex cuts off an MCP
@@ -690,23 +755,12 @@ class Attachment implements SessionAppAttachment {
       opts.waitMs,
       null,
     )
-    if (first) return toResult(first.o)
+    if (first) return toResult(first.o, this.hub.opts.texts)
     const entry: Detached = { sessionId: this.session.id, server, startedAt: Date.now() - opts.waitMs, outcome: null }
     this.hub.remember(runId!, entry)
     void pending.then((o) => (entry.outcome = o))
-    const seconds = Math.round(opts.waitMs / 1000)
-    return {
-      content: [
-        {
-          type: 'text',
-          text:
-            `This call is still running (past ${seconds} s). Run id: ${runId}\n` +
-            `The call has not stopped and carries on. Do not call it again: app(action="call", app=${JSON.stringify(appNameOf(server))}, tool="${RUN_STATUS_TOOL}", args={"run_id": ${JSON.stringify(runId)}}) gives its result.`,
-        },
-      ],
-      isError: false,
-      structuredContent: { runId, status: 'running' },
-    }
+    // The app tool words it from the run id (tools/app-tool.ts stillRunningText)
+    return { content: [], isError: false, structuredContent: { runId, status: 'running' } }
   }
 
   /**
@@ -720,66 +774,36 @@ class Attachment implements SessionAppAttachment {
    */
   private async runStatus(hit: Hit, args: Record<string, unknown>): Promise<AppToolResult> {
     const runId = typeof args.run_id === 'string' ? args.run_id.trim() : ''
-    if (!runId) return failure(`${RUN_STATUS_TOOL} needs a run_id`)
+    const texts = this.hub.opts.texts
+    if (!runId) return failure(texts.runNeedsId)
     const d = this.hub.detached.get(detachedKey(this.session.id, runId))
     const linked = LinkedApps.owns(hit.ref) ? this.hub.opts.linked : undefined
     // A run on a linked host whose call lost its link (#1938): its outcome is that host's to say
-    if (linked && !(d && (!d.outcome || linked.knows(runId)))) return linkedRunStatus(linked, this.session.id, hit.ref, runId)
+    if (linked && !(d && (!d.outcome || linked.knows(runId)))) return linkedRunStatus(linked, this.session.id, hit.ref, runId, texts)
     if (d && d.sessionId === this.session.id && d.server === hit.server) {
       if (!d.outcome) {
         const seconds = Math.round((Date.now() - d.startedAt) / 1000)
         return {
-          content: [{ type: 'text', text: `Run ${runId} is still running (${seconds} s so far). Check again a little later.` }],
+          content: [{ type: 'text', text: texts.runRunning(runId, seconds) }],
           isError: false,
           structuredContent: { runId, status: 'running' },
         }
       }
       const o = d.outcome
-      const done = toResult(o)
+      const done = toResult(o, texts)
       return {
-        content: [{ type: 'text', text: `Run ${runId} has finished (${o.status}, ${durationText(o.durationMs)}). Its result:` }, ...done.content],
+        content: [{ type: 'text', text: texts.runFinished(runId, o.status, o.durationMs) }, ...done.content],
         isError: done.isError,
         structuredContent: { runId, status: o.status, ...(done.structuredContent ? { result: done.structuredContent } : {}) },
       }
     }
     const row = linked ? undefined : this.hub.rt.runs(hit.ref, 500).find((r) => r.id === runId && r.callerKind === 'session' && r.callerSessionId === this.session.id)
-    if (!row) return failure(`Unknown run id: ${runId} — a session can see only the runs it started on this app`)
-    const why = row.error ? ` — ${row.error}` : ''
+    if (!row) return failure(texts.runUnknown(runId))
     return {
-      content: [{ type: 'text', text: `Run ${runId}: ${row.status}${why}${row.status === 'running' ? '' : ' (its result is no longer kept)'}` }],
+      content: [{ type: 'text', text: texts.runLogged(runId, row.status, row.error ?? null) }],
       isError: row.status !== 'ok' && row.status !== 'running',
       structuredContent: { runId, status: row.status },
     }
-  }
-
-  private readOnly(server: string, tool: string): boolean {
-    const hit = this.find(server)
-    if (!hit) return false
-    // A tool the host added — it only reads status
-    if (tool === RUN_STATUS_TOOL) return true
-    /*
-     * Looks only at the list already read, without spinning up the app. The approval callback is
-     * invoked over a tool from the list the model has **already seen**, so if it is invoked while
-     * the list is unknown, that tool was not one the model chose from our list — in that case, ask.
-     */
-    const found = this.hub.knownTools(this.session.id, hit.ref)?.find((t) => t.name === tool)
-    return found?.annotations?.readOnlyHint === true
-  }
-
-  private unasked(server: string, tool: string, preset: PermissionPreset, args: Record<string, unknown>): boolean {
-    if (this.readOnly(server, tool)) return true
-    const hit = this.find(server)
-    if (!hit) return false
-    const found = this.hub.knownTools(this.session.id, hit.ref)?.find((t) => t.name === tool)
-    if (!found) return false
-    /*
-     * "Own" is read from the session, not from the app: the app is a project's own when the session belongs to that
-     * project (`givesApp`), and `find` only finds an app whose project is trusted. The Assistant has no project,
-     * and an app the session attached itself (`attach_app`) belongs to another project or to the user: neither is
-     * covered by this project's trust, so their tools keep asking.
-     */
-    const own = !isAssistantKind(this.session.kind) && hit.ref.projectId !== null && (hit.ref.projectId === this.session.projectId || this.hub.gives(this.session, hit.ref))
-    return runsUnasked(found, { own, preset, args })
   }
 
   cancelAll(): void {
@@ -906,9 +930,9 @@ function stable(v: unknown): string {
   return JSON.stringify(v) ?? 'null'
 }
 
-/** Adds the host's `run_status` to an app's tool list — an app tool with the same name is hidden (see RUN_STATUS_SPEC) */
-function withRunStatus(tools: AppToolSpec[]): AppToolSpec[] {
-  return [...tools.filter((t) => t.name !== RUN_STATUS_TOOL), RUN_STATUS_SPEC]
+/** Adds the host's `run_status` to an app's tool list — an app tool with the same name is hidden */
+function withRunStatus(tools: AppToolSpec[], spec: AppToolSpec): AppToolSpec[] {
+  return [...tools.filter((t) => t.name !== RUN_STATUS_TOOL), spec]
 }
 
 /** A runtime tool (MCP `Tool`) → the shape exposed to a session. outputSchema is dropped (see below) */

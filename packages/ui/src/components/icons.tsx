@@ -389,16 +389,6 @@ export function ChangesIcon({ size = 12 }: { size?: number }) {
  * the sidebar's marks, so the rail reads as the same family.
  */
 
-/** A clock face — a watch: Centralu wakes the session at a time, or when something it waits on happens (#1324) */
-export function ClockIcon({ size = 14 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
-      <circle cx="8" cy="8" r="5.8" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M8 4.8V8l2.2 1.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
 /** A bell — notifications */
 export function BellIcon({ size = 14 }: { size?: number }) {
   return (
@@ -516,5 +506,20 @@ export function PlanStepIcon({ status }: { status: 'pending' | 'inProgress' | 'c
         <circle cx="5" cy="5" r="4.4" strokeWidth="1.1" />
       )}
     </CapIcon>
+  )
+}
+
+/** The person's star on a session (#2633): filled, as a mark that is on */
+export function StarIcon({ size = 11 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden className="shrink-0">
+      <path
+        d="M8 1.8l1.85 3.95 4.3.5-3.18 2.95.85 4.25L8 11.3l-3.82 2.15.85-4.25L1.85 6.25l4.3-.5z"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth="0.8"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }

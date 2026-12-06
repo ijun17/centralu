@@ -63,17 +63,15 @@ export function ApprovalCard({
         inComposer: composerOf(e.target) === sessionId,
       })
       if (!action) return
-      // `a` does nothing on a capability question (remembered either way) or a new or added project (one folder, #515, #1220)
-      if ((detail.kind === 'capability' || detail.kind === 'project_create' || detail.kind === 'project_add') && action.decision === 'always')
+      // `a` does nothing on a new or added project (one folder, #515, #1220)
+      if ((detail.kind === 'project_create' || detail.kind === 'project_add') && action.decision === 'always')
         return
       // Nor where `offersAlways` says no (#428)
       if (!canAlways && action.decision === 'always') return
       // Nor does a project of another machine (#700): the consent is for this call, nothing is remembered for it
       if (detail.kind === 'project_access' && detail.to.machine && action.decision === 'always') return
-      // Nor an ask from a linked machine's session (#550): Allow is already remembered for its pair
-      if (detail.kind === 'project_access' && detail.from.machine && action.decision === 'always') return
       // Nor an agent started on another machine (#1038), for the same reason
-      if (detail.kind === 'agent_start' && detail.machine && action.decision === 'always') return
+      if (detail.kind === 'agent_start' && action.decision === 'always') return
       // A cross-project "always" is for the pair (#371): no scope to pick
       if (detail.kind === 'project_access') {
         void respond(sessionId, requestId, action.decision)
@@ -87,69 +85,19 @@ export function ApprovalCard({
         return
       }
       // The "always allow" toast is shown using the matcher the store sent back (#170)
-      void respond(sessionId, requestId, action.decision, keyScope(detail, action))
+      void respond(sessionId, requestId, action.decision, action.scope)
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [sessionId, requestId, detail, canAlways, respond])
 
-  if (detail.kind === 'project_access') {
-    return (
-      <ProjectAccessCard
-        detail={detail}
-        busy={busy}
-        keys={keys}
-        onAnswer={(decision) => void respond(sessionId, requestId, decision)}
-      />
-    )
-  }
-
-  if (detail.kind === 'agent_start') {
-    return (
-      <AgentStartCard
-        detail={detail}
-        busy={busy}
-        keys={keys}
-        projectHint={sc('alt')}
-        showProjectKey={!inComposer}
-        onAnswer={(decision, scope) => void respond(sessionId, requestId, decision, scope)}
-      />
-    )
-  }
-
-  if (detail.kind === 'project_create') {
-    return (
-      <ProjectCreateCard
-        detail={detail}
-        busy={busy}
-        keys={keys}
-        onAnswer={(decision) => void respond(sessionId, requestId, decision)}
-      />
-    )
-  }
-
-  if (detail.kind === 'project_add') {
-    return (
-      <ProjectAddCard
-        detail={detail}
-        busy={busy}
-        keys={keys}
-        onAnswer={(decision) => void respond(sessionId, requestId, decision)}
-      />
-    )
-  }
-
-  if (detail.kind === 'capability') {
-    return (
-      <PermissionCard
-        appName={detail.app.name}
-        text={detail.text}
-        keys={keys}
-        onAnswer={(decision) => void respond(sessionId, requestId, decision)}
-      />
-    )
-  }
+  // The host's own cards: each draws its question, and every one answers the same way
+  const card = { busy, keys, onAnswer: (decision: 'allow' | 'deny' | 'always') => void respond(sessionId, requestId, decision) }
+  if (detail.kind === 'project_access') return <ProjectAccessCard detail={detail} {...card} />
+  if (detail.kind === 'agent_start') return <AgentStartCard detail={detail} {...card} />
+  if (detail.kind === 'project_create') return <ProjectCreateCard detail={detail} {...card} />
+  if (detail.kind === 'project_add') return <ProjectAddCard detail={detail} {...card} />
 
   return (
     <WaitCard
@@ -216,45 +164,7 @@ export function ApprovalCard({
 }
 
 /**
- * An app's capability question, the same card in a session (ApprovalCard) and a pinned view (CapabilityAsk). No "always":
- * either answer is remembered, and the card says where to change it.
- */
-export function PermissionCard({
-  appName,
-  text,
-  onAnswer,
-  testId = 'approval-card',
-  keys = BARE_KEYS,
-}: {
-  appName: string
-  text: string
-  onAnswer: (decision: 'allow' | 'deny') => void
-  testId?: string
-  keys?: AnswerKeys
-}) {
-  return (
-    <WaitCard
-      testId={testId}
-      kind="capability"
-      keys={keys === BARE_KEYS ? 'bare' : 'composer'}
-      subtitle="An app asks for a permission, and waits"
-    >
-      <p className="mt-2 px-3 text-md leading-body text-ink" data-testid="approval-detail">
-        {appName} wants to {text}.
-      </p>
-      <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
-        Centralu remembers your answer for this app. You can change it later under Runs → Permissions.
-      </p>
-      <WaitFooter>
-        <ActionKey k={keys.allow} label="Allow" onClick={() => onAnswer('allow')} testId="approve-allow" />
-        <ActionKey k={keys.deny} label="Deny" onClick={() => onAnswer('deny')} testId="approve-deny" />
-      </WaitFooter>
-    </WaitCard>
-  )
-}
-
-/**
- * A project's first ask_project or app loan to another (#371). Once is this call, always is the pair's (revoked in
+ * A project's first app loan to another (#371). Once is this call, always is the pair's (revoked in
  * Settings), deny is not remembered. The task stands whole, since that is what is agreed to.
  */
 function ProjectAccessCard({
@@ -273,32 +183,17 @@ function ProjectAccessCard({
       testId="approval-card"
       kind="project_access"
       keys={keys === BARE_KEYS ? 'bare' : 'composer'}
-      subtitle={
-        detail.from.machine
-          ? `A session on ${detail.from.machine} wants to ask a project here, and waits`
-          : 'This session wants to reach another project, and waits'
-      }
+      subtitle="This session wants to reach another project, and waits"
     >
       <p className="mt-2 px-3 text-md leading-body text-ink" data-testid="approval-detail">
         {projectAccessQuestion(detail)}
       </p>
-      {detail.from.machine ? (
-        <p className="mt-1 px-3 text-xs leading-body text-ink-faint" data-testid="approval-from-machine">
-          The task goes to this session, which works on it with its own folder, instructions and permissions on this
-          computer, and its answer goes back to {detail.from.machine}. Allow is remembered for this session of{' '}
-          {detail.from.machine} and {detail.to.name}: its later asks need no card until you withdraw it in Settings →
-          Machines.
-        </p>
-      ) : (
-        <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
-          {detail.access === 'delegate'
-            ? `The task goes to an existing session in ${detail.to.name}${detail.to.machine ? ` on ${detail.to.machine}, which works with its own logins and folder there` : ', with its own folder, instructions and permissions'}, and its answer comes back here.`
-            : `The app's tools attach to this session while it uses them.`}{' '}
-          {detail.to.machine
-            ? 'Nothing is remembered for a project on another machine: it asks each time.'
-            : `Always is remembered for ${detail.from.name} → ${detail.to.name}; revoke it in Settings.`}
-        </p>
-      )}
+      <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
+        The app's tools attach to this session while it uses them.{' '}
+        {detail.to.machine
+          ? 'Nothing is remembered for a project on another machine: it asks each time.'
+          : `Always is remembered for ${detail.from.name} → ${detail.to.name}; revoke it in Settings.`}
+      </p>
       {detail.to.trusted === false && (
         <p className="mt-1 px-3 text-xs leading-body text-ink-signal" data-testid="approval-untrusted">
           You have not trusted {detail.to.name}. The session there reads none of its settings or instruction
@@ -309,12 +204,12 @@ function ProjectAccessCard({
       <WaitFooter>
         <ActionKey
           k={keys.allow}
-          label={detail.from.machine ? 'Allow' : 'Allow once'}
+          label="Allow once"
           onClick={() => onAnswer('allow')}
           testId="approve-allow"
           disabled={busy}
         />
-        {!detail.to.machine && !detail.from.machine && (
+        {!detail.to.machine && (
           <ActionKey
             k={keys.always}
             label="Always for this pair"
@@ -336,30 +231,20 @@ function ProjectAccessCard({
 }
 
 /**
- * start_agent (#561): once (y), always for this session (a) or the project (⌥a, ⌥-click; revoked in Settings), deny (n).
- * The card states the child's permissions, the caller's own preset and never more, since that is what is agreed to.
+ * start_agent on a linked machine (#1038): once (y) or deny (n), every time. The card states the child's permissions,
+ * since that is what is agreed to.
  */
 function AgentStartCard({
   detail,
   busy,
   keys,
-  projectHint,
-  showProjectKey,
   onAnswer,
 }: {
   detail: Extract<ApprovalDetail, { kind: 'agent_start' }>
   busy: boolean
   keys: AnswerKeys
-  /** The modifier's name for the "whole project" hint (⌥ or Alt) */
-  projectHint: string
-  /** ⌥a is a letter, so the hint shows only while the keyboard is outside the composer */
-  showProjectKey: boolean
-  onAnswer: (decision: 'allow' | 'deny' | 'always', scope?: 'session' | 'project') => void
+  onAnswer: (decision: 'allow' | 'deny') => void
 }) {
-  // The Assistant's child (#853) has no project to always allow it for
-  const inProject = detail.project.id !== ''
-  // A child on a linked machine (#1038) is allowed once: nothing is remembered for another machine's project
-  const remote = !!detail.machine
   return (
     <WaitCard
       testId="approval-card"
@@ -371,11 +256,7 @@ function AgentStartCard({
         {agentStartQuestion(detail)}
       </p>
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
-        {remote
-          ? `It opens on ${detail.machine}, in that machine's checkout of this repository, with that machine's own logins and its own approvals and Stop there; its answer comes back here. Nothing is remembered for another machine: it asks each time.`
-          : inProject
-            ? 'It opens as its own session in this project, linked to this one, with its own approvals and Stop; its answer comes back here. Always for the project is remembered; revoke it in Settings.'
-            : 'It opens as its own session under this one, in a folder of its own outside any project, with its own approvals and Stop; its answer comes back here. Always for this session lasts until Centralu restarts.'}
+        {`It opens on ${detail.machine ?? 'another machine'}, in that machine's checkout of this repository, with that machine's own logins and its own approvals and Stop there; its answer comes back here. Nothing is remembered for another machine: it asks each time.`}
       </p>
       <WaitFooter>
         <ActionKey
@@ -385,26 +266,6 @@ function AgentStartCard({
           testId="approve-allow"
           disabled={busy}
         />
-        {!remote && (
-          <ActionKey
-            k={keys.always}
-            label="Always for this session"
-            title={inProject ? `Hold ${projectHint} and click for the whole project` : undefined}
-            onClick={(alt) => onAnswer('always', agentStartScope(detail, alt))}
-            testId="approve-always"
-            disabled={busy}
-          />
-        )}
-        {inProject && !remote && (
-          <button
-            className="rounded-md px-1.5 py-1 text-sm text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-50"
-            onClick={() => onAnswer('always', 'project')}
-            disabled={busy}
-            data-testid="approve-always-project"
-          >
-            Always for this project
-          </button>
-        )}
         <ActionKey
           k={keys.deny}
           label="Deny"
@@ -412,11 +273,6 @@ function AgentStartCard({
           testId="approve-deny"
           disabled={busy}
         />
-        {showProjectKey && inProject && !remote && (
-          <span className="ml-auto text-2xs text-ink-faint">
-            <Kbd alt /> <Kbd>a</Kbd> whole project
-          </span>
-        )}
       </WaitFooter>
     </WaitCard>
   )
@@ -614,27 +470,6 @@ export function approvalCardCovered(
 }
 
 /**
- * The scope a key answers with: what the key asked for (⌥a is the project), except on a start_agent card, whose "always"
- * reaches only as far as the card's button lets it (`agentStartScope`).
- */
-export function keyScope(
-  detail: ApprovalDetail,
-  action: { decision: 'allow' | 'deny' | 'always'; scope?: 'session' | 'project' },
-): 'session' | 'project' | undefined {
-  return detail.kind === 'agent_start' && action.decision === 'always'
-    ? agentStartScope(detail, action.scope === 'project')
-    : action.scope
-}
-
-/**
- * The project when asked (⌥a, ⌥-click) and the child has one; the Assistant's child has none (#853), so this session.
- * Button and key both ask here, so the toast never promises a project-wide grant the host kept for the session only.
- */
-export function agentStartScope(detail: { project: { id: string } }, wantsProject: boolean): 'session' | 'project' {
-  return wantsProject && detail.project.id !== '' ? 'project' : 'session'
-}
-
-/**
  * When y/n/a answer. ⌘, ⌃ or ⇧ make another shortcut (⌘A, ⌘⇧A next waiting) that must not trigger "always"; only ⌥
  * passes (⌥a, project scope). Nothing while typing in a field or behind a modal or overlay.
  */
@@ -734,7 +569,6 @@ export function detailText(d: ApprovalDetail): string {
   const notes = approvalNotes(d)
   if (d.kind === 'command') return [d.command, d.cwd, ...notes].filter((line) => line !== '').join('\n')
   if (d.kind === 'file_edit') return `${[d.path, ...notes].join('\n')}\n\n${d.diffPreview}`
-  if (d.kind === 'capability') return `${d.app.name} wants to ${d.text}`
   if (d.kind === 'project_access') return projectAccessQuestion(d)
   if (d.kind === 'project_create') return projectCreateQuestion(d)
   // The host writes the whole question with every fact the card shows (#1220)

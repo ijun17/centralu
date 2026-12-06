@@ -1,7 +1,5 @@
-import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { AppRef } from './ref.js'
-import { canonicalJson } from './runs.js'
 import { appKeyOf } from '@cc/protocol'
 
 /**
@@ -76,50 +74,32 @@ export function capabilityKey(c: Capability): string {
   }
 }
 
-/**
- * The fingerprint of the manifest's declaration (`uses`) — an answer is remembered together with
- * this fingerprint, and if the fingerprint changes, a remembered allow is no longer used: a caller
- * under `safe` is asked again (plan D-4, #2237; a deny holds at any fingerprint). This looks at the
- * whole declaration: whichever field changed, the app's builder has restated what the app uses. The same declaration produces the same fingerprint
- * regardless of key order (`canonicalJson`).
- */
-export function usesStamp(uses: unknown): string {
-  return createHash('sha256').update(canonicalJson(uses ?? {})).digest('hex')
-}
-
-/** One remembered answer */
+/** One answer an earlier build remembered (no card asks now, #2633 Q4); a deny still refuses */
 export type CapabilityDecision = {
   capability: string
   /** The wording shown to the person when asked — shown again verbatim in the list */
   text: string
   decision: 'allow' | 'deny'
-  /** The declaration fingerprint at the time of the answer (`usesStamp`) */
-  stamp: string
   decidedAt: number
 }
 
 /**
- * Where answers are stored — the runtime only declares the shape, and the host fills it in with the
- * store (the same inversion as `RunLedger`, main.ts). Without one, it falls back to memory
- * (`memoryCapabilityBook`) — this keeps the promise of asking once per host lifetime.
+ * Where the remembered answers are read and forgotten — the runtime only declares the shape, and the host fills it in
+ * with the store (the same inversion as `RunLedger`, main.ts). Without one, a book in memory holds the answers given it
+ * (`memoryCapabilityBook`), none for a host with no store
  */
 export type CapabilityBook = {
   get(app: AppRef, capability: string): CapabilityDecision | null
-  put(app: AppRef, d: CapabilityDecision): void
   forget(app: AppRef, capability: string): void
   list(app: AppRef): CapabilityDecision[]
 }
 
-export function memoryCapabilityBook(): CapabilityBook {
+export function memoryCapabilityBook(given: readonly { app: AppRef; decision: CapabilityDecision }[] = []): CapabilityBook {
   const key = (app: AppRef) => appKeyOf(app.projectId, app.appId)
   const rows = new Map<string, Map<string, CapabilityDecision>>()
+  for (const { app, decision } of given) rows.set(key(app), (rows.get(key(app)) ?? new Map<string, CapabilityDecision>()).set(decision.capability, { ...decision }))
   return {
     get: (app, capability) => rows.get(key(app))?.get(capability) ?? null,
-    put: (app, d) => {
-      const m = rows.get(key(app)) ?? new Map<string, CapabilityDecision>()
-      m.set(d.capability, { ...d })
-      rows.set(key(app), m)
-    },
     forget: (app, capability) => void rows.get(key(app))?.delete(capability),
     list: (app) => [...(rows.get(key(app))?.values() ?? [])].map((d) => ({ ...d })),
   }

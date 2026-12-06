@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PermissionPreset, ToolName } from './ids.js'
+import { ToolName } from './ids.js'
 
 /**
  * How a screen presents a tool. Here because both sides read it and agent-host does not depend on core; the values stay
@@ -82,9 +82,8 @@ export const ToolStatus = ToolDescriptor.extend({
 export type ToolStatus = z.infer<typeof ToolStatus>
 
 /**
- * How hard a job start_agent hands over is: said instead of a model, so the person's model per tool applies
- * (`UiPreferences.agentModels`). Light: lookups, small fixes, small reviews. Heavy: design, security boundaries,
- * data-loss risk, large refactors. Standard: the rest.
+ * How hard a job start_agent hands over is, said instead of a model so the person's model per tool applies
+ * (`UiPreferences.agentModels`). Light: lookups, small fixes. Heavy: design, security, data loss, large refactors
  */
 export const AgentDifficulty = z.enum(['light', 'standard', 'heavy'])
 export type AgentDifficulty = z.infer<typeof AgentDifficulty>
@@ -139,7 +138,7 @@ export const AdapterCapabilities = z.object({
   gatesSteps: z.boolean().optional(),
   /** Can defer single Centralu tool definitions until the model asks; the host counts a kept process's prefix by it */
   toolDeferral: z.boolean().optional(),
-  /** How Centralu's tool instructions reach the agent (docs/agent-host/tool-profiles.md "What every tool is told"). Absent: they do not */
+  /** How Centralu's tool instructions reach the agent (docs/agent-host/tool-profiles.md "One system prompt"). Absent: they do not */
   instructionChannel: z.enum(['server', 'developer']).optional(),
   processModel: z.enum(['per-session', 'shared-server']).optional(),
   builtInSubagents: z.boolean().optional(),
@@ -155,16 +154,11 @@ export const AdapterCapabilities = z.object({
    * 1 h lifetime), for +0.7 s (p50) before the first token. Absent: false
    */
   sleep: z.boolean().optional(),
-  /**
-   * The presets it can keep (docs/plans/acp-adapter.md §5.3); absent: all. Cursor's ACP server cannot be made to ask
-   * before every change, so it lacks `safe`, and a `safe` session of it is refused (`launchRefusal`).
-   */
-  presets: z.array(PermissionPreset).optional(),
   /** Can be kept from the repository's own files (`.cursor/rules`, `AGENTS.md`) when untrusted. Absent: true; false: trusted only */
   keepsRepoFilesOut: z.boolean().optional(),
   /**
    * Takes Centralu's role text (`systemPromptAppend`). Absent: true. False: it cannot run a session given one (the
-   * Assistant, a coordinator, an app's builder), nor one that must read no setting files.
+   * Assistant, an app's builder), nor one that must read no setting files.
    */
   roleText: z.boolean().optional(),
 })
@@ -172,7 +166,6 @@ export type AdapterCapabilities = z.infer<typeof AdapterCapabilities>
 
 /** What a launch asks of a tool that `launchRefusal` checks: the part of a session's start settings a tool may not keep */
 export type LaunchDemands = {
-  permissionPreset: PermissionPreset
   /** Absent means untrusted, as for the adapters (`CreateSessionOpts.projectTrusted`) */
   projectTrusted?: boolean
   noSettingFiles?: boolean
@@ -180,17 +173,15 @@ export type LaunchDemands = {
   roleText?: boolean
 }
 
-/** What the Assistant asks of its tool: Normal, no project's files, and Centralu's role text (`AssistantSlot`) */
+/** What the Assistant asks of its tool: no project's files, and Centralu's role text (`AssistantSlot`) */
 export const ASSISTANT_DEMANDS: LaunchDemands = {
-  permissionPreset: 'normal',
   projectTrusted: false,
   noSettingFiles: true,
   roleText: true,
 }
 
-/** What an app's builder asks of its tool: `auto` (`AppSessions.createAppBuilder`), a trusted project, and its role text */
+/** What an app's builder asks of its tool: a trusted project, and its role text */
 export const BUILDER_DEMANDS: LaunchDemands = {
-  permissionPreset: 'auto',
   projectTrusted: true,
   roleText: true,
 }
@@ -205,24 +196,12 @@ export function launchRefusal(
   demands: LaunchDemands,
 ): string | null {
   if (caps.roleText === false && (demands.roleText || demands.noSettingFiles)) {
-    return `${label} cannot take Centralu's role instructions yet, so it cannot run the Assistant, a coordinator or an app's builder.`
+    return `${label} cannot take Centralu's role instructions yet, so it cannot run the Assistant or an app's builder.`
   }
   if (caps.keepsRepoFilesOut === false && !demands.projectTrusted) {
     return `${label} cannot be kept from reading a project's own files (such as AGENTS.md and its rules), so it runs only in trusted projects.`
   }
-  if (caps.presets && !caps.presets.includes(demands.permissionPreset)) {
-    const kept = caps.presets.map((p) => PRESET_LABEL[p]).join(' or ')
-    const asked = PRESET_LABEL[demands.permissionPreset]
-    return `${label} cannot be made to ask before a change as ${asked} does, so it cannot run under ${asked}${kept ? ` (only under ${kept})` : ''}.`
-  }
   return null
-}
-
-const PRESET_LABEL: Record<PermissionPreset, string> = {
-  safe: 'Safe',
-  normal: 'Normal',
-  edits: 'Edits',
-  auto: 'Auto',
 }
 
 /**
@@ -246,10 +225,7 @@ export const ModelOption = z.object({
 })
 export type ModelOption = z.infer<typeof ModelOption>
 
-/**
- * The list's entry a model id names: the entry with that id, else the one alias that names it (`ModelOption.resolved`). Claude's
- * `default` row names the same model as the alias beside it, so it does not count; two other aliases naming one model leave the id as it is.
- */
+/** The entry a model id names: that id, else the one alias naming it (`resolved`; Claude's `default` row does not count) */
 export function listedModel(models: readonly ModelOption[], model: string | null | undefined): ModelOption | undefined {
   if (!model) return undefined
   const named = models.find((m) => m.id === model)

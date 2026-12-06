@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { centraluInputId, type InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../uuid.js'
 import { withAttachmentPaths, type InputObserver } from '../contract.js'
-import type { ApprovalDecision, ApprovalScope, Attachment, PermissionPreset, QuestionAnswer } from '@cc/protocol'
+import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer } from '@cc/protocol'
 import { ClaudeLinks } from './exe-link.js'
 import { StartGate } from './start-gate.js'
 import type { UsageQuery } from './usage.js'
@@ -16,7 +16,7 @@ import { adapterNotice, couldNotStop, undeliveredError } from '../session-kit.js
 import { MidTurnLedger } from '../core/mid-turn-ledger.js'
 import { ClaudeCards } from './session-cards.js'
 import { ClaudeServers } from './session-servers.js'
-import { editAskRuleExists, permissionOptionsFor, settingSourcesFor } from './permissions.js'
+import { permissionOptionsFor, settingSourcesFor } from './permissions.js'
 import { liveQueries, probeIds, querySessions } from './live-queries.js'
 import type { ClaudeMessage } from './json.js'
 import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPointOff, type ClaudeInput, type QueryHandle } from './sdk-query.js'
@@ -148,7 +148,6 @@ export class ClaudeSession implements SessionHandle {
     private emit: EventSink,
     private launch: ClaudeLaunch,
   ) {
-    this.livePreset = opts.permissionPreset
     this.turnStart = new TurnStartWait(() => this.notStarted(), opts.agentVersion)
     this.ended = new Promise<void>((resolve) => (this.markEnded = resolve))
     // An app's mark only for an app attached here (#730): a repository's own server may be named `app-<x>`
@@ -169,7 +168,7 @@ export class ClaudeSession implements SessionHandle {
       connectionEnded: () => this.releaseAgents(PROCESS_LOST),
     })
     this.servers = new ClaudeServers({ sessionId, opts })
-    this.cards = new ClaudeCards({ sessionId, opts, emit: (e) => this.emit(e), ownServer: () => this.servers.centraluToolsServer !== null, livePreset: () => this.livePreset })
+    this.cards = new ClaudeCards({ sessionId, opts, emit: (e) => this.emit(e), ownServer: () => this.servers.centraluToolsServer !== null })
     // The process runs with these until it is replaced; a model switch the CLI makes is reported against them (#304)
     this.stream = new ClaudeStreamNormalizer(sessionId, () => ({
       model: opts.model ?? null,
@@ -194,25 +193,8 @@ export class ClaudeSession implements SessionHandle {
     this.schedules = new ClaudeScheduleLook({ sessionId, emit: (e) => this.emit(e), closed: () => this.closed, tasks: this.stream.tasks })
   }
 
-  /** The preset the session is set to now (#1525), which can differ from the one it launched under only between `normal` and `edits` */
-  private livePreset: PermissionPreset
-
-  setPermissionPreset(preset: PermissionPreset): void {
-    this.livePreset = preset
-  }
-
-  /** The mode the CLI was started in (`permissionOptionsFor`): the person's own under `normal` and `edits` */
-  private launchMode: string | null = null
-
-  /** The person's own `bypassPermissions`, which lets the CLI's own tools run unasked under `normal` and `edits`: an app call does too (#2231) */
-  bypassesApprovals(): boolean {
-    return (this.livePreset === 'normal' || this.livePreset === 'edits') && this.launchMode === 'bypassPermissions'
-  }
-
   async start(): Promise<void> {
     const preset = this.opts.permissionPreset
-    // Read once for the process: the CLI loads its settings at start too. Until it is known, and if it cannot be read, no grant
-    this.cards.editAskRule = preset === 'edits' || preset === 'normal' ? await editAskRuleExists(this.opts, this.launch.userSettings) : true
 
     /*
      * What to start (#353). On Windows a hard link of npm's claude.exe in the data folder, so a Claude
@@ -226,7 +208,6 @@ export class ClaudeSession implements SessionHandle {
     this.servers.load()
     const servers = this.servers.mcpServers()
     const permissionOptions = await permissionOptionsFor(this.opts, this.launch.userSettings)
-    this.launchMode = permissionOptions.permissionMode
     // Code intelligence off for this session alone (#686): its language-server plugins disabled in the flag layer
     const codeIntelligence = this.opts.noCodeIntelligence
       ? { settings: await noCodeIntelligenceSettings(this.opts.cwd, settingSourcesFor(this.opts, this.launch.userSettings) as { settingSources?: SettingSource[] }) }

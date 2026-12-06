@@ -48,9 +48,7 @@ const start = (permissionPreset: PermissionPreset, projectTrusted: boolean | und
   new CodexAdapter().createSession({ sessionId: 's1', cwd, permissionPreset, projectTrusted, ...extra }, () => {})
 
 const PRESET: Record<PermissionPreset, Record<string, unknown>> = {
-  safe: { approvalPolicy: 'untrusted', sandbox: 'workspace-write' },
-  normal: {},
-  edits: {},
+  ask: {},
   auto: { approvalPolicy: 'never', sandbox: 'danger-full-access' },
 }
 
@@ -63,7 +61,7 @@ function ancestors(p: string): string[] {
 }
 
 describe('do files in the repository reach a Codex thread (#92)', () => {
-  for (const preset of ['safe', 'normal', 'auto'] as const) {
+  for (const preset of ['ask', 'auto'] as const) {
     it(`${preset}: for an untrusted project, that folder and every ancestor are written "untrusted", only for this thread — the permission options are unchanged`, async () => {
       await start(preset, false)
       const params = paramsOf('thread/start')
@@ -72,7 +70,7 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
       const keys = [...new Set([...ancestors(cwd), ...ancestors(realpathSync.native(cwd))])]
       expect(config.projects).toEqual(Object.fromEntries(keys.map((k) => [k, { trust_level: 'untrusted' }])))
       expect(config.project_doc_max_bytes).toBe(0)
-      // The preset's permission mapping is independent of trust — normal still follows the user's own ~/.codex/config.toml
+      // The preset's permission mapping is independent of trust — ask follows the user's own ~/.codex/config.toml
       expect({ approvalPolicy: params.approvalPolicy, sandbox: params.sandbox }).toEqual({
         approvalPolicy: PRESET[preset].approvalPolicy,
         sandbox: PRESET[preset].sandbox,
@@ -93,18 +91,18 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
   }
 
   it('the same decision is loaded on resume too — settings from the repository must not come back alive after waking up', async () => {
-    await start('normal', false, { resumeExternalId: 'ext-1' })
+    await start('ask', false, { resumeExternalId: 'ext-1' })
     const config = configOf('thread/resume')
     expect(config.projects).toMatchObject({ [cwd]: { trust_level: 'untrusted' } })
     expect(config.project_doc_max_bytes).toBe(0)
 
     state.requests.length = 0
-    await start('normal', true, { resumeExternalId: 'ext-1' })
+    await start('ask', true, { resumeExternalId: 'ext-1' })
     expect(configOf('thread/resume').projects).toBeUndefined()
   })
 
   it('unknown trust means untrusted — even an Assistant with no project starts that folder as "untrusted"', async () => {
-    await start('normal', undefined, {
+    await start('ask', undefined, {
       centraluTools: {} as CentraluTools,
       centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' },
     })
@@ -117,8 +115,8 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
   const BRIDGE = { centraluTools: {} as CentraluTools, centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' } }
 
   it('a session reading no files at all (noSettingFiles — assistant and coordination sessions) turns off the repository layer even when marked trusted — both start and resume', async () => {
-    await start('normal', true, { ...BRIDGE, noSettingFiles: true, toolProfile: 'orchestrator' })
-    await start('normal', true, { ...BRIDGE, noSettingFiles: true, toolProfile: 'scoped', resumeExternalId: 'ext-1' })
+    await start('ask', true, { ...BRIDGE, noSettingFiles: true, toolProfile: 'orchestrator' })
+    await start('ask', true, { ...BRIDGE, noSettingFiles: true, toolProfile: 'scoped', resumeExternalId: 'ext-1' })
     for (const method of ['thread/start', 'thread/resume']) {
       expect(configOf(method).projects).toMatchObject({ [cwd]: { trust_level: 'untrusted' } })
       expect(configOf(method).project_doc_max_bytes).toBe(0)
@@ -136,7 +134,7 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
       for (const projectTrusted of [true, false]) {
         for (const resumeExternalId of [undefined, 'ext-1']) {
           state.requests.length = 0
-          await start('normal', projectTrusted, { ...BRIDGE, toolProfile, resumeExternalId })
+          await start('ask', projectTrusted, { ...BRIDGE, toolProfile, resumeExternalId })
           const config = configOf(resumeExternalId ? 'thread/resume' : 'thread/start')
           seen.push(`${toolProfile} trusted=${projectTrusted} ${resumeExternalId ? 'resume' : 'start'}: doc=${config.project_doc_max_bytes ?? 'read'} projects=${config.projects ? 'untrusted' : 'untouched'}`)
           expect(config.mcp_servers).toBeDefined()
@@ -165,7 +163,7 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
  * thread while logged out — what this checks is that "what is sent stays the same."
  */
 describe('the folder for an inherited note (#142)', () => {
-  for (const preset of ['safe', 'normal', 'auto'] as const) {
+  for (const preset of ['ask', 'auto'] as const) {
     it(`${preset}: what is sent to the thread and turn stays the same even when readableDirs is given — neither the writable roots nor the sandbox widens`, async () => {
       const sent = async (extra: Record<string, unknown>) => {
         state.requests.length = 0

@@ -1,6 +1,6 @@
 # Deleting a worktree child and recovering its work
 
-**Deleting a worktree child** (#608, decision owner 2026-10-13). In every preset the parent decides whether
+**Deleting a worktree child** (#608, decision owner 2026-10-13; `sessions` archive). In every preset the parent decides whether
 to remove its child: neither uncommitted files nor an unproven merge refuses deletion. A working child must
 finish or be stopped first. A worktree folder that is already gone (#715) holds no work to lose, so deletion
 goes ahead without a snapshot: the session goes to the archive, `git worktree prune` drops git's stale entry, and
@@ -13,7 +13,7 @@ worktree removes that folder this way (gh deletes the local branch, so it remove
 which is why the project board's merge queue deletes the branch on GitHub only. The session never
 becomes a same-folder deletion: it keeps its worktree metadata. Cleanup refuses a child still waking/restarting, blocks sends/resumes, and requires
 successful disposal of the idle CLI before snapshotting. It is also refused while any other session has its
-folder inside the worktree (#647), asleep or not: a helper the child started without a worktree of its own
+folder inside the worktree (#647), asleep or not: a session the child started without a worktree of its own
 works there, and after a host swap no session has a process, so a message would wake it right in the folder.
 The answer names those sessions so the parent deletes them first. While a cleanup runs, every session whose
 folder is inside that worktree is held like the child itself (no send, wake, resume or fork), and the
@@ -23,7 +23,7 @@ under way refuses it too, and a cleanup cannot join a delete that started first:
 carries no recovery snapshot, so the worktree stays in place for that path. Failed capture leaves the worktree and branch in place. Once captured,
 the session goes to the archive, then the worktree (including initialized submodules) and branch are removed.
 After archiving, removal errors return `deleted` with a warning naming the leftover worktree/branch and
-recovery location. The parent cannot retry an archived session through `agent_session`. Capture errors still
+recovery location. The parent cannot retry an archived session through `sessions` archive. Capture errors still
 return a refusal before archiving. The
 tool's conversation remains. The answer reports the uncommitted file and commit counts, or that nothing
 needed setting aside. A saved notice also offers the recovery directory in the archived conversation. Counts

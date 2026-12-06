@@ -1,12 +1,12 @@
-import { APP_VERSION, PROTOCOL_VERSION, type HubMailParams, type LinkedAppNoticeParams, type SessionInfo } from '@cc/protocol'
+import { APP_VERSION, PROTOCOL_VERSION, type HubMailParams, type LinkedAppNoticeParams, type LinkedApproveParams, type SessionInfo } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from '../sessions/manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
 import { LinkedHubs } from './linked-hubs.js'
-import { linkedSessions } from './linked-sessions.js'
+import { linkedReader } from './linked-reader.test-helpers.js'
 import { reverseCalls } from './reverse-calls.js'
 import { Router } from './router.js'
 import { DirectTunnel } from './tunnel.js'
@@ -22,7 +22,7 @@ import { MailPerson, personSessions } from '../mail/person.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import { recordStartingHub, startedFromHubKey } from '../sessions/hub-preset.js'
 import { REMOTE_AGENTS_KEY, type RemoteAgent } from '../sessions/remote-agents.js'
-import { appsBackNotice, appsBackOn, appsPeers, hubAppCalls, linkedNotices, machineAppCalls } from './apps-across.js'
+import { appsBackNotice, appsBackOn, appsPeers, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from './apps-across.js'
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { hostApps } from './apps-across.test-helpers.js'
 
@@ -32,12 +32,24 @@ import { hostApps } from './apps-across.test-helpers.js'
  * transport is loopback instead of ssh.
  */
 
-/** An RPC handler without these methods, as a build from before them answers */
-export function without(handler: ReturnType<typeof createRpcHandler>, methods: readonly string[]): ReturnType<typeof createRpcHandler> {
-  return (method, ...rest) => {
-    if (methods.includes(method)) return Promise.reject(new Error(`Unknown method: ${method}. This Centralu host does not have it; the window may be from another build.`))
-    return handler(method, ...rest)
-  }
+/**
+ * A fixture session's id: a UUID, as a session's id is and as the tools take it whole or by its first 8 characters (design §0C),
+ * made from its name (`w1` -> `77310000-…`), which the session keeps as its name. Names of up to 4 characters keep the short ids apart
+ */
+export function sid(name: string): string {
+  return `${Buffer.from(name).toString('hex').padEnd(8, '0').slice(0, 8)}-0000-4000-8000-000000000000`
+}
+export const W1 = sid('w1')
+export const W2 = sid('w2')
+export const W3 = sid('w3')
+export const C1 = sid('c1')
+export const C2 = sid('c2')
+export const X1 = sid('x1')
+export const H1 = sid('h1')
+
+/** The hub's record of a child its session `callerId` started on the machine `m1` (`remote_agents`), named `name` there */
+export function remoteChild(name: string, callerId = H1): RemoteAgent {
+  return { sessionId: `m1.${sid(name)}`, callerId, machineId: 'm1', machine: 'Remote box', name, tool: 'claude', project: 'remote-project', startedAt: 1 }
 }
 
 /** `mail: 'delivered'`: the host delivers its mail as main.ts starts it, on real timers, rather than when a test asks (`MailDelivery.process`) */
@@ -54,17 +66,12 @@ function delivering(mail: HostMail, live: boolean): HostMail {
 }
 
 /** The person's side of a host's mailbox (`mail.*` of the window), as main.ts wires it, for a host whose sessions run no turn */
-function personOf(mgr: SessionManager, mail: HostMail): MailPerson {
-  return new MailPerson(mail.service, mail.records, mail.delivery, {
+function personOf(mgr: HostSessionManager, mail: HostMail): MailPerson {
+  return new MailPerson(mail.mailbox, mail.records, {
     session: personSessions((id) => {
       const s = mgr.sessionInfo(id)
       return s ? { name: s.name, state: s.state } : undefined
     }, mail),
-    projectLabel: (p) => mail.reach.projectLabel(p),
-    untrusted: (p) => mail.reach.untrusted(p),
-    turnOn: () => undefined,
-    tellsNow: () => false,
-    tell: async () => undefined,
     across: mail.across,
   })
 }
@@ -85,20 +92,20 @@ function projectFolder(name: string, origin?: string): string {
 
 /** The machine: a trusted project with an ordinary session (the caller), and the hubs that offer it the reverse direction */
 /**
- * `fromHub`: sessions a hub started here (#1273's mark, read when the manager loads them); `mail`: this host's mail wired
+ * `sessions`, `fromHub` and `elsewhere` name sessions by their fixture name (`sid`). `fromHub`: sessions a hub started here (#1273's mark, read when the manager loads them); `mail`: this host's mail wired
  * (`wireHostMail`); `origin`: its project is a checkout of that repository (`projectFolder`), as the hub's may be; `elsewhere`: sessions
  * of a second project there, `p-else`
  */
 /** `apps`: an app runtime wired as main.ts wires it (#1938); `'before'`, as a build from before `host.apps` (its offer's answer says nothing of apps) */
 export async function machineHost(
-  o: { without?: readonly string[]; sessions?: readonly string[]; elsewhere?: readonly string[]; askTimeoutMs?: number; askHoldMaxMs?: number; mailTimeoutMs?: number; fromHub?: readonly string[]; mail?: boolean | 'delivered'; origin?: string; apps?: true | 'before'; claude?: () => AgentAdapter } = {},
+  o: { sessions?: readonly string[]; elsewhere?: readonly string[]; mailTimeoutMs?: number; fromHub?: readonly string[]; mail?: boolean | 'delivered'; origin?: string; apps?: true | 'before'; claude?: () => AgentAdapter } = {},
 ) {
   const store = new Store()
   store.projects.addProject({ id: 'p-remote', path: projectFolder('remote-project', o.origin), name: 'remote-project', trusted: true })
-  for (const id of o.sessions ?? ['w1']) seedSession(store, 'p-remote', id, 'worker', `ext-${id}`)
+  for (const name of o.sessions ?? ['w1']) seedSession(store, 'p-remote', sid(name), 'worker', `ext-${name}`, { name })
   if (o.elsewhere?.length) store.projects.addProject({ id: 'p-else', path: projectFolder('else-project'), name: 'else-project', trusted: true })
-  for (const id of o.elsewhere ?? []) seedSession(store, 'p-else', id, 'worker', `ext-${id}`)
-  for (const id of o.fromHub ?? []) store.settings.setAppSetting(startedFromHubKey(id), 'true')
+  for (const name of o.elsewhere ?? []) seedSession(store, 'p-else', sid(name), 'worker', `ext-${name}`, { name })
+  for (const name of o.fromHub ?? []) store.settings.setAppSetting(startedFromHubKey(sid(name)), 'true')
   const id = hubSelfId(store)
   /** The machine's data folder's lists of the turns an update cut (#1618), which each host there reads and writes */
   const updateResume = memoryUpdateFolder()
@@ -107,26 +114,23 @@ export async function machineHost(
     // `claude`: Claude Code's sessions run in this adapter (the real one over a fake CLI, #2318) rather than the scripted agent
     const adapters = scriptedAdapters()
     if (o.claude) adapters.set('claude', o.claude())
-    const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e), undefined, { updateResume })
+    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e), undefined, { updateResume })
     const hubs = new LinkedHubs({
       call: (client, method, params, opts) => server.call(client, method, params, opts),
-      lookupMs: 2000,
       record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub),
       settings: store.settings,
-      ...(o.askTimeoutMs ? { askTimeoutMs: o.askTimeoutMs } : {}),
-      ...(o.askHoldMaxMs ? { askHoldMaxMs: o.askHoldMaxMs } : {}),
       ...(o.mailTimeoutMs ? { mailTimeoutMs: o.mailTimeoutMs } : {}),
     })
-    mgr.useLinkedHubs(hubs)
     const mail: HostMail | null = o.mail ? delivering(wireHostMail(mgr, store, { hostId: id, ...(o.mail === 'delivered' ? { delivery: LIVE } : {}) }), o.mail === 'delivered') : null
     mail?.across.usePeers(mailPeers({ hostId: id, selfName: () => 'Remote box', hubs, settings: store.settings }))
     const apps = o.apps ? hostApps(store, mgr) : null
-    apps?.linked.usePeers(appsPeers({ hubs, settings: store.settings }), mail ? appsBackNotice(mail.service, id) : undefined)
+    apps?.linked.usePeers(appsPeers({ hubs, settings: store.settings }), mail ? appsBackNotice(mail.mailbox, id) : undefined)
     if (apps) appsBackOn(apps.linked, { hubs })
     if (apps) mgr.apps.useLinkedNotices(linkedNotices({ hubs }))
+    if (apps) mgr.apps.useLinkedApprovals(linkedApprovals({ hubs }))
     const appsAcross =
       apps && o.apps === true ? { appsAcross: { calls: machineAppCalls(apps.rt, { projectName: apps.projectName }), notice: (hub: { id: string }, p: LinkedAppNoticeParams) => mgr.apps.linkedNoticeIn(hub.id, p) } } : {}
-    const handler = without(createRpcHandler(mgr, adapters, { hubs, ...(mail ? { mailAcross: mail.across, mail: personOf(mgr, mail) } : {}), ...appsAcross }), o.without ?? [])
+    const handler = createRpcHandler(mgr, adapters, { hubs, ...(mail ? { mailAcross: mail.across, mail: personOf(mgr, mail) } : {}), ...appsAcross })
     return { adapters, mgr, hubs, mail, apps, handler }
   }
   let host = boot()
@@ -156,7 +160,6 @@ export async function machineHost(
     await server.close()
   }
   cleanups.push(close)
-  const ask = (opts: { project: string; session?: string; task?: string }, signal?: AbortSignal) => host.mgr.askProject('w1', opts, signal)
   /** Its answers to a hub's offers from now on wait for `until` */
   const holdOffer = (until: Promise<void>) => void (held = until)
   /** Its answers to `method` from now on wait for `until` */
@@ -191,7 +194,6 @@ export async function machineHost(
     get hubs() { return host.hubs },
     port,
     close,
-    ask,
     get mail() { return host.mail },
     id,
     get apps() { return host.apps },
@@ -218,14 +220,13 @@ export async function hubHost(
   const projectName = o.project ?? 'hub-project'
   if (!o.store) {
     store.projects.addProject({ id: 'p-hub', path: projectFolder(projectName, o.origin), name: projectName, trusted: true })
-    seedSession(store, 'p-hub', 'h1', 'worker', 'ext-h1', { permissionPreset: o.preset ?? 'normal' })
+    seedSession(store, 'p-hub', H1, 'worker', 'ext-h1', { name: 'h1', permissionPreset: o.preset ?? 'ask' })
   }
   // The children start_agent started on the machine, as the hub's record keeps them (read once, when the manager first asks)
   if (o.children) store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify(o.children))
   const adapters = scriptedAdapters()
-  const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
   const name = o.name ?? 'Hub mac'
-  mgr.useHubName(() => name)
   const mail: HostMail | null = o.mail ? delivering(wireHostMail(mgr, store, { hostId: hubSelfId(store), ...(o.mail === 'delivered' ? { delivery: LIVE } : {}) }), o.mail === 'delivered') : null
   // Every `hub.mail` this hub was sent, as it read it
   const heard: HubMailParams[] = []
@@ -240,16 +241,11 @@ export async function hubHost(
       : {
           hubSelf: () => ({ id: hubSelfId(store), name }),
           reverse: reverseCalls({
-            allowed: (id) => store.machines.linkedMachineAsks(id),
-            projects: () => mgr.projectsForMachines(),
-            ask: (machine, params, signal, hold) => mgr.machineAsks.ask(machine, params, signal, hold),
-            selfName: () => name,
             ...(across
               ? {
                   across: {
                     fromMachine: (machine: { id: string; name: string }, p: HubMailParams) => (heard.push(p), across.fromMachine(machine, p)),
                     rows: across.rows.bind(across),
-                    answerFind: across.answerFind.bind(across),
                   },
                 }
               : {}),
@@ -265,6 +261,7 @@ export async function hubHost(
                       projectName: apps.projectName,
                     }),
                     notice: (machine: { id: string }, p: LinkedAppNoticeParams) => mgr.apps.linkedNoticeIn(machine.id, p),
+                    approve: (machine: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal) => mgr.apps.linkedApproveIn(machine, p, signal),
                   },
                 }
               : {}),
@@ -272,11 +269,10 @@ export async function hubHost(
           ...(across ? { hubMail: true } : {}),
           ...(apps ? { hubApps: true } : {}),
           ...(apps
-            ? { onOfferAnswered: appsBackOn(apps.linked, across ? { answered: (id, lacks) => across.offerAnswered(id, lacks) } : {}) }
+            ? { onOfferAnswered: appsBackOn(apps.linked, across ? { answered: () => across.changed() } : {}) }
             : across
-              ? { onOfferAnswered: (id: string, lacks: readonly string[]) => across.offerAnswered(id, lacks) }
+              ? { onOfferAnswered: () => across.changed() }
               : {}),
-          ...(across ? { openTasks: (id: string) => across.openTasksTo(id) } : {}),
         }
   const links = new Links({
     hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
@@ -297,17 +293,14 @@ export async function hubHost(
     ...o.deps,
   })
   const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links, ...(mail ? { mail: personOf(mgr, mail) } : {}) }), machines: () => links.all() })
-  apps?.linked.usePeers(appsPeers({ machines: links }), mail ? appsBackNotice(mail.service, hubSelfId(store)) : undefined)
+  apps?.linked.usePeers(appsPeers({ machines: links }), mail ? appsBackNotice(mail.mailbox, hubSelfId(store)) : undefined)
   if (apps) mgr.apps.useLinkedNotices(linkedNotices({ machines: links }))
+  if (apps) mgr.apps.useLinkedApprovals(linkedApprovals({ machines: links }))
   // Mail across linked machines (#2067 items 2 and 3), as main.ts wires it
   across?.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.linkedHost.remoteAgentParent(id) }))
-  // Unknown until the machine answers this connection's offer, as main.ts passes it
-  if (across) mgr.useMachineTasks((id) => links.get(id)?.takesTasks)
-  // With a checkout, its sessions start children on the machine (start_agent), as main.ts wires it
-  if (o.origin) {
-    mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
-    mgr.useLinkedReader(linkedSessions(() => links.all(), (method, params) => router.handle(method, params)))
-  }
+  // The machines' sessions, as main.ts wires them: what its sessions read, mail by id and start children on
+  mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
+  mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
   const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()
   links.start()
@@ -320,11 +313,11 @@ export async function hubHost(
     await server.close()
   }
   cleanups.push(stop)
-  const card = () => mgr.listSessions().find((s) => s.id === 'h1')?.pendingApproval
+  const card = () => mgr.listSessions().find((s) => s.id === H1)?.pendingApproval
   const answer = async (decision: 'allow' | 'deny') => {
     await eventually(() => !!card())
     const c = card()!
-    mgr.inputs.respondApproval('h1', c.requestId, decision)
+    mgr.inputs.respondApproval(H1, c.requestId, decision)
     await eventually(() => card()?.requestId !== c.requestId)
     return c
   }
@@ -336,14 +329,11 @@ export async function hubHost(
   return { store, mgr, links, router, server, card, answer, finish, machine, stop, name, id: hubSelfId(store), projectName, mail, heard, apps }
 }
 
-/** A machine and a hub linked to it, connected, with the hub's switch for the machine on unless told otherwise; the hub delivers its mail, the asks' tasks */
-export async function rig(o: { on?: boolean; sessions?: readonly string[]; askTimeoutMs?: number; askHoldMaxMs?: number; preset?: SessionInfo['permissionPreset'] } = {}) {
-  const machine = await machineHost({ sessions: o.sessions, askTimeoutMs: o.askTimeoutMs, askHoldMaxMs: o.askHoldMaxMs, mail: 'delivered' })
+/** A machine and a hub linked to it, connected; the hub delivers its mail */
+export async function rig(o: { sessions?: readonly string[]; preset?: SessionInfo['permissionPreset'] } = {}) {
+  const machine = await machineHost({ sessions: o.sessions, mail: 'delivered' })
   const hub = await hubHost(machine.port, { preset: o.preset, mail: 'delivered' })
   await eventually(() => hub.machine().status === 'connected')
-  if (o.on !== false) {
-    await hub.router.handle('machines.setAsks', { machineId: 'm1', on: true })
-    await eventually(() => machine.hubs.any)
-  }
+  await eventually(() => machine.hubs.mailHubs().length > 0)
   return { machine, hub }
 }

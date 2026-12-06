@@ -5,7 +5,7 @@ import { BackgroundEvents } from '../adapters/background-events.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, ExternalSessionSummary, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -90,7 +90,7 @@ beforeEach(() => {
 function host() {
   const claude = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
+  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
   const session = (id: string) => mgr.listSessions().find((s) => s.id === id)!
   return { mgr, claude, session, rpc: createRpcHandler(mgr, adapters) }
 }
@@ -98,7 +98,7 @@ function host() {
 /** A live session whose agent started a dev server in the background, and its process */
 async function sessionWithShell(a: ReturnType<typeof host>, withShell = true) {
   const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
-  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
   if (withShell) a.claude.last.emit({ type: 'background_tasks', sessionId: s.id, live: [shell] })
   return { id: s.id, old: a.claude.last }
 }
@@ -107,7 +107,7 @@ describe('a restart held back by background work (#648)', () => {
   it('a deleted session takes its record with it', async () => {
     const a = host()
     const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
-    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
     a.claude.last.emit({ type: 'background_tasks', sessionId: s.id, live: [shell] })
     expect(store.settings.appSetting(`background_tasks:${s.id}`)).not.toBeNull()
     await a.mgr.trash.trashSession(s.id)
@@ -148,7 +148,7 @@ describe('a restart held back by background work (#648)', () => {
   })
 
   it.each([
-    ['a permission change', { permissionPreset: 'safe' as const }],
+    ['a permission change', { permissionPreset: 'auto' as const }],
     ['a definitions change', 'definitions' as const],
     // The #643 path: a host whose launch fingerprint differs from the one the process started with
     ['a launch-settings change', 'launch' as const],
@@ -169,7 +169,7 @@ describe('a restart held back by background work (#648)', () => {
     old.emit({ type: 'turn_complete', sessionId: id })
     await vi.waitFor(() => expect(old.disposed).toBe(true))
     expect(b.claude.last).not.toBe(old)
-    if (typeof settings === 'object') expect(b.claude.last.opts.permissionPreset).toBe('safe')
+    if (typeof settings === 'object') expect(b.claude.last.opts.permissionPreset).toBe('auto')
     if (settings === 'launch') expect(restart).toHaveBeenCalledWith(id, 'launch_settings')
     expect(notices(id)).toEqual([expect.stringContaining('npm run dev')])
   })
@@ -311,7 +311,7 @@ describe('a process dropped without a replacement (#648)', () => {
   it('a process that dies tells every window too', async () => {
     const a = host()
     const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
-    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+    const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
     events.length = 0
     a.claude.last.emit({ type: 'error', sessionId: s.id, error: { code: 'adapter_crashed', message: 'claude process ended unexpectedly', retryable: true } })
     expect(a.session(s.id).live).toBe(false)

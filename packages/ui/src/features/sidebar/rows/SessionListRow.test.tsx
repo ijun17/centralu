@@ -83,7 +83,7 @@ describe('SessionListRow', () => {
 
   // auto is the default, so the preset of a session a linked computer started is noise on the row (the header still says it)
   it('shows no preset tag on the row, whichever preset a linked computer started it under', () => {
-    for (const permissionPreset of ['auto', 'normal'] as const) {
+    for (const permissionPreset of ['auto', 'ask'] as const) {
       expect(render(session({ permissionPreset, startedFromHub: true }), false)).not.toContain('session-preset-')
     }
   })

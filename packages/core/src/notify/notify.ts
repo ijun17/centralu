@@ -34,9 +34,9 @@ export function notificationFor(
  * Every message of any kind (#1630), under the common switches and none of an approval's: a question holds no tool call.
  * The host names only a message the person did not write, once.
  */
-export function mailNotification(arrived: { from: MailParty; kind: string; preview: string }, ctx: NotifyContext): NotifyRequest | null {
+export function mailNotification(arrived: { from: MailParty; needsReply: boolean; preview: string }, ctx: NotifyContext): NotifyRequest | null {
   if (!policyNow(ctx)) return null
-  return { kind: 'mail', title: `${arrived.kind === 'question' ? 'Question' : 'Mail'} from ${partyName(arrived.from)}`, body: arrived.preview }
+  return { kind: 'mail', title: `${arrived.needsReply ? 'Question' : 'Mail'} from ${partyName(arrived.from)}`, body: arrived.preview }
 }
 
 /** Null while the app is in view and the person asked for none there */

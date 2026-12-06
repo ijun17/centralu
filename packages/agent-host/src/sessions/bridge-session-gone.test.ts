@@ -24,13 +24,15 @@ afterEach(async () => {
 
 const bridgeCalls = (sessionId: string) => ({
   tools: () => w.rpc('assistant.tools', { sessionId }) as Promise<{ name: string }[]>,
-  run: () => w.rpc('assistant.tool', { sessionId, name: 'list_sessions', args: {} }),
+  run: () => w.rpc('assistant.tool', { sessionId, name: 'sessions', args: { action: 'find' } }),
 })
 
 it('lists and runs the tools of a session the host holds', async () => {
   const bridge = bridgeCalls(orc.id)
-  expect((await bridge.tools()).map((t) => t.name)).toContain('list_sessions')
-  await expect(bridge.run()).resolves.toBeTruthy()
+  expect((await bridge.tools()).map((t) => t.name)).toContain('sessions')
+  const ran = await bridge.run()
+  expect(ran).toMatchObject({ text: expect.any(String) })
+  expect(ran).not.toHaveProperty('isError', true)
 })
 
 it('lists no tool and runs none for a session purged since its bridge started', async () => {
@@ -38,5 +40,5 @@ it('lists no tool and runs none for a session purged since its bridge started', 
   await w.mgr.trash.trashSession(orc.id)
   await w.mgr.trash.purgeSession(orc.id)
   expect(await bridge.tools()).toEqual([])
-  await expect(bridge.run()).rejects.toThrow('Only the Assistant can use this tool')
+  await expect(bridge.run()).rejects.toThrow('This session is not here')
 })

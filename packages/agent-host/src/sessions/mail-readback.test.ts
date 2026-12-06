@@ -10,7 +10,7 @@ import type { AgentAdapter, HistoryMessage } from '../adapters/contract.js'
 import { __setSessionApiForTest, readClaudeHistory } from '../adapters/claude/history.js'
 import { oldWake } from '../mail/old-wake.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -56,13 +56,13 @@ describe('the catch-up after a restart with a mail wake in the CLI’s record', 
     })
     const a = new ReadingAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const first = new SessionManager(store, adapters, (e) => events.push(e))
+    const first = new HostSessionManager(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(first, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     await first.tenure.disposeAll() // The host went down: the record exists, the process does not
 
-    const second = new SessionManager(store, adapters, (e) => events.push(e))
+    const second = new HostSessionManager(store, adapters, (e) => events.push(e))
     await createRpcHandler(second, adapters)('agents.send', { sessionId: s.id, text: 'continue' })
 
     const rows = (await createRpcHandler(second, adapters)('messages.load', { sessionId: s.id, limit: 100 })) as { role: string; payload: { text?: string } }[]

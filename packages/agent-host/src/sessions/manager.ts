@@ -1,29 +1,33 @@
 import { ModelWindows, autoCompactPlan } from './auto-compact.js'
 import { repairWorktreeRecoveryRemovals } from '../dev-services/worktree-recovery.js'
 import { windowAround } from './snippet.js'
-import { centraluToolsFor, type AssistantSeatHost, type OwnView } from './assistant-seat.js'
+import { centraluToolsFor, type AssistantSeatHost, type SeatTexts } from './assistant-seat.js'
+import { sessionReads } from './session-reads.js'
 import { MailNotAtRest } from '../mail/delivery.js'
-import { RoutedCards, type RoutedCardsHost } from './routed-cards.js'
 import { HandoffChildren, type HandoffChildrenHost } from './handoff-children.js'
-import { ChildReports, type ChildReportsHost } from './child-reports.js'
 import { InterruptionWatch, type InterruptionWatchHost } from './interruption-watch.js'
 import { TurnContinue } from './turn-continue.js'
 import { apiAnswers } from './api-answers.js'
 import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
-import { MachineFlow, type MachineOps } from './machine-flow.js'
-import { PreferencesFlow } from './preferences-flow.js'
-import { TrashFlow } from './trash-flow.js'
-import { TrustFlow } from './trust-flow.js'
-import { AppUpkeepFlow } from './app-upkeep-flow.js'
-import { HousekeepingFlow } from './housekeeping-flow.js'
+import { MachineFlow, type MachineFlowHost, type MachineOps } from './machine-flow.js'
+import { PreferencesFlow, type PreferencesFlowHost } from './preferences-flow.js'
+import { TrashFlow, type TrashFlowHost } from './trash-flow.js'
+import { TrustFlow, type TrustFlowHost } from './trust-flow.js'
+import { AppUpkeepFlow, type AppUpkeepFlowHost } from './app-upkeep-flow.js'
+import { HousekeepingFlow, type HousekeepingTexts } from './housekeeping-flow.js'
+import type { CompactTexts } from './self-compaction.js'
 import type { WindowRpc } from './window-rpc.js'
 import { ProjectCreation, type ProjectCreationHost } from './project-creation.js'
 import { UpdatesAsked, type UpdatesAskedHost } from './updates-asked.js'
 import { ProjectConsents, type ProjectConsentsHost } from './project-consents.js'
 import { UiPreferenceStore, type UiPreferenceStoreHost } from './ui-preferences.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
-import { SessionTools, type SessionToolsHost } from './session-tools.js'
+// The MCP module (design §10), plugged in where the sessions module is built: a session's tools over the ports, and the words of a start's facts
+import { localApps, type LocalPortsHost } from './local-ports.js'
+import { sessionsAcross, type AcrossHost } from './sessions-across.js'
+import type { AgentTools, AppsPort, SessionsPort } from './ports.js'
+import type { MailPort } from '../mail/port.js'
 import { HandoffNotes, type HandoffNotesHost } from './handoff-notes.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
@@ -40,7 +44,6 @@ import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js
 import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
 import { ChildOwnership } from './child-ownership.js'
-import { LinkedReports, type LinkedReportsHost } from './linked-reports.js'
 import { AssistantSlot, type AssistantSlotHost } from './assistant-slot.js'
 import { LinkedHost, type LinkedHostHost } from './linked-host.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
@@ -51,21 +54,25 @@ import { worktreesFolder } from '../data-dir.js'
 import type {
   MachineInfo,
   NormalizedEvent,
+  PresetAction,
   SessionInfo,
   ToolName,
-  MachineAskConsent,
   UsageHistory,
   UsageHistoryBy,
 } from '@cc/protocol'
 import {
+  asksAbout,
+  UNKNOWN_PRESET,
   autoCompactOf,
   autoContinueOf,
   withoutToolRecord,
   errorMessage,
   isAssistantKind,
+  workTasks,
 } from '@cc/protocol'
-import type { AgentAdapter, LinkedSessions, CentraluTools, SessionHandle } from '../adapters/contract.js'
-import type { MemoryGate } from './memory-gate.js'
+import { labelOf } from './transcript-view.js'
+import type { AgentAdapter, LinkedSessions, CentraluTools, SessionHandle, SessionReads } from '../adapters/contract.js'
+import type { SessionTexts } from './session-texts.js'
 
 import { Store } from '../dev-services/store.js'
 import type { UpdateService } from '../updates.js'
@@ -78,9 +85,9 @@ import { rpcError, sessionNotFound } from '../rpc-error.js'
 import { gitWorktreeDirty } from '../dev-services/git-worktree.js'
 import { gitBranchPr, type BranchPr } from '../dev-services/git-pr.js'
 import { ProjectFiles } from '../dev-services/project-files.js'
-import { AskProjectFlow, type AskProjectHost } from './ask-project-flow.js'
 import { HandoffFlow, type HandoffFlowHost, type HandoffTimings } from './handoff-flow.js'
-import { DelegationFlow, type DelegationHost, ASK_THE_PERSON, agentStartPersonText } from './delegation-flow.js'
+import { DelegationFlow } from './delegation-flow.js'
+import type { DelegationHost, SessionRoleHost } from './delegation-host.js'
 import type { AgentStartFlow } from './start-agent-flow.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { WorktreeSessions, type WorktreeHost } from './worktree-sessions.js'
@@ -91,15 +98,23 @@ import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 import { AppSessions, type AppSessionsHost } from './app-sessions.js'
 import { SessionTrash, type SessionTrashHost } from './session-trash.js'
-import { MachineAsks } from './machine-asks.js'
-import type { HubsReader } from './ask-project-flow.js'
-import type { ToolSignIns } from '../tool-sign-ins.js'
-import { listedProject } from './listed-project.js'
 
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
-type ManagerParts = HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & AskProjectHost & LinkedReportsHost & DelegationHost & RoutedCardsHost & HandoffChildrenHost & ChildReportsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & SessionToolsHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost
+/**
+ * What the host plugs in where it wires the ports (design §10 "의존 역전 … 호스트가 시작할 때 꽂아 줌"): each module's words, which the MCP
+ * module writes (tools/), and the MCP module itself over the ports. The sessions module imports neither
+ */
+export type ManagerWiring = {
+  texts: { parts: Pick<ManagerParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'creationTexts' | 'consentTexts' | 'registryTexts' | 'updatesTexts' | 'mailSessionTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'appCheckTexts' | 'runStatusSpec' | 'archiveTexts' | 'trustTexts' | 'appUpkeepTexts' | 'preferencesTexts' | 'machineTexts'>; seat: SeatTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
+  tools(parts: ManagerParts, ports: { sessions: SessionsPort; apps: AppsPort }): AgentTools
+}
+
+/** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
+type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
+
+export type ManagerParts = ToolsParts & HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
+  SessionRecordHost & ExternalConversationsHost & DelegationHost & SessionRoleHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & ProjectConsentsHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -107,6 +122,8 @@ type ManagerParts = HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost
  */
 export class SessionManager {
   private handles = new Map<string, SessionHandle>()
+  /** The sessions port the MCP module calls (design §10): this computer's sessions and the linked machines' */
+  readonly sessions: SessionsPort
   /** Every session this host knows, in sidebar order; never replaced, so a module may read it through `parts()` */
   private readonly meta = new Map<string, SessionInfo>()
   /** Every model request's cache figures over the last day, per tool (docs/agent-host/prompt-cache.md); read by `usageFor` */
@@ -131,18 +148,14 @@ export class SessionManager {
   readonly linkedHost: LinkedHost
   /** What is changed on a session: settings, name, read mark, background tasks, CLI move notices (session-settings.ts) */
   readonly sessionSettings: SessionSettings
-  /** Who owns a child session's work (#428): reports, turns, delegations, start requests, handoffs */
+  /** Who owns a child session's work (#428): reports, turns, start requests, handoffs */
   private readonly children: ChildOwnership
-  /** The work one session gives another: ask_project, start_agent, agent_session (delegation-flow.ts) */
+  /** The work one session gives another: start_agent, agent_session (delegation-flow.ts) */
   private readonly delegationFlow: DelegationFlow
   /** The Assistant's handoff_session (#694): who may hand off what, and the handoff itself */
   private readonly handoffFlow: HandoffFlow
-  /** The cards of a delegated turn, as the session that gave it reads and answers them (routed-cards.ts) */
-  private readonly cards: RoutedCards
   /** A handoff's move of the original's children to the session that took over (handoff-children.ts) */
   private readonly handoffChildren: HandoffChildren
-  /** What a session is told of work it gave: reports, paused reports, stops nobody was owed (child-reports.ts) */
-  private readonly reports: ChildReports
   /** A session's `interruption` kept with its events, the reconnect clocks, and a quit's stop (interruption-watch.ts) */
   private readonly interruptions: InterruptionWatch
   /** A stopped turn waiting for its cause to clear to be continued: an overloaded provider, the network, a usage limit (turn-continue.ts, #1693, #1415) */
@@ -163,12 +176,12 @@ export class SessionManager {
   /** The Assistant's app upkeep commands (app-upkeep-flow.ts) */
   private readonly appUpkeepFlow: AppUpkeepFlow
   /** The Assistant's housekeeping and read commands (housekeeping-flow.ts) */
-  private readonly housekeepingFlow = new HousekeepingFlow()
+  private readonly housekeepingFlow: HousekeepingFlow
   /** An agent's update_centralu: check, install and apply, behind its preset and the person's card (updates-asked.ts) */
   private readonly updatesAsked: UpdatesAsked
-  /** Compacting at a turn's end: the agent's `compact_self` and a session at rest over the lower share (#1451, self-compaction.ts) */
+  /** Compacting at a turn's end: the agent's `sessions` compact and a session at rest over the lower share (#1451, self-compaction.ts) */
   private readonly selfCompaction: SelfCompaction
-  /** The quiet notices that tell a growing session to call `compact_self` (#1492, context-nudges.ts) */
+  /** The quiet notices that tell a growing session to call `sessions` compact (#1492, context-nudges.ts) */
   private readonly contextNudges: ContextNudges
   /** Whether a session of one project may reach another, and the consents remembered for it (project-consents.ts) */
   readonly consents: ProjectConsents
@@ -177,15 +190,9 @@ export class SessionManager {
   /** The external app runtime as the sessions meet it: attached apps, on-demand access, the broker (session-app-wiring.ts) */
   readonly apps: SessionAppWiring
   /** The tools a session receives: its profile, its bundle, the reader's set (session-tools.ts) */
-  readonly tools: SessionTools
+  readonly tools: AgentTools
   /** A handoff's note: written, read by a successor, swept when nobody owns it (handoff-notes.ts) */
   readonly handoffNotes: HandoffNotes
-  /** ask_project, here or on a linked machine (ask-project-flow.ts) */
-  private readonly askProjectFlow: AskProjectFlow
-  /** A linked machine's sessions asking this computer's projects (#550) */
-  readonly machineAsks: MachineAsks
-  /** This computer's name as a linked machine's session reads it (#550); main.ts gives the host name */
-  private hubName: () => string = () => 'this computer'
   /** The conversations a tool keeps on its own side: listing, holders, import and catch-up (external-conversations.ts) */
   readonly externals: ExternalConversations
   /** What a session's events leave in the store: streamed messages, rows, images (session-record.ts) */
@@ -203,7 +210,6 @@ export class SessionManager {
   /** The cards the host raises in a session's approval slot, and the screen's capability questions (host-cards.ts) */
   readonly hostCards: HostCards
   /** The Assistant's reports from linked machines' sessions, and the work they pause on (linked-reports.ts) */
-  private readonly linkedReports: LinkedReports
   /** A session's process brought up, for a new session or a wake, and what it launches with (session-start.ts) */
   private readonly starts: SessionStarts
   /** What a session's tool says, received and settled, and what goes into its conversation (session-events.ts) */
@@ -224,15 +230,10 @@ export class SessionManager {
    * tag records, because a process the next host adopts does not report again.
    */
   private versionHint: ((tool: ToolName) => string | null) | null = null
-  /**
-   * What a session may read beyond its folder because another project handed it back (#371 part B) — session id ->
-   * resolved paths (files, or output folders). Live only: the grant lasts while this host serves the session, and a
-   * restart asks again (the caller's agent then raises its own card for a read outside its folder).
-   */
-  private readGrants = new Map<string, Set<string>>()
   private readonly worktreeRoot: string
 
   constructor(
+    private readonly wiring: ManagerWiring,
     private store: Store,
     private adapters: Map<ToolName, AgentAdapter>,
     private emit: (e: NormalizedEvent) => void,
@@ -259,10 +260,9 @@ export class SessionManager {
       systemEnd?: SystemEnd | null
       /** How handoff_session waits for an agent's note (#694); tests shorten it */
       handoffTimings?: HandoffTimings
-      /** The tools a turn found signed out, whose sessions' mail waits (tool-sign-ins.ts, #2445) */
-      signIns?: Pick<ToolSignIns, 'holds'>
     } = {},
   ) {
+    this.housekeepingFlow = new HousekeepingFlow(wiring.texts.housekeeping)
     this.worktreeRoot = keeperOpts.worktreeRoot ?? worktreesFolder()
     this.tenure = new HostTenure(this.parts())
     this.files = new ProjectFiles({
@@ -280,11 +280,12 @@ export class SessionManager {
     this.linkedHost = new LinkedHost(this.parts())
     this.sessionSettings = new SessionSettings(this.parts())
     this.approvalRules = new ApprovalRules(this.parts())
-    this.children = new ChildOwnership(store)
+    this.children = new ChildOwnership()
     this.usageRecorder = new UsageRecorder(store.usage, { accountOf: async (tool) => (await this.toolRegistry.accountFor(tool)).fingerprint ?? '' })
     this.startUsageHistory()
     this.handoffNotes = new HandoffNotes(this.parts())
-    this.tools = new SessionTools(this.parts())
+    this.sessions = this.sessionsPort()
+    this.tools = this.wiring.tools(this.parts(), { sessions: this.sessions, apps: localApps(this.parts()) })
     this.apps = new SessionAppWiring(this.parts())
     this.prefs = new UiPreferenceStore(this.parts())
     this.consents = new ProjectConsents(this.parts())
@@ -298,15 +299,11 @@ export class SessionManager {
     this.merges = new MergeChecks(this.parts())
     this.launches = new LaunchRecords(this.parts())
     this.interruptions = new InterruptionWatch(this.parts())
-    this.reports = new ChildReports(this.parts())
     this.handoffChildren = new HandoffChildren(this.parts())
-    this.cards = new RoutedCards(this.parts())
     this.cardRests = new CardRests(appSettingRests(store.settings))
     this.modelWindows = new ModelWindows(store.settings)
     this.delegationFlow = new DelegationFlow(this.parts())
     this.handoffFlow = new HandoffFlow(this.parts(), keeperOpts.handoffTimings)
-    this.askProjectFlow = new AskProjectFlow(this.parts())
-    this.machineAsks = new MachineAsks(this.parts(), () => this.hubName())
     this.externals = new ExternalConversations(this.parts())
     this.record = new SessionRecord(this.parts())
     this.toolQueries = new ToolQueries(this.parts())
@@ -315,13 +312,13 @@ export class SessionManager {
     this.restartPolicy = new RestartPolicy(this.parts())
     this.worktrees = new WorktreeSessions(this.parts())
     this.hostCards = new HostCards(this.parts())
-    this.linkedReports = new LinkedReports(this.parts())
     this.starts = new SessionStarts(this.parts())
     this.events = new SessionEvents(this.parts())
     this.mail = new MailSessionsView(this.parts())
     this.inputs = new TurnInputs(this.parts())
     this.processes = new SessionProcesses(this.parts())
     this.turnContinue = new TurnContinue({
+      texts: this.wiring.texts.parts.sessionTexts,
       meta: this.meta,
       leaving: () => this.tenure.disposing,
       compactTurn: (id) => this.selfCompaction.compactTurn(id),
@@ -336,7 +333,6 @@ export class SessionManager {
         this.store.sessions.upsertSession(m)
         this.emit({ type: 'interruption', sessionId: m.id, interruption: m.interruption ?? null })
       },
-      waitEnded: (id, cause, end) => this.mail.mailWaitEnded(id, cause, this.meta.get(id)?.askedBy ?? null, end),
       updateStep: (cut, step, err) => this.tenure.updateStep(cut, step, err),
       // Through Centralu's channel: sent only while the wait still stands (a Stop or a message of the person's takes it away, even while a restart is waited out)
       send: (id, note, gate) => {
@@ -362,6 +358,7 @@ export class SessionManager {
     // Centralu's own housekeeping, which asks nothing of the person: placed for Centralu, so the line starts closed and its capsule says what happened (#2338)
     const compactNotice = (id: string, text: string, label: string) => this.events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
     this.selfCompaction = new SelfCompaction({
+      texts: this.wiring.texts.compact,
       sessions: () => this.listSessions(),
       session: (id) => this.meta.get(id),
       idle: (id) => this.processes.sessionIdle(id),
@@ -390,10 +387,11 @@ export class SessionManager {
       notice: compactNotice,
     })
     this.contextNudges = new ContextNudges({
+      texts: this.wiring.texts.compact,
       session: (id) => this.meta.get(id),
       window: (m) => this.modelWindows.of(m),
       setting: compactSetting,
-      // The two seats that have the tool (tool-seats.ts): an ordinary session and the Assistant
+      // Every session has the sessions tool, whose compact action this nudges toward
       hasCompactTool: (id) => this.mail.canReadMail(id),
       nudge: (id, text) => this.handles.get(id)?.nudge?.(text) ?? false,
       notice: compactNotice,
@@ -421,7 +419,7 @@ export class SessionManager {
     this.worktreeSweep = this.worktrees.sweepLeftoverWorktrees().catch((e: Error) => console.error(`[worktree] the sweep of leftover worktrees stopped: ${e.message}`))
     // Recovery folders a purge moved aside and never finished with (#647): back for an entry still in the session archive, gone otherwise
     // Not awaited here; a purge or restore waits for it, so neither reads the folder while it is still aside
-    this.recoveryRepair = repairWorktreeRecoveryRemovals((id) => store.trash.isTrashed(id)).catch((e) => console.error(`[archive] recovery folders left by an interrupted purge were not repaired: ${(e as Error).message}`))
+    this.recoveryRepair = repairWorktreeRecoveryRemovals((id) => store.trash.isTrashed(id)).catch((e) => console.error(`[archive] recovery folders left by an interrupted purge were not repaired: ${errorMessage(e)}`))
     /*
      * Merge detection also runs once at startup (#69) — a merge could have happened in a terminal
      * while the app was off. A failure here is no reason to block session restore, so it is not
@@ -450,19 +448,9 @@ export class SessionManager {
   useWindowRpc(rpc: WindowRpc): void {
     this.preferencesFlow.useRpc(rpc)
     this.trashFlow.useRpc(rpc)
-    this.trashFlow.useSessions({ lossesOf: (id) => this.trash.lossesOf(id), deleteIfQuiet: (id, also) => this.trash.trashIfQuiet(id, also) })
     this.trustFlow.useRpc(rpc)
     this.appUpkeepFlow.useRpc(rpc)
     this.housekeepingFlow.useRpc(rpc)
-  }
-
-  /**
-   * The start gate for new agent sessions (#686, `memory-gate.ts`): wired by main.ts, and by the tests that are about
-   * it. Without one every start goes ahead, so a test machine short of memory does not queue unrelated tests' children.
-   */
-  private memoryGate: MemoryGate | null = null
-  useMemoryGate(gate: MemoryGate | null): void {
-    this.memoryGate = gate
   }
 
   /**
@@ -512,17 +500,12 @@ export class SessionManager {
    */
   async deleteProject(projectId: string): Promise<void> {
     // Cards that reach into it or out of it end first, before any wait: none outlives the project. Mail its sessions sent or were sent goes with them (§7.7)
-    this.withdrawReachCards(
-      (ask) => ask.detail.kind === 'project_access'
-        ? ask.detail.from.id === projectId || ask.detail.to.id === projectId
-        : ask.detail.kind === 'agent_start' && ask.detail.project.id === projectId,
-      false,
-    )
+    this.withdrawReachCards((d) => d.from.id === projectId || d.to.id === projectId, false)
     const mine = [...this.meta.values()].filter((s) => s.projectId === projectId)
     const leavesFirst = [...mine].sort(
       (a, b) => Number(!!b.parentSessionId) - Number(!!a.parentSessionId),
     )
-    for (const s of leavesFirst) await this.trash.trashSession(s.id).catch(() => {})
+    for (const s of leavesFirst) await this.trash.trashWithProject(s.id).catch(() => {})
     const row = this.projectRegistry.projectRow(projectId)
     const root = row?.path
     this.store.trash.deleteProject(projectId)
@@ -556,84 +539,32 @@ export class SessionManager {
     }
     // Every window re-reads the project: the trust mark, the ⋯ menu and the project's apps follow the host (#719)
     if (was !== trusted) this.emit({ type: 'projects_changed' })
-    // A start_agent card standing in that project rests on the trust just taken away (#673 review): withdrawn, and told
     if (!trusted) {
-      for (const rec of [...this.children.agentStarts.values()]) {
-        if (rec.ended || rec.req.projectId !== projectId) continue
-        this.delegationFlow.starts.withdrawAgentStart(
-          rec.req.requestId,
-          `The person stopped trusting this session's project, so no agent was started. ${ASK_THE_PERSON}`,
-          agentStartPersonText(rec.req, 'untrusted'),
-        )
-      }
-      // So do its sessions' cards to reach another project, and a fork's card for a session in it. Mail its sessions sent out waits for its trust (§7.4)
-      this.withdrawReachCards(
-        (ask) => ask.detail.kind === 'project_access' ? ask.detail.from.id === projectId : ask.detail.kind === 'agent_start' && ask.detail.project.id === projectId,
-        true,
-      )
+      // Its sessions' cards to reach another project rest on the trust just taken away. Mail its sessions sent out waits for its trust (§7.4)
+      this.withdrawReachCards((d) => d.from.id === projectId, true)
     }
     return this.launches.refreshLaunchSettings(projectId, true)
   }
 
   /**
    * Withdraws the cards that rest on a project's trust or on the project itself, when the person takes it away: the cards a session raised to reach another
-   * project (`project_access`) or to fork (start_agent cards with no request of their own, `forkFor`). A call waiting on a card reads the gate that now
-   * refuses it. `keepAuto`: trust does not close an `auto` session's reach (#603), so its cards stay; a removed project keeps nothing
+   * project (`project_access`). A call waiting on a card reads the gate that now refuses it. `keepUnasked`: trust does not close the reach of a session whose preset does not ask about it (#603, `PRESET_ASKS`), so its cards stay; a removed project keeps nothing
    */
-  private withdrawReachCards(cards: (ask: HostAsk) => boolean, keepAuto: boolean): void {
+  private withdrawReachCards(cards: (d: Extract<HostAsk['detail'], { kind: 'project_access' }>) => boolean, keepUnasked: boolean): void {
     for (const ask of [...this.hostCards.hostAsks.values()]) {
-      const reach = ask.detail.kind === 'project_access' || (ask.detail.kind === 'agent_start' && !this.children.agentStarts.has(ask.requestId))
-      const kept = keepAuto && this.meta.get(ask.sessionId)?.permissionPreset === 'auto'
-      if (reach && !kept && cards(ask)) this.hostCards.withdrawHostAsk(ask.requestId)
+      const kept = keepUnasked && !asksAbout(this.meta.get(ask.sessionId)?.permissionPreset ?? UNKNOWN_PRESET, 'projectAccess')
+      if (ask.detail.kind === 'project_access' && !kept && cards(ask.detail)) this.hostCards.withdrawHostAsk(ask.requestId)
     }
   }
 
   /** The linked machines' sessions, for the Assistant's and a trusted reader's reading tools (#82 phase 4, #984). None without links */
   private linkedReader: LinkedSessions | null = null
 
-  useLinkedReader(reader: LinkedSessions): void {
-    this.linkedReader = reader
+  /** The reader is made here with the sessions words the host wired (`texts.parts.sessionTexts`), as every module is */
+  useLinkedReader(make: (texts: SessionTexts) => LinkedSessions): void {
+    this.linkedReader = make(this.wiring.texts.parts.sessionTexts)
   }
 
-  /** Whether a linked machine takes this hub's tasks (#1948 step 6): work for a session there goes as a task across the link, and a machine that takes none is told to update */
-  useMachineTasks(takesTasks: (machineId: string) => boolean | undefined): void {
-    this.delegationFlow.remote.machineTasks = takesTasks
-  }
-
-  /** The hubs linked to this host that let its sessions ask their projects (#550, links/linked-hubs.ts) */
-  useLinkedHubs(hubs: HubsReader): void {
-    this.askProjectFlow.hubs = hubs
-  }
-
-  /** This computer's name, as a linked machine's session reads it in an answer or a refusal (#550) */
-  useHubName(name: () => string): void {
-    this.hubName = name
-  }
-
-  /** The projects a linked machine's session may name (`hub.projects`, #550) */
-  projectsForMachines(): ReturnType<MachineAsks['projects']> {
-    return this.machineAsks.projects()
-  }
-
-  /** Every approved pair of the reverse direction, with the names as they are now (#550, Settings → Machines) */
-  machineAskConsents(machineName: (id: string) => string | undefined): MachineAskConsent[] {
-    const projectName = this.store.projects.nameById()
-    return this.store.machines.listMachineAskConsents().map((c) => ({
-      ...c,
-      machineName: machineName(c.machineId) ?? c.machineId,
-      projectName: listedProject(c.projectId, projectName),
-    }))
-  }
-
-  /** Closes the cards standing for a machine's asks (#550 review): its switch went off, or it was removed */
-  closeMachineAskCards(machineId: string): void {
-    this.machineAsks.closeCards(machineId)
-  }
-
-  /** Withdraws one approved pair (#550): that session's next ask into that project raises the card again */
-  withdrawMachineAsk(machineId: string, sessionId: string, projectId: string): void {
-    if (this.store.machines.forgetMachineAskConsent(machineId, sessionId, projectId)) this.emit({ type: 'project_consents_changed' })
-  }
 
   listSessions(): SessionInfo[] {
     return [...this.meta.values()].map((s) => {
@@ -651,7 +582,7 @@ export class SessionManager {
   /** Starts compacting the sessions at rest over the lower share (#1451); the shutdown plan stops it before the sessions are let go of */
   startSelfCompaction(): void {
     this.selfCompaction.start()
-    // What the last host left of a `compact_self` (#2024)
+    // What the last host left of a `sessions` compact (#2024)
     this.selfCompaction.recover()
   }
 
@@ -814,10 +745,9 @@ export class SessionManager {
       get adapters() {
         return self.adapters
       },
-      agentSession: (...a) => self.agentSession(...a),
-      mailTool: async (id, args, signal) => (await self.mail.hooks?.tool?.(id, args, signal)) ?? { text: 'The mailbox is not available.', isError: true },
-      sessionRef: (id, text, reads) => self.mail.hooks?.session?.(id, text, reads) ?? { ok: true, id: text },
-      refusesDelegation: (callerId, target, call) => self.mail.hooks?.refusesDelegation?.(callerId, target, call) ?? null,
+      interrupt: (id) => self.inputs.interrupt(id),
+      keptByStar: (id) => self.trash.keptByStar(id),
+      mailPort: () => self.mail.hooks?.mail ?? null,
       roleMoved: (toId) => self.mail.hooks?.roleMoved?.(toId),
       compactEvent: (e, ended) => {
         try {
@@ -831,15 +761,9 @@ export class SessionManager {
           console.error(`[compact] ${e.sessionId?.slice(0, 8) ?? '?'}: ${errorMessage(err)}`)
         }
       },
-      get agentRuns() {
-        return self.inputs.agentRuns
-      },
-      answerRoutedCard: (...a) => self.cards.answerRoutedCard(...a),
-      giverAnswer: (...a) => self.inputs.giverAnswer(...a),
       appProjectTarget: (...a) => self.projectCreation.appProjectTarget(...a),
       registerMadeFolder: (...a) => self.projectCreation.registerMadeFolder(...a),
       applyStateHint: (...a) => self.events.applyStateHint(...a),
-      askProject: (...a) => self.askProject(...a),
       get appsHub() {
         return self.apps.appsHub
       },
@@ -850,14 +774,18 @@ export class SessionManager {
         return self.apps
       },
       askHost: (...a) => self.hostCards.askHost(...a),
-      autoBoundaryOpen: (...a) => self.autoBoundaryOpen(...a),
+      presetAsks: (...a) => self.presetAsks(...a),
       backgroundTasksKey: (...a) => self.launches.backgroundTasksKey(...a),
       builderRefOf: (...a) => self.appSessions.builderRefOf(...a),
       takesSendNow: (...a) => self.mail.takesSendNow(...a),
       mailTask: (...a) => self.mail.mailTask(...a),
-      withdrawTasks: (...a) => self.mail.withdrawTasks(...a),
-      get linkedTasks() {
-        return self.mail.linkedTasks
+      appMail: (...a) => self.mail.appMail(...a),
+      stoppedBy: (id, by) => {
+        const address = self.mail.addressOf(by)
+        if (address) self.mail.stoppedBy(id, address)
+      },
+      get linkedMail() {
+        return self.mail.linkedMail
       },
       get cacheLedger() {
         return self.cacheLedger
@@ -886,10 +814,6 @@ export class SessionManager {
       get cardRests() {
         return self.cardRests
       },
-      get cards() {
-        return self.cards
-      },
-      signedOut: (tool) => self.keeperOpts.signIns?.holds(tool) ?? false,
       joinsRunningTurn: (sessionId) => {
         const tool = self.meta.get(sessionId)?.tool
         return tool !== undefined && self.adapters.get(tool)?.capabilities.midTurnInput === true
@@ -938,7 +862,6 @@ export class SessionManager {
         return self.externals
       },
       firstTool: (...a) => self.toolRegistry.firstTool(...a),
-      forgetHeldNotices: (id) => self.reports.forgetHeld(id),
       mailPoke: (id) => {
         try {
           self.mail.hooks?.sessionChanged(id)
@@ -946,22 +869,12 @@ export class SessionManager {
           console.error(`[mail] ${id.slice(0, 8)}: ${errorMessage(e)}`)
         }
       },
-      mailStopped: (id, why, o) => self.mail.mailStopped(id, why, o),
-      mailRequestTurnEnded: (id) => self.mail.mailRequestTurnEnded(id),
-      mailLastResponse: (id, last) => self.mail.mailLastResponse(id, last),
-      mailWatchedAtRest: (id) => self.mail.mailWatchedAtRest(id),
-      mailNotice: (...a) => self.mail.mailNotice(...a),
-      mailTurnInputs: (id, turn) => self.mail.mailTurnInputs(id, turn),
-      mailEvent: (e, ended) => {
-        try {
-          self.mail.hooks?.sessionEvent?.(e, ended)
-        } catch (err) {
-          console.error(`[mail] ${e.sessionId?.slice(0, 8) ?? '?'}: ${errorMessage(err)}`)
-        }
-      },
+      mailStopped: (id, why, error) => self.mail.mailStopped(id, why, error),
+      mailTurnEnded: (id) => self.mail.mailTurnEnded(id),
+      mailRuns: (id) => self.mail.mailRuns(id),
       mailWork: (id) => {
         try {
-          return self.mail.hooks?.openWork?.(id) ?? { unanswered: [], owed: [] }
+          return self.mail.hooks?.openWork?.(id) ?? []
         } catch (e) {
           console.error(`[mail] ${id.slice(0, 8)}: its open work could not be read (${errorMessage(e)})`)
           return null
@@ -976,9 +889,9 @@ export class SessionManager {
           return null
         }
       },
-      mailGone: (id) => {
+      mailGone: (id, how) => {
         try {
-          self.mail.hooks?.sessionGone(id)
+          self.mail.hooks?.sessionGone(id, how)
         } catch (e) {
           // The trash move has happened and is not undone by the mailbox: the delivery sweep moves the work on at its next run
           console.error(`[mail] ${id.slice(0, 8)}: the work it held could not be moved on (${errorMessage(e)}); the next sweep does it`)
@@ -1013,12 +926,6 @@ export class SessionManager {
       get handoffNotes() {
         return self.handoffNotes
       },
-      get hubAskTurns() {
-        return self.linkedHost.hubAskTurns
-      },
-      get linkedReports() {
-        return self.linkedReports
-      },
       get hostCards() {
         return self.hostCards
       },
@@ -1043,12 +950,11 @@ export class SessionManager {
       listCommands: (...a) => self.toolQueries.listCommands(...a),
       listSessions: (...a) => self.listSessions(...a),
       migrateApprovedMcpServers: (...a) => self.assistantSlot.proposals.migrateApprovedMcpServers(...a),
-      mayRead: (...a) => self.launchInputs.mayRead(...a),
-      get memoryGate() {
-        return self.memoryGate
-      },
       get meta() {
         return self.meta
+      },
+      get trash() {
+        return self.trash
       },
       modelsWithin: (...a) => self.toolQueries.modelsWithin(...a),
       moveChildren: (...a) => self.handoffChildren.moveChildren(...a),
@@ -1057,8 +963,12 @@ export class SessionManager {
       openSession: (...a) => self.openSession(...a),
       assistantMemory: (...a) => self.launchInputs.assistantMemory(...a),
       centraluToolsFor: (...a) => self.centraluToolsFor(...a),
+      sessionReads: (...a) => self.sessionReads(...a),
+      archive: (_callerId, sessionId) => self.trashFlow.archive(sessionId),
+      startAgent: (...a) => self.startAgent(...a),
       onEvent: (e: NormalizedEvent, from?: SessionHandle | null) => self.events.onEvent(e, from),
-      ownTasksRunning: (...a) => self.reports.ownTasksRunning(...a),
+      // The background work the session's tool lists as running, which a turn ending now does not end (#721); a timer it holds is not work
+      ownTasksRunning: (id) => workTasks(self.meta.get(id)?.backgroundTasks ?? []),
       get proposals() {
         return self.assistantSlot.proposals
       },
@@ -1075,23 +985,15 @@ export class SessionManager {
       projectRow: (...a) => self.projectRegistry.projectRow(...a),
       projectTrusted: (...a) => self.projectRegistry.projectTrusted(...a),
       trustGate: (...a) => self.projectRegistry.trustGate(...a),
-      get readGrants() {
-        return self.readGrants
-      },
       get record() {
         return self.record
       },
       get recoveryRepair() {
         return self.recoveryRepair
       },
-      get reports() {
-        return self.reports
-      },
       rememberBackgroundTasks: (...a) => self.launches.rememberBackgroundTasks(...a),
       rename: (...a) => self.rename(...a),
       requireHandle: (...a) => self.requireHandle(...a),
-      respondApproval: (...a) => self.inputs.respondApproval(...a),
-      appNotice: (...a) => self.inputs.appNotice(...a),
       get restartPolicy() {
         return self.restartPolicy
       },
@@ -1100,7 +1002,6 @@ export class SessionManager {
       get resuming() {
         return self.processes.resuming
       },
-      routedCards: (...a) => self.cards.routedCards(...a),
       get running() {
         return self.processes.running
       },
@@ -1110,31 +1011,30 @@ export class SessionManager {
       settingFilesFor: (...a) => self.launchInputs.settingFilesFor(...a),
       settleState: (...a) => self.events.settleState(...a),
       linkedChild: (sessionId) => self.delegationFlow.remote.named(sessionId),
-      skillsPrompt: () => self.launchInputs.skillsPrompt(),
+      assistantSkills: () => self.launchInputs.assistantSkills(),
       sleepSession: (...a) => self.processes.sleepSession(...a),
-      startAgent: (...a) => self.startAgent(...a),
       stopBackgroundTask: (...a) => self.sessionSettings.stopBackgroundTask(...a),
       stopWatchingReconnect: (...a) => self.interruptions.stopWatchingReconnect(...a),
       get store() {
         return self.store
       },
       sweepOrphanHandoffNotes: (...a) => self.handoffNotes.sweepOrphanHandoffNotes(...a),
-      tellSession: (...a) => self.reports.tellSession(...a),
-      tellFromCentralu: (...a) => self.reports.tellFromCentralu(...a),
-      toolProfileOf: (...a) => self.tools.toolProfileOf(...a),
-      assistantChild: (...a) => self.tools.assistantChild(...a),
-      knowsArchived: (...a) => self.tools.knowsArchived(...a),
+      notice: (...a) => self.mail.notice(...a),
+      tellStart: (callerId, told) => self.mail.notice(callerId, self.wiring.texts.parts.startTexts.told(told)),
+      ...self.wiring.texts.parts,
+      roleOf: (...a) => self.tools.roleOf(...a),
       toolLabel: (...a) => self.toolRegistry.toolLabel(...a),
       get tools() {
         return self.tools
       },
-      nameOf: (...a) => self.reports.nameOf(...a),
+      nameOf: (id) => {
+        const m = self.meta.get(id)
+        return m ? labelOf(self.store.messages, m) : id
+      },
       toolProblem: (...a) => self.toolRegistry.toolProblem(...a),
       refusal: (...a) => self.toolRegistry.refusal(...a),
       trashSession: (...a) => self.trash.trashSession(...a),
-      purgeSession: (...a) => self.trash.purgeSession(...a),
       archiveBusy: (...a) => self.trash.archiveBusy(...a),
-      trashIf: (...a) => self.trash.trashIf(...a),
       get trashing() {
         return self.trash.trashing
       },
@@ -1144,14 +1044,9 @@ export class SessionManager {
         return self.inputs.turnObservers
       },
       uiPreferences: (...a) => self.prefs.uiPreferences(...a),
-      untilCard: (...a) => self.cards.untilCard(...a),
-      updateCentraluAsked: (...a) => self.updatesAsked.updateCentraluAsked(...a),
       untilWakeWithdrawn: (...a) => self.processes.untilWakeWithdrawn(...a),
       get updateApplyConsents() {
         return self.updatesAsked.updateApplyConsents
-      },
-      get updateConsents() {
-        return self.updatesAsked.updateConsents
       },
       get versionHint() {
         return self.versionHint
@@ -1181,37 +1076,26 @@ export class SessionManager {
       get meta() {
         return parts.meta
       },
+      seatTexts: this.wiring.texts.seat,
       get children() {
         return parts.children
       },
       get emit() {
         return parts.emit
       },
-      get linkedTasks() {
-        return parts.linkedTasks
-      },
       get proposals() {
         return proposals()
       },
-      agentSession: (...a) => parts.agentSession(...a),
-      answerRoutedCard: (...a) => parts.answerRoutedCard(...a),
-      autoBoundaryOpen: (...a) => parts.autoBoundaryOpen(...a),
-      builderRefOf: (...a) => parts.builderRefOf(...a),
-      createSession: (...a) => parts.createSession(...a),
-      firstTool: (...a) => parts.firstTool(...a),
-      mailTask: (...a) => parts.mailTask(...a),
       projectTrusted: (...a) => parts.projectTrusted(...a),
-      refusesDelegation: (...a) => parts.refusesDelegation(...a),
-      rename: (...a) => parts.rename(...a),
-      routedCards: (...a) => parts.routedCards(...a),
-      send: (...a) => this.inputs.send(...a),
-      startAgent: (...a) => parts.startAgent(...a),
-      takesSendNow: (...a) => parts.takesSendNow(...a),
-      updateCentraluAsked: (...a) => parts.updateCentraluAsked(...a),
+      get sessionTexts() {
+        return parts.sessionTexts
+      },
+      get projectLookupTexts() {
+        return parts.projectLookupTexts
+      },
+      updateCentraluAsked: (...a) => this.updatesAsked.updateCentraluAsked(...a),
       linkedReader: () => this.linkedReader,
       updateSettings: (sessionId, settings, by) => this.updateSettings(sessionId, settings, by),
-      forkFor: (callerId, target, text, readOnly, via, signal) => this.delegationFlow.forkFor(callerId, target, text, readOnly, via, signal),
-      listAgents: (...a) => this.delegationFlow.listAgents(...a),
       createProjectAsked: (sessionId, spec, signal) => this.projectCreation.createProjectAsked(sessionId, spec, signal),
       askAppProject: (sessionId, spec, signal) => this.projectCreation.askAppProject(sessionId, spec, signal),
       createProjectOnMachine: (sessionId, reader, machine, spec, signal) => this.projectCreation.createProjectOnMachine(sessionId, reader, machine, spec, signal),
@@ -1225,9 +1109,7 @@ export class SessionManager {
       appUpkeepRequest: (sessionId, req, signal) => this.appUpkeepFlow.run(sessionId, req, signal),
       housekeepingRequest: (sessionId, req) => this.housekeepingFlow.run(sessionId, req),
       handoff: (callerId, target, opts, signal) => this.handoffFlow.handoff(callerId, target, opts, signal),
-      handoffWait: (callerId, handle, signal) => this.handoffFlow.wait(callerId, handle, signal),
       usageHistory: (p) => this.usageHistory(p),
-      checkApp: (ref) => this.appSessions.checkApp(ref),
       createApp: (params) => this.appSessions.createApp(params),
     })
   }
@@ -1238,30 +1120,35 @@ export class SessionManager {
   }
 
   /** The tools given to an Assistant (FR-11), built over this manager (`assistant-seat.ts`) */
-  private centraluToolsFor(assistantId: string, scopeIds?: string[], own?: OwnView, hubView?: boolean): CentraluTools {
-    return centraluToolsFor(this.seat(), assistantId, scopeIds, own, hubView)
+  centraluToolsFor(sessionId: string): CentraluTools {
+    return centraluToolsFor(this.seat(), sessionId)
   }
 
-  /** The caller's own preset, read at the boundary, never its project's or parent's; one still starting has its created one (#2159) */
-  private autoBoundaryOpen(sessionId: string, boundary?: string): boolean {
-    if ((this.meta.get(sessionId) ?? this.apps.starting.get(sessionId))?.permissionPreset !== 'auto') return false
-    if (boundary) console.error(`[permissions] auto session ${sessionId}: ${boundary} allowed`)
-    return true
+  /** The sessions port (design §10): this computer's sessions and the linked machines', one port over both */
+  private sessionsPort(): SessionsPort {
+    return sessionsAcross(this.parts(), { reader: () => this.linkedReader, remote: () => this.delegationFlow.remote, sessionTexts: this.wiring.texts.parts.sessionTexts, noLinks: this.wiring.texts.parts.remoteTexts.noLinks, address: (id) => this.mail.addressOf(id) })
   }
 
-  /** `AskProjectFlow.askProject` (ask-project-flow.ts), kept on the manager for its callers */
-  askProject(...a: Parameters<AskProjectFlow['askProject']>): ReturnType<AskProjectFlow['askProject']> {
-    return this.askProjectFlow.askProject(...a)
+  /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */
+  sessionReads(callerId: string, hubView?: boolean): SessionReads {
+    return sessionReads(this.seat(), callerId, hubView)
   }
+
+  /**
+   * Whether `action` raises a card for this session (`PRESET_ASKS`), by the caller's own preset read at the boundary, never
+   * its project's or parent's; one still starting has its created one (#2159), one gone is `UNKNOWN_PRESET`
+   */
+  private presetAsks(sessionId: string, action: PresetAction, risky: boolean, log?: string): boolean {
+    const preset = (this.meta.get(sessionId) ?? this.apps.starting.get(sessionId))?.permissionPreset ?? UNKNOWN_PRESET
+    if (asksAbout(preset, action, risky)) return true
+    if (log) console.error(`[permissions] ${preset} session ${sessionId}: ${log} allowed`)
+    return false
+  }
+
 
   /** `AgentStartFlow.startAgent` (start-agent-flow.ts), kept on the manager for its callers */
   startAgent(...a: Parameters<AgentStartFlow['startAgent']>): ReturnType<AgentStartFlow['startAgent']> {
     return this.delegationFlow.starts.startAgent(...a)
-  }
-
-  /** `DelegationFlow.agentSession` (delegation-flow.ts), kept on the manager for its callers */
-  agentSession(...a: Parameters<DelegationFlow['agentSession']>): ReturnType<DelegationFlow['agentSession']> {
-    return this.delegationFlow.agentSession(...a)
   }
 
   /**
@@ -1321,6 +1208,10 @@ export class SessionManager {
   /** `SessionSettings.rename` (session-settings.ts), kept on the manager for its callers */
   rename(...a: Parameters<SessionSettings['rename']>): ReturnType<SessionSettings['rename']> {
     return this.sessionSettings.rename(...a)
+  }
+
+  setStarred(...a: Parameters<SessionSettings['setStarred']>): ReturnType<SessionSettings['setStarred']> {
+    return this.sessionSettings.setStarred(...a)
   }
 
   /**

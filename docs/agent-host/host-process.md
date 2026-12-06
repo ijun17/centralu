@@ -21,8 +21,8 @@ agent-host/src/
 │  ├─ registry.ts       # the tool → adapter map
 │  ├─ claude/           # based on the Claude Agent SDK (incl. centralu-mcp.ts)
 │  └─ codex/            # app-server JSON-RPC client (written here, incl. the stdio bridge)
-├─ sessions/            # SessionManager and the parts moved out of it: delegation, handoff, the session archive (`session-trash.ts`),
-│                       #   Centralu tools, session apps (folder-structure.md §1)
+├─ sessions/            # SessionManager and the parts moved out of it: starts, levels, handoff, the session archive (`session-trash.ts`),
+│                       #   session apps (folder-structure.md §1); Centralu's tools are tools/
 ├─ apps/external/       # external apps: manifest, discovery, runs, broker, capabilities (apps/README.md)
 ├─ views/               # app views: the view host, its CSP, the proxy page, drag relay
 ├─ links/               # linked machines (#82): links, the remote client, install and update over ssh
@@ -45,10 +45,11 @@ agent-host/src/
 
 Usage parsing and the Assistant's MCP surface do **not** have their own directories:
 per-account usage lives in `adapters/<tool>/usage.ts` (it is a per-tool question), and the
-Centralu tools are defined once in `sessions/tool-definitions.ts`, run by
-`sessions/centralu-tools.ts` (which re-exports every name, so most modules import from it) and exposed per
-adapter — in-process for claude, over a stdio bridge for codex. Which seat is shown and may run
-which tool is `sessions/tool-seats.ts`; the texts the answers are built from, `sessions/tool-answers.ts`.
+Centralu tools (`mail`, `sessions`, `app`, and the Assistant's `centralu`) are defined in `tools/*.ts` and
+served and run through one door, `tools/runner.ts`, exposed per adapter — in-process for claude, over a stdio
+bridge for codex. Which role is shown and may run which tool and action is one table, `tools/roles.ts`; the
+answers are built in `tools/answer.ts`, the one system prompt in `tools/system-prompt.ts`
+([tool-profiles.md "One system prompt"](tool-profiles.md)).
 
 **stdout is reserved.** `main.ts` prints exactly one line to it: the handshake the Tauri
 supervisor parses for the port and auth token. Everything else goes to stderr, because that

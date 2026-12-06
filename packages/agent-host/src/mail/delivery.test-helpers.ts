@@ -1,8 +1,4 @@
-import { parseAddress } from './address.js'
-import { MailDelivery, MailWithdrawn, type MailDeliveryOptions, type MailInput, type MailSessions, type ReceiverState } from './delivery.js'
-import { MessageService, type SendInput, type SendResult } from './messages.js'
-import { world as messageWorld } from './messages.test-helpers.js'
-import { MailTurns } from './turns.js'
+import { type MailDeliveryOptions, type MailInput, type MailSessions, type ReceiverState } from './delivery.js'
 
 /**
  * What every delivery test world has: a scheduler that moves only when the test moves `clock` (`advance` runs what falls due, in order, letting each
@@ -20,7 +16,6 @@ export function deliveryCore(clock: { t: number }) {
     if (late) lates.push(late)
     if (behaviour.hold) await behaviour.hold
     // The session's gate, right before the send (`SessionEvents.deliverMail`)
-    if (input.wanted && !input.wanted()) throw new MailWithdrawn()
     if (behaviour.fail) throw behaviour.fail
   }
   const schedule: NonNullable<MailDeliveryOptions['schedule']> = (ms, fn) => {
@@ -47,59 +42,6 @@ export function deliveryCore(clock: { t: number }) {
   }
   const to = (sessionId: string) => delivered.filter((d) => d.sessionId === sessionId)
   return { timers, states, delivered, behaviour, lates, deliver, schedule, advance, to }
-}
-
-/** The session's turn ended (its tool said so): what `observe` hears */
-export const turnEnder = (turns: MailTurns) => (sessionId: string, acted = true) => {
-  if (acted) turns.observe({ type: 'tool_call', sessionId } as never, false)
-  turns.observe({ type: 'turn_complete', sessionId } as never, true)
-}
-
-/**
- * The message service, the turns and the delivery over one in-memory store, with a clock and a scheduler that move only when a test moves them
- * (docs/plans/mailbox.md §8). The sessions of `messages.test-helpers` (a, b in p1; c in p2; x, y in the untrusted px; orc; w, a's child)
- */
-export function deliveryWorld(opts: { heartbeat?: number | null; delivery?: MailDeliveryOptions; keepOpen?: (sessionId: string) => boolean } = {}) {
-  const base = messageWorld()
-  const { store, clock, reach } = base
-  const core = deliveryCore(clock)
-  const { states, schedule, deliver } = core
-  const notes: { sessionId: string; text: string }[] = []
-  const sessions: MailSessions = {
-    receiver: (id) => states.get(id) ?? { kind: 'ready', live: true, quiet: true },
-    note: (sessionId, text) => void notes.push({ sessionId, text }),
-    deliver,
-  }
-  const beat = { value: opts.heartbeat ?? null }
-  // Filled once the turns exist: the service reads a session's turn through it
-  const box: { turns?: MailTurns } = {}
-  const mail = new MessageService(store.mailbox, reach, {
-    hostId: 'hub-aaaaaaaa',
-    now: () => clock.t,
-    turn: (address) => {
-      const party = parseAddress(address)
-      return (party?.kind === 'session' && box.turns?.current(party.sessionId)) || null
-    },
-  })
-  box.turns = new MailTurns(store.mailbox, {
-    now: () => clock.t,
-    ...(opts.keepOpen ? { keepOpen: opts.keepOpen } : {}),
-    askerIn: (sessionId, turn) => mail.requestsIn(mail.sessionAddress(sessionId), turn)[0]?.asker ?? null,
-  })
-  const mailTurns = box.turns
-  const delivery = new MailDelivery(mail, store.mailbox, sessions, {
-    now: () => clock.t,
-    turns: mailTurns,
-    heartbeat: { read: () => beat.value, write: (ms) => void (beat.value = ms) },
-    schedule,
-    ...opts.delivery,
-  })
-  /** `send` with the clock moved on first, so a test's messages come in the order it wrote them */
-  const send = (sender: string, input: Partial<SendInput> & { text: string }): SendResult => {
-    clock.t += 10
-    return mail.send(sender, { to: [], ...input })
-  }
-  return { ...base, ...core, mail, send, turns: mailTurns, notes, delivery, beat, endTurn: turnEnder(mailTurns) }
 }
 
 export const settle = async () => {

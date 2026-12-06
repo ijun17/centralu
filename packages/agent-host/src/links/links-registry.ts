@@ -3,6 +3,7 @@ import type {
   MachineAutostartResult,
   MachineInfo,
   MachineInstallResult,
+  MachineOperation,
   MachineProbe,
   MachineUninstallResult,
   SshHostList,
@@ -172,8 +173,8 @@ export class Links {
     return m.info()
   }
 
-  /** Why installing on or updating the machine would be refused before it starts, or null (#1219) */
-  installRefusal(id: string, kind: 'install' | 'update'): string | null {
+  /** Why an install, update, rollback or uninstall would be refused before it starts, or null (#1219) */
+  installRefusal(id: string, kind: MachineOperation['kind']): string | null {
     return this.need(id).operationRefusal(kind)
   }
 
@@ -223,20 +224,13 @@ export class Links {
   }
 
   /** That machine's "Allow auto from a linked computer", read or set over the link (#1273) */
-  hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'older' | 'unreachable'> {
+  hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'unreachable'> {
     return this.need(id).hubAuto(allowed)
   }
 
   /** Tells every connected machine the agent settings this hub governs (`HUB_SETTINGS`) */
   async offerHubSettings(): Promise<void> {
     await Promise.all([...this.machines.values()].map((m) => m.offerHubSettings()))
-  }
-
-  /** The reverse direction's switch for one machine (#550) */
-  async setAsks(id: string, on: boolean): Promise<MachineInfo> {
-    const m = this.need(id)
-    await m.setAsks(on)
-    return m.info()
   }
 
   private need(id: string): LinkedMachine {

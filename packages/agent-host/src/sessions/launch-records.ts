@@ -3,12 +3,12 @@ import type { CreateSessionOpts, LaunchSettings } from '../adapters/contract.js'
 import { parseJson } from '../dev-services/store/json.js'
 import { isObj } from '../json-value.js'
 import { inTurn } from '../idle.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
+import type { AgentTools } from './ports.js'
 import type { RestartHost } from './restart-policy.js'
-import type { RoutedCardsHost } from './routed-cards.js'
+import type { SessionRoleHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
-import { residentCost } from './tool-cost.js'
-import { codeIntelligenceKey } from './tool-profiles.js'
+import { codeIntelligenceKey } from './session-facts.js'
 
 /**
  * What the launch records reach of the session manager (#428), typed as the manager declares each member. The manager
@@ -17,7 +17,8 @@ import { codeIntelligenceKey } from './tool-profiles.js'
 export type LaunchRecordsHost = Pick<DelegationHost, 'adapters' | 'handles' | 'meta' | 'store' | 'projectTrusted'> &
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
-  Pick<RoutedCardsHost, 'toolProfileOf'> & {
+  Pick<SessionRoleHost, 'roleOf'> & {
+    readonly tools: Pick<AgentTools, 'prefixHash'>
     /** The settings files reachable from the session, by what it is and its project's trust now (decision 3, #92) */
     settingFilesFor: (m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>) => Pick<CreateSessionOpts, 'projectTrusted' | 'noSettingFiles'>
   }
@@ -82,12 +83,7 @@ export class LaunchRecords {
   }
 
   toolPrefixHash(sessionId: string): string | null {
-    const profile = this.host.toolProfileOf(sessionId)
-    const m = this.host.meta.get(sessionId)
-    if (!profile || !m) return null
-    const adapter = this.host.adapters.get(m.tool)
-    if (!adapter) return null
-    return residentCost(profile, adapter.capabilities).prefixHash
+    return this.host.tools.prefixHash(sessionId)
   }
 
   rememberToolPrefix(sessionId: string): void {
@@ -105,7 +101,6 @@ export class LaunchRecords {
       serviceTier: session.serviceTier ?? undefined,
       permissionPreset: session.permissionPreset,
       ...this.host.settingFilesFor(session),
-      toolProfile: this.host.toolProfileOf(session.id) ?? undefined,
       ...(this.codeIntelligenceOffFor(session.id) ? { noCodeIntelligence: true } : {}),
     }
   }

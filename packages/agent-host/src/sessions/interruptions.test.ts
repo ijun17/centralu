@@ -1,22 +1,17 @@
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { sendWork } from './cross-project.test-helpers.js'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AdapterCapabilities, Interruption, NormalizedEvent, ToolName } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL, type AgentAdapter, type CreateSessionOpts, type EventSink, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { PERSON } from '../mail/address.js'
-import { PERSON_TURN_ENDED } from '../mail/last-response.js'
-import { hostMail, mailSessionsOf } from '../mail/host-mail.js'
-import { MAIL_HOST, addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { HOST_FAMILY } from '../os/real.js'
-import { OWN_WORK_SETTLE_MS } from './child-ownership.js'
 import { isNetworkFailure } from './error-kind.js'
-import { RECONNECTING_FLAG_MS, interruptionAfter, interruptionWords, stopOf } from './interruptions.js'
-import { SessionManager } from './manager.js'
+import { RECONNECTING_FLAG_MS, interruptionAfter, stopOf } from './interruptions.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -123,7 +118,7 @@ const ECONNREFUSED = 'API Error: Connection refused — a firewall or proxy may 
 let store: Store
 let root: string
 let events: NormalizedEvent[]
-const hosts: SessionManager[] = []
+const hosts: HostSessionManager[] = []
 
 beforeEach(() => {
   store = new Store()
@@ -141,7 +136,7 @@ afterEach(async () => {
 function host(o: { updateResume?: UpdateResumeFolder } = {}) {
   const claude = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, {
+  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, {
     worktreeRoot: join(root, 'worktrees'),
     ...(o.updateResume ? { updateResume: o.updateResume } : {}),
   })
@@ -155,52 +150,34 @@ function host(o: { updateResume?: UpdateResumeFolder } = {}) {
 async function parentAndChild(h: ReturnType<typeof host>) {
   const project = await trustedProject(h.mgr, root)
   h.mgr.setProjectTrusted(project.id, true)
-  store.permissions.setProjectConsent(project.id, project.id, 'agents')
-  const parent = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })).id
-  const started = await h.mgr.startAgent(parent, { task: 'fix the sidebar indent', wait: false })
+  const parent = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+  const started = await h.mgr.startAgent(parent, { task: 'fix the sidebar indent' })
   if (!started.ok) throw new Error(started.error)
   return { parent, child: started.sessionId, project }
 }
 
-/** The report texts stored in the parent's conversation that name the child: an older build's relayed reports, which this one never writes */
-const reportsTo = (parent: string, child: string) =>
-  store.messages.loadMessages(parent, 50).map((m) => JSON.stringify(m.payload)).filter((t) => /\[Centralu\] The (assigned work|session ended its turn)/.test(t) && t.includes(child))
-/** Centralu's reports to the parent on the tasks it gave the child: with mail wired, the child's last response answers them (docs/plans/mailbox.md §10.6.3) */
-const answersTo = (parent: string, child: string) => {
-  const read = mailReader(store)
-  return read.between('centralu', addressOf(parent), 'report').filter((r) => r.replyTo !== null && read.row(r.replyTo, addressOf(child)) !== undefined)
+/** Centralu's notices in `session`'s mailbox */
+const noticesTo = (session: string) => store.mailbox.feedOf(addressOf(session), { limit: 500 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')
+/** The mail that started `child`, from `parent`, and its row for the child */
+const taskTo = (parent: string, child: string) => {
+  const task = store.mailbox.feedOf(addressOf(child), { limit: 50 }).find((m) => m.sender === addressOf(parent) && m.needsReply)!
+  return { task, row: store.mailbox.recipient(task.id, addressOf(child))! }
 }
-/** Centralu's stop notices to `sender` (docs/plans/mailbox.md "The stop notice"): what a stopped session left unanswered */
-const stopNoticesTo = (sender: string) =>
-  store.mailbox.feedOf(addressOf(sender), { limit: 500 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice' && m.facts.unanswered !== undefined)
-/** The parent's task to the child, as the delegation wrote it (mail wired) */
-const taskTo = (parent: string, child: string) => mailReader(store).tasks(addressOf(parent), child)[0]!
 /** What the start does on its first timer tick (an update's Continue) has run; this waits past it */
 const startNoticesRan = () => new Promise<void>((r) => setTimeout(() => setImmediate(r), 0))
-/**
- * Centralu's notices to `starter` that a session it started stopped, owed it nothing (docs/plans/mailbox.md "The stop notice"): only the mailbox
- * writes them, so a test that needs one wires mail
- */
-const starterNotices = (starter: string) =>
-  store.mailbox.feedOf(addressOf(starter), { limit: 500 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice' && m.facts.about !== undefined)
-/** Centralu's reports in `parent`'s mailbox: with mail wired, a child's report is mail */
-const mailReportsTo = (parent: string) => store.mailbox.feedOf(addressOf(parent), { limit: 500 }).filter((m) => m.sender === 'centralu' && m.kind === 'report')
-/** The starter notice's words, for the stopped session's name and the cause */
-const starterBody = (name: string, cause: string) =>
-  `${name}, which you started, stopped: ${cause}. It owed you no answer. read_session shows where it stopped; send it a message if it should go on.`
+/** The ends of `id`'s turns that say an update cut the turn and Centralu continued it (#1966), as a hub reads them */
+const cutEnds = (id: string) => events.filter((e) => e.type === 'turn_complete' && e.sessionId === id && (e as { turn?: { cut?: true } }).turn?.cut === true)
 const info = (h: ReturnType<typeof host>, id: string) => h.mgr.listSessions().find((s) => s.id === id)!
 const interruptions = (id: string) => events.filter((e) => e.type === 'interruption' && e.sessionId === id)
 
 describe('a turn the network stopped (#698)', () => {
-  it("2026-10-15: a child's own turn fails with ECONNREFUSED; it is marked network and its starter is told, though no report was owed", async () => {
+  it("2026-10-15: a child's own turn fails with ECONNREFUSED: it is marked network, and the reply it owes stays open, with no notice", async () => {
     const a = host()
     wireHostMail(a.mgr, store)
     const { parent, child } = await parentAndChild(a)
     const kid = a.claude.handles.get(child)!
-    // The work it was given finished and was reported
     kid.answer('waiting on pnpm verify with a Monitor')
-    await eventually(() => mailReportsTo(parent).length === 1)
-    expect(info(a, parent).state).toBe('idle')
+    await eventually(() => info(a, child).state !== 'working')
 
     kid.ownTurnFails(ECONNREFUSED)
     expect(info(a, child)).toMatchObject({ state: 'error', interruption: { reason: 'network', detail: ECONNREFUSED } })
@@ -208,55 +185,17 @@ describe('a turn the network stopped (#698)', () => {
     const types = events.filter((e) => e.sessionId === child).map((e) => e.type)
     expect(types.lastIndexOf('interruption')).toBeGreaterThan(types.lastIndexOf('error'))
     expect(interruptions(child).at(-1)).toMatchObject({ interruption: { reason: 'network' } })
-
-    // Its starter, at rest and owed nothing, reads the stop in its mailbox once, with no wake (docs/plans/mailbox.md "The stop notice")
-    const [told, ...more] = starterNotices(parent)
-    expect(more).toEqual([])
-    expect(told).toMatchObject({ sender: 'centralu', kind: 'notice', facts: { about: { session: addressOf(child) }, reason: 'network', quiet: true } })
-    expect(told!.body).toBe(starterBody(info(a, child).name, 'it lost the network'))
-    // Never the tool's own words (#120), and no report: nobody was owed one
-    expect(told!.body).not.toContain('ECONNREFUSED')
-    expect(mailReportsTo(parent)).toHaveLength(1)
-    expect(reportsTo(parent, child)).toEqual([])
+    // A stop the network caused is continued, so it ends nothing (W19 is for the person's Stop, a failure, a limit): the parent is told nothing
+    await startNoticesRan()
+    expect(taskTo(parent, child).row.settled).toBeNull()
+    expect(noticesTo(parent)).toEqual([])
     expect(a.claude.handles.get(parent)!.sent).toEqual([])
-  })
-
-  it('with Centralu continuing it (#1415, on by default), its starter is told once, when the work continues: nothing at the stop', async () => {
-    const a = host()
-    a.mgr.prefs.setUiPreferences({ continueOnNetwork: true })
-    wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
-    const kid = a.claude.handles.get(child)!
-    kid.answer('waiting on pnpm verify with a Monitor')
-    await eventually(() => mailReportsTo(parent).length === 1)
-
-    kid.ownTurnFails(ECONNREFUSED)
-    expect(info(a, child).interruption).toMatchObject({ reason: 'network', autoContinue: { tries: 0 } })
-    expect(starterNotices(parent)).toEqual([])
-    // Another turn of the tool finishing says its API answers: the child goes on
-    a.claude.handles.get(parent)!.emit({ type: 'turn_complete', sessionId: parent })
-    await eventually(() => starterNotices(parent).length === 1)
-    const [told] = starterNotices(parent)
-    expect(told).toMatchObject({ facts: { about: { session: addressOf(child) }, reason: 'continued' } })
-    expect(told!.body).toBe(`${info(a, child).name} lost the network, which is back, so Centralu continued it. What it owes you comes when it answers or ends.`)
-  })
-
-  it('an open task is told unanswered by the stop notice, saying the network stopped it, not that the work failed, with no report', async () => {
-    const a = host()
-    wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
-    a.claude.handles.get(child)!.emit({ type: 'error', sessionId: child, error: { code: 'internal', message: ECONNREFUSED, retryable: true } })
-    await eventually(() => stopNoticesTo(parent).length === 1)
-    expect(stopNoticesTo(parent)[0]!.facts.unanswered).toEqual([{ id: taskTo(parent, child).id, recipient: addressOf(child), why: 'network' }])
-    expect(stopNoticesTo(parent)[0]!.body).toContain('lost the network before it answered')
-    expect(stopNoticesTo(parent)[0]!.body).not.toContain('with an error')
-    expect(answersTo(parent, child)).toEqual([])
   })
 
   it('is kept across a restart, and cleared when the session works again', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
+    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
     await a.mgr.inputs.send(s.id, 'go')
     a.claude.handles.get(s.id)!.ownTurnFails(ECONNREFUSED)
     expect(store.sessions.listSessions().find((x) => x.id === s.id)?.interruption).toMatchObject({ reason: 'network' })
@@ -267,56 +206,20 @@ describe('a turn the network stopped (#698)', () => {
     expect(store.sessions.listSessions().find((x) => x.id === s.id)?.interruption).toBeNull()
   })
 
-  it('an error the network did not cause leaves no interruption, and its starter reads that an error ended the turn, not the network', async () => {
+  it('an error the network did not cause leaves no interruption, and the reply it owes ends with W19 to its parent, saying it failed', async () => {
     const a = host()
     wireHostMail(a.mgr, store)
     const { parent, child } = await parentAndChild(a)
     const kid = a.claude.handles.get(child)!
     kid.answer('done')
-    await eventually(() => mailReportsTo(parent).length === 1)
+    await eventually(() => info(a, child).state !== 'working')
     kid.ownTurnFails('unexpected status 401 Unauthorized')
     expect(info(a, child)).toMatchObject({ state: 'error', interruption: null })
-    // Told with the event that ended the turn, once, and in Centralu's words, never the tool's (#120)
-    const [told, ...more] = starterNotices(parent)
+    const { task, row } = taskTo(parent, child)
+    expect(row.settled).toBe('done')
+    const [told, ...more] = noticesTo(parent)
     expect(more).toEqual([])
-    expect(told).toMatchObject({ facts: { about: { session: addressOf(child) }, reason: 'error', quiet: true } })
-    expect(told!.body).toBe(starterBody(info(a, child).name, 'an error ended its turn'))
-    expect(mailReportsTo(parent)).toHaveLength(1)
-  })
-})
-
-/** A parent that starts a child and waits for its answer in the same call */
-async function waitingParent(h: ReturnType<typeof host>) {
-  const project = await trustedProject(h.mgr, root)
-  h.mgr.setProjectTrusted(project.id, true)
-  store.permissions.setProjectConsent(project.id, project.id, 'agents')
-  const parent = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })).id
-  const call = h.mgr.startAgent(parent, { task: 'fix the sidebar indent', wait: true })
-  await eventually(() => h.claude.handles.size === 2)
-  const child = [...h.claude.handles.keys()].find((id) => id !== parent)!
-  await eventually(() => (h.claude.handles.get(child)?.sent.length ?? 0) > 0)
-  return { parent, child, call }
-}
-
-describe('a caller waiting on the turn (#698)', () => {
-  it('reads the network failure from its own wait, and is not told a second time', async () => {
-    const a = host()
-    wireHostMail(a.mgr, store)
-    const { parent, child, call } = await waitingParent(a)
-    a.claude.handles.get(child)!.emit({ type: 'error', sessionId: child, error: { code: 'internal', message: ECONNREFUSED, retryable: true } })
-    // Its wait told it: no notice of the stop in its mailbox, neither as the starter nor as the giver of the task
-    expect(store.mailbox.feedOf(addressOf(parent), { limit: 500 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')).toEqual([])
-    const r = await call
-    expect(JSON.stringify(r)).toContain('ECONNREFUSED')
-    expect(reportsTo(parent, child)).toEqual([])
-  })
-
-  it("stops waiting when the tool interrupts the turn: no turn_complete follows an interrupt now", async () => {
-    const a = host()
-    const { child, call } = await waitingParent(a)
-    a.claude.handles.get(child)!.emit({ type: 'state_change', sessionId: child, state: 'waiting_input', reason: INTERRUPTED_BY_TOOL })
-    const r = await call
-    expect(JSON.stringify(r)).toContain('its tool interrupted the turn before it finished')
+    expect(told!.body).toContain(`stopped (it failed: unexpected status 401 Unauthorized) without answering your ${task.id}`)
   })
 })
 
@@ -324,7 +227,7 @@ describe('errors that did not end a running turn (#698)', () => {
   it('a crash is not a network stop, whatever its stderr says', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
+    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
     await a.mgr.inputs.send(s.id, 'go')
     a.claude.handles.get(s.id)!.emit({ type: 'error', sessionId: s.id, error: { code: 'adapter_crashed', message: `${ECONNREFUSED}. stderr: fetch failed`, retryable: true } })
     expect(info(a, s.id).interruption ?? null).toBeNull()
@@ -334,7 +237,7 @@ describe('errors that did not end a running turn (#698)', () => {
   it('an error at rest stops no turn, so it offers nothing to continue', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
+    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
     await a.mgr.inputs.send(s.id, 'go')
     a.claude.handles.get(s.id)!.answer('done')
     a.claude.handles.get(s.id)!.emit({ type: 'error', sessionId: s.id, error: { code: 'internal', message: ECONNREFUSED, retryable: true } })
@@ -344,23 +247,20 @@ describe('errors that did not end a running turn (#698)', () => {
 })
 
 describe('a turn its tool interrupted (#698)', () => {
-  it('is told to the Assistant by the stop notice as unanswered, never answered as finished', async () => {
+  it('ends nothing: the reply it owes stays open, and its parent is told nothing', async () => {
     const a = host()
     wireHostMail(a.mgr, store)
     const { parent, child } = await parentAndChild(a)
     a.claude.handles.get(child)!.emit({ type: 'state_change', sessionId: child, state: 'waiting_input', reason: INTERRUPTED_BY_TOOL })
-    await eventually(() => stopNoticesTo(parent).length === 1)
-    expect(stopNoticesTo(parent)[0]!.facts.unanswered).toEqual([{ id: taskTo(parent, child).id, recipient: addressOf(child), why: 'interrupted' }])
-    expect(stopNoticesTo(parent)[0]!.body).toContain("tool interrupted its turn before it answered")
-    // Nothing to do with the network: no waiting for it
-    expect(stopNoticesTo(parent)[0]!.body).toContain('Send it a message to go on.')
-    expect(stopNoticesTo(parent)[0]!.body).not.toContain('network')
-    expect(answersTo(parent, child)).toEqual([])
     expect(info(a, child).interruption).toMatchObject({ reason: 'interrupted' })
+    await startNoticesRan()
+    expect(taskTo(parent, child).row.settled).toBeNull()
+    expect(noticesTo(parent)).toEqual([])
   })
 
   it('stays marked when output comes after it: only a new turn clears it (#1830)', async () => {
     const a = host()
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     const h = a.claude.handles.get(child)!
     h.emit({ type: 'state_change', sessionId: child, state: 'waiting_input', reason: INTERRUPTED_BY_TOOL })
@@ -373,7 +273,7 @@ describe('a turn its tool interrupted (#698)', () => {
   it("the person's Stop is not an interruption to flag: they know", async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
+    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
     await a.mgr.inputs.send(s.id, 'go')
     a.claude.handles.get(s.id)!.emit({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
     expect(info(a, s.id).interruption ?? null).toBeNull()
@@ -385,7 +285,7 @@ describe('a turn a quit stopped (#698)', () => {
   it('a start that resets a session mid-turn to idle leaves a line in its conversation and marks it quit', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
+    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
     await a.mgr.inputs.send(s.id, 'a long job')
     expect(store.sessions.listSessions().find((x) => x.id === s.id)?.state).toBe('working')
 
@@ -398,58 +298,10 @@ describe('a turn a quit stopped (#698)', () => {
     expect(info(b, s.id).lastSeq).toBe(last.seq)
   })
 
-  it("work the person owns (a script started the session, §8.1): the next start releases the task without a report, and the session's own Inbox row says the stop (#2360)", async () => {
-    const a = host()
-    const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
-    // The person's task is written as the RPC writes it, before the first message goes in; this host's mail is not wired
-    hostMail(store, mailSessionsOf(a.mgr, () => true), { hostId: MAIL_HOST }).hooks.personWork!.started(s.id, 'a long job')
-    await a.mgr.inputs.send(s.id, 'a long job')
-    const task = store.mailbox.newestTask(PERSON, addressOf(s.id))!
-    expect(task).toBeDefined()
-
-    // The next start: its mail's ready step releases what the quit cut and tells the senders
-    wireHostMail(host().mgr, store).afterReady()
-    const told = () => store.mailbox.feedOf(PERSON, { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice' && m.facts.unanswered !== undefined)
-    await eventually(() => store.mailbox.recipient(task.id, addressOf(s.id))?.toldAt != null)
-    // Released and told by the session's stopped row, with its Continue: no notice says it again
-    expect(store.mailbox.recipient(task.id, addressOf(s.id))).toMatchObject({ settled: null, releasedWhy: 'quit' })
-    expect(told()).toEqual([])
-    expect(store.mailbox.reportsOn(task.id)).toEqual([])
-    // The start after that finds the session at rest and says nothing
-    wireHostMail(host().mgr, store).afterReady()
-    await startNoticesRan()
-    expect(told()).toEqual([])
-    expect(store.mailbox.reportsOn(task.id)).toEqual([])
-  })
-
-  // The per-request form of main's "a mark the start dropped, cut by a quit" (#1948 step 3): the open task is what the starter is owed
-  it("a task's turn the quit cut: the next start finds the child at rest and tells its sender once, by the stop notice, with no report", async () => {
-    const a = host()
-    wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
-    const task = taskTo(parent, child)
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    // "Quit completely" in the child's turn: the next start finds it at rest, marked quit, and its settle runs past its wait
-    const b = host()
-    expect(info(b, child)).toMatchObject({ state: 'idle', interruption: { reason: 'quit' } })
-    wireHostMail(b.mgr, store).afterReady()
-    await vi.advanceTimersByTimeAsync(OWN_WORK_SETTLE_MS + 1_000)
-    expect(stopNoticesTo(parent).map((n) => n.facts.unanswered)).toEqual([[{ id: task.id, recipient: addressOf(child), why: 'quit' }]])
-    expect(starterNotices(parent)).toEqual([])
-    expect(answersTo(parent, child)).toEqual([])
-    expect(store.mailbox.recipient(task.id, addressOf(child))).toMatchObject({ settled: null, releasedWhy: 'quit' })
-    // The start after that tells nobody again, and answers nothing
-    wireHostMail(host().mgr, store).afterReady()
-    await vi.advanceTimersByTimeAsync(OWN_WORK_SETTLE_MS + 1_000)
-    expect(stopNoticesTo(parent)).toHaveLength(1)
-    expect(answersTo(parent, child)).toEqual([])
-  })
-
   it('a session at rest is left alone by the next start', async () => {
     const a = host()
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
+    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
     await a.mgr.inputs.send(s.id, 'short')
     a.claude.handles.get(s.id)!.answer('done')
     const before = store.messages.loadMessages(s.id, 10).length
@@ -458,65 +310,53 @@ describe('a turn a quit stopped (#698)', () => {
     expect(store.messages.loadMessages(s.id, 10)).toHaveLength(before)
   })
 
-  it('the next start tells a starter that delegated without waiting and was given no task (this host wrote none), quietly, once per child, and only while the starter exists', async () => {
-    // This host's mail is not wired: the delegation wrote no task, so the starter is owed nothing by its child
-    const a = host()
-    const { parent, child, project } = await parentAndChild(a)
-    // A second child whose starter is deleted before the quit: nobody is left to tell
-    const gone = (await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })).id
-    const orphan = await a.mgr.startAgent(gone, { task: 'other work', wait: false })
-    if (!orphan.ok) throw new Error(orphan.error)
-    await a.mgr.trash.trashSession(gone)
-
-    const b = host()
-    // A quit found at the start is told through the mailbox, once it is ready (docs/plans/mailbox.md "The stop notice")
-    wireHostMail(b.mgr, store).afterReady()
-    const [told, ...more] = starterNotices(parent)
-    expect(more).toEqual([])
-    // Owed nothing, at rest: told quietly, not woken
-    expect(told).toMatchObject({ sender: 'centralu', kind: 'notice', facts: { about: { session: addressOf(child) }, reason: 'quit', quiet: true } })
-    expect(told!.body).toBe(starterBody(info(b, child).name, 'Centralu quit during its turn'))
-    // No report besides: the old report path that told the requester of a quit is gone
-    expect(reportsTo(parent, child)).toEqual([])
-    expect(info(b, orphan.sessionId).interruption).toMatchObject({ reason: 'quit' })
-    expect(starterNotices(gone)).toEqual([])
-
-    // The child is at rest now, though still marked: the start after that tells nobody again
-    const c = host()
-    wireHostMail(c.mgr, store).afterReady()
-    await startNoticesRan()
-    expect(info(c, child).interruption).toMatchObject({ reason: 'quit' })
-    expect(starterNotices(parent)).toHaveLength(1)
-    expect(reportsTo(parent, child)).toEqual([])
-  })
-
   it('a requester the same quit cut is not woken at launch: its own Continue covers its children', async () => {
     const a = host()
+    wireHostMail(a.mgr, store)
     const { parent, child } = await parentAndChild(a)
     // The Assistant was mid-turn too, waiting on its child, when the app quit
     await a.mgr.inputs.send(parent, 'keep going while the child works')
     const b = host()
     wireHostMail(b.mgr, store).afterReady()
     await startNoticesRan()
-    // It reads its child's stop at its next turn: the notice wakes nobody, since a wake would start a turn with nobody there
-    const [told, ...more] = starterNotices(parent)
-    expect(more).toEqual([])
-    expect(told).toMatchObject({ facts: { about: { session: addressOf(child) }, reason: 'quit', quiet: true } })
-    expect(reportsTo(parent, child)).toEqual([])
+    // A quit ends nothing: no notice wakes it, which would start a turn with nobody there
+    expect(noticesTo(parent)).toEqual([])
     // Nothing resumed it, so its own stop is still there for the person to see and continue
     expect(b.claude.handles.has(parent)).toBe(false)
     expect(info(b, parent)).toMatchObject({ state: 'idle', interruption: { reason: 'quit' } })
     expect(info(b, child).interruption).toMatchObject({ reason: 'quit' })
   })
 
-  it("the Assistant's list says which children stopped and why", async () => {
+  it("the list of sessions a session's tools read says which children stopped and why", async () => {
     const a = host()
+    wireHostMail(a.mgr, store)
     const { parent, child } = await parentAndChild(a)
     const b = host()
     expect(info(b, child).interruption).toMatchObject({ reason: 'quit' })
-    const r = await b.mgr.runCentraluTool(parent, 'read_session', {})
-    const row = r.text.split('\n').find((l) => l.includes(child))!
-    expect(row).toContain('stopped: Centralu quit during its turn')
+    const row = (await b.mgr.sessionReads(parent).listSessions()).find((r) => r.sessionId === child)
+    expect(row?.interruption).toMatchObject({ reason: 'quit' })
+  })
+})
+
+/*
+ * #1946 (2026-11-03): a session had asked the Assistant in the morning; the person used the Assistant through the day, and a restart
+ * that cut one of the person's turns told the morning's asker its work stopped, and woke it for nothing
+ */
+describe("the person's own turn a quit cut (#1946)", () => {
+  it('is told to nobody: not to the session that started this one', async () => {
+    const a = host()
+    wireHostMail(a.mgr, store)
+    const { parent, child } = await parentAndChild(a)
+    a.claude.handles.get(child)!.answer('indent fixed')
+    await eventually(() => info(a, child).state !== 'working')
+    // The person's own turn, then the quit
+    await a.mgr.inputs.send(child, 'now tidy the imports')
+    expect(info(a, child).state).toBe('working')
+    const b = host()
+    wireHostMail(b.mgr, store).afterReady()
+    await startNoticesRan()
+    expect(info(b, child).interruption).toMatchObject({ reason: 'quit' })
+    expect(noticesTo(parent)).toEqual([])
   })
 })
 
@@ -526,92 +366,6 @@ describe('a turn a quit stopped (#698)', () => {
  * once, as the person's Continue would, through Centralu's channel. On 2026-10-26 the hub updated a linked Windows machine
  * at once with two children in a turn: both turns ended, and their parent had to send each a note by hand to carry on
  */
-/*
- * #1946 (2026-11-03): a session had asked the Assistant in the morning; the person used the Assistant through the day, and a restart
- * that cut one of the person's turns told the morning's asker its work stopped, and woke it for nothing
- */
-describe("the person's own turn a quit cut (#1946)", () => {
-  it('is reported to nobody: not to the session that started this one', async () => {
-    const a = host()
-    wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
-    a.claude.handles.get(child)!.answer('indent fixed')
-    await eventually(() => mailReportsTo(parent).length === 1)
-    // The person's own turn, then the quit
-    await a.mgr.inputs.send(child, 'now tidy the imports')
-    expect(info(a, child).state).toBe('working')
-    const b = host()
-    wireHostMail(b.mgr, store).afterReady()
-    await startNoticesRan()
-    expect(info(b, child).interruption).toMatchObject({ reason: 'quit' })
-    expect(starterNotices(parent)).toEqual([])
-    expect(store.mailbox.feedOf(addressOf(parent), { limit: 500 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')).toEqual([])
-    expect(mailReportsTo(parent)).toHaveLength(1)
-    expect(reportsTo(parent, child)).toEqual([])
-  })
-
-  it("a task still open is told of the stop though the turn was the person's: the stop notice lists it, and wakes its sender", async () => {
-    const a = host()
-    ;(a.claude.capabilities as { backgroundTasks: boolean }).backgroundTasks = true
-    wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
-    // Its own background work runs as its turn ends (#721): not at rest, so the task stays open; the person writes to it
-    a.claude.handles.get(child)!.emit({ type: 'background_tasks', sessionId: child, live: [{ id: 't1', kind: 'shell', description: 'dev server', status: 'running' }] })
-    a.claude.handles.get(child)!.answer('indent fixed, server running')
-    await eventually(() => info(a, child).state !== 'working')
-    expect(mailReportsTo(parent)).toEqual([])
-    await a.mgr.inputs.send(child, 'now tidy the imports')
-    expect(info(a, child).state).toBe('working')
-    const b = host()
-    wireHostMail(b.mgr, store).afterReady()
-    // Owed the task's answer, the parent hears of the quit as a sender owed an answer, and is woken: it waits for that answer
-    const child_ = addressOf(child)
-    const heard = () =>
-      store.mailbox
-        .feedOf(addressOf(parent), { limit: 500 })
-        .filter((m) => m.sender === 'centralu' && ((m.facts.about?.session === child_ && m.facts.reason === 'quit') || (m.facts.unanswered ?? []).some((u) => u.recipient === child_ && u.why === 'quit')))
-    await eventually(() => heard().length > 0)
-    expect(heard()).toHaveLength(1)
-    expect(heard()[0]!.facts.quiet).toBeUndefined()
-    // Not the words for a starter owed nothing: it was owed this answer
-    expect(heard()[0]!.body).not.toContain('It owed you no answer')
-    expect(heard()[0]!.facts.unanswered).toEqual([{ id: taskTo(parent, child).id, recipient: child_, why: 'quit' }])
-  })
-})
-
-/*
- * #1946 (2026-11-03): the notice for a turn a quit cut quoted the turn before's last answer as its "Last response", though the
- * cut turn had written nothing. A cut turn's words are those it said, or none (#1604)
- */
-describe('the words an Assistant reads of a stop (#698)', () => {
-  it('say a stop Centralu gave up continuing, which the conversation has no line of (#2360)', () => {
-    expect(interruptionWords({ reason: 'limit', at: 1, gaveUpAfter: 3 })).toBe('stopped: usage limit (Centralu gave up continuing it after 3 tries)')
-    expect(interruptionWords({ reason: 'network', at: 1, gaveUpAfter: 1 })).toBe('stopped: network error (Centralu gave up continuing it after 1 try)')
-    expect(interruptionWords({ reason: 'limit', at: 1 })).toBe('stopped: usage limit')
-  })
-})
-
-describe('the words of a turn a quit cut (#1946)', () => {
-  it("are that turn's own: none, never the turn before's answer", async () => {
-    const a = host()
-    wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
-    a.claude.handles.get(child)!.answer('indent fixed in the sidebar')
-    await eventually(() => mailReportsTo(parent).length === 1)
-    expect(mailReportsTo(parent)[0]!.facts.answer).toBe('indent fixed in the sidebar')
-    // The child's CLI opens a turn of its own, says nothing, and the app quits
-    a.claude.handles.get(child)!.emit({ type: 'state_change', sessionId: child, state: 'working' })
-    const b = host()
-    wireHostMail(b.mgr, store).afterReady()
-    const [told, ...more] = starterNotices(parent)
-    expect(more).toEqual([])
-    expect(told).toMatchObject({ facts: { about: { session: addressOf(child) }, reason: 'quit', quiet: true } })
-    // The cut turn wrote nothing, and a turn the CLI opened is never quoted: the notice is Centralu's words alone
-    expect(told!.body).toBe(starterBody(info(b, child).name, 'Centralu quit during its turn'))
-    expect(told!.body).not.toContain('indent fixed in the sidebar')
-  })
-})
-
 describe("a turn a linked hub's update cut (#1618)", () => {
   /** What went into the session's process since it was continued: Centralu's note, never a message of the person's */
   const sentTo = (h: ReturnType<typeof host>, id: string) => h.claude.handles.get(id)?.sent ?? []
@@ -624,7 +378,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     await h.mgr.tenure.disposeAll()
   }
 
-  it("is listed by the stop, continued once with Centralu's note; its parent hears nothing until the continued turn's end, which says so (#1966)", async () => {
+  it("is listed by the stop, continued once with Centralu's note; its parent hears nothing, and the continued turn's end says so (#1966)", async () => {
     const f = folder()
     const a = host({ updateResume: f })
     wireHostMail(a.mgr, store)
@@ -654,27 +408,29 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     expect(store.messages.nextSeq(child) - 1).toBeGreaterThan(listedAt)
     expect(b.mgr.tenure.updateContinued().map((c) => c.sessionId)).toEqual([child])
     // Not the person's message: no user row, and the line says what happened
-    expect(store.messages.loadMessages(child, 50).filter((m) => m.role === 'user')).toHaveLength(1)
+    expect(store.messages.loadMessages(child, 50).filter((m) => m.role === 'user')).toEqual([])
     expect(lines(child).some((l) => l.includes('Centralu was updated during this turn, which stopped it; Centralu continued it'))).toBe(true)
     expect(lines(child).some((l) => l.includes('Centralu quit or restarted while this turn was running'))).toBe(false)
 
     // The parent is told nothing of the cut, neither that it stopped nor that it goes on (#1966)
     await startNoticesRan()
-    expect(answersTo(parent, child)).toHaveLength(0)
+    expect(noticesTo(parent)).toEqual([])
 
-    // The continued turn's last response answers the task, once, and says in one line that an update cut the turn and Centralu continued it
+    // The continued turn's end says, once, that an update cut the turn and Centralu continued it
     b.claude.handles.get(child)!.answer('Sidebar indent fixed.')
-    await eventually(() => answersTo(parent, child).length === 1)
-    expect(answersTo(parent, child)[0]!.facts).toMatchObject({ outcome: 'finished', answer: 'Sidebar indent fixed.' })
-    expect(answersTo(parent, child)[0]!.body).toContain('An update of Centralu cut this turn and Centralu continued it.')
+    await eventually(() => cutEnds(child).length === 1)
+    await b.mgr.inputs.send(child, 'and the header')
+    b.claude.handles.get(child)!.answer('Header fixed.')
     await startNoticesRan()
-    expect(answersTo(parent, child)).toHaveLength(1)
-    expect(sentTo(b, child)).toHaveLength(1)
+    expect(cutEnds(child)).toHaveLength(1)
+    expect(noticesTo(parent)).toEqual([])
+    expect(sentTo(b, child)).toHaveLength(2)
   })
 
   it('a host stopped again before the Continue went in leaves the turn listed, and the one after it continues it once (#1618 review D2)', async () => {
     const f = folder()
     const a = host({ updateResume: f })
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     // The new version's host comes up, then is stopped at once (its check failed, and the update puts the old one back)
@@ -698,6 +454,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const f = folder()
     const a = host({ updateResume: f })
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     // A virus scanner holds the list when the next host is done with it: it cannot be removed
@@ -731,6 +488,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     const f = folder()
     const a = host({ updateResume: f })
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     // Held under FileShare.None when the next host reads it (EBUSY), free a moment later
@@ -751,6 +509,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
   it('a list a host from before #1618 never read (a rollback) continues no turn that host or a later stop began (#1626 review)', async () => {
     const f = folder()
     const a = host({ updateResume: f })
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     // Rolled back to a host that knows no list: the turn ends as a quit's there, and the person continues it by hand
@@ -767,7 +526,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     expect(f.ids()).toBeNull()
   })
 
-  it('a list that cannot be written is said with the error, and those turns end as a stop\'s always did', async () => {
+  it('a list that cannot be written is said with the error, and those turns end as a quit\'s do', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     const f = folder()
     f.add = () => {
@@ -780,19 +539,16 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     expect(said.mock.calls.map((c) => String(c[0])).some((l) => l.includes('could not be listed') && l.includes('EPERM: operation not permitted'))).toBe(true)
     const b = host({ updateResume: f })
     expect(info(b, child)).toMatchObject({ state: 'idle', interruption: { reason: 'quit' } })
-    // Its starter, owed its task's answer, reads the quit in its mailbox as that task unanswered and is woken, as for any quit (docs/plans/mailbox.md "The stop notice")
+    // A quit ends nothing: the reply the child owes stays open, and its parent is told nothing
     wireHostMail(b.mgr, store).afterReady()
-    const [told, ...more] = stopNoticesTo(parent)
-    expect(more).toEqual([])
-    expect(told!.facts.unanswered).toEqual([{ id: taskTo(parent, child).id, recipient: addressOf(child), why: 'quit' }])
-    expect(told!.facts.quiet).toBeUndefined()
-    // Told once: not besides as a starter owed nothing
-    expect(starterNotices(parent)).toEqual([])
+    await startNoticesRan()
+    expect(taskTo(parent, child).row.settled).toBeNull()
+    expect(noticesTo(parent)).toEqual([])
     // Nothing continued it: no Continue went in
     expect(b.claude.handles.has(child)).toBe(false)
   })
 
-  it('a Continue the tool takes while a second update stops the host is left to the next host, which continues and tells it once (#1626 review)', async () => {
+  it('a Continue the tool takes while a second update stops the host is left to the next host, which continues it once (#1626 review)', async () => {
     const f = folder()
     const a = host({ updateResume: f })
     wireHostMail(a.mgr, store)
@@ -823,19 +579,17 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     accept!()
     await stopping
     // A host leaving settles nothing: the first stop's list stays, and its own stop lists the turn again, the note included
-    expect(answersTo(parent, child)).toHaveLength(0)
+    expect(taskTo(parent, child).row.settled).toBeNull()
     expect(f.files.size).toBe(2)
     expect(f.ids()).toEqual([child])
-    // The next host continues it, and its parent hears of it once, at the continued turn's end
+    // The next host continues it once, and the continued turn's end says so; its parent is told nothing
     const c = host({ updateResume: f })
     wireHostMail(c.mgr, store)
     await eventually(() => sentTo(c, child).length === 1)
     await eventually(() => f.ids() === null)
-    await startNoticesRan()
-    expect(answersTo(parent, child)).toHaveLength(0)
     c.claude.handles.get(child)!.answer('done')
-    await eventually(() => answersTo(parent, child).length === 1)
-    expect(answersTo(parent, child)[0]!.body).toContain('An update of Centralu cut this turn and Centralu continued it.')
+    await eventually(() => cutEnds(child).length === 1)
+    expect(noticesTo(parent)).toEqual([])
     // The conversation shows one Continue: the leaving host wrote no line of its own for the note it handed over late
     expect(lines(child).filter((l) => l.includes('Centralu continued it'))).toHaveLength(1)
   })
@@ -843,6 +597,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
   it("a Continue the tool takes as the person quits is recorded by its line, so the list left standing names no turn that quit cut (#1626 review)", async () => {
     const f = folder()
     const a = host({ updateResume: f })
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     const b = host({ updateResume: f })
@@ -881,6 +636,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
   it('a host that starts to leave while the session wakes sends it no note, and the next host sends the one (#1626 review)', async () => {
     const f = folder()
     const a = host({ updateResume: f })
+    wireHostMail(a.mgr, store)
     const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     const b = host({ updateResume: f })
@@ -906,7 +662,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     const f = folder()
     const a = host({ updateResume: f })
     const project = await trustedProject(a.mgr, root)
-    const open = async () => (await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })).id
+    const open = async () => (await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
     const [cut, stopped, rest] = [await open(), await open(), await open()]
     for (const id of [cut, stopped]) await a.mgr.inputs.send(id, 'a long job')
     // The person's Stop, which the host took before the update stopped it
@@ -933,7 +689,7 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     const f = folder()
     const a = host({ updateResume: f })
     wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
+    const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     const b = host({ updateResume: f })
     wireHostMail(b.mgr, store)
@@ -947,70 +703,16 @@ describe("a turn a linked hub's update cut (#1618)", () => {
       }
       return h
     }
-    await eventually(() => answersTo(parent, child).length === 1)
-    expect(answersTo(parent, child)[0]!.body).toContain('An update of Centralu cut this turn and Centralu continued it.')
+    await eventually(() => cutEnds(child).length === 1)
     const held = (b.mgr as unknown as { children: { continuedCuts: Set<string> } }).children.continuedCuts
     expect(held.has(child)).toBe(false)
-  })
-
-  it("a continued turn that ends while the child's own background work runs keeps the cut line for the answer that follows that work's end", async () => {
-    const f = folder()
-    const a = host({ updateResume: f })
-    wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
-    await stopForUpdate(a)
-    const b = host({ updateResume: f })
-    ;(b.claude.capabilities as { backgroundTasks: boolean }).backgroundTasks = true
-    wireHostMail(b.mgr, store)
-    await eventually(() => sentTo(b, child).length === 1)
-    const h = b.claude.handles.get(child)!
-    const verify = { id: 'b1', kind: 'shell' as const, description: 'pnpm verify', status: 'running' as const }
-    h.emit({ type: 'background_tasks', sessionId: child, live: [verify] })
-    h.answer('Started verify; waiting for it.')
-    await eventually(() => info(b, child).state !== 'working')
-    expect(answersTo(parent, child)).toEqual([])
-    // The work ends with no turn after it: the settle answers, and says the update cut the turn
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    h.emit({ type: 'background_tasks', sessionId: child, live: [], ended: [{ ...verify, status: 'completed' as const }] })
-    await vi.advanceTimersByTimeAsync(OWN_WORK_SETTLE_MS + 1_000)
-    expect(answersTo(parent, child).map((r) => r.facts.answer)).toEqual(['Started verify; waiting for it.'])
-    expect(answersTo(parent, child)[0]!.body).toContain('An update of Centralu cut this turn and Centralu continued it.')
-  })
-
-  it('a stop after a continued turn ended with its own work running drops the cut line: a later answer does not say an update cut it', async () => {
-    const f = folder()
-    const a = host({ updateResume: f })
-    wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
-    await stopForUpdate(a)
-    const b = host({ updateResume: f })
-    ;(b.claude.capabilities as { backgroundTasks: boolean }).backgroundTasks = true
-    wireHostMail(b.mgr, store)
-    await eventually(() => sentTo(b, child).length === 1)
-    const h = b.claude.handles.get(child)!
-    const verify = { id: 'b1', kind: 'shell' as const, description: 'pnpm verify', status: 'running' as const }
-    h.emit({ type: 'background_tasks', sessionId: child, live: [verify] })
-    h.answer('Started verify; waiting for it.')
-    await eventually(() => info(b, child).state !== 'working')
-    h.emit({ type: 'background_tasks', sessionId: child, live: [], ended: [{ ...verify, status: 'completed' as const }] })
-    // The person writes in, and that turn fails: a stop, whose notice releases what the child owed
-    await b.mgr.inputs.send(child, 'check the logs')
-    h.emit({ type: 'error', sessionId: child, error: { code: 'internal', message: 'boom', retryable: true } })
-    await eventually(() => info(b, child).state === 'error')
-    // New work from the parent: the turn that runs it answers, and it was not cut
-    const sent = sendWork(b.mgr, parent, child, 'and the docs')
-    await eventually(() => info(b, child).state === 'working')
-    h.answer('Docs done.')
-    await sent
-    await eventually(() => answersTo(parent, child).some((r) => r.facts.answer === 'Docs done.'))
-    expect(answersTo(parent, child).filter((r) => r.body.includes('An update of Centralu cut this turn'))).toEqual([])
   })
 
   it('a wake before the Continue went in (a window that sees the machine back) keeps the turn, and the Continue goes in once (#1618 review D4)', async () => {
     const f = folder()
     const a = host({ updateResume: f })
     wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
+    const { child } = await parentAndChild(a)
     await stopForUpdate(a)
     const from = events.length
     const b = host({ updateResume: f })
@@ -1026,36 +728,10 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     const states = events.slice(from).flatMap((e) => (e.type === 'state_change' && e.sessionId === child ? [e.state] : []))
     expect(states.every((s) => s === 'working')).toBe(true)
     b.claude.handles.get(child)!.answer('done')
-    await eventually(() => answersTo(parent, child).length === 1)
-    expect(answersTo(parent, child)[0]!.body).toContain('An update of Centralu cut this turn and Centralu continued it.')
+    await eventually(() => cutEnds(child).length === 1)
   })
 
-  it("work the person owns gets no stop notice: the continued turn's end answers it, once, with the update's line (#1618 review D3, #1966)", async () => {
-    const f = folder()
-    const a = host({ updateResume: f })
-    const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
-    hostMail(store, mailSessionsOf(a.mgr, () => true), { hostId: MAIL_HOST }).hooks.personWork!.started(s.id, 'a long job')
-    await a.mgr.inputs.send(s.id, 'a long job')
-    const task = store.mailbox.newestTask(PERSON, addressOf(s.id))!
-    await stopForUpdate(a)
-
-    const b = host({ updateResume: f })
-    // The mailbox is wired in the same tick as the host is made, before the start's first moment
-    wireHostMail(b.mgr, store)
-    const reports = () => store.mailbox.reportsOn(task.id).filter((m) => m.sender === 'centralu')
-    await eventually(() => sentTo(b, s.id).length === 1)
-    await startNoticesRan()
-    expect(reports()).toHaveLength(0)
-    expect(store.mailbox.newestTask(PERSON, addressOf(s.id))?.id).toBe(task.id)
-    expect(store.mailbox.feedOf(PERSON, { limit: 50 }).filter((m) => m.facts.unanswered !== undefined)).toEqual([])
-    b.claude.handles.get(s.id)!.answer('done')
-    await eventually(() => reports().length === 1)
-    expect(reports()[0]!.facts).toMatchObject({ outcome: 'finished', answer: 'done' })
-    expect(reports()[0]!.body).toBe(`${PERSON_TURN_ENDED}\nAn update of Centralu cut this turn and Centralu continued it.`)
-  })
-
-  it("one that cannot be continued ends as a quit's does: marked stopped, its parent told by the stop notice, and it leaves the list", async () => {
+  it("one that cannot be continued ends as a quit's does: marked stopped, its parent told nothing, and it leaves the list", async () => {
     const f = folder()
     const a = host({ updateResume: f })
     wireHostMail(a.mgr, store)
@@ -1074,10 +750,8 @@ describe("a turn a linked hub's update cut (#1618)", () => {
     }
     await eventually(() => info(b, child).state === 'idle')
     expect(info(b, child).interruption).toMatchObject({ reason: 'quit' })
-    await eventually(() => stopNoticesTo(parent).length === 1)
-    expect(stopNoticesTo(parent)[0]!.facts.unanswered).toEqual([{ id: taskTo(parent, child).id, recipient: addressOf(child), why: 'uncontinued' }])
-    expect(stopNoticesTo(parent)[0]!.body).toContain('Centralu could not continue')
-    expect(answersTo(parent, child)).toEqual([])
+    expect(taskTo(parent, child).row.settled).toBeNull()
+    expect(noticesTo(parent)).toEqual([])
     expect(f.ids()).toBeNull()
     // The stopped mark is a row too: past the listed one (#1626)
     expect(store.messages.nextSeq(child) - 1).toBeGreaterThan(listedAt)
@@ -1096,7 +770,7 @@ describe("what an update's stop ends besides a turn (#1902)", () => {
   /** A session that started a dev server in the background with a Bash call and ended its turn, the server still running */
   async function withDevServer(h: ReturnType<typeof host>) {
     const project = await trustedProject(h.mgr, root)
-    const id = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })).id
+    const id = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
     await h.mgr.inputs.send(id, 'start the dev server')
     const handle = h.claude.handles.get(id)!
     handle.emit({ type: 'tool_call', sessionId: id, callId: 'call-1', summary: { tool: 'Bash', title: 'npm run dev', paths: [] }, input: { command: 'npm run dev -- --port 4000', run_in_background: true } })
@@ -1212,75 +886,11 @@ describe("what an update's stop ends besides a turn (#1902)", () => {
     expect(sentTo(b, id)).toHaveLength(0)
   })
 
-  /*
-   * #1912: a child whose report paused on its own background work was at rest when an update stopped the host. The next host dropped the report
-   * with the work, so its parent, told "a final report follows only if that work ends", waited for good. Now the task stays open while that work
-   * runs (docs/plans/mailbox.md §10.6.3), and is answered once the child is at rest under the next host
-   */
-  describe('a child whose task waited on the work the update stopped (#1912)', () => {
-    async function pausedChild(h: ReturnType<typeof host>) {
-      wireHostMail(h.mgr, store)
-      const { parent, child } = await parentAndChild(h)
-      const handle = h.claude.handles.get(child)!
-      handle.emit({ type: 'tool_call', sessionId: child, callId: 'call-1', summary: { tool: 'Bash', title: 'pnpm e2e', paths: [] }, input: { command: 'pnpm e2e', run_in_background: true } })
-      handle.emit({ type: 'background_tasks', sessionId: child, live: [{ id: 't1', kind: 'shell', description: 'e2e run', parentCallId: 'call-1', status: 'running' }] })
-      handle.answer('Started the e2e run; waiting for it.')
-      await eventually(() => info(h, child).state !== 'working')
-      // Not at rest while that work runs: the task stays open
-      expect(answersTo(parent, child)).toEqual([])
-      return { parent, child }
-    }
-
-    it("its parent's task is answered by the last response of the turn the update's note wakes it for", async () => {
-      const f = memoryUpdateFolder()
-      const a = host({ updateResume: f })
-      const { parent, child } = await pausedChild(a)
-      await stopForUpdate(a)
-      const b = host({ updateResume: f })
-      wireHostMail(b.mgr, store)
-      await eventually(() => sentTo(b, child).length === 1)
-      expect(sentTo(b, child)[0]).toContain('- shell command: "pnpm e2e" (e2e run)')
-      b.claude.handles.get(child)!.answer('The update stopped the e2e run; I ran it again and it passed.')
-      await eventually(() => answersTo(parent, child).length === 1)
-      expect(answersTo(parent, child)[0]!.facts).toMatchObject({ outcome: 'finished', answer: 'The update stopped the e2e run; I ran it again and it passed.' })
-    })
-
-    it("one the note cannot wake is at rest under the next host: the start's settle answers its parent's task with its last response", async () => {
-      vi.spyOn(console, 'error').mockImplementation(() => {})
-      const f = memoryUpdateFolder()
-      const a = host({ updateResume: f })
-      const { parent, child } = await pausedChild(a)
-      await stopForUpdate(a)
-      const b = host({ updateResume: f })
-      const m = wireHostMail(b.mgr, store)
-      const create = b.claude.createSession.bind(b.claude)
-      let tried = false
-      b.claude.createSession = async (opts, emit) => {
-        if (opts.sessionId === child) {
-          tried = true
-          throw new Error('its conversation is gone there')
-        }
-        return create(opts, emit)
-      }
-      await eventually(() => tried && f.ids() === null)
-      await startNoticesRan()
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-      try {
-        m.afterReady()
-        await vi.advanceTimersByTimeAsync(61_000)
-      } finally {
-        m.delivery.stop()
-        vi.useRealTimers()
-      }
-      expect(answersTo(parent, child).map((r) => r.facts.answer)).toEqual(['Started the e2e run; waiting for it.'])
-    })
-  })
-
   it('lists only a session holding something, and only for an update: an empty one and a quit list nothing', async () => {
     const f = memoryUpdateFolder()
     const a = host({ updateResume: f })
     const project = await trustedProject(a.mgr, root)
-    const empty = (await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })).id
+    const empty = (await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
     const busy = (await withDevServer(a)).id
     await stopForUpdate(a)
     expect(f.ids()).toEqual([busy])
@@ -1330,34 +940,10 @@ describe("what an update's stop ends besides a turn (#1902)", () => {
   })
 })
 
-describe('the session a report names', () => {
-  it('is named as read_session lists it, whichever way the turn ended', async () => {
-    const a = host()
-    wireHostMail(a.mgr, store)
-    const { parent, child } = await parentAndChild(a)
-    // A resumed conversation's name is its compaction summary's first line, which the Assistant's list never shows
-    a.mgr.rename(child, 'This session is being continued from a previous conversation that ran out of context.')
-    const listed = (await a.mgr.runCentraluTool(parent, 'read_session', {})).text
-    expect(listed).toContain('(resumed session)')
-    const kid = a.claude.handles.get(child)!
-    kid.answer('done')
-    await eventually(() => mailReportsTo(parent).length === 1)
-    // A turn of its own the network ends: its starter, owed nothing, reads the stop notice
-    kid.ownTurnFails(ECONNREFUSED)
-    const [told, ...more] = starterNotices(parent)
-    expect(more).toEqual([])
-    expect(told?.facts).toMatchObject({ about: { session: addressOf(child) }, reason: 'network' })
-    for (const said of [...mailReportsTo(parent), told!].map((m) => m.body)) {
-      expect(said).not.toContain('This session is being continued')
-    }
-    expect(told!.body).toContain('(resumed session), which you started, stopped: it lost the network.')
-  })
-})
-
 describe('a tool reconnecting for too long (#698)', () => {
   async function working(a: ReturnType<typeof host>) {
     const project = await trustedProject(a.mgr, root)
-    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'normal' })
+    const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
     await a.mgr.inputs.send(s.id, 'go')
     return { id: s.id, h: a.claude.handles.get(s.id)! }
   }

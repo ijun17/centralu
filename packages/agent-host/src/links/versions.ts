@@ -24,11 +24,6 @@ export function compareVersions(hub: MachineSide, remote: MachineSide, accepted:
   return { hub, remote, older, compatible, sameChannel, accepted: compatible && accepted }
 }
 
-/** Whether a link is held only on `MIN_SUPPORTED_VERSION` (#1143): one protocol, a remote below it, and the update named */
-export function heldOnMinimum(v: MachineVersions): boolean {
-  return !v.compatible && v.hub.protocolVersion === v.remote.protocolVersion
-}
-
 /** Whether a link with these versions may connect now: one protocol is enough (#689) */
 export function mayConnect(v: MachineVersions): boolean {
   return v.compatible

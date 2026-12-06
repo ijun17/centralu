@@ -490,7 +490,7 @@ describe('a message sent at the instant of disconnect (#173)', () => {
 describe('linked machines (#82)', () => {
   const box = (over: Partial<MachineInfo> = {}): MachineInfo => ({
     id: 'box', name: 'Box', sshTarget: 'me@box', shell: 'posix', wslDistro: null, command: null, status: 'connected',
-    error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, asks: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false, ...over,
+    error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false, ...over,
   })
 
   it('machine_status replaces that machine\'s row whole', async () => {
@@ -679,7 +679,7 @@ describe('linked machines (#82)', () => {
   it('a reconnect reads again every list a broadcast keeps, the themes too: one missed in the gap never comes again (#2163)', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    const reads = (['refreshThemes', 'refreshPrefs', 'refreshExternalApps', 'refreshAppQuestions', 'refreshMcpProposals', 'refreshSkillProposals', 'refreshProjects', 'refreshHostRequests', 'refreshMachines'] as const).map((k) => vi.spyOn(useStore.getState(), k))
+    const reads = (['refreshThemes', 'refreshPrefs', 'refreshExternalApps', 'refreshMcpProposals', 'refreshSkillProposals', 'refreshProjects', 'refreshHostRequests', 'refreshMachines'] as const).map((k) => vi.spyOn(useStore.getState(), k))
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
     await settle()
@@ -754,7 +754,7 @@ describe('linked machines (#82)', () => {
 describe('a machine the hub says is connected is never shown away (#1611)', () => {
   const box = (over: Partial<MachineInfo> = {}): MachineInfo => ({
     id: 'box', name: 'Box', sshTarget: 'me@box', shell: 'posix', wslDistro: null, command: null, status: 'connected',
-    error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, asks: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false, ...over,
+    error: null, versions: null, lastConnectedAt: null, nextAttemptAt: null, localPort: null, sameLocalPort: false, hostStarted: null, install: null, operation: null, autostart: null, elevated: null, logon: null, handover: null, autoReconnect: true, otherCredentials: null, otherCredentialsMore: 0, ownCredentialGone: false, credentialFileUnreadable: false, ...over,
   })
   const away = () => {
     const st = useStore.getState()

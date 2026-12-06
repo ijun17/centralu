@@ -1,14 +1,15 @@
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { readHandedToken } from './lifecycle/handed-token.js'
+import { MAIL_TEXTS } from './tools/mail-texts.js'
 import { StartSequence, refuse } from './lifecycle/start.js'
 import { parseArgs } from 'node:util'
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mkdirSync, readFileSync, writeSync } from 'node:fs'
-import { APP_VERSION, errorMessage, PROTOCOL_VERSION, RESERVED_APP_IDS, type HostHandover, type HostLogon, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import { APP_VERSION, errorMessage, PROTOCOL_VERSION, RESERVED_APP_IDS, type HostHandover, type HostLogon, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import { hostBuild, startActivityReport } from './keeper-link.js'
-import { activityCounts, inTurn, updateAtRest as updateAtRestOf, type ActivitySnapshot } from './idle.js'
+import { activityCounts, updateAtRest as updateAtRestOf, type ActivitySnapshot } from './idle.js'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 import { DEFAULT_ALLOWED_ORIGINS, HostServer, parseAllowedOrigins } from './transport/server.js'
 import { deriveHttpSecret } from './transport/http.js'
@@ -17,14 +18,12 @@ import { ViewHost } from './views/view-host.js'
 import { attachInlineViews } from './inline-views.js'
 import { OriginPorts, parsePortBook, type PortBook } from './views/origin-ports.js'
 import { UserAppAdoption, adoptedProjectOf, adoptedUserApp } from './user-app-adoption.js'
-import { SessionManager } from './sessions/manager.js'
+import { HostSessionManager } from './host-session-manager.js'
 import { MailPerson, personSessions } from './mail/person.js'
 import { hostMail, mailSessionsOf } from './mail/host-mail.js'
 import { PERSON } from './mail/address.js'
 import { mailPeers } from './links/mail-peers.js'
 import { recordStartingHub } from './sessions/hub-preset.js'
-import { MemoryGate } from './sessions/memory-gate.js'
-import { commandsFor } from './sessions/centralu-tools.js'
 import { readAppFlag } from './sessions/app-access.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
@@ -44,7 +43,7 @@ import { hostUpdateService, hubUpdatesMachines } from './updates.js'
 import { copyFollowsHost, installsByDefault, updateSwitches } from './update-switches.js'
 import { copySwapMayPrompt, familyOf, installedCopyPath } from './os.js'
 import { AgentVersionService } from './agent-versions.js'
-import { signInRecheckFor, ToolSignIns } from './tool-sign-ins.js'
+import { ToolSignIns } from './tool-sign-ins.js'
 import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSetting } from './sessions/sleep.js'
 import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
 import { markOwnChildren } from './dev-services/strays.js'
@@ -80,7 +79,7 @@ import { linkDepsFor, storeProjectOrder } from './links/stored.js'
 import { LinkedHubs } from './links/linked-hubs.js'
 import { reverseCalls } from './links/reverse-calls.js'
 import { LinkedApps } from './links/linked-apps.js'
-import { appsBackNotice, appsBackOn, appsPeers, hubAppCalls, linkedNotices, machineAppCalls } from './links/apps-across.js'
+import { appsBackNotice, appsBackOn, appsPeers, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from './links/apps-across.js'
 import { projectsHome } from './dev-services/project-folder.js'
 import { flagSetting } from './dev-services/store/settings.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
@@ -387,21 +386,17 @@ const events = new Gate<NormalizedEvent>()
 const versionsRef: { current?: AgentVersionService } = {}
 // Putting idle sessions to sleep (#568) hears every session event too: a session that said anything is not quiet
 const sleeperRef: { current?: SessionSleeper } = {}
-/*
- * A turn that found its tool signed out tells every window's tool line at once, and holds the mail to that tool's sessions until a detect
- * finds it signed in, the host's own every few minutes while some waits (tool-sign-ins.ts, #2445); the manager it asks is made below
- */
+// A turn that found its tool signed out tells every window's tool line at once (tool-sign-ins.ts); the manager it asks is made below
 const signIns: ToolSignIns = new ToolSignIns(
   (e) => events.push(e),
   (sessionId): ToolName | undefined => mgr.sessionInfo(sessionId)?.tool,
-  signInRecheckFor({ sessions: (): SessionInfo[] => mgr.listSessions(), adapters, mail: () => mgr.mail.hooks }),
 )
 /*
  * The manager is told the host's own address as a function: the bridge of an adapter that cannot
  * attach a tool in-process connects back through it, and the port is only known after listen().
  */
 let port: number | undefined
-const mgr = new SessionManager(
+const mgr = new HostSessionManager(
   store,
   adapters,
   (e) => {
@@ -415,13 +410,10 @@ const mgr = new SessionManager(
     ...(updateResume ? { updateResume } : {}),
     // The last host recorded that the system was ending (#1397)
     ...(systemEnd ? { systemEnd } : {}),
-    signIns,
   },
 )
 // A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests
 mgr.projectCreation.useProjectsHome(() => projectsHome())
-// New agent sessions start only while the machine has memory for them (#686); wired here, in tests only where it is the subject
-mgr.useMemoryGate(new MemoryGate())
 /*
  * The external app runtime (M4 A). Startup **only scans** — an app process starts only the first
  * time it is needed (performance budget: zero app processes at idle, even with 5 apps installed).
@@ -480,30 +472,17 @@ const userAppAdoption = new UserAppAdoption({
  * The mailbox (docs/plans/mailbox.md, M3a): messages addressed to parties, the reach and the one hold, the turns and guards, the delivery that
  * wakes a receiver with its mail and the version-1 tool mapped onto the message service. Delivery starts once the host is ready (below).
  */
-const hostMailbox = hostMail(store, mailSessionsOf(mgr, () => commandsFor('assistant').includes('mail')), { hostId: hubSelfId(store) })
-const mailDelivery = hostMailbox.delivery
+const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: hubSelfId(store), texts: MAIL_TEXTS })
 mgr.mail.useMail(hostMailbox.hooks)
-// The person's side of the mailbox (§12, M3a-person): the window reads and writes the message tables through the host's one message service
-const mailPerson = new MailPerson(hostMailbox.service, store.mailbox, mailDelivery, {
+// The person's side of the mailbox (design §8): the window reads and writes mail through the host's one mailbox
+const mailPerson = new MailPerson(hostMailbox.mailbox, store.mailbox, {
   session: personSessions((id) => {
     const s = mgr.sessionInfo(id)
     return s ? { name: s.name, state: s.state } : undefined
   }, hostMailbox),
-  projectLabel: (projectId) => hostMailbox.reach.projectLabel(projectId),
-  untrusted: (projectId) => hostMailbox.reach.untrusted(projectId),
-  // A session's turn on a chain, from the turn records while the session is in a turn: the session Mark done and Drop tell, though they stop nothing (C12)
-  turnOn: (id) => {
-    const s = mgr.sessionInfo(id)
-    const turn = s && inTurn(s.state) ? hostMailbox.turns.current(id) : undefined
-    return turn && { work: turn.messageId ?? turn.starter }
-  },
-  tellsNow: (id) => mgr.mail.tellsMailNow(id),
-  tell: (id, text) => mgr.mail.tellMailNow(id, text),
   across: hostMailbox.across,
 })
-hostMailbox.service.onChange((c) => events.push(mailPerson.changeEvent(c)))
-// A session's watches changed (#1324): its header lists them again
-hostMailbox.watches.onChange((sessionId) => events.push({ type: 'watches_changed', sessionId }))
+hostMailbox.mailbox.onChange((c) => events.push(mailPerson.changeEvent(c)))
 // Terminal and command output can arrive before the server exists: a restarted one writes as it starts (HO11, lifecycle/gate.ts)
 const terminals = new TerminalService(screens.push, ptyBroker ? brokerPtyModule(ptyBroker) : undefined)
 // Runner for frequently used commands (#60) — its output rides the same frame lane as the terminal
@@ -733,28 +712,20 @@ const links = new Links(linkDepsFor(store, {
   log: (line) => console.error(line),
   // A child start_agent started on a machine names the session here that started it as its `askedBy` (#1038); the window draws it in that machine's project and points to it from that session (#1416)
   ownerOf: (sessionId) => mgr.linkedHost.remoteAgentParent(sessionId),
-  /*
-   * The reverse direction (#550, docs/plans/remote-hub.md §12.7): who this hub is, offered to a machine whose switch is
-   * on, and the allowlist a machine's call is answered from (ask_project into this computer's projects, nothing else)
-   */
+  // The reverse direction (#550, docs/plans/remote-hub.md §12.7): who this hub is, offered to a machine whose switch is on
   hubSelf: () => ({ id: hubSelfId(store), name: hubName() }),
   hubMail: true,
   // This hub's apps used by the agents its sessions started on a machine (#1938, §13.5)
   hubApps: true,
-  // A machine that took this hub's mail at a connect hears what became of mail that crossed while it was away (#2067 review); the tasks it says never arrived are settled (#2289); a session whose app call a host refused while away hears it is back
-  onOfferAnswered: appsBackOn(linkedApps, { hubs, answered: (machineId, lacks) => hostMailbox.across.offerAnswered(machineId, lacks) }),
-  openTasks: (machineId) => hostMailbox.across.openTasksTo(machineId),
+  // A machine that took this hub's mail at a connect hears what became of mail that crossed while it was away (#2067 review); a session whose app call a host refused while away hears it is back
+  onOfferAnswered: appsBackOn(linkedApps, { hubs, answered: () => hostMailbox.across.changed() }),
   // What the person asked for here and a machine did not do (#2330) reaches them as Centralu's notice in the Inbox
-  tellPerson: (body, dedupeKey) => void hostMailbox.service.notice(PERSON, { body, facts: {}, dedupeKey }),
+  tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
   // When agents compact, how deep and how many: this hub's settings govern the machines it links (#1376, #2621)
   hubSettings: () => hubOffer(mgr.prefs),
   // Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop
   autoUpdate: () => hubUpdatesMachines({ build: BUILD, current: APP_VERSION, autoApply: autoApplyUpdates.read(), draining: hostDrain.draining }),
   reverse: reverseCalls({
-    allowed: (machineId) => store.machines.linkedMachineAsks(machineId),
-    projects: () => mgr.projectsForMachines(),
-    ask: (machine, params, signal, hold) => mgr.machineAsks.ask(machine, params, signal, hold),
-    selfName: hubName,
     // Every session on a machine mails every session this hub reaches, and finds them (#2067, docs/plans/linked-mail.md §5 to §8)
     across: hostMailbox.across,
     apps: {
@@ -768,6 +739,7 @@ const links = new Links(linkDepsFor(store, {
         projectName: projectNameHere,
       }),
       notice: (machine, p) => mgr.apps.linkedNoticeIn(machine.id, p),
+      approve: (machine, p, signal) => mgr.apps.linkedApproveIn(machine, p, signal),
     },
   }),
 }))
@@ -775,18 +747,15 @@ const links = new Links(linkDepsFor(store, {
 hostMailbox.across.usePeers(
   mailPeers({ hostId: hubSelfId(store), selfName: hubName, machines: links, parentOf: (id) => mgr.linkedHost.remoteAgentParent(id), hubs, settings: store.settings }),
 )
-// Work for a linked machine's sessions goes as tasks when it takes them (#1948 step 6)
-mgr.useMachineTasks((id) => links.get(id)?.takesTasks)
-mgr.useLinkedHubs(hubs)
 // The hosts whose apps a session here uses (#1938): this hub's machines, and the hub that started a session here
-linkedApps.usePeers(appsPeers({ machines: links, hubs, settings: store.settings }), appsBackNotice(hostMailbox.service, hubSelfId(store)))
+linkedApps.usePeers(appsPeers({ machines: links, hubs, settings: store.settings }), appsBackNotice(hostMailbox.mailbox, hubSelfId(store)))
 mgr.apps.useLinkedNotices(linkedNotices({ machines: links, hubs }))
-mgr.useHubName(hubName)
+mgr.apps.useLinkedApprovals(linkedApprovals({ machines: links, hubs }))
 mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
 // Grid panels of a linked machine's apps are kept while that machine, and a project app's project, are known (#82)
 mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
 // The Assistant reaches every linked machine's sessions too, each through its own machine (#82 phase 4)
-mgr.useLinkedReader(linkedSessions(() => links.all(), (method, params) => router.handle(method, params)))
+mgr.useLinkedReader((texts) => linkedSessions(() => links.all(), (method, params) => router.handle(method, params), { texts }))
 // The Assistant's list_machines reads the list Settings shows (#1220)
 mgr.useMachineList(() => links.list())
 // And changes them, behind the person's card where it matters (#1219)
@@ -876,7 +845,6 @@ const router: Router = new Router({
     // This machine's project apps used by its hub's sessions (#1938)
     appsAcross: { calls: machineAppCalls(externalApps, { projectName: projectNameHere }), notice: (hub, p) => mgr.apps.linkedNoticeIn(hub.id, p) },
     mail: mailPerson,
-    watches: hostMailbox.watches,
     requests,
   }),
   machines: () => links.all(),
@@ -1000,7 +968,7 @@ const shutdown = new Shutdown({
       agentVersions,
       sleeper,
       compaction: { stop: () => mgr.stopSelfCompaction() },
-      mailDelivery,
+      mailDelivery: hostMailbox.delivery,
       stopActivity: () => stopActivity(),
       stops: { settled: () => stopsSettled() },
       git: { stopAll: () => stopGitChildren() },
@@ -1056,14 +1024,12 @@ setTimeout(() => {
  * is gone, so only one host delivers (§4.2). The sweep is delivery's own, every 60 s.
  */
 setTimeout(() => {
-  // A tool the host before this one held mail for is held until its detect answers, before delivery starts (tool-sign-ins.ts)
-  void signIns.checkAtStart(adapters.keys())
   // What an older build left (§6.3, §9.5): its pending thread mail moves, its report marks and tasks come in step, then delivery starts
   hostMailbox.afterReady()
   // What the folder move could not do, or kept both copies of, reaches the person once; its waits are taken back once it finishes
-  if (folderMove.kind === 'moved') withdrawFolderMoveNotices(store.mailbox, () => hostMailbox.service.announce())
+  if (folderMove.kind === 'moved') withdrawFolderMoveNotices(store.mailbox, () => hostMailbox.mailbox.announce())
   if (folderMove.kind === 'moved' || folderMove.kind === 'blocked') {
-    for (const n of folderMove.notices) hostMailbox.service.notice(PERSON, { body: n.body, facts: n.untilMoved ? { folderMove: true } : {}, dedupeKey: n.key })
+    for (const n of folderMove.notices) hostMailbox.mailbox.notice(PERSON, { body: n.body, facts: n.untilMoved ? { folderMove: true } : {}, dedupeKey: n.key })
   }
 }, 0)
 /*

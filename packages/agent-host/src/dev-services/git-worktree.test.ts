@@ -283,7 +283,7 @@ describe('the base a new worktree forks from (#1484)', () => {
     const base = await resolveForkBase(repo, 'main', { trusted: true })
     expect(base.sha).toBe(remoteTip)
     expect(base.ref).toBe('origin/main')
-    expect(base.note).toBe(`Forked from origin/main at ${remoteTip.slice(0, 9)}, fetched just now`)
+    expect(base.fact).toEqual({ how: 'fetched', there: 'origin/main', sha: remoteTip })
     const path = join(root, 'wt')
     await gitWorktreeAdd(repo, path, 'centralu/x', base.sha ?? undefined, TRUSTED)
     expect(sha(path, 'HEAD')).toBe(remoteTip)
@@ -296,7 +296,7 @@ describe('the base a new worktree forks from (#1484)', () => {
     withRemote()
     commit(repo, 'local-only.txt')
     const base = await resolveForkBase(repo, 'main', { trusted: true })
-    expect(base.note).toMatch(/, fetched just now\. The local main has 1 commit\(s\) the remote does not, which the worktree does not have$/)
+    expect(base.fact).toMatchObject({ how: 'fetched', onlyLocal: { branch: 'main', n: 1 } })
   })
 
   it('a trunk held as "origin/main" and no trunk at all (the remote default) both fork from the remote tip', async () => {
@@ -318,7 +318,7 @@ describe('the base a new worktree forks from (#1484)', () => {
     commit(repo, 'feature.txt')
     const base = await resolveForkBase(repo, 'main', { trusted: true })
     expect(base).toMatchObject({ sha: mainTip, ref: 'main' })
-    expect(base.note).toBe(`This repository has no remote to fetch from, so the worktree forks from the local ref main at ${mainTip.slice(0, 9)}, which may be behind the remote`)
+    expect(base.fact).toEqual({ how: 'fromLocal', why: null, ref: 'main', sha: mainTip })
     // No trunk held: a local main is found
     expect((await resolveForkBase(repo, null, { trusted: true })).sha).toBe(mainTip)
   })
@@ -331,7 +331,7 @@ describe('the base a new worktree forks from (#1484)', () => {
     const base = await resolveForkBase(repo, 'main', { trusted: true })
     // origin/main (as last fetched) is ahead of the stale local main
     expect(base).toMatchObject({ sha: fetched, ref: 'origin/main' })
-    expect(base.note).toContain('Could not fetch origin')
+    expect(base.fact).toMatchObject({ why: expect.stringContaining('Could not fetch origin') })
     // A trunk with no tracking ref: the local one, and it is not HEAD
     fixtureGit(repo, ['update-ref', '-d', 'refs/remotes/origin/main'])
     fixtureGit(repo, ['switch', '-q', '-c', 'feature'])
@@ -343,7 +343,7 @@ describe('the base a new worktree forks from (#1484)', () => {
     const bare = join(root, 'origin.git')
     fixtureGit(repo, ['remote', 'set-url', 'origin', join(root, 'gone.git')])
     const first = await resolveForkBase(repo, 'main', { trusted: true })
-    expect(first.note).toContain('Could not fetch origin')
+    expect(first.fact).toMatchObject({ why: expect.stringContaining('Could not fetch origin') })
     expect(first.unfetched).toBe(true)
     fixtureGit(repo, ['remote', 'set-url', 'origin', bare])
     // The remote is fine now, but the failure is remembered: no fetch, the same words, the local ref
@@ -384,7 +384,7 @@ describe('the base a new worktree forks from (#1484)', () => {
     const base = await resolveForkBase(repo, 'main', { trusted: true, timeoutMs: 1500 })
     expect(Date.now() - started).toBeLessThan(15_000)
     expect(base.sha).toBe(sha(repo, 'main'))
-    expect(base.note).toContain('did not answer within 1500 ms')
+    expect(base.fact).toMatchObject({ why: expect.stringContaining('did not answer within 1500 ms') })
   })
 
   it('an untrusted project is not fetched (a fetch runs the repository\'s network settings)', async () => {
@@ -393,21 +393,21 @@ describe('the base a new worktree forks from (#1484)', () => {
     const base = await resolveForkBase(repo, 'main', { trusted: false })
     expect(base.sha).toBe(stale)
     expect(base.sha).not.toBe(remoteTip)
-    expect(base.note).toContain('not trusted')
+    expect(base.fact).toMatchObject({ why: expect.stringContaining('not trusted') })
   })
 
   it('with no trunk anywhere it forks from HEAD and says so', async () => {
     fixtureGit(repo, ['branch', '-m', 'elsewhere'])
     const base = await resolveForkBase(repo, null, { trusted: true })
     expect(base).toMatchObject({ sha: sha(repo, 'HEAD'), ref: 'HEAD' })
-    expect(base.note).toMatch(/checkout's HEAD at \w{9}, which may not be the trunk$/)
+    expect(base.fact).toEqual({ how: 'noTrunk', sha: sha(repo, 'HEAD') })
   })
 
   it('a repository with no commit yet has no base to record, and git still makes the worktree', async () => {
     const empty = join(root, 'empty')
     fixtureGit(root, ['init', '-q', '-b', 'main', empty])
     const base = await resolveForkBase(empty, 'main', { trusted: true })
-    expect(base).toEqual({ sha: null, ref: 'HEAD', note: 'This repository has no commit yet, so the worktree starts empty' })
+    expect(base).toEqual({ sha: null, ref: 'HEAD', fact: { how: 'noCommit' } })
     const wt = await gitWorktreeAdd(empty, join(root, 'wt-empty'), 'centralu/e', base.sha ?? undefined, TRUSTED)
     expect(wt.branch).toBe('centralu/e')
   })

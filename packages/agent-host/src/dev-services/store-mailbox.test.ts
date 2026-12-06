@@ -5,8 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3'
 import { Store } from './store.js'
-import { MailConflict, MailTargetMissing, type MailFacts, type MailboxRecords, type NewMail, type NewRecipient } from './store/mailbox.js'
-import { turnsOf } from './store/mailbox-turns.test-helpers.js'
+import { MailConflict, MailTargetMissing, type MailFacts, type MailRow, type MailboxRecords, type NewMail, type NewRecipient } from './store/mailbox.js'
 
 const NOW = 1_800_000_000_000
 const DAY = 24 * 60 * 60 * 1000
@@ -71,16 +70,6 @@ describe('writing and the chain', () => {
     expect(box.message(forwarded.id)).toMatchObject({ replyTo: 'h2.m_elsewhere', rootId: 'h2.m_root' })
   })
 
-  it('chain walks back and stops at the root', () => {
-    const { box, send } = world()
-    const ids = [send({ sender: A }, B)]
-    for (let i = 1; i < 12; i++) ids.push(send({ sender: i % 2 ? B : A, replyTo: ids[i - 1] }, i % 2 ? A : B))
-    const last = ids.at(-1) ?? ''
-    expect(box.chain(last, 9).map((m) => m.id)).toEqual(ids.slice(2, 11).reverse())
-    expect(box.chain(ids[2] ?? '', 9).map((m) => m.id)).toEqual([ids[1], ids[0]])
-    expect(box.chain(ids[0] ?? '', 9)).toEqual([])
-  })
-
   it('in any reply tree, each root is the first message of the chain, and the chain reaches it', () => {
     // Seeded random trees: a failing seed can be run again
     for (let seed = 1; seed <= 25; seed++) {
@@ -93,7 +82,11 @@ describe('writing and the chain', () => {
         ids.push(send({ sender: random() < 0.5 ? A : B, replyTo: target }, random() < 0.5 ? A : C))
       }
       for (const id of ids) {
-        const chain = box.chain(id, 100)
+        const chain: MailRow[] = []
+        for (let m = box.message(id); m?.replyTo && chain.length < 100; ) {
+          m = box.message(m.replyTo)
+          if (m) chain.push(m)
+        }
         const top = chain.at(-1) ?? box.message(id)
         expect(top?.replyTo, `seed ${seed}`).toBeNull()
         expect(box.message(id)?.rootId, `seed ${seed}`).toBe(top?.id)
@@ -128,7 +121,7 @@ describe('writing and the chain', () => {
     expect(box.message(a)?.facts.outcome).toBeUndefined()
     expect(box.message(b)?.facts).toEqual({})
     expect(box.message(b)?.facts).toEqual({})
-    expect(box.recipient(a, B)).toMatchObject({ settled: 'legacy', releasedWhy: null })
+    expect(box.recipient(a, B)).toMatchObject({ settled: 'done', releasedWhy: null })
     expect(warn).toHaveBeenCalledTimes(1)
     // A key a newer build added is kept
     db.prepare(`UPDATE mail SET facts = '{"quiet":true,"newer":{"x":1}}' WHERE id = ?`).run(b)
@@ -137,88 +130,58 @@ describe('writing and the chain', () => {
 })
 
 describe('reading', () => {
-  it('byRoot pages oldest first; feedOf lists to and from an address newest first; reportsOn and newestTask', () => {
+  it('feedOf lists to and from an address newest first', () => {
     const { box, send } = world()
     const root = send({ sender: A }, B)
     const r1 = send({ sender: B, replyTo: root }, A)
     const r2 = send({ sender: A, replyTo: r1 }, B)
     const other = send({ sender: C }, B)
-    expect(box.byRoot(root, { limit: 2 }).map((m) => m.id)).toEqual([r1, r2])
-    expect(box.byRoot(root, { before: r1, limit: 5 }).map((m) => m.id)).toEqual([root])
     expect(box.feedOf(A, { limit: 10 }).map((m) => m.id)).toEqual([r2, r1, root])
     expect(box.feedOf(B, { limit: 2, before: other }).map((m) => m.id)).toEqual([r2, r1])
-
-    const task1 = send({ sender: A, kind: 'task' }, B)
-    const task2 = send({ sender: A, kind: 'task' }, B)
-    const rep1 = send({ sender: 'centralu', kind: 'report', replyTo: task1, facts: { outcome: 'paused' } }, A)
-    const rep2 = send({ sender: 'centralu', kind: 'report', replyTo: task1, facts: { outcome: 'finished' } }, A)
-    send({ sender: B, replyTo: task1 }, A)
-    expect(box.reportsOn(task1).map((m) => m.id)).toEqual([rep1, rep2])
-    expect(box.newestTask(A, B)?.id).toBe(task2)
-    box.settle(task2, B, 'reported', NOW)
-    expect(box.newestTask(A, B)?.id).toBe(task1)
-    expect(box.newestTask(B, A)).toBeUndefined()
   })
 })
 
 describe('delivery', () => {
-  it('pendingFor lists what may be delivered, oldest first; due, held, read, withdrawn and gone rows are not', () => {
+  // A withdrawn mail is still delivered: withdrawing takes only its needs-reply mark down (design §5.4)
+  it('pendingFor lists what may be delivered, oldest first, withdrawn too; due, held, read and released rows are not', () => {
     const { box, send } = world()
     const ids = [send({ sender: A }, B), send({ sender: A }, to(B, { dueAt: NOW + 1000 })), send({ sender: A }, to(B, { held: 'policy' })), send({ sender: A }, B), send({ sender: A, needsReply: true }, B), send({ sender: A, needsReply: true }, B)]
     box.markRead(B, [ids[3] ?? ''], NOW)
     box.settle(ids[4] ?? '', B, 'withdrawn', NOW)
-    box.settle(ids[5] ?? '', B, 'gone', NOW)
-    expect(box.pendingFor(B, NOW).map((p) => p.message.id)).toEqual([ids[0]])
-    expect(box.pendingFor(B, NOW + 1000).map((p) => p.message.id)).toEqual([ids[0], ids[1]])
+    box.markReleased(ids[5] ?? '', B, NOW, 'error')
+    expect(box.pendingFor(B, NOW).map((p) => p.message.id)).toEqual([ids[0], ids[4]])
+    expect(box.pendingFor(B, NOW + 1000).map((p) => p.message.id)).toEqual([ids[0], ids[1], ids[4]])
     expect(box.dueRecipients()).toEqual([B])
-    expect(box.hasDue(B, NOW)).toBe(true)
-    expect(box.nextDue(B, NOW)).toBe(NOW + 1000)
 
     box.markAttempt(B, [ids[0] ?? ''], NOW)
     expect(box.interrupted().map((r) => r.messageId)).toEqual([ids[0]])
     box.markDelivered(B, [ids[0] ?? ''], NOW, 7)
     expect(box.recipient(ids[0] ?? '', B)).toMatchObject({ deliveredAt: NOW, turnSeq: 7, attempts: 1 })
-    expect(box.pendingFor(B, NOW).map((p) => p.message.id)).toEqual([])
-    expect(box.pendingFor(B, NOW, true).map((p) => p.message.id)).toEqual([ids[0]])
+    expect(box.pendingFor(B, NOW).map((p) => p.message.id)).toEqual([ids[4]])
+    expect(box.pendingFor(B, NOW, true).map((p) => p.message.id)).toEqual([ids[0], ids[4]])
     expect(box.undeliver(B, [ids[0] ?? ''], NOW)).toEqual([ids[0]])
     expect(box.recipient(ids[0] ?? '', B)).toMatchObject({ deliveredAt: null, turnSeq: null })
   })
 
-  it('the person’s release lets a policy hold go as released and clears the others; dismiss holds against no one', () => {
+  it('a failed try is due again with its error, and a try taken back counts for nothing', () => {
     const { box, send } = world()
-    const pol = send({ sender: A }, to(B, { held: 'policy' }))
-    const unsure = send({ sender: A }, B)
-    box.markUncertain(B, [unsure])
-    const failed = send({ sender: A }, B)
-    box.hold(B, [failed], 'failed')
-    expect(box.heldRows().map((r) => r.messageId)).toEqual([pol, unsure, failed])
-    expect(box.heldPolicy()).toEqual([{ row: expect.objectContaining({ messageId: pol }), senderProject: null }])
-    expect(box.release(B, [pol, unsure], NOW + 5)).toBe(2)
-    expect(box.recipient(pol, B)).toMatchObject({ held: 'released', dueAt: NOW + 5 })
-    expect(box.recipient(unsure, B)?.held).toBeNull()
-    expect(box.dismiss(B, [failed])).toBe(1)
-    expect(box.recipient(failed, B)?.held).toBe('dismissed')
-    expect(box.heldRows()).toEqual([])
-    box.failedTry(B, [unsure], 'busy', NOW + 9)
-    expect(box.recipient(unsure, B)).toMatchObject({ lastError: 'busy', dueAt: NOW + 9 })
-    box.markAttempt(B, [unsure], NOW)
-    box.takeBack(B, [unsure])
-    expect(box.recipient(unsure, B)).toMatchObject({ attemptAt: null, attempts: 0 })
+    const id = send({ sender: A }, B)
+    box.failedTry(B, [id], 'busy', NOW + 9)
+    expect(box.recipient(id, B)).toMatchObject({ lastError: 'busy', dueAt: NOW + 9 })
+    box.markAttempt(B, [id], NOW)
+    box.takeBack(B, [id])
+    expect(box.recipient(id, B)).toMatchObject({ attemptAt: null, attempts: 0 })
   })
 
-  it('a task given again loses its mark whenever it stops waiting for that delivery: dismissed, released, or moved with the role (#2369)', () => {
+  it('a task given again loses its mark whenever it stops waiting for that delivery: released, or moved with the role (#2369)', () => {
     const { box, send } = world()
     const givenAgain = (recipient: string, over: Partial<NewRecipient> = {}) => {
-      const id = send({ sender: A, kind: 'task' }, to(recipient, over))
+      const id = send({ sender: A, needsReply: true }, to(recipient, over))
       box.markDelivered(recipient, [id], NOW, 3)
       expect(box.undeliver(recipient, [id], NOW, { at: NOW + 1 })).toEqual([id])
       expect(box.recipient(id, recipient)?.givenAgainAt).toBe(NOW + 1)
       return id
     }
-    const failed = givenAgain(B)
-    box.hold(B, [failed], 'failed')
-    expect(box.dismiss(B, [failed])).toBe(1)
-    expect(box.recipient(failed, B)?.givenAgainAt).toBeNull()
     const stopped = givenAgain(B)
     expect(box.markReleased(stopped, B, NOW + 2, 'error')).toBe(true)
     expect(box.recipient(stopped, B)?.givenAgainAt).toBeNull()
@@ -227,26 +190,15 @@ describe('delivery', () => {
     expect(box.moveRole(NEW)).toEqual([role])
     expect(box.recipient(role, NEW)?.givenAgainAt).toBeNull()
   })
-
-  it('deleteHeld drops policy rows and a message left with none', () => {
-    const { box, send } = world()
-    const both = send({ sender: A }, to(B, { held: 'policy' }), to(C, { held: 'policy' }))
-    const one = send({ sender: A }, to(B, { held: 'policy' }), C)
-    expect(box.deleteHeld([{ messageId: both, recipient: B }, { messageId: both, recipient: C }, { messageId: one, recipient: B }, { messageId: one, recipient: C }])).toBe(3)
-    expect(box.message(both)).toBeUndefined()
-    expect(box.recipients(one).map((r) => r.recipient)).toEqual([C])
-  })
 })
 
 describe('settling and waiting', () => {
-  it('only needsReply messages and tasks are watched and settled; a held answer keeps the row open until dropped', () => {
+  it('only needsReply messages are watched and settled; a held answer keeps the row open until dropped', () => {
     const { box, send } = world()
     const plain = send({ sender: A }, B)
     const ask = send({ sender: A, needsReply: true }, B, C)
-    const task = send({ sender: A, kind: 'task' }, C)
     expect(box.settle(plain, B, 'done', NOW)).toBe(0)
-    expect(box.watchedFrom(A).map((r) => `${r.messageId}>${r.recipient}`)).toEqual([`${ask}>${B}`, `${ask}>${C}`, `${task}>${C}`])
-    expect(box.watchedTo(C).map((r) => r.messageId)).toEqual([ask, task])
+    expect(box.watchedFrom(A).map((r) => `${r.messageId}>${r.recipient}`)).toEqual([`${ask}>${B}`, `${ask}>${C}`])
 
     box.answerHeld(ask, B, 'h1.m_answer')
     expect(box.recipient(ask, B)).toMatchObject({ settled: null, answerId: 'h1.m_answer' })
@@ -256,99 +208,19 @@ describe('settling and waiting', () => {
     expect(box.settle(ask, B, 'done', NOW)).toBe(0)
     expect(box.recipient(ask, B)).toMatchObject({ settled: 'answered', settledAt: NOW, answerId: 'h1.m_answer2' })
     expect(box.settle(ask, 'all', 'withdrawn', NOW)).toBe(1)
-    expect(box.watchedFrom(A).map((r) => r.messageId)).toEqual([task])
+    expect(box.watchedFrom(A)).toEqual([])
   })
 
-  it('markReleased writes once, and releasedUntold lists a row until markTold', () => {
+  it('markReleased writes once', () => {
     const { box, send } = world()
     const ask = send({ sender: A, needsReply: true }, B, C)
     expect(box.markReleased(ask, B, NOW, 'waited')).toBe(true)
     expect(box.markReleased(ask, B, NOW + 1, 'reminders')).toBe(false)
     expect(box.recipient(ask, B)).toMatchObject({ releasedAt: NOW, releasedWhy: 'waited' })
-    expect(box.releasedUntold(A).map((r) => r.recipient)).toEqual([B])
-    box.markTold([{ messageId: ask, recipient: B }], NOW + 2)
-    expect(box.releasedUntold(A)).toEqual([])
-    expect(box.recipient(ask, B)?.toldAt).toBe(NOW + 2)
-  })
-})
-
-describe('covering (§10.3)', () => {
-  it('finds a watched row sent after the row was delivered with the delivery turn’s starter or no cause as its cause, and not one sent before, with another cause, settled, held or released', () => {
-    const { box, send, db } = world()
-    db.prepare(`INSERT INTO mail_turns (session_id, turn_seq, started_by, started_at, starter_id) VALUES ('b', 3, 'mail', ?, 'h1.m_start')`).run(NOW)
-    const before = send({ sender: B, needsReply: true, createdAt: NOW - 10 }, C)
-    const r = send({ sender: A, needsReply: true, createdAt: NOW }, B)
-    box.markDelivered(B, [r], NOW, 3)
-    const row = () => must(box.recipient(r, B))
-    expect(before).toBeTruthy()
-    const other = send({ sender: B, needsReply: true, causeId: 'h1.m_other', createdAt: NOW + 1 }, C)
-    const plain = send({ sender: B, causeId: 'h1.m_start', createdAt: NOW + 2 }, C)
-    const held = send({ sender: B, needsReply: true, causeId: 'h1.m_start', createdAt: NOW + 3 }, to(C, { held: 'policy' }))
-    expect([other, plain, held]).toHaveLength(3)
-    expect(box.covering(row())).toBeNull()
-
-    const started = send({ sender: B, needsReply: true, causeId: 'h1.m_start', createdAt: NOW + 4 }, C)
-    expect(box.covering(row())?.messageId).toBe(started)
-    box.settle(started, C, 'answered', NOW + 5)
-    expect(box.covering(row())).toBeNull()
-    const own = send({ sender: B, needsReply: true, createdAt: NOW + 6 }, C)
-    expect(box.covering(row())?.messageId).toBe(own)
-    box.markReleased(own, C, NOW + 7, 'waited')
-    expect(box.covering(row())).toBeNull()
-
-    // A task covers while its row is open: it is what the task owes (§10.6.3)
-    const task = send({ sender: B, kind: 'task', causeId: 'h1.m_start', createdAt: NOW + 8 }, C)
-    expect(box.covering(row())?.messageId).toBe(task)
-
-    // A row delivered outside a turn is covered by a send with no cause only
-    const quiet = send({ sender: A, needsReply: true, createdAt: NOW + 9 }, B)
-    box.markDelivered(B, [quiet], NOW + 9, null)
-    box.settle(task, C, 'reported', NOW + 10)
-    send({ sender: B, needsReply: true, causeId: 'h1.m_start', createdAt: NOW + 11 }, C)
-    expect(box.covering(must(box.recipient(quiet, B)))).toBeNull()
-    const free = send({ sender: B, needsReply: true, createdAt: NOW + 12 }, C)
-    expect(box.covering(must(box.recipient(quiet, B)))?.messageId).toBe(free)
   })
 })
 
 describe('guards and counts', () => {
-  it('pairTurnsSince counts turns both ways by address, only those a session’s message started', () => {
-    const { box, send } = world()
-    /** `from`'s message delivered into `recipient`'s turn `turn`, which the first one delivered into it started, or the person's message */
-    const deliver = (from: string, recipient: string, turn: number, at: number, starter: 'mail' | 'person' = 'mail') => {
-      const id = send({ sender: from }, recipient)
-      box.markDelivered(recipient, [id], at, turn)
-      const sessionId = recipient.slice(recipient.indexOf('/') + 1)
-      if (turnsOf(box, sessionId).some((t) => t.turnSeq === turn)) return
-      box.startTurn({ sessionId, turnSeq: turn, messageId: null, starterId: starter === 'person' ? send({ sender: 'person' }, recipient) : id, startedBy: 'mail', startedAt: at })
-    }
-    deliver(A, B, 6, NOW, 'person')
-    deliver(B, A, 1, NOW)
-    deliver(B, A, 1, NOW + 1)
-    deliver(B, A, 2, NOW + 2)
-    deliver(A, B, 5, NOW + 3)
-    deliver(B, A, 9, NOW - 2 * 60 * 60 * 1000)
-    deliver(C, A, 3, NOW)
-    expect(box.pairTurnsSince(A, B, NOW - 60 * 60 * 1000)).toBe(3)
-    expect(box.pairTurnsSince(B, A, NOW - 60 * 60 * 1000)).toBe(3)
-  })
-
-  it('pairTurnsSince counts each task that joined a turn it did not start, the person’s turn too; a task that started its turn counts as that turn', () => {
-    const { box, send } = world()
-    const B_ID = B.slice(B.indexOf('/') + 1)
-    // b's turn 1 the person started; a's two tasks join it
-    box.startTurn({ sessionId: B_ID, turnSeq: 1, messageId: null, starterId: null, startedBy: 'person', startedAt: NOW })
-    for (const at of [NOW + 1, NOW + 2]) {
-      const task = send({ sender: A, kind: 'task', createdAt: at }, B)
-      box.markDelivered(B, [task], at, 1)
-    }
-    // b's turn 2 a's task started: one turn, counted once
-    const work = send({ sender: A, kind: 'task', createdAt: NOW + 3 }, B)
-    box.markDelivered(B, [work], NOW + 3, 2)
-    box.startTurn({ sessionId: B_ID, turnSeq: 2, messageId: work, starterId: work, startedBy: 'mail', startedAt: NOW + 3 })
-    expect(box.pairTurnsSince(A, B, NOW - 60 * 60 * 1000)).toBe(3)
-  })
-
   it('held rows are found by their index, not by a scan of the table (v66)', () => {
     const { db } = world()
     for (const where of [`r.held = 'policy'`, `r.held IS NOT NULL AND r.held NOT IN ('released', 'dismissed')`]) {
@@ -357,48 +229,6 @@ describe('guards and counts', () => {
     }
   })
 
-  it('sameBody finds the same text to the same recipient', () => {
-    const { box, send } = world()
-    send({ sender: A, body: 'hello' }, B)
-    send({ sender: A, body: 'old', createdAt: NOW - DAY }, B)
-    expect(box.sameBody(A, B, 'hello', NOW - 1000)).toBe(true)
-    expect(box.sameBody(A, C, 'hello', NOW - 1000)).toBe(false)
-    expect(box.sameBody(A, B, 'old', NOW - 1000)).toBe(false)
-  })
-
-  it('requestsSince leaves out replies to the Assistant’s needsReply messages and tasks, and clarifications', () => {
-    const { box, send } = world()
-    const since = NOW - 1000
-    const ask = send({ sender: ORC, needsReply: true }, A)
-    const task = send({ sender: ORC, kind: 'task' }, A)
-    const fyi = send({ sender: ORC }, A)
-    const notToA = send({ sender: ORC, needsReply: true }, C)
-    send({ sender: A, replyTo: ask }, ORC)
-    send({ sender: A, replyTo: task }, ORC)
-    send({ sender: A, facts: { clarifies: task } }, ORC)
-    expect(box.requestsSince([A, B], ORC, since)).toBe(0)
-    send({ sender: A, replyTo: fyi }, ORC)
-    send({ sender: A, replyTo: notToA }, ORC)
-    send({ sender: B }, ORC)
-    send({ sender: C }, ORC)
-    send({ sender: A, createdAt: NOW - DAY }, ORC)
-    expect(box.requestsSince([A, B], ORC, since)).toBe(3)
-  })
-
-  it('followUpsTo lists reminders and unanswered notices undelivered or delivered since; refusedRecords by project', () => {
-    const { box, send } = world()
-    const r1 = send({ sender: 'centralu', kind: 'notice', facts: { reminder: 1, of: ['x'] } }, A)
-    const r2 = send({ sender: 'centralu', kind: 'notice', facts: { unanswered: [{ id: 'x', recipient: B, why: 'waited' }] } }, A)
-    const old = send({ sender: 'centralu', kind: 'notice', facts: { reminder: 2, of: ['x'] } }, A)
-    send({ sender: 'centralu', kind: 'notice', facts: { hostCap: true } }, A)
-    box.markDelivered(A, [r1], NOW, 1)
-    box.markDelivered(A, [old], NOW - DAY, 1)
-    expect(box.followUpsTo(A, NOW - 1000).map((r) => r.messageId)).toEqual([r1, r2])
-
-    const refused = send({ sender: 'centralu', kind: 'notice', facts: { refused: { tool: 'start_agent', target: 'q', firstLine: 'do', projectId: 'p1' } } }, to(B, { deliveredAt: NOW, readAt: NOW }))
-    send({ sender: 'centralu', kind: 'notice', facts: { refused: { tool: 'start_agent', target: 'q', firstLine: 'do', projectId: 'p2' } } }, B)
-    expect(box.refusedRecords('p1').map((p) => [p.row.recipient, p.message.id])).toEqual([[B, refused]])
-  })
 })
 
 describe('handoff and trash', () => {
@@ -450,12 +280,11 @@ describe('handoff and trash', () => {
     expect(box.recipient(done, ORC)).toBeDefined()
   })
 
-  it('moveRole and openParties take a row sent to the role under the Assistant’s new name too (#2133)', () => {
+  it('moveRole takes a row sent to the role under the Assistant’s new name too (#2133)', () => {
     const { box, send } = world()
     const NEW = 'session:h1/orc2'
     // A later build writes via 'assistant'; the row waits for the role, not for the session that held it
     const renamed = send({ sender: A, needsReply: true }, to(ORC, { via: 'assistant' }))
-    expect(box.openParties()).not.toContain(ORC)
     expect(box.moveRole(NEW)).toEqual([renamed])
     expect(box.recipient(renamed, NEW)).toMatchObject({ via: 'assistant' })
   })
@@ -504,20 +333,12 @@ describe('retention (§6.4)', () => {
 })
 
 describe('what a store must not trust', () => {
-  it('insert refuses a reply its own chain answers, and chain ends on a loop already stored', () => {
-    const { box, send, db } = world()
+  it('insert refuses a reply its own chain answers', () => {
+    const { box } = world()
     // From another machine, a message can arrive before the one it answers (its root given)
     const x = box.insert(mail({ sender: A, replyTo: 'h2.m_y', rootId: 'h2.m_root' }), [to(B)]).id
     expect(() => box.insert(mail({ id: 'h2.m_y', sender: B, replyTo: x, rootId: 'h2.m_root' }), [to(A)])).toThrow(MailConflict)
     expect(() => box.insert(mail({ id: 'h1.m_self', sender: B, replyTo: 'h1.m_self', rootId: 'h1.m_self' }), [to(A)])).toThrow(expect.objectContaining({ what: 'cycle' }))
-    // A loop written by hand (or by an older or broken writer): the walk stops at its limit
-    const c = send({ sender: A }, B)
-    const d = send({ sender: B, replyTo: c }, A)
-    db.prepare(`UPDATE mail SET reply_to = ? WHERE id = ?`).run(d, c)
-    expect(box.chain(c, 9).map((m) => m.id)).toEqual([d, c, d, c, d, c, d, c, d])
-    db.prepare(`UPDATE mail SET reply_to = id WHERE id = ?`).run(c)
-    expect(box.chain(c, 3)).toHaveLength(3)
-    expect(box.chain(c, 0)).toEqual([])
   })
 
   it('insert refuses a taken id and a recipient listed twice with a typed error, writing nothing', () => {
@@ -549,32 +370,18 @@ describe('what a store must not trust', () => {
     ])
   })
 
-  it('a clarifies that is not a message id is not a clarification, in requestsSince as in facts', () => {
+  it('a clarifies that is not a message id is not a clarification', () => {
     const { box, send, db } = world()
     const id = send({ sender: A }, ORC)
     db.prepare(`UPDATE mail SET facts = '{"clarifies":null}' WHERE id = ?`).run(id)
     expect(box.message(id)?.facts.clarifies).toBeUndefined()
-    expect(box.requestsSince([A], ORC, NOW - 1000)).toBe(1)
   })
 
-  it('byRoot and feedOf before a message that is not stored list nothing, not the first page', () => {
+  it('feedOf before a message that is not stored lists nothing, not the first page', () => {
     const { box, send } = world()
     const root = send({ sender: A }, B)
     send({ sender: B, replyTo: root }, A)
-    expect(box.byRoot(root, { limit: 10 })).toHaveLength(2)
-    expect(box.byRoot(root, { before: 'h1.m_gone', limit: 10 })).toEqual([])
     expect(box.feedOf(A, { before: 'h1.m_gone', limit: 10 })).toEqual([])
-  })
-
-  it('a handoff moves the original’s unread rows that are settled legacy (moved from threads) too', () => {
-    const { box, send, db } = world()
-    const report = send({ sender: 'centralu', kind: 'report' }, A)
-    const readOne = send({ sender: C }, A)
-    box.markRead(A, [readOne], NOW)
-    db.prepare(`UPDATE mail_recipients SET settled = 'legacy', settled_at = ?`).run(NOW)
-    expect(box.moveRows(A, B, 'all')).toEqual([report])
-    expect(box.recipient(report, B)).toMatchObject({ settled: 'legacy', readAt: null })
-    expect(box.recipient(readOne, A)).toBeDefined()
   })
 
   it('the per-recipient reads use an index, not a scan of the tables', () => {
@@ -601,8 +408,6 @@ describe('what a store must not trust', () => {
     box.markDelivered(B, [id], NOW, 1)
     const reads: [string, () => unknown][] = [
       ['pendingFor', () => box.pendingFor(B, NOW, true)],
-      ['pairTurnsSince', () => box.pairTurnsSince(A, B, NOW - 1000)],
-      ['followUpsTo', () => box.followUpsTo(B, NOW - 1000)],
       ['feedOf', () => box.feedOf(B, { limit: 10 })],
     ]
     for (const [name, read] of reads) {
@@ -620,40 +425,24 @@ describe('what a store must not trust', () => {
 })
 
 describe('what the message service reads (M2)', () => {
-  it('unreadFor lists what a recipient may read and has not, delivered or not, and leaves out what is held out, withdrawn, gone or read', () => {
+  it('unreadFor lists what a recipient may read and has not, delivered or not and withdrawn or not, and leaves out what is held out or read', () => {
     const { box, send } = world()
     const plain = send({ sender: A }, B)
     const delivered = send({ sender: C }, B)
     const read = send({ sender: A }, B)
-    const policy = send({ sender: A }, B)
-    const loop = send({ sender: A }, B)
-    const uncertain = send({ sender: A }, B)
+    // Held by an earlier build
+    send({ sender: A }, to(B, { held: 'policy' }))
+    send({ sender: A }, to(B, { held: 'loop' }))
+    const uncertain = send({ sender: A }, to(B, { held: 'uncertain' }))
     const withdrawn = send({ sender: A, needsReply: true }, B)
-    const gone = send({ sender: A, needsReply: true }, B)
     const elsewhere = send({ sender: A }, C)
     box.markDelivered(B, [delivered], NOW, 1)
     box.markRead(B, [read], NOW)
-    box.hold(B, [policy], 'policy')
-    box.hold(B, [loop], 'loop')
-    box.markUncertain(B, [uncertain])
     box.settle(withdrawn, B, 'withdrawn', NOW)
-    box.settle(gone, B, 'gone', NOW)
-    expect(box.unreadFor(B).map((p) => p.row.messageId)).toEqual([plain, delivered, uncertain])
+    expect(box.unreadFor(B).map((p) => p.row.messageId)).toEqual([plain, delivered, uncertain, withdrawn])
     expect(box.unreadFor(B)[0]?.message.id).toBe(plain)
     expect(box.unreadFor(C).map((p) => p.row.messageId)).toEqual([elsewhere])
     expect(box.unreadFor('session:h1/nobody')).toEqual([])
-  })
-
-  it('postsSince counts what a sender sent since, of any kind, to anyone', () => {
-    const { box, send } = world()
-    send({ sender: A, createdAt: NOW - 120_000 }, B)
-    send({ sender: A, createdAt: NOW - 30_000 }, B, C)
-    send({ sender: A, createdAt: NOW - 1_000, kind: 'task' }, C)
-    send({ sender: B, createdAt: NOW - 1_000 }, A)
-    expect(box.postsSince(A, NOW - 60_000)).toBe(2)
-    expect(box.postsSince(A, NOW - 200_000)).toBe(3)
-    expect(box.postsSince(B, NOW - 60_000)).toBe(1)
-    expect(box.postsSince('session:h1/nobody', 0)).toBe(0)
   })
 
   it('movable lists what moveRows moves, and moves nothing', () => {
@@ -685,18 +474,6 @@ describe('what the message service reads (M2)', () => {
     expect(box.recipients(both).map((r) => r.recipient)).toEqual([C])
   })
 
-  it('refusedRecords lists the records of one project, or of every project when none is given', () => {
-    const { box } = world()
-    const refused = (projectId: string, caller: string) =>
-      box.insert(mail({ sender: 'centralu', kind: 'notice', facts: { refused: { tool: 'start_agent', target: 't', firstLine: 'x', projectId } } }), [to(caller)]).id
-    const one = refused('p1', A)
-    const two = refused('p2', B)
-    const three = refused('p1', C)
-    box.insert(mail({ sender: 'centralu', kind: 'notice', facts: { quiet: true } }), [to(A)])
-    expect(box.refusedRecords('p1').map((p) => p.message.id)).toEqual([one, three])
-    expect(box.refusedRecords().map((p) => p.message.id).sort()).toEqual([one, two, three].sort())
-    expect(box.refusedRecords('p9')).toEqual([])
-  })
 })
 
 describe('a chain’s subject has a column of its own (v71, #2229)', () => {
@@ -718,10 +495,12 @@ describe('a question’s choices have a column of their own (v70, #1630)', () =>
     expect(box.message(send({ sender: A }, B))?.choices).toBeNull()
   })
 
-  it('read as none when what is stored is not 2 to 6 strings, and a key of that name in facts is not a choice', () => {
+  it('read as many as the sender gave (design §5.2 caps none), as none when what is stored is not a list of strings, and a key of that name in facts is not a choice', () => {
     const { box, send, db } = world()
     const id = send({ sender: A, needsReply: true }, 'person')
-    for (const raw of ['["only one"]', '{"a":1}', 'not json', '[1,2]']) {
+    db.prepare(`UPDATE mail SET choices = ? WHERE id = ?`).run('["only one"]', id)
+    expect(box.message(id)?.choices).toEqual(['only one'])
+    for (const raw of ['[]', '{"a":1}', 'not json', '[1,2]']) {
       db.prepare(`UPDATE mail SET choices = ? WHERE id = ?`).run(raw, id)
       expect(box.message(id)?.choices).toBeNull()
     }

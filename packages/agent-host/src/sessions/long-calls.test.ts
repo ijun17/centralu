@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
 import { BRIDGE_ANSWER_MS, type AppToolResult } from '../adapters/contract.js'
 import * as kit from '../apps/external/test-helpers.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
@@ -53,7 +54,7 @@ beforeEach(() => {
   w = attachWorld(kit)
   w.plant('p1', 'notes')
   w.rt.refresh()
-  hub = new SessionAppsHub(w.rt, { toolListWaitMs: 10_000 })
+  hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000 })
 })
 
 afterEach(async () => {
@@ -69,9 +70,8 @@ describe('240 seconds — hand back an early result, and the call keeps going', 
     expect(before).toBe(false)
     expect(r.isError).toBe(false)
     expect(runId).toMatch(/^run_/)
-    expect(text(r)).toContain(runId)
-    // The follow-up, written as the `app` call that makes it
-    expect(text(r)).toContain(`app(action="call", app="notes", tool="run_status", args={"run_id": "${runId}"})`)
+    // The run id as a fact; the app tool words the follow-up (tools/app-tool.test.ts)
+    expect(text(r)).toBe('')
     expect(r.structuredContent).toEqual({ runId, status: 'running' })
 
     // The call keeps going — the record still says running, and the app never received a cancellation
@@ -128,9 +128,9 @@ describe('what run_status shows', () => {
   it('appears read-only in every app\'s list, and is called with no approval', async () => {
     // A preset that asks about every write, and a person who denies each card
     const asked: string[] = []
-    const gated = new SessionAppsHub(w.rt, {
+    const gated = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       toolListWaitMs: 10_000,
-      approval: { preset: () => 'safe', bypassed: () => false, ask: async (_id, detail) => (asked.push(detail.raw), 'deny') },
+      approval: { preset: () => 'ask', ask: async (_id, detail) => (asked.push(detail.raw), 'deny') },
     })
     try {
       const a = gated.attach(WORKER)

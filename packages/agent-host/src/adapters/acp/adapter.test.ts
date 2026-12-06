@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { launchRefusal, type AdapterCapabilities, type PermissionPreset } from '@cc/protocol'
+import type { AdapterCapabilities } from '@cc/protocol'
 import type { AgentSpawnSpec } from '../contract.js'
 import { cursorProfile } from '../cursor-agent/index.js'
 import { antigravityProfile } from '../antigravity/index.js'
@@ -58,19 +58,9 @@ describe('the ACP adapter', () => {
   })
 })
 
-describe("Cursor's presets", () => {
-  const caps = cursorProfile().capabilities
-  const refusal = (permissionPreset: PermissionPreset) => launchRefusal(caps, 'Cursor', { permissionPreset, projectTrusted: true })
-
-  it('start it under Auto only: it writes without asking, so no preset that asks before a change can be kept', () => {
-    expect(refusal('auto')).toBeNull()
-    for (const p of ['safe', 'normal', 'edits'] as const) expect(refusal(p)).toMatch(/only under Auto/)
-  })
-})
-
 describe('what the ACP tools keep alike', () => {
   it('is ACP_CAPABILITIES for all three, each overriding only what it measured different', () => {
-    expect(cursorProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, contextUsage: 'none', presets: ['auto'] })
+    expect(cursorProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, contextUsage: 'none' })
     expect(openCodeProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'server' })
     expect(antigravityProfile().capabilities).toStrictEqual({
       ...ACP_CAPABILITIES,

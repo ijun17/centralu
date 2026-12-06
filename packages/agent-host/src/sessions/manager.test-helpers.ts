@@ -1,14 +1,14 @@
 /**
- * What the SessionManager tests share: a fake adapter and its handles, and the world each test starts from
+ * What the HostSessionManager tests share: a fake adapter and its handles, and the world each test starts from
  * (a fresh store, the fake claude and codex adapters, a manager over them and its RPC handler).
  * (A test-only file. Product code never imports it.)
  */
 import { afterEach } from 'vitest'
 import type { AdapterCapabilities, ApprovalDecision, Attachment, NormalizedEvent, ToolName } from '@cc/protocol'
-import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type CentraluTools, type SessionHandle } from '../adapters/contract.js'
+import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 
 export class FakeHandle implements SessionHandle {
@@ -122,7 +122,7 @@ export class FakeAdapter implements AgentAdapter {
   }
   last: FakeHandle | null = null
   /** Tools that come only to the Assistant — the test checks whether they are attached or not. */
-  lastCentraluTools: CentraluTools | undefined
+  lastCentraluTools: SessionToolCalls | undefined
   private handles = new Map<string, FakeHandle>()
   handleOf(id: string) { return this.handles.get(id) }
   /** Creates a situation where the tool fails to start (the resurrection-failure path). */
@@ -201,7 +201,7 @@ export class CwdFiledAdapter extends FakeAdapter {
 }
 
 /** A fresh store, the fake claude and codex adapters, a manager over them and its RPC handler; one per test */
-export function managerWorld(opts: ConstructorParameters<typeof SessionManager>[4] = {}) {
+export function managerWorld(opts: ConstructorParameters<typeof HostSessionManager>[4] = {}) {
   const store = new Store()
   const adapter = new FakeAdapter()
   const events: NormalizedEvent[] = []
@@ -209,7 +209,7 @@ export function managerWorld(opts: ConstructorParameters<typeof SessionManager>[
   const codexAdapter = new FakeAdapter()
   ;(codexAdapter as { tool: ToolName }).tool = 'codex'
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, opts)
+  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, opts)
   const rpc = createRpcHandler(mgr, adapters)
   return { store, adapter, codexAdapter, mgr, events, rpc }
 }

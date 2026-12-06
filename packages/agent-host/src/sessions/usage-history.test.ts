@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { Store } from '../dev-services/store.js'
 import type { UsageBucket } from '../dev-services/store/usage-history.js'
-import { historyRows, MAX_KEYS, NO_PROJECT_KEY, OTHERS_KEY, usageHistory, usageHistoryText } from './usage-history.js'
+import { historyRows, MAX_KEYS, NO_PROJECT_KEY, OTHERS_KEY, usageHistory } from './usage-history.js'
+import { usageHistoryText } from '../tools/centralu/limits.js'
 
 const HOUR = 3_600_000
 // 09:00 local on a day, so the hours below stay inside one local day

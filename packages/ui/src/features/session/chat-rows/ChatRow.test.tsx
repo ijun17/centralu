@@ -214,7 +214,7 @@ describe('ChatRow: approvals and marks', () => {
     expect(mail.html).not.toContain('aria-expanded')
 
     // One that names its messages folds open to them, closed at first
-    const folds = row({ kind: 'mark', seq: 7, text: '1 message from Centralu', mark: 'notice', notice: { head: '', body: '1 message from Centralu', from: 'Centralu', mail: true, delivered: [{ threadId: 't1', messageId: 'm1' }] } })
+    const folds = row({ kind: 'mark', seq: 7, text: '1 message from Centralu', mark: 'notice', notice: { head: '', body: '1 message from Centralu', from: 'Centralu', mail: true, delivered: [{ messageId: 'm1' }] } })
     expect(testIds(folds.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-summary'])
     expect(folds.html).toContain('aria-expanded="false"')
   })
@@ -357,39 +357,6 @@ describe('ChatRow: rows that point elsewhere', () => {
     const { text } = row(tool({ tool: 'propose_worktree_session', title: 'propose_worktree_session' }))
     expect(text).toBe("A worktree session was proposed. New session in this project's ⋯ menu opens the prefilled dialog.")
   })
-
-  it('draws an ask_project call as a Centralu call, still running with no way in yet', () => {
-    const { html, text } = row(tool({ tool: 'mcp__centralu__ask_project', title: 'Docs' }))
-    expect(testIds(html)).toEqual(['ask-project-card', 'ask-project-toggle', 'centralu-call-mark', 'centralu-call-label', 'ask-project-status'])
-    expect(html).toContain('data-centralu-call="centralu"')
-    expect(text).toBe('Asked Docs working…')
-  })
-
-  it('links the session doing the work once the answer names it, and keeps the answer behind the toggle', () => {
-    state = { sessions: { d1: session('d1', { projectId: 'p2', name: 'Docs worker' }) } }
-    const { html, text } = row(tool({ tool: 'ask_project', title: 'Docs', result: 'Answer from [d1] in Docs: it is on page 3', ok: true }))
-    expect(testIds(html)).toEqual(['ask-project-card', 'ask-project-toggle', 'centralu-call-mark', 'centralu-call-label', 'ask-project-status', 'ask-project-open'])
-    expect(text).toBe('Asked Docs answered Docs worker →')
-    expect(html).toContain('title="Open Docs worker"')
-  })
-
-  it('tells a refusal, a session still working and the other project state apart', () => {
-    const refused = row(tool({ tool: 'ask_project', title: 'ask_project', result: 'No such project', ok: false }))
-    expect(refused.text).toBe('Asked another project did not finish No such project')
-    expect(refused.html).toContain('border-dashed')
-    state = { sessions: { d1: session('d1', { projectId: 'p2' }) } }
-    // The host's wording (centralu-tools.ts): the session's name and id, then the project
-    const pending = 'Docs is still working on it in the session "Docs worker" [d1] in Docs. Ask again later.'
-    expect(row(tool({ tool: 'ask_project', title: 'Docs', result: pending })).text).toBe(
-      'Asked Docs still working Session d1 →',
-    )
-    state = {
-      projects: { p2: project('p2', 'Docs') },
-      sessions: { d1: session('d1', { projectId: 'p2', state: 'waiting_approval' }) },
-      chat: { d1: [{ kind: 'user', seq: 1, text: "A task sent through Centralu's ask_project", from: { sessionId: 's1', name: 'Me' } }] },
-    }
-    expect(row(tool({ tool: 'ask_project', title: 'Docs' })).text).toBe('Asked Docs waiting for approval there Session d1 →')
-  })
 })
 
 describe('AskedByRow', () => {
@@ -432,14 +399,15 @@ describe('AttachmentStrip', () => {
 })
 
 describe("ChatRow: Centralu's own tool calls (#730)", () => {
-  it('draws a start_agent call with the Centralu mark, what it did and its job, and opens the child it names', () => {
-    state = { sessions: { c1: session('c1', { name: 'Parser' }) } }
+  it('draws a sessions start with the Centralu mark, what it did and its job, and opens the session its answer names', () => {
+    const id = 'c1a2b3c4-0000-4000-8000-000000000001'
+    state = { sessions: { [id]: session(id, { name: 'Parser' }) } }
     const { html, text } = row(
       tool({
-        tool: 'mcp__centralu__start_agent',
+        tool: 'mcp__centralu__sessions',
         title: 'write the parser (codex, heavy)',
-        centralu: { tool: 'start_agent', label: 'Started an agent' },
-        result: 'the codex session "Parser" [c1] answered, as JSON: "done"',
+        centralu: { tool: 'sessions', label: 'Started a session' },
+        result: 'Started "Parser" (c1a2b3c4). Its report comes to you by mail; meanwhile do other work or end your turn.',
         ok: true,
       }),
     )
@@ -450,8 +418,8 @@ describe("ChatRow: Centralu's own tool calls (#730)", () => {
     expect(html).toContain('border-line-strong')
     expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle', 'centralu-call-mark', 'centralu-call-label', 'tool-card-title', 'centralu-call-open'])
     // The session it reached is a chip with its name (owner, 2026-10-18)
-    expect(text).toBe('Started an agent write the parser (codex, heavy) Parser →')
-    expect(text).not.toContain('mcp__centralu__start_agent')
+    expect(text).toBe('Started a session write the parser (codex, heavy) Parser →')
+    expect(text).not.toContain('mcp__centralu__sessions')
     expect(html).toContain('title="Open Parser"')
   })
 
@@ -490,17 +458,19 @@ describe("ChatRow: Centralu's own tool calls (#730)", () => {
     expect(text).toBe('Project board: list items running… {"status":"Ready"}')
   })
 
-  it("links a session from the answer only for a call that made or reached one; a list's first id is no one's", () => {
-    state = { sessions: { c1: session('c1'), c2: session('c2') } }
-    const listing = row(tool({ tool: 'mcp__centralu__agent_session', title: 'Listed its agents', centralu: { tool: 'agent_session', label: 'Listed its agents' }, result: '- "a" [c1] · claude · finished\n- "b" [c2] · claude · working' }))
+  it("links a session from the answer only for a start; a list's first id is no one's, nor one two sessions share", () => {
+    const [a, b] = ['c1a2b3c4-0000-4000-8000-000000000001', 'c1a2b3c4-0000-4000-8000-000000000002']
+    state = { sessions: { [a]: session(a), [b]: session(b) } }
+    const call = { tool: 'mcp__centralu__sessions', title: 'parser', centralu: { tool: 'sessions', label: 'Found sessions' } }
+    const listing = row(tool({ ...call, result: 'Sessions:\n- "a" (c1a2b3c4) · finished\n- "b" (c1a2b3c4) · working' }))
     expect(testIds(listing.html)).not.toContain('centralu-call-open')
-    const recall = row(tool({ tool: 'mcp__centralu__recall', title: 'parser', centralu: { tool: 'recall', label: 'Searched past conversations' }, result: '- [p] s · then\n    → read_session(sessionId="c1")  [c1]' }))
-    expect(testIds(recall.html)).not.toContain('centralu-call-open')
+    const shared = row(tool({ ...call, centralu: { tool: 'sessions', label: 'Started a session' }, result: 'Started "a" (c1a2b3c4). Its report comes to you by mail.' }))
+    expect(testIds(shared.html)).not.toContain('centralu-call-open')
   })
 
   it('gives no link to a session that is gone', () => {
     state = { sessions: {} }
-    const gone = row(tool({ tool: 'mcp__centralu__start_agent', title: 'job', centralu: { tool: 'start_agent', label: 'Started an agent', sessionId: 'deleted' }, result: 'the claude session "job" [deleted] answered' }))
+    const gone = row(tool({ tool: 'mcp__centralu__sessions', title: 'job', centralu: { tool: 'sessions', label: 'Started a session' }, result: 'Started "job" (dead0000). Its report comes to you by mail.' }))
     expect(testIds(gone.html)).not.toContain('centralu-call-open')
   })
 

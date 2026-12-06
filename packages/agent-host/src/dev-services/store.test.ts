@@ -42,7 +42,7 @@ function seeded() {
   s.sessions.upsertSession({
     id: 's1', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'New session',
     autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
-    createdAt: Date.now(), waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+    createdAt: Date.now(), waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
     ...sessionLiveDefaults(),
   })
   return s
@@ -56,7 +56,7 @@ function gridSession(s: Store, id: string, projectId: string) {
   s.sessions.upsertSession({
     id, projectId, kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle',
     lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
-    verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null,
+    verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
     parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
   })
 }
@@ -121,7 +121,7 @@ describe('v10 migration — allows a session with no project', () => {
       id: 'orc', projectId: null, kind: 'orchestrator', tool: 'claude', externalId: null, name: 'Assistant',
       autoNamed: false, state: 'idle', lastReadSeq: 0, lastSeq: 0,
       createdAt: 1, waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null,
-      permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
+      permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
     expect(store.sessions.listSessions().find((x) => x.id === 'orc')?.projectId).toBeNull()
     // Closed before the folder goes: Windows cannot delete a file that is still open
@@ -274,7 +274,7 @@ describe('migrations (E-0)', () => {
 
     // v4: model and permission are also attached to an existing session (with default values)
     const migrated = store.sessions.listSessions().find((s) => s.id === 's1')
-    expect(migrated).toMatchObject({ model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null })
+    expect(migrated).toMatchObject({ model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null })
 
     store.close()
     rmSync(dir, { recursive: true, force: true })
@@ -403,7 +403,7 @@ describe('migration v5 — the original conversation an import inherited', () =>
       id: 's-import', projectId: 'p1', kind: 'worker' as const, tool: 'claude' as const, externalId: 'ext-new',
       name: 'Imported conversation', autoNamed: true, state: 'idle' as const,
       lastReadSeq: 0, lastSeq: 0, createdAt: Date.now(), waitingSince: null, live: true,
-      model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal' as const, importedFrom: 'ext-old', worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+      model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask' as const, importedFrom: 'ext-old', worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
       ...sessionLiveDefaults(),
     }
     store.sessions.upsertSession(base)
@@ -424,7 +424,7 @@ describe('migration v7 — reasoning effort', () => {
     id: 's-x', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'Session',
     autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
     createdAt: Date.now(), waitingSince: null, live: true,
-    model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+    model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
     ...sessionLiveDefaults(),
     ...over,
   })
@@ -457,7 +457,7 @@ describe('migration v18 — response length', () => {
     id: 's-x', projectId: 'p1', kind: 'worker', tool: 'codex', externalId: null, name: 'Session',
     autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
     createdAt: Date.now(), waitingSince: null, live: true,
-    model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+    model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
     ...sessionLiveDefaults(),
     ...over,
   })
@@ -504,7 +504,7 @@ describe('migration v8 — sidebar order', () => {
         id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: id,
         autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
         createdAt: Date.now(), waitingSince: null, live: true,
-        model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+        model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
         ...sessionLiveDefaults(),
       })
     }
@@ -544,7 +544,7 @@ describe('migration v9 — the grid layout', () => {
         id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: id,
         autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
         createdAt: Date.now(), waitingSince: null, live: true,
-        model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+        model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
         ...sessionLiveDefaults(),
       })
     }
@@ -736,11 +736,12 @@ describe('remembered consents between projects across builds (#384)', () => {
   it('a kind a newer build added stays in the store but is not listed here', () => {
     const s = seeded()
     s.projects.addProject({ id: 'p2', path: '/tmp/p2', name: 'p2' })
-    s.permissions.setProjectConsent('p1', 'p2', 'delegate')
+    s.permissions.setProjectConsent('p1', 'p2', 'apps')
     const db = (s as unknown as { db: Database.Database }).db
-    db.prepare(`INSERT INTO project_consents (from_project_id, to_project_id, kind, decided_at) VALUES ('p1', 'p2', 'files', 1)`).run()
-    expect(s.permissions.listProjectConsents().map((c) => c.kind)).toEqual(['delegate'])
-    expect(db.prepare(`SELECT kind FROM project_consents ORDER BY kind`).all()).toEqual([{ kind: 'delegate' }, { kind: 'files' }])
+    // 'delegate' is one an earlier build kept (ask_project's, #2633): read as any kind this build does not know
+    db.prepare(`INSERT INTO project_consents (from_project_id, to_project_id, kind, decided_at) VALUES ('p1', 'p2', 'files', 1), ('p1', 'p2', 'delegate', 1)`).run()
+    expect(s.permissions.listProjectConsents().map((c) => c.kind)).toEqual(['apps'])
+    expect(db.prepare(`SELECT kind FROM project_consents ORDER BY kind`).all()).toEqual([{ kind: 'apps' }, { kind: 'delegate' }, { kind: 'files' }])
     s.close()
   })
 })
@@ -756,7 +757,7 @@ describe('the Assistant marker (kind)', () => {
       id, projectId, kind, tool: 'claude', externalId: null, name: id,
       autoNamed: false, state: 'idle', lastReadSeq: 0, lastSeq: 0,
       createdAt: 1, waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null,
-      permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
+      permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
 
   it('the Assistant is null when there is no marker', () => {
@@ -1139,7 +1140,7 @@ describe('v17 migration — context usage survives a restart', () => {
     id: 'worked', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'Worked session',
     autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
     createdAt: 1, waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null,
-    permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+    permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
     ...sessionLiveDefaults(),
     ...over,
   })
@@ -1213,7 +1214,7 @@ describe('WAL checkpoint', () => {
     s.sessions.upsertSession({
       id: 's1', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'New session',
       autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
-      createdAt: Date.now(), waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+      createdAt: Date.now(), waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
       ...sessionLiveDefaults(),
     })
     for (let i = 1; i <= 200; i++) {
@@ -1304,7 +1305,7 @@ describe('v21 migration — merges delta rows into messages', () => {
       id: 's1', projectId: 'p1', kind: 'worker', tool: 'codex', externalId: null, name: 'New session',
       autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
       createdAt: Date.now(), waitingSince: null, live: true, model: null, effort: null, verbosity: null,
-      serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+      serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
       ...sessionLiveDefaults(),
     })
     // The exact shape observed in the real data: one token is one row
@@ -1431,7 +1432,7 @@ describe('v29 migration — narrows a trampled timestamp using its neighbor', ()
       id: 's1', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'Session',
       autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
       createdAt: Date.now(), waitingSince: null, live: true, model: null, effort: null, verbosity: null,
-      serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+      serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
       ...sessionLiveDefaults(),
     })
     s0.messages.appendMessages([
@@ -1481,16 +1482,11 @@ describe('worktree_setup round-trip (#69)', () => {
   })
 })
 
-/** #1161 item 2: a project's instructions for started agents, an app setting of the project */
-describe('agent instructions of a project (#1161 item 2)', () => {
-  it('save, read back, clear with an empty text, and go with the project', () => {
+/** #1161 item 2, removed: the instructions an earlier build kept for a project go with it */
+describe('agent instructions an earlier build kept (#1161 item 2)', () => {
+  it('go with the project', () => {
     const s = seeded()
-    expect(s.projects.agentInstructions('p1')).toBe('')
-    s.projects.setAgentInstructions('p1', 'Never use git stash.')
-    expect(s.projects.agentInstructions('p1')).toBe('Never use git stash.')
-    s.projects.setAgentInstructions('p1', '')
-    expect(s.settings.appSetting('agent_instructions:p1')).toBeNull()
-    s.projects.setAgentInstructions('p1', 'Use pwsh.')
+    s.settings.setAppSetting('agent_instructions:p1', 'Use pwsh.')
     s.trash.deleteProject('p1')
     expect(s.settings.appSetting('agent_instructions:p1')).toBeNull()
   })
@@ -1815,7 +1811,7 @@ describe('the session archive (#204)', () => {
     s.sessions.upsertSession({
       id, projectId, kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle',
       lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
-      verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null,
+      verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
       parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(), ...over,
     })
 
@@ -2042,16 +2038,15 @@ describe('migration v44 — consent from one project to another', () => {
   it('remembers a pair per direction and kind, lists it, and forgets it on revoke', () => {
     const s = seeded()
     s.projects.addProject({ id: 'p2', path: '/tmp/p2', name: 'p2' })
-    expect(s.permissions.getProjectConsent('p1', 'p2', 'delegate')).toBeNull()
-    s.permissions.setProjectConsent('p1', 'p2', 'delegate')
-    expect(s.permissions.getProjectConsent('p1', 'p2', 'delegate')).toMatchObject({ fromProjectId: 'p1', toProjectId: 'p2', kind: 'delegate' })
-    // The other direction and the other kind are separate consents
-    expect(s.permissions.getProjectConsent('p2', 'p1', 'delegate')).toBeNull()
     expect(s.permissions.getProjectConsent('p1', 'p2', 'apps')).toBeNull()
-    s.permissions.setProjectConsent('p1', 'p2', 'delegate')
+    s.permissions.setProjectConsent('p1', 'p2', 'apps')
+    expect(s.permissions.getProjectConsent('p1', 'p2', 'apps')).toMatchObject({ fromProjectId: 'p1', toProjectId: 'p2', kind: 'apps' })
+    // The other direction and the other kind are separate consents
+    expect(s.permissions.getProjectConsent('p2', 'p1', 'apps')).toBeNull()
+    s.permissions.setProjectConsent('p1', 'p2', 'apps')
     expect(s.permissions.listProjectConsents()).toHaveLength(1)
-    expect(s.permissions.forgetProjectConsent('p1', 'p2', 'delegate')).toBe(true)
-    expect(s.permissions.forgetProjectConsent('p1', 'p2', 'delegate')).toBe(false)
+    expect(s.permissions.forgetProjectConsent('p1', 'p2', 'apps')).toBe(true)
+    expect(s.permissions.forgetProjectConsent('p1', 'p2', 'apps')).toBe(false)
     expect(s.permissions.listProjectConsents()).toEqual([])
     s.close()
   })
@@ -2060,9 +2055,9 @@ describe('migration v44 — consent from one project to another', () => {
     const s = seeded()
     s.projects.addProject({ id: 'p2', path: '/tmp/p2', name: 'p2' })
     s.projects.addProject({ id: 'p3', path: '/tmp/p3', name: 'p3' })
-    s.permissions.setProjectConsent('p1', 'p2', 'delegate')
+    s.permissions.setProjectConsent('p1', 'p2', 'apps')
     s.permissions.setProjectConsent('p2', 'p3', 'apps')
-    s.permissions.setProjectConsent('p1', 'p3', 'delegate')
+    s.permissions.setProjectConsent('p1', 'p3', 'apps')
     s.trash.deleteProject('p2')
     expect(s.permissions.listProjectConsents().map((c) => `${c.fromProjectId}>${c.toProjectId}`)).toEqual(['p1>p3'])
     s.close()

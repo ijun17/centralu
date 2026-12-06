@@ -1180,12 +1180,11 @@ async function measureEngine(
           const from = streamers[i % streamers.length]!
           wire.inject({
             type: 'mail_changed',
-            threadId: `perf.t_${i}`,
             toPerson: true,
             arrived: {
               messageId: `perf.m_${i}`,
               from: { address: `session:perf/${from.id}`, kind: 'session', sessionId: from.id, name: null, state: 'working' },
-              kind: 'report',
+              needsReply: false,
               preview: `Report ${i}: the window keeps what it was sent`,
             },
           })

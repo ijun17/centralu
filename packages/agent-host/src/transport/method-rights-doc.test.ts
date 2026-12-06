@@ -20,15 +20,26 @@ describe('what the limited credential may call, written down (#1405)', () => {
  */
 type WindowCall = { method: string; at: string; carded: boolean }
 
+/** A host card with no `action` stands under every preset (`PRESET_ASKS` decides only the ones that name one) */
+const raisesAlways = (l: string) => l.includes('askHost(') && !l.includes('action')
+
+/** The shared change card a flow's `ask` goes through (sessions/host-cards.ts), read for raising its card under every preset */
+function changeCardRaisesAlways(): boolean {
+  const lines = readFileSync(repo('packages/agent-host/src/sessions/host-cards.ts'), 'utf8').split('\n')
+  const at = lines.findIndex((l) => l.startsWith('export const askChange ='))
+  return at >= 0 && lines.slice(at, at + 2).some(raisesAlways)
+}
+
 function windowCalls(): WindowCall[] {
   const dir = repo('packages/agent-host/src/sessions')
+  const shared = changeCardRaisesAlways()
   const calls: WindowCall[] = []
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
     const lines = readFileSync(`${dir}/${file}`, 'utf8').split('\n')
     if (!lines.some((l) => l.includes('callWindow('))) continue
-    // The card helper of this file must raise its card under every preset, or a carded call proves nothing
+    // The card helper of this file must raise its card under every preset, itself or through a shared change card that does, or a carded call proves nothing
     const helper = lines.findIndex((l) => /^ {2}private async ask\(/.test(l))
-    const helperRaisesAlways = helper >= 0 && lines.slice(helper, helper + 4).some((l) => l.includes('alwaysAsk: true'))
+    const helperRaisesAlways = helper >= 0 && lines.slice(helper, helper + 4).some((l) => raisesAlways(l) || (shared && /\baskChange\(/.test(l)))
     let start = 0
     lines.forEach((line, i) => {
       // A class member starts at two spaces of indent: everything from there to this line is its body so far
@@ -57,17 +68,6 @@ function cardedBefore(lines: string[], start: number, at: number): boolean {
 }
 
 /**
- * Calls the Assistant cards in some cases that the limited credential runs, each with why. Anything else the
- * assistant cards and the limited credential would run fails the test below: decide its class, or add it here.
- */
-const REREAD = 'a read, made again after Allow to check that what the card named has not changed'
-const CARDED_YET_EVERYDAY: Record<string, string> = {
-  'apps.list': REREAD,
-  'prefs.get': REREAD,
-  'sessions.list': REREAD,
-}
-
-/**
  * Window calls whose method the flow picks from a list (`callWindow(rpc, method, …)`), which the scan does not see, with
  * the file that names them and the parameters they are carded for
  */
@@ -88,22 +88,15 @@ describe('the limited credential never runs what the Assistant asks the person f
     expect(calls.find((c) => c.method === 'trash.list')?.carded).toBe(false)
   })
 
-  it('classifies every call made after a card as asks (or asks for some parameters), unless excused with a reason', () => {
+  it('classifies every call made after a card as asks (or asks for some parameters)', () => {
     const wrong = calls
-      .filter((c) => c.carded && !(c.method in CARDED_YET_EVERYDAY))
+      .filter((c) => c.carded)
       .filter((c) => {
         const table: Readonly<Record<string, unknown>> = METHOD_RIGHTS
         const rights = table[c.method]
         return rights === 'everyday' || rights === undefined
       })
     expect(wrong.map((c) => `${c.method} (${c.at})`), 'carded by the Assistant yet everyday for the limited credential').toEqual([])
-  })
-
-  it('keeps every excuse current: each is still carded somewhere and still everyday', () => {
-    for (const m of Object.keys(CARDED_YET_EVERYDAY)) {
-      expect(calls.some((c) => c.method === m && c.carded), `${m} is no longer carded: drop its excuse`).toBe(true)
-      expect(limitedRight(m, {}), `${m} is no longer everyday: drop its excuse`).toBe('everyday')
-    }
   })
 
   it('accounts for every method the Assistant may reach through the window', () => {

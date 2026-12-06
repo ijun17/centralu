@@ -7,9 +7,9 @@ import type { MachineInfo, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { commandsFor, profileAllows, RARE_TIERS } from './centralu-tools.js'
+import { expectOnlyAssistantRuns, centraluOutcome } from './assistant-commands.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**
@@ -21,7 +21,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 let root: string
 let store: Store
 let events: NormalizedEvent[]
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
 beforeEach(() => {
@@ -30,7 +30,7 @@ beforeEach(() => {
   events = []
   const adapters = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]])
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
-  mgr = new SessionManager(store, agents, (e) => events.push(e))
+  mgr = new HostSessionManager(store, agents, (e) => events.push(e))
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)
 })
@@ -47,9 +47,9 @@ function card(sessionId: string) {
   return pending?.detail.kind === 'project_add' ? { requestId: pending.requestId, detail: pending.detail } : undefined
 }
 
-/** add_project as the Assistant reaches it in the default tier: a command behind centralu_run */
+/** add_project as the Assistant reaches it: a command of its `centralu` tool */
 function addProject(orcId: string, args: Record<string, unknown>) {
-  return mgr.runCentraluTool(orcId, 'centralu_run', { command: 'add_project', args })
+  return centraluOutcome(mgr, orcId, { action: 'add_project', args })
 }
 
 function gitRepo(path: string, origin?: string): string {
@@ -82,7 +82,7 @@ describe('add_project on this computer', () => {
     expect(r.isError).toBeFalsy()
     const listed = (await rpc('projects.list', {})) as { id: string; path: string; name: string; trusted: boolean }[]
     expect(listed.map((p) => [p.path, p.name, p.trusted])).toEqual([[site, 'site', false]])
-    expect(r.text).toContain(`[${listed[0]!.id}]`)
+    expect(r.text).toContain(`site (p_${listed[0]!.id.slice(0, 8)})`)
     expect(r.text).toContain(JSON.stringify(site))
     // The windows hear which project it is, to ask about its trust as the sidebar's Add project does
     expect(events).toContainEqual({ type: 'projects_changed', added: listed[0]!.id })
@@ -125,7 +125,7 @@ describe('add_project on this computer', () => {
     await rpc('projects.add', { path: kept })
     const orc = await mgr.assistant()
     for (const [path, reason] of [
-      [join(root, 'nowhere'), /Nothing is at/],
+      [join(root, 'nowhere'), /^Nothing was added: nothing is at /],
       [join(root, 'notes.txt'), /is a file, not a folder/],
       [kept, /already the project "kept"/],
       ['code/site', /full path/],
@@ -180,7 +180,7 @@ describe('add_project on this computer', () => {
   it('refuses a machine that is not linked, before any card', async () => {
     const orc = await mgr.assistant()
     const r = await addProject(orc.id, { path: root, machine: 'laptop' })
-    expect(r).toEqual({ text: 'No project was added: No machine is linked to this computer; leave machine out', isError: true })
+    expect(r).toEqual({ text: 'Nothing was added: No machine is linked to this computer; leave machine out.', isError: true })
     expect(card(orc.id)).toBeUndefined()
   })
 })
@@ -218,7 +218,7 @@ describe('list_machines', () => {
     ]
     mgr.useMachineList(() => list)
     const orc = await mgr.assistant()
-    const r = await mgr.runCentraluTool(orc.id, 'centralu_run', { command: 'list_machines', args: {} })
+    const r = await centraluOutcome(mgr, orc.id, { action: 'list_machines', args: {} })
     expect(r.isError).toBeFalsy()
     expect(r.text.split('\n').slice(0, 3)).toEqual([
       '- "laptop" [m1]: connected; Windows, PowerShell; auto reconnect on',
@@ -229,25 +229,17 @@ describe('list_machines', () => {
 
   it('says when no machine is linked', async () => {
     const orc = await mgr.assistant()
-    const r = await mgr.runCentraluTool(orc.id, 'centralu_run', { command: 'list_machines', args: {} })
+    const r = await centraluOutcome(mgr, orc.id, { action: 'list_machines', args: {} })
     expect(r.text).toMatch(/No machine is linked/)
   })
 })
 
 describe('who may call them', () => {
-  it('only the Assistant, as rare commands in the default tier; no other seat in any tier', () => {
-    for (const name of ['add_project', 'list_machines']) {
-      expect(commandsFor('assistant', 'commands')).toContain(name)
-      for (const tier of RARE_TIERS) {
-        for (const profile of ['scoped', 'builder', 'reader'] as const) {
-          expect(profileAllows(profile, name, tier), `${profile} ${tier} ${name}`).toBe(false)
-          expect(commandsFor(profile, tier), `${profile} ${tier}`).not.toContain(name)
-        }
-      }
-    }
+  it('only the Assistant: they are commands of its centralu tool', () => {
+    expectOnlyAssistantRuns(['add_project', 'list_machines'])
   })
 
-  it("runs for the Assistant, and refuses an ordinary session's call by name and through centralu_run", async () => {
+  it("runs for the Assistant, and refuses an ordinary session's call through the centralu tool", async () => {
     const dir = join(root, 'proj')
     mkdirSync(dir)
     const project = (await rpc('projects.add', { path: dir })) as { id: string }
@@ -255,9 +247,12 @@ describe('who may call them', () => {
     const s = (await rpc('agents.createSession', { projectId: project.id, cwd: dir, tool: 'claude' })) as { id: string }
     const other = join(root, 'other')
     mkdirSync(other)
-    await expect(mgr.runCentraluTool(s.id, 'add_project', { path: other })).rejects.toThrow(/Not a tool of this session: add_project/)
-    await expect(mgr.runCentraluTool(s.id, 'list_machines', {})).rejects.toThrow(/Not a tool of this session: list_machines/)
-    await expect(mgr.runCentraluTool(s.id, 'centralu_run', { command: 'add_project', args: { path: other } })).rejects.toThrow(/Not a tool of this session/)
+    for (const action of ['add_project', 'list_machines']) {
+      expect(await centraluOutcome(mgr, s.id, { action, args: { path: other } }), action).toMatchObject({
+        isError: true,
+        text: expect.stringMatching(/^No tool "centralu" in Centralu/),
+      })
+    }
     expect(card(s.id)).toBeUndefined()
     expect(((await rpc('projects.list', {})) as unknown[]).length).toBe(1)
     // The same calls from the Assistant run: its card stands, and the machine list answers
@@ -266,6 +261,6 @@ describe('who may call them', () => {
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
     expect((await call).isError).toBe(true)
-    expect((await mgr.runCentraluTool(orc.id, 'centralu_run', { command: 'list_machines', args: {} })).isError).toBeFalsy()
+    expect((await centraluOutcome(mgr, orc.id, { action: 'list_machines', args: {} })).isError).toBeFalsy()
   })
 })

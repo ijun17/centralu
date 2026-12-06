@@ -31,7 +31,7 @@ const check = (ok, label, extra = '') => {
 const c1 = await openHost({ db: DB })
 const project = await c1.call('projects.add', { path: CWD })
 const session = await c1.call('agents.createSession', {
-  projectId: project.id, cwd: CWD, tool: 'claude', model: 'haiku', permissionPreset: 'safe',
+  projectId: project.id, cwd: CWD, tool: 'claude', model: 'haiku', permissionPreset: 'ask',
   initialPrompt: 'Remember this codeword: PLUM. Reply with only: OK',
 })
 await c1.next((e) => e.type === 'turn_complete', 'turn end')

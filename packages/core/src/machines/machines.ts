@@ -236,10 +236,10 @@ export function updateStops(name: string, activity: HostActivity | null | undefi
   return `Updating stops Centralu on ${name} while it switches, and with it ${list}. ${after}`
 }
 
-/** Null without `hubWaits`: a hub without `MachineInfo.updateWaits` stops at once and ignores `when` (#1399) */
-export function updateWaits(name: string, activity: HostActivity | null | undefined, hubWaits: boolean | undefined): string | null {
+/** What an update of a machine with sessions in a turn waits for (#1399); null when none is in a turn or the machine cannot say */
+export function updateWaits(name: string, activity: HostActivity | null | undefined): string | null {
   const n = turnsRunning(activity)
-  if (!activity || n === 0 || hubWaits !== true) return null
+  if (!activity || n === 0) return null
   const them = n === 1 ? 'it is' : 'they are'
   return `${count(n, 'session', 'sessions')} on ${name} ${n === 1 ? 'is' : 'are'} in a turn. Update installs beside Centralu there and waits until ${them} done; nothing is stopped before that. Then it stops Centralu there while it switches: its terminals and running commands end with it, and sessions resume on the new version.`
 }
@@ -314,20 +314,6 @@ export function installNote(m: Pick<MachineInfo, 'install'>): string | null {
 }
 
 export type AutostartRow = { label: string; on: boolean; note: string | null }
-
-/** The reverse direction's switch (#550, docs/plans/remote-hub.md §12.7) */
-export function asksRow(m: Pick<MachineInfo, 'asks' | 'name'>): { label: string; on: boolean; confirm: string; note: string | null } | null {
-  if (!m.asks) return null
-  return {
-    label: `Let sessions on ${m.name} ask this computer's projects`,
-    on: m.asks.on,
-    confirm:
-      `Sessions on ${m.name} may then ask this computer's projects to do work, with ask_project, and nothing else here. ` +
-      `The first time a session there asks a project here, a card asks you on this computer; once you allow that pair, ` +
-      `its later asks need no card until you withdraw it below. Turning this off forgets every pair.`,
-    note: m.asks.on ? m.asks.note : null,
-  }
-}
 
 /**
  * docs/plans/remote-hub.md §10.4 (per machine, off by default). Null on macOS, a Linux without systemd, WSL without

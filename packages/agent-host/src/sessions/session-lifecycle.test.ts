@@ -3,9 +3,8 @@ import { tmpdir } from 'node:os'
 import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
-import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -34,11 +33,6 @@ class Handle implements SessionHandle {
     return true
   }
   interrupt() {}
-  /** The presets the host told this process it is set to now (`setPermissionPreset`, #1525) */
-  presets: string[] = []
-  setPermissionPreset(preset: string) {
-    this.presets.push(preset)
-  }
   /** What the process still says while it goes down, after dispose began and before it finished (#213) */
   lastWords: (() => void) | null = null
   async dispose() {
@@ -102,7 +96,7 @@ class Adapter implements AgentAdapter {
 let store: Store
 let claude: Adapter
 let codex: Adapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -112,11 +106,11 @@ beforeEach(() => {
   codex = new Adapter('codex')
   events = []
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]])
-  mgr = new SessionManager(store, adapters, (e) => events.push(e))
+  mgr = new HostSessionManager(store, adapters, (e) => events.push(e))
   rpc = createRpcHandler(mgr, adapters)
 })
 
-async function newSession(preset: 'safe' | 'normal' | 'edits' | 'auto' = 'normal'): Promise<string> {
+async function newSession(preset: 'ask' | 'auto' = 'ask'): Promise<string> {
   const p = (await trustedProject(rpc, tmpdir())) as { id: string }
   const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: preset })) as {
     id: string
@@ -167,7 +161,7 @@ describe('a process that goes while its session is idle (#1397)', () => {
     const id = await newSession()
     const gone = claude.last
     gone.emit({ type: 'turn_complete', sessionId: id })
-    const answer = mgr.hostCards.askHost(id, { kind: 'project_access', access: 'delegate', from: { id: 'p1', name: 'One' }, to: { id: 'p2', name: 'Two', trusted: true }, text: 'One asks Two' }, undefined, { requestId: 'xp-1', alwaysAsk: true })
+    const answer = mgr.hostCards.askHost(id, { kind: 'project_access', from: { id: 'p1', name: 'One' }, to: { id: 'p2', name: 'Two', trusted: true }, text: 'One asks Two' }, undefined, { requestId: 'xp-1' })
     expect(mgr.listSessions().find((x) => x.id === id)).toMatchObject({ state: 'waiting_approval', pendingApproval: { requestId: 'xp-1' } })
     const before = events.length
     gone.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
@@ -248,7 +242,7 @@ describe('a swapped-out process speaking late (#157)', () => {
   })
 
   it('still takes an approval card released by a discarded handle as it closes — so no card is left stuck', async () => {
-    const id = await newSession('safe')
+    const id = await newSession('ask')
     const old = claude.last
     old.emit({ type: 'approval_request', sessionId: id, requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
     expect(mgr.listSessions().find((s) => s.id === id)!.pendingApproval?.requestId).toBe('r1')
@@ -342,14 +336,14 @@ describe('a setting changed while waking or restarting still reaches the process
     await until(() => claude.asked.length > asked)
     expect(claude.asked.at(-1)!.permissionPreset).toBe('auto') // waking has already passed auto along
 
-    const changing = rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'safe' })
+    const changing = rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'ask' })
     claude.release()
     await waking
     await changing
 
     expect(mgr.isLive(id)).toBe(true)
     expect(claude.last.disposed).toBe(false)
-    expect(claude.last.opts.permissionPreset).toBe('safe')
+    expect(claude.last.opts.permissionPreset).toBe('ask')
   })
 
   it('a second change that arrives while a restart is running also reaches the process', async () => {
@@ -359,92 +353,18 @@ describe('a setting changed while waking or restarting still reaches the process
     const first = rpc('agents.updateSettings', { sessionId: id, effort: 'high' })
     await until(() => claude.asked.length > asked)
 
-    const second = rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'safe' })
+    const second = rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'ask' })
     claude.release()
     await first
     await second
 
     expect(mgr.isLive(id)).toBe(true)
     expect(claude.last.disposed).toBe(false)
-    expect(claude.last.opts).toMatchObject({ effort: 'high', permissionPreset: 'safe' })
+    expect(claude.last.opts).toMatchObject({ effort: 'high', permissionPreset: 'ask' })
   })
 })
 
 /*
- * A report the Assistant asked for (#166). Neither adapter emits turn_complete for a failed turn, only error — so a manager
- * reporting only on turn_complete would never report the failure, and a leftover flag would report an unrelated later turn as
- * "finished." The task is the request (docs/plans/mailbox.md §10.6.3): its answer is a report on it, a stop is the stop
- * notice's.
- */
-describe('a report goes exactly once, however the turn ends (#166)', () => {
-  const tick = () => new Promise((r) => setTimeout(r, 0))
-  const handleOf = (id: string) => claude.created.filter((h) => h.sessionId === id).at(-1)!
-
-  async function setup() {
-    // The host's mail, as main.ts wires it
-    wireHostMail(mgr, store)
-    const read = mailReader(store)
-    const worker = await newSession()
-    const orc = await mgr.assistant()
-    const tools = claude.asked.find((o) => o.sessionId === orc.id)!.centraluTools!
-    /** Centralu's reports to the Assistant on the tasks it gave the worker: Centralu's words, which the UI and the record read */
-    const reports = () =>
-      read
-        .tasks(addressOf(orc.id), worker)
-        .flatMap((t) => read.reportsOn(t.id))
-        .map((r) => r.body)
-    /** The Assistant's tasks to the worker that a stop notice told it went unanswered */
-    const unanswered = () =>
-      read.between('centralu', addressOf(orc.id), 'notice').flatMap((n) => (n.facts.unanswered ?? []).filter((u) => u.recipient === addressOf(worker)).map((u) => [u.id, u.why]))
-    return { worker, tools, w: handleOf(worker), reports, unanswered, tasks: () => read.tasks(addressOf(orc.id), worker) }
-  }
-
-  it('a failed turn is told once, by the stop notice; the next turn that ends at rest answers that task, and none after it does again', async () => {
-    const { worker, tools, w, reports, unanswered, tasks } = await setup()
-    await tools.sendToSession(worker, 'fix the build', true)
-    w.emit({ type: 'error', sessionId: worker, error: { code: 'internal', message: 'API Error: 400 bad model', retryable: true } })
-    await tick()
-
-    const [task] = tasks()
-    expect(unanswered()).toEqual([[task!.id, 'error']])
-    expect(reports()).toEqual([])
-
-    // The task stays open after the stop: the turn the person continues it with answers it, once (stop-notices.ts `sessionsStopped`)
-    await rpc('agents.send', { sessionId: worker, text: 'something asked directly' })
-    w.emit({ type: 'turn_complete', sessionId: worker })
-    await tick()
-    expect(reports()).toHaveLength(1)
-    // A turn assigned without asking for a report is not reported, nor is the answered task answered again
-    await tools.sendToSession(worker, 'keep it quiet', false)
-    w.emit({ type: 'turn_complete', sessionId: worker })
-    await tick()
-    expect(reports()).toHaveLength(1)
-    expect(unanswered()).toHaveLength(1)
-  })
-
-  /*
-   * #1233: words sent while that turn still runs are a note into the same work, and keep the report asked for. They must not
-   * clear it, or the Assistant never hears the end of work it asked to hear of.
-   */
-  it('keeps the task asked for when more words go into the running turn without one: its answer comes once', async () => {
-    const { worker, tools, w, reports } = await setup()
-    await tools.sendToSession(worker, 'let me know when it is done', true)
-    await tools.sendToSession(worker, 'no, do this instead', false)
-    w.emit({ type: 'turn_complete', sessionId: worker })
-    await tick()
-    expect(reports()).toHaveLength(1)
-  })
-
-  it('reports a completed turn as ended, not as a finished piece of work (#1902)', async () => {
-    const { worker, tools, w, reports } = await setup()
-    await tools.sendToSession(worker, 'let me know when it is done', true)
-    w.emit({ type: 'turn_complete', sessionId: worker })
-    await tick()
-    expect(reports()).toHaveLength(1)
-    expect(reports()[0]).toContain('ended its turn')
-    expect(reports()[0]).not.toContain('finished')
-  })
-})
 
 /*
  * A session deleted or switched to another tool while waiting (#163). A wake that waits for the process must not seat the
@@ -473,7 +393,7 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     expect(claude.last.disposed).toBe(true)
     expect(mgr.isLive(id)).toBe(false)
     // It does not come back even after the host restarts
-    const again = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), () => {})
+    const again = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), () => {})
     expect(again.listSessions().map((x) => x.id)).not.toContain(id)
   })
 
@@ -591,7 +511,7 @@ describe('a setting changed mid-turn is applied once the turn ends (#164)', () =
   })
 
   it('does not cut off a turn waiting on approval either — applies the change once the turn ends, even if it ends with an error', async () => {
-    const id = await newSession('safe')
+    const id = await newSession('ask')
     const running = claude.last
     running.emit({ type: 'approval_request', sessionId: id, requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
 
@@ -602,24 +522,6 @@ describe('a setting changed mid-turn is applied once the turn ends (#164)', () =
     running.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: 'API Error: 500', retryable: true } })
     await until(() => claude.last !== running)
     expect(claude.last.opts.permissionPreset).toBe('auto')
-  })
-
-  it('edits and normal replace no process: the running one is told the preset at once (#1525)', async () => {
-    const id = await newSession('edits')
-    const running = claude.last
-    const r = (await rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'normal' })) as { applied?: string }
-    expect(r.applied).toBe('saved')
-    expect(claude.last).toBe(running)
-    expect(running.disposed).toBe(false)
-    expect(running.presets).toEqual(['normal'])
-    await rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'edits' })
-    expect(claude.last).toBe(running)
-    expect(running.presets).toEqual(['normal', 'edits'])
-    // Anything that changes the launch still replaces the process
-    const safe = (await rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'safe' })) as { applied?: string }
-    expect(safe.applied).toBe('restarted')
-    expect(claude.last).not.toBe(running)
-    expect(claude.last.opts.permissionPreset).toBe('safe')
   })
 
   it('an idle session is swapped right away, and the response says so', async () => {
@@ -653,7 +555,7 @@ describe('when a tool\'s list is full, being absent from the list does not mean 
   beforeEach(() => {
     listing = new Listing('claude')
     const adapters = new Map<ToolName, AgentAdapter>([['claude', listing]])
-    mgr = new SessionManager(store, adapters, (e) => events.push(e))
+    mgr = new HostSessionManager(store, adapters, (e) => events.push(e))
     rpc = createRpcHandler(mgr, adapters)
   })
 

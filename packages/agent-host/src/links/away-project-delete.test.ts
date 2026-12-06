@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LinkDeps } from './link-deps.js'
 import { cleanups, folder, runCleanups, seedSession } from './links-world.test-helpers.js'
-import { hubHost, machineHost } from './reverse-link.test-helpers.js'
+import { hubHost, machineHost, W1, W2, H1 } from './reverse-link.test-helpers.js'
 import { scriptedAdapters } from './scripted-agent.test-helpers.js'
 import { storeProjectDeletes } from './stored.js'
 import { TRIES } from './pending-project-deletes.js'
 import { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
-import { SessionManager } from '../sessions/manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { isObj } from '../json-value.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
@@ -35,15 +35,15 @@ const away = (hub: Hub) => eventually(() => !hub.links.get('m1')!.reachable)
 const connected = (hub: Hub) => eventually(() => hub.machine().status === 'connected')
 
 /** A machine and a hub linked to it, connected, the hub listing the machine's project and session; then the machine's host stops */
-async function rig(o: { without?: readonly string[]; deps?: Partial<LinkDeps> } = {}) {
-  const machine = await machineHost({ without: o.without })
+async function rig(o: { deps?: Partial<LinkDeps> } = {}) {
+  const machine = await machineHost()
   const lines: string[] = []
   /** What Centralu wrote to the person's Inbox */
   const told: string[] = []
   const hub = await hubHost(machine.port, { deps: { log: (line) => void lines.push(line), tellPerson: (text) => void told.push(text), ...o.deps } })
   await connected(hub)
   expect(await view(hub).projects()).toContain('m1.p-remote')
-  expect(await view(hub).sessions()).toContain('m1.w1')
+  expect(await view(hub).sessions()).toContain(`m1.${W1}`)
   const folder = machine.mgr.projectRegistry.projectRow('p-remote')!.path
   const there = {
     projects: () => machine.store.projects.listProjects().map((p) => p.id),
@@ -69,9 +69,9 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     const told = vi.spyOn(hub.server, 'broadcast')
     expect(await hub.router.handle('projects.delete', { projectId: 'm1.p-remote' }, WINDOW)).toEqual({ ok: true })
     // The hub's windows are told as the machine itself would have told them: the session's row goes, and the projects are read again
-    expect(told.mock.calls.map(([e]) => e)).toEqual([{ type: 'session_deleted', sessionId: 'm1.w1' }, { type: 'projects_changed' }])
+    expect(told.mock.calls.map(([e]) => e)).toEqual([{ type: 'session_deleted', sessionId: `m1.${W1}` }, { type: 'projects_changed' }])
     expect(await view(hub).projects()).toEqual(['p-hub'])
-    expect(await view(hub).sessions()).toEqual(['h1'])
+    expect(await view(hub).sessions()).toEqual([H1])
     expect(view(hub).owed()).toEqual(['m1.p-remote'])
     // Nothing was written on the machine: its own host is the only writer of its store
     expect(there.projects()).toEqual(['p-remote'])
@@ -81,11 +81,11 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     await connected(hub)
     expect(there.projects()).toEqual([])
     // Its sessions are in the machine's archive, where they can be restored, and its folder stays
-    expect(there.archived()).toEqual(['w1 of remote-project'])
+    expect(there.archived()).toEqual([`${W1} of remote-project`])
     expect(realOs().files.existsSync(folder)).toBe(true)
     expect(view(hub).owed()).toEqual([])
     expect(await view(hub).projects()).toEqual(['p-hub'])
-    expect(await view(hub).sessions()).toEqual(['h1'])
+    expect(await view(hub).sessions()).toEqual([H1])
     expect(lines).toContain('[links] Remote box: project "remote-project" was deleted here while it is away; it is deleted there when the link is back')
     expect(lines).toContain('[links] Remote box: deleted project "remote-project", as asked here while it was away')
   })
@@ -97,13 +97,13 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     await hub.stop()
     const again = await hubHost(machine.port, { store: hub.store })
     expect(await view(again).projects()).toEqual(['p-hub'])
-    expect(await view(again).sessions()).toEqual(['h1'])
+    expect(await view(again).sessions()).toEqual([H1])
     expect(view(again).owed()).toEqual(['m1.p-remote'])
 
     await machine.bounce()
     await connected(again)
     expect(there.projects()).toEqual([])
-    expect(there.archived()).toEqual(['w1 of remote-project'])
+    expect(there.archived()).toEqual([`${W1} of remote-project`])
     expect(view(again).owed()).toEqual([])
     expect(await view(again).projects()).toEqual(['p-hub'])
   })
@@ -115,12 +115,12 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     // This run never heard the machine: what it lists of it is what the hub before it kept
     const again = await hubHost(machine.port, { store: hub.store })
     expect(again.links.get('m1')!.reachable).toBe(false)
-    expect(await view(again).sessions()).toEqual(['h1', 'm1.w1'])
+    expect(await view(again).sessions()).toEqual([H1, `m1.${W1}`])
     const told = vi.spyOn(again.server, 'broadcast')
     await again.router.handle('projects.delete', { projectId: 'm1.p-remote' }, WINDOW)
-    expect(told.mock.calls.map(([e]) => e)).toEqual([{ type: 'session_deleted', sessionId: 'm1.w1' }, { type: 'projects_changed' }])
+    expect(told.mock.calls.map(([e]) => e)).toEqual([{ type: 'session_deleted', sessionId: `m1.${W1}` }, { type: 'projects_changed' }])
     expect(await view(again).projects()).toEqual(['p-hub'])
-    expect(await view(again).sessions()).toEqual(['h1'])
+    expect(await view(again).sessions()).toEqual([H1])
   })
 
   it('takes a session the machine got in the project meanwhile to its archive too', async () => {
@@ -128,12 +128,12 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     await stopMachine()
     await hub.router.handle('projects.delete', { projectId: 'm1.p-remote' }, WINDOW)
     // Used there while the hub could not reach it: a session the hub never heard of
-    seedSession(machine.store, 'p-remote', 'w2', 'worker', 'ext-w2')
+    seedSession(machine.store, 'p-remote', W2, 'worker', 'ext-w2')
     await machine.swapForUpdate()
     await connected(hub)
     expect(there.projects()).toEqual([])
-    expect(there.archived()).toEqual(['w1 of remote-project', 'w2 of remote-project'])
-    expect(await view(hub).sessions()).toEqual(['h1'])
+    expect(there.archived()).toEqual([`${W1} of remote-project`, `${W2} of remote-project`])
+    expect(await view(hub).sessions()).toEqual([H1])
     expect(view(hub).owed()).toEqual([])
   })
 
@@ -144,7 +144,7 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     await machine.mgr.deleteProject('p-remote')
     await machine.bounce()
     await connected(hub)
-    expect(there.archived()).toEqual(['w1 of remote-project'])
+    expect(there.archived()).toEqual([`${W1} of remote-project`])
     expect(view(hub).owed()).toEqual([])
     expect(lines.filter((l) => l.includes('could not'))).toEqual([])
     expect(await view(hub).projects()).toEqual(['p-hub'])
@@ -166,7 +166,7 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     // The windows listed it again after the try that failed: they are told to read the projects once more
     await eventually(() => heard.mock.calls.some(([e]) => e.type === 'projects_changed'))
     expect(await view(hub).projects()).toEqual(['p-hub'])
-    expect(await view(hub).sessions()).toEqual(['h1'])
+    expect(await view(hub).sessions()).toEqual([H1])
   })
 
   it('still owes a delete the machine failed after the hub is started again, and lists the project meanwhile: the machine has it', async () => {
@@ -205,31 +205,13 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     expect(await view(hub).projects()).toContain('m1.p-remote')
   })
 
-  it('gives up at once a delete the machine’s build cannot do, tells the person in the Inbox, and lists the project', async () => {
-    // A build from before `projects.delete`: no later try changes its answer
-    const { machine, hub, lines, told, there, stopMachine } = await rig({ without: ['projects.delete'] })
-    await stopMachine()
-    await hub.router.handle('projects.delete', { projectId: 'm1.p-remote' }, WINDOW)
-    expect(await view(hub).projects()).toEqual(['p-hub'])
-    await machine.bounce()
-    await connected(hub)
-    expect(there.projects()).toEqual(['p-remote'])
-    expect(await view(hub).projects()).toContain('m1.p-remote')
-    expect(await view(hub).sessions()).toContain('m1.w1')
-    expect(view(hub).owed()).toEqual([])
-    expect(lines.filter((l) => l.includes('could not delete project "remote-project"'))).toHaveLength(1)
-    expect(told).toEqual([
-      `Couldn't delete "remote-project" on Remote box, so it's back in the list. Update Centralu on Remote box, then delete it again.`,
-    ])
-  })
-
   it('deletes in the same hello a project deleted while the hello was reading the lists', async () => {
     const machine = await machineHost()
     let release = () => {}
     machine.holdMethod('projects.list', new Promise<void>((r) => (release = r)))
     const hub = await hubHost(machine.port)
     // The sessions list has answered, the projects list is held: the machine cannot be asked yet
-    await eventually(() => ids(hub.links.get('m1')!.lastKnown('sessions')).includes('w1'))
+    await eventually(() => ids(hub.links.get('m1')!.lastKnown('sessions')).includes(W1))
     expect(hub.links.get('m1')!.reachable).toBe(false)
     expect(await hub.router.handle('projects.delete', { projectId: 'm1.p-remote' }, WINDOW)).toEqual({ ok: true })
     release()
@@ -238,7 +220,7 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     expect(view(hub).owed()).toEqual([])
     expect(machine.store.projects.listProjects()).toEqual([])
     expect(await view(hub).projects()).toEqual(['p-hub'])
-    expect(await view(hub).sessions()).toEqual(['h1'])
+    expect(await view(hub).sessions()).toEqual([H1])
   })
 
   it('owes a machine nothing once the person removed it from the hub', async () => {
@@ -259,7 +241,7 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     await machine.bounce()
     await connected(hub)
     expect(there.projects()).toEqual([])
-    expect(there.archived()).toEqual(['w1 of remote-project'])
+    expect(there.archived()).toEqual([`${W1} of remote-project`])
   })
 
   it('still refuses every other call to the machine while it is away', async () => {
@@ -284,7 +266,7 @@ describe('a project deleted on a linked machine itself (#2330)', () => {
     store.projects.addProject({ id: 'p1', path: folder(), name: 'one' })
     seedSession(store, 'p1', 's1')
     const said: string[] = []
-    const mgr = new SessionManager(store, scriptedAdapters(), (e) => {
+    const mgr = new HostSessionManager(store, scriptedAdapters(), (e) => {
       if (e.type === 'projects_changed') said.push(`projects_changed with ${store.projects.listProjects().length} projects`)
       else if (e.type === 'session_deleted') said.push(`session_deleted ${e.sessionId}`)
     })

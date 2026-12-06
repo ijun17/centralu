@@ -4,7 +4,7 @@ import { openFolds } from './folds.js'
 
 /**
  * Centralu's own tool calls in a conversation (#730), driven through the mock platform with the events the host sends:
- * a start_agent call is drawn with the Centralu mark, what it did and its job, and opens the child it started; an
+ * a sessions start is drawn with the Centralu mark, what it did and its job, and opens the child its answer names; an
  * ordinary MCP call next to it stays an ordinary card.
  *
  * A function because it runs in Chromium and in WebKit (centralu-calls-webkit.spec.ts): the desktop app is WKWebView.
@@ -15,17 +15,34 @@ async function emit(page: Page, sessionId: string, event: Record<string, unknown
 
 export function centraluCallTests(): void {
   test.describe("Centralu's own tool calls (#730)", () => {
-    test('a start_agent call stands apart from an ordinary MCP call, and opens the child it started', async ({ page }) => {
+    test('a sessions start stands apart from an ordinary MCP call, and opens the child it started', async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
-      const child = await newSession(page, 'consumer')
       const parent = await newSession(page, 'consumer')
+      // A start's answer names the child by its short id, the first 8 characters of a host's session id
+      const child = '5e7a91c4-2b3d-4f6e-8a9b-0c1d2e3f4a5b'
+      await page.evaluate(
+        ([c, p]) => {
+          const projectId = (window as any).__store.getState().sessions[p].projectId
+          ;(window as any).__mock.emit({
+            type: 'session_created',
+            sessionId: c,
+            session: { id: c, projectId, tool: 'codex', externalId: null, name: 'Parser', autoNamed: false, state: 'working', createdAt: Date.now(), askedBy: p },
+          })
+        },
+        [child, parent] as const,
+      )
       await emit(page, parent, { type: 'state_change', state: 'working' })
       await emit(page, parent, {
         type: 'tool_call',
         callId: 'call-agent',
-        summary: { tool: 'mcp__centralu__start_agent', title: 'write the parser (codex, heavy)', paths: [], centralu: { tool: 'start_agent', label: 'Started an agent' } },
+        summary: { tool: 'mcp__centralu__sessions', title: 'write the parser (codex, heavy)', paths: [], centralu: { tool: 'sessions', label: 'Started a session' } },
       })
-      await emit(page, parent, { type: 'tool_result', callId: 'call-agent', ok: true, summary: `the codex session "Parser" [${child}] answered, as JSON: "done"` })
+      await emit(page, parent, {
+        type: 'tool_result',
+        callId: 'call-agent',
+        ok: true,
+        summary: 'Started "Parser" (5e7a91c4). Its report comes to you by mail; meanwhile do other work or end your turn.',
+      })
       await emit(page, parent, {
         type: 'tool_call',
         callId: 'call-other',
@@ -38,7 +55,7 @@ export function centraluCallTests(): void {
       const centralu = cards.nth(0)
       await expect(centralu).toHaveAttribute('data-centralu-call', 'centralu')
       await expect(centralu.getByTestId('centralu-call-mark')).toBeVisible()
-      await expect(centralu.getByTestId('centralu-call-label')).toHaveText('Started an agent')
+      await expect(centralu.getByTestId('centralu-call-label')).toHaveText('Started a session')
       await expect(centralu.getByTestId('tool-card-title')).toHaveText('write the parser (codex, heavy)')
       const ordinary = cards.nth(1)
       await expect(ordinary).not.toHaveAttribute('data-centralu-call', /.*/)
@@ -64,7 +81,7 @@ export function centraluCallTests(): void {
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(child)
     })
 
-    // #1948: more work for a session is a mail send; its card keeps the words and the chip an agent_session send had
+    // #1948: more work for a session is a mail send; its card shows the words and opens the session it went to
     test('a mail send to a child says "Sent mail" with its words, and opens the child', async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
       const child = await newSession(page, 'consumer')
@@ -83,7 +100,7 @@ export function centraluCallTests(): void {
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(child)
     })
 
-    test('a failed agent step says why, and its mark never overlaps the session pill (#1544)', async ({ page }) => {
+    test('a failed send says why, and its mark never overlaps the session pill (#1544)', async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
       const child = await newSession(page, 'consumer')
       const parent = await newSession(page, 'consumer')
@@ -93,17 +110,17 @@ export function centraluCallTests(): void {
         type: 'tool_call',
         callId: 'call-send',
         summary: {
-          tool: 'mcp__centralu__agent_session',
+          tool: 'mcp__centralu__mail',
           title: 'Good. Merge the release PR now and tell me when it is done',
           paths: [],
-          centralu: { tool: 'agent_session', label: 'Sent more to an agent', sessionId: child },
+          centralu: { tool: 'mail', label: 'Sent mail', sessionId: child },
         },
       })
       await emit(page, parent, {
         type: 'tool_result',
         callId: 'call-send',
         ok: false,
-        summary: 'The session "Release" is busy with a turn that is not yours (working). Nothing was sent.',
+        summary: 'Not sent: "Release without bump PR" is archived and reads no mail.\nInstead: read what it did with sessions(action="read").',
       })
       await openFolds(page)
       const card = page.getByTestId('tool-card').first()
@@ -121,7 +138,9 @@ export function centraluCallTests(): void {
         const cardBox = await card.boundingBox()
         const room = ({ 1280: 600, 900: 250 } as Record<number, number>)[width]
         if (room !== undefined) expect(cardBox!.width, `at ${width}px the card is ${cardBox!.width}px wide`).toBeGreaterThanOrEqual(room)
-        for (const [id, least] of [['centralu-call-label', 80], ['tool-card-title', 80], ['centralu-call-reason', 100]] as const) {
+        // The label is a few words: none of them may be cut
+        if (cardBox!.width >= 200) expect(await card.getByTestId('centralu-call-label').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `at ${width}px the label is cut`).toBe(true)
+        for (const [id, least] of [['tool-card-title', 80], ['centralu-call-reason', 100]] as const) {
           const box = await card.getByTestId(id).boundingBox()
           await expect(card.getByTestId(id)).toBeVisible()
           expect(box!.width, `at ${width}px (card ${cardBox!.width}px) ${id} is ${box!.width}px wide`).toBeGreaterThan(0)
@@ -129,7 +148,7 @@ export function centraluCallTests(): void {
           if (cardBox!.width >= 200) expect(box!.width, `at ${width}px (card ${cardBox!.width}px) ${id} is ${box!.width}px wide`).toBeGreaterThanOrEqual(least)
         }
       }
-      await expect(card.getByTestId('centralu-call-reason')).toContainText('busy with a turn')
+      await expect(card.getByTestId('centralu-call-reason')).toContainText('is archived and reads no mail')
     })
   })
 }

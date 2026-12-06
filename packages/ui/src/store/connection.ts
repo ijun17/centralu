@@ -313,12 +313,8 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
           void flushWorkspace(get, set)
           // A new host (a restart, a switched build) read the installed CLIs before this window was back (#297)
           void get().checkAgentVersions(false)
-          // Mail posted while the window was away sent its news to nobody, nor did a watch that was set, fired or ended
+          // Mail posted while the window was away sent its news to nobody
           void get().loadMail()
-          // And the Inbox's Tasks: what it listed may be another host's, and what moved while away came with no news either (#1577)
-          set({ mailTasks: null })
-          if (get().inboxOpen) void get().loadTasks()
-          for (const sessionId of Object.keys(get().watches)) void get().loadWatches(sessionId)
           // Revive sessions that were running; a resync's own recovery below does that and more
           if (!resync) void get().recoverAfterReconnect()
         }
@@ -422,9 +418,8 @@ export const connectionActions = (set: StoreSet, get: StoreGet): ConnectionActio
     // A machine that connected while these lists were out: they were read from the hub's mirror, and its own resync may have come before them (#1611)
     for (const id of machinesHoldingMirror(get())) void get().recoverMachine(id)
 
-    // What waits for an answer survives on the host across a reopen: proposals, app questions (M4 D-4), requests (#1405)
+    // What waits for an answer survives on the host across a reopen: proposals and requests (#1405)
     void get().refreshMcpProposals()
-    void get().refreshAppQuestions()
     void get().refreshHostRequests()
     void get().refreshSkillProposals()
 

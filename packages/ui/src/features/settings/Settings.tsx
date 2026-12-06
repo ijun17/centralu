@@ -15,7 +15,6 @@ import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 import { Modal } from '../../components/Modal.jsx'
 import { Button } from '../../components/Button.jsx'
-import { TextInput } from '../../components/TextField.jsx'
 import { useFocusReturn } from '../../components/focusReturn.js'
 import { useAppCatalog, type ExternalCatalogApp } from '../../store/app-catalog.js'
 import { projectLabelOf } from '../../store/names.js'
@@ -709,14 +708,13 @@ function AssistantSettings() {
 }
 
 /**
- * Settings → Agents: how the agents a session starts behave, for every session (the Assistant's included): how many
- * may run per project, how deep they may start agents of their own, and which model each difficulty runs (#867, #729).
+ * Settings → Agents: how the agents a session starts behave, for every session (the Assistant's included): how deep they
+ * may start agents of their own, and which model each difficulty runs (#867, #729). No count limits how many run (design §6).
  *
  * No switch for "Let sessions look at other sessions" (#320): it is always on and the host holds it so, and a switch
  * shown fixed would only be noise.
  */
 function AgentLimits() {
-  const ceiling = useStore((s) => s.prefs.agentCeiling)
   // How deep agents may start agents (#867): nothing saved is 1, and every preset keeps to it
   const depth = useStore((s) => agentDepthOf(s.prefs))
   const setPrefs = useStore((s) => s.setPrefs)
@@ -726,28 +724,6 @@ function AgentLimits() {
       lead="How the agents a session starts behave, for every session, the Assistant's included."
     >
       <SettingsGroup title="Limits">
-        <SettingsRow
-          label={<label htmlFor="settings-agent-ceiling">Running agents per project</label>}
-          hint="Leave empty for the preset default: unlimited under auto, four otherwise. Zero means unlimited."
-          control={
-            <TextInput
-              id="settings-agent-ceiling"
-              type="number"
-              min={0}
-              step={1}
-              size="sm"
-              text="sm"
-              className="w-24"
-              data-testid="settings-agent-ceiling"
-              value={ceiling ?? ''}
-              placeholder="Default"
-              onChange={(e) => {
-                const value = e.target.value === '' ? null : Number(e.target.value)
-                if (value === null || (Number.isSafeInteger(value) && value >= 0)) void setPrefs({ agentCeiling: value })
-              }}
-            />
-          }
-        />
         <SettingsRow
           label={<label htmlFor="settings-agent-depth">How deep agents may start agents</label>}
           hint="At 1, only the sessions you start can start agents; each step lets the agents below do the same. Auto stays within it."

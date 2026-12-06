@@ -1,70 +1,74 @@
-import { ASSISTANT_CHANGE, SessionId, atRest, busyWith, liveBackgroundTasks, type PermissionPreset, type TrashedRun, type TrashedSession, type TrashedSubagentSteps, isAssistantKind } from '@cc/protocol'
+import { ASSISTANT_CHANGE, errorMessage, SessionId, type TrashedRun, type TrashedSession, type TrashedSubagentSteps, type SessionInfo } from '@cc/protocol'
 import type { TrashRequest } from '../adapters/contract.js'
-import type { HostCards } from './host-cards.js'
+import { askChange, type HostCards } from './host-cards.js'
 import { bytesText } from '../bytes-text.js'
-import { cardWithdrawn, goneWhileCardStood, plainQuoted, plural } from './tool-answers.js'
+import { counted } from '../tool-answers.js'
+import { shown, shownPath } from '../place-labels.js'
 import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
+import { isStarred } from './starred.js'
+import { refusedReason } from '../rpc-error.js'
+import type { SessionTrash } from './session-trash.js'
 
 export type { TrashRequest }
 
 export type TrashAnswer = { ok: true; text: string } | { ok: false; error: string }
 
-/** What the session archive commands reach of the session manager: its cards */
-export type TrashFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'> } & { readonly meta: ReadonlyMap<string, { permissionPreset: PermissionPreset }> }
+/** What the session archive held, read through the window's `trash.list` (all linked machines merged, the unreached named) */
+export type Trash = { sessions: TrashedSession[]; runs: TrashedRun[]; steps: TrashedSubagentSteps[]; bytes: number; unreached: { name: string }[] }
+/** The sessions holding subagent steps that could be archived (`subagents.usage`) */
+export type HeldSteps = { sessions: { name: string; sessionId: string; machine?: string | null; steps: number; runs: number; bytes: number }[] }
+/** One thing `delete_all_archived` could not delete, and why */
+export type EmptyFailure = { what: 'session' | 'steps'; name: string; error: string } | { what: 'runs'; machine?: string; error: string }
 
-/** What `delete_session` reaches of this host's own sessions (`SessionTrash`): what a delete drops, and the delete decided in the step that moves the session */
-export type SessionOps = {
-  lossesOf(sessionId: string): string[]
-  deleteIfQuiet(sessionId: string, also: () => boolean): Promise<boolean>
+/**
+ * The words of the archive commands' answers, which the MCP module writes (design §10: `ARCHIVE_TEXTS`, tools/centralu/archive.ts);
+ * the flow passes the facts. The person's cards are worded here
+ */
+export type ArchiveTexts = {
+  noWindow: string
+  listed(trash: Trash, held: HeldSteps | null): string
+  stepsArchived(f: { sessionId: string; steps: number; bytes: number }): string
+  notListed(id: string): string
+  cannotArchive: string
+  /** A session the archive refused to take, by the reason word it named (`busy`: a restore or delete under way; `worktree_removing`; another) */
+  notArchived(f: { id: string; name: string }, reason: string): string
+  stepsRestored(id: string): string
+  notToRestore(id: string): string
+  restored(f: { name: string; id: string; project: string | null }): string
+  noStepsToDelete(id: string): string
+  stepsDeleted(name: string): string
+  notToDelete(id: string): string
+  deleted(f: { name: string; id: string }): string
+  alreadyEmpty(unreached: readonly { name: string }[]): string
+  emptied(f: { sessions: number; runs: number; steps: number; gone: readonly string[]; failed: readonly EmptyFailure[]; left: Trash | null }): string
+  denied(notDone: string): string
+  withdrawn(notDone: string): string
 }
 
-/** How many rows of a list or a card name their items; the rest are counted */
-const ROWS = 25
-
-/** A name as one quoted line the person or the model reads (`plainQuoted`) */
-const shown = (name: string): string => plainQuoted(name)
-
-const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+/** What the session archive commands reach of the session manager: its cards */
+export type TrashFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly archiveTexts: ArchiveTexts } & { readonly meta: ReadonlyMap<string, Pick<SessionInfo, 'name'>> } & {
+  /** The move to the session archive, which refuses a starred session (`Starred`): the one star check. None in the window's purge-only flow */
+  readonly trash?: Pick<SessionTrash, 'trashSession'>
+}
 
 /** What deleting an archived session for good takes with it besides its conversation, as the window's row says it */
-function goesWith(s: TrashedSession): string[] {
+export function goesWith(s: TrashedSession): string[] {
   const parts: string[] = []
   if (s.conversationFile === 'remove') parts.push("the tool's own conversation file")
-  if (s.worktree?.remove) parts.push(`the worktree at ${shown(s.worktree.path)}`)
+  if (s.worktree?.remove) parts.push(`the worktree at ${shownPath(s.worktree.path)}`)
   return parts
 }
 
 /** Where a row is kept, when it is not on this computer */
-const where = (m: { machine?: string | null }) => (m.machine ? ` on the linked machine ${shown(m.machine)}` : '')
-
-/** One archived session for list_archive */
-function sessionLine(s: TrashedSession): string {
-  const project = s.project ? `project ${shown(s.project.name)}${s.project.exists ? '' : ' (deleted: restoring registers its folder again)'}` : 'no project'
-  const keeps = s.conversationFile === 'keep' ? '; its tool conversation file stays' : ''
-  const goes = goesWith(s)
-  return `- ${shown(s.name)} [${s.id}]${where(s)}: ${project}; archived ${day(s.deletedAt)}; ${plural(s.messages, 'message')}, ${bytesText(s.bytes)}${goes.length ? `; deleting for good also removes ${goes.join(' and ')}` : ''}${keeps}`
-}
-
-function stepsLine(t: TrashedSubagentSteps): string {
-  return `- ${shown(t.name)} [${t.sessionId}]${where(t)}: ${plural(t.steps, 'step')} in ${plural(t.runs, 'run')}, ${bytesText(t.bytes)}, moved ${day(t.deletedAt)}`
-}
-
-function runLine(r: TrashedRun): string {
-  return `- ${shown(r.sessionName)} of the app ${shown(r.app.name)}${where(r)}: ${plural(r.messages, 'message')}, ${bytesText(r.bytes)}, kept ${day(r.keptAt)}`
-}
-
-/** The first rows of a list, then how many more */
-function rows<T>(items: readonly T[], line: (t: T) => string): string[] {
-  return [...items.slice(0, ROWS).map(line), ...(items.length > ROWS ? [`- and ${items.length - ROWS} more`] : [])]
-}
+export const where = (m: { machine?: string | null }) => (m.machine ? ` on the linked machine ${shown(m.machine)}` : '')
 
 /** Whether a trashed row is still what a card named: not restored and deleted again since, nor changed in what goes with it */
 function sameRow(a: TrashedSession, b: TrashedSession): boolean {
   return a.deletedAt === b.deletedAt && a.messages === b.messages && a.conversationFile === b.conversationFile && a.worktree?.path === b.worktree?.path && a.worktree?.remove === b.worktree?.remove
 }
 
-/** What the session archive held, read through the window's `trash.list` (all linked machines merged, the unreached named) */
-type Trash = { sessions: TrashedSession[]; runs: TrashedRun[]; steps: TrashedSubagentSteps[]; bytes: number; unreached: { name: string }[] }
+/** Machines whose session archive a call could not reach, as the card and the answer both begin it */
+export const archivesUnreached = (names: readonly string[]): string => `The session archive on ${names.join(', ')} could not be reached`
 
 /**
  * The Assistant's session archive commands (#1219): `list_archive`, `restore_archived` and `archive_subagent_steps` act at once, as
@@ -73,14 +77,12 @@ type Trash = { sessions: TrashedSession[]; runs: TrashedRun[]; steps: TrashedSub
  * makes (`trash.list`, `trash.restore`, `subagents.trash`, `trash.purge`, `trash.purgeSubagentSteps`,
  * `trash.purgeRuns`) through the router, so a linked machine's session archive is reached the way the window reaches it.
  *
- * Deleting never takes what the card did not name. Both deletes read the session archive again after Allow: a session restored
- * meanwhile is not deleted, and one that arrived while the card stood stays, as the window's own Delete all archived sessions never
- * deletes what it did not list (`trash.empty` is not called, for that reason: it takes everything there is).
+ * A delete is checked once, before its card. Deleting all reads the session archive again after Allow and deletes only what the
+ * card listed and is unchanged, as the window's own Delete all archived sessions never deletes what it did not list (`trash.empty`
+ * is not called, for that reason: it takes everything there is).
  */
 export class TrashFlow {
   private rpc: WindowRpc | null = null
-
-  private sessions: SessionOps | null = null
 
   constructor(private readonly host: TrashFlowHost) {}
 
@@ -88,16 +90,16 @@ export class TrashFlow {
     this.rpc = rpc
   }
 
-  useSessions(ops: SessionOps): void {
-    this.sessions = ops
+  private get texts(): ArchiveTexts {
+    return this.host.archiveTexts
   }
 
   async run(sessionId: string, req: TrashRequest, signal?: AbortSignal): Promise<TrashAnswer> {
     const rpc = this.rpc
-    if (!rpc) return { ok: false, error: 'This host has no window calls to make.' }
+    if (!rpc) return { ok: false, error: this.texts.noWindow }
     try {
       // The window's own check of an id, said before the session archive is read to look for it
-      if (req.action === 'restore' || req.action === 'delete' || req.action === 'delete_session') {
+      if (req.action === 'restore' || req.action === 'delete') {
         const id = SessionId.safeParse(req.sessionId)
         if (!id.success) return { ok: false, error: issuesOf(id.error) }
       }
@@ -108,22 +110,16 @@ export class TrashFlow {
           return await this.restore(rpc, sessionId, req.sessionId, req.what, signal)
         case 'archive_steps': {
           const r = await callWindow(rpc, 'subagents.trash', { sessionId: req.sessionId })
-          return {
-            ok: true,
-            text: r.steps
-              ? `Moved ${plural(r.steps, 'subagent step')} (${bytesText(r.bytes)}) of ${req.sessionId} to the session archive. Its conversation and launch cards stay; a subagent still running goes on writing its new steps under its card. restore_archived with what "steps" puts them back.`
-              : `${req.sessionId} holds no subagent steps to move.`,
-          }
+          return { ok: true, text: this.texts.stepsArchived({ sessionId: req.sessionId, steps: r.steps, bytes: r.bytes }) }
         }
-        case 'delete_session':
-          return await this.deleteSession(rpc, sessionId, req.sessionId, signal)
         case 'delete':
           return await this.delete(rpc, sessionId, req.sessionId, req.what, signal)
         case 'empty':
           return await this.empty(rpc, sessionId, signal)
       }
     } catch (e) {
-      return { ok: false, error: (e as Error).message }
+      // The window's own sentence (owner 12-05: a restore, a delete or the archive steps' refusal is a rare admin error, not a fact)
+      return { ok: false, error: errorMessage(e) }
     }
   }
 
@@ -134,174 +130,98 @@ export class TrashFlow {
 
   private async list(rpc: WindowRpc): Promise<TrashAnswer> {
     const [trash, held] = await Promise.all([this.read(rpc), callWindow(rpc, 'subagents.usage', {}).catch(() => null)])
-    const out = [`The session archive: ${plural(trash.sessions.length, 'session')}, ${plural(trash.runs.length, 'app run')}, subagent steps of ${plural(trash.steps.length, 'session')}; ${bytesText(trash.bytes)} in all.`]
-    if (trash.unreached.length) out.push(`Not listed: the session archive on ${trash.unreached.map((m) => shown(m.name)).join(', ')}, which could not be reached just now.`)
-    if (trash.sessions.length) out.push('Sessions (restore_archived; delete_archived deletes one for good):', ...rows(trash.sessions, sessionLine))
-    if (trash.runs.length) out.push('Kept app runs (only delete_all_archived deletes these):', ...rows(trash.runs, runLine))
-    if (trash.steps.length) out.push('Subagent steps in the session archive (restore_archived what "steps"; delete_archived what "steps"):', ...rows(trash.steps, stepsLine))
-    if (held?.sessions.length) {
-      out.push(
-        'Sessions holding subagent steps that archive_subagent_steps can move to the session archive:',
-        ...rows(held.sessions, (h) => `- ${shown(h.name)} [${h.sessionId}]${where(h)}: ${plural(h.steps, 'step')} in ${plural(h.runs, 'run')}, ${bytesText(h.bytes)}`),
-      )
-    }
-    if (!trash.sessions.length && !trash.runs.length && !trash.steps.length) out.push('The session archive is empty.')
-    return { ok: true, text: out.join('\n') }
+    return { ok: true, text: this.texts.listed(trash, held) }
   }
 
   /**
-   * delete_session (#1219): moves a session that is not the caller's child to the session archive. It **asks** unless moving it
-   * loses nothing and the caller does not run under `safe` (#1512): `restore_archived` brings back the conversation, the
-   * worktree and the tool's file, but the host lets go of what the session held (a caller's wait for its report, delegations,
-   * its children's reports, the start_agent cards it raised, what the person allowed it), and the card names it
-   * (`SessionTrash.lossesOf`). A worker the person started themselves is named as theirs. Refused before the card: the caller
-   * itself, a session that is not a worker, a child the caller started (that is `agent_session delete`), one on a machine that
-   * cannot be reached, one busy now (a turn, a card, a background job: moving it ends its process). After Allow the host
-   * decides at the last moment, in one step with nothing awaited (`SessionTrash.trashIfQuiet`): a message the person sent
-   * meanwhile, a card, a job, or a change in what is lost since the card keeps the session where it is. A linked machine's
-   * session is moved by its own `agents.deleteSession`, which cannot be decided in the step: there the card is the safeguard.
+   * The one archive (design §6 "세션 보관은 카드 없이"): `sessions` archive of this computer's session comes here (a linked machine's
+   * goes to its own archive, sessions/remote-sessions.ts). No card, no refusal by kind, and a busy session is archived too: its process
+   * stops, and W19 tells the senders of the mail it owed (§5.7). Who may archive whom is the role table's, checked before (tools/roles.ts);
+   * the person's star is checked once, where every archive passes (`SessionTrash`, `Starred`)
    */
-  private async deleteSession(rpc: WindowRpc, caller: string, id: string, signal?: AbortSignal): Promise<TrashAnswer> {
-    if (id === caller) return { ok: false, error: 'This session cannot delete itself.' }
-    const row = (await callWindow(rpc, 'sessions.list', {})).find((s) => s.id === id)
-    if (!row) return { ok: false, error: `No session [${id}] is listed; list_sessions shows them. Nothing was deleted.` }
-    const name = shown(row.name)
-    if (row.kind !== 'worker') return { ok: false, error: `${name} is ${isAssistantKind(row.kind) ? 'an Assistant' : 'a coordinator'}; only the person deletes those.` }
-    if (row.askedBy === caller) return { ok: false, error: `${name} is a child you started; delete it with agent_session (action delete), which also settles its report and its worktree.` }
-    if (row.unreachable) return { ok: false, error: `${name} is on a machine that cannot be reached just now; try again when it answers.` }
-    const busy = busyWith(row)
-    if (busy !== null) {
-      // Moving it to the session archive ends its process, and with it a server or a watch it started: that is not what the session archive brings back
-      const why = busy === 'turn' ? 'working' : busy === 'background' ? null : 'waiting on the person'
-      if (why) return { ok: false, error: `${name} is busy (${why}); the person may be using it. Delete it once it is idle.` }
-      const running = liveBackgroundTasks(row.backgroundTasks)
-      return { ok: false, error: `${name} has ${plural(running.length, 'background job')} still running (${running.slice(0, 3).map((t) => plainQuoted(t.description, 80)).join(', ')}); deleting it would end ${running.length === 1 ? 'it' : 'them'} for good. The person can stop ${running.length === 1 ? 'it' : 'them'} first.` }
+  async archive(id: string): Promise<{ ok: true } | { ok: false; error: string } | { ok: false; starred: true }> {
+    const here = this.host.meta.get(id)
+    if (!here) return { ok: false, error: this.texts.notListed(id) }
+    const trash = this.host.trash
+    if (!trash) return { ok: false, error: this.texts.cannotArchive }
+    try {
+      await trash.trashSession(id)
+    } catch (e) {
+      // The facts, never the archive's own sentence (design §10): the tools word them
+      if (isStarred(e)) return { ok: false, starred: true }
+      const reason = refusedReason(e)
+      if (!reason) throw e
+      return { ok: false, error: this.texts.notArchived({ id, name: here.name }, reason) }
     }
-    const ops = this.sessions
-    const local = !row.machine
-    if (local && !ops) return { ok: false, error: 'This host cannot archive a session from here.' }
-    const lost = local && ops ? ops.lossesOf(id) : []
-    const yours = row.askedBy == null && row.parentSessionId == null
-    const question = [
-      `Archive the session ${name}${row.machine ? ` on the linked machine ${shown(row.machine)}` : ''}?`,
-      yours ? 'The person started it themselves.' : '',
-      'Its process stops. Restoring it from the session archive brings back its conversation, its worktree and the tool\'s own conversation file, and a restored session starts a new process.',
-      lost.length
-        ? `Restoring does not bring back what the host lets go of when it leaves:\n${lost.map((l) => `- ${l}`).join('\n')}`
-        : local
-          ? 'Nothing else is lost: no one is waiting on it and it owes no report.'
-          : 'What a linked machine lets go of when it moves a session is that machine\'s to say; the person can read it on that machine.',
-      'It is moved only if it is still at rest when you answer; a turn, a card or a message that arrives meanwhile keeps it where it is.',
-    ]
-      .filter(Boolean)
-      .join('\n')
-    /*
-     * No card when moving it loses nothing (#1512): an idle session on this host that nobody waits on and that owes no report,
-     * asked by a caller that does not run under `safe` (that preset asks about everything, and a caller under it is the one an
-     * injected text is likeliest to steer).
-     * The archive brings back its conversation, worktree and the tool's file, so the move is undone from Settings → Archive or
-     * with restore_archived, and the step that moves it decides at the last moment (below). A card stays for a session that
-     * would drop something the archive does not bring back, and for a linked machine's, which that machine decides on its own.
-     */
-    const nothingLost = local && ops && lost.length === 0 && (this.host.meta.get(caller)?.permissionPreset ?? 'safe') !== 'safe'
-    const refused = nothingLost ? null : await this.ask(caller, question, signal, 'archived')
-    if (refused) return { ok: false, error: refused }
-    if (local && ops) {
-      // Decided in the step that moves it: at rest, and losing exactly what the card said
-      const moved = await ops.deleteIfQuiet(id, () => JSON.stringify(ops.lossesOf(id)) === JSON.stringify(lost))
-      if (!moved) return { ok: false, error: `${name} is not at rest any more, or what moving it drops changed, or it is already gone (a message, a card, a job, or a change in who waits on it came while the card stood), so it was not moved. Ask again if it still should be.` }
-    } else {
-      // The machine decides on its own; the list is read again so a session busy since the card is not moved
-      const now = (await callWindow(rpc, 'sessions.list', {})).find((s) => s.id === id)
-      if (!now) return { ok: true, text: goneWhileCardStood(`${name} [${id}]`) }
-      if (!atRest(now)) {
-        return { ok: false, error: `${name} became busy while the card stood, so it was not moved. Ask again if it still should be.` }
-      }
-      await callWindow(rpc, 'agents.deleteSession', { sessionId: id, deleteWorktree: false, deleteExternal: false })
-    }
-    return {
-      ok: true,
-      text:
-        `Moved ${name} [${id}]${row.machine ? ` on ${shown(row.machine)}` : ''} to the session archive. Nothing was destroyed: ${row.worktree ? 'its worktree stays, ' : ''}the tool's own conversation file stays, ` +
-        `and restore_archived brings it back${lost.length ? ' (not what the card listed as dropped)' : ''}; delete_archived deletes it for good, after the person's card.`,
-    }
+    return { ok: true }
   }
 
   private async restore(rpc: WindowRpc, caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<TrashAnswer> {
     if (what === 'steps') {
       await callWindow(rpc, 'trash.restoreSubagentSteps', { sessionId: id })
-      return { ok: true, text: `Put the archived subagent steps of ${id} back under their launch cards.` }
+      return { ok: true, text: this.texts.stepsRestored(id) }
     }
     // A session whose project was deleted brings the project back: its folder is registered again, which asks like add_project
     const row = (await this.read(rpc)).sessions.find((x) => x.id === id)
-    if (!row) return { ok: false, error: `${id} is not in the session archive; list_archive shows what is. Nothing was restored.` }
+    if (!row) return { ok: false, error: this.texts.notToRestore(id) }
     if (row.project && !row.project.exists) {
       const refused = await this.ask(
         caller,
         `Restore ${shown(row.name)}${where(row)} from the session archive? Its project ${shown(row.project.name)} was deleted, so restoring registers its folder ` +
-          `${row.project.path ? shown(row.project.path) : '(whose path is gone)'} as a project again, untrusted, as the Archive screen's Restore does.`,
+          `${row.project.path ? shownPath(row.project.path) : '(whose path is gone)'} as a project again, untrusted, as the Archive screen's Restore does.`,
         signal,
         'restored',
       )
       if (refused) return { ok: false, error: refused }
     }
     const r = await callWindow(rpc, 'trash.restore', { sessionId: id })
-    const project = r.project ? ` Its project ${shown(r.project.name)} had been deleted; its folder is registered again.` : ''
-    return { ok: true, text: `Restored ${shown(r.session.name)} [${r.session.id}] from the session archive.${project}` }
+    return { ok: true, text: this.texts.restored({ name: r.session.name, id: r.session.id, project: r.project?.name ?? null }) }
   }
 
   private async delete(rpc: WindowRpc, caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<TrashAnswer> {
     const trash = await this.read(rpc)
     if (what === 'steps') {
       const t = trash.steps.find((x) => x.sessionId === id)
-      if (!t) return { ok: false, error: `${id} has no subagent steps in the session archive; list_archive shows what is there. Nothing was deleted.` }
+      if (!t) return { ok: false, error: this.texts.noStepsToDelete(id) }
       const refused = await this.ask(
         caller,
-        `Delete the archived subagent steps of ${shown(t.name)}${where(t)} for good? ${plural(t.steps, 'step')} in ${plural(t.runs, 'run')} (${bytesText(t.bytes)}) leave this computer. ` +
+        `Delete the archived subagent steps of ${shown(t.name)}${where(t)} for good? ${counted(t.steps, 'step')} in ${counted(t.runs, 'run')} (${bytesText(t.bytes)}) leave this computer. ` +
           'The session, its conversation and the steps not in the session archive stay. This cannot be undone.',
         signal,
       )
       if (refused) return { ok: false, error: refused }
       // Only the steps archived up to the entry the card named: later ones are not deleted unseen
       await callWindow(rpc, 'trash.purgeSubagentSteps', { sessionId: id, upTo: t.deletedAt })
-      return { ok: true, text: `Deleted the archived subagent steps of ${shown(t.name)} for good.` }
+      return { ok: true, text: this.texts.stepsDeleted(t.name) }
     }
     const s = trash.sessions.find((x) => x.id === id)
-    if (!s) return { ok: false, error: `${id} is not in the session archive (only a session in the session archive can be deleted for good); list_archive shows what is. Nothing was deleted.` }
+    if (!s) return { ok: false, error: this.texts.notToDelete(id) }
     const goes = goesWith(s)
     const refused = await this.ask(
       caller,
-      `Delete the archived session ${shown(s.name)}${where(s)} for good? Its ${plural(s.messages, 'message')} (${bytesText(s.bytes)}), attachments and handoff note leave this computer${goes.length ? `, and so do ${goes.join(' and ')}` : ''}. ` +
+      `Delete the archived session ${shown(s.name)}${where(s)} for good? Its ${counted(s.messages, 'message')} (${bytesText(s.bytes)}), attachments and handoff note leave this computer${goes.length ? `, and so do ${goes.join(' and ')}` : ''}. ` +
         `${s.conversationFile === 'keep' ? "The tool's own conversation file stays. " : ''}This cannot be undone.`,
       signal,
     )
     if (refused) return { ok: false, error: refused }
-    // Still in the session archive? It may have been restored while the card stood, and a restored session is not to be deleted; gone is gone
-    const again = await this.read(rpc)
-    const now = again.sessions.find((x) => x.id === id)
-    if (!now) return { ok: false, error: `${shown(s.name)} is no longer in the session archive (restored or deleted while the card stood), so nothing was deleted.` }
-    if (!sameRow(s, now)) return { ok: false, error: `${shown(s.name)} was restored and deleted again while the card stood, so it is not what the card named and nothing was deleted; list_archive shows it as it is now.` }
     await callWindow(rpc, 'trash.purge', { sessionId: id })
-    return { ok: true, text: `Deleted ${shown(s.name)} [${id}] for good.` }
+    return { ok: true, text: this.texts.deleted({ name: s.name, id }) }
   }
 
   private async empty(rpc: WindowRpc, caller: string, signal?: AbortSignal): Promise<TrashAnswer> {
     const named = await this.read(rpc)
     if (!named.sessions.length && !named.runs.length && !named.steps.length) {
-      return { ok: true, text: `The session archive is already empty.${named.unreached.length ? ` The session archive on ${named.unreached.map((m) => shown(m.name)).join(', ')} could not be reached and was not looked at.` : ''}` }
+      return { ok: true, text: this.texts.alreadyEmpty(named.unreached) }
     }
     const files = named.sessions.filter((s) => s.conversationFile === 'remove').length
     const trees = named.sessions.filter((s) => s.worktree?.remove).length
-    const listed = [
-      ...named.sessions.slice(0, 10).map((s) => `${shown(s.name)}${where(s)}`),
-      ...(named.sessions.length > 10 ? [`and ${named.sessions.length - 10} more sessions`] : []),
-    ]
+    const listed = named.sessions.map((s) => `${shown(s.name)}${where(s)}`)
     const refused = await this.ask(
       caller,
-      `Delete everything in the session archive: delete ${plural(named.sessions.length, 'session')}${named.runs.length ? `, ${plural(named.runs.length, 'kept app run')}` : ''}${named.steps.length ? ` and the archived subagent steps of ${plural(named.steps.length, 'session')}` : ''} ` +
+      `Delete everything in the session archive: delete ${counted(named.sessions.length, 'session')}${named.runs.length ? `, ${counted(named.runs.length, 'kept app run')}` : ''}${named.steps.length ? ` and the archived subagent steps of ${counted(named.steps.length, 'session')}` : ''} ` +
         `for good (${bytesText(named.bytes)})? ${listed.length ? `Sessions: ${listed.join(', ')}. ` : ''}Their conversations, attachments and handoff notes leave this computer` +
-        `${files ? `, with ${plural(files, 'tool conversation file')}` : ''}${trees ? `${files ? ' and' : ', with'} ${plural(trees, 'worktree')}` : ''}. ` +
-        `${named.unreached.length ? `The session archive on ${named.unreached.map((m) => shown(m.name)).join(', ')} could not be reached and is left alone. ` : ''}` +
+        `${files ? `, with ${counted(files, 'tool conversation file')}` : ''}${trees ? `${files ? ' and' : ', with'} ${counted(trees, 'worktree')}` : ''}. ` +
+        `${named.unreached.length ? `${archivesUnreached(named.unreached.map((m) => shown(m.name)))} and is left alone. ` : ''}` +
         'What reaches the session archive after this card is not deleted. This cannot be undone.',
       signal,
     )
@@ -311,7 +231,7 @@ export class TrashFlow {
     const now = await this.read(rpc)
     const nowById = new Map(now.sessions.map((s) => [s.id, s]))
     const gone: string[] = []
-    const failed: string[] = []
+    const failed: EmptyFailure[] = []
     let deleted = 0
     for (const s of named.sessions) {
       const current = nowById.get(s.id)
@@ -323,7 +243,7 @@ export class TrashFlow {
         await callWindow(rpc, 'trash.purge', { sessionId: s.id })
         deleted++
       } catch (e) {
-        failed.push(`${shown(s.name)}: ${(e as Error).message}`)
+        failed.push({ what: 'session', name: s.name, error: errorMessage(e) })
       }
     }
     // Run records, one call per machine as the window makes them
@@ -336,7 +256,7 @@ export class TrashFlow {
         await callWindow(rpc, 'trash.purgeRuns', { runIds, ...(machine ? { machine } : {}) })
         runsDeleted += runIds.length
       } catch (e) {
-        failed.push(`The app runs${machine ? ` on ${shown(machine)}` : ''}: ${(e as Error).message}`)
+        failed.push({ what: 'runs', ...(machine ? { machine } : {}), error: errorMessage(e) })
       }
     }
     let stepsDeleted = 0
@@ -346,23 +266,15 @@ export class TrashFlow {
         await callWindow(rpc, 'trash.purgeSubagentSteps', { sessionId: t.sessionId, upTo: t.deletedAt })
         stepsDeleted++
       } catch (e) {
-        failed.push(`The subagent steps of ${shown(t.name)}: ${(e as Error).message}`)
+        failed.push({ what: 'steps', name: t.name, error: errorMessage(e) })
       }
     }
     const left = (await this.read(rpc).catch(() => null)) ?? now
-    const arrived = left.sessions.length + left.runs.length + left.steps.length
-    const parts = [`Deleted for good: ${plural(deleted, 'session')}${runsDeleted ? `, ${plural(runsDeleted, 'app run')}` : ''}${stepsDeleted ? `, the subagent steps of ${plural(stepsDeleted, 'session')}` : ''}.`]
-    if (gone.length) parts.push(`Not what the card named when it was answered (restored, deleted or deleted again meanwhile), so left alone: ${gone.map(shown).join(', ')}.`)
-    if (failed.length) parts.push(`Stayed in the session archive: ${failed.join('; ')}`)
-    if (arrived) parts.push(`The session archive now holds ${plural(left.sessions.length, 'session')}, ${plural(left.runs.length, 'app run')} and subagent steps of ${plural(left.steps.length, 'session')}.`)
-    return { ok: true, text: parts.join(' ') }
+    return { ok: true, text: this.texts.emptied({ sessions: deleted, runs: runsDeleted, steps: stepsDeleted, gone, failed, left }) }
   }
 
   /** The delete card, allow or deny only (`ASSISTANT_CHANGE`): the refusal the Assistant reads, or null once allowed */
   private async ask(sessionId: string, question: string, signal?: AbortSignal, notDone: 'deleted' | 'restored' | 'archived' = 'deleted'): Promise<string | null> {
-    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'other', about: ASSISTANT_CHANGE, raw: question }, signal, { alwaysAsk: true })
-    if (decision === 'deny') return 'The person did not approve it, so nothing was ' + notDone + '. Do not ask again unless they tell you to.'
-    if (decision === null) return cardWithdrawn(`nothing was ${notDone}`)
-    return null
+    return askChange(this.host.hostCards, { sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied(notDone), withdrawn: this.texts.withdrawn(`nothing was ${notDone}`) } })
   }
 }

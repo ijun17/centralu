@@ -22,7 +22,7 @@ for (const width of [1280, 900, 480, 360]) {
     await emitEvent(page, 1, {
       type: 'tool_call',
       callId: 'a1',
-      summary: { tool: 'mcp__centralu__agent_session', title: 'Read the session', paths: [], centralu: { tool: 'agent_session', label: 'Read a session', sessionId: child } },
+      summary: { tool: 'mcp__centralu__sessions', title: 'Read a session', paths: [], centralu: { tool: 'sessions', label: 'Read a session', sessionId: child } },
     })
     await emitEvent(page, 1, { type: 'tool_result', callId: 'a1', ok: true, summary: 'ok' })
     await emitEvent(page, 1, { type: 'tool_call', callId: 'a2', summary: { tool: 'mcp__a_server_with_a_very_long_name__and_a_long_tool_name', title: LONG_PATH, paths: [] } })

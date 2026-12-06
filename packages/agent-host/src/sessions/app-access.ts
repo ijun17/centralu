@@ -1,21 +1,23 @@
+import { find } from '../find.js'
 import { APP_SERVER_PREFIX, appKeyOf, type ExternalAppInfo, isAssistantKind, sameApp } from '@cc/protocol'
-import { offRefusal, unusableAs, type AppRef } from '../apps/external/runtime.js'
+import { unusableAs, type AppRef } from '../apps/external/runtime.js'
 import { TOOL_LIST_WAIT_MS } from './app-call-bounds.js'
 import type { AppSessionKey, OnDemandApps, SessionAppsHub } from './session-apps.js'
 import { withTimeout } from '../timing.js'
 import { listSetting } from '../dev-services/store/settings.js'
 import { LinkedApps } from '../links/linked-apps.js'
-import { matchProjects, projectChoice } from './ask-project.js'
+import { matchProjects } from './project-match.js'
+import type { ProjectChoice } from './project-lookup.js'
 
 /**
- * Another project's app tools, on demand (#371 part A): `find_apps`, `attach_app` and `detach_app`. A session reaches further
+ * Another project's app tools, on demand (#371 part A): `app` find and an `app` call. A session reaches further
  * than its own project's apps only while it needs to: it searches the apps it could attach, attaches one (its tools join this
- * session) and detaches it (they leave); an app not attached costs no context. Which app goes to which session (project, share
+ * session); an app not attached costs no context. Which app goes to which session (project, share
  * switch, consent, trust): apps/attaching.md "Which session gets which apps"; an untrusted project's apps attach nowhere, as
  * its repository's text could be the one asking. Decided here and asked again on every count of a session's apps; `auto` opens
  * project trust and pair consent through the caller-preset policy (#603), never sharing or remembered grants. The attachment is
  * kept per session in the store's settings table (a JSON list under one key), so it survives a host restart and the session's
- * resume, and lasts until `detach_app` or the session is deleted. The app is unchanged: it runs where it lives, and every call
+ * resume, and lasts until the session is deleted. The app is unchanged: it runs where it lives, and every call
  * goes through the runtime's one path with the calling session recorded (§5). This module knows the runtime only through the
  * hub (`host-core-blind-to-apps`).
  */
@@ -41,10 +43,20 @@ export type AppAccessStore = {
   permissions: { getProjectConsent(from: string, to: string, kind: 'apps'): unknown }
 }
 
+/** Why an app is not attached, as an agent reads it; the MCP module words it (`ATTACH_TEXTS`, tools/app-call-texts.ts) */
+export type AttachTexts = {
+  cannotAttach: string
+  attachNeedsProject: string
+  appAmbiguous(id: string, refs: readonly string[]): string
+  appProjectAmbiguous(project: string, choices: readonly ProjectChoice[]): string
+}
+
 export type AppAccessDeps = {
   hub: SessionAppsHub
+  texts: AttachTexts
   /** The manager reads the calling session's preset at each boundary. */
-  boundaryOpen?(sessionId: string, boundary?: string): boolean
+  /** Whether the session's preset reaches another project with no card (`PRESET_ASKS.projectAccess`) */
+  reachUnasked?(sessionId: string): boolean
   /** The project-trust gate (`ProjectRegistry.trustGate`, #2159) */
   trustGate(sessionId: string, projectId: string, boundary: string): string | null
   store: AppAccessStore
@@ -65,9 +77,9 @@ export type AppAccessDeps = {
   toolListWaitMs?: number
 }
 
-/** One app `find_apps` offers */
+/** One app `app` find offers */
 export type FoundApp = {
-  /** What `attach_app` takes: `<project name>/<app id>` for a project app, `<app id>` for a user-folder app */
+  /** What an `app` call takes: `<project name>/<app id>` for a project app, `<app id>` for a user-folder app */
   ref: string
   name: string
   /** The project it lives in, or null for the person's own folder */
@@ -79,11 +91,19 @@ export type FoundApp = {
   tools: string[] | null
 }
 
-export type AttachOutcome =
-  | { ok: true; server: string; tools: string[]; already?: boolean }
-  | { ok: false; error: string }
+/**
+ * Why an app cannot be attached to a session, which the app tool words: turned off here, the caller's project's own, in an
+ * untrusted project, unable to run now (its status and the first line of its error), inside a project (to an Assistant), not shared
+ */
+export type NotAttachable =
+  | { ref: string; why: 'off' | 'own' | 'untrusted' | 'insideProject' | 'notShared' | 'other' }
+  | { ref: string; why: 'cannotRun'; status: string; error: string | null }
 
-export type DetachOutcome = { ok: true; server: string } | { ok: false; error: string }
+/** A refused attach: in words, no app of that name (the app tool says which are named like it), or one that cannot be attached */
+export type AttachRefused = { ok: false; error: string } | { ok: false; unknown: true } | { ok: false; notAttachable: NotAttachable }
+
+export type AttachOutcome = { ok: true; server: string; tools: string[]; already?: boolean } | AttachRefused
+
 
 const KEY = (sessionId: string) => `session_apps:${sessionId}`
 /**
@@ -136,10 +156,10 @@ export class AppAccess implements OnDemandApps {
     const r = this.records(session.id).find((x) => sameApp(x, app))
     if (!r) return false
     // "Once" was this attachment's own answer; "always" holds only while the person keeps it (revoking detaches)
-    return !!this.deps.boundaryOpen?.(session.id) || r.consent === 'once' || !!this.deps.store.permissions.getProjectConsent(from, app.projectId, 'apps')
+    return !!this.deps.reachUnasked?.(session.id) || r.consent === 'once' || !!this.deps.store.permissions.getProjectConsent(from, app.projectId, 'apps')
   }
 
-  // ── The three tools ──
+  // ── Find and attach ──
 
   /**
    * Asks the session's linked hosts for the apps it may reach there (#1938), so `find` and `attach` name them: the hosts
@@ -149,17 +169,13 @@ export class AppAccess implements OnDemandApps {
     return (await this.deps.hub.opts.linked?.refresh(sessionId))?.away ?? []
   }
 
-  find(sessionId: string, query?: string): { ok: true; apps: FoundApp[] } | { ok: false; error: string } {
+  /** The apps it may reach, matched by the one find (design §4④) */
+  find(sessionId: string, words?: readonly string[]): { ok: true; apps: FoundApp[] } | { ok: false; error: string } {
     const gate = this.gate(sessionId)
     if (!gate.ok) return gate
-    const words = (query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
-    const apps = this.candidates(gate.session)
-      .map((a) => this.describe(gate.session.id, a))
-      .filter((f) => {
-        const hay = [f.ref, f.name, f.project ?? '', f.description, ...(f.tools ?? [])].join(' ').toLowerCase()
-        return words.every((w) => hay.includes(w))
-      })
-    return { ok: true, apps }
+    const reachable = this.candidates(gate.session)
+    const all = reachable.map((a) => this.describe(gate.session.id, a, reachable))
+    return { ok: true, apps: find(words, all, (f) => [f.ref, f.name, f.project, f.description, ...(f.tools ?? [])]) }
   }
 
   async attach(sessionId: string, ref: string, signal?: AbortSignal): Promise<AttachOutcome> {
@@ -168,14 +184,14 @@ export class AppAccess implements OnDemandApps {
     const { session } = gate
     if (ref.includes('/')) await this.refreshLinked(sessionId)
     const already = this.deps.hub.refsFor(session)
-    const named = this.resolve(sessionId, ref)
+    const named = this.resolve(session, ref)
     if (!named.ok) return named
     const app = named.app
     const target: AppRef = { projectId: app.projectId, appId: app.appId }
     const has = already.find((h) => sameApp(h.ref, target))
     if (has) return { ok: true, server: has.server, tools: await this.toolNames(sessionId, target), already: true }
     if (!this.candidates(session).some((a) => sameApp(a, app))) {
-      return { ok: false, error: this.whyNot(session, app) }
+      return { ok: false, notAttachable: this.whyNot(session, app) }
     }
 
     let consent: Record_['consent'] = 'none'
@@ -190,13 +206,8 @@ export class AppAccess implements OnDemandApps {
         signal,
       )
       if (!res.ok) return res
-      consent = this.deps.boundaryOpen?.(sessionId) ? 'auto' : this.deps.store.permissions.getProjectConsent(session.projectId!, app.projectId, 'apps') ? 'always' : 'once'
-      // The person may have taken a while: the app could have stopped being shared, or this session gone, meanwhile
-      const again = this.gate(sessionId)
-      if (!again.ok) return again
-      if (!this.candidates(again.session).some((a) => sameApp(a, app))) {
-        return { ok: false, error: this.whyNot(again.session, app) }
-      }
+      consent = this.deps.reachUnasked?.(sessionId) ? 'auto' : this.deps.store.permissions.getProjectConsent(session.projectId!, app.projectId, 'apps') ? 'always' : 'once'
+      // The card showed the pair and the app, which stay what they were: whether the app is still shared is read on every count (`allowed`)
     }
 
     // A record the person's revoked "always" left hidden is replaced, not doubled
@@ -206,26 +217,6 @@ export class AppAccess implements OnDemandApps {
     const server = this.deps.hub.claimAttachName(sessionId, target, inUse)
     this.save(sessionId, [...kept, { projectId: app.projectId, appId: app.appId, server, consent, at: Date.now() }])
     return { ok: true, server, tools: await this.toolNames(sessionId, target) }
-  }
-
-  detach(sessionId: string, ref: string): DetachOutcome {
-    const mine = this.records(sessionId)
-    const r = this.match(mine, ref.trim())
-    if (!r) {
-      const given = this.deps.session(sessionId)
-      const own = given ? this.deps.hub.refsFor(given).find((h) => h.server === ref.trim() || h.ref.appId === ref.trim()) : undefined
-      return {
-        ok: false,
-        error: own
-          ? `${ref} is one of this session's own apps (its project's or given to it), not one attach_app added — it stays.`
-          : `No app attached with attach_app matches ${JSON.stringify(ref)}. Attached: ${mine.map((x) => this.refOf(x)).join(', ') || 'none'}.`,
-      }
-    }
-    this.save(
-      sessionId,
-      mine.filter((x) => x !== r),
-    )
-    return { ok: true, server: r.server }
   }
 
   /**
@@ -258,7 +249,7 @@ export class AppAccess implements OnDemandApps {
     return left.map((r) => this.refOf(r))
   }
 
-  /** What this session attached itself and may use now, as `find_apps` names it and the server its tools come under — the handoff note lists them */
+  /** What this session attached itself and may use now, as `app` find names it and the server its tools come under — the handoff note lists them */
   held(sessionId: string): { ref: string; server: string }[] {
     return this.seen(sessionId).filter((x) => x.usable).map((x) => ({ ref: x.ref, server: x.server }))
   }
@@ -274,7 +265,7 @@ export class AppAccess implements OnDemandApps {
     return this.records(sessionId).map((r) => ({ ref: this.refOf(r), server: r.server, usable: have.some((h) => h.server === r.server) }))
   }
 
-  /** The apps this session attached itself, as `find_apps` names them — for the tool texts */
+  /** The apps this session attached itself, as `app` find names them — for the tool texts */
   attachedRefs(sessionId: string): string[] {
     return this.records(sessionId).map((r) => this.refOf(r))
   }
@@ -295,10 +286,10 @@ export class AppAccess implements OnDemandApps {
 
   private gate(sessionId: string): { ok: true; session: AppSessionKey } | { ok: false; error: string } {
     const session = this.deps.session(sessionId)
-    if (!session) return { ok: false, error: 'This session cannot attach apps.' }
+    if (!session) return { ok: false, error: this.deps.texts.cannotAttach }
     // The Assistant attaches the root apps (#1205): it has no project whose trust would gate it
     if (isAssistantKind(session.kind)) return { ok: true, session }
-    if (session.projectId === null) return { ok: false, error: 'Only a session in a project can attach apps from other projects.' }
+    if (session.projectId === null) return { ok: false, error: this.deps.texts.attachNeedsProject }
     const untrusted = this.deps.trustGate(sessionId, session.projectId, 'attaching apps')
     return untrusted ? { ok: false, error: untrusted } : { ok: true, session }
   }
@@ -319,42 +310,55 @@ export class AppAccess implements OnDemandApps {
       .sort((x, y) => this.refOf(x).localeCompare(this.refOf(y)))
   }
 
-  private whyNot(session: AppSessionKey, app: ExternalAppInfo): string {
-    if (app.off === true) return offRefusal(this.refOf(app))
-    if (app.projectId !== null && app.projectId === session.projectId) return `${this.refOf(app)} is this project's own app; it is attached already when the project is trusted.`
-    if (app.status === 'untrusted') return `${this.refOf(app)} is in a project the person has not trusted, so it does not run.`
-    if (unusableAs(app) !== null) return `${this.refOf(app)} cannot run now (${app.status}${app.error ? `: ${app.error.split('\n')[0]}` : ''}).`
-    if (isAssistantKind(session.kind) && app.projectId !== null && app.root !== true) return `${this.refOf(app)} is an app inside its project, which only that project's sessions use: hand the work to one of them with send_to_session.`
-    if (app.projectId !== null && app.shared !== true && app.root !== true) return `${this.refOf(app)} is not shared with other projects. Only the person can share it (Settings → Apps).`
-    return `${this.refOf(app)} cannot be attached to this session.`
+  private whyNot(session: AppSessionKey, app: ExternalAppInfo): NotAttachable {
+    const ref = this.refOf(app)
+    if (app.off === true) return { ref, why: 'off' }
+    if (app.projectId !== null && app.projectId === session.projectId) return { ref, why: 'own' }
+    if (app.status === 'untrusted') return { ref, why: 'untrusted' }
+    if (unusableAs(app) !== null) return { ref, why: 'cannotRun', status: app.status, error: app.error ? (app.error.split('\n')[0] ?? '') : null }
+    if (isAssistantKind(session.kind) && app.projectId !== null && app.root !== true) return { ref, why: 'insideProject' }
+    if (app.projectId !== null && app.shared !== true && app.root !== true) return { ref, why: 'notShared' }
+    return { ref, why: 'other' }
   }
 
-  private resolve(sessionId: string, ref: string): { ok: true; app: ExternalAppInfo } | { ok: false; error: string } {
+  private resolve(session: AppSessionKey, ref: string): { ok: true; app: ExternalAppInfo } | AttachRefused {
+    const sessionId = session.id
     const want = ref.trim()
     const all = this.deps.hub.appsOf(sessionId)
     const slash = want.lastIndexOf('/')
     let app: ExternalAppInfo | undefined
     if (slash === -1) {
       const id = want.startsWith(APP_SERVER_PREFIX) && !all.some((a) => a.appId === want) ? want.slice(APP_SERVER_PREFIX.length) : want
-      // A user-folder app by its id; else the one root app of that id (#1141: a user-folder app moved into a project keeps answering to it)
-      const roots = all.filter((a) => a.root === true && a.appId === id)
-      app = all.find((a) => a.projectId === null && a.appId === id) ?? (roots.length === 1 ? roots[0] : undefined)
+      /*
+       * An app by its id alone, while no other app it can use has that id (design §12, two shared apps with one id): two that do are
+       * named "project/app", and the call is refused with both. A user-folder app has no project to be named by, so its id alone
+       * names it (provisional, owner question). One it cannot use is still found by its id, so the refusal says why
+       */
+      const have = this.deps.hub.refsFor(session)
+      const usable = this.candidates(session)
+      const named = all.filter((a) => a.appId === id)
+      const mine = named.filter((a) => usable.some((u) => sameApp(u, a)) || have.some((h) => sameApp(h.ref, a)))
+      const userFolder = mine.find((a) => a.projectId === null)
+      if (mine.length > 1 && !userFolder) {
+        return { ok: false, error: this.deps.texts.appAmbiguous(id, mine.map((a) => this.refOf(a))) }
+      }
+      app = userFolder ?? mine[0] ?? (named.length === 1 ? named[0] : undefined)
     } else {
       const project = want.slice(0, slash).trim()
       const id = want.slice(slash + 1).trim()
       /*
        * A project here first, as before; else one of a linked machine's that has an app this session may reach (#1938), named
-       * as ask_project names it: `<machine>/<project>`, its qualified id, or its name alone when no other machine has one
+       * as a start names it (`matchProjects`): `<machine>/<project>`, its qualified id, or its name alone when no other machine has one
        */
       const p = this.deps.projects().find((x) => x.id === project) ?? this.deps.projects().find((x) => x.name === project)
       const there = p ? [] : matchProjects(project, this.deps.hub.opts.linked?.projects(sessionId) ?? [])
       if (there.length > 1) {
-        return { ok: false, error: `More than one machine has a project named ${JSON.stringify(project)}: ${there.map(projectChoice).join('; ')}. Name it as machine/project/app.` }
+        return { ok: false, error: this.deps.texts.appProjectAmbiguous(project, there.map((t) => ({ name: t.name, id: t.id, machine: t.machine }))) }
       }
       const projectId = p?.id ?? there[0]?.id
       app = projectId ? all.find((a) => a.projectId === projectId && a.appId === id) : undefined
     }
-    if (!app) return { ok: false, error: `No app named ${JSON.stringify(want)}. Use a name find_apps gave (project/app, or app for your own apps).` }
+    if (!app) return { ok: false, unknown: true }
     return { ok: true, app }
   }
 
@@ -362,12 +366,13 @@ export class AppAccess implements OnDemandApps {
     return mine.find((r) => r.server === ref || this.refOf(r) === ref || (r.projectId !== null && appKeyOf(r.projectId, r.appId) === ref)) ?? mine.find((r) => r.appId === ref)
   }
 
-  private describe(sessionId: string, a: ExternalAppInfo): FoundApp {
+  /** `among`: the apps it is listed with; it is named "project/app" only when another of them has its id (design §12) */
+  private describe(sessionId: string, a: ExternalAppInfo, among: readonly ExternalAppInfo[]): FoundApp {
     const known = this.deps.hub.knownTools(sessionId, { projectId: a.projectId, appId: a.appId })
     const there = this.linkedMachine(a.projectId)
     const line = (a.description ?? '').split('\n')[0]!.trim()
     return {
-      ref: this.refOf(a),
+      ref: among.some((x) => x.appId === a.appId && !sameApp(x, a)) ? this.refOf(a) : a.appId,
       name: a.name ?? a.appId,
       project: a.projectId === null ? null : (there?.project ?? this.projectName(a.projectId)),
       ...(there ? { machine: there.name } : {}),

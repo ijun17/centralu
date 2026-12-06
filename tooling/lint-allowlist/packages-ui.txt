@@ -47,7 +47,7 @@ packages/ui/src/features/grid/GridView.tsx @typescript-eslint/no-non-null-assert
 packages/ui/src/features/grid/GridView.tsx @typescript-eslint/unbound-method 5
 packages/ui/src/features/grid/drop.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/inbox/Inbox.tsx @typescript-eslint/no-unsafe-type-assertion 1
-packages/ui/src/features/inbox/Inbox.tsx @typescript-eslint/unbound-method 3
+packages/ui/src/features/inbox/Inbox.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/machines/AddRemoteProjectDialog.tsx @typescript-eslint/no-misused-promises 1
 packages/ui/src/features/machines/AddRemoteProjectDialog.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/machines/remoteIde.ts @typescript-eslint/unbound-method 1
@@ -63,8 +63,6 @@ packages/ui/src/features/pinned-app/PinnedApps.tsx @typescript-eslint/unbound-me
 packages/ui/src/features/pinned-app/RunsPanel.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/pinned-app/dragShield.tsx @typescript-eslint/no-unsafe-type-assertion 2
 packages/ui/src/features/pinned-app/slots.ts @typescript-eslint/no-unsafe-type-assertion 1
-packages/ui/src/features/project/AgentInstructionsDialog.tsx @typescript-eslint/no-misused-promises 1
-packages/ui/src/features/project/AgentInstructionsDialog.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/project/DeleteProjectDialog.tsx @typescript-eslint/no-misused-promises 1
 packages/ui/src/features/project/DeleteProjectDialog.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/project/NewAppDialog.tsx @typescript-eslint/no-misused-promises 2
@@ -106,7 +104,7 @@ packages/ui/src/features/session/chat-stream/OlderSentinel.tsx @typescript-eslin
 packages/ui/src/features/session/chat-stream/answerBubble.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/session/chat-stream/useChatScroll.ts @typescript-eslint/unbound-method 3
 packages/ui/src/features/session/elapsed.ts @typescript-eslint/no-non-null-assertion 1
-packages/ui/src/features/session/filePath.ts @typescript-eslint/no-non-null-assertion 2
+packages/ui/src/features/session/filePath.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/session/history.ts @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/session/markdownBlocks.ts @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/session/markdownBlocks.ts @typescript-eslint/no-unsafe-type-assertion 2

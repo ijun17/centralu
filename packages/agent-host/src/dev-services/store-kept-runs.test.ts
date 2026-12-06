@@ -1,11 +1,12 @@
 /**
- * #378 review: the record of a deleted app-agent session holds everything the purge then deletes of its rows: the
- * conversation and its subagents' steps (#222), copied whole or not at all.
+ * #378: the record an older build kept of a deleted app-agent session, with the conversation and its subagents' steps (#222),
+ * is listed with what it holds and goes with its purge or the run log's retention. No build keeps one now (design §7).
  */
 import { describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from './store.js'
+import { keepOldRun } from './store/kept-runs.test-helpers.js'
 
 const KEEP_ALL = { projectId: 'p1', projectName: 'p1', projectPath: '/tmp/p1', removeExternal: false, removeWorktree: false }
 
@@ -15,7 +16,7 @@ const seeded = () => {
   s.sessions.upsertSession({
     id: 's1', projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: 'Notes · agent 10:00', autoNamed: false, state: 'idle',
     lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
-    verbosity: null, serviceTier: null, permissionPreset: 'safe', importedFrom: null, worktree: null,
+    verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
     parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: 'notes', ...sessionLiveDefaults(),
   })
   s.appRuns.beginAppRun({
@@ -38,22 +39,16 @@ const seeded = () => {
 }
 const db = (s: Store) => (s as unknown as { db: Database.Database }).db
 const count = (s: Store, sql: string) => (db(s).prepare(sql).get() as { n: number }).n
-const keep = (s: Store) => s.keptRuns.keepRun({ runId: 'run1', sessionId: 's1', sessionName: 'Notes · agent 10:00', appName: 'Notes', projectName: 'p1', tool: 'claude', keptAt: 9 })
+const keep = (s: Store) => keepOldRun(s, { runId: 'run1', sessionId: 's1', sessionName: 'Notes · agent 10:00', appName: 'Notes', projectName: 'p1', tool: 'claude', keptAt: 9 })
 
 describe('the record of a deleted app-agent session (#378)', () => {
-  it('keeps the subagents’ steps with the conversation, through the purge of the session, and deletes them with the record', async () => {
+  it('lists what the record holds, its steps included, and its purge deletes them', async () => {
     const s = seeded()
-    expect(keep(s)).toBe(true)
+    keep(s)
     await s.trash.trashSession('s1', KEEP_ALL)
     await s.trash.purgeSession('s1')
-    expect(count(s, `SELECT COUNT(*) as n FROM subagent_messages`)).toBe(0)
-
-    expect(count(s, `SELECT COUNT(*) as n FROM app_run_messages WHERE run_id = 'run1'`)).toBe(3)
-    const steps = db(s).prepare(`SELECT parent_call_id as parent, seq, payload FROM app_run_subagent_messages WHERE run_id = 'run1' ORDER BY seq`).all() as { parent: string; seq: number; payload: string }[]
-    expect(steps.map((r) => [r.parent, r.seq, (JSON.parse(r.payload) as { text: string }).text])).toEqual([
-      ['toolu_agent', 1, 'look at the tests'],
-      ['toolu_agent', 2, 'tested twice'],
-    ])
+    const steps = db(s).prepare(`SELECT payload FROM app_run_subagent_messages WHERE run_id = 'run1'`).all() as { payload: string }[]
+    expect(steps).toHaveLength(2)
     // The session archive counts what the steps take too
     const [listed] = s.keptRuns.listKeptRuns()
     expect(listed!.bytes).toBeGreaterThan(steps.reduce((n, r) => n + Buffer.byteLength(r.payload), 0))
@@ -63,35 +58,11 @@ describe('the record of a deleted app-agent session (#378)', () => {
     s.close()
   })
 
-  // #418 review: steps the person archived came back in the record, and outlived their own purge there
-  it('leaves out the subagent steps the person archived, and still keeps the record whole', async () => {
-    const s = seeded()
-    await s.subagentSteps.trash('s1', 5)
-    s.messages.appendSubagentMessage('s1', 'toolu_agent', { role: 'assistant', kind: 'text', payload: { type: 'message_delta', sessionId: 's1', role: 'assistant', text: 'after the move' }, ts: 6 })
-    expect(keep(s)).toBe(true)
-    const steps = db(s).prepare(`SELECT seq, payload FROM app_run_subagent_messages WHERE run_id = 'run1' ORDER BY seq`).all() as { seq: number; payload: string }[]
-    expect(steps.map((r) => [r.seq, (JSON.parse(r.payload) as { text: string }).text])).toEqual([[3, 'after the move']])
-    s.close()
-  })
-
   it('the run log’s retention takes the steps with the record', () => {
     const s = seeded()
-    expect(keep(s)).toBe(true)
+    keep(s)
     s.appRuns.pruneAppRuns(10)
     expect([count(s, `SELECT COUNT(*) as n FROM app_run_records`), count(s, `SELECT COUNT(*) as n FROM app_run_subagent_messages`)]).toEqual([0, 0])
-    s.close()
-  })
-
-  it.each(['app_run_messages', 'app_run_subagent_messages'])('keeps nothing, and says so, when a row of %s did not copy', (table) => {
-    const s = seeded()
-    // A row the copy skipped (as a write the disk refused would): the counts no longer match the session's
-    db(s).exec(`CREATE TEMP TRIGGER skip_one BEFORE INSERT ON ${table} WHEN NEW.seq = 2 BEGIN SELECT RAISE(IGNORE); END`)
-    expect(keep(s)).toBe(false)
-    expect([
-      count(s, `SELECT COUNT(*) as n FROM app_run_records`),
-      count(s, `SELECT COUNT(*) as n FROM app_run_messages`),
-      count(s, `SELECT COUNT(*) as n FROM app_run_subagent_messages`),
-    ]).toEqual([0, 0, 0])
     s.close()
   })
 })

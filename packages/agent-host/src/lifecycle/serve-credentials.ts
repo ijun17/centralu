@@ -421,7 +421,7 @@ export function usedEvent(r: UsedRecord, nonce: string = randomBytes(16).toStrin
  * when the file cannot be read now: the hub keeps what it read last); the error's code when it cannot (`unreadable`), so the
  * hub's row can say so; and the ids used under hub labels, for the hub of each to check against its own
  */
-export type CredentialsReport = { credentials: ListedCredential[] | null; unreadable: string | null; usedUnderHubLabels: UsedUnderHubLabel[]; usedIds?: string[] }
+export type CredentialsReport = { credentials: ListedCredential[] | null; unreadable: string | null; usedUnderHubLabels: UsedUnderHubLabel[]; usedIds: string[] }
 
 /** `host.credentials` for the serve.json at `path` and the credentials used on this host (main.ts) */
 export function credentialsReport(

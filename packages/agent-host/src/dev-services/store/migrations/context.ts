@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { VacuumDone } from '../vacuum.js'
+import { tableExists } from '../store-keys.js'
 
 // The host's own settings table (v16), named here for the steps as it always was
 export { APP_SETTINGS_DDL } from '../store-keys.js'
@@ -49,6 +50,10 @@ export abstract class MigrationRange {
   protected addColumn(table: string, column: string, type: string): void {
     const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(${table})`).all()
     if (cols.length > 0 && !cols.some((c) => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+  }
+
+  protected hasTable(name: string): boolean {
+    return tableExists(this.db, name)
   }
 
   abstract steps(): MigrationStep[]

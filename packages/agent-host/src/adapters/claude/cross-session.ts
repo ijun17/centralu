@@ -13,7 +13,7 @@ export function withoutCrossSessionMessaging<T extends Omit<Options, 'settings'>
     ...process.env,
     ...options.env,
     // Undocumented and version-sensitive (peer listing, sends and inbox binding off in CLI 2.1.263–2.1.289): the
-    // refusal and discovery denies below stay, as peer traffic bypasses ask_project consent.
+    // refusal and discovery denies below stay, as peer traffic bypasses Centralu's mail and its rules.
     CLAUDE_CODE_HARBOR_KITE: '0',
   }
   // A host started inside a Claude session (`pnpm app:dev`, `centralu serve`) inherits its inbox socket and token: the

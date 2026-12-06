@@ -7,63 +7,22 @@ import { AppIcon, CentraluMarkIcon, ChevronIcon } from '../../../components/icon
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 
 /**
- * The calls whose answer names the one session they made or reached as its first `[id]` (start_agent's "the codex
- * session "…" [id]"). Any other answer may name many (list_sessions, agent_session list, recall's hits): its first id
- * is an arbitrary session, so only the one its arguments name is linked (#730).
+ * The session a Centralu call names (#730): the one in its arguments (`sessionId`, whole or its short id), else, for a
+ * start, the `(short id)` its answer names first (`Started "name" (9b3e10f2)`). Any other answer may name many (a find's
+ * list): its first id is an arbitrary session, so only the one its arguments name is linked. Only a session the window
+ * has, named by one id alone (a deleted one gets no link), never the one it is in. The answer is read once per answer.
  */
-const ANSWER_NAMES_ITS_SESSION: ReadonlySet<string> = new Set(['start_agent', 'ask_project', 'create_session'])
-
-/**
- * The session a Centralu call names (#730): the one in its arguments (`sessionId`), else, for the calls above, the
- * first `[id]` its answer names. Only a session the window has (a deleted one gets no link), never the one it is in.
- * The answer is read once per answer, not on every store update.
- *
- * ask_project's session is known before its answer (#371 part B): the task it delivered carries this conversation's
- * provenance (`from`), so the one session of the asked project holding such a task is the one doing the work. A
- * refusal names none and is not guessed at.
- */
-function useNamedSession(item: ToolItem, call: NonNullable<ToolSummary['centralu']>, selfId: string, askedProject: string | null) {
-  const fromAnswer = useMemo(
-    () => (ANSWER_NAMES_ITS_SESSION.has(call.tool) ? (item.result?.match(/\[([^\]\s]+)\]/)?.[1] ?? null) : null),
-    [call.tool, item.result],
-  )
+function useNamedSession(item: ToolItem, call: NonNullable<ToolSummary['centralu']>, selfId: string) {
+  const fromAnswer = useMemo(() => (/^Started "/.test(item.result ?? '') ? (item.result?.match(/\(([0-9a-f]{8})\)/)?.[1] ?? null) : null), [item.result])
   return useStore((s) => {
-    const id = [call.sessionId, fromAnswer].find((x) => x && x !== selfId && s.sessions[x])
-    if (id) return s.sessions[id]
-    if (call.tool !== 'ask_project' || (item.result !== undefined && item.ok === false)) return undefined
-    const asked = Object.values(s.sessions).filter(
-      (x) =>
-        x.id !== selfId &&
-        (!askedProject || (x.projectId && s.projects[x.projectId]?.name === askedProject)) &&
-        (s.chat[x.id] ?? []).some(
-          (row) => row.kind === 'user' && row.from?.sessionId === selfId && row.text.includes("through Centralu's ask_project"),
-        ),
-    )
-    return asked.length === 1 ? asked[0] : undefined
+    for (const x of [call.sessionId, fromAnswer]) {
+      if (!x) continue
+      const ids = s.sessions[x] ? [x] : x.length >= 8 ? Object.keys(s.sessions).filter((id) => id.startsWith(x)) : []
+      const [only] = ids
+      if (only && ids.length === 1 && only !== selfId) return s.sessions[only]
+    }
+    return undefined
   })
-}
-
-/**
- * The project an ask_project call asked: its title, which the adapters set to the project (Claude's and Codex's alike).
- * Null when the title is only the tool's name, which the card says as "another project".
- */
-function askedProjectOf(item: ToolItem, call: NonNullable<ToolSummary['centralu']>): string | null {
-  const title = centraluCallTitle(item, call)
-  return title && !/ask_project$/.test(title) ? title : null
-}
-
-/**
- * How an ask_project call stands (#371 part B), read off its answer and, while it runs, off the session doing the work:
- * a call waiting on the person over there says so, since that is where they would have to look.
- */
-function askStatus(item: ToolItem, session: { state: string } | undefined): string {
-  if (item.result === undefined) {
-    if (session?.state === 'waiting_approval') return 'waiting for approval there'
-    if (session?.state === 'waiting_input') return 'waiting for an answer there'
-    return 'working…'
-  }
-  if (/ is still working on it in /.test(item.result)) return 'still working'
-  return item.ok === false ? 'did not finish' : 'answered'
 }
 
 /**
@@ -99,18 +58,11 @@ export function CentraluCallHeader({
   onToggle: () => void
 }) {
   const appName = useStore((s) => (call.app ? (s.externalApps.find((a) => a.appId === call.app)?.name ?? undefined) : undefined))
-  /*
-   * ask_project (#371 part B) says which project it asked in its sentence, and how the work there stands where another
-   * call says it runs or failed: the person may want to watch that session or step in. Its testids are its own (e2e).
-   */
-  const ask = call.tool === 'ask_project'
-  const askedProject = ask ? askedProjectOf(item, call) : null
-  const named = useNamedSession(item, call, sessionId, askedProject)
-  const label = ask ? `Asked ${askedProject ?? 'another project'}` : centraluCallLabel(call, appName)
-  const title = ask ? '' : centraluCallTitle(item, call)
+  const named = useNamedSession(item, call, sessionId)
+  const label = centraluCallLabel(call, appName)
+  const title = centraluCallTitle(item, call)
   const focus = useStore((s) => s.focusSession)
   const running = item.result === undefined && item.ok === undefined
-  const status = ask ? askStatus(item, named) : null
   const reason = item.ok === false ? failureReason(item.result) : null
   return (
     /*
@@ -124,7 +76,7 @@ export function CentraluCallHeader({
         className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
         onClick={onToggle}
         aria-expanded={open}
-        data-testid={ask ? 'ask-project-toggle' : 'tool-card-toggle'}
+        data-testid="tool-card-toggle"
       >
         {/* The mark on its own small tile: Centralu's, or the app's window for an app's tool */}
         <span
@@ -144,22 +96,11 @@ export function CentraluCallHeader({
             >
               {label}
             </span>
-            {status !== null ? (
-              <span
-                className={`shrink-0 text-2xs ${item.ok === false ? 'text-ink-muted' : 'readout text-ink-faint'}`}
-                data-testid="ask-project-status"
-              >
-                {status}
-              </span>
-            ) : (
-              <>
-                {running && <span className="readout shrink-0 text-2xs text-ink-faint" data-testid="centralu-call-running">running…</span>}
-                {item.ok === false && (
-                  <Pill edge="quiet" size="label" tone="muted" data-testid="centralu-call-failed">
-                    Failed
-                  </Pill>
-                )}
-              </>
+            {running && <span className="readout shrink-0 text-2xs text-ink-faint" data-testid="centralu-call-running">running…</span>}
+            {item.ok === false && (
+              <Pill edge="quiet" size="label" tone="muted" data-testid="centralu-call-failed">
+                Failed
+              </Pill>
             )}
           </span>
           {title && (
@@ -180,7 +121,7 @@ export function CentraluCallHeader({
           type="button"
           className="flex h-6 max-w-[30%] min-w-0 shrink items-center gap-1 rounded-full border border-line bg-surface-hover/30 px-2.5 text-xs text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
           onClick={() => focus(named.id)}
-          data-testid={ask ? 'ask-project-open' : 'centralu-call-open'}
+          data-testid="centralu-call-open"
           title={`Open ${named.name}`}
         >
           <span className="truncate">{named.name}</span>

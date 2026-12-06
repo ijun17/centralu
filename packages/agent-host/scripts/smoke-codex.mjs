@@ -43,7 +43,7 @@ check(codexInfo?.installed === true, 'Codex detected', codexInfo?.detail)
 
 const project = await c1.call('projects.add', { path: CWD })
 const session = await c1.call('agents.createSession', {
-  projectId: project.id, cwd: CWD, tool: 'codex', permissionPreset: 'safe',
+  projectId: project.id, cwd: CWD, tool: 'codex', permissionPreset: 'ask',
   initialPrompt: 'Create a file named codex-ok.txt containing exactly: OK. Remember the codeword MELON. Then stop.',
 })
 const approval = await c1.next((e) => e.type === 'approval_request', 'approval request', 180000)

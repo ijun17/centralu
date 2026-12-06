@@ -1,132 +1,64 @@
 # What each session's tools can do (#382)
 
 One place for what each kind of session can call and when the person is asked. Each piece was
-decided in its own issue; this is the whole matrix, audited against the code before 1.0.
+decided in its own issue; this is the whole matrix, checked against the code. The design is in
+[agent-host/tool-profiles.md](../agent-host/tool-profiles.md#roles) "Roles".
 
 ## Which tools a session has
 
-The host gives a session one profile (`toolProfileFor` in `sessions/tool-profiles.ts`, asked through
-`SessionTools.toolProfileOf`), and the profile
-decides both which tools the session sees and which calls run (`profileAllows` in
-`sessions/centralu-tools.ts`). Claude's in-process server is built from the profile
-(`adapters/claude/centralu-mcp.ts`, `toolDefsFor`); Codex calls through the bridge, and the host
-checks the profile again on every call (`SessionManager.runCentraluTool`), so a name the
-session was not given is refused even when the bridge asks for it. The arguments are checked once
-for both paths, against the tool's one schema (`TOOL_ARGS`, #850): Claude's server checks them against
-the definition it shows, and the bridge hands them over unchecked. The bridge connects with a
-credential for its own session's bridge calls, not with the host's token (owner question 4; "The front door" in [keeper.md](keeper.md#the-front-door)).
+Every session has one of two roles, read from one table (`ROLES` in `tools/roles.ts`): the Assistant's, `assistant`,
+and every other session's, `session` (a project's sessions, the Assistant's children, worktree children, app builders,
+coordinators and the agents apps start). A role says which tools the session is shown and three rules its actions
+check: `reads` (which sessions `sessions find` and `sessions read` reach, and what a report or stop notice may quote),
+`acts` (which sessions `sessions stop` and `sessions archive` reach) and `startsIn` (whether a start in a project runs
+at once or first raises the person's consent card). No check anywhere is keyed on a tool's name or a session's kind
+beyond this table; a future role is one more row.
 
-| Profile | Which sessions | What its tools see |
-|---|---|---|
-| `assistant` | The Assistant | Every session |
-| `scoped` | A coordinating session | Its member sessions |
-| `builder` | An app's builder session | Its own app (`check`) |
-| `reader` | Every other session in a project (always: "Let sessions look at other sessions" is no longer a setting, owner decision 2026-10-20, and a stored "off" is not read) | From a trusted project, reads every session on this computer and the linked machines but an Assistant's (#984, #1941); from an untrusted one, its own project only; acts only on the agents it started (`start_agent`: the project's trust under `normal`, a consent card under `safe`, #673) and another project only through a consent card |
-| `helper` | A child the Assistant started with `start_agent`, outside any project (#2577, `isAssistantChild`) | The sessions of no project in its own folder (never the Assistant, a sibling child or a project's session); a name resolves only among those; mails only its parent, `assistant` (the same session) and the person ([start-agent.md](start-agent.md)) |
-| none | Any other session with no project, and an agent an app started (`run_agent`) | No Centralu server at all |
-
-**A name resolves only within the seat's view (#2594).** A tool that takes a session by name or id (`read_session`,
-`send_to_session`, `agent_session`) looks it up through one function, `SessionRefs.sessionId`, given the seat's own read rule
-(`CentraluTools.readsAs`) for every seat but the Assistant's: a coordinator's members, an untrusted project's own
-sessions, a trusted reader's every session but an Assistant's, the helper's folder. A name, an id, a role word
-(`assistant`, `parent`), a `session: x` text or a linked machine's `<computer>.<id>` that names a session out of that
-view answers exactly as one that names nothing: no id, no state, no list of the sessions that share the name. A
-refusal's stale-id hint (`staleSessionHint`) names the session behind an archived id, or its heir by a handoff, only to a seat
-whose read rule reads that id, its old row as it was (its project, its kind) or its live heir: one rule, `knowsArchived`
-beside `readsAs`, for all three alike. The Assistant resolves among every session and is told of the whole archive. Mail follows the same rule for a reader of an
-untrusted project, or of none (#2601, `SessionTools.mailLooksWithin`): its `find` lists and counts only what it reads, and a name in its
-`to` is looked for there alone, on this computer and on others, so text planted in a clone nobody trusted cannot list every session
-through mail. An exact id it already knows, bare or as a hub prints it (`<machine>.<id>`), is still written to, as every session may
-write to every session here ([mailbox-and-requests.md](mailbox-and-requests.md)). The answer confirms delivery to that id and
-gives nothing more, not even the session's name: only delivery was decided open. A watch of it is refused, as for every seat, by the
-read rule. Every other seat's mail looks everywhere. A trusted reader reads every session
-but an Assistant's anyway, so the narrowing would only keep its answers consistent, not secret. A builder is not narrowed, as the
-decision covers the reader alone. The coordinator (no mail) and the helper (`find` refused, `to` its parent and the person) learn
-nothing outside their view.
-
-The worktree manager's profile (`manager`: list, read and send to its worktree sessions, propose one, delete a merged
-one) was folded into ordinary sessions (#561 part 3): a session starts worktree agents itself with `start_agent`, works
-with them through `agent_session`, and removes an idle child with `agent_session` `delete`. The parent decides in every preset; local work is
-set aside with the archived session before removal (#608). A former manager is an ordinary `reader` that owns the worktree sessions it held (store v48).
-
-The matrix below is checked against `profileAllows` and `toolDefsFor` by a test
-(`sessions/tool-matrix.test.ts`), so adding a tool or moving one between profiles fails until this
-table says the same. "yes" means the session sees the tool and its calls run; "—" means the tool
-is not listed for it and a call by name is refused (`Not a tool of this session`).
+What a role is shown is what it may call. Claude's in-process server and the Codex bridge are both built from the table
+(`servedTools` in `tools/runner.ts`), and every call on every path comes in by one door (`runTool`), which reads the
+table again: a tool the role is not shown is refused with the tools it has, even when the bridge asks for it by name.
+Each tool takes `{action, args}`; an action's arguments are checked once, against that action's one schema, for both
+paths. The bridge connects with a credential for its own session's bridge calls, not with the host's token (owner
+question 4; "The front door" in [keeper.md](keeper.md#the-front-door)).
 
 <!-- tool-matrix:start -->
-| Tool | assistant | scoped | builder | reader | helper | none |
-|---|---|---|---|---|---|---|
-| `update_centralu` | yes | — | — | yes | — | — |
-| `list_sessions` | yes | yes | — | — | — | — |
-| `read_session` | yes | yes | — | yes | yes | — |
-| `send_to_session` | yes | yes | — | — | — | — |
-| `answer_question` | yes | — | — | — | — | — |
-| `recall` | yes | — | — | yes | yes | — |
-| `app_guide` | yes | — | — | yes | yes | — |
-| `update_session_settings` | yes | — | — | — | — | — |
-| `create_project` | yes | — | — | — | — | — |
-| `add_project` | yes | — | — | — | — | — |
-| `list_machines` | yes | — | — | — | — | — |
-| `add_machine` | yes | — | — | — | — | — |
-| `install_machine` | yes | — | — | — | — | — |
-| `remove_machine` | yes | — | — | — | — | — |
-| `reconnect_machine` | yes | — | — | — | — | — |
-| `set_machine_auto_reconnect` | yes | — | — | — | — | — |
-| `set_machine_autostart` | yes | — | — | — | — | — |
-| `disconnect_machine` | yes | — | — | — | — | — |
-| `rollback_machine` | yes | — | — | — | — | — |
-| `uninstall_machine` | yes | — | — | — | — | — |
-| `machine_activity` | yes | — | — | — | — | — |
-| `list_ssh_hosts` | yes | — | — | — | — | — |
-| `get_preferences` | yes | — | — | — | — | — |
-| `set_preferences` | yes | — | — | — | — | — |
-| `apply_agent_versions` | yes | — | — | — | — | — |
-| `list_archive` | yes | — | — | — | — | — |
-| `restore_archived` | yes | — | — | — | — | — |
-| `archive_subagent_steps` | yes | — | — | — | — | — |
-| `delete_session` | yes | — | — | — | — | — |
-| `rename_session` | yes | — | — | — | — | — |
-| `clear_background_tasks` | yes | — | — | — | — | — |
-| `agent_status` | yes | — | — | — | — | — |
-| `agent_models` | yes | — | — | — | — | — |
-| `project_git_status` | yes | — | — | — | — | — |
-| `search_project_files` | yes | — | — | — | — | — |
-| `delete_archived` | yes | — | — | — | — | — |
-| `delete_all_archived` | yes | — | — | — | — | — |
-| `list_projects` | yes | — | — | — | — | — |
-| `set_project_trust` | yes | — | — | — | — | — |
-| `list_approval_rules` | yes | — | — | — | — | — |
-| `remove_approval_rule` | yes | — | — | — | — | — |
-| `list_app_grants` | yes | — | — | — | — | — |
-| `forget_app_answer` | yes | — | — | — | — | — |
-| `revoke_project_consent` | yes | — | — | — | — | — |
-| `share_app` | yes | — | — | — | — | — |
-| `list_app_versions` | yes | — | — | — | — | — |
-| `restore_app_version` | yes | — | — | — | — | — |
-| `restart_app` | yes | — | — | — | — | — |
-| `check_app` | yes | — | — | — | — | — |
-| `list_app_runs` | yes | — | — | — | — | — |
-| `list_app_errors` | yes | — | — | — | — | — |
-| `app_usage` | yes | — | — | — | — | — |
-| `remove_app` | yes | — | — | — | — | — |
-| `set_agent_limits` | yes | — | — | — | — | — |
-| `create_session` | yes | — | — | — | — | — |
-| `handoff_session` | yes | — | — | — | — | — |
-| `usage_history` | yes | — | — | — | — | — |
-| `propose_skill` | yes | — | — | — | — | — |
-| `propose_mcp_server` | yes | — | — | — | — | — |
-| `check` | — | — | yes | — | — | — |
-| `create_app` | yes | — | — | — | — | — |
-| `ask_project` | — | — | — | yes | — | — |
-| `start_agent` | yes | — | — | yes | — | — |
-| `agent_session` | yes | — | — | yes | — | — |
-| `find_apps` | yes | — | — | yes | — | — |
-| `attach_app` | yes | — | — | yes | — | — |
-| `detach_app` | yes | — | — | yes | — | — |
-| `mail` | yes | — | — | yes | yes | — |
-| `compact_self` | yes | — | — | yes | yes | — |
+| Tool | `assistant` | `session` |
+|---|---|---|
+| `mail` (`read`, `send`, `reply`, `handled`) | yes | yes |
+| `sessions` (`find`, `read`, `start`, `stop`, `archive`, `compact`) | yes | yes |
+| `app` (`find`, `call`, `guide`, `check`) | yes | yes |
+| `centralu` (the Assistant's commands) | yes | — |
 <!-- tool-matrix:end -->
 
-`usage_history` ([agent-host/usage.md](../agent-host/usage.md#usage-over-time-1452)) is the Assistant's alone, a rare command, and read-only: it returns token counts, cache hit
-rates and the limit windows' percentages kept on this computer, with the names of sessions and projects and no conversation content.
+"yes" means the session sees the tool with every action and its calls run; "—" means the tool is not listed for it and
+a call by name is refused. Every tool also has the action `help`.
+
+## What each role may do with them
+
+| Rule | `assistant` | `session` |
+|---|---|---|
+| `reads`: `sessions find` and `sessions read`, conversation search, what a report or stop notice quotes | Every session, live or archived, here and on the linked machines | Every session but an Assistant's, archived ones included: the Assistant's conversation is the person's own talk with it |
+| `acts`: `sessions stop` and `sessions archive` | Any session, with no card; a starred one is refused until it is unstarred ([approvals.md](approvals.md)) | Only the sessions it started (`askedBy`, which a handoff moves to the heir); any other is refused, with mail as the way to reach it |
+| `startsIn`: `sessions start` | `any`: at once, in any project | `own`: in its own project only, under that start's own gates (consent, depth, ceiling: [start-agent.md](start-agent.md)), and in its checkout on a linked machine (the same `origin`); a start naming another project is refused with the way to mail the Assistant (owner 12-05 B-21, [cross-project-and-machines.md](cross-project-and-machines.md)). A session of no project (an Assistant's child) starts only children outside any project (provisional) |
+| `app check` | An app it can edit | An app it can edit: one in its folder, or one it made |
+| `centralu` | Every command, each behind its own card where [approvals.md](approvals.md) says so | Not shown |
+
+**A name resolves only within the role's view (#2594).** Every action that takes a session (`sessions read`, `stop`,
+`archive`, `mail send`'s `to`) names it by its id, whole or by its first 8 characters, or `<machine>.<short id>` for a
+linked machine's ([agent-host/tool-profiles.md](../agent-host/tool-profiles.md#naming-a-session) "Naming a session").
+It is looked up through one function, `resolve` in `session-ref.ts`, given the caller's `reads` rule: an id out
+of that view answers exactly as one that names nothing, with no state and no list of the sessions that share it. A name
+where an id goes runs nothing: it is answered with the sessions of that name the caller reads, so a guess never sends
+work to the wrong session. `mail send`'s role words (`person`, `assistant`, `parent`) pass as they are; a handed-off
+archived session is refused with its heir, an archived one with `sessions read` as the way to read what it did.
+
+Text from a project the person has not trusted is marked as such wherever it is read: its rows say "(not trusted)" and
+`sessions read` frames its lines as untrusted, so a planted line reads as data ([untrusted-text.md](untrusted-text.md)).
+
+The worktree manager is an ordinary session (#561 part 3): a session starts worktree sessions itself with
+`sessions start` `worktree`, mails them as any session (plain mail, #2633), and removes an idle child with `sessions archive`. The
+parent decides in every preset; local work is set aside with the archived session before removal (#608).
+
+`usage_history` ([agent-host/usage.md](../agent-host/usage.md#usage-over-time-1452)) is a command of the Assistant's
+`centralu` tool, a rare one, and read-only: it returns token counts, cache hit rates and the limit windows' percentages
+kept on this computer, with the names of sessions and projects and no conversation content.

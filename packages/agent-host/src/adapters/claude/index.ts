@@ -18,7 +18,6 @@ import { NO_SESSION_FOR_MODELS, notLoggedInHere, type AgentAdapter, type CreateS
 import { raceTimeout } from '../../timing.js'
 import { liveQueries, probeIds, querySessions } from './live-queries.js'
 import { ClaudeSession, type ClaudeLaunch } from './session.js'
-import { launchPreset } from '../edit-grant.js'
 import { personsDefaultMode } from './permissions.js'
 import { CLAUDE_SURFACE } from './surface.js'
 import { CLAUDE_SUBAGENT_TOOL } from './centralu-mcp.js'
@@ -57,7 +56,7 @@ const PROBE_EXIT_WAIT_MS = 10_000
  *  2. `includePartialMessages: true` (streaming deltas).
  *  3. In a trusted project `settingSources` is left unspecified, so **the user's and project settings, hooks and
  *     CLAUDE.md all load** (measured: omitting it ran three global hooks): a person's own setup works the same here.
- *     Exceptions (`settingSourcesFor`): assistant/coordination sessions (`[]`: an instruction arriving through a file
+ *     Exceptions (`settingSourcesFor`): the Assistant (`[]`: an instruction arriving through a file
  *     is a privilege-escalation channel) and untrusted projects (`['user']`: repo files must not decide approvals, #92).
  */
 
@@ -245,10 +244,10 @@ export class ClaudeAdapter implements AgentAdapter {
   launchSettingsFingerprint(settings: import('../contract.js').LaunchSettings): string {
     // Keep this alongside the query option construction. Bump the version when a setting the
     // adapter derives (including cross-session controls) changes without changing these inputs.
-    // Normal v2 retires kept processes launched without an explicit mode (#578); safe's flags are unchanged.
+    // Ask v2 retires kept processes launched without an explicit mode (#578).
     // Auto v3 retires the ones an older host started without the cross-session controls (#1347 slice 0): they are restarted once, at the safe boundary (#589).
     // Code intelligence (#686) only when off, so every fingerprint stored before it reads the same
-    return JSON.stringify({ v: settings.permissionPreset === 'safe' ? 1 : settings.permissionPreset === 'auto' ? 3 : 2, cwd: settings.cwd, permission: launchPreset(settings.permissionPreset), trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles, ...(settings.noCodeIntelligence ? { noLsp: true } : {}) })
+    return JSON.stringify({ v: settings.permissionPreset === 'auto' ? 3 : 2, cwd: settings.cwd, permission: settings.permissionPreset, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles, ...(settings.noCodeIntelligence ? { noLsp: true } : {}) })
   }
 
   async detect(): Promise<DetectResult> {
@@ -363,7 +362,7 @@ export class ClaudeAdapter implements AgentAdapter {
     ClaudeAdapter.probeIds.add(sessionId)
     let probe: ClaudeSession | null = null
     try {
-      probe = (await this.createSession({ sessionId, cwd: dir, permissionPreset: 'safe', noSettingFiles: true, noCodeIntelligence: true }, () => {})) as ClaudeSession
+      probe = (await this.createSession({ sessionId, cwd: dir, permissionPreset: 'ask', noSettingFiles: true, noCodeIntelligence: true }, () => {})) as ClaudeSession
       /*
        * The query exists at once but the CLI behind it is still starting; asked too early it fails or stays quiet
        * (smoke-usage waits 7 s). Asked again until the bound, every ask bounded by readUsageFromAny's. An SDK

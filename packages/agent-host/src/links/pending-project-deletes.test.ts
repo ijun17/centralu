@@ -178,21 +178,6 @@ describe('the deletes a hub owes a linked machine (#2330)', () => {
     expect(m1.told).toEqual([])
   })
 
-  it('gives up at once a delete the machine’s build cannot do, tells the person, and goes on to the next', async () => {
-    const { m1, owed } = world()
-    m1.deletes.keep('p1')
-    m1.deletes.keep('p2')
-    const unknown = () => {
-      throw new Error('Unknown method: projects.delete. This Centralu host does not have it; the window may be from another build.')
-    }
-    expect(await ask(m1, (id) => (id === 'p1' ? unknown() : undefined))).toEqual(['p1', 'p2'])
-    expect(owed()).toEqual([])
-    expect(m1.lines[2]).toBe('[links] Desk: could not delete project "Shop", as asked here while it was away: Desk runs an older Centralu, which cannot do this. The project is listed again')
-    expect(m1.told.map((t) => t.text)).toEqual([
-      `Couldn't delete "Shop" on Desk, so it's back in the list. Update Centralu on Desk, then delete it again.`,
-    ])
-  })
-
   it('keeps a delete whose answer the link went before, with the ones after it, for the next hello', async () => {
     const { m1, owed } = world()
     m1.deletes.keep('p1')

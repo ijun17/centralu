@@ -244,7 +244,7 @@ export function rowApprovalTests() {
       kind: 'agent_start',
       project: { id: 'p', name: 'alpha' },
       tool: 'Codex',
-      preset: 'safe',
+      preset: 'ask',
       text: 'write the parser',
     }, 'ra')
     // Several files in one edit

@@ -184,6 +184,9 @@ class WebAgentPort implements AgentPort {
   rename(sessionId: string, name: string) {
     return done(this.rpc.call('sessions.rename', { sessionId, name }))
   }
+  setStarred(sessionId: string, starred: boolean) {
+    return done(this.rpc.call('sessions.setStarred', { sessionId, starred }))
+  }
   markRead(sessionId: string, seq: number) {
     return done(this.rpc.call('sessions.markRead', { sessionId, seq }))
   }
@@ -290,9 +293,6 @@ class WebProjectPort implements ProjectPort {
 
   setWorktreeTrunk(projectId: string, baseBranch: string) {
     return done(this.rpc.call('worktrees.setTrunk', { projectId, baseBranch }))
-  }
-  setAgentInstructions(projectId: string, text: string) {
-    return done(this.rpc.call('projects.setAgentInstructions', { projectId, text }))
   }
   setWorktreeSetup(projectId: string, setup: { command: string; copyFiles: string[] } | null) {
     return done(this.rpc.call('projects.setWorktreeSetup', { projectId, setup }))
@@ -439,8 +439,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       errors: (appId, projectId, machine) => rpc.call('apps.errors', { appId, projectId, ...on(machine) }),
       reach: (sessionId, appId, projectId) => rpc.call('apps.reach', { sessionId, appId, projectId }),
       sendError: (appId, projectId, at, machine) => rpc.call('apps.sendError', { appId, projectId, at, ...on(machine) }),
-      questions: () => rpc.call('apps.questions', {}),
-      answerQuestion: (questionId, decision) => done(rpc.call('apps.answerQuestion', { questionId, decision })),
       permissions: (appId, projectId, machine) => rpc.call('apps.permissions', { appId, projectId, ...on(machine) }),
       forgetPermission: (appId, projectId, capability, machine) => done(rpc.call('apps.forgetPermission', { appId, projectId, capability, ...on(machine) })),
       usage: (appId, projectId, machine) => rpc.call('apps.usage', { appId, projectId, ...on(machine) }),
@@ -470,16 +468,10 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       revoke: (fromProjectId, toProjectId, kind) => done(rpc.call('projectConsents.revoke', { fromProjectId, toProjectId, kind })),
     },
     mail: {
-      list: () => rpc.call('mail.list', {}),
-      tasks: () => rpc.call('mail.tasks', {}),
-      thread: (threadId, opts) => rpc.call('mail.thread', { threadId, ...opts }),
-      reply: (threadId, text, kind, answers) => rpc.call('mail.reply', { threadId, text, ...(kind ? { kind } : {}), ...(answers ? { answers } : {}) }),
-      close: (threadId, outcome) => rpc.call('mail.close', { threadId, ...(outcome ? { outcome } : {}) }),
-      held: (action, recipient, messageIds) => rpc.call('mail.held', { action, recipient, messageIds }),
-      resume: (target) => done(rpc.call('mail.resume', target)),
-      wake: (wake) => done(rpc.call('mail.wake', { wake })),
-      watches: (sessionId) => rpc.call('watches.list', { sessionId }).then((r) => r.watches),
-      cancelWatch: (id) => rpc.call('watches.cancel', { id }).then((r) => r.cancelled),
+      inbox: (before) => rpc.call('mail.inbox', before === undefined ? {} : { before }),
+      read: (id) => rpc.call('mail.read', { id }),
+      answer: (id, text, choice) => rpc.call('mail.answer', { id, text, ...(choice !== undefined ? { choice } : {}) }),
+      done: (id) => done(rpc.call('mail.done', { id })),
     },
     trash: {
       list: () => rpc.call('trash.list', {}),
@@ -594,9 +586,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       autostart: (machineId, on) => rpc.call('machines.autostart', on === undefined ? { machineId } : { machineId, on }),
       activity: async (machineId) => (await rpc.call('machines.activity', { machineId })).activity,
       hubAuto: async (machineId, allowed) => (await rpc.call('machines.hubAuto', { machineId, ...(allowed === undefined ? {} : { allowed }) })).state,
-      setAsks: (machineId, on) => rpc.call('machines.setAsks', { machineId, on }),
-      askConsents: () => rpc.call('machines.askConsents', {}),
-      withdrawAsk: (machineId, sessionId, projectId) => done(rpc.call('machines.withdrawAsk', { machineId, sessionId, projectId })),
     },
     workspace: {
       save: (snapshot) => done(rpc.call('workspace.save', { layout: snapshot })),

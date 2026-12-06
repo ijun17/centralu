@@ -5,16 +5,22 @@ import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import type { Store } from '../dev-services/store.js'
 import { rpcError } from '../rpc-error.js'
 import { atAdoptedFolder } from '../user-app-adoption.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import { assistantHome } from './assistant-home.js'
-import { ASK_THE_PERSON } from './start-agent-terms.js'
 import type { MergeChecks } from './merge-checks.js'
+
+/** The project-trust gate's refusal, which the MCP module words (`REGISTRY_TEXTS`, tools/project-texts.ts) */
+export type ProjectRegistryTexts = {
+  /** The refusal of `boundary` in an untrusted project; `toAgent`: a session asked, not the person */
+  untrusted(project: string | null, boundary: string, toAgent: boolean): string
+}
 
 /**
  * What the project registry reaches of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type ProjectRegistryHost = Pick<DelegationHost, 'store' | 'emit' | 'firstTool'> & {
+  readonly registryTexts: ProjectRegistryTexts
   /** Root under which worktrees are created, one of "our own folders" (`folderRoots`) */
   readonly worktreeRoot: string
   /** Merge detection (#69, merge-checks.ts), started without waiting for it */
@@ -62,7 +68,7 @@ export class ProjectRegistry {
   trustGate(callerId: string | null, projectId: string | null, boundary: string): string | null {
     if (this.projectTrusted(projectId)) return null
     const name = this.projectRow(projectId)?.name ?? projectId
-    return `Project "${name}" is not trusted, so ${boundary} is refused — ${callerId ? `the person can trust it from the project menu. ${ASK_THE_PERSON}` : 'trust it from the project menu.'}`
+    return this.host.registryTexts.untrusted(name, boundary, callerId !== null)
   }
 
   /**
@@ -109,8 +115,6 @@ export class ProjectRegistry {
       // Worktree provisioning (#69) rides along too — a new session window prefills it without a separate
       // fetch
       worktreeSetup: this.host.store.projects.worktreeSetup(id),
-      // Instructions for the agents started here (#1161 item 2): the project's settings show them
-      agentInstructions: this.host.store.projects.agentInstructions(id),
       // A folder of the user folder registered in place (#1141), or a project added again at one: deleting the project moves the
       // folder to app-trash/ (#1204, #1301)
       ...(adopted.projects.has(id) || atAdoptedFolder(path, adopted.folders) ? { fromUserFolder: true } : {}),
@@ -167,19 +171,6 @@ export class ProjectRegistry {
     const was = JSON.stringify(this.host.store.projects.worktreeSetup(projectId))
     this.host.store.projects.setWorktreeSetup(projectId, saved)
     if (was !== JSON.stringify(this.host.store.projects.worktreeSetup(projectId))) this.host.emit({ type: 'projects_changed' })
-  }
-
-  /**
-   * The instructions for agents started in this project (#1161 item 2): appended to every start_agent task given here
-   * (`agentFrame`, and by a hub to a child it starts in this machine's copy, `remoteAgentFrame`). Trimmed whole; blank
-   * clears them. Every window's project settings read them, so a change is told to all.
-   */
-  setAgentInstructions(projectId: string, text: string): void {
-    this.requireProject(projectId)
-    const clean = text.trim()
-    if (this.host.store.projects.agentInstructions(projectId) === clean) return
-    this.host.store.projects.setAgentInstructions(projectId, clean)
-    this.host.emit({ type: 'projects_changed' })
   }
 
   /**

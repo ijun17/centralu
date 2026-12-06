@@ -1,5 +1,5 @@
 import { bridgePath } from '../bridge-path.js'
-import { CENTRALU_MCP_NAME } from '../../sessions/centralu-tools.js'
+import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
 import type { CreateSessionOpts } from '../contract.js'
 import { appCallOf } from '../tool-titles.js'
 import { CODEX_TOOL_TIMEOUT_SEC, repoFilesConfig } from './launch-config.js'
@@ -13,15 +13,12 @@ export type ServersHost = {
 }
 
 /**
- * The MCP server a Codex thread loads (FR-11, #382): Centralu's bridge, which of the thread's servers failed to start, the
- * approval policy the thread runs under, and the `app` calls the thread makes through the bridge (#2231: apps are reached
+ * The MCP server a Codex thread loads (FR-11, #382): Centralu's bridge, which of the thread's servers failed to start, and the `app` calls the thread makes through the bridge (#2231: apps are reached
  * through that tool, not a server each).
  */
 export class CodexServers {
   /** Whether this thread was given Centralu's own server — only then is an elicitation under that name ours to accept (#382) */
   ownServer = false
-  /** The approval policy the thread said it runs under, at its last start or resume (`noteThreadPolicy`) */
-  private threadPolicy: unknown = null
   /**
    * MCP servers whose failed start was already said (#304). Codex tries a failing server twice on one thread start
    * (measured, codex-cli 0.160.0), and one line per server is enough; a server that starts again may fail again later.
@@ -32,7 +29,7 @@ export class CodexServers {
 
   /**
    * The person's own Codex settings as Codex merges them (`config/read`), read without the folder where the session's
-   * repository files are kept out (an untrusted project, the Assistant and coordinators: `repoFilesConfig`), so a planted
+   * repository files are kept out (an untrusted project, the Assistant: `repoFilesConfig`), so a planted
    * `.codex/config.toml` is not read for them (#382). Measured (codex-cli 0.160.0, a scratch `CODEX_HOME`, the person's
    * `approval_policy` and a repository's `.codex/config.toml` set to opposite values, 2026-10-11): `config/read {}` gives
    * the person's layers only, and with `cwd` adds the repository's only when Codex trusts that folder, as `thread/start`
@@ -46,21 +43,6 @@ export class CodexServers {
     } catch {
       return {}
     }
-  }
-
-  /**
-   * The thread says which policy it runs under (`approvalPolicy` in the start and resume responses). Under `normal` and
-   * `edits` it is the person's own (#382, decision 1), and `never` is their bypass, under which an app call runs unasked as
-   * the CLI's own tools do (#2231, `bypassesApprovals`). Read from the thread rather than worked out, so a layer the host
-   * cannot see still counts.
-   */
-  noteThreadPolicy(res: Record<string, unknown> | undefined): void {
-    this.threadPolicy = res?.approvalPolicy ?? null
-  }
-
-  /** Whether the thread runs under `approval_policy = "never"` (see `noteThreadPolicy`) */
-  policyIsNever(): boolean {
-    return this.threadPolicy === 'never'
   }
 
   /**
@@ -92,7 +74,7 @@ export class CodexServers {
            * 0.160.0, #320). An `app` call is asked about by the host, at the call, with its arguments (#2231).
            */
           default_tools_approval_mode: 'approve',
-          // Said, not assumed: the host answers a long call (ask_project, an app's call) at 240 s, before this cuts it (#371)
+          // Said, not assumed: the host answers a long call (an app's call) at 240 s, before this cuts it (#371)
           tool_timeout_sec: CODEX_TOOL_TIMEOUT_SEC,
         },
       },

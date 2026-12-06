@@ -45,9 +45,9 @@ beforeEach(() => {
 afterEach(() => removeTree(root))
 
 describe('Codex worktree sandbox (#582)', () => {
-  it('the launch fingerprint distinguishes auto from normal and changes from the previous sandbox policy', () => {
+  it('the launch fingerprint distinguishes auto from ask and changes from the previous sandbox policy', () => {
     const adapter = new CodexAdapter()
-    const fingerprints = (['normal', 'auto'] as const).map((permissionPreset) => {
+    const fingerprints = (['ask', 'auto'] as const).map((permissionPreset) => {
       const fingerprint = adapter.launchSettingsFingerprint({
         cwd: worktree, permissionPreset, projectTrusted: true,
       })
@@ -61,7 +61,7 @@ describe('Codex worktree sandbox (#582)', () => {
     expect(fingerprints[0]).not.toBe(fingerprints[1])
   })
 
-  for (const preset of ['safe', 'normal', 'auto'] as const) {
+  for (const preset of ['ask', 'auto'] as const) {
     for (const resume of [false, true]) {
       it(`${preset} ${resume ? 'resume' : 'start'}: applies the preset's sandbox and approval policy`, async () => {
         const h = await new CodexAdapter().createSession({
@@ -69,12 +69,11 @@ describe('Codex worktree sandbox (#582)', () => {
           ...(resume ? { resumeExternalId: 'thread-582' } : {}),
         }, () => {})
         const params = state.requests.find((r) => r.method === (resume ? 'thread/resume' : 'thread/start'))!.params!
-        expect(params.config).toMatchObject({
-          'sandbox_workspace_write.writable_roots': [join(main, '.git')],
-          'sandbox_workspace_write.network_access': preset === 'auto',
-        })
-        expect(params.approvalPolicy).toBe(preset === 'safe' ? 'untrusted' : preset === 'auto' ? 'never' : undefined)
-        expect(params.sandbox).toBe(preset === 'normal' ? undefined : preset === 'auto' ? 'danger-full-access' : 'workspace-write')
+        expect(params.config).toMatchObject({ 'sandbox_workspace_write.writable_roots': [join(main, '.git')] })
+        // Whether the sandbox reaches the network is the person's own Codex setting: Centralu sets nothing there (owner 12-06)
+        expect(params.config).not.toHaveProperty('sandbox_workspace_write.network_access')
+        expect(params.approvalPolicy).toBe(preset === 'auto' ? 'never' : undefined)
+        expect(params.sandbox).toBe(preset === 'auto' ? 'danger-full-access' : undefined)
         await h.dispose()
       })
     }
@@ -92,7 +91,7 @@ describe('Codex worktree sandbox (#582)', () => {
 
   it('adds the common git dir without discarding or duplicating the person\'s extra writable roots', async () => {
     state.config = { sandbox_workspace_write: { writable_roots: [root, join(main, '.git')] } }
-    const h = await new CodexAdapter().createSession({ sessionId: 's1', cwd: worktree, permissionPreset: 'normal', projectTrusted: true }, () => {})
+    const h = await new CodexAdapter().createSession({ sessionId: 's1', cwd: worktree, permissionPreset: 'ask', projectTrusted: true }, () => {})
     expect(state.requests.find((r) => r.method === 'thread/start')!.params!.config).toMatchObject({
       'sandbox_workspace_write.writable_roots': [join(main, '.git'), root],
     })
@@ -102,24 +101,15 @@ describe('Codex worktree sandbox (#582)', () => {
 
   for (const cwdKind of ['main', 'non-git'] as const) {
     it(`${cwdKind}: adds no git writable root`, async () => {
-      const h = await new CodexAdapter().createSession({ sessionId: 's1', cwd: cwdKind === 'main' ? main : root, permissionPreset: 'safe' }, () => {})
+      const h = await new CodexAdapter().createSession({ sessionId: 's1', cwd: cwdKind === 'main' ? main : root, permissionPreset: 'ask' }, () => {})
       expect(state.requests.find((r) => r.method === 'thread/start')!.params!.config).not.toHaveProperty('sandbox_workspace_write.writable_roots')
       await h.dispose()
     })
   }
 
-  for (const preset of ['safe', 'normal'] as const) {
-    it(`reports the effective network restriction under ${preset} to a delegating parent`, async () => {
-      state.sandbox = { type: 'workspaceWrite', networkAccess: false }
-      const h = await new CodexAdapter().createSession({ sessionId: 's1', cwd: worktree, permissionPreset: preset }, () => {})
-      expect(h.delegationNotice?.()).toBe(`this child cannot reach the network under ${preset}`)
-      await h.dispose()
-    })
-  }
-
   for (const resume of [false, true]) {
-    for (const preset of ['normal', 'auto'] as const) {
-      it(`${preset} ${resume ? 'resume' : 'start'}: full access does not report a network restriction to the parent`, async () => {
+    for (const preset of ['ask', 'auto'] as const) {
+      it(`${preset} ${resume ? 'resume' : 'start'}: full access is the person's own setting under ask`, async () => {
         state.config = { sandbox_mode: 'danger-full-access' }
         state.sandbox = { type: 'dangerFullAccess' }
         const h = await new CodexAdapter().createSession({
@@ -127,8 +117,7 @@ describe('Codex worktree sandbox (#582)', () => {
           ...(resume ? { resumeExternalId: 'thread-582' } : {}),
         }, () => {})
         const params = state.requests.find((r) => r.method === (resume ? 'thread/resume' : 'thread/start'))!.params!
-        expect(params.sandbox).toBe(preset === 'normal' ? undefined : 'danger-full-access')
-        expect(h.delegationNotice?.()).toBeUndefined()
+        expect(params.sandbox).toBe(preset === 'ask' ? undefined : 'danger-full-access')
         await h.dispose()
       })
     }
@@ -136,14 +125,14 @@ describe('Codex worktree sandbox (#582)', () => {
 
   it('a changed preset takes effect when the same session resumes its next thread', async () => {
     const adapter = new CodexAdapter()
-    for (const preset of ['safe', 'auto', 'normal', 'safe'] as const) {
+    for (const preset of ['ask', 'auto', 'ask'] as const) {
       state.requests.length = 0
       const h = await adapter.createSession({
         sessionId: 's1', cwd: worktree, permissionPreset: preset,
         resumeExternalId: 'thread-582',
       }, () => {})
       const params = state.requests.find((r) => r.method === 'thread/resume')!.params!
-      expect(params.sandbox).toBe(preset === 'normal' ? undefined : preset === 'auto' ? 'danger-full-access' : 'workspace-write')
+      expect(params.sandbox).toBe(preset === 'auto' ? 'danger-full-access' : undefined)
       await h.dispose()
     }
   })

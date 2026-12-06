@@ -37,7 +37,7 @@ const until = async (check: () => boolean) => {
 
 async function reading(opts: Record<string, unknown>): Promise<Extract<NormalizedEvent, { type: 'context_update' }> | undefined> {
   const events: NormalizedEvent[] = []
-  const handle = await new ClaudeAdapter().createSession({ sessionId: 'c1', cwd: '/tmp', permissionPreset: 'normal', ...opts }, (e) => events.push(e))
+  const handle = await new ClaudeAdapter().createSession({ sessionId: 'c1', cwd: '/tmp', permissionPreset: 'ask', ...opts }, (e) => events.push(e))
   await until(() => cli.release !== null)
   cli.release?.()
   cli.release = null

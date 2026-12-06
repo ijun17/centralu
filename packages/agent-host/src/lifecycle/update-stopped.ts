@@ -66,7 +66,7 @@ export function readStopped(o: unknown): Stopped | null {
 }
 
 /** The line a task has in the note: one line, whatever the command holds */
-function taskLine(t: StoppedTask): string {
+function stoppedTaskLine(t: StoppedTask): string {
   const what = t.command ? `${JSON.stringify(t.command)}${t.description ? ` (${t.description})` : ''}` : t.description
   return `- ${t.kind === 'agent' ? 'background agent' : t.kind === 'shell' ? 'shell command' : t.kind === 'mcp' ? 'MCP task' : 'task'}: ${what}`
 }
@@ -85,7 +85,7 @@ export function updateNote(turn: boolean, stopped: Stopped | null): string {
   if (stopped.tasks.length) {
     parts.push(
       'The update stopped these background tasks. None of them is running now:\n' +
-        `${stopped.tasks.map(taskLine).join('\n')}\n` +
+        `${stopped.tasks.map(stoppedTaskLine).join('\n')}\n` +
         'Decide which you still need, check whether their effect is already there, and start those again.',
     )
   }

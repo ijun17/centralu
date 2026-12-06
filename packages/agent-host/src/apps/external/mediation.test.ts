@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExternalApps, resultText, type AgentRunRequest, type AppCaller, type AppRef, type BrokerHost } from './runtime.js'
+import { ExternalApps, resultText, type AppCaller, type AppRef, type BrokerHost } from './runtime.js'
 import { PROJECT_APPS, fakeBrokerHost, plantApp, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -47,10 +47,6 @@ const openRunOf = (appId: string) =>
   ) as Promise<string>
 const VIEW: AppCaller = { kind: 'view' }
 const SESSION: AppCaller = { kind: 'session', sessionId: 's1' }
-
-/** A host with only the agent's body replaced (D-1's slot) — a function the test supplies receives the request instead of a session */
-const agentHost = (runAgent: (req: AgentRunRequest, ctx: { signal: AbortSignal }) => Promise<{ text: string }>): BrokerHost =>
-  fakeBrokerHost({ runAgent: async (req, ctx) => ({ sessionId: 'fake-session', ...(await runAgent(req, ctx)) }) })
 
 const make = (host?: BrokerHost) => {
   rt = new ExternalApps({
@@ -254,54 +250,33 @@ describe('the broker server (fd 3)', () => {
   })
 
   it('when the parent run is cancelled, the broker work beneath it is cancelled too — even if the app never forwards the signal', async () => {
-    let sawAbort = false
-    let started = false
     rmSync(join(projRoot, ...PROJECT_APPS, 'notes'), { recursive: true })
-    plant('notes', { uses: { agent: true } })
-    make(
-      agentHost(
-        (_req, ctx) =>
-          new Promise((resolve, reject) => {
-            started = true
-            ctx.signal.addEventListener('abort', () => {
-              sawAbort = true
-              reject(new Error('aborted'))
-            })
-            void resolve
-          }),
-      ),
-    )
+    plant('notes', { uses: { apps: ['other'] } })
+    plant('other')
+    make(fakeBrokerHost())
     const ac = new AbortController()
-    const p = rt.call(ref('notes'), 'ask_broker', { mode: 'run-nosignal' }, SESSION, { signal: ac.signal })
-    await until(() => started, (x) => x)
+    const p = rt.call(ref('notes'), 'ask_broker', { mode: 'run-nosignal', tool: 'call_app', args: { app: 'other', tool: 'slow' } }, SESSION, { signal: ac.signal })
+    await openRunOf('other')
     ac.abort()
     expect((await p).status).toBe('cancelled')
-    await until(() => sawAbort, (x) => x)
+    await until(() => records('other').some((r) => r.t === 'aborted'), (x) => x)
   })
 })
 
 describe('when a run ends, the broker work beneath it also ends', () => {
   it('even if the app answers its own call without waiting on the broker call, that broker work is cancelled the moment the run closes', async () => {
-    let started = false
-    let sawAbort = false
     rmSync(join(projRoot, ...PROJECT_APPS, 'notes'), { recursive: true })
-    plant('notes', { uses: { agent: true } })
-    make(
-      agentHost(
-        (_req, ctx) =>
-          new Promise((_resolve, reject) => {
-            started = true
-            ctx.signal.addEventListener('abort', () => {
-              sawAbort = true
-              reject(new Error('aborted'))
-            })
-          }),
-      ),
-    )
-    const out = await rt.call(ref('notes'), 'ask_broker', { mode: 'run-detached' }, SESSION)
-    expect(out.status).toBe('ok')
-    await until(() => started, (x) => x)
-    await until(() => sawAbort, (x) => x)
+    plant('notes', { uses: { apps: ['other'] } })
+    plant('other')
+    make(fakeBrokerHost())
+    // The app answers 150 ms after it asks: `other` is started first, so the broker call reaches it inside the run. Started
+    // by the call, it can still be starting when the run closes, and the call is then never sent (`Cancelled while the app was starting`)
+    expect((await rt.call(ref('other'), 'echo', { text: 'up' }, SESSION)).status).toBe('ok')
+    const out = rt.call(ref('notes'), 'ask_broker', { mode: 'run-detached', tool: 'call_app', args: { app: 'other', tool: 'slow' } }, SESSION)
+    await openRunOf('other')
+    expect((await out).status).toBe('ok')
+    await until(() => records('other').some((r) => r.t === 'aborted'), (x) => x)
+    expect(records('other').map((r) => r.t)).not.toContain('finished')
   })
 })
 

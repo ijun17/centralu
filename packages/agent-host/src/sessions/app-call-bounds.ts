@@ -24,3 +24,7 @@ export const DETACHED_KEEP_MS = 60 * 60_000
  * wins, as following up on a long call must not differ from app to app.
  */
 export const RUN_STATUS_TOOL = 'run_status'
+
+/** A run_status without a run id, and one for a run the session did not start: the same sentence here and across a link */
+export const RUN_NEEDS_ID = `${RUN_STATUS_TOOL} needs a run_id`
+export const unknownRun = (runId: string) => `Unknown run id: ${runId} — a session can see only the runs it started on this app`

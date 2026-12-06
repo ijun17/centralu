@@ -37,9 +37,6 @@ export interface ProjectPort {
    * was stored: the host drops blank entries.
    */
   setCommands(projectId: string, commands: SavedCommand[]): Promise<SavedCommand[]>
-  /** Instructions for agents started in this project (#1161 item 2); empty text clears them */
-  setAgentInstructions(projectId: string, text: string): Promise<void>
-  /** Worktree provisioning (#69); null clears it */
   setWorktreeSetup(projectId: string, setup: { command: string; copyFiles: string[] } | null): Promise<void>
   /**
    * Trust lets the project's apps run and its settings be honored (M4, decision 3); off brings those apps down at once.
@@ -54,8 +51,8 @@ export interface ProjectPort {
 }
 
 /**
- * The person's remembered "always" for one project reaching another (#371): 'delegate' (ask_project to an existing
- * session there) or 'apps' (its apps attach to the caller). The host asks on an approval card in the calling session.
+ * The person's remembered "always" for one project reaching another (#371): 'apps', its apps attach to the caller's
+ * sessions. The host asks on an approval card in the calling session.
  */
 export interface ProjectConsentsPort {
   list(): Promise<ProjectConsent[]>

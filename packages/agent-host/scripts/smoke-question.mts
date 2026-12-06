@@ -24,8 +24,8 @@ const { events, call: rpc, next } = client
 const waitFor = (pred: (e: Json) => boolean, ms: number, from?: number) => next(pred, 'event', ms, from).then(() => true, () => false)
 
 const project = await rpc('projects.add', { path: cwd })
-// Has to be 'normal' for canUseTool to be attached (with auto there is nowhere to intercept it)
-const s = await rpc('agents.createSession', { projectId: project.id, cwd, tool: 'claude', permissionPreset: 'normal' })
+// Has to be 'ask' for canUseTool to be attached (with auto there is nowhere to intercept it)
+const s = await rpc('agents.createSession', { projectId: project.id, cwd, tool: 'claude', permissionPreset: 'ask' })
 
 await rpc('agents.send', {
   sessionId: s.id,

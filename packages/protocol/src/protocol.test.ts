@@ -116,18 +116,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     detail: { kind: 'file_edit', path: 'a.ts', diffPreview: '+x', multi: false },
   },
   { type: 'approval_request', sessionId: 's1', requestId: 'r3', detail: { kind: 'other', raw: '{}' } },
-  // A capability card is raised by the host
-  {
-    type: 'approval_request',
-    sessionId: 's1',
-    requestId: 'cap-1',
-    detail: {
-      kind: 'capability',
-      app: { appId: 'notes', projectId: 'p1', name: 'Notes' },
-      capability: 'agent:claude',
-      text: 'run an agent (Claude Code) in a new session',
-    },
-  },
   {
     type: 'approval_request',
     sessionId: 's1',
@@ -183,10 +171,9 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     requestId: 'pa-1',
     detail: {
       kind: 'project_access',
-      access: 'delegate',
       from: { id: 'p1', name: 'web' },
       to: { id: 'p2', name: 'api' },
-      text: 'export the sprites',
+      text: 'use the apps',
     },
   },
   {
@@ -195,12 +182,10 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     requestId: 'pa-2',
     detail: {
       kind: 'project_access',
-      access: 'apps',
       from: { id: 'p1', name: 'web' },
       to: { id: 'p2', name: 'api', trusted: false, machine: 'studio' },
       text: 'use Board',
       app: { appId: 'board', name: 'Board' },
-      session: { id: 's9', name: 'Sprites' },
     },
   },
   // start_agent's card as an older host sends it, then with difficulty and worktree
@@ -212,7 +197,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
       kind: 'agent_start',
       project: { id: 'p1', name: 'web' },
       tool: 'claude',
-      preset: 'normal',
+      preset: 'ask',
       text: 'fix the build',
     },
   },
@@ -226,7 +211,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
       tool: 'codex',
       model: 'gpt-x',
       difficulty: 'heavy',
-      preset: 'safe',
+      preset: 'ask',
       worktree: { branch: 'fix/build' },
       text: 'fix the build',
     },
@@ -294,6 +279,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'session_title', sessionId: 's1', title: 'auth refactor' },
   // auto=false: a name a person set, which an automatic name never overwrites
   { type: 'session_title', sessionId: 's1', title: 'Guard MCP', auto: false },
+  { type: 'session_starred', sessionId: 's1', starred: true },
   { type: 'files_touched', sessionId: 's1', paths: ['src/a.ts'] },
   { type: 'user_message', sessionId: 's1', seq: 12, text: 'text the Assistant inserted' },
   // A message another session sent
@@ -434,8 +420,8 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     model: 'opus',
     effort: null,
     verbosity: null,
-    permissionPreset: 'safe',
-    by: 'orchestrator',
+    permissionPreset: 'ask',
+    by: 'assistant',
   },
   // Claude Code's /clear, as measured
   { type: 'conversation_reset', sessionId: 's1', seq: 21, trigger: 'clear' },
@@ -468,7 +454,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     items: ['a.b'],
     hint: 'Codex already runs without it; removing it from the file only silences this notice.',
   },
-  // A mail delivery's line; the window folds its messages open
+  // A mail delivery's line; the window folds its mails open (protocol 2: by mail id alone)
   {
     type: 'notice',
     sessionId: 's1',
@@ -476,10 +462,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     from: 'Centralu',
     label: 'mail',
     text: '2 messages from a session of your project and Centralu',
-    mail: [
-      { threadId: 'm_root1', messageId: 'm_1' },
-      { threadId: 'm_root2', messageId: 'm_2' },
-    ],
+    mail: [{ messageId: 'm_1' }, { messageId: 'm_2' }],
   },
   // A broadcast never carries note, so the golden shape has none
   { type: 'handoff', sessionId: 's1', from: 'Mea' },
@@ -531,9 +514,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     },
   },
   { type: 'host_request_resolved', requestId: 'r1', outcome: 'allowed' },
-  { type: 'external_app_questions_changed' },
   // Carries nothing: the screen refetches both proposal lists
-  { type: 'orchestrator_proposals_changed' },
   { type: 'assistant_proposals_changed' },
   { type: 'project_consents_changed' },
   { type: 'projects_changed' },
@@ -611,11 +592,9 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   // or the version check itself would fail on the version difference.
   { type: 'fs_changed', projectId: 'p1', dirs: ['', 'src'] },
   { type: 'update_status', status: { current: '0.1.0-beta.2' } },
-  // Names the thread and nothing of its content; an older sender omits `toPerson`
-  { type: 'mail_changed', threadId: 'hub-aaaaaaaa.t_01J', toPerson: true },
-  { type: 'mail_changed', threadId: 'hub-aaaaaaaa.t_01J' },
-  // The header lists the session's watches again
-  { type: 'watches_changed', sessionId: 's1' },
+  // Says mail changed and nothing of its content (protocol 2); a new mail the person can read names itself for the notification
+  { type: 'mail_changed', toPerson: true },
+  { type: 'mail_changed', toPerson: true, arrived: { messageId: 'hub-aaaaaaaa.m_01J', from: { address: 'session:hub-aaaaaaaa/s1', kind: 'session' }, needsReply: true, preview: 'Which branch?' } },
   {
     type: 'update_status',
     status: {
@@ -733,7 +712,7 @@ describe("a newer host's approval card", () => {
     const d = detailOf(
       frame({
         kind: 'project_access',
-        access: 'terminals',
+        app: 'terminals',
         from: { id: 'p1', name: 'web' },
         to: { id: 'p2', name: 'api' },
         text: 'export the sprites',
@@ -741,7 +720,7 @@ describe("a newer host's approval card", () => {
     )
     expect(d).toMatchObject({ kind: 'other', about: UNKNOWN_CARD })
     expect(lines(d)).toEqual([
-      'Centralu cannot show this question as it should: a "project_access" question with something this window cannot read (access: "terminals").',
+      'Centralu cannot show this question as it should: a "project_access" question with something this window cannot read (app: "terminals").',
       'It reaches from project "web" to project "api".',
       'Its text, as the request gives it (not checked by Centralu): "export the sprites"',
       UNREADABLE_CARD_NOTE,
@@ -770,13 +749,13 @@ describe("a newer host's approval card", () => {
     detailOf(
       frame({
         kind: 'project_access',
-        access: 'terminals',
+        app: 'terminals',
         from: { id: 'p1', name: 'web' },
         to: { id: 'p2', name: 'api' },
         text: 'x',
       }),
     )
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('project_access (access: "terminals")'))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('project_access (app: "terminals")'))
     warn.mockRestore()
   })
 
@@ -805,7 +784,7 @@ describe('forward compatibility (docs/protocol.md §4)', () => {
       effort: z.string().nullable(),
       verbosity: z.string().nullable(),
       serviceTier: z.string().nullable().optional(),
-      by: z.enum(['orchestrator', 'tool']).optional(),
+      by: z.enum(['tool', 'assistant']).optional(),
     })
     const sent = GOLDEN_EVENTS_V1.filter((e) => (e as { type: string }).type === 'settings_changed')
     expect(sent.length).toBeGreaterThanOrEqual(4)
@@ -815,24 +794,10 @@ describe('forward compatibility (docs/protocol.md §4)', () => {
     }
   })
 
-  it("asks a machine at connect which of the hub's open tasks it lacks, and an older peer on either side reads the other (#2289)", () => {
-    const offer = { hub: { id: 'hub-0000000a', name: 'Hub mac' }, on: false, mail: true, you: 'm1', open: ['hub-0000000a.m_01JX0000000000000000000000'] }
-    expect(RpcMethods['host.hubOffer'].params.parse(offer).open).toEqual(offer.open)
-    // An older machine's schema still parses the offer, without the list
-    const before = z.object({ hub: z.object({ id: z.string(), name: z.string() }), on: z.boolean(), mail: z.boolean().optional(), you: z.string().optional(), apps: z.boolean().optional() })
-    expect(before.parse(offer)).not.toHaveProperty('open')
-    const answer = RpcMethods['host.hubOffer'].result
-    expect(answer.parse({ ok: true, mail: true, tasks: true, lacks: offer.open }).lacks).toEqual(offer.open)
-    // …and its answer names none, which the hub reads as none lacking: every copy is kept
-    expect(answer.parse({ ok: true, mail: true, tasks: true }).lacks).toBeUndefined()
-  })
-
-  it("offers the label the hub's own sessions go under on a machine; an older peer on either side reads the other", () => {
-    const offer = { hub: { id: 'hub-0000000a', name: 'Hub mac', label: 'hub-mac' }, on: false, mail: true, you: 'm1' }
+  it("offers the label the hub's own sessions go under on a machine; a withdrawal names none", () => {
+    const offer = { hub: { id: 'hub-0000000a', name: 'Hub mac', label: 'hub-mac' }, mail: true, you: 'm1' }
     expect(RpcMethods['host.hubOffer'].params.parse(offer).hub.label).toBe('hub-mac')
     expect(RpcMethods['host.hubOffer'].params.parse({ ...offer, hub: { id: 'hub-0000000a', name: 'Hub mac' } }).hub.label).toBeUndefined()
-    const before = z.object({ hub: z.object({ id: z.string(), name: z.string() }), on: z.boolean() })
-    expect(before.parse(offer).hub).toEqual({ id: 'hub-0000000a', name: 'Hub mac' })
   })
 
   it('reads an update phase a newer host invented as under way, keeping its words (#844)', () => {
@@ -913,6 +878,8 @@ describe('forward compatibility (docs/protocol.md §4)', () => {
   it.each([
     // The compiled-in apps' "document changed"
     { type: 'app_state_changed', appId: 'control' },
+    // The proposals' broadcast under the Assistant's old name (#2532), which only a peer of protocol 1 sent
+    { type: 'orchestrator_proposals_changed' },
   ])('drops a retired event an older host may still send: $type', (raw) => {
     expect(parseEventLenient(raw)).toBeNull()
     expect(parseServerFrame({ kind: 'event', seq: 7, event: raw }).success).toBe(false)
@@ -1278,14 +1245,14 @@ describe("the Assistant's values under both names (#2133)", () => {
     expect(row.kind).toBe('assistant')
   })
 
-  it("takes a settings change by: 'assistant' as by: 'orchestrator'", () => {
+  it("takes a settings change by: 'assistant', and no other word", () => {
     expect(UpdateSettingsParams.parse({ sessionId: 's1', by: 'assistant' }).by).toBe('assistant')
-    expect(UpdateSettingsParams.parse({ sessionId: 's1', by: 'orchestrator' }).by).toBe('orchestrator')
+    expect(UpdateSettingsParams.safeParse({ sessionId: 's1', by: 'orchestrator' }).success).toBe(false)
     expect(UpdateSettingsParams.safeParse({ sessionId: 's1', by: 'someone' }).success).toBe(false)
   })
 
-  it("reads the Assistant's card under both abouts", () => {
-    expect(isAssistantChange({ kind: 'other', about: 'orchestrator_change', raw: 'q' })).toBe(true)
+  it("reads the Assistant's card by its about", () => {
+    expect(isAssistantChange({ kind: 'other', about: 'orchestrator_change', raw: 'q' })).toBe(false)
     expect(isAssistantChange({ kind: 'other', about: 'assistant_change', raw: 'q' })).toBe(true)
     expect(isAssistantChange({ kind: 'other', about: 'machine_change', raw: 'q' })).toBe(false)
   })

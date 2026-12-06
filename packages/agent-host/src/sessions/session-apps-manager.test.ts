@@ -7,7 +7,7 @@ import { ExternalApps } from '../apps/external/runtime.js'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -40,7 +40,7 @@ let repo = ''
 let store: Store
 let rt: ExternalApps
 let adapter: CapturingAdapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 
@@ -65,7 +65,7 @@ beforeEach(async () => {
   store = new Store()
   adapter = new CapturingAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  mgr = new SessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok', credential: 'ccs1-cred' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok', credential: 'ccs1-cred' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   mgr.apps.useExternalApps(rt)
@@ -81,13 +81,12 @@ afterEach(async () => {
 })
 
 describe('apps handed to a session by the manager (decision 4)', () => {
-  it('an ordinary worker receives its own project\'s external apps — and of the built-in tools only the reader set', async () => {
+  it("an ordinary session receives its own project's external apps, and the built-in tools of the session role", async () => {
     await create()
     const o = adapter.last()
     expect(servers(o)).toEqual(['app-notes'])
-    // The light, read-only set (#320) — not the Assistant's, and no app tool rides on it
-    expect(o.toolProfile).toBe('reader')
-    expect(o.centraluTools).toBeDefined()
+    // Not the Assistant's role, whose tools manage Centralu
+    expect(o.centraluTools?.role).toBe('session')
     // The path back to the host is still received — Codex's app bridge returns to this address
     expect(o.centraluBridge).toEqual({ url: 'ws://127.0.0.1:5999', token: 'tok' })
     // And every session's agent finds the host and its own credential (#1405): the bridge's credential is not that
@@ -111,7 +110,7 @@ describe('apps handed to a session by the manager (decision 4)', () => {
     await mgr.assistant()
     const o = adapter.last()
     expect(servers(o)).toEqual(['app-helper'])
-    expect(o.centraluTools).toBeDefined()
+    expect(o.centraluTools?.role).toBe('assistant')
   })
 
   it('attaches apps on resume too — a session whose process was swapped out does not lose its apps', async () => {

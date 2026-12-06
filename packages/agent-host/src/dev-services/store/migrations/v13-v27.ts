@@ -25,12 +25,9 @@ export class StepsV13ToV27 extends MigrationRange {
            * So it is moved, then dropped. From the second run onward the old table no longer
            * exists, so this does nothing.
            */
-          const has = (name: string) =>
-            this.db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name = ?`).get(name) !==
-            undefined
           // The marker has to sit **on the line where the old name is written** for the check to
           // see it — putting it on the next line means the check misses it
-          if (has('control_center')) { // legacy-name
+          if (this.hasTable('control_center')) { // legacy-name
             this.db.exec(
               `INSERT OR IGNORE INTO grid_panels (session_id, position)
                SELECT session_id, position FROM control_center`, // legacy-name

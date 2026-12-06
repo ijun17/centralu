@@ -7,13 +7,13 @@ import { str, type Json } from './json.js'
 const FILE_EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit'])
 
 /**
- * The command a `centralu_run` call runs (#512, the `commands` tier), as the call it stands for: the
+ * The command a `centralu` call runs (#512), as the call it stands for: the
  * command's full name and its arguments. Null when it names no command, which leaves the card as the call.
  */
 function commandRunOf(name: string, input: Json): { name: string; input: Json } | null {
-  if (!isCentraluTool({ name }, 'centralu_run')) return null
+  if (!isCentraluTool({ name }, 'centralu')) return null
   const run = centraluRunCommand(input)
-  return run ? { name: name.slice(0, -'centralu_run'.length) + run.command, input: run.args } : null
+  return run ? { name: name.slice(0, -'centralu'.length) + run.command, input: run.args } : null
 }
 
 /** The tools that run a command: Claude Code offers PowerShell beside Bash on Windows (measured, CLI 2.1.296, recordings/claude-code-2.1.296) */
@@ -21,7 +21,7 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
 
 export function toolSummary(name: string, input: Json): ToolSummary {
   /*
-   * A command run through centralu_run is summarized as the command (#512): the screen reacts to a call by
+   * A command run through the centralu tool is summarized as the command (#512): the screen reacts to a call by
    * its name (a skill or MCP proposal card is re-read, a worktree window takes the branch from the title),
    * and the command keeps that reaction behind the tier. The record keeps the call as made (`input`).
    */
@@ -35,9 +35,6 @@ export function toolSummary(name: string, input: Json): ToolSummary {
     if (p) paths.push(p)
     title = `${name}: ${p || '?'}`
   } else if (name === 'Grep' || name === 'Glob') title = `${name}: ${str(input.pattern)}`
-  // The project asked (#371) — the caller's card names it, and finds the delegated session by it before the answer
-  // A blank project is the name, as no project is (#730): the card then says "another project"
-  else if (isCentraluTool({ name }, 'ask_project')) title = str(input.project).trim() || name
   // An agent card's title is the work handed to it (#98), so agents side by side tell apart
   else if (launchesSubagent(name)) title = str(input.description, name)
   // Centralu's own servers (#730): marked, and titled by what the call does

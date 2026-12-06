@@ -172,9 +172,9 @@ describe('projects', () => {
     expect((await list()).find((x) => x.id === p.id)!.defaultTool).toBe('claude')
 
     // A linked hub (a full credential, no window), a script (the limited one) and the host's own starts do not move it
-    await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex', fromHub: { callerPreset: 'normal' } }, { client: 2, rights: 'full' })
+    await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex', fromHub: { callerPreset: 'ask' } }, { client: 2, rights: 'full' })
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' }, { client: 3, rights: 'limited', label: 'script' })
-    await mgr.createSession({ projectId: p.id, cwd: p.path, tool: 'codex', permissionPreset: 'normal' })
+    await mgr.createSession({ projectId: p.id, cwd: p.path, tool: 'codex', permissionPreset: 'ask' })
     expect((await list()).find((x) => x.id === p.id)!.defaultTool).toBe('claude')
   })
 })
@@ -343,7 +343,7 @@ describe('project trust changes restart live sessions (#663)', () => {
 
   it("stops an idle session when the person takes its project's trust away, and says why (#2643)", async () => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
 
     await mgr.setProjectTrusted(project.id, false)
@@ -357,7 +357,7 @@ describe('project trust changes restart live sessions (#663)', () => {
 
   it('stops an in-turn session at the end of its turn', async () => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
     await rpc('agents.send', { sessionId: session.id, text: 'work' })
 
@@ -372,7 +372,7 @@ describe('project trust changes restart live sessions (#663)', () => {
 
   it('stops a live process of an untrusted project whose launch settings did not change (one kept from an earlier build)', async () => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
     // Its fingerprint is written as the untrusted launch would be, so only the trust rule can stop it
     store.projects.setProjectTrusted(project.id, false)
@@ -387,7 +387,7 @@ describe('project trust changes restart live sessions (#663)', () => {
   it('leaves the sessions of other projects alone', async () => {
     const project = await addProject()
     const other = await trustedProject(rpc, projectDir('trust-other-'))
-    const bystander = await mgr.createSession({ projectId: other.id, cwd: other.path, tool: 'claude', permissionPreset: 'normal' })
+    const bystander = await mgr.createSession({ projectId: other.id, cwd: other.path, tool: 'claude', permissionPreset: 'ask' })
     const handle = adapter.handleOf(bystander.id)!
 
     await mgr.setProjectTrusted(project.id, false)

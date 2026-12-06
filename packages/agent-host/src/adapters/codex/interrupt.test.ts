@@ -78,7 +78,7 @@ const stateOf = (events: NormalizedEvent[]): SessionState => {
 
 async function session(events: NormalizedEvent[] = []) {
   const adapter = new CodexAdapter()
-  return adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+  return adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
 }
 
 describe('codex stop — must point at the running turn to work', () => {

@@ -1,23 +1,17 @@
-import { hubAutoOf, type CreateSessionParams, type PermissionPreset, type UiPreferences } from '@cc/protocol'
-import { presetWithin } from './start-agent.js'
+import { HOST_DEFAULT_PRESET, hubAutoOf, type CreateSessionParams, type PermissionPreset, type UiPreferences } from '@cc/protocol'
 
 /**
- * The preset a session another computer starts here runs under (#1273, `CreateSessionParams.fromHub`): start_agent with a
- * machine, from the computer this one is linked to as its hub. `auto` only when the hub carries it from an `auto` caller and
- * this computer's "Allow auto from a linked computer" switch is on (`UiPreferences.hubAuto`, read at each start); anything else
- * is the preset the hub gave, `normal` at most (#838, #1038). No session starts in an untrusted project (#2643). The hub
- * holds this computer's token, so the switch does not stand against a hub that is not Centralu's own: it is the person's
- * say over what Centralu's start_agent carries here. A start without `fromHub` (the person's window, an older hub) is not
- * read here.
+ * The preset a session a hub starts here runs under (#1273, `CreateSessionParams.fromHub`): `auto` only for an `auto` caller
+ * while this computer's "Allow auto from a linked computer" is on (`UiPreferences.hubAuto`), else `ask` (#838, #1038). The hub
+ * holds this computer's token, so the switch is the person's say over what Centralu's start_agent carries here, not a wall
  */
 export function presetFromHub(
   params: Pick<CreateSessionParams, 'permissionPreset' | 'fromHub'>,
   prefs: Pick<UiPreferences, 'hubAuto'>,
 ): PermissionPreset {
-  const given = params.permissionPreset ?? 'normal'
+  const given = params.permissionPreset ?? HOST_DEFAULT_PRESET
   if (!params.fromHub) return given
-  if (params.fromHub.callerPreset === 'auto' && hubAutoOf(prefs)) return 'auto'
-  return presetWithin(given, 'normal') ? given : 'normal'
+  return params.fromHub.callerPreset === 'auto' && hubAutoOf(prefs) ? 'auto' : 'ask'
 }
 
 /**

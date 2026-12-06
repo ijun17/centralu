@@ -1,10 +1,8 @@
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
+import { isObj } from '../json-value.js'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import {
-  CALL_HOLD_MAX_MS,
   CANCEL_CALL_METHOD,
-  HOLD_CALL_METHOD,
-  HoldCallParams,
   PROTOCOL_VERSION,
   ProtocolErrorCode,
   type HostBuild,
@@ -20,7 +18,6 @@ import {
 import { EventLog } from './event-log.js'
 import { createHttpHandler, sameSecret, type HttpGate } from './http.js'
 import { bridgeRefusal, bridgeSessionOf } from './bridge-token.js'
-import { retiredMethodAnswer } from './retired-methods.js'
 import { isLimitedToken } from './limited-token.js'
 import { conditionalRight, limitedRefusal, type RightsHost } from './method-rights.js'
 import { sessionOfToken } from './session-token.js'
@@ -30,7 +27,6 @@ import { LINK_AUTH_MARKER } from './link-keys.js'
 import { answerKeyProve, HostSigningKey, linkAddressOf, verifyKeyHello, type KeyProve } from './link-proof.js'
 import { DrainCut, type Drain } from '../drain.js'
 import { peerAnswer, rpcError } from '../rpc-error.js'
-import { durationText } from '../timing.js'
 import { isDevTabOrigin, type DevTabs } from './dev-tabs.js'
 
 /** The WS server (docs/protocol.md §1), identical in dev and prod; loopback binding plus a token handshake generated at startup */
@@ -73,6 +69,8 @@ export type RpcContext = {
    * (`SHOWS_HOST_REQUESTS`). A hub, a bridge or the limited credential never does
    */
   window?: true
+  /** Fires when the caller withdraws the call (`call.cancel`, a hub linked to this host) or its socket goes */
+  signal?: AbortSignal
 }
 
 /** The same, as a caller inside the host builds it (a card's run, the Assistant's window calls): `rights` defaults to full */
@@ -245,7 +243,7 @@ export const TRANSPORT_LIMITS = {
 /** What the pre-hello byte count allows beyond the one frame: its WebSocket header, and the bytes of a close it may answer */
 const PRE_HELLO_SLACK_BYTES = 1024
 
-type ReverseCall = { resolve: (v: unknown) => void; reject: (e: Error) => void; hold: (held: boolean) => void }
+type ReverseCall = { resolve: (v: unknown) => void; reject: (e: Error) => void }
 
 export const REVERSE_CALL_TIMEOUT_MS = 30 * 60_000
 
@@ -296,6 +294,8 @@ export class HostServer {
   private sweepTimer: ReturnType<typeof setInterval> | undefined
   private byClient = new Map<number, WebSocket>()
   private calls = new Map<WebSocket, Map<string, ReverseCall>>()
+  /** The calls a socket made that are still running, by id: what `call.cancel` withdraws */
+  private incoming = new Map<WebSocket, Map<string, AbortController>>()
   private lastCall = 0
   private closing: Promise<void> | null = null
   private readonly limits: {
@@ -767,17 +767,13 @@ export class HostServer {
         return
       }
 
-      if (frame.data.method === HOLD_CALL_METHOD) {
-        const hold = HoldCallParams.safeParse(frame.data.params)
-        if (hold.success && bridgeOf === null && !limited) this.calls.get(ws)?.get(hold.data.id)?.hold(hold.data.held)
-        this.sendTo(ws, JSON.stringify({ kind: 'res', id: frame.data.id, ok: true, result: { ok: true } }))
+      const { method, params, id } = frame.data
+      // A caller withdraws a call it made on this socket (#2633): its handler's signal fires, and nothing is answered for the withdrawal itself
+      if (method === CANCEL_CALL_METHOD) {
+        const target = isObj(params) && typeof params.id === 'string' ? params.id : null
+        if (target !== null) this.incoming.get(ws)?.get(target)?.abort()
         return
       }
-
-      const { method, params, id } = frame.data
-      // Before the credential's own refusals, so a bridge or a limited caller of an older build hears what to do too
-      const retired = retiredMethodAnswer(method, bridgeOf !== null)
-      if (retired !== null) return this.sendError(ws, id, { code: 'internal', message: retired, retryable: false })
       if (bridgeOf !== null) {
         const refusal = bridgeRefusal(bridgeOf, method, params)
         if (refusal !== null) return this.sendError(ws, id, { code: 'internal', message: refusal, retryable: false })
@@ -817,6 +813,12 @@ export class HostServer {
           return this.sendError(ws, id, { code: 'internal', message: refusal.message, retryable: false, data: { refused: 'rights', rights: refusal.rights } })
         }
       }
+      const withdrawn = new AbortController()
+      const onLeave = () => withdrawn.abort()
+      leaving.signal.addEventListener('abort', onLeave, { once: true })
+      let calls = this.incoming.get(ws)
+      if (!calls) this.incoming.set(ws, (calls = new Map<string, AbortController>()))
+      calls.set(id, withdrawn)
       try {
         const covered = limited && conditionalRight(method)
         const run = () =>
@@ -828,6 +830,7 @@ export class HostServer {
             ...(session ? { session } : {}),
             ...(limited && this.opts.devTabs?.trusts(client) ? { trustedDev: true as const } : {}),
             ...(this.showing.has(ws) ? { window: true as const } : {}),
+            signal: withdrawn.signal,
           })
         const result = await (this.opts.drain ? this.opts.drain.track(`rpc ${method}`, run) : run())
         this.sendTo(ws, JSON.stringify({ kind: 'res', id, ok: true, result }))
@@ -843,6 +846,9 @@ export class HostServer {
           retryable: err instanceof DrainCut || e.retryable === true,
           ...(e.data !== undefined ? { data: e.data } : {}),
         })
+      } finally {
+        calls.delete(id)
+        leaving.signal.removeEventListener('abort', onLeave)
       }
     })
 
@@ -859,6 +865,7 @@ export class HostServer {
       leaving.abort()
       if (this.byClient.get(client) === ws) this.byClient.delete(client)
       this.failCalls(ws, 'The connection ended before it answered')
+      this.incoming.delete(ws)
       // 'error' is followed by 'close': said once
       if (!authed || gone) return
       gone = true
@@ -872,18 +879,15 @@ export class HostServer {
    * Calls a client: a hub linked to this host that said it answers the reverse direction (#550, `host.hubOffer`,
    * docs/plans/remote-hub.md §12.7). The client is the `RpcContext.client` its offer came in on, so the call goes back over the
    * socket the hub opened. Fails at once when that connection is gone; withdrawn with `call.cancel` when `signal` fires or
-   * `timeoutMs` runs out, so a card standing on the other side is not left waiting for nobody. The hub may hold the limit while
-   * what the call waits on is out of the person's sight (`call.hold`, #2271): time stops while held and resumes with what was
-   * left; held `holdMaxMs` in all (`CALL_HOLD_MAX_MS`) it is withdrawn as out of time. A held call still ends when its socket
-   * goes or `signal` fires
+   * `timeoutMs` runs out, so a card standing on the other side is not left waiting for nobody
    */
-  call(client: number, method: string, params: unknown, opts: { timeoutMs?: number; signal?: AbortSignal; holdMaxMs?: number } = {}): Promise<unknown> {
+  call(client: number, method: string, params: unknown, opts: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<unknown> {
     const ws = this.byClient.get(client)
     if (!ws || ws.readyState !== ws.OPEN) return Promise.reject(rpcError('That connection is not open', 'internal', { retryable: true }))
     if (opts.signal?.aborted) return Promise.reject(rpcError('The call was cancelled', 'internal'))
     const id = `h${++this.lastCall}`
     let pending = this.calls.get(ws)
-    if (!pending) this.calls.set(ws, (pending = new Map()))
+    if (!pending) this.calls.set(ws, (pending = new Map<string, ReverseCall>()))
     const calls = pending
     return new Promise((resolve, reject) => {
       const done = () => {
@@ -898,31 +902,12 @@ export class HostServer {
         withdraw()
         reject(rpcError('The call was cancelled', 'internal'))
       }
-      const expire = (why: string) => () => {
+      const timer = setTimeout(() => {
         if (!calls.has(id)) return
         done()
         withdraw()
-        reject(rpcError(why, 'internal', { retryable: true }))
-      }
-      const late = expire(`The other side did not answer ${method} in time`)
-      let left = opts.timeoutMs ?? REVERSE_CALL_TIMEOUT_MS
-      let heldFor = 0
-      let held = false
-      let since = Date.now()
-      let timer = setTimeout(late, left)
-      const hold = (h: boolean) => {
-        if (h === held || !calls.has(id)) return
-        const now = Date.now()
-        clearTimeout(timer)
-        if (h) left -= now - since
-        else heldFor += now - since
-        held = h
-        since = now
-        const holdMax = opts.holdMaxMs ?? CALL_HOLD_MAX_MS
-        timer = h
-          ? setTimeout(expire(`The other side held ${method} longer than ${durationText(holdMax)}`), Math.max(0, holdMax - heldFor))
-          : setTimeout(late, Math.max(0, left))
-      }
+        reject(rpcError(`The other side did not answer ${method} in time`, 'internal', { retryable: true }))
+      }, opts.timeoutMs ?? REVERSE_CALL_TIMEOUT_MS)
       calls.set(id, {
         resolve: (v) => {
           done()
@@ -932,7 +917,6 @@ export class HostServer {
           done()
           reject(e)
         },
-        hold,
       })
       opts.signal?.addEventListener('abort', onAbort, { once: true })
       if (!this.sendTo(ws, JSON.stringify({ kind: 'rpc', id, method, params }))) {

@@ -1,6 +1,5 @@
 import { errorMessage } from '@cc/protocol'
 import { isObj } from '../json-value.js'
-import { older } from '../mail/across-core.js'
 import type { HeadersMirror, PendingProjectDelete, PendingProjectDeleteList } from './link-deps.js'
 
 /**
@@ -99,8 +98,8 @@ export class PendingProjectDeletes {
           return
         }
         const failed = (this.failed.get(d.projectId) ?? 0) + 1
-        const why = older(err) ? `${name} runs an older Centralu, which cannot do this` : errorMessage(err)
-        if (!older(err) && failed < TRIES) {
+        const why = errorMessage(err)
+        if (failed < TRIES) {
           this.failed.set(d.projectId, failed)
           log(`[links] ${name}: could not delete project "${d.name}", as asked here while it was away: ${why}. It is asked again`)
           continue
@@ -108,7 +107,7 @@ export class PendingProjectDeletes {
         log(`[links] ${name}: could not delete project "${d.name}", as asked here while it was away: ${why}. The project is listed again`)
         // The reason is the machine's own words (a store error): in the log above only
         this.host.tell(
-          `Couldn't delete "${d.name}" on ${name}, so it's back in the list. ${older(err) ? `Update Centralu on ${name}, then delete it again.` : 'Delete it again to try once more.'}`,
+          `Couldn't delete "${d.name}" on ${name}, so it's back in the list. Delete it again to try once more.`,
           `project-delete:${d.machine}:${d.projectId}:${d.at}`,
         )
       }

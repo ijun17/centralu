@@ -4,7 +4,7 @@ import { parseJson } from '../dev-services/store/json.js'
 import { isObj } from '../json-value.js'
 import { hubSelfId } from '../links/self-id.js'
 import { rpcError, type RpcError } from '../rpc-error.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { TurnContinue } from './turn-continue.js'
 

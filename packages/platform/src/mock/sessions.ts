@@ -1,5 +1,5 @@
 import type { Attachment, PermissionPreset, CreateSessionParams, SessionInfo, MessageImage, ToolName } from '@cc/protocol/client'
-import { DEFAULT_AUTO_COMPACT, isRecord, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments } from '@cc/protocol/client'
+import { DEFAULT_AUTO_COMPACT, HOST_DEFAULT_PRESET, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments } from '@cc/protocol/client'
 import type { AgentPort } from '../ports/index.js'
 import { mockSessionInfo } from './session-info.js'
 import type { MockClock } from './clock.js'
@@ -56,7 +56,7 @@ export class SessionsMock {
     s.live = true
     this.emit({ type: 'session_live', sessionId, live: true })
   }
-  readonly agents: Pick<AgentPort, 'createSession' | 'saveAttachment' | 'send' | 'reorderSessions' | 'switchTool' | 'worktreeStatus' | 'autoCompact' | 'deleteSession' | 'archiveIfAtRest' | 'archiveLosses' | 'updateSettings' | 'restartSession' | 'resumeSession' | 'forkConversation' | 'rename' | 'markRead' | 'clearError' | 'stopContinue' | 'listSessions' | 'loadMessages' | 'messageImage' | 'loadSubagentMessages' | 'subagentTrashed'> = {
+  readonly agents: Pick<AgentPort, 'createSession' | 'saveAttachment' | 'send' | 'reorderSessions' | 'switchTool' | 'worktreeStatus' | 'autoCompact' | 'deleteSession' | 'archiveIfAtRest' | 'archiveLosses' | 'updateSettings' | 'restartSession' | 'resumeSession' | 'forkConversation' | 'rename' | 'setStarred' | 'markRead' | 'clearError' | 'stopContinue' | 'listSessions' | 'loadMessages' | 'messageImage' | 'loadSubagentMessages' | 'subagentTrashed'> = {
     createSession: async (params: CreateSessionParams) => {
       this.lastCreateParams = params
       this.createParamsLog.push(params)
@@ -97,7 +97,9 @@ export class SessionsMock {
         autoNamed: !params.worktreeBranch?.trim(),
         createdAt: this.clock.now(),
         model: params.model ?? null,
-        permissionPreset: params.permissionPreset ?? 'normal',
+        permissionPreset: params.permissionPreset ?? HOST_DEFAULT_PRESET,
+        // As the host: a session the person makes is starred (#2633)
+        starred: true,
         importedFrom: params.importHistory ? (params.resumeExternalId ?? null) : null,
       })
       if (params.resumeExternalId) info.externalId = params.resumeExternalId
@@ -251,12 +253,14 @@ export class SessionsMock {
     deleteSession: async (sessionId: string, deleteWorktree = false, deleteExternal = false) => {
       // Archived or never here: the host says it is gone anyway, so a stale row lets go (#999)
       if (!this.store.sessions.has(sessionId)) return this.emit({ type: 'session_deleted', sessionId })
+      if (this.store.sessions.get(sessionId)?.starred) throw mockError(STARRED_REFUSAL)
       this.trashMock.moveToTrash(sessionId, deleteWorktree, deleteExternal)
     },
     // Not the host's rule: a session an agent started stands for "something it holds would be lost" (#1512)
     archiveIfAtRest: async (sessionId: string, deleteExternal = false) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) return { archived: false as const, asks: [] }
+      if (s.starred) throw mockError(STARRED_REFUSAL)
       if (s.askedBy) return { archived: false as const, asks: [MOCK_LOSS] }
       this.trashMock.moveToTrash(sessionId, false, deleteExternal)
       return { archived: true as const }
@@ -342,6 +346,14 @@ export class SessionsMock {
       s.name = next
       s.autoNamed = false
       this.emit({ type: 'session_title', sessionId, title: next, auto: false })
+    },
+    // As SessionSettings.setStarred
+    setStarred: async (sessionId: string, starred: boolean) => {
+      const s = this.store.sessions.get(sessionId)
+      if (!s) throw mockError(`Session not found: ${sessionId}`, 'session_not_found')
+      if ((s.starred ?? false) === starred) return
+      s.starred = starred
+      this.emit({ type: 'session_starred', sessionId, starred })
     },
     markRead: async (sessionId: string, seq: number) => {
       const s = this.store.sessions.get(sessionId)

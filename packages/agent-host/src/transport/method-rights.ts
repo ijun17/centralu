@@ -1,4 +1,4 @@
-import type { RpcMethodName } from '@cc/protocol'
+import { HOST_DEFAULT_PRESET, type RpcMethodName } from '@cc/protocol'
 import { asObj } from '../json-value.js'
 
 /**
@@ -36,36 +36,32 @@ export type RightsHost = {
 }
 
 /**
- * A preset above `normal` (`auto` never asks), or one that cannot be read, asks. So does `fromHub`: a hub's session
- * carries its own preset with it, and an `auto` one starts this session under `auto` while the hub-auto switch is on
- * (`presetFromHub`, sessions/hub-preset.ts). Only a hub sends it, and a hub holds the token
+ * A preset named other than the one a client naming none gets (`HOST_DEFAULT_PRESET`, `ask`) asks, so an unknown value does
+ * too: `auto` lets the session run without asking. Setting it on a session asks for the same reason
  */
 const presetAbove = (params: unknown): boolean => {
   const p = asObj(params).permissionPreset
-  if ('fromHub' in asObj(params)) return true
-  return p !== undefined && p !== 'safe' && p !== 'normal'
+  return p !== undefined && p !== HOST_DEFAULT_PRESET
 }
 
 /**
- * Setting a session's preset to anything but `safe` may raise it (`safe` → `normal`, or to `auto`),
- * and the parameters alone do not say what it was before: ask unless it only narrows to `safe`
+ * Creating asks as `presetAbove` does, and also for `fromHub`: a hub's session carries its own preset with it, and an
+ * `auto` one starts this session under `auto` while the hub-auto switch is on (`presetFromHub`, sessions/hub-preset.ts).
+ * Only a hub sends it, and a hub holds the token
  */
-const presetRaised = (params: unknown): boolean => {
-  const p = asObj(params).permissionPreset
-  return p !== undefined && p !== 'safe'
-}
+const createAbove = (params: unknown): boolean => 'fromHub' in asObj(params) || presetAbove(params)
 
 /** A switch turned on, or a value that is not plainly `false` */
 const switchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== false
 
 /**
  * The preferences that widen what agents may do or hide the person's own notice of a card (as the Assistant's `set_preferences`
- * cards them): a ceiling or depth set at all, approval notifications or their sound turned off. The hub-auto switch is not
+ * cards them): a depth set at all, approval notifications or their sound turned off. The hub-auto switch is not
  * among them: turning it on or off runs unasked (owner decision 2026-11-05)
  */
 const prefsWiden = (params: unknown): boolean => {
   const patch = asObj(asObj(params).patch)
-  if ('agentCeiling' in patch || 'agentDepth' in patch) return true
+  if ('agentDepth' in patch) return true
   const notify = asObj(patch.notifyPolicy)
   return notify.approval === false || notify.sound === false
 }
@@ -89,23 +85,22 @@ const applyAsks = (_params: unknown, host: RightsHost | null): boolean => host =
 
 export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   // Sessions
-  'agents.createSession': { asks: presetAbove, when: "the preset is above `normal`, or it carries a hub's preset (`fromHub`)" },
+  'agents.createSession': { asks: createAbove, when: "it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)" },
   'agents.send': 'everyday',
   'agents.respondApproval': 'window',
   'agents.answerQuestion': 'window',
   'agents.interrupt': 'everyday',
   'agents.stopBackgroundTask': 'everyday',
   'agents.clearBackgroundTasks': 'everyday',
-  /** Moving to the trash drops owed reports, delegations, grants and waiting cards (owner, #1371) */
+  /** Moving to the trash drops owed reports, grants and waiting cards (owner, #1371) */
   'agents.deleteSession': 'asks',
   /** Moves the session to the archive when that loses nothing, and says so otherwise (#1512): the card names the move */
   'agents.archiveIfAtRest': 'asks',
   /**
-   * Reads what an archive would lose (#1595): nothing moves; it names unfinished mail threads, which only the window reads
-   * (mail.thread), so the window's class
+   * Reads what an archive would lose (#1595): nothing moves; it names unanswered mail, which only the window reads
+   * (mail.read), so the window's class
    */
   'agents.archiveLosses': 'window',
-  'agents.deleteAgentChild': 'asks',
   'agents.mcpProposals': 'everyday',
   'agents.resolveMcpProposal': 'window',
   'agents.skillProposals': 'everyday',
@@ -121,7 +116,7 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'agents.resumeSession': 'everyday',
   'agents.forkConversation': 'everyday',
   'agents.switchTool': 'everyday',
-  'agents.updateSettings': { asks: presetRaised, when: 'it sets a preset other than `safe`' },
+  'agents.updateSettings': { asks: presetAbove, when: 'it sets a preset other than `ask`' },
   'agents.listExternalSessions': 'everyday',
   'agents.capabilities': 'everyday',
   'agents.detect': 'everyday',
@@ -150,6 +145,8 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'sessions.reorder': 'everyday',
   'sessions.list': 'everyday',
   'sessions.rename': 'everyday',
+  // Archiving and deleting ask on their own; a star only orders the list and keeps the archive refusing
+  'sessions.setStarred': 'everyday',
   'sessions.markRead': 'everyday',
   // Hiding a failure is the person's (an agent's script may not clear what went wrong with it)
   'sessions.clearError': 'window',
@@ -209,7 +206,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'projects.setCommands': 'asks',
   'worktrees.setTrunk': 'everyday',
   'projects.setWorktreeSetup': 'asks',
-  'projects.setAgentInstructions': 'asks',
   'projects.list': 'everyday',
   'projects.gitStatus': 'everyday',
   'projects.origin': 'everyday',
@@ -251,8 +247,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'apps.builder': 'everyday',
   'apps.errors': 'everyday',
   'apps.reach': 'everyday',
-  'apps.questions': 'everyday',
-  'apps.answerQuestion': 'window',
   'projectConsents.list': 'everyday',
   'projectConsents.revoke': 'everyday',
   'apps.permissions': 'everyday',
@@ -317,24 +311,14 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'machines.cancelUpdate': 'everyday',
   /** Reads the switch, or turns it on or off: neither asks (owner decision 2026-11-05) */
   'machines.hubAuto': 'everyday',
-  'machines.setAsks': { asks: switchedOn('on'), when: 'it turns the switch on' },
-  'machines.askConsents': 'everyday',
-  'machines.withdrawAsk': 'everyday',
 
   // The person's side of the mailbox (#1347): what the person writes and decides is theirs by who is asking, so only a
   // window holding the token speaks as them. An agent's mail goes through its own tool channel (the bridge's), never here
-  'mail.list': 'window',
+  'mail.inbox': 'window',
   // Every session's tasks, mail the caller may not be in: the person's window alone reads them (owner, 2026-11-14)
-  'mail.tasks': 'window',
-  'mail.thread': 'window',
-  'mail.reply': 'window',
-  'mail.close': 'window',
-  'mail.held': 'window',
-  'mail.resume': 'window',
-  'mail.wake': 'window',
-  // The person's list and cancel of the watches sessions keep (#1324): an agent cancels its own through the `mail` tool
-  'watches.list': 'window',
-  'watches.cancel': 'window',
+  'mail.read': 'window',
+  'mail.answer': 'window',
+  'mail.done': 'window',
 
   // Host to host: a hub linked to this host
   'host.activity': 'everyday',
@@ -344,8 +328,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'host.hubAuto': 'link',
   'host.setHubAuto': 'link',
   'host.credentials': 'link',
-  'host.lastAnswer': 'link',
-  'host.send': 'link',
   /** What `kill` does anyway; `centralu serve --stop` asks for it */
   'host.stop': 'everyday',
   /**
@@ -372,13 +354,11 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'host.mail': 'link',
   'host.mailRows': 'link',
   'host.mailMove': 'link',
-  'host.cards': 'link',
-  'host.answerCard': 'link',
-  'host.stopTask': 'link',
   // From a hub that offered apps on the same connection only (rpc.ts), as `host.mail` (#1938)
   'host.apps': 'link',
   'host.appCall': 'link',
   'host.appCancel': 'link',
+  'host.approveAppCall': 'link',
   'host.appNotice': 'link',
 
   // The window's own state, preferences, themes and approval rules

@@ -16,7 +16,7 @@ function sessionInfo(id: string): SessionInfo {
   return {
     id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: `Session ${id}`, autoNamed: true,
     state: 'working', lastReadSeq: 0, lastSeq: 0, createdAt: 0,
-    waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal',
+    waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask',
     importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null,
     appId: null, ...sessionLiveDefaults(),
   }
@@ -61,7 +61,7 @@ describe('a notice is made for the session on screen too', () => {
       type: 'approval_request',
       sessionId: 'nr-agent',
       requestId: 'r2',
-      detail: { kind: 'agent_start', project: { id: 'p1', name: 'web' }, tool: 'claude', preset: 'normal', text: 'fix the build' },
+      detail: { kind: 'agent_start', project: { id: 'p1', name: 'web' }, tool: 'claude', preset: 'ask', text: 'fix the build' },
     })
     expect(noticesOf('nr-agent')).toEqual([expect.objectContaining({ kind: 'agent_start' })])
   })

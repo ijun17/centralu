@@ -201,25 +201,30 @@ describe('tool calls (the actual shape from the spike)', () => {
   })
 
   /*
-   * The commands tier (#512): the screen re-reads the proposal lists and fills a worktree window by the call's
-   * name and title, so a command run through centralu_run must arrive as the command, and the record keeps the call.
+   * The Assistant's commands (#512, #2633): the screen re-reads the proposal lists and fills a worktree window by the call's
+   * name and title, so a command run through the `centralu` tool must arrive as the command, and the record keeps the call.
    */
-  it('a centralu_run call is summarized as the command it runs', () => {
+  it('a centralu call is summarized as the command it runs', () => {
     const out = n({
       type: 'assistant',
-      message: { content: [{ type: 'tool_use', id: 'tu9', name: 'mcp__centralu__centralu_run', input: { command: 'ask_project', args: { project: 'Docs' } } }] },
+      message: { content: [{ type: 'tool_use', id: 'tu9', name: 'mcp__centralu__centralu', input: { action: 'update_centralu', args: { action: 'check' } } }] },
     })
     expect(out[0]).toMatchObject({
       type: 'tool_call',
-      summary: { tool: 'mcp__centralu__ask_project', title: 'Docs' },
-      input: { command: 'ask_project', args: { project: 'Docs' } },
+      summary: { tool: 'mcp__centralu__update_centralu', title: 'check', centralu: { tool: 'update_centralu', label: 'Centralu update' } },
+      input: { action: 'update_centralu', args: { action: 'check' } },
     })
-    expect(toolSummary('mcp__centralu__centralu_run', { command: 'propose_skill', args: '{"name":"a","content":"b"}' }).tool).toBe('mcp__centralu__propose_skill')
-    expect(toolSummary('mcp__centralu__centralu_run', { command: 'x__y' }).tool).toBe('mcp__centralu__centralu_run')
-    expect(toolSummary('mcp__centralu__centralu_run', {}).tool).toBe('mcp__centralu__centralu_run')
-    // Another server's tools of the same names are not Centralu's (#843: Codex already read the server)
-    expect(toolSummary('mcp__other__centralu_run', { command: 'ask_project' }).tool).toBe('mcp__other__centralu_run')
-    expect(toolSummary('mcp__other__ask_project', { project: 'Docs' }).title).toBe('mcp__other__ask_project')
+    expect(toolSummary('mcp__centralu__centralu', { action: 'propose_skill', args: '{"name":"a","content":"b"}' }).tool).toBe('mcp__centralu__propose_skill')
+    // Its help, a name that is no command, and no name at all leave the card as the call
+    for (const input of [{ action: 'help' }, { action: 'x__y' }, {}]) expect(toolSummary('mcp__centralu__centralu', input).tool).toBe('mcp__centralu__centralu')
+    // Another server's tool of the same name is not Centralu's (#843: Codex already read the server)
+    expect(toolSummary('mcp__other__centralu', { action: 'update_centralu' }).tool).toBe('mcp__other__centralu')
+    expect(toolSummary('mcp__other__update_centralu', { action: 'check' }).title).toBe('mcp__other__update_centralu')
+  })
+
+  // A conversation from before #2633 holds calls of `centralu_run`, `{ command, args }`: it is no longer re-read as its command
+  it('a centralu_run call of a conversation before #2633 stays the call, a Centralu one by its name', () => {
+    expect(toolSummary('mcp__centralu__centralu_run', { command: 'propose_skill', args: { name: 'a' } })).toMatchObject({ tool: 'mcp__centralu__centralu_run', centralu: { tool: 'centralu_run' } })
   })
 
   // Nothing reads it and every card folds; the two adapters' guesses had drifted (#428)
@@ -252,9 +257,12 @@ describe('tool calls (the actual shape from the spike)', () => {
       recordedWhere(scenario, (m) => m.type === 'assistant')
         .flatMap(n)
         .flatMap((e) => (e.type === 'tool_call' && e.summary.tool.startsWith('mcp__') ? [e.summary.centralu] : []))
-    expect(marks('centralu-agents')).toMatchObject([{ tool: 'recall' }, { tool: 'read_session' }, { tool: 'start_agent', label: 'Started an agent' }])
-    expect(marks('centralu-mail')).toMatchObject([{ tool: 'mail' }, { tool: 'mail' }])
-    expect(marks('mcp-app')).toEqual([{ tool: 'find_apps', label: 'Looked for apps' }, { tool: 'app', label: 'Listed its apps' }, { tool: 'forecast', app: 'weather' }])
+    // These conversations were recorded with the tools before #2633: a tool that is gone is still Centralu's, by its name, with no label of its own
+    expect(marks('centralu-agents')).toEqual([{ tool: 'recall' }, { tool: 'read_session', sessionId: 'ses-1' }, { tool: 'start_agent' }])
+    // The mail actions that are still there keep their words; `inbox` is gone
+    expect(marks('centralu-mail')).toEqual([{ tool: 'mail' }, { tool: 'mail', label: 'Sent mail' }])
+    // An app call with app and tool beside the action, the shape before #2633, names no app
+    expect(marks('mcp-app')).toEqual([{ tool: 'find_apps' }, { tool: 'app' }, { tool: 'app', label: 'Called an app' }])
   })
 
   it('a result of text blocks reads as its text on the card, not as their JSON (#843)', () => {

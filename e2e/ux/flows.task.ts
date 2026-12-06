@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { Recorder } from './recorder.js'
 import { uxTask } from './task.js'
+import { unstar } from '../fixtures/control.js'
 
 /**
  * Frequent flows beyond the core tasks (#518, the 2026-10 audit in docs/ux-metrics.md): opening a
@@ -25,6 +26,17 @@ async function demo(page: Page): Promise<void> {
   await page.goto('/?demo')
   await expect(page.getByTestId('project-centralu')).toBeVisible()
   await expect(page.getByTestId('session-name')).toHaveText(OPEN)
+}
+
+/**
+ * The demo with the done session's star off: the scene's sessions are made as the person makes one, starred, and Archive waits for the
+ * star to be off (#2633). Not part of a task: a person archives a session they starred only after deciding to drop it
+ */
+async function demoUnstarred(page: Page): Promise<string> {
+  await demo(page)
+  const id = await sessionId(page, DONE)
+  await unstar(page, id)
+  return id
 }
 
 async function sessionId(page: Page, name: string): Promise<string> {
@@ -240,7 +252,7 @@ uxTask({
   task: 'Archive a session',
   path: 'mouse',
   access: 'discoverable',
-  start: demo,
+  start: async (page) => void (await demoUnstarred(page)),
   run: async (u, page) => {
     await sessionMenu(u, page, DONE, 'delete')
     await u.until('the confirmation', () => expect(page.getByTestId('confirm-delete')).toBeVisible())
@@ -257,8 +269,7 @@ uxTask({
   access: 'discoverable',
   notes: ['The toast of the archive offers Undo (#1512); it used to take Settings, then Archive, then Restore'],
   start: async (page) => {
-    await demo(page)
-    const id = await sessionId(page, DONE)
+    const id = await demoUnstarred(page)
     await page.getByTestId(`session-menu-${id}`).click()
     await page.getByTestId(`delete-session-${id}`).click()
     await page.getByTestId('confirm-delete-yes').click()
@@ -278,8 +289,7 @@ uxTask({
   access: 'discoverable',
   notes: ['Settings, then Archive: the delete dialog and its toast say where it went'],
   start: async (page) => {
-    await demo(page)
-    const id = await sessionId(page, DONE)
+    const id = await demoUnstarred(page)
     await page.getByTestId(`session-menu-${id}`).click()
     await page.getByTestId(`delete-session-${id}`).click()
     await page.getByTestId('confirm-delete-yes').click()
@@ -374,22 +384,22 @@ uxTask({
   task: 'Answer a question an agent mailed, by picking one of its choices',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['The Inbox count in the top bar opens the list, a thread opens its question, and a numbered row answers it (#1630); the seeded mail stands for a session asking by mail'],
+  notes: ['The Inbox count in the top bar opens the list, where the mail is a card and a numbered row on it answers it (#2229); before, the row took Open and the thread. The seeded mail stands for a session asking by mail'],
   start: async (page) => {
     await demo(page)
     await page.evaluate(() => {
       const from = { address: 'session:mock/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
-      ;(window as any).__mock.seedMail({ subject: 'Settings file format', from, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now', 'Ask me again'] })
+      ;(window as any).__mock.seedMail({ from, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now', 'Ask me again'] })
     })
   },
   run: async (u, page) => {
     await u.click(page.getByTestId('counter'))
-    await u.click(page.locator('[data-testid^="mail-thread-"]').first(), { among: page.locator('[data-testid^="mail-thread-"]') })
-    await u.until('the choices', () => expect(page.getByTestId('mail-choices-1')).toBeVisible())
-    await u.click(page.getByTestId('mail-choices-1-2'), { among: page.locator('[data-testid^="mail-choices-1-"]') })
+    const choices = page.locator('[data-testid^="mail-ask-choices-"][data-testid$="-2"]')
+    await u.until('the choices', () => expect(choices).toBeVisible())
+    await u.click(choices, { among: page.locator('[data-testid^="mail-ask-choices-"] button') })
   },
-  goal: async (page) => expect(page.getByTestId('mail-choices-1-label')).toHaveText('You chose'),
-  budget: { operators: 13, M: 3, seconds: 8.5 },
+  goal: async (page) => expect(page.locator('[data-testid^="mail-ask-"]')).toHaveCount(0),
+  budget: { operators: 9, M: 2, seconds: 6.0 },
 })
 
 uxTask({
@@ -397,12 +407,12 @@ uxTask({
   task: 'Answer a question an agent mailed, in your own words',
   path: 'mouse',
   access: 'discoverable',
-  notes: ['The Inbox count in the top bar opens the list, and the question card takes the words under its choices (#2327); before, the words took Open and the thread’s reply box. The seeded mail stands for a session asking by mail'],
+  notes: ['The Inbox count in the top bar opens the list, and the question card takes the words under its choices (#2327); before, the words took Open and the reply box. The seeded mail stands for a session asking by mail'],
   start: async (page) => {
     await demo(page)
     await page.evaluate(() => {
       const from = { address: 'session:mock/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
-      ;(window as any).__mock.seedMail({ subject: 'Settings file format', from, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
+      ;(window as any).__mock.seedMail({ from, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
     })
   },
   run: async (u, page) => {

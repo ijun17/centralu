@@ -1,106 +1,12 @@
-import { APP_SLUG, frameField, oneLineText, type AgentDifficulty, type AgentModels, type PermissionPreset, type ToolDefaults } from '@cc/protocol'
-import { ANSWER_GROUNDS, askBeforeFinish } from './ask-project.js'
-import { worktreeSetupFrame } from './worktree-sessions.js'
+import { APP_SLUG, oneLineText, type AgentDifficulty, type AgentModels, type ToolDefaults } from '@cc/protocol'
+
+/** The pure part of starting an agent (#561): the names and the model a child starts on */
 
 /**
- * start_agent and agent_session (#561) — an ordinary session starts another agent (Claude or Codex) in its own
- * project and works with it: gives it a task, waits for its answer, sends it more, stops it.
- *
- * Standing the child up, the consent, the ceiling and the waits are the manager's (`SessionManager.startAgent`,
- * `agentSession`), on ask_project's machinery (`Delegation`, `AgentRunWait`). What lives here is the pure part: the
- * ceiling, the preset rule and the frame the task travels in.
- */
-
-/**
- * The default ceiling under safe/normal (auto has none; prefs.agentCeiling overrides either).
- * How many children started with start_agent may run at once in one project, counted over every session of the
- * project. A child counts while a turn the parent gave it is running; one the person took over, or one at rest, does
- * not. Four: enough for a parent to fan work out to Claude and Codex side by side, few enough that one runaway
- * parent (or a planted instruction it read) cannot fill the machine and the person's usage before they notice.
- */
-export const AGENT_CEILING = 4
-
-/** The presets, lowest first (#1525 put `edits` between `normal` and `auto`) */
-const PRESET_RANK: Record<PermissionPreset, number> = { safe: 0, normal: 1, edits: 2, auto: 3 }
-
-/** The lowest of these presets (none: `auto`, the identity) */
-export function lowestPreset(...presets: readonly PermissionPreset[]): PermissionPreset {
-  return presets.reduce<PermissionPreset>((low, p) => (PRESET_RANK[p] < PRESET_RANK[low] ? p : low), 'auto')
-}
-
-/** Whether a session under `child` may act for a session under `parent`: never with more than the parent's own permissions */
-export function presetWithin(child: PermissionPreset, parent: PermissionPreset): boolean {
-  return PRESET_RANK[child] <= PRESET_RANK[parent]
-}
-
-/** Why a send gives no work to a child that now runs above its caller (#1273), here or on a linked machine; null when it may */
-export function aboveCallerError(name: string, child: PermissionPreset, caller: PermissionPreset): string | null {
-  return presetWithin(child, caller) ? null : `"${name}" now has more permissions (${child}) than this session (${caller}), so this session cannot give it work. Tell the person.`
-}
-
-/**
- * How a child reaches its parent before it finishes (#1984): the address `mail` resolves to the session that started it, which nothing else the child
- * sees names. Said before it sends (#2133): a child that read "assistant" as the session that gave it the job mailed progress there, and its answer
- * reaches the parent by itself
- */
-const PARENT_MAIL = `No progress reports needed. ${askBeforeFinish('parent')} ("assistant" is someone else). `
-
-const ASSISTANT_PARENT_MAIL = `No progress reports needed. ${askBeforeFinish('parent')} ("assistant" is the same session). `
-
-/** Whether `child` can mail `senderId` as its `parent` (#1984): started by it, with the mail tool (a project's session, or the Assistant's child, #2577) */
-export function canMailParent(child: { askedBy?: string | null; projectId?: string | null }, senderId: string, assistantChild: boolean): false | 'parent' | 'assistant' {
-  if (child.askedBy !== senderId) return false
-  if (child.projectId) return 'parent'
-  return assistantChild ? 'assistant' : false
-}
-
-/**
- * The message a child receives. It says who asks and how the answer travels back, as ask_project's frame does: the
- * child cannot see its parent, and its final text is all the parent reads; so the answer waits for the child's own
- * background work rather than ending the turn on "waiting for it" (#729). It directs nothing else (product-spec.md
- * §1.2): the task is the parent's words, and the child works under its own approvals.
- */
-export function agentFrame(parentName: string, task: string, setupProblems: readonly string[] = [], instructions = '', mailParent: false | 'parent' | 'assistant' = false): string {
-  return [
-    `[Another session in this project, "${frameField(parentName)}", gives you this task through Centralu's start_agent. ` +
-      'Your final message goes back to it as the answer: keep it short, and name the files it should read by their absolute paths. ' +
-      `${ANSWER_GROUNDS} ` +
-      (mailParent === 'parent' ? PARENT_MAIL : mailParent === 'assistant' ? ASSISTANT_PARENT_MAIL : '') +
-      // #729: children that backgrounded their verify and ended the turn "waiting for it" left the parent unanswered (#721)
-      'Wait for your own background work that ends (a test run, a build) inside your turn before you answer.]',
-    // #841 item 3: the agent does not read the session's notices, and met a missing `.env` as a failing command
-    ...(setupProblems.length ? ['', worktreeSetupFrame(setupProblems)] : []),
-    '',
-    task,
-    ...projectInstructions(instructions),
-  ].join('\n')
-}
-
-/**
- * The person's instructions for agents started in the project (#1161 item 2, `ProjectInfo.agentInstructions`), after
- * the task: the rules every brief repeated (worktrees, stacking, what never to run), set once in the project's
- * settings. Said to be the person's, from the project's settings on the computer the child runs on, so the child tells
- * them apart from the parent's task. Nothing when none are set.
- */
-function projectInstructions(text: string): string[] {
-  const t = text.trim()
-  return t ? ['', "[The person's standing instructions for agents started in this project, from the project's settings on this computer:]", '', t] : []
-}
-
-/**
- * The model and effort a child starts on (#107, #729), in order:
- *
- *   1. A model the caller named. Its effort is the one named, else the project's remembered one when it is the
- *      remembered model (an effort belongs to its model), else the model's default.
- *   2. A difficulty the caller named, with a model the person chose for it and this tool in Settings
- *      (`prefs.agentModels`): that model, and the effort named or the one chosen with it. `difficulty` is returned
- *      only then, so the card says the person's setting picked the model.
- *   3. The project's remembered choice for the tool, as a session the person opens there gets.
- *
- * A model empty in all three is the tool's own default.
- *
- * A difficulty named with no model chosen for it on this tool falls to 3, and `fellBack` says so in the caller's
- * answer, so the caller sees a model the person did not pick for that work (#2350).
+ * The model and effort a child starts on (#107, #729): a model the caller named (its effort, else the remembered one for
+ * that model); else a difficulty's model the person chose in Settings (`difficulty` returned so the card says so); else the
+ * project's remembered choice; else the tool's default. A difficulty with no model chosen falls through, and `fellBack`
+ * says so (#2350).
  */
 export function agentChoice(
   asked: { model?: string; effort?: string; difficulty?: AgentDifficulty },
@@ -124,31 +30,9 @@ export function agentChoice(
 }
 
 /**
- * The task of a child started on a linked machine (#1038): as `agentFrame`, said as from a session of the same
- * repository on another computer, whose name the link already gives as "<name> on <hub>". It goes as a task by mail
- * (#1948 step 6) to a machine that takes the hub's mail, so the child can mail its parent mid-task (#2067 item 2)
- */
-export function remoteAgentFrame(parentName: string, task: string, instructions = ''): string {
-  return [
-    `[A session working on this repository on another computer, "${frameField(parentName)}", gives you this task through Centralu's start_agent. ` +
-      "Your final message goes back to it as the answer: keep it short. It cannot read this computer's files, so put what it needs in the answer itself, and commit and push what it should get. " +
-      `${ANSWER_GROUNDS} ` +
-      PARENT_MAIL +
-      'Wait for your own background work that ends (a test run, a build) inside your turn before you answer.]',
-    '',
-    task,
-    // The machine's own copy of the project's instructions: its paths and its shell, not the parent's (#1161 item 2)
-    ...projectInstructions(instructions),
-  ].join('\n')
-}
-
-/**
- * The branch of a child's new worktree when the caller names none (#561 part 2): the job's first words (or the name the
- * caller gave, #861) as a slug under Centralu's prefix, so the branch says what it is for, with a few characters of
- * the session's id so two children on the same job never collide. `centralu/write-the-parser-1a2b`.
- *
- * At most 40 characters after the prefix, the id included, cut at a word (#861): six branches cut at 40 characters of
- * slug read the same in the sidebar, stopping inside the word that told them apart.
+ * The branch of a child's new worktree when the caller names none (#561 part 2): the job's first words (or its given
+ * name, #861) as a slug under Centralu's prefix, with a few characters of the id so two children never collide.
+ * At most 40 characters after the prefix, cut at a word (#861), so siblings' branches stay told apart.
  */
 export function agentBranch(task: string, id: string, max = 35): string {
   const full = task

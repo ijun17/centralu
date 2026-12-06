@@ -1,3 +1,4 @@
+import { shortId } from '../session-ref.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -7,10 +8,9 @@ import type { ProjectInfo, SessionInfo, ToolName } from '@cc/protocol'
 import { NO_LIMITS, type AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { assistantInstructions, COMMANDS_INSTRUCTION } from './centralu-tools.js'
 
 /**
  * The Assistant's housekeeping and read commands (#1219, fourth slice): renaming a session, clearing its ended
@@ -22,7 +22,7 @@ type Command = (typeof COMMANDS)[number]
 
 let root: string
 let store: Store
-let mgr: SessionManager
+let mgr: HostSessionManager
 let claude: CrossAdapter
 let rpc: (method: string, params: unknown) => Promise<unknown>
 let dir: string
@@ -33,7 +33,7 @@ beforeEach(async () => {
   store = new Store()
   claude = new CrossAdapter('claude')
   const agents = new Map<ToolName, CrossAdapter>([['claude', claude]]) as unknown as Map<ToolName, AgentAdapter>
-  mgr = new SessionManager(store, agents, () => {})
+  mgr = new HostSessionManager(store, agents, () => {})
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)
   mgr.useWindowRpc(rpc)
@@ -56,7 +56,7 @@ const newSession = async (name?: string) => {
 const nameOf = async (id: string) => ((await rpc('sessions.list', {})) as SessionInfo[]).find((s) => s.id === id)?.name
 
 function run(orcId: string, command: Command, args: Record<string, unknown> = {}) {
-  return mgr.runCentraluTool(orcId, 'centralu_run', { command, args })
+  return mgr.runCentraluTool(orcId, 'centralu', { action: command, args })
 }
 /** Whether a card stands in the session */
 const asking = (sessionId: string) => !!mgr.listSessions().find((s) => s.id === sessionId)?.pendingApproval
@@ -82,7 +82,7 @@ describe('rename_session', () => {
     const s = await newSession('Old name')
     const r = await run(orc.id, 'rename_session', { sessionId: s.id, name: ' New "name" ' })
     expect(r.isError).toBeFalsy()
-    expect(r.text).toBe(`Renamed "Old name" [${s.id}] to "New \\"name\\"". Renaming it back sets the old name.`)
+    expect(r.text).toBe(`Renamed "Old name" (${shortId(s.id)}) to "New \\"name\\"". Renaming it back sets the old name.`)
     expect(await nameOf(s.id)).toBe('New "name"')
     expect(asking(orc.id)).toBe(false)
     expect((await run(orc.id, 'rename_session', { sessionId: s.id, name: 'New "name"' })).text).toContain('already has that name; nothing changed.')
@@ -95,8 +95,10 @@ describe('rename_session', () => {
       [{ sessionId: s.id, name: '   ' }, /Give name/],
       [{ sessionId: s.id, name: 'x'.repeat(121) }, /longer than 120 characters/],
       [{ sessionId: s.id, name: 'Lap‮top' }, /control or formatting character/],
-      [{ sessionId: orc.id, name: 'Me' }, /does not change itself|only the person changes those/],
-      [{ sessionId: 's-nothing', name: 'Me' }, /No session \[s-nothing\] is listed/],
+      [{ sessionId: orc.id, name: 'Me' }, /does not change itself/],
+      // A session is named by its id, as every tool names one: a word that is no id, and an id no session has
+      [{ sessionId: 's-nothing', name: 'Me' }, /^Not run: a session is named by its id/],
+      [{ sessionId: '0123abcd-0000-4000-8000-000000000000', name: 'Me' }, /^Not run: no session you can see has the id "0123abcd-/],
       [{ sessionId: '../x', name: 'Me' }, /./],
     ] as const) {
       const r = await run(orc.id, 'rename_session', args)
@@ -108,20 +110,15 @@ describe('rename_session', () => {
 })
 
 describe('rename_session and clear_background_tasks: which sessions they act on', () => {
-  it('leave a coordinator to the person and refuse a session whose machine cannot be reached, changing nothing', async () => {
+  it('refuse a session whose machine cannot be reached, changing nothing', async () => {
     const orc = await mgr.assistant()
     const meta = (id: string) => (mgr as unknown as { meta: Map<string, { kind: string; unreachable?: boolean }> }).meta.get(id)!
-    const lead = await newSession('Lead')
-    meta(lead.id).kind = 'coordinator'
     const far = await newSession('Far')
     meta(far.id).unreachable = true
     for (const command of ['rename_session', 'clear_background_tasks'] as const) {
-      const a = await run(orc.id, command, command === 'rename_session' ? { sessionId: lead.id, name: 'Taken' } : { sessionId: lead.id })
-      expect(a.text, command).toContain('"Lead" is a coordinator; only the person changes those.')
       const b = await run(orc.id, command, command === 'rename_session' ? { sessionId: far.id, name: 'Taken' } : { sessionId: far.id })
-      expect(b.text, command).toContain('"Far" is on a machine that cannot be reached just now')
+      expect(b.text, command).toContain(`"Far" (${shortId(far.id)}) is on a machine that cannot be reached just now`)
     }
-    expect(await nameOf(lead.id)).toBe('Lead')
     expect(await nameOf(far.id)).toBe('Far')
   })
 })
@@ -194,7 +191,9 @@ describe('project_git_status and search_project_files', () => {
     writeFileSync(join(dir, 'a.txt'), 'a')
     const r = await run(orc.id, 'project_git_status', { project: 'proj' })
     expect(r.isError).toBeFalsy()
-    expect(r.text).toMatch(/^"proj" \[.+\]: on the branch ".+", 1 changed file; no origin\.$/)
+    expect(r.text).toMatch(/^proj \(p_[0-9a-f]{8}\): on the branch ".+", 1 changed file; no origin\.$/)
+    // The short id the answer shows is taken back
+    expect((await run(orc.id, 'project_git_status', { project: `p_${project.id.slice(0, 8)}` })).text).toMatch(/^proj \(p_[0-9a-f]{8}\): on the branch/)
     expect((await run(orc.id, 'project_git_status', { project: 'ghost' })).text).toContain('No project is called "ghost"; list_projects names them.')
   })
 
@@ -215,26 +214,22 @@ describe('project_git_status and search_project_files', () => {
 })
 
 describe('who may run them', () => {
-  it('every command of the fourth slice is found through centralu_commands by the words the instructions give', async () => {
+  it("every command of the fourth slice is listed by the centralu tool's help", async () => {
     const orc = await mgr.assistant()
-    const query = /centralu_commands "([^"]+)"/.exec(COMMANDS_INSTRUCTION)?.[1] ?? ''
-    expect(query).not.toBe('')
-    const found = (await mgr.runCentraluTool(orc.id, 'centralu_commands', { query })).text
+    const found = (await mgr.runCentraluTool(orc.id, 'centralu', { action: 'help' })).text
     const added = [
-      'disconnect_machine', 'rollback_machine', 'uninstall_machine', 'machine_activity', 'list_ssh_hosts', 'delete_session', 'rename_session', 'clear_background_tasks',
+      'disconnect_machine', 'rollback_machine', 'uninstall_machine', 'machine_activity', 'list_ssh_hosts', 'rename_session', 'clear_background_tasks',
       'agent_status', 'agent_models', 'project_git_status', 'search_project_files', 'list_app_versions', 'restore_app_version', 'restart_app', 'check_app',
       'list_app_runs', 'list_app_errors', 'app_usage', 'remove_app', 'apply_agent_versions', 'get_preferences', 'set_preferences', 'list_archive',
     ]
-    for (const name of added) expect(found, name).toContain(`- ${name}:`)
-    // And the instructions no longer say that deleting a session is the person's alone
-    expect(assistantInstructions()).not.toContain("deleting it is the person's job")
+    for (const name of added) expect(found, name).toContain(name)
   })
 
-  it('only the Assistant, as rare commands in the default tier; no other seat in any tier', () => {
+  it('only the Assistant: they are commands of its centralu tool', () => {
     expectOnlyAssistantRuns(COMMANDS)
   })
 
-  it("refuses an ordinary session's calls by name and through centralu_run, and changes nothing", async () => {
+  it("refuses an ordinary session's calls through the centralu tool, and changes nothing", async () => {
     const target = await newSession('Target')
     const caller = await newSession('Ordinary')
     // The Assistant reaches the same command, so the refusal below is the seat's and not a missing command
@@ -242,8 +237,10 @@ describe('who may run them', () => {
     expect((await run(orc.id, 'rename_session', { sessionId: target.id, name: 'Renamed by the Assistant' })).isError).toBeFalsy()
     await rpc('sessions.rename', { sessionId: target.id, name: 'Target' })
     for (const name of COMMANDS) {
-      await expect(mgr.runCentraluTool(caller.id, name, { sessionId: target.id, name: 'Hijacked' }), name).rejects.toThrow(`Not a tool of this session: ${name}`)
-      await expect(mgr.runCentraluTool(caller.id, 'centralu_run', { command: name, args: { sessionId: target.id, name: 'Hijacked' } }), name).rejects.toThrow(/Not a tool of this session/)
+      expect(await mgr.runCentraluTool(caller.id, 'centralu', { action: name, args: { sessionId: target.id, name: 'Hijacked' } }), name).toMatchObject({
+        isError: true,
+        text: expect.stringMatching(/^No tool "centralu" in Centralu/),
+      })
     }
     expect(await nameOf(target.id)).toBe('Target')
   })

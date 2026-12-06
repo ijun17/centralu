@@ -49,7 +49,6 @@ With the limited credential: runs.
 - `apps.inlineViews`
 - `apps.list`
 - `apps.permissions`
-- `apps.questions`
 - `apps.reach`
 - `apps.restart`
 - `apps.restoreVersion`
@@ -91,7 +90,6 @@ With the limited credential: runs.
 - `host.handover`
 - `host.stop`
 - `machines.activity`
-- `machines.askConsents`
 - `machines.cancelUpdate`
 - `machines.disconnect`
 - `machines.hubAuto`
@@ -101,7 +99,6 @@ With the limited credential: runs.
 - `machines.revokeCredential`
 - `machines.setAutoReconnect`
 - `machines.sshHosts`
-- `machines.withdrawAsk`
 - `messages.image`
 - `messages.load`
 - `messages.resolveFile`
@@ -125,6 +122,7 @@ With the limited credential: runs.
 - `sessions.markRead`
 - `sessions.rename`
 - `sessions.reorder`
+- `sessions.setStarred`
 - `subagents.trash`
 - `subagents.usage`
 - `terminal.close`
@@ -153,7 +151,6 @@ With the limited credential: runs.
 With the limited credential: waits for the person's card in the window and runs once allowed; refused at once when no window that shows the card is attached.
 
 - `agents.archiveIfAtRest`
-- `agents.deleteAgentChild`
 - `agents.deleteAssistantSkill`
 - `agents.deleteSession`
 - `agents.installTool`
@@ -172,7 +169,6 @@ With the limited credential: waits for the person's card in the window and runs 
 - `projects.add`
 - `projects.create`
 - `projects.delete`
-- `projects.setAgentInstructions`
 - `projects.setCommands`
 - `projects.setTrusted`
 - `projects.setWorktreeSetup`
@@ -183,11 +179,10 @@ With the limited credential: waits for the person's card in the window and runs 
 
 Asks only for some parameters (everyday otherwise):
 
-- `agents.createSession`, when the preset is above `normal`, or it carries a hub's preset (`fromHub`)
-- `agents.updateSettings`, when it sets a preset other than `safe`
+- `agents.createSession`, when it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)
+- `agents.updateSettings`, when it sets a preset other than `ask`
 - `apps.setOff`, when it turns the app back on
 - `apps.setShared`, when it shares the app
-- `machines.setAsks`, when it turns the switch on
 - `machines.update`, when `when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version
 - `prefs.set`, when it sets the agent ceiling or depth, or turns approval notifications or their sound off
 - `updates.apply`, when the person's Automatic updates are off, or something is running (a turn, a card waiting, background work, a terminal or a command)
@@ -203,7 +198,6 @@ With the limited credential: refused, never a card: the person's own answers and
 - `agents.resolveMcpProposal`
 - `agents.resolveSkillProposal`
 - `agents.respondApproval`
-- `apps.answerQuestion`
 - `apps.closeView`
 - `apps.holdViews`
 - `apps.importCancel`
@@ -221,47 +215,37 @@ With the limited credential: refused, never a card: the person's own answers and
 - `host.devTabs`
 - `host.revokeDevTab`
 - `host.systemEnding`
-- `mail.close`
-- `mail.held`
-- `mail.list`
-- `mail.reply`
-- `mail.resume`
-- `mail.tasks`
-- `mail.thread`
-- `mail.wake`
+- `mail.answer`
+- `mail.done`
+- `mail.inbox`
+- `mail.read`
 - `requests.answer`
 - `sessions.clearError`
 - `sessions.stopContinue`
 - `ui.reportCrash`
 - `updates.answerApply`
 - `updates.reportApply`
-- `watches.cancel`
-- `watches.list`
 - `workspace.save`
 
 ## link
 
 With the limited credential: refused: a hub linked to this host calls it, with the token.
 
-- `host.answerCard`
 - `host.appCall`
 - `host.appCancel`
 - `host.appNotice`
+- `host.approveAppCall`
 - `host.apps`
-- `host.cards`
 - `host.credentials`
 - `host.hubAuto`
 - `host.hubOffer`
-- `host.lastAnswer`
 - `host.mail`
 - `host.mailMove`
 - `host.mailRows`
 - `host.readSession`
 - `host.recall`
-- `host.send`
 - `host.sessions`
 - `host.setHubAuto`
-- `host.stopTask`
 
 ## bridge
 

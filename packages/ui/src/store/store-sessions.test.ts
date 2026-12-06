@@ -124,7 +124,7 @@ describe('renaming a session (issue #5)', () => {
 describe('wake — silently waking along the focus path', () => {
   it('wakes a sleeping session and marks it live', async () => {
     const platform = new MockPlatform()
-    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'normal' })
+    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
     useStore.setState({ platform, sessions: { [s.id]: { ...s, live: false } as never } })
 
     await useStore.getState().wake(s.id)
@@ -134,7 +134,7 @@ describe('wake — silently waking along the focus path', () => {
 
   it('a wake failure is left in wakeError, not raised as a toast', async () => {
     const platform = new MockPlatform()
-    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'normal' })
+    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
     platform.unresumable.add(s.id)
     useStore.setState({ platform, sessions: { [s.id]: { ...s, live: false } as never } })
 
@@ -146,7 +146,7 @@ describe('wake — silently waking along the focus path', () => {
 
   it('does nothing at all if it is already alive', async () => {
     const platform = new MockPlatform()
-    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'normal' })
+    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
     const spy = vi.spyOn(platform.agents, 'resumeSession')
     useStore.setState({ platform, sessions: { [s.id]: { ...s, live: true } as never } })
 
@@ -283,7 +283,7 @@ describe('a session deleted while awaited is never revived (#163)', () => {
 
   it('if deleted while waking, the wake response never recreates the row', async () => {
     const platform = new MockPlatform()
-    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'normal' })
+    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
     const wake = stalled<{ session: SessionInfo; resumed: boolean; reason?: string }>()
     vi.spyOn(platform.agents, 'resumeSession').mockReturnValue(wake.p as never)
     useStore.setState({ platform, sessions: { [s.id]: { ...s, live: false } as never } })
@@ -299,7 +299,7 @@ describe('a session deleted while awaited is never revived (#163)', () => {
 
   it('a deletion while waiting for the mark-as-read call never throws and never creates a row', async () => {
     const platform = new MockPlatform()
-    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'normal' })
+    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
     const mark = stalled<void>()
     vi.spyOn(platform.agents, 'markRead').mockReturnValue(mark.p as never)
     useStore.setState({ platform, sessions: { [s.id]: { ...s, lastSeq: 5, lastReadSeq: 0 } as never } })
@@ -407,7 +407,7 @@ describe('a late lock error offers the fork (#168)', () => {
 
   it('a wake after it writes no line, so the note says its reason again (#2360)', async () => {
     const platform = new MockPlatform()
-    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'normal' })
+    const s = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
     useStore.setState({ platform, sessions: { [s.id]: { ...s, live: true } as never } })
     useStore.getState().dispatchEvent({
       type: 'error',
@@ -467,7 +467,7 @@ describe('a child that changed owner (#693)', () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock, '/tmp/owner-a')
     await useStore.getState().attach(mock)
-    const child = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const child = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: child.id, session: child } as NormalizedEvent)
     useStore.setState((st) => ({ sessions: { ...st.sessions, [child.id]: { ...st.sessions[child.id]!, askedBy: 'old-parent', parentSessionId: 'old-parent' } } }))
     expect(useStore.getState().sessions[child.id]).toMatchObject({ askedBy: 'old-parent', parentSessionId: 'old-parent' })
@@ -485,7 +485,7 @@ describe('a session moved into a project (#1141)', () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock, '/tmp/app-project')
     await useStore.getState().attach(mock)
-    const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: { ...s, projectId: null } } as NormalizedEvent)
     useStore.setState((st) => ({ sessions: { ...st.sessions, [s.id]: { ...st.sessions[s.id]!, projectId: null, name: 'Mine · builder' } } }))
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: { ...s, name: 'From the host' } } as NormalizedEvent)
@@ -502,7 +502,9 @@ describe('the session archive (#204)', () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock, '/tmp/trash-a')
     await useStore.getState().attach(mock)
-    const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    // Made in the window it is starred, which the archive refuses (#2633): the person took the star off
+    await mock.agents.setStarred(s.id, false)
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s } as NormalizedEvent)
 
     await useStore.getState().deleteSession(s.id)
@@ -527,7 +529,9 @@ describe('Undo on the archive toast (#1512)', () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock, '/tmp/undo-a')
     await useStore.getState().attach(mock)
-    const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    // Made in the window it is starred, which the archive refuses (#2633): the person took the star off
+    await mock.agents.setStarred(s.id, false)
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s })
 
     await useStore.getState().deleteSession(s.id, false, true)
@@ -553,7 +557,9 @@ describe('Undo on the archive toast (#1512)', () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock, path)
     await useStore.getState().attach(mock)
-    const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
+    // Made in the window it is starred, which the archive refuses (#2633): the person took the star off
+    await mock.agents.setStarred(s.id, false)
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s })
     return { mock, p, s }
   }
@@ -648,7 +654,7 @@ describe('Undo on the archive toast (#1512)', () => {
 
   it('Undo puts the unsent draft back in the composer and the session back in its place in the grid', async () => {
     const { mock, p, s } = await oneSession('/tmp/undo-place')
-    const other = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const other = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: other.id, session: other })
     const panels = [`session:${other.id}`, `session:${s.id}`, 'app:x']
     useStore.setState((st) => ({
@@ -703,11 +709,11 @@ describe('newSessionProjectOf (#529)', () => {
 })
 
 /*
- * Owner decision 2026-11-05 (#1525): `auto` in a trusted project, here or linked, `normal` in an untrusted one, the
- * person's choice first. The window sends it, so a client that names none still gets `normal` from the host.
+ * Owner decision 2026-11-05 (#1525): `auto` in a trusted project, here or linked, the person's choice first. The window
+ * sends it, so a client that names none still gets `ask` from the host.
  */
 describe('the preset a new session starts with (#1525)', () => {
-  async function started(trusted: boolean, opts?: { permissionPreset?: 'safe' | 'normal' | 'edits' | 'auto' }, machine?: string) {
+  async function started(trusted: boolean, opts?: { permissionPreset?: 'ask' | 'auto' }, machine?: string) {
     const mock = new MockPlatform()
     const p = await mock.projects.add('/tmp/preset-project')
     await mock.projects.setTrusted(p.id, trusted)
@@ -725,10 +731,8 @@ describe('the preset a new session starts with (#1525)', () => {
     await expect(started(false)).rejects.toThrow('starting sessions is refused')
   })
 
-  it('an explicit choice wins in a trusted project, normal included, and is never raised', async () => {
-    expect((await started(true, { permissionPreset: 'normal' })).sent).toBe('normal')
-    expect((await started(true, { permissionPreset: 'safe' })).sent).toBe('safe')
-    expect((await started(true, { permissionPreset: 'edits' })).sent).toBe('edits')
+  it('an explicit choice wins in a trusted project, ask included, and is never raised', async () => {
+    expect((await started(true, { permissionPreset: 'ask' })).sent).toBe('ask')
   })
 
   it('a trusted project on a linked machine starts under auto too, an untrusted one there starts nothing', async () => {

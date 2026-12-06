@@ -29,7 +29,7 @@ as a same-folder child does: the sidebar groups by who started a session (`asked
 `ui/features/sidebar/tree.ts`), and `parentSessionId` still places a former worktree manager's sessions.
 
 **Creator and worktree ancestry** (#637). `askedBy` records who started an agent, regardless of its folder.
-`parentSessionId` records worktree ancestry (including former manager children); `start_agent` sets it only
+`parentSessionId` records worktree ancestry (including former manager children); a start sets it only
 when creating a worktree. Same-folder children keep `parentSessionId: null`. The sidebar uses a present
 `parentSessionId` first, then `askedBy`. Keep these fields distinct: changing ancestry for same-folder sessions
 would also change worktree consumers. No migration or backfill is needed; deletion without a worktree accepts
@@ -43,7 +43,7 @@ there, runs its frozen install (`pnpm install --frozen-lockfile`, `npm ci`, `yar
 install of its own made in that folder, so a copy of the project's tree failed it and the worktree's tests could not start.
 Copied files, dependencies and the setup command share one 150-second deadline, within which the install and the
 setup command get at most 90 seconds each and what is left; a step with none left is skipped and said. So provisioning
-stays inside start_agent's 200-second bound, past which the caller cannot be told whether its child exists. The copy
+stays inside a start's 200-second setup bound, past which the caller cannot be told whether its child exists. The copy
 after a failed install is not cut short (30 to 40 seconds for this repository on Windows, measured), so the install
 ends 45 seconds before the deadline to leave it room.
 Only a trusted project installs, by the same trust that decides what its sessions read: a package manager runs
@@ -61,7 +61,7 @@ again leading to the same place in the worktree (on Linux and Windows by the cop
 lifecycle script. If dependencies are absent in the project, differ from the child's lockfile/manifests,
 or cannot be copied, the configured setup command or the child must install them; creation still continues.
 What provisioning could not do (a copy skipped or refused, a link dropped, dependencies or the setup command
-failing) is a warning notice at the top of the new session, and a `start_agent` child also gets it in its task,
+failing) is a warning notice at the top of the new session, and a started child also gets it in its task,
 since an agent does not read notices (#841). A step after `git worktree add` that throws before a session owns
 the worktree removes the folder and its branch again (#774); what could not be removed is named in the error.
 
@@ -93,38 +93,34 @@ host.log.
 **Codex sandbox** (#582). Every Codex session whose cwd is a linked git worktree (including a cwd below its
 root) adds the canonical `git rev-parse --git-common-dir` to the workspace-write roots, retaining configured
 extra roots (#585). Codex keeps `.git` read-only even inside writable roots, so this does not permit commits
-or index locks: committing in that repository needs `auto`, or a personal full-access mode under `normal`.
+or index locks: committing in that repository needs `auto`, or a personal full-access mode under `ask`.
 On codex-cli 0.160.0, `thread/start` and `thread/resume` accept `sandbox` as a mode; the details
-ride in `config` as `sandbox_workspace_write.writable_roots` and `sandbox_workspace_write.network_access`.
-`safe` maps to `untrusted` approval and `workspace-write`, `auto` to `never` approval and `danger-full-access`
-(no sandbox, matching Claude's bypass); `normal` keeps the person's approval and sandbox mode.
-Workspace-write network access is explicitly disabled for `safe` and `normal`; `auto` has unrestricted
-network and OS file access. A person's `normal` full-access sandbox remains full-access. The mapping lives
+ride in `config` as `sandbox_workspace_write.writable_roots`.
+`auto` maps to `never` approval and `danger-full-access` (no sandbox, matching Claude's bypass); `ask` keeps the person's
+approval and sandbox mode, network access included (owner 2026-12-06 Q3), and `auto` has unrestricted network and OS file
+access. A person's own full-access sandbox remains full-access under `ask`. The mapping lives
 inside the Codex adapter and applies on both start and resume, so a changed preset takes effect on the
-session's next thread. `start_agent` children inherit the parent's preset, including full access under `auto`;
-they never receive a higher preset. The adapter reads the effective sandbox from the thread response:
-when it blocks network,
-`start_agent`'s answer (both `working` and `done`) says "this child cannot reach the network under <preset>".
-An `auto` child has no network restriction notice. The manager carries an optional adapter notice;
-no CLI-name test decides this outside adapters.
+session's next thread. Started children inherit the parent's preset, including full access under `auto`;
+they never receive a higher preset.
 
 **Claude comparison** (#582). Centralu supplies no Claude SDK `sandbox` override, for children or ordinary
-sessions. Both use the same permission mapping (`safe`: `default`, `auto`: `bypassPermissions`, `normal`:
-the person's settings, falling back to explicit `default`) and project-trust settings sources. There is no Centralu-imposed child-only git-root
+sessions. Both use the same permission mapping (`auto`: `bypassPermissions`, `ask`: the person's settings, falling back to
+explicit `default`) and project-trust settings sources. There is no Centralu-imposed child-only git-root
 or network gap. A sandbox in the person's own Claude settings can still restrict commands; Centralu does
 not widen it here. Dependency preparation above applies to both adapters.
 
-## What a child costs the machine: code intelligence and the memory gate (#686)
+## What a child costs the machine: code intelligence (#686)
 
 Parallel children are bounded by memory before usage. Measured on the owner's 24 GB Mac (2026-10-14): a Claude child
 that used code navigation ran its own `tsserver` at 0.5–1.1 GB in this monorepo, beside 0.3–0.5 GB for the CLI;
-Codex starts no language server. The owner decided (2026-10-15) two things.
+Codex starts no language server.
 
-**Code intelligence is off for a child unless its caller asks.** `codeIntelligenceOff` (tool-profiles.ts) is the rule:
-a child (`isChildSession`: a `start_agent` child, a fork, an app's agent) starts without it unless `start_agent` passed
-`lsp: true`; sessions the person starts, the Assistant and builder sessions keep the person's own setting. The
-caller chooses per task (on for refactors and wide cross-file changes; research, docs, small fixes and tests do well
-with search and a final typecheck); Centralu does not guess the task's kind from its words. The decision is made once,
+**Code intelligence is off for a child.** `codeIntelligenceOff` (sessions/session-facts.ts) is the rule: a child
+(`isChildSession`: a started child, a fork, an app's agent) starts without it unless its start request carries
+`lsp: true` (`AgentStartRequest.lsp`), which the `sessions` start action does not offer; sessions the person starts,
+the Assistant and builder sessions keep the person's own setting. Research, docs, small fixes and tests do well with
+search and a final typecheck; Centralu does not guess the task's kind from its words, and an argument for the rare
+refactor would ride in every request. The decision is made once,
 in `createSession`, and recorded as the app setting `code_intelligence:<id>` = `off` (no column, so no migration), so
 every wake, restart and host resume launches the child as it was created, and a session made before this build keeps
 the person's setting. The adapter receives `noCodeIntelligence` and decides what it means: Claude disables, in the
@@ -139,20 +135,5 @@ plugin, `typescript-lsp@claude-plugins-official`, is always disabled as well (`K
 can miss another language's server, never that one. The keeper fingerprint adds `noLsp` only when it is on, so every
 fingerprint stored before reads the same. Codex ignores the option.
 
-**A new child starts only while the machine has room** (`MemoryGate`, sessions/memory-gate.ts, wired in main.ts with
-`useMemoryGate`; tests wire one only where it is the subject). The reading is free plus reclaimable memory
-(`availableMemorySource`, os.ts): macOS `vm_stat`'s free, inactive and speculative pages (`os.freemem()` there read
-0.2 GB with 9 GB inactive); Linux `MemAvailable`; Windows `os.freemem()`. A read that fails lets the start go. Below
-the floor (2 GB, `MEMORY_FLOOR_BYTES`) the start is **queued, not refused**:
-
-| Start | Below the floor |
-|---|---|
-| `start_agent` | After consent (the card or the project's trust), the request (`agent_start_requests`, #673) is marked `allowed` and the call answers `pending` with `lowMemory` and its `ag-…` handle (the model reads "queued: low memory"). A notice in the caller's session says why. agent_session `status`/`wait`/`stop` work on the handle as on a card's; a start that had no card gets a request of its own. Once memory recovers the child starts with its report armed, and the handle leads to it. A host that takes over an `allowed` request waits for memory without raising the card again (an older build raises it again, which only asks twice). |
-| A fork ([delegated-turns.md](delegated-turns.md#requests-to-a-busy-session-677)) | Becomes a mail task to the busy session instead (`mailTask`), which starts no process; the answer says `mailed` with `lowMemory`, read as "Not forked: memory is low … sent as mail instead". |
-| An app's agent | Waits inside the app's call: the run's progress says "waiting for memory", and the agent starts when memory recovers; a cancelled call ends it without a session. |
-
-The wait re-reads memory every 15 s (`MEMORY_RECHECK_MS`) and lets **one** queued start go per check, oldest first:
-a child takes its memory over the first seconds of its turn, so starts released together would all read the same free
-memory. It gives up after 30 minutes (`MEMORY_WAIT_MAX_MS`): the caller is told as a message and the person in a
-notice. A withdrawn request, a deleted caller, or a host leaving (`disposeAll` closes the gate; the stored
-request goes to the next host) ends the wait without a start. Sessions the person starts are never gated.
+**A start goes at once.** There is no memory gate: a start is not queued for memory, and an app's agent does not wait
+for it (owner 12-05 Q4).

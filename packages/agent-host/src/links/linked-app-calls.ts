@@ -1,6 +1,6 @@
 import { appKeyOf, sameApp, type ExternalAppInfo, type LinkedApp, type LinkedAppCallParams, type LinkedAppCallResult } from '@cc/protocol'
 import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../apps/external/runtime.js'
-import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../sessions/app-call-bounds.js'
+import { DETACHED_KEEP_MS, RUN_NEEDS_ID, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS, unknownRun } from '../sessions/app-call-bounds.js'
 import { isObj } from '../json-value.js'
 import { raceTimeout } from '../timing.js'
 import { qualify } from './machine-ids.js'
@@ -14,7 +14,8 @@ import { qualify } from './machine-ids.js'
  *     there. The calling session's approval was its own host's (§13.4); this side decides only whether it may reach this app, read again at every list and call.
  *   - **A call outlives its wait** (`waitMs`): past it the answer is `running` with the run id. The same call id asked again waits
  *     on the same run, so a resend after a dropped link never runs it twice.
- *   - A call from elsewhere has no preset here, so it counts as `safe` (`appAgentPreset`'s default).
+ *   - A call from elsewhere is its own host's to decide: `SessionAppsHub.approveCall` raises no card here for a linked session
+ *     (`<machine>.<id>`) or a chain it started. An app's agent such a call starts runs `ask` (`appAgentPreset`: no session here names its preset).
  */
 
 /** The host at the other end of the link a call came on */
@@ -134,13 +135,13 @@ export class LinkedAppCalls {
   /** A run of this session on this app: its outcome while it is kept here, else what its row says */
   private runStatus(from: LinkedCaller, session: string, ref: AppRef, args: Record<string, unknown>): LinkedAppCallResult {
     const runId = typeof args.run_id === 'string' ? args.run_id.trim() : ''
-    if (!runId) return rejected(`${RUN_STATUS_TOOL} needs a run_id`)
+    if (!runId) return rejected(RUN_NEEDS_ID)
     const kept = [...this.calls.values()].find((c) => c.from === from.id && c.session === session && c.runId === runId)
     if (kept?.done) return wire(kept.done)
     if (kept) return { status: 'running', runId, result: null, error: null, durationMs: Date.now() - kept.started }
     const caller = qualify(from.id, session)
     const row = this.deps.rt.runs(ref, 500).find((r) => r.id === runId && r.callerKind === 'session' && r.callerSessionId === caller)
-    if (!row) return rejected(`Unknown run id: ${runId} — a session can see only the runs it started on this app`)
+    if (!row) return rejected(unknownRun(runId))
     const status = RUN_STATUSES.find((s) => s === row.status) ?? 'error'
     return { status, runId, result: null, error: row.error ?? (status === 'running' ? null : 'its result is no longer kept'), durationMs: 0 }
   }

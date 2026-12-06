@@ -4,6 +4,7 @@ import {
   ApprovalDetail,
   BackgroundTask,
   Interruption,
+  HOST_DEFAULT_PRESET,
   PermissionPreset,
   Question,
   SessionActivity,
@@ -20,15 +21,14 @@ export const SessionKind = z.enum(['worker', 'orchestrator', 'coordinator', 'ass
 export type SessionKind = z.infer<typeof SessionKind>
 
 /**
- * Whether a kind is the Assistant: sent as `'assistant'` since #2532, and as `'orchestrator'` by a linked machine of
- * beta.57 to beta.84, which a hub still connects (docs/plans/assistant-rename.md §3.4). Readers ask this (lint:
- * `guard/assistant-kind`).
+ * Whether a kind is the Assistant: written as `'assistant'` since #2532, and still `'orchestrator'` in a session row an earlier
+ * build stored (docs/plans/assistant-rename.md §3.4). Readers ask this (lint: `guard/assistant-kind`).
  */
 export function isAssistantKind(kind: unknown): boolean {
   return kind === 'orchestrator' || kind === 'assistant'
 }
 
-/** The Assistant or a coordinator: the seats that carry role text and are not shown to a hub */
+/** The Assistant, or a session an older build kept as a coordinator: the seats that read no setting files and are not shown to a hub */
 export function isAssistantOrCoordinator(kind: unknown): boolean {
   return isAssistantKind(kind) || kind === 'coordinator'
 }
@@ -59,7 +59,7 @@ export const SessionInfo = z.object({
   verbosity: z.string().nullable().default(null),
   /** Null: codex's default; applies at the next wake, as verbosity */
   serviceTier: z.string().nullable().default(null),
-  permissionPreset: PermissionPreset.default('normal'),
+  permissionPreset: PermissionPreset.default(HOST_DEFAULT_PRESET),
   /** The conversation an imported session inherited; can differ from externalId, as the tool issues a new id on resume */
   importedFrom: z.string().nullable().default(null),
   /** Null: the project directory. Held so a resume returns to the same worktree, never silently unisolated */
@@ -89,7 +89,7 @@ export const SessionInfo = z.object({
    * kept, it is the version installed at start. Compared with `AgentVersions.installed`.
    */
   agentVersion: z.string().nullable().default(null),
-  /** A coordinator's view allowlist; the host enforces it, not app code, which can be turned off */
+  /** The view allowlist of a session an older build kept as a coordinator; this build sets it for no session */
   scopeSessionIds: z.array(z.string()).nullable().default(null),
   /** Role text pinned at creation, on the row so restart and resume reapply it (as systemPromptAppend) */
   roleAppend: z.string().nullable().default(null),
@@ -104,12 +104,20 @@ export const SessionInfo = z.object({
    */
   parentSessionId: z.string().nullable().default(null),
   /**
-   * The same-project session that started this one (`start_agent`); a cross-project ask keeps its asker in the
-   * conversation's `from`. What an older peer reads: docs/protocol.md §3.3 ("Fields whose meaning moved").
+   * The session that started this one (`sessions start`), in this project or another (design §6); the sidebar hangs a child
+   * under it only within one project. What an older peer reads: docs/protocol.md §3.3 ("Fields whose meaning moved").
    */
   askedBy: z.string().nullable().optional(),
   /** The session this one was forked from (a busy session's copy of its conversation); the sidebar hangs it there */
   forkedFrom: z.string().nullable().optional(),
+  /**
+   * Its level in its project's sidebar, fixed when it was made (docs/agent-host/tool-profiles.md "Levels"): 1 directly under
+   * the project (the person's sessions, and any started there from another project), its children 2, and so on. null when
+   * it cannot be read: a session that starts others is then held at the limit. Absent from an older host
+   */
+  level: z.number().int().min(1).nullable().optional(),
+  /** The person marked it to keep (starred): it sorts to the top, and nothing archives it until it is unstarred */
+  starred: z.boolean().optional(),
   /** Started by a session on a linked computer (`CreateSessionParams.fromHub`): row and header show its preset */
   startedFromHub: z.boolean().optional(),
   ...machineField,

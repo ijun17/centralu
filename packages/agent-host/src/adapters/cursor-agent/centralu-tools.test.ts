@@ -51,7 +51,7 @@ async function ask(title: unknown) {
     if (e.type === 'approval_request') carded()
   }
   const adapter = new FakeAdapter(profile, () => (peer = new FakeAcpPeer(base)), 60_000)
-  const s = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'normal', projectTrusted: true }, emit)
+  const s = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true }, emit)
   s.send('go')
   await peer!.next((m) => m.method === 'session/prompt')
   const answer = peer!.ask('session/request_permission', { ...REQUEST, sessionId: SID, toolCall: { ...REQUEST.toolCall, title } })

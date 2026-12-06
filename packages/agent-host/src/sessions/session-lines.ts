@@ -1,23 +1,23 @@
 import type { StoredMessage } from '@cc/protocol'
 import { authorOf } from './transcript-view.js'
+import type { SessionTexts } from './session-texts.js'
+import type { SessionReadOpts } from './ports.js'
 
 /**
- * A session's conversation as read_session shows it: one JSON line per message, a response's several messages as one
+ * A session's conversation as sessions read shows it: one JSON line per message, a response's several messages as one
  * line, a tool call folded to its title, and every line marked with who wrote it (#838). Moved out of the seat's
- * `readSession` (#1186) so a line can be read from an offset with the very same merging the plain read uses.
+ * `readSession` (#1186) so the local and the linked read merge alike.
  */
 
 /**
- * The longest text one line shows in a plain read. Past it the line is cut, and says where and how to read on (#1186): cut
- * silently at 2,000 characters of its JSON, the middle of a long answer, which ask_project's cut sends the caller here to find,
- * could not be read at all.
+ * The longest text one line shows in a plain read. Past it the line is cut and says how much of it is shown (#1186)
  */
 const LINE_MAX_CHARS = 2000
-/** How much of one line a read from an offset shows: a long answer is read in a few calls, not one per 2,000 characters */
-export const LINE_WINDOW_CHARS = 8000
+/** The most of one line any read shows, however large its budget */
+const LINE_WINDOW_CHARS = 8000
 
 /**
- * The most characters one read_session call returns for its lines when `maxChars` is not given (#1480). Without a total, 40
+ * The most characters one read returns for its lines when `maxChars` is not given (#1480). Without a total, 40
  * lines of up to 2,000 characters each come back as about 80,000 characters, all of it read again on every later request of the
  * reader. Large enough that the common read is one call: each further call re-reads the reader's own context
  */
@@ -30,6 +30,17 @@ const READ_BUDGET_MAX = 40_000
 export type ToolLines = 'none' | 'titles' | 'full'
 /** `tools` as a caller gives it: the old `true`/`false`, or the three words; absent is `titles` */
 export const toolLinesOf = (tools: boolean | ToolLines | undefined): ToolLines => (tools === true ? 'full' : tools === false || tools === undefined ? 'titles' : tools)
+/** A sessions read's options as a transcript read takes them: a turn is two messages, the rest passes as given */
+export const readArgsOf = (o: SessionReadOpts) =>
+  [
+    o.turns === undefined ? undefined : o.turns * 2,
+    {
+      tools: toolLinesOf(o.full === true),
+      ...(o.around !== undefined ? { around: o.around } : {}),
+      ...(o.before !== undefined ? { before: o.before } : {}),
+      ...(o.from !== undefined ? { from: o.from } : {}),
+    },
+  ] as const
 /** `maxChars` as a caller gives it, within bounds, 12,000 when absent */
 export const budgetOf = (maxChars: number | undefined): number => Math.min(READ_BUDGET_MAX, Math.max(READ_BUDGET_MIN, Math.floor(maxChars ?? READ_BUDGET_CHARS)))
 
@@ -83,35 +94,18 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
   return lines
 }
 
-/**
- * One line as read_session gives it, from character `from` of its text (or a tool call's title) for at most `max`
- * characters. A line cut says so on itself, still one JSON object: which characters it shows of how many, and the
- * read that goes on (#1186). The call is named without the session's id, which the reader already used and which a
- * linked machine writes in its own, unqualified, form.
- *
- * `offsetRead`: the line answers a read from an offset, and says what it shows even when that is all of it. A hub
- * tells an older machine, which ignores the offset and answers its plain read, by its lines lacking this. This hub no
- * longer checks it, but a 0.1.0-beta.45 hub does, so the mark stays while that build is supported (as the `maxChars` echo)
- */
-export function lineText(line: SessionLine, from = 0, max = LINE_MAX_CHARS, offsetRead = false): string {
+/** One line as a read gives it, its text (or a tool call's title) cut at `max` characters, saying on itself what it shows of how many */
+export function lineText(line: SessionLine, texts: ReadTexts, max = LINE_MAX_CHARS): string {
   const key = typeof line.fields.text === 'string' ? 'text' : typeof line.fields.title === 'string' ? 'title' : null
   if (!key) return JSON.stringify(line.fields)
   const whole = line.fields[key] as string
-  if (from === 0 && whole.length <= max && !offsetRead) return JSON.stringify(line.fields)
-  const start = Math.min(Math.max(0, from), whole.length)
-  const end = Math.min(whole.length, start + max)
-  const more = end < whole.length
-  return JSON.stringify({
-    ...line.fields,
-    [key]: whole.slice(start, end),
-    shown: `characters ${start}-${end} of ${whole.length}`,
-    ...(more ? { readOn: `read_session with around=${line.seq} and offset=${end} reads on from here` } : {}),
-  })
+  if (whole.length <= max) return JSON.stringify(line.fields)
+  return JSON.stringify({ ...line.fields, [key]: whole.slice(0, max), shown: texts.lineShown(0, max, whole.length) })
 }
 
 /**
  * How much of one line a read shows: 2,000 characters at the default budget, more as `maxChars` grows (a sixth of it, up
- * to what a read from an offset shows), so a reader who asks for 40,000 sees the middle of a long answer too (#1480)
+ * to `LINE_WINDOW_CHARS`), so a reader who asks for 40,000 sees the middle of a long answer too (#1480)
  */
 export const lineCutOf = (maxChars: number): number => Math.min(LINE_WINDOW_CHARS, Math.max(LINE_MAX_CHARS, Math.floor(maxChars / 6)))
 
@@ -155,17 +149,11 @@ function fitWith(texts: readonly string[], start: number, sides: 'older' | 'both
 /** Which way a read fills: back from the newest line, forward from the oldest, or outward from a spot (`around`, an index) */
 export type Fill = 'back' | 'forward' | { around: number }
 
-/**
- * What the call that reads on repeats of this one (#1487): the `tools` and `maxChars` the reader gave, so following a
- * note reads the same way and not with the defaults; and whether this read is answered to a hub, whose own
- * read_session may be older than the `before` and `from` the notes name
- */
-export type ReadOn = { tools?: ToolLines; maxChars?: number; viaHub?: boolean }
+/** The words of a read's notes (`SESSION_TEXTS`, tools/session-texts.ts) */
+export type ReadTexts = Pick<SessionTexts, 'lineShown' | 'readStopped'>
 
-/** The arguments a note's call repeats: `tools` when it is not the default, `maxChars` when it was given */
-function repeated(readOn: ReadOn): string {
-  return `${readOn.tools && readOn.tools !== 'titles' ? ` tools=${readOn.tools}` : ''}${readOn.maxChars !== undefined ? ` maxChars=${budgetOf(readOn.maxChars)}` : ''}`
-}
+/** Whether this read is answered to a hub, whose own read may be older than the `before` and `from` the notes name (#1487) */
+export type ReadOn = { viaHub?: boolean }
 
 /**
  * The lines of one read, as many as fit `maxChars` in all, **notes included** (#1480). A plain read fills from the newest
@@ -174,22 +162,16 @@ function repeated(readOn: ReadOn): string {
  * nothing twice: `before` for what is older than the oldest line shown, `from` for what starts at the first one not
  * shown. The first line always comes: a read is at most a line's cut over the budget.
  */
-export function fitLines(lines: readonly SessionLine[], fill: Fill, maxChars: number, readOn: ReadOn = {}): string[] {
+export function fitLines(lines: readonly SessionLine[], fill: Fill, maxChars: number, texts: ReadTexts, readOn: ReadOn = {}): string[] {
   const cut = lineCutOf(maxChars)
-  const texts = lines.map((l) => lineText(l, 0, cut))
-  const stopped = `Stopped at the ${maxChars}-character budget (maxChars, up to ${READ_BUDGET_MAX}, shows more in one call)`
-  const again = repeated(readOn)
-  /*
-   * A hub from before `before` and `from` strips them from the call (its schema lacks them) and the machine answers the
-   * newest lines again: said here, with the call every hub takes (#1487)
-   */
-  const hubNote = (seq: number | undefined) => (readOn.viaHub ? ` If your read_session takes no before or from, the hub needs an update to read on; until then around=${seq} reads near the same spot.` : '')
-  const many = (n: number, which: string) => `${n} ${which} ${n === 1 ? 'line' : 'lines'} of this read ${n === 1 ? 'is' : 'are'}`
+  const shown = lines.map((l) => lineText(l, texts, cut))
+  const note = (count: number, side: 'older' | 'newer', seq: number) =>
+    JSON.stringify({ note: texts.readStopped({ budget: maxChars, count, side, seq, viaHub: readOn.viaHub === true }) })
   const start = fill === 'back' ? lines.length - 1 : fill === 'forward' ? 0 : fill.around
   const sides = fill === 'back' ? 'older' : fill === 'forward' ? 'newer' : 'both'
-  return fitWith(texts, start, sides, maxChars, (w) => ({
-    ...(w.lo > 0 ? { older: JSON.stringify({ note: `${stopped}: ${many(w.lo, 'older')} not shown. read_session with before=${lines[w.lo]?.seq}${again} reads on, back from the oldest line shown.${hubNote(lines[w.lo]?.seq)}` }) } : {}),
-    ...(w.hi < lines.length - 1 ? { newer: JSON.stringify({ note: `${stopped}: ${many(lines.length - 1 - w.hi, 'newer')} not shown. read_session with from=${lines[w.hi + 1]?.seq}${again} reads on, forward from the first line not shown.${hubNote(lines[w.hi + 1]?.seq)}` }) } : {}),
+  return fitWith(shown, start, sides, maxChars, (w) => ({
+    ...(w.lo > 0 ? { older: note(w.lo, 'older', lines[w.lo]?.seq ?? 0) } : {}),
+    ...(w.hi < lines.length - 1 ? { newer: note(lines.length - 1 - w.hi, 'newer', lines[w.hi + 1]?.seq ?? 0) } : {}),
   }))
 }
 
@@ -200,17 +182,16 @@ const isNote = (line: string | undefined): boolean => line?.startsWith('{"note":
  * budget, it answers every line it has) or answered more than it was asked for. A plain read keeps the newest lines
  * that fit; one around a spot (`center`, the index the spot has in a machine's window) the lines nearest it, as the
  * machine's own reads do. The machine's notes at the ends stay and are counted. These lines carry no seq, so a note of
- * ours cannot name the read that goes on: it says to find the passage with recall and read around its seq
+ * ours cannot name the read that goes on: it says to find the passage with `sessions find` and read around its seq
  */
-export function fitMachineLines(lines: readonly string[], maxChars: number, center: number | null): string[] {
+export function fitMachineLines(lines: readonly string[], maxChars: number, center: number | null, texts: Pick<SessionTexts, 'machineReadStopped'>): string[] {
   if (lines.reduce((sum, l) => sum + l.length + 1, 0) <= maxChars) return [...lines]
   const head = isNote(lines[0]) ? lines.slice(0, 1) : []
   const tail = lines.length > head.length && isNote(lines[lines.length - 1]) ? lines.slice(-1) : []
   const body = lines.slice(head.length, lines.length - tail.length)
   const room = maxChars - [...head, ...tail].reduce((sum, l) => sum + l.length + 1, 0)
   const start = center === null ? body.length - 1 : Math.max(0, Math.min(center - head.length, body.length - 1))
-  const how = 'That machine runs a Centralu from before the budget, so it cannot name the read that goes on: find the passage with recall and read around its seq, or update that machine'
-  const note = (n: number, which: string) => JSON.stringify({ note: `Stopped at the ${maxChars}-character budget: ${n} ${which} ${n === 1 ? 'line' : 'lines'} of this read ${n === 1 ? 'is' : 'are'} not shown. ${how}` })
+  const note = (count: number, side: 'older' | 'newer') => JSON.stringify({ note: texts.machineReadStopped({ budget: maxChars, count, side }) })
   const out = fitWith(body, start, center === null ? 'older' : 'both', Math.max(room, 1), (w) => ({
     ...(w.lo > 0 ? { older: note(w.lo, 'older') } : {}),
     ...(w.hi < body.length - 1 ? { newer: note(body.length - 1 - w.hi, 'newer') } : {}),

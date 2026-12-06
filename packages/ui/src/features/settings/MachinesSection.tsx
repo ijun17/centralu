@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { useCopied } from '../../app/useCopied.js'
-import { errorMessage, type HostActivity, type MachineAskConsent, type MachineInfo } from '@cc/protocol/client'
+import { UNLINK_EFFECT, errorMessage, type HostActivity, type MachineInfo } from '@cc/protocol/client'
 import {
-  asksRow,
   autostartRow,
   updateWaits,
   elevatedNote,
@@ -24,7 +23,6 @@ import { AwayNote } from '../machines/AwayNote.jsx'
 import { AddMachineForm, SHELL_LABEL, withCode } from './AddMachineForm.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
-import { GrantList } from './GrantList.jsx'
 import { Switch } from '../../components/Switch.jsx'
 import { More, SettingsCard, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 
@@ -161,7 +159,7 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
                 size="sm"
                 onClick={() => setConfirming(true)}
                 data-testid={`machine-remove-${m.id}`}
-                title="Unlink it: its sessions and projects leave this computer's lists. Nothing on the machine changes."
+                title={`Unlink it: ${UNLINK_EFFECT}`}
               >
                 Remove
               </Button>
@@ -231,7 +229,6 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
       <InstalledRow m={m} />
       <AutoReconnectSwitch m={m} />
       <AutostartSwitch m={m} />
-      <AsksSwitch m={m} />
       <HubAutoSwitch m={m} />
     </SettingsCard>
   )
@@ -251,7 +248,7 @@ function StopConfirm({ m, action, onCancel, onConfirm }: { m: MachineInfo; actio
   const asked = useLoad(() => machineActivity(m.id), [machineActivity, m.id])
   const activity: HostActivity | null | undefined = asked.error !== null ? null : asked.data
   // An update with sessions in a turn there waits for them (#1399); stopping them is a second, plain choice
-  const waits = action === 'Update' && activity !== undefined ? updateWaits(m.name, activity, m.updateWaits) : null
+  const waits = action === 'Update' && activity !== undefined ? updateWaits(m.name, activity) : null
   return (
     <div className="space-y-1">
       <InlineConfirm
@@ -416,63 +413,11 @@ function AutostartSwitch({ m }: { m: MachineInfo }) {
   )
 }
 
-/**
- * The reverse direction (#550, docs/plans/remote-hub.md §12.7): this machine's sessions may ask this computer's
- * projects. Per machine, off by default. Turning it on asks once and says what it allows; turning it off does not ask,
- * and forgets the pairs. While on, the pairs approved on this computer's card are listed, each withdrawn here. The
- * switch shows what the host answered: it moves when the row does, not when it is clicked.
- */
-function AsksSwitch({ m }: { m: MachineInfo }) {
-  const setAsks = useStore((s) => s.setMachineAsks)
-  const [pending, setPending] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const row = asksRow(m)
-  if (!row) return null
-  const turn = (on: boolean) => {
-    setPending(true)
-    void setAsks(m.id, on).finally(() => {
-      setPending(false)
-      setConfirming(false)
-    })
-  }
-  return (
-    <SettingsRow
-      label={<label htmlFor={`machine-asks-input-${m.id}`}>{row.label}</label>}
-      hint={row.note ? <span data-testid={`machine-asks-note-${m.id}`}>{row.note}</span> : undefined}
-      control={
-        <Switch
-          id={`machine-asks-input-${m.id}`}
-          checked={row.on}
-          disabled={pending || confirming}
-          onChange={(e) => (e.target.checked ? setConfirming(true) : turn(false))}
-          data-testid={`machine-asks-${m.id}`}
-        />
-      }
-    >
-      {confirming && (
-        <InlineConfirm
-          text={row.confirm}
-          yesLabel="Turn on"
-          noLabel="Cancel"
-          busy={pending}
-          onYes={() => turn(true)}
-          onNo={() => setConfirming(false)}
-          testId={`machine-asks-confirm-${m.id}`}
-          yesTestId={`machine-asks-yes-${m.id}`}
-          noTestId={`machine-asks-no-${m.id}`}
-          textTestId={`machine-asks-text-${m.id}`}
-        />
-      )}
-      {row.on && <AskPairs m={m} />}
-    </SettingsRow>
-  )
-}
 
 /** What the row of a machine's "Allow auto" says under its switch: a change that failed, a read that failed in its own words, or what the state means */
-export function hubAutoNote(name: string, state: 'on' | 'off' | 'older' | 'unreachable' | undefined, unread: string | null, failed: string | null): string {
+export function hubAutoNote(name: string, state: 'on' | 'off' | 'unreachable' | undefined, unread: string | null, failed: string | null): string {
   if (failed) return `Not changed: ${failed}`
   if (state === undefined) return unread ?? ''
-  if (state === 'older') return `${name} runs a Centralu from before this setting: an agent started there always runs under normal, and this computer asks first.`
   if (state === 'unreachable') return `${name} is not connected, so its setting cannot be read or changed now.`
   return `${name}'s own "Allow auto from a linked computer", set from here. On, an agent that a session under auto here starts there runs under auto too, without asking; off, it runs under normal and you are asked each time.`
 }
@@ -487,7 +432,7 @@ function HubAutoSwitch({ m }: { m: MachineInfo }) {
   const platform = usePlatform()
   // The machine's answer to the last change, kept only while the link is as it was then (#1273): a link that
   // goes or comes back reads the machine again, and that read is what shows
-  const [set, setSet] = useState<{ state: 'on' | 'off' | 'older' | 'unreachable'; status: MachineInfo['status'] } | null>(null)
+  const [set, setSet] = useState<{ state: 'on' | 'off' | 'unreachable'; status: MachineInfo['status'] } | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   // Read again when the link comes and goes
@@ -519,7 +464,7 @@ function HubAutoSwitch({ m }: { m: MachineInfo }) {
         <Switch
           id={`machine-hub-auto-input-${m.id}`}
           checked={state === 'on'}
-          disabled={pending || state === undefined || state === 'older' || state === 'unreachable'}
+          disabled={pending || state === undefined || state === 'unreachable'}
           onChange={(e) => turn(e.target.checked)}
           data-testid={`machine-hub-auto-${m.id}`}
         />
@@ -528,43 +473,6 @@ function HubAutoSwitch({ m }: { m: MachineInfo }) {
   )
 }
 
-/** The pairs of one machine approved on this computer's card (#550): a session there, a project here */
-function AskPairs({ m }: { m: MachineInfo }) {
-  const platform = usePlatform()
-  const version = useStore((s) => s.projectConsentsVersion)
-  // Read again whenever a pair is approved or withdrawn (`project_consents_changed`)
-  const read = useLoad(async () => (await platform.machines.askConsents()).filter((c) => c.machineId === m.id), [platform, m.id], [version])
-  const keyOf = (c: MachineAskConsent) => `${c.sessionId}>${c.projectId}`
-  return (
-    <SettingsCard className="mt-2.5 bg-surface-side/60" testId={`machine-ask-pairs-${m.id}`}>
-      <GrantList
-        load={read}
-        keyOf={keyOf}
-        row={(c) => (
-          <span className="min-w-0 truncate text-xs text-ink">
-            {c.sessionName} <span className="text-ink-faint">may ask</span> {c.projectName}
-          </span>
-        )}
-        dateOf={(c) => c.decidedAt}
-        action={{
-          label: 'Withdraw',
-          failed: 'Could not withdraw it',
-          testId: (c) => `machine-ask-withdraw-${m.id}-${keyOf(c)}`,
-          run: (c) => platform.machines.withdrawAsk(c.machineId, c.sessionId, c.projectId),
-        }}
-        what="the approved sessions"
-        empty={`No session on ${m.name} is allowed yet: the first ask of each asks you here.`}
-        testIds={{
-          list: `machine-ask-pairs-list-${m.id}`,
-          empty: `machine-ask-pairs-empty-${m.id}`,
-          failed: `machine-ask-pairs-failed-${m.id}`,
-          error: `machine-ask-pairs-error-${m.id}`,
-          row: (c) => `machine-ask-pair-${m.id}-${keyOf(c)}`,
-        }}
-      />
-    </SettingsCard>
-  )
-}
 
 /**
  * The version prompt (plan §4): bring the older side up to the newer one, and connect anyway when both speak one

@@ -1,14 +1,21 @@
 import type { ProjectConsent, ProjectConsentKind } from '@cc/protocol'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
-import { questionWithdrawn } from './tool-answers.js'
 import { listedProject } from './listed-project.js'
+
+/** The cross-project gate's refusals an agent reads, which the MCP module words (`CONSENT_TEXTS`, tools/project-texts.ts) */
+export type ConsentTexts = {
+  callerGone: string
+  projectGone: string
+  /** The person's answer to a cross-project card (#371), for a project here or on a linked machine: denied, or withdrawn (null) */
+  reachAnswer(from: string, to: { project: string; machine?: string }, decision: 'deny' | null): string
+}
 
 /**
  * What the cross-project consents reach of the session manager (#428), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectConsentsHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'meta' | 'store'> &
+export type ProjectConsentsHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'meta' | 'store'> & { readonly consentTexts: ConsentTexts } &
   Pick<SessionTrashHost, 'appsHub'>
 
 /**
@@ -17,11 +24,21 @@ export type ProjectConsentsHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'm
  * manager is `ProjectConsentsHost`.
  */
 export class ProjectConsents {
+  /** A session outside any project allowed into a project, `<session>><project>`: its card comes the first time only (design §12) */
+  private readonly projectless = new Set<string>()
+
   constructor(private readonly host: ProjectConsentsHost) {}
 
+  /** Whether `ensureProjectAccess` passes now without a card: the same project, a remembered "always", or a projectless session's first card answered */
+  private given(callerSessionId: string, toProjectId: string): boolean {
+    const fromId = this.host.meta.get(callerSessionId)?.projectId
+    if (fromId === undefined) return false
+    if (fromId === null) return this.projectless.has(`${callerSessionId}>${toProjectId}`)
+    return fromId === toProjectId || !!this.host.store.permissions.getProjectConsent(fromId, toProjectId, 'apps')
+  }
+
   /**
-   * Whether a session of one project may reach another (#371) — the one gate for both parts: 'delegate'
-   * (ask_project) and 'apps' (another project's app tools). Same project needs no consent. A remembered "always" for
+   * Whether a session of one project may use another project's app tools (#371). Same project needs no consent. A remembered "always" for
    * the pair and kind passes at once; otherwise a card stands in the calling session (the same slot as an approval,
    * so it waits behind one already up) until the person answers or `signal` fires.
    *
@@ -34,54 +51,53 @@ export class ProjectConsents {
   async ensureProjectAccess(
     callerSessionId: string,
     toProjectId: string,
-    access: ProjectConsentKind,
-    what: { text: string; app?: { appId: string; name: string }; session?: { id: string; name: string }; machine?: { name: string; project: string } },
+    what: { text: string; app?: { appId: string; name: string }; machine?: { name: string; project: string } },
     signal?: AbortSignal,
   ): Promise<{ ok: true } | { ok: false; error: string }> {
     const caller = this.host.meta.get(callerSessionId)
-    if (!caller) return { ok: false, error: 'The calling session is gone' }
+    if (!caller) return { ok: false, error: this.host.consentTexts.callerGone }
     const fromId = caller.projectId
-    if (!fromId) return { ok: false, error: 'This session belongs to no project, so it cannot reach another project' }
     if (fromId === toProjectId) return { ok: true }
     const projects = this.host.store.projects.listProjects()
-    const from = projects.find((p) => p.id === fromId)
-    if (from && what.machine) return this.ensureLinkedAccess(callerSessionId, from, toProjectId, access, { ...what, machine: what.machine }, signal)
+    // A session outside any project is asked as itself, once per project (design §12)
+    const from = fromId ? projects.find((p) => p.id === fromId) : { id: '', name: caller.name }
+    if (from && what.machine) return this.ensureLinkedAccess(callerSessionId, from, toProjectId, { ...what, machine: what.machine }, signal)
     const to = projects.find((p) => p.id === toProjectId)
-    if (!from || !to) return { ok: false, error: 'That project is no longer registered' }
-    if (this.host.store.permissions.getProjectConsent(fromId, toProjectId, access)) return { ok: true }
+    if (!from || !to) return { ok: false, error: this.host.consentTexts.projectGone }
+    if (this.given(callerSessionId, toProjectId)) return { ok: true }
     const decision = await this.host.hostCards.askHost(
       callerSessionId,
       {
         kind: 'project_access',
-        access,
         from: { id: from.id, name: from.name },
         // Said on the card (#382): the selected session there follows its trust, so the person should know before allowing
         to: { id: to.id, name: to.name, trusted: to.trusted },
         text: what.text,
         ...(what.app ? { app: what.app } : {}),
-        ...(what.session ? { session: what.session } : {}),
       },
       signal,
+      { action: 'projectAccess' },
     )
     // Either project may have been removed while the card stood: nothing is remembered for a pair that no longer exists
     const both = this.host.store.projects.listProjects()
-    if (decision !== null && (!both.some((p) => p.id === fromId) || !both.some((p) => p.id === toProjectId))) {
-      return { ok: false, error: 'That project is no longer registered' }
+    if (decision !== null && ((fromId && !both.some((p) => p.id === fromId)) || !both.some((p) => p.id === toProjectId))) {
+      return { ok: false, error: this.host.consentTexts.projectGone }
     }
-    if (decision === 'always') {
-      this.host.store.permissions.setProjectConsent(fromId, toProjectId, access)
+    if (!fromId && (decision === 'always' || decision === 'allow')) {
+      this.projectless.add(`${callerSessionId}>${toProjectId}`)
+      return { ok: true }
+    }
+    if (fromId && decision === 'always') {
+      this.host.store.permissions.setProjectConsent(fromId, toProjectId, 'apps')
       this.host.emit({ type: 'project_consents_changed' })
       return { ok: true }
     }
     if (decision === 'allow') return { ok: true }
-    if (decision === 'deny') {
-      return { ok: false, error: `The person did not allow ${from.name} to reach ${to.name} this way. Do not ask again unless they tell you to.` }
-    }
-    return { ok: false, error: questionWithdrawn(`${to.name} was not reached`) }
+    return { ok: false, error: this.host.consentTexts.reachAnswer(from.name, { project: to.name }, decision === 'deny' ? 'deny' : null) }
   }
 
   /**
-   * The same card for a project on a linked machine (#1938, as ask_project's across, docs/plans/remote-hub.md §13.4): it
+   * The same card for a project on a linked machine (#1938, docs/plans/remote-hub.md §13.4): it
    * names the machine, and "always" is read as allow once, since a remembered consent is a row tied to two projects of
    * this computer
    */
@@ -89,29 +105,29 @@ export class ProjectConsents {
     callerSessionId: string,
     from: { id: string; name: string },
     toProjectId: string,
-    access: ProjectConsentKind,
     what: { text: string; app?: { appId: string; name: string }; machine: { name: string; project: string } },
     signal?: AbortSignal,
   ): Promise<{ ok: true } | { ok: false; error: string }> {
-    const label = `${what.machine.project} on ${what.machine.name}`
     const decision = await this.host.hostCards.askHost(
       callerSessionId,
       {
         kind: 'project_access',
-        access,
         from: { id: from.id, name: from.name },
         to: { id: toProjectId, name: what.machine.project, machine: what.machine.name },
         text: what.text,
         ...(what.app ? { app: what.app } : {}),
       },
       signal,
+      { action: 'projectAccess' },
     )
     if (decision === 'allow' || decision === 'always') return { ok: true }
-    if (decision === 'deny') return { ok: false, error: `The person did not allow ${from.name} to reach ${label} this way. Do not ask again unless they tell you to.` }
-    return { ok: false, error: questionWithdrawn(`${label} was not reached`) }
+    return { ok: false, error: this.host.consentTexts.reachAnswer(from.name, { project: what.machine.project, machine: what.machine.name }, decision === 'deny' ? 'deny' : null) }
   }
 
-  /** Every remembered cross-project consent, with the projects' names as they are now (#371, Settings) */
+  /**
+   * Every remembered cross-project consent, with the projects' names as they are now (#371, Settings). 
+   * lets nothing now (a session starts only in its own project, owner 12-05 B-21), so it is not listed
+   */
   projectConsents(): ProjectConsent[] {
     const name = this.host.store.projects.nameById()
     return this.host.store.permissions.listProjectConsents().map((c) => ({ ...c, fromName: listedProject(c.fromProjectId, name), toName: listedProject(c.toProjectId, name) }))

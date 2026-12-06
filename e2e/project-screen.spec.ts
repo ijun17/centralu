@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { addSessionPanels, appPanelTests, dragRow, dragPanel, newSession, panels, setup, sidebarDropTests } from './fixtures/project-screen.js'
 import { columnsThrough } from './fixtures/columns.js'
+import { unstar } from './fixtures/control.js'
 
 /**
  * The project screen (#203): clicking a project's name opens an explicit list of panels that move like the
@@ -154,6 +155,8 @@ test('an archived session leaves its screen and a removed panel returns only whe
   await dragPanel(page, `session:${b}`, `session:${a}`, 'before')
   expect(await panels(page)).toEqual([`session:${b}`, `session:${a}`, `session:${c}`])
 
+  // A session made in the window starts starred, and Archive waits for the star to come off (#2633)
+  await unstar(page, b)
   await page.getByTestId(`session-menu-${b}`).click()
   await page.getByTestId(`delete-session-${b}`).click()
   await page.getByTestId('confirm-delete-yes').click()

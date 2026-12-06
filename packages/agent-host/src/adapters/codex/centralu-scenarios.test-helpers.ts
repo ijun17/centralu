@@ -1,7 +1,7 @@
 import type { HostScenario } from '../frames/host-scenario.test-helpers.js'
 
 /**
- * Codex calling Centralu's own tools (`read_session`, `mail`, `compact_self`, `start_agent`), as recorded through a real host
+ * Codex calling Centralu's own tools (`read_session`, `mail`, `compact_self`, `start_agent`, `sessions`), as recorded through a real host
  * (`scripts/frames-record-host.mts`, #1498) and replayed by `codex/centralu.test.ts`. The tools are served by the host behind the
  * bridge, so a scenario is the prompts alone: `helpers` are the first messages of other sessions in the project (the
  * ones a tool reads or mails), `turns` those of the session whose recording is kept. No prompt names an id: the model finds them with the tools.
@@ -42,20 +42,12 @@ export const CENTRALU_SCENARIOS: readonly CentraluScenario[] = [
     turns: ['Use start_agent with wait false to start an agent for this job: Run the shell command sleep 120 and then reply with exactly: late . Give it tool codex, model gpt-5.6-luna and effort low. Once it has started, use agent_session to stop it, then use agent_session to delete it. Tell me what each call answered.'],
   },
   {
-    // Work given to another project while the person has not trusted this one: refused, with nothing started
-    name: 'centralu-ask-untrusted',
+    // A start into another project: refused for a session that is not the Assistant, with the way to ask the Assistant; the turn goes on
+    name: 'centralu-start-elsewhere',
     helpers: [],
     otherProject: true,
-    turns: ['Use ask_project to have the project {other} do this job: Reply with exactly: pong . Tell me what it answered.'],
-  },
-  {
-    // The same once the person trusts the project: another project's session does the job and its answer comes back
-    name: 'centralu-ask-project',
-    helpers: [],
-    otherProject: true,
-    otherSession: 'Reply with exactly: ready',
     trusted: true,
-    turns: ['Use ask_project to have the project {other} do this job: Reply with exactly: pong . Tell me what it answered.'],
+    turns: ['Call the Centralu sessions tool once, with action start, to start an agent in the project {other} with the task: Reply with exactly: pong . Call no other tool. Then tell me in one sentence what the call answered.'],
   },
   {
     name: 'centralu-read',

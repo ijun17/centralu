@@ -3,6 +3,7 @@ import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
 import { FakeAcpPeer, type PeerScript } from '../acp/fake-peer.test-helpers.js'
 import { logToolStderr, redactLines, startToolProcess } from '../core/tool-process.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
+import { SHARED_PROMPT } from '../../tools/system-prompt.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
 import { agyStderrLine, readAgyCall } from './shape.js'
 import { driven, fakeInstall, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, fakeSignIn, pathIn, sessionOpts, tempData, tokenPath } from './agent-files.test-helpers.js'
@@ -21,7 +22,7 @@ afterEach(() => {
 const SID = 'ses-q'
 const INIT = { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } }, agentInfo: { name: 'antigravity-acp', version: '1.4.3' } }
 
-function world(script: PeerScript, preset: PermissionPreset = 'normal') {
+function world(script: PeerScript, preset: PermissionPreset = 'ask') {
   const t = tempData()
   data.push(t)
   fakeInstall(t.home, HOST_TEST_ARCHIVE)
@@ -55,7 +56,7 @@ const QUESTION = {
 }
 
 describe("Antigravity's questions", () => {
-  for (const preset of ['normal', 'auto'] as const) {
+  for (const preset of ['ask', 'auto'] as const) {
     it(`under ${preset}, an interaction_* request is a question card, never answered by itself, and the answer picks its option`, async () => {
       const w = world(base, preset)
       const handle = await w.adapter.createSession(sessionOpts('agy-q', preset), w.emit)
@@ -260,7 +261,7 @@ describe("requests Centralu once refused (subagents, the agent's own folder)", (
     await handle.dispose()
   })
 
-  for (const preset of ['safe', 'normal', 'edits'] as const) {
+  for (const preset of ['ask'] as const) {
     it(`under ${preset}, each is a card, and the person's Allow answers it`, async () => {
       const w = world(base, preset)
       const handle = await w.adapter.createSession(sessionOpts('agy-sub2', preset), w.emit)
@@ -297,24 +298,22 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
     return { hold: true }
   }
 
-  it('sends Centralu tool instructions and role text via _meta.antigravity.systemPrompt.append on session/new, session/load, and session/resume', async () => {
-    const w = world(capture, 'normal')
-    const opts = sessionOpts('agy-meta', 'normal', {
+  it('sends Centralu’s system prompt and role text via _meta.antigravity.systemPrompt.append on session/new, session/load, and session/resume', async () => {
+    const w = world(capture, 'ask')
+    const opts = sessionOpts('agy-meta', 'ask', {
       centraluTools: fakeCentraluTools(),
       centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' },
-      toolProfile: 'reader',
       systemPromptAppend: 'You are a focused reviewer.',
     })
     const handle = await w.adapter.createSession(opts, w.emit)
     const created = w.peers[0]!.received.find((m) => m.method === 'session/new')
     const meta = (created?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
-    expect(meta?.antigravity?.systemPrompt?.append).toContain('You are a focused reviewer.')
-    expect(meta?.antigravity?.systemPrompt?.append).toContain('You are running inside Centralu.')
-    expect(meta?.antigravity?.systemPrompt?.append).toContain('invoke_subagent')
+    // Centralu's text, then the role's (#2633)
+    expect(meta?.antigravity?.systemPrompt?.append).toBe(`${SHARED_PROMPT}\n\nYou are a focused reviewer.`)
     await handle.dispose()
 
     // Also sent on session/load (resume)
-    const w2 = world(capture, 'normal')
+    const w2 = world(capture, 'ask')
     const loadedHandle = await w2.adapter.createSession({ ...opts, resumeExternalId: SID }, w2.emit)
     const loaded = w2.peers[0]!.received.find((m) => m.method === 'session/load')
     const loadMeta = (loaded?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
@@ -322,7 +321,7 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
     await loadedHandle.dispose()
 
     // Also sent on session/resume when the agent advertises resume instead of loadSession
-    const w3 = world(captureResume, 'normal')
+    const w3 = world(captureResume, 'ask')
     const resumedHandle = await w3.adapter.createSession({ ...opts, resumeExternalId: SID }, w3.emit)
     const resumed = w3.peers[0]!.received.find((m) => m.method === 'session/resume')
     const resumeMeta = (resumed?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
@@ -331,27 +330,26 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
   })
 
   it('supports systemPromptAppend alone, Centralu tools alone, and omits _meta when neither is present', async () => {
-    const wRole = world(capture, 'normal')
-    const hRole = await wRole.adapter.createSession(sessionOpts('agy-role', 'normal', { systemPromptAppend: 'Role only.' }), wRole.emit)
+    const wRole = world(capture, 'ask')
+    const hRole = await wRole.adapter.createSession(sessionOpts('agy-role', 'ask', { systemPromptAppend: 'Role only.' }), wRole.emit)
     const roleMeta = (wRole.peers[0]!.received.find((m) => m.method === 'session/new')?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
     expect(roleMeta?.antigravity?.systemPrompt?.append).toBe('Role only.')
     await hRole.dispose()
 
-    const wTools = world(capture, 'normal')
+    const wTools = world(capture, 'ask')
     const hTools = await wTools.adapter.createSession(
-      sessionOpts('agy-tools', 'normal', {
+      sessionOpts('agy-tools', 'ask', {
         centraluTools: fakeCentraluTools(),
         centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' },
-        toolProfile: 'reader',
       }),
       wTools.emit,
     )
     const toolsMeta = (wTools.peers[0]!.received.find((m) => m.method === 'session/new')?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
-    expect(toolsMeta?.antigravity?.systemPrompt?.append).toContain('You are running inside Centralu.')
+    expect(toolsMeta?.antigravity?.systemPrompt?.append).toBe(SHARED_PROMPT)
     await hTools.dispose()
 
-    const wPlain = world(capture, 'normal')
-    const hPlain = await wPlain.adapter.createSession(sessionOpts('agy-plain', 'normal'), wPlain.emit)
+    const wPlain = world(capture, 'ask')
+    const hPlain = await wPlain.adapter.createSession(sessionOpts('agy-plain', 'ask'), wPlain.emit)
     const created = wPlain.peers[0]!.received.find((m) => m.method === 'session/new')
     expect((created?.params as Record<string, unknown> | undefined)?._meta).toBeUndefined()
     await hPlain.dispose()

@@ -256,6 +256,9 @@ const withoutOwnWords = (response: unknown) => {
   return { ...record(response), response: { ...body, mcp_response: { ...record(body.mcp_response), result } } }
 }
 
+/** An `initialize` request without the system prompt it gives the CLI */
+const withoutPrompt = (request: unknown) => Object.fromEntries(Object.entries(record(request)).filter(([k]) => k !== 'systemPrompt' && k !== 'appendSystemPrompt'))
+
 /**
  * Claude Code's stream-json (what the SDK speaks to the CLI): a line matches by its `type`, and further by what it asks or
  * answers: a control request by its `subtype`, the answer to the CLI's request (an approval, a hook) by its request id and
@@ -264,8 +267,10 @@ const withoutOwnWords = (response: unknown) => {
  * `cwd`: the folder the session runs in, which the recording's `<cwd>` stands for. `own`: see {@link OwnAnswers}. `hostAnswers`: the
  * recording was made through a real host, whose tools answered the CLI's calls to Centralu's server (`mcp_message`); the replay has
  * no host, so what those answers hold (the tools' list and descriptions, their words) is not compared, only that the adapter answers.
+ * `noPrompt`: the recording was made before Centralu gave the agent its system prompt (#2633), so the prompt the `initialize`
+ * request carries is not compared; the rest of the request is.
  */
-export const streamJsonCodec = (cwd: string, opts: { own?: OwnAnswers; hostAnswers?: boolean } = {}): FrameCodec => ({
+export const streamJsonCodec = (cwd: string, opts: { own?: OwnAnswers; hostAnswers?: boolean; noPrompt?: boolean } = {}): FrameCodec => ({
   // Two inputs of the person are in the order they were sent; the lines around them are not
   unordered: (line) => line.type !== 'user',
   optionalAtEnd: (line) => line.type === 'control_request' && record(line.request).subtype === 'get_usage',
@@ -278,7 +283,8 @@ export const streamJsonCodec = (cwd: string, opts: { own?: OwnAnswers; hostAnswe
   match(sent, want, ids) {
     if (sent.type !== want.type) return `the adapter sent ${describeLine(sent)} where the recording sends ${describeLine(want)}`
     if (want.type === 'control_request') {
-      const request = differs(`the ${describeLine(want)} request`, sent.request, inFolder(want.request, cwd))
+      const prompted = opts.noPrompt && record(want.request).subtype === 'initialize' ? withoutPrompt : (r: unknown) => r
+      const request = differs(`the ${describeLine(want)} request`, prompted(sent.request), prompted(inFolder(want.request, cwd)))
       if (request) return request
       if (typeof want.request_id === 'string' && typeof sent.request_id === 'string') ids.set(want.request_id, sent.request_id)
     } else if (want.type === 'control_response') {

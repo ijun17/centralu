@@ -70,7 +70,7 @@ function payloadText(payload: unknown): string {
 /**
  * A name a person can actually **tell sessions apart by.** A session that has gone through compaction ends up with the same
  * name every time: "This session is being continued from a previous…" (the compaction summary becomes the first user message,
- * and the auto-name just picks that up). Four sessions in list_sessions once shared the same title: the project name barely
+ * and the auto-name just picks that up). Four sessions in `sessions` find once shared the same title: the project name barely
  * disambiguates, but **two sessions in the same project cannot be told apart,** and the Assistant must never guess, so it would
  * have to ask the person every time. In that case, **the first real instruction** is used as the name instead of the title.
  */
@@ -102,14 +102,12 @@ export function contextAt(
   reader: MessageReader,
   sessionId: string,
   seq: number,
-  /** Nothing from this seq on: a session's own hit stops at its compaction (#974), the rest is still in its context */
-  untilSeq?: number,
   /** The reader's handoff predecessor (#1487): its agent's words are marked as the predecessor's, not as an agent's the reader knows */
   predecessor = false,
 ): string {
   // seq+1: toward the front, including the target row itself, and then toward the back
   const before = reader.loadMessages(sessionId, CONTEXT_SPAN_MSGS, seq + 1)
-  const after = reader.loadMessagesFrom(sessionId, seq, CONTEXT_SPAN_MSGS).filter((r) => untilSeq === undefined || r.seq < untilSeq)
+  const after = reader.loadMessagesFrom(sessionId, seq, CONTEXT_SPAN_MSGS)
   const nearFirst: StoredMessage[] = []
   const b = [...before].reverse()
   for (let i = 0; i < Math.max(b.length, after.length); i++) {
@@ -201,7 +199,7 @@ export function previewOf(reader: MessageReader, sessionId: string, maxChars = 1
  * **handoff**, which cannot restore it word for word but hands over what was being talked about. **Only the person's own words
  * and its own answers go in.** Not a message another session or an app sent (#838), and each message's own line breaks are
  * indented, so its text cannot start a line that reads as the person's. Tool results (the body of another session pulled in
- * through read_session or recall) are excluded: opening a path where text a worker wrote gets promoted into a system prompt
+ * through `sessions` read or recall) are excluded: opening a path where text a worker wrote gets promoted into a system prompt
  * would recreate exactly the channel from lower privilege to higher privilege (the same reason assistant-home.ts turns off
  * folder documents).
  */

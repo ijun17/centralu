@@ -1,10 +1,10 @@
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts, EventSink, SessionHandle } from '../contract.js'
 import { CLAUDE_RECORDINGS, CLAUDE_REPLAY_SESSION, replayedClaudeAdapter } from '../claude/recorded.test-helpers.js'
-import { centraluAnswers } from '../claude/own-answers.test-helpers.js'
+import { claudeCodec } from '../claude/own-answers.test-helpers.js'
 import { CodexAdapter } from '../codex/index.js'
 import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, hasCentraluBridge, recordedSkillsList, wasProjectTrusted } from '../codex/recorded.test-helpers.js'
-import { codexCodec, loadRecording, newestVersion, recordedFolders, replaySpawner, streamJsonCodec, type FrameCodec, type Recording, type ReplayPeer } from './replay.test-helpers.js'
+import { codexCodec, loadRecording, newestVersion, recordedFolders, replaySpawner, type FrameCodec, type Recording, type ReplayPeer } from './replay.test-helpers.js'
 import { notingCentraluTools } from './fakes.test-helpers.js'
 import { scenariosFor } from './scenarios.test-helpers.js'
 
@@ -44,18 +44,15 @@ export const REPLAYED: readonly ReplayedTool[] = [
     model: CLAUDE_REPLAY_SESSION.model,
     adapter: replayedClaudeAdapter,
     // A recording made through a host holds the host's answers to the CLI's calls to Centralu's tools, which a replay host does not give the same words.
-    // One of the adapter alone holds Centralu's own server answers, which are checked against the code, as the adapter's replay checks them
-    codec: (cwd, recording) =>
-      recording.header.host === true
-        ? streamJsonCodec(cwd, { hostAnswers: true })
-        : streamJsonCodec(cwd, { own: centraluAnswers(scenariosFor('claude').find((s) => s.name === recording.header.scenario)?.session?.() ?? {}) }),
+    // One of the adapter alone holds Centralu's own server answers, which are checked against the code, as the adapter's replay checks them (`claudeCodec`)
+    codec: (cwd, recording) => claudeCodec(cwd, recording, scenariosFor('claude').find((s) => s.name === recording.header.scenario)?.session?.() ?? {}, recording.header.host === true),
     session(opts, scenario, recording) {
       const named = scenariosFor('claude').find((s) => s.name === scenario)
       const session: CreateSessionOpts = { ...opts, ...CLAUDE_REPLAY_SESSION, model: named?.model ?? CLAUDE_REPLAY_SESSION.model }
       // The host gives every session Centralu's own tools and the attached apps; the recorded run had what its scenario adds (fakes answering in the host's place), or, of a host's, tools it served
       delete session.centraluTools
       delete session.apps
-      return { ...session, ...named?.session?.(), ...(recording.header.host === true ? { centraluTools: notingCentraluTools([]), toolProfile: 'reader' as const } : {}) }
+      return { ...session, ...named?.session?.(), ...(recording.header.host === true ? { centraluTools: notingCentraluTools([]) } : {}) }
     },
   },
   {

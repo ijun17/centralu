@@ -5,10 +5,10 @@ import type { Attachment, NormalizedEvent, ToolName } from '@cc/protocol'
 import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputObserver, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import type { AgentSessionActions } from './agent-session-actions.js'
-import type { DelegationFlow } from './delegation-flow.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import type { HostMail } from '../mail/host-mail.js'
+import { wireHostMail } from './host-mail.test-helpers.js'
 
 /**
  * Two projects and a manager for the cross-project tests (#371): a caller project and a target project, each a real
@@ -115,8 +115,10 @@ export class CrossAdapter implements AgentAdapter {
 }
 
 export type CrossWorld = {
-  mgr: SessionManager
+  mgr: HostSessionManager
   store: Store
+  /** The host's mail, wired as main.ts wires it: a start gives its task as mail */
+  mail: HostMail
   events: NormalizedEvent[]
   adapters: Map<ToolName, CrossAdapter>
   caller: { id: string; name: string; path: string }
@@ -143,8 +145,9 @@ export async function crossWorld(): Promise<CrossWorld> {
     ['codex', new CrossAdapter('codex')],
   ])
   // Worktrees (start_agent's, #561) go under the temp root, never the data folder's; no gh is asked about pull requests
-  const mgr = new SessionManager(store, adapters as unknown as Map<ToolName, AgentAdapter>, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
+  const mgr = new HostSessionManager(store, adapters as unknown as Map<ToolName, AgentAdapter>, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
+  const mail = wireHostMail(mgr, store)
   // Both trusted: no session starts in an untrusted project (#2643); a test about one takes trust away and says so
   const caller = await trustedProject(mgr, callerPath)
   const target = await trustedProject(mgr, targetPath)
@@ -155,11 +158,12 @@ export async function crossWorld(): Promise<CrossWorld> {
   return {
     mgr,
     store,
+    mail,
     events,
     adapters,
     caller: { id: caller.id, name: caller.name, path: callerPath },
     target: { id: target.id, name: target.name, path: targetPath },
-    callerSession: async () => (await mgr.createSession({ projectId: caller.id, cwd: callerPath, tool: 'claude', permissionPreset: 'normal' })).id,
+    callerSession: async () => (await mgr.createSession({ projectId: caller.id, cwd: callerPath, tool: 'claude', permissionPreset: 'ask' })).id,
     card: (sessionId) => {
       const pending = mgr.listSessions().find((s) => s.id === sessionId)?.pendingApproval
       if (!pending || pending.detail.kind !== 'project_access') return undefined
@@ -174,12 +178,9 @@ export async function crossWorld(): Promise<CrossWorld> {
   }
 }
 
-/** `AgentSessionActions.sendWork` of a manager, which only the mail tool reaches in the product (#1948): what a session's `mail` send to `target` does */
-export function sendWork(mgr: SessionManager, ...a: Parameters<AgentSessionActions['sendWork']>): ReturnType<AgentSessionActions['sendWork']> {
-  return (mgr as unknown as { delegationFlow: DelegationFlow }).delegationFlow.actions.sendWork(...a)
-}
-
-/** `AgentSessionActions.sendNote` of a manager: what a session's `mail` send with `kind: "note"` to `target` does (#2493) */
-export function sendNote(mgr: SessionManager, ...a: Parameters<AgentSessionActions['sendNote']>): ReturnType<AgentSessionActions['sendNote']> {
-  return (mgr as unknown as { delegationFlow: DelegationFlow }).delegationFlow.actions.sendNote(...a)
+/** Mail from `callerId` to `childId` that needs its reply (`MailSessionsView.mailTask`): its message id */
+export function giveTask(mgr: HostSessionManager, callerId: string, childId: string, text: string): string {
+  const r = mgr.mail.mailTask(callerId, mgr.sessionInfo(childId)!, text)
+  if ('error' in r) throw new Error(r.error)
+  return r.messageId
 }

@@ -62,9 +62,9 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
   it('leaves the link’s own 200 s to a call the hub made itself: no window waits on it, and a delete there can outlast a window’s 30 s (#2170)', async () => {
     const { router, m1 } = rig()
     // No ctx: the Assistant's flows, an agent's call and the linked views go through the router this way
-    await router.handle('agents.deleteAgentChild', { sessionId: 'm1.s1' })
+    await router.handle('agents.deleteSession', { sessionId: 'm1.s1' })
     await router.handle('git.status', { projectId: 'm1.p1' })
-    expect(m1.timeouts).toEqual({ 'agents.deleteAgentChild': undefined, 'git.status': undefined })
+    expect(m1.timeouts).toEqual({ 'agents.deleteSession': undefined, 'git.status': undefined })
     expect(Object.keys(m1.timeouts)).toHaveLength(2)
   })
 
@@ -240,6 +240,8 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(local).toEqual([{ method: 'apps.openView', params: { appId: 'notes', projectId: null } }])
       expect(m1.calls).toEqual([{ method: 'apps.openView', params: { appId: 'board', projectId: 'p1' } }])
       await expect(router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow(/No linked machine m9/)
+      // The fact a tool words (design §10), beside the window's sentence
+      await expect(router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow('No linked machine m9')
     })
 
     it.each([

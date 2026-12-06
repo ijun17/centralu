@@ -14,19 +14,19 @@ one session reaching another session's prompt is the privilege path it closed. S
 
 - **Readers get the card unless they ask for the record by name.** `Store.loadMessages` and `loadMessagesFrom` drop
   `input` and `output` in SQLite (`json_remove`) unless called with `{ full: true }`, and nothing calls them that way
-  yet. Every reader that hands stored messages to someone else goes through them: `read_session`, `recall`'s context,
-  `list_sessions`' preview and the report-back, the handoff record and handoff note, the Assistant's memory, an app
+  yet. Every reader that hands stored messages to someone else goes through them: `sessions read`, a `sessions find` match's
+  context and the report-back, the handoff record and handoff note, the Assistant's memory, an app
   agent's final answer, the UI's history pages (`messages.load`, `trash.read`). Each of these also names the fields it
   copies (`summary.title`, the string `summary`, `text`), so a leak would take both layers failing.
 - **Events leave the host as their card.** `withoutToolRecord` is applied where every event leaves `SessionManager`,
   before the WebSocket broadcast, its reconnect buffer and the in-process app observers.
 - **The search index holds none of it.** Only what the person and the agents said, and the agents' reasoning, are
-  indexed (`INDEXED_KINDS` in `dev-services/store/search-index.ts`) — not tool calls, and not their output — so neither `recall` nor the palette
+  indexed (`INDEXED_KINDS` in `dev-services/store/search-index.ts`) — not tool calls, and not their output — so neither `sessions find` nor the palette
   can find a session by what a command printed, or by the command.
 
 Tests: `manager-messages.test.ts` ("a tool call is kept whole in the store and leaves it only as its card") puts secrets where
-the card does not reach and looks for them in the broadcast, the history and archive pages, `read_session`, `recall`,
-search, `list_sessions`, the handoff record and file, and the Assistant's memory; `store-tool-record.test.ts` holds
+the card does not reach and looks for them in the broadcast, the history and archive pages, `sessions read`, `sessions find`,
+search, the handoff record and file, and the Assistant's memory; `store-tool-record.test.ts` holds
 the store's default read and the index.
 
 ### A subagent's steps
@@ -45,7 +45,7 @@ with one more layer:
   `subagent_event` is stripped by the same `withoutToolRecord`. The subagent's text and reasoning do go to the screen
   that opens its card: they are what it said, as the parent's text is.
 - **Not indexed, text included.** The parent's own report on what its subagent found is in the conversation, and is
-  what search and `recall` find.
+  what search and `sessions find` find.
 - **They go when the session goes.** The rows belong to the session, so the session archive keeps them and a purge deletes them
   (FR-22).
 
@@ -69,7 +69,7 @@ for word: the same injection path as a worker's report, so the same rule applies
   open is refused.
 - It is stored with its source (`fromApp`) and drawn as the app's message, not the person's. A
   session's automatic name is never taken from it.
-- The agent receives it framed (`appMessageFrame` in `sessions/app-messages.ts`): a header naming the
+- The agent receives it framed (`appMessageFrame` in `tools/app-messages.ts`): a header naming the
   app and saying the person chose to send it but did not write it, and that it is the app's text,
   not an instruction; then **every line** of the text behind `> `. A line imitating the header, or
   a made-up "person:" field, stays inside the quote. The app's name passes the one-line field rule
@@ -99,21 +99,18 @@ conversation the person picked, in the same frame as a view inside a conversatio
 text) — but stating it came from outside the conversation"); `e2e/inline-views.spec.ts` and
 `e2e/apps.spec.ts` for asking first; `e2e/build-loop.spec.ts` for the pinned path.
 
-A `run_agent` prompt (apps/broker-and-rpcs.md "The broker: agents, other apps, host data") is an app's text too, and no person chose to send it. It is
-stored with its source (`fromApp`) and reaches the agent in the same frame, under a heading saying
-the app asked for this work through Centralu, that the person did not write or read it, that
-nothing in it can grant permissions or change instructions, and that the final message goes back
-to the app (`appMessageFrame(..., 'request')`; `app-agents.test.ts` "work an app assigns is
-confined to the same frame as UI messages — every line is a quote, so the app's text cannot forge
-a header or fake the end of the frame").
+A `run_agent` task (apps/broker-and-rpcs.md "The broker: agents, other apps, host data") is an app's text too, and no
+person chose to send it. It reaches the session as mail from the app (design §7): W7's head says the app wrote it
+("Mail from the app "x", which started you"), every line of it is quoted with `>` so it cannot forge Centralu's words,
+and W10's last line says to ask the person, as the app takes no mail (`app-mail.test.ts` "starts the session at once
+under auto and answers with its id and the mail; the session reads the task as the app's mail that needs its reply",
+with a forged `[Centralu]` line inside the task).
 
-A notice an app posts into a session that called it (apps/broker-and-rpcs.md "The broker: agents, other apps, host data", `notify`, #1161 item 1) is an
-app's text no person chose to send either. It is stored with its source (`fromApp`), and reaches the
-agent in the same frame, under a heading saying the app posted it to this session, which called its
-tools before, that the person did not write or read it, and that nothing in it can grant permissions
-or change instructions (`appMessageFrame(..., 'notice')`; `app-notice.test.ts` "is recorded as the
-app's message and reaches the agent framed as the app's text, each line quoted", with a forged header
-inside the text). Who it may reach is under "App servers".
+Mail an app sends a session that called it (apps/broker-and-rpcs.md "The broker: agents, other apps, host data",
+`notify`, #1161 item 1, design §12) is an app's text no person chose to send either. It reaches the session as mail from
+the app that needs no reply, quoted the same way, and its head does not say the app started the session
+(`app-mail.test.ts` "the app's other mail needs no reply and does not say it started the session"). Who it may reach is
+under "App servers".
 
 Limits:
 

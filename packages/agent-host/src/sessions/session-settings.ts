@@ -1,9 +1,8 @@
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
-import { applyBackgroundTasks, oneLineText } from '@cc/protocol'
+import { applyBackgroundTasks, isAssistantKind, oneLineText } from '@cc/protocol'
 import { inTurn } from '../idle.js'
-import { rpcError } from '../rpc-error.js'
-import { unfitError } from './tool-fit.js'
-import type { DelegationHost } from './delegation-flow.js'
+import { refusedWith, rpcError } from '../rpc-error.js'
+import type { DelegationHost } from './delegation-host.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'
@@ -17,7 +16,7 @@ import type { SessionProcesses } from './session-processes.js'
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type SessionSettingsHost = Pick<DelegationHost, 'meta' | 'store' | 'emit' | 'handles' | 'onEvent'> &
-  Pick<SessionStartsHost, 'openSession' | 'appSessions' | 'toolLabel'> &
+  Pick<SessionStartsHost, 'openSession' | 'toolLabel'> &
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
   Pick<SessionRecordHost, 'cacheLedger' | 'sessionOf'> &
@@ -41,11 +40,6 @@ export class SessionSettings {
     by: 'person' | 'assistant' = 'person',
   ): Promise<SessionInfo & { applied: SettingsApplied }> {
     const m = this.host.openSession(sessionId)
-    // Checked before anything is changed: a preset the tool cannot keep would be saved, shown as in force, and refuse the
-    // session's next wake
-    const refused = s.permissionPreset ? this.host.processes.toolRefusal(m, m.tool, s.permissionPreset) : null
-    if (refused) throw unfitError(refused)
-
     // Another model reads none of this one's cache (§6.1), whether it applies live or through a restart
     if (s.model !== undefined && s.model !== m.model) this.host.cacheLedger.note(sessionId, 'model_change')
     if (s.model !== undefined) m.model = s.model
@@ -99,8 +93,6 @@ export class SessionSettings {
 
     const handle = this.host.handles.get(sessionId)
     handle?.updateSettings?.(s)
-    // `normal` <-> `edits` replaces no process (`launchPreset`): the adapter reads the preset at each call (#1525)
-    if (s.permissionPreset) handle?.setPermissionPreset?.(m.permissionPreset)
 
     // The comparison baseline is not the screen's value (meta) but **the configuration the running process
     // actually has**
@@ -200,7 +192,7 @@ export class SessionSettings {
    */
   rename(sessionId: string, name: string): void {
     const m = this.host.sessionOf(sessionId)
-    // One line (#838): a name goes into the model's text (list_sessions, cards, reports), where a line break started a line of its own
+    // One line (#838): a name goes into the model's text (`sessions` find, cards, reports), where a line break started a line of its own
     const next = oneLineText(name)
     // An empty name becomes a row in the list that points at nothing at all — accepting it would create a
     // nameless session
@@ -213,11 +205,20 @@ export class SessionSettings {
     this.host.emit({ type: 'session_title', sessionId, title: next, auto: false })
   }
 
+  /** The person's star on a session (#2633, docs/agent-host/tool-profiles.md "Stars"); the same twice changes nothing */
+  setStarred(sessionId: string, starred: boolean): void {
+    const m = this.host.sessionOf(sessionId)
+    // The Assistant is one, and never archived: a star would mark nothing
+    if (isAssistantKind(m.kind)) throw refusedWith('The Assistant is never starred', { reason: 'assistant' })
+    if ((m.starred ?? false) === starred) return
+    m.starred = starred
+    this.host.store.sessions.upsertSession(m)
+    this.host.emit({ type: 'session_starred', sessionId, starred })
+  }
+
   markRead(sessionId: string, seq: number): void {
     const m = this.host.meta.get(sessionId)
     if (!m) return
-    // The person has this session open (#378): an app's agent session they read becomes theirs
-    this.host.appSessions.noteTookPart(sessionId, 'opened')
     m.lastReadSeq = Math.max(m.lastReadSeq, seq)
     this.host.store.sessions.markRead(sessionId, seq)
   }

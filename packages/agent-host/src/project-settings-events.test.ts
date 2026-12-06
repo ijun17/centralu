@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { APP_VERSION, PROTOCOL_VERSION, SHOWS_HOST_REQUESTS, type NormalizedEvent, type ProjectInfo } from '@cc/protocol'
 import { Store } from './dev-services/store.js'
-import { SessionManager } from './sessions/manager.js'
+import { HostSessionManager } from './host-session-manager.js'
 import { scriptedAdapters } from './links/scripted-agent.test-helpers.js'
 import { createRpcHandler } from './rpc.js'
 import { HostServer } from './transport/server.js'
@@ -25,7 +25,7 @@ afterEach(async () => {
 async function host() {
   const store = new Store()
   const adapters = scriptedAdapters()
-  const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
   const server: HostServer = new HostServer({
     port: 0,
     token: TOKEN,

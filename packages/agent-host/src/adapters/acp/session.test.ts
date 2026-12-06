@@ -1,11 +1,11 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isInTurn, transition, type AdapterCapabilities, type Attachment, type NormalizedEvent, type SessionState } from '@cc/protocol'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { IMAGE_MAX_BYTES } from '../images.js'
-import type { CentraluTools, CreateSessionOpts } from '../contract.js'
+import type { CreateSessionOpts } from '../contract.js'
+import { SHARED_PROMPT } from '../../tools/system-prompt.js'
 import type { SessionApps } from '../contract/session-apps.js'
 import { failureSentence, isNetworkFailure } from '../../sessions/error-kind.js'
 import { AcpAdapter } from './adapter.js'
@@ -60,7 +60,7 @@ function world(script: PeerScript = base, opts: Partial<CreateSessionOpts> = {},
     return seen ? Promise.resolve(seen) : new Promise<NormalizedEvent>((resolve) => waiting.push({ pick, resolve }))
   }
   const adapter = new FakeAdapter(withProfile, spawn, 60_000)
-  const start = () => adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'normal', projectTrusted: true, ...opts }, emit)
+  const start = () => adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true, ...opts }, emit)
   return { peers, events, event, start, adapter }
 }
 
@@ -90,19 +90,30 @@ describe('the ACP session against a scripted agent', () => {
     expect(w.peers[0]!.methods()).toEqual(['initialize', 'session/new'])
   })
 
-  it('hands a reopened conversation the bridge with the tool instructions, as a new one, where the tool shows a server’s', async () => {
-    const bridge = { centraluTools: {} as CentraluTools, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
-    const serverChannel = { ...profile, capabilities: { ...profile.capabilities, instructionChannel: 'server' as const } }
-    const told = async (resumeExternalId?: string) => {
-      const w = world(base, { ...bridge, ...(resumeExternalId ? { resumeExternalId } : {}) }, serverChannel)
+  // An ACP tool takes no system prompt: Centralu's text leads the conversation's first prompt instead (#2633)
+  it("leads a new conversation's first prompt with Centralu's text, and neither a later prompt nor a reopened conversation's; the bridge carries no instructions", async () => {
+    const bridge = { centraluTools: { role: 'session' as const, run: async () => ({ text: '' }) }, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
+    const prompts = async (resumeExternalId: string | undefined, texts: string[]) => {
+      const w = world(base, { ...bridge, ...(resumeExternalId ? { resumeExternalId } : {}) })
       const s = await w.start()
-      const opened = w.peers[0]!.received.find((m) => m.method === (resumeExternalId ? 'session/load' : 'session/new')) as { params: { mcpServers: { env: { name: string; value: string }[] }[] } }
+      const peer = w.peers[0]!
+      const opened = peer.received.find((m) => m.method === (resumeExternalId ? 'session/load' : 'session/new')) as { params: { mcpServers: { env: { name: string }[] }[] } }
+      expect(opened.params.mcpServers[0]!.env.map((e) => e.name).sort()).toEqual(['CC_BRIDGE_TOKEN', 'CC_HOST_URL', 'CC_SESSION_ID'])
+      const sent: unknown[] = []
+      for (const [i, text] of texts.entries()) {
+        s.send(text)
+        sent.push(((await peer.next((m) => isPrompt(m) && JSON.stringify(m).includes(text))) as { params: { prompt: unknown } }).params.prompt)
+        peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
+        await w.event((e) => e.type === 'turn_complete' && w.events.filter((x) => x.type === 'turn_complete').length === i + 1)
+      }
       await s.dispose()
-      return opened.params.mcpServers[0]!.env.find((e) => e.name === 'CC_BRIDGE_INSTRUCTIONS')?.value
+      return sent
     }
-    const fresh = await told()
-    expect(fresh).toBeTruthy()
-    expect(await told(SID)).toBe(fresh)
+    expect(await prompts(undefined, ['first', 'second'])).toEqual([
+      [{ type: 'text', text: SHARED_PROMPT }, { type: 'text', text: 'first' }],
+      [{ type: 'text', text: 'second' }],
+    ])
+    expect(await prompts(SID, ['again'])).toEqual([[{ type: 'text', text: 'again' }]])
   })
 
   it('reports a conversation it cannot load, and does not start a new one in its place', async () => {
@@ -224,31 +235,6 @@ describe('the ACP session against a scripted agent', () => {
     expect(error.message).toMatch(/^Fake exited \(code 1\)\. stderr: connection reset/)
     expect(failureSentence(error.message)).toBe('Fake exited (code 1).')
     expect(isNetworkFailure(error.message)).toBe(false)
-  })
-
-  it('under Edits grants an edit inside the folder, and asks about a delete or a move there', async () => {
-    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'cc-acp-edits-')))
-    try {
-      const w = world(base, { cwd, permissionPreset: 'edits' })
-      const s = await w.start()
-      s.send('go')
-      const peer = w.peers[0]!
-      await peer.next(isPrompt)
-      const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }]
-      const ask = (kind: string, path: string) =>
-        peer.ask('session/request_permission', { sessionId: SID, options, toolCall: { toolCallId: `call-${kind}`, kind, title: kind, locations: [{ path: join(cwd, path) }] } })
-      expect(await ask('edit', 'a.ts')).toEqual({ outcome: { outcome: 'selected', optionId: 'yes' } })
-      void ask('delete', 'b.ts')
-      void ask('move', 'c.ts')
-      // A command always asks under Edits: once its card is up, the two before it have had theirs, or were granted
-      void ask('execute', 'd.ts')
-      await w.event((e) => e.type === 'approval_request' && e.detail.kind === 'command')
-      const cards = w.events.flatMap((e) => (e.type === 'approval_request' ? [e.detail.kind === 'file_edit' ? e.detail.path.slice(-4) : e.detail.kind] : []))
-      expect(cards).toEqual(['b.ts', 'c.ts', 'command'])
-      s.interrupt()
-    } finally {
-      rmSync(cwd, { recursive: true, force: true })
-    }
   })
 
   // #2479 (session-core §2.11, Q7): a limit and a refusal end the turn as one retryable error, the same for every tool

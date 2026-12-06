@@ -4,7 +4,6 @@ import type {
   AppId,
   AppPermission,
   AppUsage,
-  AppQuestion,
   AppReview,
   AppRun,
   AppVersions,
@@ -147,10 +146,6 @@ export interface AppsPort {
   errors(appId: AppId, projectId: string | null, machine?: MachineRef): Promise<{ latest: AppErrorBundle | null; recent: AppErrorBundle[] }>
   reach(sessionId: string, appId: AppId, projectId: string | null): Promise<AppReach>
   sendError(appId: AppId, projectId: string | null, at: number, machine?: MachineRef): Promise<{ sessionId: string }>
-  /** A chain started in a session asks on its approval card (`capability`) instead (M4 D-4) */
-  questions(): Promise<AppQuestion[]>
-  /** Remembered for that app and capability; rejected when the question is closed */
-  answerQuestion(questionId: string, decision: 'allow' | 'deny'): Promise<void>
   permissions(appId: AppId, projectId: string | null, machine?: MachineRef): Promise<AppPermission[]>
   forgetPermission(appId: AppId, projectId: string | null, capability: string, machine?: MachineRef): Promise<void>
   usage(appId: AppId, projectId: string | null, machine?: MachineRef): Promise<AppUsage>

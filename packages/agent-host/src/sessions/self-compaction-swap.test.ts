@@ -6,11 +6,11 @@ import { createRpcHandler } from '../rpc.js'
 import { tempRoot } from '../temp-dir.test-helpers.js'
 import { FakeAdapter, FakeHandle, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { THEN_SETTLE_MS } from './self-compaction.js'
 
 /**
- * A `compact_self` with a `then` across a restart (#2024). Two session managers over one store: the leaving host ends its processes
+ * A `sessions compact` with a `then` across a restart (#2024). Two session managers over one store: the leaving host ends its processes
  * (`disposeAll`), the next one comes up with none. The step goes exactly once, and when the new host cannot tell whether the compaction
  * happened the session is told.
  */
@@ -19,7 +19,7 @@ const STEP = 'Continue with step 3 of the plan in docs/x.md'
 
 let store: Store
 let events: NormalizedEvent[]
-const hosts: SessionManager[] = []
+const hosts: HostSessionManager[] = []
 const dir = projectDirs()
 
 beforeEach(() => {
@@ -40,7 +40,7 @@ function host() {
   claude.compactCommand = (focus) => (focus ? `/compact ${focus}` : '/compact')
   ;(claude.capabilities as { backgroundTasks: boolean }).backgroundTasks = true
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tempRoot('compact-then-home-') })
+  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tempRoot('compact-then-home-') })
   hosts.push(mgr)
   return { mgr, claude, rpc: createRpcHandler(mgr, adapters) }
 }
@@ -48,13 +48,13 @@ function host() {
 /** A session on the first host that asked to be compacted with a step, up to the point `until` names */
 async function asking(a: ReturnType<typeof host>, until: 'asked' | 'sent' | 'compacted') {
   const p = (await trustedProject(a.rpc, dir('compact-then-'))) as { id: string }
-  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir('compact-then-cwd-'), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir('compact-then-cwd-'), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
   const tools = a.claude.lastCentraluTools!
   const h = a.claude.last!
   await a.mgr.inputs.send(s.id, 'hello')
   h.emitContext(150_000, 200_000)
   h.emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
-  expect(tools.compactSelf!(undefined, STEP).text).toMatch(/with your `then`/)
+  expect((await tools.run('sessions', { action: 'compact', args: { then: STEP } })).text).toMatch(/with your `then`/)
   if (until !== 'asked') {
     h.finishTurn()
     expect(h.sent).toEqual(['hello', '/compact'])
@@ -74,7 +74,7 @@ const lastHandle = (h: ReturnType<typeof host>): FakeHandle => {
 }
 const stepsSentTo = (h: FakeHandle) => h.sent.filter((t) => t.includes(STEP))
 
-describe('compact_self then across a restart (#2024)', () => {
+describe('sessions compact with then across a restart (#2024)', () => {
   it('wakes a session with no process for the step after a restart, when the compaction was reported, and the leaving host sends nothing', async () => {
     const a = host()
     const { id, h } = await asking(a, 'compacted')

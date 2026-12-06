@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
-import type { ChildRunResult, LinkedSessions } from '../adapters/contract.js'
+import { START_TEXTS } from '../tools/start-texts.js'
+import { REMOTE_START_TEXTS } from '../tools/remote-texts.js'
+import type { AcrossFact } from '../mail/across-fact.js'
+import type { StartTold } from './start-facts.js'
+import { PRESET_ASKS, asksAbout, sessionLiveDefaults, type PresetAction, type SessionInfo } from '@cc/protocol'
+import type { ChildRunResult, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import type { LinkedTasks, TaskStanding } from '../mail/delegation.js'
+import type { LinkedMail } from './delegation-host.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { raceBound } from '../timing.js'
-import { AGENT_DEPTH_SETTING, agentDepthKey } from './agent-depth.js'
 import { ChildOwnership } from './child-ownership.js'
-import { RemoteAgents, REMOTE_AGENTS_KEY, linkedWords, type RemoteAgentsHost } from './remote-agents.js'
-import { NO_WORDS } from './ask-project.js'
+import { RemoteAgents, REMOTE_AGENTS_KEY, type RemoteAgentsHost } from './remote-agents.js'
+import type { StartPlace } from './ports.js'
+import { REGISTRY_TEXTS } from '../tools/project-texts.js'
 import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js'
+
+/** The task mail's link dropped */
+const DROPPED: AcrossFact = { fact: 'away', computer: 'Box' }
 
 /**
  * A child on a linked machine as the hub keeps it (#1038), over stand-ins for the link and the mailbox: what a start and a send rest on in the
@@ -18,7 +24,7 @@ import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js
  */
 
 const CHILD = 'm1.c1'
-const caller = { id: 'h1', name: 'Parent', projectId: 'p1', kind: 'worker', tool: 'claude', permissionPreset: 'normal', ...sessionLiveDefaults() } as unknown as SessionInfo
+const caller = { id: 'h1', name: 'Parent', projectId: 'p1', kind: 'worker', tool: 'claude', permissionPreset: 'ask', level: 1, ...sessionLiveDefaults() } as unknown as SessionInfo
 
 /** The machine as the hub's reader sees it: one child, its state there and its background work as relayed */
 class Machine {
@@ -27,20 +33,19 @@ class Machine {
   made = 0
   deleted: string[] = []
   interrupted = 0
-  cut: { reason: string; at: number } | undefined
-  reader(): LinkedSessions {
+  cut: OrchestratedSession['interruption']
+  /** Typed by the members it fakes, so a change to one of them breaks the build here */
+  reader(): Pick<LinkedSessions, 'read' | 'list' | 'machineLinked' | 'machineNamed' | 'createSession' | 'projects' | 'origin' | 'interrupt' | 'deleteSession'> {
     return {
       read: async () => ({ ok: true, state: this.state, lines: [] }),
       list: async () => (this.made || this.listed ? [{ sessionId: CHILD, name: 'Child', project: 'app', state: this.state, tool: 'claude', preview: '', machine: 'Box', ...(this.cut ? { interruption: this.cut } : {}) }] : []),
       machineLinked: () => true,
       machineNamed: (n: string) => (n === 'Box' ? { id: 'm1', name: 'Box' } : null),
-      lastWords: async () => ({ ok: true as const, text: 'the answer there', length: 0, seq: null }),
-      cards: async () => ({ ok: true, cards: [] }),
       createSession: async () => {
         this.made++
         return { ok: true, sessionId: CHILD, name: 'Child' }
       },
-      projects: async () => ({ projects: [{ id: 'm1.p', machineId: 'm1', machine: 'Box', name: 'app', path: '/app' }], away: [] }),
+      projects: async () => ({ projects: [{ id: 'm1.p', machineId: 'm1', machine: 'Box', name: 'app', path: '/app', defaultTool: null }], away: [], machines: [{ machine: 'Box', machineId: 'm1' }] }),
       origin: async () => ({ ok: true, origin: 'git@github.com:me/app.git' }),
       interrupt: async () => {
         this.interrupted++
@@ -50,64 +55,24 @@ class Machine {
         this.deleted.push(id)
         return { ok: true }
       },
-    } as unknown as LinkedSessions
+    }
   }
   /** Listed though no start made it: a child the record names already */
   listed = false
 }
 
-/** The mailbox's work across the link, as `LinkedTasks` gives it: each task sent, and how each stands */
-class Tasks {
-  readonly sent: { callerId: string; childId: string; text: string; task: unknown }[] = []
-  readonly standing = new Map<string, TaskStanding>()
-  readonly withdrawn: string[] = []
+/** The mailbox's mail to a child across the link, as `LinkedMail` gives it: each task mail sent */
+class Mail {
+  readonly sent: { callerId: string; childId: string; text: string }[] = []
   readonly gone: string[] = []
-  readonly answered: string[] = []
-  refusal: string | null = null
-  /** The link is down: each task is held there for it */
-  held = false
-  private readonly listeners = new Set<() => void>()
+  refusal: AcrossFact | null = null
   private n = 0
-  /** The report on task `id` comes back */
-  report(id: string, s: TaskStanding): void {
-    this.standing.set(id, s)
-    for (const l of this.listeners) l()
-  }
-  api(): LinkedTasks {
+  api(): LinkedMail {
     return {
-      send: async (callerId, childId, text, task) => {
-        if (this.refusal) return { ok: false, why: 'older', text: this.refusal }
-        const id = `hub.m_${++this.n}`
-        this.sent.push({ callerId, childId, text, task })
-        this.standing.set(id, { state: 'open' })
-        return { ok: true, messageId: id, to: 'Child', address: childId, computer: 'Box', ...(this.held ? { held: true as const } : {}) }
-      },
-      open: () => [...this.standing].reverse().find(([, s]) => s.state === 'open')?.[0],
-      standing: (id) => this.standing.get(id) ?? { state: 'open' },
-      lastAnswer: () => [...this.standing.values()].reverse().flatMap((s) => (s.state === 'reported' && s.answer ? [s.answer] : []))[0],
-      settled: (id, boundMs, { signal, until } = {}) => {
-        const reported = new Promise<'settled'>((resolve) => {
-          const check = () => (this.standing.get(id) ?? { state: 'open' }).state !== 'open' && resolve('settled')
-          this.listeners.add(check)
-          check()
-        })
-        return raceBound(until ? Promise.race([reported, until.then(() => 'settled' as const)]) : reported, boundMs, signal)
-      },
-      asks: () => [],
-      shown: (address) => address,
-      refusal: () => this.refusal,
-      keep: () => {},
-      holdReports: () => () => {},
-      withdrawAsks: () => 0,
-      withdraw: (callerId) => {
-        let n = 0
-        for (const [id, s] of this.standing) {
-          if (s.state !== 'open') continue
-          this.standing.set(id, { state: 'ended', why: 'withdrawn' })
-          n++
-        }
-        this.withdrawn.push(callerId)
-        return n
+      send: async (callerId, childId, text) => {
+        if (this.refusal) return { ok: false, why: 'link_down', said: this.refusal }
+        this.sent.push({ callerId, childId, text })
+        return { ok: true, messageId: `hub.m_${++this.n}`, to: 'Child', address: childId, computer: 'Box' }
       },
       gone: (childId) => void this.gone.push(childId),
     }
@@ -116,27 +81,34 @@ class Tasks {
 
 let store: Store
 let machine: Machine
-let tasks: Tasks
+let mail: Mail
 let meta: Map<string, SessionInfo>
 let told: string[]
 /** What a test puts in place of the manager's members (its cards, its `auto` boundary) */
 let more: Record<string, unknown>
 
+/** The session manager's `presetAsks` as it is: the caller's preset read against the table, a crossing let through logged */
+function presetAsks(id: string, action: PresetAction, risky: boolean, log?: string): boolean {
+  const preset = meta.get(id)?.permissionPreset ?? 'ask'
+  if (asksAbout(preset, action, risky)) return true
+  if (log) console.error(`[permissions] ${preset} session ${id}: ${log} allowed`)
+  return false
+}
+
 function agents(): RemoteAgents {
-  const children = new ChildOwnership(store)
-  children.onAnswered((callerId, childId) => {
-    tasks.answered.push(`${callerId}>${childId}`)
-    return true
-  })
+  const children = new ChildOwnership()
   const host = {
     children,
     store,
     linkedReader: machine.reader(),
-    linkedTasks: tasks.api(),
+    linkedMail: mail.api(),
     meta,
-    linkedReports: { tasksOf: () => linkedWork },
-    tellSession: async (_to: string, text: string) => void told.push(text),
-    autoBoundaryOpen: () => false,
+    notice: (_to: string, text: string) => void told.push(text),
+    tellStart: (_to: string, t: StartTold) => void told.push(START_TEXTS.told(t)),
+    startTexts: START_TEXTS,
+    remoteTexts: REMOTE_START_TEXTS,
+    registryTexts: REGISTRY_TEXTS,
+    presetAsks,
     emit: () => {},
     uiPreferences: () => ({}),
     adapters: new Map(),
@@ -147,190 +119,184 @@ function agents(): RemoteAgents {
   } as unknown as RemoteAgentsHost
   // The manager's project-trust gate over this host's store and its `auto` (#2159)
   const registry = new ProjectRegistry(host as unknown as ProjectRegistryHost)
-  const ra = new RemoteAgents(Object.assign(host, { trustGate: (...a: Parameters<typeof registry.trustGate>) => registry.trustGate(...a) }), { agentCeilingError: () => null, reservePlace: () => ({ release: () => {} }) })
-  ra.machineTasks = () => true
+  const ra = new RemoteAgents(Object.assign(host, { trustGate: (...a: Parameters<typeof registry.trustGate>) => registry.trustGate(...a) }))
   ra.restore()
   return ra
 }
-/** The child's background work as its machine last relayed it (`LinkedReports.tasksOf`) */
-let linkedWork: { id: string; kind: string; description: string; status: string }[]
 
 beforeEach(() => {
   store = new Store()
   store.projects.addProject({ id: 'p1', path: '/p', name: 'p' })
   store.projects.setProjectTrusted('p1', true)
   machine = new Machine()
-  tasks = new Tasks()
+  mail = new Mail()
   meta = new Map([[caller.id, caller]])
   told = []
   more = {}
-  linkedWork = []
 })
 afterEach(() => store.close())
 
-const start = (ra: RemoteAgents, o: Record<string, unknown> = {}) => ra.startAgent('h1', { task: 'TASK-TEXT', machine: 'Box', wait: false, ...o })
-const act = (ra: RemoteAgents, action: string, o: Record<string, unknown> = {}, signal?: AbortSignal): Promise<ChildRunResult> =>
-  ra.agentSession('h1', ra.of(CHILD)!, { sessionId: CHILD, action, ...o } as never, signal)
-const send = (ra: RemoteAgents, text: string) => ra.send('h1', ra.of(CHILD)!, text)
+/**
+ * A start. One behind the card answers "pending" at once (design §3), and how it ended is the notice its caller is told (design §12): read
+ * back here as a result, `text` the started line, `error` the line that says why it was not started
+ */
+const start = async (ra: RemoteAgents, o: Record<string, unknown> = {}, place: StartPlace = ownPlace()): Promise<ChildRunResult | { ok: true; text: string }> => {
+  const r = await ra.start('h1', { task: 'TASK-TEXT', machine: 'Box', ...o }, place)
+  if (!r.ok || r.state !== 'pending') return r
+  const before = told.length
+  await vi.waitFor(() => expect(told.length).toBeGreaterThan(before), { timeout: 15_000 * SLOW })
+  const text = told.at(-1)!
+  return text.startsWith('Started') ? { ok: true, text } : { ok: false, error: text }
+}
+/** The place sessions-across.ts gives a start that names no project: the caller's own, if it is registered */
+const ownPlace = (): StartPlace => {
+  const own = store.projects.listProjects().find((p) => p.id === meta.get('h1')?.projectId)
+  return { here: own ? { id: own.id, name: own.name } : null, anywhere: false }
+}
 
-describe('the work a start and a send give a child on a linked machine (#1948 step 6)', () => {
-  it("gives the start's task, framed, as a task across the link from the caller", async () => {
+/*
+ * A start in a linked machine's project (design §6): a session there, never above the caller's preset and `normal` at most on the link, with the
+ * task as mail across the link that needs its reply
+ */
+describe("a start in a linked machine's project", () => {
+  const far = { id: 'm1.p9', name: 'far', machine: 'Box', machineId: 'm1', path: '/x', defaultTool: null }
+  /** The Assistant's start there, which asks nothing (owner 12-05 B-21) */
+  const made = (ra: RemoteAgents, o: Record<string, unknown> = {}) => ra.start('h1', { task: 'go', ...o }, { here: null, there: far, anywhere: true })
+
+  it("sends the task as mail that needs its reply, and names that mail; the caller's preset goes with the request", async () => {
     const ra = agents()
-    expect(await start(ra)).toMatchObject({ ok: true, state: 'working', reported: true, sessionId: CHILD })
-    expect(tasks.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: expect.stringContaining('TASK-TEXT'), task: { origin: 'start_agent' } }])
-    expect(tasks.sent[0]!.text).toContain('gives you this task through Centralu\'s start_agent')
+    meta.set('h1', { ...caller, permissionPreset: 'ask' })
+    expect(await made(ra)).toMatchObject({ ok: true, state: 'working', sessionId: CHILD, taskMail: 'hub.m_1' })
+    expect(mail.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'go' }])
   })
 
-  it('gives more work as a task of agent_session, busy there or not: the machine holds it', async () => {
-    const ra = agents()
-    await start(ra)
-    machine.state = 'working'
-    expect(await send(ra, 'and this')).toMatchObject({ ok: true, state: 'working', reported: true })
-    expect(tasks.sent.at(-1)).toEqual({ callerId: 'h1', childId: CHILD, text: 'and this', task: { origin: 'agent_session' } })
+  // Re-check RM3: the table alone decides, so a row changed changes the start as a whole
+  it('follows PRESET_ASKS.machineStart: an ask row flipped to never starts with no card and keeps its ask child', async () => {
+    const asked: unknown[] = []
+    more = { hostCards: { askHost: async (_id: string, d: unknown) => (asked.push(d), 'allow') } }
+    const rows = PRESET_ASKS.ask as Record<PresetAction, string>
+    const row = rows.machineStart
+    rows.machineStart = 'never'
+    try {
+      expect(await start(agents())).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
+      expect(asked).toEqual([])
+      expect(machine.deleted).toEqual([])
+    } finally {
+      rows.machineStart = row
+    }
   })
 
-  it('answers a start that waits, and a send, whose task is held for the link at once, saying so', async () => {
+  it("carries an auto caller's auto for that machine's own switch to take, normal at most otherwise", async () => {
+    const seen: unknown[] = []
+    const reader = machine.reader()
+    more = { linkedReader: { ...reader, createSession: async (_p: unknown, o: unknown) => (seen.push(o), { ok: true, sessionId: CHILD, name: 'Child' }) } }
     const ra = agents()
-    tasks.held = true
-    expect(await start(ra, { wait: true })).toMatchObject({ ok: true, state: 'working', notice: expect.stringContaining('Box is not reachable right now, so it is held here') })
-    expect(await act(ra, 'send', { text: 'and this' })).toMatchObject({ ok: true, state: 'working', notice: expect.stringContaining('Box is not reachable right now, so it is held here') })
+    meta.set('h1', { ...caller, permissionPreset: 'auto' })
+    await made(ra)
+    meta.set('h1', { ...caller, permissionPreset: 'ask' })
+    await made(ra)
+    expect(seen).toEqual([
+      { tool: 'claude', name: 'go', preset: 'ask', callerPreset: 'auto' },
+      { tool: 'claude', name: 'go', preset: 'ask', callerPreset: 'ask' },
+    ])
   })
 
-  it("says the machine's refusal of a send in its words", async () => {
+  // §2 item 6: W20 "in Centralu on ijun1, in a new worktree"
+  it('makes it in a new worktree there when asked, on a branch named from its task', async () => {
+    const seen: unknown[] = []
+    const reader = machine.reader()
+    more = { linkedReader: { ...reader, createSession: async (_p: unknown, o: unknown) => (seen.push(o), { ok: true, sessionId: CHILD, name: 'Child' }) } }
+    expect(await made(agents(), { worktree: true })).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
+    expect(seen).toEqual([{ tool: 'claude', preset: 'ask', callerPreset: 'ask', worktreeBranch: expect.stringMatching(/^centralu\/go-/) }])
+  })
+
+  it("keeps the child as the caller's, as a start on a machine does: its record, and its owner told to the windows", async () => {
+    const events: unknown[] = []
+    more = { emit: (e: unknown) => void events.push(e) }
     const ra = agents()
-    await start(ra)
-    tasks.refusal = 'Box runs an older Centralu, which takes no work from this computer. Update Centralu on Box.'
-    expect(await send(ra, 'and this')).toEqual({ ok: false, error: 'Could not send to "Child" on Box: Box runs an older Centralu, which takes no work from this computer. Update Centralu on Box.' })
+    await made(ra)
+    expect(ra.of(CHILD)).toMatchObject({ callerId: 'h1', machineId: 'm1', project: 'far' })
+    expect(events).toContainEqual({ type: 'session_owner', sessionId: CHILD, askedBy: 'h1', parentSessionId: null })
+  })
+
+  it("answers a task mail that failed with its error as it is (owner 12-05 Q2)", async () => {
+    mail.refusal = DROPPED
+    expect(await made(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.taskRefused(DROPPED) })
+  })
+
+  /*
+   * A caller that starts only in its own project (owner 12-05 B-21): the linked project named is its own when it is a checkout of its
+   * project's repository, the same `origin` as a start on a machine finds; it is made there behind the machine's card, as that start is
+   */
+  describe('named by a caller that starts only in its own project', () => {
+    const own = { id: 'p1', name: 'p' }
+    it('is made there behind the card when it has the same origin as its project', async () => {
+      const asked: unknown[] = []
+      more = { hostCards: { askHost: async (_id: string, d: unknown) => (asked.push(d), 'allow') } }
+      const ra = agents()
+      expect(await start(ra, { machine: undefined }, { here: own, there: far, anywhere: false })).toMatchObject({ ok: true, text: expect.stringContaining('in far on Box') })
+      expect(asked).toHaveLength(1)
+      expect(ra.of(CHILD)).toMatchObject({ callerId: 'h1', project: 'far' })
+    })
+
+    it('is refused with the way to the Assistant when its origin is another', async () => {
+      more = { linkedReader: { ...machine.reader(), origin: async () => ({ ok: true, origin: 'git@github.com:me/other.git' }) } }
+      expect(await start(agents(), { machine: undefined }, { here: own, there: far, anywhere: false })).toEqual({ ok: false, error: START_TEXTS.otherProject('far') })
+      expect(machine.made).toBe(0)
+    })
+  })
+})
+
+describe('the work a start gives a child on a linked machine (#1948 step 6)', () => {
+  it("gives the start's task as it was written, as mail across the link from the caller that needs its reply (design §5, §12: no frame)", async () => {
+    const ra = agents()
+    expect(await start(ra)).toMatchObject({ ok: true, text: expect.stringContaining(`Started "Child" (${CHILD}) in app on Box, as your child. The task went to it as hub.m_1`) })
+    expect(mail.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'TASK-TEXT' }])
   })
 
   it("says that this computer's mail is not running, not that the machine is older, when there is no mail to carry the work", async () => {
-    const ra = agents()
-    await start(ra)
-    more = { linkedTasks: null }
+    more = { linkedMail: null }
     const without = agents()
     expect(await start(without)).toEqual({ ok: false, error: 'Nothing was made on Box: this computer gives work to another machine only by mail, and its mail is not running.' })
-    expect(await send(without, 'and this')).toEqual({ ok: false, error: 'Could not send to "Child" on Box: this computer gives work to another machine only by mail, and its mail is not running.' })
   })
 
-  it('refuses a start on a machine that takes no tasks before its card, and makes nothing there', async () => {
-    const askHost = vi.fn(async () => 'allow')
-    more = { hostCards: { askHost } }
+  it('keeps the child it made and answers the task mail that failed with its error as it is (owner 12-05 Q2)', async () => {
     const ra = agents()
-    ra.machineTasks = () => false
-    expect(await start(ra)).toEqual({ ok: false, error: 'Box runs an older Centralu, which takes no work from this computer. Update Centralu on Box, or start the session here.' })
-    expect(askHost).not.toHaveBeenCalled()
+    mail.refusal = DROPPED
+    expect(await start(ra)).toEqual({ ok: false, error: START_TEXTS.told({ notStarted: { task: 'TASK-TEXT', why: REMOTE_START_TEXTS.taskRefused(DROPPED) } }) })
+    expect(ra.of(CHILD)).toBeTruthy()
+  })
+})
+
+/*
+ * The project a start with `machine` makes its child in (S3-18, end-S1 pass §2 item 4): the machine's checkout of the project placed, the
+ * caller's own when it names none; with none at all, refused. The linked project named, on that machine, is the start in its project
+ */
+describe('the project a start on a machine goes to', () => {
+  it('is the checkout there of another project named, which is gated as its own', async () => {
+    store.projects.addProject({ id: 'p2', path: '/p2', name: 'other' })
+    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, anywhere: true })).toMatchObject({ ok: false, error: expect.stringContaining('"other" is not trusted') })
+    store.projects.setProjectTrusted('p2', true)
+    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, anywhere: true })).toMatchObject({ ok: true, text: expect.stringContaining('in app on Box') })
+  })
+
+  it('is refused for a caller with no project that names none, as the Assistant (owner question, S3-18)', async () => {
+    meta.set('h1', { ...caller, projectId: null, kind: 'assistant' })
+    expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.machineNeedsProject })
     expect(machine.made).toBe(0)
   })
 
-  it('keeps the child it made and says so when the machine did not take its task', async () => {
-    const ra = agents()
-    tasks.refusal = 'the link dropped'
-    expect(await start(ra)).toEqual({ ok: false, error: `The session "Child" [${CHILD}] was made on Box but did not take the task: the link dropped. Send it again by mail, or delete it with agent_session.` })
-    expect(ra.of(CHILD)).toBeTruthy()
+  it("is the Assistant's too once it names a project", async () => {
+    meta.set('h1', { ...caller, projectId: null, kind: 'assistant' })
+    expect(await start(agents(), {}, { here: { id: 'p1', name: 'p' }, anywhere: true })).toMatchObject({ ok: true, text: expect.stringContaining('in app on Box') })
   })
 
-  it('a difficulty with no model set for the tool says so, naming the machine as what picks the model (#2350)', async () => {
-    const r = await start(agents(), { difficulty: 'heavy' })
-    expect(r).toMatchObject({ ok: true, notice: expect.stringMatching(/no heavy model is set for \S+; it runs on the model Box picks for it/) })
-  })
-
-  it("stops the child there and withdraws the caller's open tasks to it", async () => {
-    const ra = agents()
-    await start(ra)
-    expect(await act(ra, 'stop')).toMatchObject({ ok: true, state: 'stopped' })
-    expect(machine.interrupted).toBe(1)
-    expect(tasks.withdrawn).toEqual(['h1'])
-    expect([...tasks.standing.values()]).toEqual([{ state: 'ended', why: 'withdrawn' }])
-  })
-})
-
-describe('a call that waits on a child on a linked machine reads the report on its task (#1948 step 6)', () => {
-  it("answers with the child's words once the report comes back, and marks the reports read for the caller", async () => {
-    const ra = agents()
-    await start(ra)
-    const waiting = act(ra, 'wait')
-    tasks.report('hub.m_1', { state: 'reported', outcome: 'finished', answer: 'the answer…', owner: 'session:hub/h1' })
-    expect(await waiting).toMatchObject({ ok: true, state: 'done', answer: 'the answer there', notice: expect.stringContaining('works on Box') })
-    expect(tasks.answered).toEqual([`h1>${CHILD}`])
-  })
-
-  it('answers a failed turn with its kind, and a task that ended with no report as that', async () => {
-    const ra = agents()
-    await start(ra)
-    let waiting = act(ra, 'wait')
-    tasks.report('hub.m_1', { state: 'reported', outcome: 'failed', error: 'network', owner: 'session:hub/h1' })
-    expect(await waiting).toEqual({ ok: false, error: `"Child" [${CHILD}] on Box did not finish: network. Tell the person, or give it a clearer task.` })
-    await send(ra, 'again')
-    waiting = act(ra, 'wait')
-    tasks.report('hub.m_2', { state: 'ended', why: 'gone' })
-    expect(await waiting).toEqual({ ok: false, error: `"Child" [${CHILD}] on Box did not finish: its task there ended with no report (gone).` })
-  })
-
-  it('says a paused turn leaves its final report to come as mail', async () => {
-    const ra = agents()
-    await start(ra)
-    const waiting = act(ra, 'wait')
-    tasks.report('hub.m_1', { state: 'reported', outcome: 'paused', owner: 'session:hub/h1' })
-    expect(await waiting).toMatchObject({ ok: true, state: 'done', notice: expect.stringContaining('a final report follows when that work ends') })
-  })
-
-  it('ends at once when the child is deleted there, and when the call is cancelled', async () => {
-    const ra = agents()
-    await start(ra)
-    const waiting = act(ra, 'wait')
-    ra.observe({ type: 'session_deleted', sessionId: CHILD })
-    expect(await waiting).toEqual({ ok: false, error: `"Child" [${CHILD}] was deleted on Box before it finished.` })
-    expect(ra.of(CHILD)).toBeUndefined()
-    const other = agents()
-    await start(other)
-    const ctl = new AbortController()
-    const cancelled = act(other, 'wait', {}, ctl.signal)
-    ctl.abort()
-    expect(await cancelled).toEqual({ ok: false, error: 'The call was cancelled; "Child" was left running on Box.' })
-  })
-
-  it("reads a child with no open task of the caller's by its state word, and at rest by the answer its last report kept, nothing of another's turn", async () => {
-    machine.listed = true
-    store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ sessionId: CHILD, callerId: 'h1', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'app', startedAt: 1 }]))
-    const fresh = agents()
-    machine.state = 'working'
-    expect(await act(fresh, 'status')).toMatchObject({ ok: true, state: 'working', reported: false })
-    machine.state = 'idle'
-    expect(await act(fresh, 'wait')).toMatchObject({ ok: true, state: 'at_rest', answer: '(no report on a task you gave it has come back)' })
-  })
-})
-
-describe('a child on a linked machine, as agent_session list shows it (#1038 review)', () => {
-  beforeEach(() => {
-    machine.listed = true
-    store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ sessionId: CHILD, callerId: 'h1', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'app', startedAt: 1 }]))
-  })
-
-  it("lists the child's state as its machine reports it", async () => {
-    const ra = agents()
-    machine.state = 'working'
-    expect(await ra.rows('h1')).toEqual([expect.objectContaining({ sessionId: CHILD, state: 'working', machine: 'Box' })])
-    machine.state = 'waiting_approval'
-    expect(await ra.rows('h1')).toEqual([expect.objectContaining({ state: 'waiting' })])
-    machine.state = 'idle'
-    expect(await ra.rows('h1')).toEqual([expect.objectContaining({ state: 'finished' })])
-  })
-
-  // #2146: its turn ended there while its own background work runs, as its machine relays that work
-  it('lists the child as paused while its machine lists its own background work running after its turn', async () => {
-    const ra = agents()
-    machine.state = 'waiting_input'
-    linkedWork = [{ id: 'a1', kind: 'agent', description: 'review', status: 'running' }]
-    expect(await ra.rows('h1')).toEqual([expect.objectContaining({ state: 'paused' })])
-    linkedWork = [{ id: 'a1', kind: 'agent', description: 'review', status: 'completed' }]
-    expect(await ra.rows('h1')).toEqual([expect.objectContaining({ state: 'finished' })])
-  })
-
-  it('lists the child as stopped, never paused, when its turn there was cut short with its work still running (#2146 review)', async () => {
-    const ra = agents()
-    linkedWork = [{ id: 'a1', kind: 'agent', description: 'review', status: 'running' }]
-    machine.cut = { reason: 'interrupted', at: 5 }
-    expect(await ra.rows('h1')).toEqual([expect.objectContaining({ state: 'stopped' })])
+  it("is the linked project named when it is on that machine, made there for the Assistant with no checkout looked for", async () => {
+    const far = { id: 'm1.p9', name: 'far', machine: 'Box', machineId: 'm1', path: '/x', defaultTool: null }
+    const origin = vi.fn(async () => ({ ok: true, origin: null }))
+    more = { linkedReader: { ...machine.reader(), origin } }
+    expect(await start(agents(), {}, { here: null, there: far, anywhere: true })).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
+    expect(origin).not.toHaveBeenCalled()
   })
 })
 
@@ -345,8 +311,8 @@ describe('a record an older build kept', () => {
     store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, owed: {}, whose: 'caller', sent: 'TASK', turn: 't1', given: [3], queued: [{ id: 'q', text: 'x' }] }]))
     agents()
     expect(told).toEqual([
-      `[Centralu] Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. read_session(sessionId="${CHILD}") shows where it stands.\n` +
-        '[Centralu] Centralu was updated while a message from this session waited for "Child" on Box to be free. It was not sent; send again what still matters.',
+      `Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "${CHILD}"}) shows where it stands.\n` +
+        'Centralu was updated while a message from this session waited for "Child" on Box to be free. It was not sent; send again what still matters.',
     ])
     expect(JSON.parse(store.settings.appSetting(REMOTE_AGENTS_KEY)!)).toEqual([legacy])
     agents()
@@ -357,15 +323,15 @@ describe('a record an older build kept', () => {
     store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, owed: {} }, { ...legacy, sessionId: 'm1.c2', name: 'Other', owed: {} }]))
     agents()
     expect(told).toEqual([
-      `[Centralu] Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. read_session(sessionId="${CHILD}") shows where it stands.\n` +
-        '[Centralu] Centralu was updated while "Other" on Box was working on a task from this session, so its report will not arrive. read_session(sessionId="m1.c2") shows where it stands.',
+      `Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "${CHILD}"}) shows where it stands.\n` +
+        'Centralu was updated while "Other" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "m1.c2"}) shows where it stands.',
     ])
   })
 
   it('tells the caller of messages it held for a busy child, owed nothing else, that they were not sent', () => {
     store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, queued: [{ id: 'q1', text: 'x' }, { id: 'q2', text: 'y' }] }]))
     agents()
-    expect(told).toEqual(['[Centralu] Centralu was updated while 2 messages from this session waited for "Child" on Box to be free. They were not sent; send again what still matters.'])
+    expect(told).toEqual(['Centralu was updated while 2 messages from this session waited for "Child" on Box to be free. They were not sent; send again what still matters.'])
     expect(JSON.parse(store.settings.appSetting(REMOTE_AGENTS_KEY)!)).toEqual([legacy])
   })
 
@@ -378,101 +344,35 @@ describe('a record an older build kept', () => {
 })
 
 /*
- * #1161: a reader from before `agentInstructions` and `deleteAgentChild` (a build that predates them, a stand-in), or one whose new calls fail or
- * never answer, starts and deletes as it did before
- */
-describe('a reader from before #1161, or one whose new calls fail', () => {
-  const withReader = (extra: Partial<LinkedSessions>, listed?: string) => {
-    const plain = Machine.prototype.reader.bind(machine)
-    machine.reader = () => {
-      const r = plain()
-      const projects = listed === undefined ? r.projects : async () => ({ projects: [{ id: 'm1.p', machineId: 'm1', machine: 'Box', name: 'app', path: '/app', defaultTool: null, agentInstructions: listed }], away: [] })
-      return { ...r, projects, ...extra } as LinkedSessions
-    }
-    return agents()
-  }
-
-  it('starts the child with what the machine listed when the reader has no agentInstructions, and with none when it listed none', async () => {
-    expect(await start(withReader({}, 'LISTED-TEXT'))).toMatchObject({ ok: true })
-    expect(tasks.sent[0]!.text).toContain('LISTED-TEXT')
-    expect(await start(withReader({}))).toMatchObject({ ok: true })
-    expect(tasks.sent[1]!.text).toContain('TASK-TEXT')
-    expect(tasks.sent[1]!.text).not.toContain('standing instructions')
-  })
-
-  it('starts the child with what the machine listed when the read throws', async () => {
-    expect(await start(withReader({ agentInstructions: async () => { throw new Error('the link broke') } }, 'LISTED-TEXT'))).toMatchObject({ ok: true })
-    expect(tasks.sent[0]!.text).toContain('LISTED-TEXT')
-  })
-
-  it('starts the child with what the machine listed when the read never answers', async () => {
-    expect(await start(withReader({ agentInstructions: () => new Promise(() => {}) }, 'LISTED-TEXT'))).toMatchObject({ ok: true })
-    expect(tasks.sent[0]!.text).toContain('LISTED-TEXT')
-  }, 20_000 * SLOW)
-
-  it('deletes a worktree child as before when the reader has no deleteAgentChild, and answers when the call throws', async () => {
-    let ra = withReader({})
-    expect(await start(ra, { branch: 'feat-x' })).toMatchObject({ ok: true })
-    expect(await act(ra, 'delete')).toMatchObject({ ok: true, state: 'deleted', notice: expect.stringContaining('its worktree there, on feat-x, stays') })
-    ra = withReader({ deleteAgentChild: async () => { throw new Error('the link broke') } })
-    expect(await start(ra, { branch: 'feat-x' })).toMatchObject({ ok: true })
-    expect(await act(ra, 'delete')).toMatchObject({ ok: false, error: expect.stringContaining('the link broke') })
-  })
-})
-
-/*
  * What a start and a send on a linked machine rest on in the caller (#1038, #2159): the checks of a local start, read again after the card
  * and before each send. An `auto` caller in an untrusted project is refused as any other (#2643)
  */
-describe('what a start and a send on a linked machine rest on in the caller', () => {
-  /** The session manager's `auto` boundary as it is: open for an `auto` caller, logged when it names what it opens */
-  const autoBoundaryOpen = (id: string, boundary?: string) => {
-    if (meta.get(id)?.permissionPreset !== 'auto') return false
-    if (boundary) console.error(`[permissions] auto session ${id}: ${boundary} allowed`)
-    return true
-  }
+describe('what a start on a linked machine rests on in the caller', () => {
   const asAuto = () => meta.set(caller.id, { ...caller, permissionPreset: 'auto' })
   let log: ReturnType<typeof vi.spyOn>
   beforeEach(() => {
     log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    more = { autoBoundaryOpen }
+    more = {}
   })
   afterEach(() => log.mockRestore())
-
-  it('refuses a start whose project the person stopped trusting while its card stood, in the words of a local start', async () => {
-    more = { autoBoundaryOpen, hostCards: { askHost: async () => (store.projects.setProjectTrusted('p1', false), 'allow') } }
-    expect(await start(agents())).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted, so starting agents is refused') })
-    expect(tasks.sent).toEqual([])
-  })
 
   it('refuses an auto caller in an untrusted project as any other, and logs no crossing (#2643)', async () => {
     store.projects.setProjectTrusted('p1', false)
     asAuto()
     expect(await start(agents())).toMatchObject({ ok: false, error: expect.stringContaining('is not trusted, so starting agents is refused') })
-    expect(tasks.sent).toEqual([])
+    expect(mail.sent).toEqual([])
     expect(log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('starting agents'))).toEqual([])
   })
 
-  // Who may start, and send, in which project (RV13): each condition, on each path that reads it, refused or let through
+  // Who may start in which project (RV13): each condition, on each path that reads it, refused or let through
   const CONDITIONS: Record<string, { set: () => void; refused: string | null }> = {
-    'a trusted project, normal': { set: () => {}, refused: null },
-    'an untrusted project, normal': { set: () => store.projects.setProjectTrusted('p1', false), refused: 'is not trusted, so starting agents is refused' },
+    'a trusted project, ask': { set: () => {}, refused: null },
+    'an untrusted project, ask': { set: () => store.projects.setProjectTrusted('p1', false), refused: 'is not trusted, so starting agents is refused' },
     'an untrusted project, auto': { set: () => (store.projects.setProjectTrusted('p1', false), asAuto()), refused: 'is not trusted, so starting agents is refused' },
-    'its project no longer registered': { set: () => meta.set(caller.id, { ...caller, projectId: 'p-gone' }), refused: 'no longer registered' },
-    'at the agent depth': { set: () => store.settings.setAppSetting(agentDepthKey(caller.id), '9'), refused: AGENT_DEPTH_SETTING },
+    'its project no longer registered': { set: () => meta.set(caller.id, { ...caller, projectId: 'p-gone' }), refused: 'starts in a project there' },
   }
-  const PATHS: Record<string, (set: () => void) => Promise<ChildRunResult>> = {
+  const PATHS: Record<string, (set: () => void) => ReturnType<typeof start>> = {
     'a start, before its card': async (set) => (set(), start(agents())),
-    'a start, while its card stands': async (set) => {
-      more = { autoBoundaryOpen, hostCards: { askHost: async () => (set(), 'allow') } }
-      return start(agents())
-    },
-    'more work': async (set) => {
-      const ra = agents()
-      await start(ra)
-      set()
-      return send(ra, 'more work')
-    },
   }
   describe.each(Object.keys(PATHS))('%s', (path) => {
     it.each(Object.keys(CONDITIONS))('%s', async (name) => {
@@ -481,50 +381,5 @@ describe('what a start and a send on a linked machine rest on in the caller', ()
       if (refused) expect(r).toMatchObject({ ok: false, error: expect.stringContaining(refused) })
       else expect(r).toMatchObject({ ok: true })
     })
-  })
-
-  // The Assistant's place is no project (`''`), and a caller of a linked machine's agent is a project's session: one that reads as the Assistant by
-  // the time its card is answered, or when it sends, has no project registered, not the Assistant's place to start from (`|| null`, not `?? null`)
-  const turnsAssistant = () => meta.set(caller.id, { ...caller, kind: 'orchestrator', projectId: '' } as unknown as SessionInfo)
-
-  it('does not read a caller that became the Assistant while its card stood as the Assistant starting an agent', async () => {
-    more = { autoBoundaryOpen, hostCards: { askHost: async () => (turnsAssistant(), 'allow') } }
-    expect(await start(agents())).toMatchObject({ ok: false, error: expect.stringContaining('no longer registered') })
-    expect(tasks.sent).toEqual([])
-  })
-
-  it('does not send a caller that became the Assistant to its child as the Assistant', async () => {
-    const ra = agents()
-    await start(ra)
-    turnsAssistant()
-    expect(await send(ra, 'a note')).toMatchObject({ ok: false, error: expect.stringContaining('no longer registered') })
-  })
-
-  it('refuses a start whose caller is gone once its card is answered', async () => {
-    more = { autoBoundaryOpen, hostCards: { askHost: async () => (meta.delete(caller.id), 'allow') } }
-    expect(await start(agents())).toMatchObject({ ok: false, error: 'The session that asked is no longer here.' })
-    expect(tasks.sent).toEqual([])
-  })
-})
-
-describe("the answer of a task on a linked machine (`linkedWords`, #1812)", () => {
-  const reading = (text: string | Error): Pick<LinkedSessions, 'lastWords'> => ({
-    lastWords: async () => (text instanceof Error ? { ok: false as const, error: text.message } : { ok: true as const, text, length: text.length, seq: 9 }),
-  })
-  const words = (reader: Pick<LinkedSessions, 'lastWords'> | null, kept: string | undefined) => linkedWords(reader as LinkedSessions | null, CHILD, 'c1', kept)
-
-  it("is the report's words; the session's last words there only when they are its, which give it whole", async () => {
-    expect(await words(reading('a later turn: the person asked something else'), 'the branch builds')).toBe('the branch builds')
-    expect(await words(reading('the branch builds, and every test passes'), 'the branch builds…')).toBe('the branch builds, and every test passes')
-  })
-
-  it('says a turn that kept no words said nothing, whatever the session said later', async () => {
-    expect(await words(reading('a later turn'), undefined)).toBe(NO_WORDS)
-    expect(await words(null, '')).toBe(NO_WORDS)
-  })
-
-  it('names the read that shows the rest of a cut answer it cannot read there', async () => {
-    expect(await words(reading(new Error('Box is not reachable right now')), 'the branch builds…')).toBe(`the branch builds…[the rest is cut here; read_session(sessionId="${CHILD}") reads it whole]`)
-    expect(await words(null, 'the branch builds')).toBe('the branch builds')
   })
 })

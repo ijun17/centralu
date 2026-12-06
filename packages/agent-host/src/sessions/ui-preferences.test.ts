@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_NOTIFY_POLICY, DEFAULT_UI_PREFERENCES, agentDepthOf, nudgeShares, type UiPreferencesPatch } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 
 /*
  * The screen preferences row is read and written by more than one build: an older host during a
@@ -14,7 +14,7 @@ function setup(stored?: string) {
   const store = new Store()
   if (stored !== undefined) store.settings.setAppSetting(KEY, stored)
   const events: string[] = []
-  const mgr = new SessionManager(store, new Map(), (e) => events.push(e.type))
+  const mgr = new HostSessionManager(store, new Map(), (e) => events.push(e.type))
   const row = () => JSON.parse(store.settings.appSetting(KEY) ?? 'null') as Record<string, unknown>
   return { mgr, row, events, store }
 }
@@ -41,13 +41,13 @@ describe('screen preferences across builds', () => {
   it('the agent depth survives a restart; a record from before it, or with a value out of range, reads as 1 (#867)', () => {
     const store = new Store()
     store.settings.setAppSetting(KEY, JSON.stringify({ sendWithModifierEnter: true }))
-    expect(agentDepthOf(new SessionManager(store, new Map(), () => {}).prefs.uiPreferences())).toBe(1)
-    new SessionManager(store, new Map(), () => {}).prefs.setUiPreferences({ agentDepth: 3 })
+    expect(agentDepthOf(new HostSessionManager(store, new Map(), () => {}).prefs.uiPreferences())).toBe(1)
+    new HostSessionManager(store, new Map(), () => {}).prefs.setUiPreferences({ agentDepth: 3 })
     // A new manager over the same database: what a restarted host reads
-    expect(new SessionManager(store, new Map(), () => {}).prefs.uiPreferences()).toMatchObject({ agentDepth: 3, sendWithModifierEnter: true })
+    expect(new HostSessionManager(store, new Map(), () => {}).prefs.uiPreferences()).toMatchObject({ agentDepth: 3, sendWithModifierEnter: true })
     for (const bad of [0, 4, 2.5, '2', null]) {
       store.settings.setAppSetting(KEY, JSON.stringify({ agentDepth: bad }))
-      expect(agentDepthOf(new SessionManager(store, new Map(), () => {}).prefs.uiPreferences())).toBe(1)
+      expect(agentDepthOf(new HostSessionManager(store, new Map(), () => {}).prefs.uiPreferences())).toBe(1)
     }
   })
 
@@ -276,7 +276,7 @@ describe('screen preferences across builds', () => {
       const store = new Store()
       store.settings.saveWorkspace({ notifyPolicy: snapshot })
       store.settings.setAppSetting(KEY, JSON.stringify({ laterField: 1 }))
-      const mgr = new SessionManager(store, new Map(), () => {})
+      const mgr = new HostSessionManager(store, new Map(), () => {})
       expect(mgr.prefs.uiPreferences().notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, approval: false })
       // What another build wrote stayed
       expect(JSON.parse(store.settings.appSetting(KEY)!)).toEqual({ laterField: 1, notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, approval: false } })
@@ -285,7 +285,7 @@ describe('screen preferences across builds', () => {
     it('are the record\'s from then on: a snapshot an older window writes later does not override a switch chosen since', () => {
       const store = new Store()
       store.settings.saveWorkspace({ notifyPolicy: snapshot })
-      const mgr = new SessionManager(store, new Map(), () => {})
+      const mgr = new HostSessionManager(store, new Map(), () => {})
       mgr.prefs.setUiPreferences({ notifyPolicy: { sound: false } })
       store.settings.saveWorkspace({ notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, approval: true, sound: true } })
       expect(mgr.prefs.uiPreferences().notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, approval: false, sound: false })
@@ -300,7 +300,7 @@ describe('screen preferences across builds', () => {
 
     it('are announced to every window with prefs_changed, and a read announces nothing', () => {
       const events: string[] = []
-      const mgr = new SessionManager(new Store(), new Map(), (e) => events.push(e.type))
+      const mgr = new HostSessionManager(new Store(), new Map(), (e) => events.push(e.type))
       mgr.prefs.uiPreferences()
       expect(events).toEqual([])
       mgr.prefs.setUiPreferences({ notifyPolicy: { sound: false } })
@@ -313,7 +313,7 @@ describe('screen preferences across builds', () => {
       const store = new Store()
       store.settings.saveWorkspace({ notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, approval: false } })
       store.settings.setAppSetting(KEY, '{"notifyPolicy": ')
-      const mgr = new SessionManager(store, new Map(), () => {})
+      const mgr = new HostSessionManager(store, new Map(), () => {})
       const out = mgr.prefs.setUiPreferences({ notifyPolicy: { sound: false } }).saved
       // The window showed the snapshot's switches; the change keeps them, as the replaced row now holds
       expect(out.notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, approval: false, sound: false })
@@ -325,7 +325,7 @@ describe('screen preferences across builds', () => {
       const store = new Store()
       store.settings.saveWorkspace({ notifyPolicy: snapshot })
       store.settings.setAppSetting(KEY, '{"notifyPolicy": ')
-      const mgr = new SessionManager(store, new Map(), () => {})
+      const mgr = new HostSessionManager(store, new Map(), () => {})
       expect(mgr.prefs.uiPreferences().notifyPolicy).toBeUndefined()
       expect(store.settings.appSetting(KEY)).toBe('{"notifyPolicy": ')
       const { mgr: mgr2 } = setup(JSON.stringify({ notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, volume: 11, sound: 'loud' } }))
@@ -337,7 +337,7 @@ describe('screen preferences across builds', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const store = new Store()
     store.settings.setAppSetting(KEY, '{"textSize": 1.1, ')
-    const mgr = new SessionManager(store, new Map(), () => {})
+    const mgr = new HostSessionManager(store, new Map(), () => {})
     expect(mgr.prefs.uiPreferences()).toEqual({ ...DEFAULT_UI_PREFERENCES, hubAuto: false })
     expect(store.settings.appSetting(KEY)).toBe('{"textSize": 1.1, ')
   })

@@ -1,12 +1,11 @@
 import { appServerName, centraluServer, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
 import { CENTRALU_MCP_NAME } from '../apps/contract.js'
-import { isUuid } from '../uuid.js'
 import { jsonObject, str, trimmed, type Obj } from '../json-value.js'
 
 /**
  * Whether an MCP call is one of Centralu's own tools (#843): Claude names it `mcp__centralu__<tool>`, Codex by its
  * server and tool, where an item with no server named is taken as Centralu's (a call made from inside `exec`). Both
- * check the server: taking `ask_project` or `centralu_run` from any server would title and re-read another server's tool
+ * check the server: taking `sessions` or `centralu` from any server would title and re-read another server's tool
  * of the same name as Centralu's.
  */
 export function isCentraluTool(call: { name: string } | { server: string; tool: string }, tool: string): boolean {
@@ -15,14 +14,14 @@ export function isCentraluTool(call: { name: string } | { server: string; tool: 
 }
 
 /**
- * The command a `centralu_run` call runs (#512, the `commands` tier) and its arguments, from the call's arguments
- * `{command, args}`, where `args` is an object or JSON text of one. A card is titled as the command it stands for, by
+ * The command a `centralu` call runs (#512) and its arguments, from the call's arguments `{action, args}`, where `args` is
+ * an object or JSON text of one. A card is titled as the command it stands for, by
  * the same rule for a Claude call and a Codex item (each kept a copy of it). Null when it names no command, which
  * leaves the card as the call.
  */
 export function centraluRunCommand(args: Obj): { command: string; args: Obj } | null {
-  const command = str(args.command).trim()
-  if (!/^[a-z]+(?:_[a-z]+)*$/.test(command)) return null
+  const command = str(args.action).trim()
+  if (command === 'help' || !/^[a-z]+(?:_[a-z]+)*$/.test(command)) return null
   return { command, args: jsonObject(args.args) }
 }
 
@@ -49,40 +48,22 @@ export function stepLine(s: ToolSummary): string {
   return head === s.tool || head.startsWith(`${s.tool}:`) ? head : `${s.tool}: ${head}`
 }
 
-/** What agent_session's actions do, in words (#730) */
-const AGENT_ACTIONS: Record<string, string> = {
-  status: 'Checked on an agent',
-  // A recorded call from before #1948 moved more work to mail still reads as it did
-  send: 'Sent more to an agent',
-  wait: 'Waited for an agent',
-  stop: 'Stopped an agent',
-  delete: 'Deleted an agent',
-  answer: "Answered an agent's card",
-  list: 'Listed its agents',
+/**
+ * What each action of Centralu's tools does, in words (#730, #2633): the card's label. `help` and an action not named here
+ * read as the tool's name (`centraluCallLabel`)
+ */
+const ACTION_LABELS: Record<string, Record<string, string>> = {
+  mail: { read: 'Read mail', send: 'Sent mail', reply: 'Replied', handled: 'Marked mail handled' },
+  sessions: { find: 'Looked for sessions', read: 'Read a session', start: 'Started a session', stop: 'Stopped a session', archive: 'Archived a session', compact: 'Asked to compact' },
+  app: { find: 'Looked for apps', guide: 'Read the app guide', check: 'Checked an app' },
 }
 
-/** A mail call that carries words (#1948: more work for a session is a mail send); the other actions keep the card they had */
-const MAIL_ACTIONS: Record<string, string> = { send: 'Sent mail', reply: 'Replied' }
+/** A session an argument names by its id or short id, here or on a linked machine (`<machine>.<id>`); a name or a role ("parent", "person") has no chip */
+const sessionAddressed = (to: string | undefined): string | undefined => (to && /^[0-9a-f-]{8,}$/i.test(to.slice(to.lastIndexOf('.') + 1)) ? to : undefined)
 
-/** A session `to` names by its id, here or on a linked machine (`<machine>.<id>`); a name or a role ("parent", "person") has no chip */
-const sessionAddressed = (to: string | undefined): string | undefined => (to && isUuid(to.slice(to.lastIndexOf('.') + 1)) ? to : undefined)
-
-/** What Centralu's own tools do, in words (#730); one not named here reads as its name (`centraluCallLabel`) */
+/** The commands of the `centralu` tool, in words (#730); one not named here reads as its name (`centraluCallLabel`) */
 const CENTRALU_LABELS: Record<string, string> = {
-  start_agent: 'Started an agent',
-  ask_project: 'Asked a project',
-  send_to_session: 'Sent to a session',
-  read_session: 'Read a session',
-  list_sessions: 'Listed sessions',
-  answer_question: 'Answered a card',
-  create_session: 'Started a session',
   update_centralu: 'Centralu update',
-  compact_self: 'Asked to compact',
-  recall: 'Searched past conversations',
-  find_apps: 'Looked for apps',
-  attach_app: 'Attached an app',
-  detach_app: 'Detached an app',
-  app_guide: 'Read the app guide',
   handoff_session: 'Handed the session over',
   create_project: 'Asked to add a project',
   add_project: 'Asked to add a folder as a project',
@@ -114,7 +95,6 @@ const CENTRALU_LABELS: Record<string, string> = {
   list_app_versions: 'Listed the versions of an app',
   restore_app_version: 'Restored an app to a version',
   restart_app: 'Restarted an app',
-  check_app: 'Checked an app',
   list_app_runs: 'Listed the runs of an app',
   list_app_errors: 'Listed the errors of an app',
   app_usage: 'Read the agent use of an app',
@@ -123,8 +103,6 @@ const CENTRALU_LABELS: Record<string, string> = {
   delete_all_archived: 'Asked to delete all archived sessions',
   propose_mcp_server: 'Proposed an MCP server',
   propose_skill: 'Proposed a skill',
-  centralu_commands: 'Listed Centralu commands',
-  centralu_help: 'Read a Centralu command',
 }
 
 /**
@@ -138,84 +116,52 @@ export function centraluMark(server: string, tool: string, args: Record<string, 
   // An `app-<id>` server is never ours (#2231): apps are reached through the `app` tool, so such a server is the
   // repository's or the person's own, and its calls are not marked as an app's
   if (!origin || origin.app) return null
-  if (tool === 'app') return appMark(args)
   const action = trimmed(args.action)
-  const sessionId = tool === 'mail' ? (action === 'send' ? sessionAddressed(trimmed(args.to)) : undefined) : trimmed(args.sessionId)
+  if (tool === 'app' && action === 'call') return appMark(args)
+  const a = jsonObject(args.args)
+  const sessionId = tool === 'mail' ? (action === 'send' ? sessionAddressed(trimmed(a.to)) : undefined) : tool === 'sessions' ? sessionAddressed(trimmed(a.sessionId)) : (trimmed(args.sessionId) ?? trimmed(a.sessionId))
   const base = { tool, ...(sessionId ? { sessionId } : {}) }
   const text = (v: unknown) => {
     const t = trimmed(v)
     return t ? firstLine(t, 160) : undefined
   }
-  let label = tool === 'agent_session' ? (action && AGENT_ACTIONS[action]) : tool === 'mail' ? (action && MAIL_ACTIONS[action]) : CENTRALU_LABELS[tool]
+  const label = ACTION_LABELS[tool] ? (action && ACTION_LABELS[tool][action]) : CENTRALU_LABELS[tool]
   let title: string | undefined
-  switch (tool) {
-    case 'start_agent': {
-      const how = [trimmed(args.tool), trimmed(args.model) ?? trimmed(args.difficulty)].filter(Boolean).join(', ')
-      const job = text(args.task)
-      title = job && how ? `${job} (${how})` : job
-      break
-    }
-    case 'agent_session':
-    case 'send_to_session':
-    case 'answer_question':
-      title = text(args.text)
-      break
-    case 'mail':
-      if (label) title = text(args.subject) ?? text(args.text)
-      break
-    case 'read_session':
-      if (!sessionId) label = 'Listed sessions'
-      break
-    case 'ask_project':
-      title = trimmed(args.project)
-      break
-    case 'update_centralu':
-      title = action
-      break
-    case 'recall':
-    case 'find_apps':
-      title = trimmed(args.query)
-      break
-    case 'attach_app':
-    case 'detach_app':
-      title = trimmed(args.app)
-      break
-  }
-  /*
-   * With no argument to show, the title is the words: a raw `mcp__centralu__agent_session` said nothing, and a title
-   * is never empty, since read_session lists a call by it
-   */
-  // Not ask_project's: its own row reads the title as the project, and a blank one as "another project"
-  if (tool !== 'ask_project') title ??= label
+  if (tool === 'mail' && (action === 'send' || action === 'reply')) title = text(a.text)
+  else if (tool === 'sessions' && action === 'start') {
+    const how = [trimmed(a.tool), trimmed(a.difficulty)].filter(Boolean).join(', ')
+    const job = text(a.task)
+    title = job && how ? `${job} (${how})` : job
+  } else if (tool === 'sessions' && action === 'find') title = trimmed(a.words)
+  else if (tool === 'app' && action === 'find') title = trimmed(a.app) ?? trimmed(a.words)
+  else if (tool === 'app' && action === 'check') title = trimmed(a.app)
+  // A command of the `centralu` tool, re-read as itself (`centraluRunCommand`): its arguments are the call's
+  else if (tool === 'update_centralu') title = action
+  // With no argument to show, the title is the words: a raw `mcp__centralu__sessions` says nothing, and a title is never empty
+  title ??= label
   return { centralu: { ...base, ...(label ? { label } : {}) }, ...(title ? { title } : {}) }
 }
 
 /**
- * The app call an `app` tool call stands for (#2231): the app, the tool and the arguments inside it, read the same way for
+ * The app call an `app` tool call stands for (#2231): the app, tool and input of `app` action `call`, read the same way for
  * a Claude call and a Codex item; null for any other call and for a listing. The one reading of an `app` call's arguments
  * for its card (`centraluMark`) and for matching its card to the call (`SessionApps.noteCall`).
  */
 export function appCallOf(call: { name: string } | { server: string; tool: string }, input: unknown): { app: string; tool: string; args: Obj } | null {
   if (!isCentraluTool(call, 'app')) return null
-  const a = jsonObject(input)
+  const outer = jsonObject(input)
+  const a = jsonObject(outer.args)
   const app = trimmed(a.app)
   const tool = trimmed(a.tool)
-  return a.action === 'call' && app && tool ? { app, tool, args: jsonObject(a.args) } : null
+  return outer.action === 'call' && app && tool ? { app, tool, args: jsonObject(a.input) } : null
 }
 
-/**
- * An `app` call's card (#2231): a call is drawn as the app's tool was before (the mark names the app and its tool, titled by
- * its arguments), a listing as what it read
- */
+/** An `app` call's card (#2231): drawn as the app's tool (the mark names the app and its tool), titled by its input */
 function appMark(args: Obj): { centralu: NonNullable<ToolSummary['centralu']>; title?: string } {
   const call = appCallOf({ server: CENTRALU_MCP_NAME, tool: 'app' }, args)
-  if (call) {
-    const shown = Object.keys(call.args).length ? firstLine(JSON.stringify(call.args), 160) : undefined
-    return { centralu: { tool: call.tool, app: call.app }, ...(shown ? { title: shown } : {}) }
-  }
-  const app = trimmed(args.app)
-  const label = app ? `Read the tools of ${app}` : 'Listed its apps'
-  return { centralu: { tool: 'app', label }, title: app ?? label }
+  if (!call) return { centralu: { tool: 'app', label: 'Called an app' } }
+  const shown = Object.keys(call.args).length ? firstLine(JSON.stringify(call.args), 160) : undefined
+  return { centralu: { tool: call.tool, app: call.app }, ...(shown ? { title: shown } : {}) }
 }
 
 /**

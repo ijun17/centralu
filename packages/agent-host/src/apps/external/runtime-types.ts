@@ -1,4 +1,4 @@
-import { APP_CALL_TIMEOUT_MS, APP_CAPABILITY_QUESTION_MS } from '@cc/protocol'
+import { APP_CALL_TIMEOUT_MS } from '@cc/protocol'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { BROKER_KEEPALIVE_MS } from './broker.js'
 import type { CapabilityBook } from './capabilities.js'
@@ -103,17 +103,6 @@ export type RuntimeTiming = {
   /** The interval for the keepalive progress notification sent to a waiting broker call (D) — see the BROKER_KEEPALIVE_MS comment in `broker.ts` */
   brokerKeepaliveMs: number
   /**
-   * The cap on waiting for the person's answer in capability approval (D-4). Closes as a denial past
-   * this (remembering nothing). Why 5 minutes: the question shows up somewhere a person looks (a
-   * session's card, an app's fixed screen), but the person is not always there. During that wait, the
-   * requesting app's call and the entire chain above it are all held open — longer, and calls pile up
-   * while the person is away; shorter, and it closes before someone moving between screens gets a
-   * chance to answer.
-   */
-  capabilityQuestionMs: number
-  /** The window for counting how many times one app has started an agent (D-5, `AGENT_RUNS_PER_WINDOW`) — one minute. Reduced by tests */
-  agentRateWindowMs: number
-  /**
    * After the host's first scan, the wait before it starts again the apps that held busy when the last host stopped
    * (#1236, `BusyBook`): in a swap the previous host is stopping its own copies meanwhile
    */
@@ -142,9 +131,7 @@ export const DEFAULT_TIMING: RuntimeTiming = {
   reloadQuietMs: 2_000,
   turnEndDebounceMs: 300,
   brokerKeepaliveMs: BROKER_KEEPALIVE_MS,
-  capabilityQuestionMs: APP_CAPABILITY_QUESTION_MS,
   resumeBusyMs: 3_000,
-  agentRateWindowMs: 60_000,
 }
 
 export type ExternalAppsDeps = {

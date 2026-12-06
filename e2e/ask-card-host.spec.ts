@@ -19,7 +19,7 @@ test('a written answer on the question card reaches the session as the answer to
   withStore(ws.db, (store) => {
     // A session of this host: the person's answer to one on another computer goes another way (#1987)
     const asker = sessionAddress(hubSelfId(store), SESSION)
-    store.projects.addProject({ id: PROJECT, path: ws.project, name: 'ask' })
+    store.projects.addProject({ id: PROJECT, path: ws.project, name: 'ask', trusted: true })
     seedSession(store, PROJECT, SESSION, 'alpha')
     // The session asks the person, with two choices, as its mail tool writes a question
     const at = Date.now() - 5_000
@@ -54,7 +54,6 @@ test('a written answer on the question card reaches the session as the answer to
     await relay.listen(RECOVERY_RELAY_PORT)
     await page.goto('/')
     await page.getByTestId('counter').click()
-    // A thread is named by its first message: the question
     const card = page.getByTestId(`mail-ask-${QUESTION}`)
     await expect(card).toBeVisible()
     const field = card.getByLabel('Your answer')
@@ -63,13 +62,12 @@ test('a written answer on the question card reaches the session as the answer to
     await field.press('Enter')
     await expect(card).toHaveCount(0)
 
-    const { result } = await hostCall(port, 'mail.thread', { threadId: QUESTION, tail: 100 })
-    const view = result as { thread: { ask: unknown }; messages: { body: string; replyTo: string | null; sender: { kind: string }; facts: Record<string, unknown> }[] }
-    const answer = view.messages.find((m) => m.sender.kind === 'person')
-    expect(answer).toMatchObject({ body: 'Both, in one line each', replyTo: QUESTION })
-    // Words of the person's own, not a pick
-    expect(answer?.facts.picked).toBeUndefined()
-    expect(view.thread.ask).toBeNull()
+    const { result } = await hostCall(port, 'mail.read', { id: QUESTION })
+    const view = result as { mail: { needsReply: boolean; answered: boolean }; replies: { body: string; replyTo: string | null; sender: { kind: string }; choice: { n: number } | null }[] }
+    expect(view.replies).toMatchObject([{ body: 'Both, in one line each', replyTo: QUESTION, sender: { kind: 'person' } }])
+    // Words of the person's own on mail with choices: none of them (0)
+    expect(view.replies[0]?.choice).toMatchObject({ n: 0 })
+    expect(view.mail).toMatchObject({ needsReply: false, answered: true })
     await expect(page.getByTestId('app-crashed')).toHaveCount(0)
   } finally {
     await relay.close()

@@ -34,7 +34,7 @@ machine it runs on.
 |---|---|---|---|
 | UI change | Small (point the connection elsewhere) | Large: the 6.3k-line store assumes one platform throughout | Small to medium: the UI still sees one host |
 | Local and remote side by side | Only in two windows; separate inboxes | Yes | Yes |
-| Orchestrator, `read_session`, `ask_project`, apps across machines | No | No (they live in a host) | **Possible**, because the hub is a host |
+| Orchestrator, reading and starting sessions, apps across machines | No | No (they live in a host) | **Possible**, because the hub is a host |
 | Works in the browser build | Yes | Needs a tunnel outside the shell | Yes: the host runs ssh |
 | Where the person's state lives | Per host | Must move to the client | Already on the hub host |
 
@@ -81,14 +81,14 @@ protocol's id pattern already allows `.` after the first character, and every pa
 splits on `/` or `:`, so the prefix passes unchanged. Per-host counters (`term-N`, `run-N`,
 approval rule integers, pids) need the prefix too.
 
-- **Agents take the same ids** (owner, 2026-11-21). Every tool that takes a session (mail,
-  read_session, agent_session) reads one set of forms (`SessionRefs`): an id here,
-  `<computer>.<id>`, a name, or `assistant`, `parent`, `person`, and prints a session in the
-  first two forms (`SessionRefs.shown`). A session's mail address is internal: a tool refuses
-  it, whole or cut short, with the id to write, and never looks it up as a name. A linked
-  machine's session whose name is shaped like an address is still found by that name on its
-  hub; on a machine, a hub's such session is reached by its id. ask_project prints a hub's
-  project and session under the hub's label too (`<label>/<name>`, `<label>.<id>`); the
+- **Agents take the same ids** (owner, 2026-11-21). Every action that takes a session (`mail`
+  `send`, `sessions` `read`, `stop`, `archive`) takes its id or short id, `<machine>.<short id>`
+  for a session on another computer, and mail's `to` also the role words `assistant`, `parent`,
+  `person`; a session is printed as `"name" (short id)`, which reads back
+  ([tool-profiles.md "Naming a session"](../agent-host/tool-profiles.md#naming-a-session)). A name
+  where an id goes runs nothing: it is answered with the sessions of that name. A session's mail
+  address is internal: a tool refuses it, whole or cut short, with the id to write. A hub's
+  project and session are printed under the hub's label (`<label>/<name>`, `<label>.<id>`); the
   `<hub id>` forms older builds printed are still read.
 - **A hub's label.** On a machine, a hub's own sessions go under the label the hub sends in
   `host.hubOffer` (`ownHubLabel`): made from its name, never one of its machines' ids or a role
@@ -237,7 +237,7 @@ delete from the machine itself: a host says `projects_changed` when it deletes a
 | App views | Off for remote projects | **Built (§11):** the hub serves them from its own door with the machine's document, and its apps stand on the grid (§11.8) |
 | Attachments | Work: saved and read on the same machine as the session | Upload through the hub |
 | Usage gauges | Hub machine only | Done (phase 2): the top bar shows this computer's donuts, then each linked machine's behind its name (`agents.usage {machine}`, `agents.detect {machine}`). A machine that is not connected shows its state and is not asked; it is asked when its link comes back, and every connected machine on the 5-minute refresh. A machine with no session running no longer shows a blank meter (#726): when it is logged in to the same account as the hub (fingerprints compared, `agents.account`) the hub's own limits stand for it, labelled "Same account as this computer"; otherwise its host reads them with a short-lived probe session, or the one-line reason is shown |
-| Orchestrator and Centralu tools (`list_sessions`, `read_session`, `recall`, `ask_project`) | Local only, documented | Phase 4 (§12): the orchestrator's `list_sessions`, `read_session` and `recall` reach every machine (built, §12.3), and it directs them (`send_to_session` with `reportBack`, `update_session_settings`, `create_session`, `create_project` with a machine; built, §12.4); `ask_project` across machines is built (§12.6), and in reverse, a machine's session asking the hub's projects behind the hub's switch and card (built, §12.7) |
+| Orchestrator and Centralu tools (`sessions` `find`, `read`, `start`) | Local only, documented | Phase 4 (§12): `sessions find` and `sessions read` reach every machine (built, §12.3), and the Assistant directs them (`mail send`, a start in a machine's project, its `centralu` commands `update_session_settings` and `create_project` with a machine; built, §12.4); a task given to a project across machines is built (§12.6), and in reverse, a machine's session asking the hub's projects behind the hub's switch and card (`hub.askProject`, built, §12.7) |
 | Attaching a hub app to a remote session | No | Designed in §13 (#1938): the app runs on its project's machine and the call is forwarded host to host |
 
 ## 7. Phases
@@ -251,8 +251,8 @@ delete from the machine itself: a host says `projects_changed` when it deletes a
 3. **Installing and updating remotes.** Install over ssh (bundled host plus a pinned Node, no npm
    or sudo), update and rollback (needed by §4), supervision without a session (keeper on Linux,
    after runtime-unification step 4b), uninstall. Designed in §10.
-4. **Hosts across machines.** Orchestrator and Centralu tools through the router, `ask_project`
-   across machines, the reverse direction with consent. Planned in §12.
+4. **Hosts across machines.** Orchestrator and Centralu tools through the router, work given to
+   another project across machines, the reverse direction with consent. Planned in §12.
 
 ## 8. Probes before building
 
@@ -1326,8 +1326,10 @@ this computer's folder, row, pinned view and grid panel as they were, while the 
 > (2026-10-18, #550).
 
 Phase 1 left the orchestrator and the Centralu tools local (§6): the hub's orchestrator lists, reads, searches and
-directs only the hub's own sessions, and an ordinary session's `ask_project` reaches only the hub's projects. Phase 4
-takes them across the links.
+directs only the hub's own sessions, and an ordinary session's work for another project reaches only the hub's projects.
+Phase 4 takes them across the links. The tools named below are those this was built with; today the reads are `sessions`
+`find` and `read`, a send is `mail send`, a start (in another project or on a machine) is `sessions start`, and the
+Assistant's other acts are commands of its `centralu` tool ([tool-profiles.md](../agent-host/tool-profiles.md)).
 
 ### 12.1 What holds throughout
 
@@ -1344,9 +1346,9 @@ takes them across the links.
   preview or a snippet is JSON-quoted on one line, so it cannot pose as a line of ours. A machine is one step further
   away (a compromised server must not reach the Mac, §3.2), so the hub fences everything a machine hands its
   orchestrator: names on one line, ids of the id shape, each line of a conversation one line.
-- **The orchestrator's tools keep their words.** Their descriptions ride in every orchestrator request (11,798 of the
-  12,000 characters `RESIDENT_BUDGET_CHARS` allows, #513); the results name the machine, and the descriptions stay.
-  Step 2 added one optional parameter, `create_project`'s `machine` (11,862 on Claude, 11,914 on Codex).
+- **The tools keep their words.** Their descriptions ride in every request (`RESIDENT_BUDGET_CHARS` per role,
+  [tool-cost.md §17](../tool-cost.md#17-budgets)); the results name the machine, and the descriptions stay. Step 2
+  added one optional argument, `create_project`'s `machine`.
 
 ### 12.2 Steps
 
@@ -1452,7 +1454,7 @@ consent. As built in §12.7. The questions as they were asked:
 
 ### 12.6 Step 3, as built (#700)
 
-`ask_project` finds the projects of every linked machine, and gives the task to one of their ordinary sessions (agent-host/delegation/ask-project-linked-machine.md
+`ask_project` finds the projects of every linked machine, and gives the task to one of their ordinary sessions (agent-host/delegation/mail-across-machines.md
 has the lookup rules and the choices). An agent on the hub had been told "No project named …" for a project
 that existed on a linked machine and listed only this computer's.
 
@@ -1473,8 +1475,7 @@ that existed on a linked machine and listed only this computer's.
 - **Cards and cancel (#2485).** A card the machine shows the caller as its task's giver (`host.cards`, that machine's rule,
   mailbox.md §10.6.4) ends the call's wait as `asking`, as one here does: read before the wait, and again when the
   machine's relayed `question_request` or `approval_request` for that session arrives or the bound passes. The caller
-  reads and answers it with `agent_session` (`status`, `answer`) while its task there is open, as that machine's rule lets
-  it; an approval stays the person's there, and the caller waits again with `ask_project` and no task. A cancelled call
+  reads it with `sessions read` while its task there is open, and only the person there answers it (#2633). A cancelled call
   asks the machine to stop (`host.stopTask`): it withdraws the task, so the stop tells the caller nothing more, and
   stops the session's turn only while it runs or waits to be continued (a usage limit's wait, a retry, an update's cut
   turn) and only when that task alone started it (`StopNotices.alone`); a turn
@@ -1482,26 +1483,25 @@ that existed on a linked machine and listed only this computer's.
   the machine answered. A machine it cannot ask (one from before `host.stopTask`, a link that is down) keeps the task,
   whose report comes as mail, and a hub that is quitting asks nothing.
 - **Not built**: `ifBusy` (a busy session there gets the task as mail, held until it can take it, #1948 step 6).
-- **`find_apps` is unchanged.** It lists apps another project shares, and attaching one needs the app process and the
-  session on one machine (§6, Attaching a hub app to a remote session). §13 (#1938) changes this: it reaches across,
-  with host-to-host calls of its own.
+- **Apps were not part of this step.** Using another project's app needs the app process and the session on one
+  machine (§6, Attaching a hub app to a remote session); §13 (#1938) reaches across, with host-to-host calls of its own.
 
 Tested: `links/links.test.ts` (two real hosts: by bare name, `machine/name`, the machine's name, qualified id; the
 card naming the machine and "always" read as once; the same name on two machines; the machine down, from the
 mirror and unseen; a session waiting on an approval there, then asked again), `sessions/ask-project.test.ts`
-(`matchProjects`), `core/approval/approval.test.ts` and `e2e/fixtures/ask-project.ts` (the card),
-`links/linked-asks-mail.test.ts` (#2485: a question there answered as `asking` and through `agent_session`; a cancel that
+(`matchProjects`), `core/approval/approval.test.ts` and `e2e/fixtures/reach-cards.ts` (the card),
+`links/linked-asks-mail.test.ts` (#2485: a question there answered as `asking` and through the caller's answer; a cancel that
 stops the task's turn, and one that leaves the person's turn running). No live model, no real ssh link, no Windows machine.
 
 ### 12.7 Step 4, the reverse direction, as built (#550)
 
-A linked machine's session asks a project of the hub, as it would ask one of its own machine: `ask_project` with the
-hub's project by its name, `<hub>/<name>` or a qualified id. Nothing else of the hub is reachable from the machine
+A linked machine's session asks a project of the hub, as it would ask one of its own machine: the hub's project by its
+name, `<hub>/<name>` or a qualified id, which the hub answers as `hub.askProject`. Nothing else of the hub is reachable from the machine
 (until §13, #1938: a project's apps).
 
 - **The switch** (question 2). Per machine in Settings → Machines, off by default, stored on the machine's row
   (`linked_machines.asks`, store v60) so removing the machine removes it, and a machine linked again under the same id
-  starts with it off. Turning it on asks once and says what it allows (core's `asksRow`): ask_project into this
+  starts with it off. Turning it on asks once and says what it allows (core's `asksRow`): asks into this
   computer's projects and nothing else, a card for each pair's first ask, no card after it until withdrawn. Turning it off
   does not ask, refuses the next call at once and forgets every pair approved for that machine: turning it on again is a
   new consent. While it is on, the row lists the approved pairs (`machines.askConsents`), each with Withdraw.
@@ -1518,7 +1518,7 @@ hub's project by its name, `<hub>/<name>` or a qualified id. Nothing else of the
   link aborts the call's work.
 - **The pair's card** (the owner's addition). The card is the hub's, raised in the hub's session that would get the
   task, so only the hub's windows can answer it. It is raised whatever that session's preset: `auto` there does not
-  answer it (`alwaysAsk`), since `auto` is that session's own, not a consent for another machine to reach it. (start_agent
+  answer it (`alwaysAsk`), since `auto` is that session's own, not a consent for another machine to reach it. (A start
   on another computer asked the same way until #1273, where an `auto` caller's start goes unasked to a machine that
   takes `auto` from it: that is this computer's session acting on another computer, not another machine reaching this
   one.) Turning the switch off closes a card still standing. It names the machine and the asking session there (`ProjectAccess.from
@@ -1570,10 +1570,10 @@ from the design below, §13.15 says so and why.
 
 - No "home machine". An app belongs to one project, and a project to one machine (its id names the machine,
   `m1.<project>`, §3 rule 3). The app runs and keeps its data there.
-- A session on another linked machine uses that app by naming the project: `find_apps` / `attach_app` reach across the
-  link, and calls are forwarded host to host to the app's machine, like `ask_project` across machines (§12.6, §12.7).
+- A session on another linked machine uses that app by naming the project: `app find` reaches across the link, and
+  calls are forwarded host to host to the app's machine, like work given to a project across machines (§12.6, §12.7).
   No identity is inferred: two folders are never taken to be one project.
-- A session that `start_agent` starts on another machine uses its parent project's apps, forwarded to the parent's
+- A session started on another machine (`sessions start` with `machine`) uses its parent project's apps, forwarded to the parent's
   machine.
 - The copy a repository carries into the other machine's checkout (`.centralu/apps/<name>`) must not run a second
   queue, and its files are not deleted; its data there is merged into the app's machine once.
@@ -1582,19 +1582,17 @@ from the design below, §13.15 says so and why.
 
 ### 13.2 Naming: listing and attaching
 
-No new tool, and no word of a tool definition changes. `find_apps` already says "the person's other projects", and a
-project on a linked machine is one; the budgets have no room anyway (`APP_ACCESS_BUDGET_CHARS` 900 with 874 used,
-`APP_BUDGET_CHARS` 500 with 467 used, sessions/tool-definitions.ts l.913, l.944). The answers name the machine.
+No new tool, and no word of a tool definition changes: a project on a linked machine is one of the person's other
+projects. The answers name the machine.
 
-- **`find_apps`** lists, beside this host's apps, what each reachable linked host says this session may attach: on a
+- **`app find`** lists, beside this host's apps, what each reachable linked host says this session may use: on a
   hub, each connected machine's; on a machine, each hub that offered apps (§13.6), and other machines through it
   (§13.9, PR 3). A hit reads `<project>/<app>` and names its machine.
-- **`attach_app {app}`** takes `<project>/<app>`, the project part resolved as `ask_project` resolves a project
-  (`matchProjects`, sessions/ask-project.ts l.92-118): a unique bare name, `<machine>/<project>`, or a qualified id;
-  the same name on two machines is refused with both listed. `resolve` (sessions/app-access.ts l.328-346) already
-  splits at the last slash, so `<machine>/<project>/<app>` needs no new parser.
-- **`app list` / `app call`** are unchanged: an attached app on another machine is one of the session's apps under its
-  book name (`claimAttachName`, session-apps.ts l.421).
+- **Naming one** (`app find {app}`, `app call {app}`) takes `<project>/<app>`, the project part resolved by
+  `matchProjects` (sessions/project-match.ts): a unique bare name, `<machine>/<project>`, or a qualified id; the same
+  name on two machines is refused with both listed. `resolve` (sessions/app-access.ts) splits at the last slash, so
+  `<machine>/<project>/<app>` needs no new parser. Reaching it needs no attach step: the first `find {app}` or `call`
+  reaches it, and it is then one of the session's apps under its book name (`claimAttachName`, session-apps.ts).
 
 ### 13.3 The path of a call
 
@@ -1607,8 +1605,8 @@ second call path exists.
 
 - **Across the link**, one call with an id the caller picks (a resend is the same call, as mail's unsure sends,
   [linked-mail.md](linked-mail.md)):
-  - hub to machine: `host.appCall`, withdrawn with `host.appCancel {call}` (no generic cancel exists for a hub-to-machine
-    call: `call.cancel` is only sent by transport/server.ts l.940, for a reverse call);
+  - hub to machine: `host.appCall`, withdrawn with `host.appCancel {call}` (a run outlives the call that started it, so
+    `call.cancel`, which every hub-to-machine call carries since #2633, does not withdraw it);
   - machine to hub: `hub.appCall` through `reverseCalls` (links/reverse-calls.ts), withdrawn with the existing
     `call.cancel`;
   - machine to machine: to the hub, which passes it on as `host.appCall` with the caller qualified by the link it came
@@ -1655,7 +1653,7 @@ Each host decides only what it owns.
   - from a machine: an app of the project a hub session's started agent works for (§13.5); any other machine session
     only as §13.13 question 1 decides (until then refused: "<machine>'s sessions cannot use this computer's apps").
 - **The pair consent** (attaching another project's shared inner app) is raised by the caller's host in the calling
-  session and names the machine, as `ask_project` across does (ask-project-flow.ts l.342). "Always" is read as once:
+  session and names the machine, as a task given to a project across machines does (ask-project-flow.ts). "Always" is read as once:
   `project_consents` has foreign keys to local projects (§12.6). The attachment then lasts for that session
   (`session_apps:<session>`, consent `once`), and a handoff copies it like any other (#1638, `carry`).
 - **An app's capability request** (`uses`) during a call from elsewhere is decided on the app's host, by the one rule
@@ -1673,7 +1671,7 @@ Each host decides only what it owns.
 
 ### 13.5 A started agent on another machine
 
-A session a hub session started on a machine with `start_agent` gets its parent project's apps, with no card and no
+A session a hub session started on a machine (`sessions start` with `machine`) gets its parent project's apps, with no card and no
 attach step: it works for that project.
 
 - The machine knows the session was started from a hub (`started_from_hub_by:<session>`, hub-preset.ts l.38) but not
@@ -1693,14 +1691,14 @@ attach step: it works for that project.
 
 Never a fallback to a copy: an app of another machine that cannot be reached answers that it cannot, naming the machine.
 
-- **Away.** `find_apps` cannot list what an away machine offers (the hub mirrors sessions and projects, not apps); an
-  app already attached stays in `app list`, marked not reachable now, and a call is refused at once with the existing
+- **Away.** `app find` cannot list what an away machine offers (the hub mirrors sessions and projects, not apps); an
+  app already reached stays in `app find`, marked not reachable now, and a call is refused at once with the existing
   sentences (`awayRefusal`, links/machine-reach.ts l.36), saying nothing ran. A link that drops during a call ends it
   with "it may or may not have done this" (remote-client.ts l.412) and the run id; `run_status` asks again once the
   link is back.
 - **Back.** A refused call is never made again by itself, since a call may change something there. The waste is the
   session idling: once the host is back (a machine answering the hub's offer, or a hub offering again to a machine),
-  each session whose call it refused in the last `LINK_HOLD_MS` (10 minutes, the same bound as held mail) gets one
+  each session whose call it refused in the last `LINK_HOLD_MS` (10 minutes) gets one
   Centralu notice in its mail, "<host> is reachable again; <app> was not called while it was away" (`LinkedApps.back`,
   wired by `appsBackOn`). An offer answered also comes while the host is still away or does not answer app calls on
   that connection, so a session's record waits until it can call the host. An older call is not told: its session has
@@ -1805,7 +1803,7 @@ needs one step (a kind on `machine_ask_consents`); its number comes from the orc
 |---|---|
 | The app's host loses trust, sharing or the app between the list and the call | The app's host refuses the call; the caller's list grants nothing |
 | Two hubs on one machine | Each is asked by its own name; a started agent asks only the hub that started it (`started_from_hub_by`) |
-| Two machines carry a project of the same name | `attach_app` refuses the bare name and lists both (`matchProjects`) |
+| Two machines carry a project of the same name | `app find {app}` and `app call` refuse the bare name and lists both (`matchProjects`) |
 | Concurrent writers to the app's data | One process on one machine writes it; the copy is off (§13.7) and never given to a started agent (§13.5) |
 | The link drops mid-call, or a host is swapped or updated | "It may or may not have done this" with the run id; `run_status` later; the call id makes a resend the same call |
 | A cancelled call | `host.appCancel` / `call.cancel` aborts it on the app's host; a run that already ended stays recorded |
@@ -1839,7 +1837,7 @@ called from the Mac shown in the Mac's window.
 
 ### 13.12 Considered and not chosen
 
-- Inferring that two checkouts are one project (the origin remote, as `checkoutOn` does for `start_agent`,
+- Inferring that two checkouts are one project (the origin remote, as `checkoutOn` does for a start on a machine,
   remote-agents.ts l.1517): ruled out by the owner.
 - A new caller kind on the wire, or a new status word: not additive for an older client (§13.3, §13.7).
 - A generic import of an app's data: once, for one app (§13.8).
@@ -1877,7 +1875,7 @@ Where the code differs from the design above, and why:
 - **The list starts an app on demand.** `host.apps` / `hub.apps` take an optional `start {projectId, appId}`: an app that
   never listed its tools since its host started is started there first, as attaching or listing an app here starts it,
   so a remote app's tools are known before its first call.
-- **The name is `<machine>/<project>/<app>`** in `find_apps`, and `attach_app` reads it back; `<project>/<app>` works when
+- **The name is `<machine>/<project>/<app>`** in `app find`, and `app call` reads it back; `<project>/<app>` works when
   the project name is unique across this host and its linked hosts.
 - **Notices** go through the host's `appNotice` port (`linkedNotices`, links/apps-across.ts): a notice to a qualified
   session id is passed to that host, which delivers it only to a session whose apps include the sender now. desk.ts and
@@ -1907,12 +1905,12 @@ Where the code differs from the design above, and why:
   and drawn as sharing's is (`SwitchLine`, features/settings/AppSwitchLines.tsx).
 - **One reading of "cannot run"** (`unusableAs`, apps/external/unusable.ts) replaces the three copies of the unusable
   states in session-apps.ts, app-access.ts and linked-app-calls.ts, so `off` is refused the same way on every path, and
-  in one wording to an agent, for a call and `attach_app` alike (`offRefusal`): "<app> is turned off on this computer,
+  in one wording to an agent, for a call and for reaching it alike (`offRefusal`): "<app> is turned off on this computer,
   so nothing ran. Only the person can turn it on (its project's Settings → Apps)."
 - **A call running when the app is stopped under it** (turned off, trust lost, a restart) is told so, with the reason
   the runtime stopped it, and that it may have done part of it (`AppProcess.stoppedFor`), not the pipe's end.
 - **What a session on the copy's machine gets.** An ordinary session (not started by a hub) runs its checkout's copy,
-  in PR 1 as before it, until the copy is turned off here; then it has no such app, as with an untrusted one, and attaching it is refused
+  in PR 1 as before it, until the copy is turned off here; then it has no such app, as with an untrusted one, and reaching it is refused
   with the switch named. A
   session started by a hub that gives apps never runs the copy (§13.5), and an off or broken copy still holds the name
   the hub's app takes.

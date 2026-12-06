@@ -176,27 +176,6 @@ test('Settings: under a low share the first reminder shows the one in force, 5 p
   await expect(page.getByTestId('settings-auto-compact-nudge-first-value')).toHaveText('35% of the window')
 })
 
-test('Settings: running agents per project supports preset defaults and a remembered ceiling', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const open = async () => {
-    await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
-    await page.getByTestId('settings-tab-agents').click()
-  }
-  await open()
-  const input = page.getByTestId('settings-agent-ceiling')
-  await expect(input).toHaveValue('')
-  await expect(page.getByText('Leave empty for the preset default:', { exact: false })).toBeVisible()
-  await input.fill('8')
-  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().prefs.agentCeiling)).toBe(8)
-  await page.reload()
-  await open()
-  await expect(input).toHaveValue('8')
-  await input.fill('0')
-  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().prefs.agentCeiling)).toBe(0)
-  await input.fill('')
-  await expect.poll(() => page.evaluate(() => (window as any).__store.getState().prefs.agentCeiling)).toBe(null)
-})
-
 test('Settings: how deep agents may start agents is a slider from 1 to 3, starting at 1 and remembered (#867)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const open = async () => {
@@ -739,7 +718,7 @@ test('Permission preset names are never squeezed out by their descriptions', asy
   await newSession(page, 'alpha', 'first instruction')
   await page.getByTestId('settings-open').click()
   await expect(page.getByTestId('settings-menu')).toBeVisible()
-  for (const v of ['safe', 'normal', 'edits', 'auto']) {
+  for (const v of ['ask', 'auto']) {
     const label = page.getByTestId(`settings-preset-${v}`).locator('span').nth(1)
     await expect(label, v).not.toBeEmpty()
     expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth), `${v} label clipped`).toBe(true)
@@ -755,11 +734,11 @@ test('A new session in a trusted project starts under auto, and the person can s
   await newSession(page, 'alpha', 'first instruction')
   await page.getByTestId('settings-open').click()
   await expect(page.getByTestId('settings-preset-auto')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('settings-preset-normal')).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByTestId('settings-preset-ask')).toHaveAttribute('aria-checked', 'false')
   expect((await page.evaluate(() => [...(window as any).__mock.sessions.values()]))[0]).toMatchObject({ permissionPreset: 'auto' })
-  // The person's own choice wins: an explicit Normal in a trusted project stays Normal
-  await pickSetting(page, 'settings-preset-normal')
-  expect((await page.evaluate(() => [...(window as any).__mock.sessions.values()]))[0]).toMatchObject({ permissionPreset: 'normal' })
+  // The person's own choice wins: an explicit Ask in a trusted project stays Ask
+  await pickSetting(page, 'settings-preset-ask')
+  expect((await page.evaluate(() => [...(window as any).__mock.sessions.values()]))[0]).toMatchObject({ permissionPreset: 'ask' })
 })
 
 /*

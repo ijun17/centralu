@@ -1,4 +1,4 @@
-import { RpcMethods, parseRpcResult, type RpcMethodName, type RpcParams, type RpcResult } from '@cc/protocol'
+import { RpcMethods, errorMessage, parseRpcResult, type RpcMethodName, type RpcParams, type RpcResult } from '@cc/protocol'
 import type { CallContext } from '../transport/server.js'
 
 /**
@@ -32,7 +32,6 @@ export const WINDOW_METHODS = [
   'trash.restoreSubagentSteps',
   'subagents.usage',
   'subagents.trash',
-  'agents.deleteSession',
   'trash.purge',
   'trash.purgeSubagentSteps',
   'trash.purgeRuns',
@@ -49,6 +48,7 @@ export const WINDOW_METHODS = [
   'projectConsents.revoke',
   'apps.setShared',
   'sessions.rename',
+  'sessions.setStarred',
   'agents.clearBackgroundTasks',
   'agents.detect',
   'agents.usage',
@@ -82,4 +82,14 @@ export async function callWindow<M extends WindowMethod>(rpc: WindowRpc, method:
   const checked = RpcMethods[method].params.safeParse(params)
   if (!checked.success) throw new Error(issuesOf(checked.error))
   return parseRpcResult(method, await rpc(method, checked.data))
+}
+
+/** A flow's command against the window: `noWindow` without one, and a thrown error answered with its message */
+export async function withWindow<A>(rpc: WindowRpc | null, noWindow: string, run: (rpc: WindowRpc) => Promise<A>): Promise<A | { ok: false; error: string }> {
+  if (!rpc) return { ok: false, error: noWindow }
+  try {
+    return await run(rpc)
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) }
+  }
 }

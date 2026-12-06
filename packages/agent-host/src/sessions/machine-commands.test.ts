@@ -6,7 +6,7 @@ import { MACHINE_CHANGE, type HostActivity, type MachineInfo, type MachineProbe,
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import type { MachineOps } from './machine-flow.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
@@ -35,8 +35,7 @@ const COMMANDS = [
 
 let root: string
 let store: Store
-let mgr: SessionManager
-let claude: CrossAdapter
+let mgr: HostSessionManager
 let rpc: (method: string, params: unknown) => Promise<unknown>
 let ops: ReturnType<typeof fakeOps>
 
@@ -198,8 +197,7 @@ beforeEach(() => {
   store = new Store()
   const adapters = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]])
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
-  claude = adapters.get('claude')!
-  mgr = new SessionManager(store, agents, () => {})
+  mgr = new HostSessionManager(store, agents, () => {})
   ops = fakeOps()
   mgr.useMachineOps(ops.ops)
   mgr.useMachineList(() => ops.ops.list())
@@ -221,16 +219,14 @@ describe('add_machine', () => {
     ops.probes.set('box', posix('box'))
     ops.resolved.set('box', { hostName: 'box.lan', user: 'me', port: 2222, proxyCommand: 'ssh -W %h:%p jump', proxyJump: null, error: null })
     const orc = await mgr.assistant()
-    const call = run(orc.id, 'add_machine', { sshTarget: 'box' })
-    await eventually(() => !!card(orc.id))
-    // Only ssh -G so far, which opens no connection: the person's keys have reached nothing
-    expect(ops.calls).toEqual([['resolve', 'box']])
-    expect(card(orc.id)!.text).toContain('Link box as the machine box? ssh resolves it to me@box.lan, port 2222, through ProxyCommand ssh -W %h:%p jump.')
-    expect(card(orc.id)!.text).toContain('connects there with your ssh keys, first to see what runs there')
-    expect(card(orc.id)!.text).toContain('centralu serve --connection')
-    expect(card(orc.id)!.text).toContain('Nothing is installed')
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
-    const r = await call
+    const { question, r } = await answered(orc.id, 'add_machine', { sshTarget: 'box' }, 'allow', async () => {
+      // Only ssh -G so far, which opens no connection: the person's keys have reached nothing
+      expect(ops.calls).toEqual([['resolve', 'box']])
+    })
+    expect(question).toContain('Link box as the machine box? ssh resolves it to me@box.lan, port 2222, through ProxyCommand ssh -W %h:%p jump.')
+    expect(question).toContain('connects there with your ssh keys, first to see what runs there')
+    expect(question).toContain('centralu serve --connection')
+    expect(question).toContain('Nothing is installed')
     expect(r.isError).toBeFalsy()
     expect(ops.calls.map((c) => c[0])).toEqual(['resolve', 'probe', 'add'])
     expect(ops.changes()).toEqual([['add', { name: 'box', sshTarget: 'box', shell: 'posix', wslDistro: null }]])
@@ -284,12 +280,10 @@ describe('add_machine', () => {
   it('links nothing more when the same machine was linked while the card stood', async () => {
     ops.probes.set('me@box', posix('me@box'))
     const orc = await mgr.assistant()
-    const call = run(orc.id, 'add_machine', { sshTarget: 'me@box' })
-    await eventually(() => !!card(orc.id))
-    // Linked meanwhile, from the Machines screen
-    ops.ops.add({ name: 'Box', sshTarget: 'me@box', shell: 'posix' })
-    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
-    const r = await call
+    const { r } = await answered(orc.id, 'add_machine', { sshTarget: 'me@box' }, 'allow', async () => {
+      // Linked meanwhile, from the Machines screen
+      ops.ops.add({ name: 'Box', sshTarget: 'me@box', shell: 'posix' })
+    })
     expect(r.isError).toBe(true)
     expect(r.text).toMatch(/already linked that way, as Box/)
     expect(ops.changes().filter((c) => c[0] === 'add').length).toBe(1)
@@ -398,23 +392,6 @@ describe('install_machine', () => {
     expect(ops.changes()).toEqual([['update', 'laptop', 'idle']])
   })
 
-  // #1399: the call was answered "still under way", so how the update ends reaches its caller some other way
-  it('on a host without mail, tells the caller in its conversation when an update it was answered "still under way" for fails later, and when it ends', async () => {
-    ops.running({ working: 2 })
-    ops.slowUpdate(200, 40)
-    ops.failUpdate('the update of Laptop was cancelled while it waited for the sessions there to finish; nothing was switched')
-    const orc = await mgr.assistant()
-    const { r } = await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')
-    expect(r.text).toContain('is still under way')
-    await eventually(() =>
-      !!claude.handles.get(orc.id)?.sent.some((t) => t.includes('The update of "Laptop" you started did not finish: the update of Laptop was cancelled while it waited')),
-    )
-    // A later one that ends well is told too
-    ops.failUpdate(null)
-    await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')
-    await eventually(() => !!claude.handles.get(orc.id)?.sent.some((t) => t.includes('The update of "Laptop" you started has finished: Centralu 9.9.9-test.1 is there.')))
-  })
-
   // #2478: on a host with mail, Centralu's word is a notice in the caller's mail, not text put into its conversation (turn-owned-by-no-one.md P10)
   it('tells a caller that reads mail by a Centralu notice in its mail, once for each update, due to wake it as mail does', async () => {
     wireHostMail(mgr, store)
@@ -466,6 +443,22 @@ describe('remove_machine', () => {
     expect(r.text).toContain('Removed "Laptop" [laptop]')
     expect(ops.changes()).toEqual([['remove', 'laptop']])
     expect(ops.ops.list()).toEqual([])
+  })
+
+  it("answers at once that it asked the person, in its command's words (W24), and tells the outcome as Centralu's notice in its mail once they answer (design §4 ⑤, §12)", async () => {
+    wireHostMail(mgr, store)
+    const orc = await mgr.assistant()
+    const notices = () => store.mailbox.feedOf(addressOf(orc.id), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')
+    const first = await run(orc.id, 'remove_machine', { machine: 'Laptop' })
+    expect(first).toEqual({ text: 'Asked the person to unlink "Laptop" (a card in their window). You are told when they answer; end your turn.' })
+    // The card stands past the call, and nothing changed yet
+    expect(card(orc.id)).toBeDefined()
+    expect(ops.changes()).toEqual([])
+    expect(notices()).toEqual([])
+    mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
+    await eventually(() => notices().length === 1)
+    expect(notices()[0]!.body).toMatch(/^\[Centralu\] Notice: centralu\(action="remove_machine"\) ended after the person's card: Removed "Laptop" \[laptop\]/)
+    expect(ops.changes()).toEqual([['remove', 'laptop']])
   })
 
   it('removes nothing when the person denies it, and asks again under auto', async () => {
@@ -684,47 +677,33 @@ describe('rollback_machine', () => {
     expect(plain.question).not.toContain('connects it for the change')
   })
 
-  it('reads the machine again after Allow: it rolls back nothing from a version the card did not name', async () => {
+  // Owner 12-05: a card approves; what runs is the state once it is allowed
+  it('rolls back once allowed, from the versions the machine has then', async () => {
     ops.patch({ install: installed })
     const orc = await mgr.assistant()
     const moved = { managed: true, current: { version: '1.3.0', node: '22.12.0' }, previous: { version: '1.2.0', node: '22.12.0' } }
     const { r } = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ install: moved }))
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain('The versions Centralu keeps on "Laptop" changed while the card stood, so it is not what the card named and nothing was changed.')
-    expect(ops.changes()).toEqual([])
+    expect(r.isError, r.text).toBeFalsy()
+    expect(ops.changes()).toEqual([['rollback', 'laptop']])
   })
 
-  it('does not connect again a machine the person disconnected, or lost its link with Auto reconnect off, while the card stood', async () => {
+  it('refuses a machine busy with another change before any card, in the sentence its link says it', async () => {
     ops.patch({ install: installed })
-    const orc = await mgr.assistant()
-    const disconnected = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ status: 'disconnected' }))
-    expect(disconnected.r.isError).toBe(true)
-    expect(disconnected.r.text).toContain('was disconnected, or lost its connection with Auto reconnect off, while the card stood. This would connect it again, which the card did not say, so nothing was changed.')
-    ops.patch({ status: 'connected' })
-    const lost = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ status: 'unreachable', autoReconnect: false }))
-    expect(lost.r.isError).toBe(true)
-    expect(ops.changes()).toEqual([])
-  })
-
-  it('refuses after Allow a machine busy with another change meanwhile, or removed', async () => {
-    ops.patch({ install: installed })
-    const orc = await mgr.assistant()
-    const busy = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ operation: { kind: 'update', step: 'installing', target: '1.3.0', at: 1 } }))
-    expect(busy.r.text).toContain('is busy with update (installing); try again once that is done. Nothing was changed.')
-    ops.patch({ operation: null })
-    const gone = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow', async () => void (await ops.ops.remove('laptop')))
-    expect(gone.r.text).toContain('was removed while the card stood, so nothing was changed.')
-    expect(ops.changes().filter((c) => c[0] === 'rollback')).toEqual([])
-  })
-
-  it('refuses a machine busy with another change before any card', async () => {
-    ops.patch({ install: installed, operation: { kind: 'update', step: 'installing', target: '1.3.0', at: 1 } })
+    ops.refuseInstalls('Laptop is busy with update; wait until it is done')
     const orc = await mgr.assistant()
     const r = await run(orc.id, 'rollback_machine', { machine: 'laptop' })
     expect(r.isError).toBe(true)
-    expect(r.text).toContain('"Laptop" is busy with update (installing); try again once that is done.')
+    expect(r.text).toBe('Nothing changed: Laptop is busy with update; wait until it is done.')
     expect(card(orc.id)).toBeUndefined()
     expect(ops.changes()).toEqual([])
+  })
+
+  it('gives a cause as the window says it, with no frame of the machine\'s name', async () => {
+    ops.patch({ install: installed })
+    ops.failUpdate('fatal: invalid reference: main')
+    const orc = await mgr.assistant()
+    const r = await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')
+    expect(r.r.text).toBe('Nothing changed: fatal: invalid reference: main.')
   })
 
   it('asks again under auto, and "always" rolls back this one and remembers nothing', async () => {
@@ -740,32 +719,17 @@ describe('rollback_machine', () => {
 
   it('refuses before any card: no earlier version there, and a rollback this computer cannot make', async () => {
     const orc = await mgr.assistant()
+    ops.refuseInstalls('There is no earlier version installed on Laptop to go back to')
     const none = await run(orc.id, 'rollback_machine', { machine: 'laptop' })
     expect(none.isError).toBe(true)
-    expect(none.text).toMatch(/There is no earlier version installed on "Laptop" to go back to/)
+    expect(none.text).toContain('There is no earlier version installed on Laptop to go back to.')
+    expect(none.text).not.toContain('could not do it')
     ops.patch({ install: installed })
     ops.refuseInstalls('This computer cannot install on Laptop')
     const cannot = await run(orc.id, 'rollback_machine', { machine: 'laptop' })
     expect(cannot.text).toMatch(/This computer cannot install on Laptop/)
     expect(card(orc.id)).toBeUndefined()
     expect(ops.changes()).toEqual([])
-  })
-
-  it('refuses before any card a step back across the mail switch (docs/plans/mailbox.md D28, S17); one within one side of it runs', async () => {
-    const at = (current: string, previous: string) => ({ managed: true, current: { version: current, node: '22.12.0' }, previous: { version: previous, node: '22.12.0' } })
-    ops.patch({ install: at('0.1.0-beta.46', '0.1.0-beta.45') })
-    const orc = await mgr.assistant()
-    const across = await run(orc.id, 'rollback_machine', { machine: 'laptop' })
-    expect(across.isError).toBe(true)
-    expect(across.text).toContain(
-      '"Laptop" cannot go back to Centralu "0.1.0-beta.45": since "0.1.0-beta.46" its mail is kept in a form "0.1.0-beta.45" cannot read, so mail waiting there would never arrive. Update it instead.',
-    )
-    expect(card(orc.id)).toBeUndefined()
-    expect(ops.changes()).toEqual([])
-    ops.patch({ install: at('0.1.0-beta.47', '0.1.0-beta.46') })
-    const within = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'allow')
-    expect(within.r.isError).toBeFalsy()
-    expect(ops.changes()).toEqual([['rollback', 'laptop']])
   })
 })
 
@@ -788,24 +752,12 @@ describe('uninstall_machine', () => {
     expect(ops.changes()).toEqual([['uninstall', 'laptop']])
   })
 
-  it('reads the machine again after Allow: nothing is uninstalled when it changed or was disconnected while the card stood', async () => {
-    ops.patch({ install: installed })
-    const orc = await mgr.assistant()
-    const moved = { managed: true, current: { version: '1.3.0', node: '22.12.0' }, previous: installed.current }
-    const changed = await answered(orc.id, 'uninstall_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ install: moved }))
-    expect(changed.r.isError).toBe(true)
-    expect(changed.r.text).toContain('changed while the card stood')
-    ops.patch({ install: installed })
-    const cut = await answered(orc.id, 'uninstall_machine', { machine: 'laptop' }, 'allow', async () => void ops.patch({ status: 'disconnected' }))
-    expect(cut.r.isError).toBe(true)
-    expect(cut.r.text).toContain('This would connect it again, which the card did not say')
-    expect(ops.changes()).toEqual([])
-  })
-
   it('refuses before any card when this computer installed nothing there, or cannot uninstall', async () => {
     const orc = await mgr.assistant()
+    ops.refuseInstalls('Nothing this computer installed is on Laptop')
     const nothing = await run(orc.id, 'uninstall_machine', { machine: 'laptop' })
-    expect(nothing.text).toMatch(/Nothing this computer installed is on "Laptop"/)
+    expect(nothing.text).toContain('Nothing this computer installed is on Laptop.')
+    expect(nothing.text).not.toContain('could not do it')
     ops.patch({ install: installed })
     ops.refuseInstalls('Laptop runs a command of its own in place of centralu; clear it to use an installed one')
     const own = await run(orc.id, 'uninstall_machine', { machine: 'laptop' })
@@ -843,19 +795,19 @@ describe('machine_activity and list_ssh_hosts', () => {
 })
 
 describe('who may run them', () => {
-  it('only the Assistant, as rare commands in the default tier; no other seat in any tier', () => {
+  it('only the Assistant: commands of its centralu tool, which no other role is shown', () => {
     expectOnlyAssistantRuns(COMMANDS)
   })
 
-  it("refuses an ordinary session's calls by name and through centralu_run, and changes nothing", async () => {
+  it("refuses an ordinary session's calls by name and through the centralu tool, and changes nothing", async () => {
     const dir = join(root, 'proj')
     mkdirSync(dir)
     const project = (await rpc('projects.add', { path: dir })) as { id: string }
     await rpc('projects.setTrusted', { projectId: project.id, trusted: true })
     const s = (await rpc('agents.createSession', { projectId: project.id, cwd: dir, tool: 'claude' })) as { id: string }
     for (const name of COMMANDS) {
-      await expect(mgr.runCentraluTool(s.id, name, { machine: 'laptop' }), name).rejects.toThrow(`Not a tool of this session: ${name}`)
-      await expect(mgr.runCentraluTool(s.id, 'centralu_run', { command: name, args: { machine: 'laptop' } }), name).rejects.toThrow(/Not a tool of this session/)
+      expect(await mgr.runCentraluTool(s.id, 'centralu', { action: name, args: { machine: 'laptop' } }), name).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
+      expect(await mgr.runCentraluTool(s.id, name, { machine: 'laptop' }), name).toMatchObject({ isError: true, text: expect.stringContaining(`No tool "${name}" in Centralu`) })
     }
     expect(ops.calls).toEqual([])
   })

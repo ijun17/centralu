@@ -1,9 +1,11 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { APP_CALL, type PermissionPreset } from '@cc/protocol'
+import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
+import { APP_CALL, type LinkedApproveParams, type LinkedApproveResult, type PermissionPreset } from '@cc/protocol'
 import { MANIFEST_FILE } from '../apps/external/manifest.js'
 import * as kit from '../apps/external/test-helpers.js'
+import { qualify } from '../links/machine-ids.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
 import { FIXTURE_APP, attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
 
@@ -34,7 +36,7 @@ beforeEach(() => {
   w.plant('user', 'helper')
   w.rt.refresh()
   // So an unmatched call (B-1) is not waited on for long — the production value is 5 seconds
-  hub = new SessionAppsHub(w.rt, { toolListWaitMs: 10_000, callJoinWaitMs: 300 })
+  hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })
 
 afterEach(async () => {
@@ -286,7 +288,7 @@ describe('joining a call to its card id (B-1)', () => {
 
   it('is null if a match never arrives — the call still finishes normally', async () => {
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, { toolListWaitMs: 10_000, callJoinWaitMs: 100 })
+    hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 100 })
     const calls = heard()
     const a = hub.attach(worker('p1'))
     // A start with a different tool or different args is not a match for this call
@@ -300,28 +302,24 @@ describe('joining a call to its card id (B-1)', () => {
 
 /**
  * The person's say on an app call (#2231, decision 5): decided by the host at the call, with its arguments, the same on every
- * CLI. A read never asks; otherwise `safe` asks, `normal` and `edits` ask unless the person's own settings bypass approvals
- * for the live agent, and `auto` never asks.
+ * CLI. A read never asks; otherwise every preset but `auto` asks, whatever the person's own CLI settings (owner 12-06).
  */
 describe("the person's say on an app call, at the call (#2231)", () => {
   type Asked = { sessionId: string; raw: string; about: string | undefined; signal: AbortSignal }
   let asked: Asked[]
   let answer: 'allow' | 'always' | 'deny' | 'wait'
   let preset: PermissionPreset
-  let bypassed: boolean
 
   beforeEach(() => {
     asked = []
     answer = 'allow'
-    preset = 'safe'
-    bypassed = false
+    preset = 'ask'
     hub.dispose()
-    hub = new SessionAppsHub(w.rt, {
+    hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       toolListWaitMs: 10_000,
       callJoinWaitMs: 100,
       approval: {
         preset: () => preset,
-        bypassed: () => bypassed,
         ask: (sessionId, detail, signal) => {
           asked.push({ sessionId, raw: detail.raw, about: detail.about, signal })
           if (answer !== 'wait') return Promise.resolve(answer)
@@ -333,19 +331,13 @@ describe("the person's say on an app call, at the call (#2231)", () => {
 
   const ran = () => w.rt.runs({ projectId: 'p1', appId: 'notes' }).map((r) => r.tool)
 
-  const matrix: [PermissionPreset, boolean, boolean][] = [
-    ['safe', false, true],
-    ['safe', true, true],
-    ['normal', false, true],
-    ['normal', true, false],
-    ['edits', false, true],
-    ['edits', true, false],
-    ['auto', false, false],
+  const matrix: [PermissionPreset, boolean][] = [
+    ['ask', true],
+    ['auto', false],
   ]
-  for (const [p, bypass, asks] of matrix) {
-    it(`${p}${bypass ? " with the person's bypass" : ''}: a read never asks, and a write ${asks ? 'asks with its arguments' : 'runs unasked'}`, async () => {
+  for (const [p, asks] of matrix) {
+    it(`${p}: a read never asks, and a write ${asks ? 'asks with its arguments' : 'runs unasked'}`, async () => {
       preset = p
-      bypassed = bypass
       const a = hub.attach(worker('p1', 'sess-matrix'))
       expect(await a.call('app-notes', 'peek', {})).toMatchObject({ isError: false })
       expect(await a.call('app-notes', 'poke', { to: 2 })).toMatchObject({ isError: false })
@@ -353,6 +345,58 @@ describe("the person's say on an app call, at the call (#2231)", () => {
       expect(ran()).toEqual(['poke', 'peek'])
     })
   }
+
+  // Owner 12-06 review: a call no session made itself, made for one, is decided by that session's preset on the one call path
+  it("an inline view's call in a session is decided by that session's preset; a screen the person opened runs unasked", async () => {
+    const notes = { projectId: 'p1', appId: 'notes' }
+    for (const p of ['ask', 'auto'] as const) {
+      preset = p
+      asked = []
+      expect(await w.rt.call(notes, 'app_only', {}, { kind: 'view', sessionId: 'sess-view' })).toMatchObject({ status: 'ok' })
+      expect(asked.map((x) => [x.sessionId, x.raw.endsWith('app_only {}')]), p).toEqual(p === 'ask' ? [['sess-view', true]] : [])
+    }
+    preset = 'ask'
+    asked = []
+    expect(await w.rt.call(notes, 'app_only', {}, { kind: 'view' })).toMatchObject({ status: 'ok' })
+    expect(asked).toEqual([])
+    answer = 'deny'
+    expect(await w.rt.call(notes, 'app_only', {}, { kind: 'view', sessionId: 'sess-view' })).toMatchObject({ status: 'rejected', error: 'The person denied this call. Nothing ran.' })
+  })
+
+  it("a call an app makes in a chain a session started is decided by that session's preset", async () => {
+    const notes = { projectId: 'p1', appId: 'notes' }
+    let parent = ''
+    const holding = w.rt.call(notes, 'hold', {}, { kind: 'session', sessionId: 'sess-chain' }, { onRun: (id) => (parent = id) })
+    // The app has the call: its run is open for a call it makes in turn
+    await kit.until(() => w.records('notes'), (recs) => recs.some((r) => (r as { t?: string }).t === 'holding'))
+    answer = 'deny'
+    expect(await w.rt.call(notes, 'poke', { to: 9 }, { kind: 'app', parentRunId: parent })).toMatchObject({ status: 'rejected', error: 'The person denied this call. Nothing ran.' })
+    expect(asked.map((x) => [x.sessionId, x.raw.endsWith('poke {"to":9}')])).toEqual([['sess-chain', true]])
+    writeFileSync(w.gate('notes'), '')
+    await holding
+  })
+
+  // Owner 12-06 (review D2): a chain under a linked host's session is decided by that session's own host, as one of its own sessions' calls
+  it("a chain a linked host's session started is asked of that session's own host, never run unasked here; one that does not know the ask refuses it", async () => {
+    const notes = { projectId: 'p1', appId: 'notes' }
+    let parent = ''
+    preset = 'ask'
+    const asks: LinkedApproveParams[] = []
+    let reply = (): Promise<LinkedApproveResult> => Promise.resolve({ refused: 'The person denied this call. Nothing ran.' })
+    hub.useLinkedApprovals((peer, p) => (asks.push(p), peer === 'hub' ? reply() : null))
+    const holding = w.rt.call(notes, 'hold', {}, { kind: 'session', sessionId: qualify('hub', 'sess-far') }, { onRun: (id) => (parent = id) })
+    await kit.until(() => w.records('notes'), (recs) => recs.some((r) => (r as { t?: string }).t === 'holding'))
+    const hop = () => w.rt.call(notes, 'poke', { to: 9 }, { kind: 'app', parentRunId: parent })
+    expect(await hop()).toMatchObject({ status: 'rejected', error: 'The person denied this call. Nothing ran.' })
+    expect(asks).toEqual([expect.objectContaining({ session: 'sess-far', tool: 'poke', args: { to: 9 }, unasked: false })])
+    expect(asked).toEqual([])
+    reply = () => Promise.reject(new Error('Unknown method: hub.approveAppCall. This Centralu host does not have it; the window may be from another build.'))
+    expect(await hop()).toMatchObject({ status: 'rejected', error: "That computer's Centralu cannot ask about it; update it. Nothing ran." })
+    reply = () => Promise.resolve({ refused: null })
+    expect(await hop()).toMatchObject({ status: 'ok' })
+    writeFileSync(w.gate('notes'), '')
+    await holding
+  })
 
   it('the card is marked as an app call (no "always" in a window), and an "always" from an older window runs this call only: nothing is remembered', async () => {
     answer = 'always'

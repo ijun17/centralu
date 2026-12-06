@@ -84,7 +84,7 @@ export function ownHubLabel(d: { hubSelf?: () => { name: string }; registry: { l
 }
 
 /**
- * The label this host shows a hub that links it under: the one it offered (made from its name when an older hub offered none), suffixed as
+ * The label this host shows a hub that links it under: the one it offered (made from its name when none is kept for it), suffixed as
  * `hubLabel` does when it is one of `taken` (this host's own machines' ids, which `<label>.<id>` would name first). Worked out at each read from
  * what is kept (the offer, this host's machines), so it holds across restarts while neither changes
  */

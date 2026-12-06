@@ -202,15 +202,6 @@ const PREVIEW_LINES = 3
 const PREVIEW_CLAMP = 'max-h-[3lh] overflow-hidden'
 
 /**
- * An ask_project call no adapter marked as Centralu's (#371 part B): Codex names no server for a call made from inside
- * `exec`, and an older record carries no mark, yet the tool's bare name is Centralu's alone. Its card is the Centralu
- * call's all the same. Any other bare name stays an ordinary tool's (#843).
- */
-function unmarkedAskProject(item: Extract<ChatItem, { kind: 'tool' }>): NonNullable<ReturnType<typeof centraluCallOf>> | null {
-  return item.tool === 'ask_project' ? { tool: 'ask_project' } : null
-}
-
-/**
  * One title row until opened (docs/design-system.md §7). No scrolling inside it: a scroll area in the
  * conversation takes the wheel from it. A failure shows on the title row while closed.
  */
@@ -227,7 +218,7 @@ function ToolCard({
 }) {
   const [open, setOpen] = useState(false)
   // A call to Centralu's own tools (#730): its own title row and a stronger edge; the rest is this card's
-  const read = useMemo(() => centraluCallOf(item) ?? unmarkedAskProject(item), [item])
+  const read = useMemo(() => centraluCallOf(item), [item])
   /*
    * A record with no mark (an older host's) is read by its Claude name; `app-<x>` there is an app's only for an app this
    * window knows, since a repository's own server may carry that name (#730)
@@ -236,8 +227,6 @@ function ToolCard({
     (s) => !read?.app || !!item.centralu || s.externalApps.some((a) => a.appId === read.app),
   )
   const call = knownApp ? read : null
-  // ask_project (#371 part B) keeps the testids its e2e reads the card, its toggle and its answer by
-  const ask = call?.tool === 'ask_project'
   const pieces = useMemo(
     () => titlePieces(item.title, item.paths, projectRoot),
     [item.title, item.paths, projectRoot],
@@ -262,7 +251,7 @@ function ToolCard({
           ? `rounded-lg border bg-surface-hover/15 ${item.ok === false ? 'border-dashed border-ink-muted' : 'border-line-strong'}`
           : `rounded-lg border bg-surface-raised/40 ${item.ok === false ? 'border-dashed border-line-strong' : 'border-line'}`
       }
-      data-testid={ask ? 'ask-project-card' : 'tool-card'}
+      data-testid="tool-card"
       data-centralu-call={call ? (call.app ? 'app' : 'centralu') : undefined}
     >
       {call ? (
@@ -365,7 +354,7 @@ function ToolCard({
 
       {/* A Centralu call's answer, only when opened (owner, 2026-10-18) */}
       {call && open && item.result && item.result.trim() && (
-        <div className="border-t border-line px-3 py-2" data-testid={ask ? 'ask-project-result' : 'tool-card-output'}>
+        <div className="border-t border-line px-3 py-2" data-testid="tool-card-output">
           <CentraluCallBody result={item.result} open={open} onOpen={() => setOpen(true)} />
         </div>
       )}

@@ -1,11 +1,11 @@
 # The Assistant hands a session off (`handoff_session`, #694)
 
-Handoff was the session menu's alone (⋯ → Hand off to a fresh session…). The Assistant now has it as a tool,
+Handoff is the session menu's (⋯ → Hand off to a fresh session…) and the Assistant's, as a command of its `centralu` tool,
 so it can replace a session that has drifted, or move its work to the other CLI, the way the person does. The note is
 **from the record by default**, in the tool and in the window alike (owner decision on #694; the window archives
-the original by default since #1477, having kept it from #694 to then): the session being
+the original by default, #1477): the session being
 replaced is the one least likely to summarize correctly (repeated compaction, stale state, a summary carrying injected
-text), and the record mode asks it nothing (`exportHandoffRecord`, `sessions/handoff-record.ts`; since #1481 the note opens with a contents section built without a model: the
+text), and the record mode asks it nothing (`exportHandoffRecord`, `tools/handoff-record.ts`; the note opens (#1481) with a contents section built without a model: the
 the reply that ended each of its last turns in full, the sessions the predecessor started by state with ids, its running background work and a table of the note's
 parts with line numbers; the name of the note the predecessor itself took over from is in the header; and a tool result is cut to
 its first 500 characters with a marker, every call keeping its input). Asking
@@ -14,12 +14,12 @@ the session to write it (`mode: "agent"`) stays an option in both.
 - **Arguments**: the target session, the receiving tool (the same by default), the note mode (`record` by default),
   and extra words for the new session, which its opening message gives after the note's opening as the
   Assistant's (`handoffOpening` in `packages/protocol/src/handoff.ts`, the window's own opening, now shared).
-- **Who may hand off what** (`HandoffFlow` in `sessions/handoff-flow.ts`, the seat's checks in
+- **Who may hand off what** (`HandoffFlow` in `sessions/handoff-flow.ts`, the Assistant's checks in
   `sessions/assistant-seat.ts`):
-  - Only the Assistant has the tool (`profileAllows`): a lead (`scoped`), an ordinary session (`reader`),
-    a builder and an app's agent do not, and the seat refuses it for any view but the central one.
+  - Only the Assistant has the `centralu` tool (the role table, [tool-profiles.md](../tool-profiles.md) "Roles"), and
+    its operations refuse the command for any view but the central one.
   - The target is a session of this computer the Assistant sees, and of those only a project's ordinary session:
-    never the Assistant itself, an Assistant or coordinator, an app's session (its builder or an agent an app
+    never the Assistant itself, an Assistant, an app's session (its builder or an agent an app
     started: the successor would not carry the tie to the app), a linked machine's session (handed off there), or a
     worktree session (refused with the window's reason).
   - A target mid-turn (working, waiting on an approval or a question) is refused, without a card: a handoff never cuts
@@ -44,19 +44,19 @@ the session to write it (`mode: "agent"`) stays an option in both.
   tool-specific ones when the tool changes), the original's preset and name, and the note as its marker. Its opening
   message is stored and shown as the Assistant's (`from`, the internal `initialFrom` of `createSession`), not the
   person's. The record labels every row another session or an app sent with its source and carries its text as one JSON
-  string, as read_session does; only the person's rows are `[user]`, so a child's report cannot read as the person's
+  string, as `sessions` read does; only the person's rows are `[user]`, so a child's report cannot read as the person's
   instruction in the successor's note. A row starts only at the start of a line and its later lines are indented,
   tool titles and paths stay on one line, and the predecessor's name is JSON-quoted (#797), so no line of the
   session's own text can start a row either. Creating it
   moves the original's children ([handoff.md](handoff.md), scope `kept`): **the original always stays**, and is told in its
-  conversation, in one line, who took over and what moved with it (#2360). The person removes it.
+  conversation, in one line, who took over and what moved with it (#2360). The person or the Assistant archives it.
 - **Agent mode** sends the window's prompt (`handoffPrompt`, now in the protocol) as the Assistant's message, waits
-  for the turn to end and reads the note from the store (`exportHandoffNote`). The turn's end is read as start_agent
-  reads a child's (`AgentRunWait` among `turnObservers`, #428): a turn that fails, hits a limit or is stopped, or ends
+  for the turn to end and reads the note from the store (`exportHandoffNote`). The turn's end is read by a `TurnWait` among
+  `turnObservers` (#428): a turn that fails, hits a limit or is stopped, or ends
   with no note, answers at once and says which, instead of the bound's "wrote no note". The call waits up to 240 seconds, under
-  the Codex bridge's 280; past that it answers "still running" with a handle, the handoff goes on, and calling again
-  with `waitFor` set to that handle waits on that run. The handle's result is read once and kept at most ten minutes;
-  a run nobody waits on frees its session when it ends, so a later call on that session is a new handoff. One handoff
+  the Codex bridge's 280; past that it answers "still running", the handoff goes on by itself, and the answer names
+  `sessions find` to see the new session. There is no handle to wait on; the run frees its session when it ends, so a
+  later call on that session is a new handoff. One handoff
   per session at a time: the session is claimed before anything is awaited and freed when the whole run ends, and a
   call that finds it claimed is refused. The note may take ten minutes, as in the window.
 - **Not done**: the grid slot is not swapped (the window does that for its own handoff), and a host swap while an agent
@@ -67,9 +67,10 @@ the session to write it (`mode: "agent"`) stays an option in both.
 ## The Assistant starts sessions outside any project (#853)
 
 Handing off light work unrelated to any project (a web search, a lookup), the Assistant reached for its CLI's own
-subagent, which never appears in Centralu: the person could neither watch it nor step in. It now has `start_agent` and
-`agent_session` too, as commands of the `commands` tier (`RARE_COMMANDS`, reached through `centralu_run`; a direct
-tool in the other tiers), and one line of its instructions says to use them rather than its Agent tool. The flow is
+subagent, which never appears in Centralu: the person could neither watch it nor step in. A `sessions` start from the
+Assistant, which belongs to no project, starts a session outside any project, and the shared system prompt says to use
+Centralu's tools before any other way of doing the same ([tool-profiles.md](../tool-profiles.md) "One system prompt");
+the Assistant's own lines say to do small things outside any project itself rather than start a session for them. The flow is
 [../delegation/start-agent-steps.md](../delegation/start-agent-steps.md)'s (`AgentStartFlow`) with the Assistant as the caller and no project as the place
 (`ASSISTANT_PLACE`, an empty id):
 
@@ -80,20 +81,13 @@ tool in the other tiers), and one line of its instructions says to use them rath
   when the child is deleted for good (`purgeSession`), and with a start that fails. It runs under the Assistant's
   preset and gets no Centralu tools and only the person's own settings (no project to trust). There is no worktree,
   and a busy child is not forked: there is no repository to fork from. In the sidebar it hangs under the
-  Assistant's row (`assistantChildren`), folded while elsewhere and open while the Assistant page or one of its children is open, with a ⋯ menu to stop or delete it; a child whose assistant was
+  Assistant's row (`assistantChildren`), folded while elsewhere and open while the Assistant page or one of its children is open, with a ⋯ menu to stop or archive it; a child whose assistant was
   replaced stays there under "Started by an earlier assistant".
-- **The consent**: a card under `safe` and `normal` (no project's trust stands in for it), naming no project
-  ("Start Codex in a folder of its own, outside any project, …") and offering no "Always for this project"; ⌥a, or that
-  answer from an older window, is kept as always for the Assistant while this host serves it, which the card says
-  ("lasts until Centralu restarts"). `auto` opens it. The depth binds as for any caller; the Assistant is at 0, so
-  its child starts none.
-- **The rest is the same**: the per-place ceiling (`agentCeilingError`, counted over the Assistant's children that
-  are still here, and worded as "agents you started"), the
-  finish notice through the report path, a request kept across a swap (its `projectId` is the empty place id), and
-  `agent_session` status, wait, stop and delete, and more work by `mail` send, on a child whose `askedBy` is the Assistant and no other
-  session in any preset. Its answers name `centralu_run(command="agent_session", …)` for the Assistant.
+- **The consent**: none under either preset (#2633, owner 2026-12-06): the Assistant's start outside any project raises
+  no card. Such a child stands at level 2 ([../tool-profiles.md](../tool-profiles.md) "Levels"), so at the
+  default of two levels it starts none.
+- **The rest is the same**: the task as mail and its reply, a standing card kept in memory only, and `sessions` stop
+  and archive.
 
-Characters: the Assistant's instructions grow by the one line (Claude 8,744 → 8,893 resident, Codex 8,796 →
-8,945, under its 9,500); the two tools' definitions ride in no request in the default tier. Not measured live:
-whether the Assistant then reaches for `start_agent` rather than its Agent tool. Not done: a read-only research
+Not measured live: whether the Assistant reaches for `sessions` start rather than its Agent tool. Not done: a read-only research
 preset for such a child (the issue's suggestion); it runs under the Assistant's preset as any child does.

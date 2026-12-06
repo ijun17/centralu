@@ -4,9 +4,8 @@
  *
  * Checks two things (a suspicion raised during dogfooding):
  *   1. Does "auto" really not ask — if it asks, the preset is not being passed through to the process
- *   2. Does "normal" ask — if it does not, the user's global bypass is leaking into the session
- *      (M0 confirmed that "the global setting can be overridden per session"; this checks that it
- *      still holds)
+ *   2. Does "ask" ask with the person's own settings left out (`userSettings: false`): under ask the CLI's own
+ *      defaults decide, and Claude's default mode asks before writing a file
  *
  * Run with: npx tsx packages/agent-host/scripts/smoke-perm.mts
  */
@@ -51,9 +50,9 @@ async function run(preset: PermissionPreset) {
 }
 
 const auto = await run('auto')
-const normal = await run('normal')
+const ask = await run('ask')
 console.log('\nVerdict:')
 console.log('  did auto stay alive and work:', auto.tools > 0 && auto.errors === 0 ? 'O' : 'X (it may have died)')
 console.log('  does auto avoid asking:', auto.asked === 0 ? 'O' : `X (asked ${auto.asked} time(s))`)
-console.log('  does normal ask:', normal.asked > 0 ? 'O' : 'X (did not ask — the global bypass is leaking in)')
+console.log('  does ask ask:', ask.asked > 0 ? 'O' : "X (did not ask: something other than the CLI's defaults decided)")
 process.exit(0)

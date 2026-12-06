@@ -1,5 +1,5 @@
 import { parseAppKey, type SessionSummary } from '@cc/core'
-import { treeParentOf } from './sidebarTree.js'
+import { sidebarParentOf } from '@cc/protocol/client'
 
 // A folded group's key is remembered in `UiPreferences.foldedGroups` (#666), so it must name the group after a restart.
 export const FOLDED_GROUPS_MAX = 500
@@ -21,7 +21,7 @@ export function foldGroupsHiding(
   const appKey = own !== null && listedApps.has(own) ? own : null
   const keys: string[] = appKey !== null ? [appGroupKey(appKey)] : []
   // The parent the tree draws this row under: one in the same project and the same app group (or none)
-  const parentId = treeParentOf(session, (id) => {
+  const parentId = sidebarParentOf(session, (id) => {
     const parent = all[id]
     if (!parent || parent.projectId !== session.projectId) return false
     const parentOwn = parent.appId ? appKeyOf(parent) : null

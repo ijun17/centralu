@@ -97,15 +97,16 @@ the person did not remove what the hub installed there, neither side runs a loca
 `versions.older` is `remote`. Versions of two channels are never ranked, so a stable machine does not follow a beta hub.
 
 - **When.** At every connect (`connectedNow`, after the hello and the lists): that is also how the hub's own update
-  reaches its machines, since the next host links again and finds them older. And when the person turns automatic
+  reaches its machines, since the next host links again and finds them older. When the link is held at `versions_differ`
+  (`heldNow`: another protocol, or below `MIN_SUPPORTED_VERSION`), since the update runs over SSH and needs no link. And when the person turns automatic
   updates on (`updates.setAutoApply`, `Links.followHub`), for the machines already connected.
 - **What.** The same update as `machines.update { when: 'now' }`, marked `unasked` (`LinkedMachine.stopAtOnce`): it does not
   wait (owner, 2026-10-26, #1618). It used to wait for the turns there (#1399) and for terminals and project commands
   (`OPEN_WORK_WAIT_MS`, #1579), and a machine always busy never updated: two machines were held for hours (#1614). It
   reads what runs there once, right before the hold, for the answer's sentence, and stops the host: the turns running end
-  and are continued by the next host ([continue-after-update.md](../lifecycle/continue-after-update.md)), and terminals and project commands close. It stops no host it cannot ask what runs (a Centralu from
-  before `host.activity`, or one whose reading fails, tried again twice): that is read before anything is installed and
-  again before the hold, and the update fails, nothing switched, the row saying to update from Settings. A swap that comes
+  and are continued by the next host ([continue-after-update.md](../lifecycle/continue-after-update.md)), and terminals and project commands close. A machine
+  that cannot say what runs there (another protocol, a reading that fails) is updated all the same, unread, as the person's
+  `now` is (owner, 2026-12-06: the turns it ends are continued, and a failure is tried again). A swap that comes
   after the hold finds it as it finds the person's update ([serve.md](serve.md)). The `wait_open` step is no longer shown by this hub;
   a window keeps its words for an older one.
 - **How often.** Once per version of the hub's, and once more 10 minutes after a failure (`FOLLOW_RETRY_MS`); an update
@@ -115,8 +116,6 @@ the person did not remove what the hub installed there, neither side runs a loca
   machine is busy or away runs when that ends or at the next connect. A failure shows on the row as `MachineInfo.followHub`
   (`{ version, failed, retryAt }`, additive and optional) while the machine is still behind, and its steps show as any
   update's do.
-- **Not covered.** A machine on another protocol is held at `versions_differ`, where neither its hello nor what runs there
-  can be read, so it stays the person's to update (no protocol bump has happened yet: `PROTOCOL_VERSION` is 1).
 - **An agent's call.** A limited caller's `machines.update` with `when` `idle` or absent runs without a card when
   `followsHub` holds (transport/method-rights.ts `RightsHost`, security-boundaries/credentials.md "Who holds full power"); the
   transport judges it once and tells the handler (`RpcContext.covered`), and the Assistant's `install_machine` (update) goes without its card on the same check; both run `unasked`.

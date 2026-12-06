@@ -7,7 +7,7 @@ import { SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { tempRoot } from '../temp-dir.test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { isCentraluNote, RETRY_NOTE } from '../adapters/input-receipts.js'
 import { DELAYS_MS } from './turn-continue.js'
 import { loadRecording, recordedFolders } from '../adapters/frames/replay.test-helpers.js'
@@ -47,7 +47,7 @@ let leavingAtError: boolean[]
 function host() {
   const adapter = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  const mgr: SessionManager = new SessionManager(
+  const mgr: HostSessionManager = new HostSessionManager(
     store,
     adapters,
     (e) => {
@@ -65,7 +65,7 @@ function host() {
 async function working() {
   const a = host()
   const p = (await trustedProject(a.rpc, dir)) as { id: string }
-  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir, tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir, tool: 'claude', permissionPreset: 'ask' })) as { id: string }
   a.adapter.last.emit({ type: 'state_change', sessionId: s.id, state: 'working' })
   return { a, id: s.id }
 }

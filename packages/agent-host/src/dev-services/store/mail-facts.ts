@@ -7,6 +7,10 @@ import { z } from 'zod'
 export const RELEASE_WHY = ['reminders', 'waited', 'working', 'waiting', 'stopped', 'error', 'gone', 'lost', 'limit', 'network', 'interrupted', 'quit', 'shutdown', 'uncontinued'] as const
 export type ReleaseWhy = (typeof RELEASE_WHY)[number]
 
+/** Why an app's mail was handled without a reply (design §7, §12): `receiver`, `reminders`, or a `StopReason`'s words */
+export const HandledWhy = z.object({ why: z.string(), error: z.string().optional(), by: z.string().optional() })
+export type HandledWhy = z.infer<typeof HandledWhy>
+
 /** `facts`: what only Centralu writes about a message (mailbox.ts, docs/plans/mailbox.md §5.4). Every key optional; a key a newer build added is kept */
 export const MailFacts = z.looseObject({
   outcome: z.enum(['finished', 'failed', 'stopped', 'paused', 'waiting']).optional(),
@@ -29,13 +33,8 @@ export const MailFacts = z.looseObject({
   folderMove: z.boolean().optional(),
   /** On Centralu's warning to the person (#2014): the pair of sessions whose mail started more turns in the hour than it warns at, and how many */
   pairTurns: z.object({ sessions: z.array(z.string()), turns: z.number() }).optional(),
-  /** On Centralu's warning to the person (#2024): the session that went through more compaction cycles (`compact_self` with `then`) in the hour than it warns at, and how many */
+  /** On Centralu's warning to the person (#2024): the session that went through more compaction cycles (`sessions` compact with `then`) in the hour than it warns at, and how many */
   compactCycles: z.object({ session: z.string(), count: z.number() }).optional(),
-  /** On Centralu's warning to the person (#1324): the session whose watches woke it more times in the hour than it warns at, and how many */
-  watchWakes: z.object({ session: z.string(), count: z.number() }).optional(),
-  /** On a watch's notice to the session that set it (docs/plans/mailbox.md §18.5): the watch, what it waits for, what changed (`turn_ended`, `asked`,
-   * `stopped`, `gone`, a time's slot `due`, or its end: `expired`, `cancelled`) and whether the host fired it late */
-  watch: z.object({ id: z.string(), source: z.string(), change: z.string(), late: z.boolean().optional() }).optional(),
   /** On Centralu's warning to the person (#1684): a send a guard refused (`repeat`, `rate_limited`, `ask_rate`), and whose */
   guardRefused: z.object({ sender: z.string(), reason: z.string() }).optional(),
   /** On Centralu's notice to the person (#2304): the store step that broke older readers and ran without a copy of the store before it, and why (`low_disk`, `failed`) */
@@ -52,13 +51,10 @@ export const MailFacts = z.looseObject({
   card: z.object({ session: z.string(), requestId: z.string(), handle: z.string(), kind: z.enum(['question', 'approval']) }).optional(),
   /** On Centralu's notice of moved mail; on a task a handoff gave again from the heir (`Handoffs.handOver`): its words are the previous giver's */
   handedOver: z.boolean().optional(),
-  legacyKind: z.string().optional(),
   /** The recipients an older build's person released a moved message to: never held again for them (§6.3) */
   releasedTo: z.array(z.string()).optional(),
   /** On a chain's root: how the person last closed the chain (Mark done `finished`, Drop `dropped`), which the window shows while it stays done */
   closed: z.object({ outcome: z.enum(['finished', 'failed', 'stopped', 'dropped']), at: z.number() }).optional(),
-  /** On Centralu's notice to a session whose work the person closed in the Inbox: the chain, how it was closed, and the person's requests in it that were withdrawn (at most ten) */
-  chainClosed: z.object({ root: z.string(), outcome: z.enum(['finished', 'failed', 'stopped', 'dropped']), withdrawn: z.array(z.string()).max(10) }).optional(),
   chain: z.array(z.object({ host: z.string(), address: z.string() })).optional(),
   /** On a request to the Assistant: the person's message in the sender's conversation that Centralu checked it cites (docs/plans/cited-requests.md §3) */
   cites: z.object({ seq: z.number(), at: z.number() }).optional(),
@@ -73,5 +69,9 @@ export const MailFacts = z.looseObject({
   question: z.literal(true).optional(),
   /** On the person's answer to a session's question (#1630): it is one of the choices the question offered, pressed in the window; the host decides it, so a session reads it as Centralu's word */
   picked: z.boolean().optional(),
+  /** On a reply to mail that offered choices (#2633): the number picked (0: none of them) and that choice's words as offered, so a reader matches by either */
+  choice: z.object({ n: z.number().int().min(0), text: z.string() }).optional(),
+  /** On mail an app sent: why it was handled without a reply (`HandledWhy`) */
+  handled: HandledWhy.optional(),
 })
 export type MailFacts = z.infer<typeof MailFacts>

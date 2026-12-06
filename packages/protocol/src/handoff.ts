@@ -1,5 +1,8 @@
 // The words of a handoff, shared by the window's session menu and the Assistant's handoff_session (#694).
 
+/** What a successor does first, as the handoff's first message and the handoff record both ask it */
+export const SUMMARY_FIRST = 'Reply first with a short summary of your understanding of the current state'
+
 /**
  * The note comes back as the reply, and the host files it from its record after the turn ends (#142): writing to the
  * data folder would need more tool permissions, and the screen's copy mixes in stream chunks and the previous turn.
@@ -82,6 +85,6 @@ export function handoffOpening(
           '',
         ]
       : []),
-    'Reply first with a short summary of your understanding of the current state, in the language the note uses.',
+    `${SUMMARY_FIRST}, in the language the note uses.`,
   ].join('\n')
 }

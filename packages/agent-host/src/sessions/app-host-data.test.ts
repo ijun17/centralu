@@ -73,9 +73,9 @@ describe('sessions.list for a project that is an app (#1141)', () => {
     const assistant = await w.mgr.assistant()
     const mine = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
     const elsewhere = (await w.rpc('agents.createSession', { projectId: otherId, cwd: other, tool: 'claude' })) as SessionInfo
-    // The Assistant attaches a root app when it needs one (#1205): through its commands, as its agent does
-    const attached = await w.mgr.runCentraluTool(assistant.id, 'centralu_run', { command: 'attach_app', args: { app: 'board' } })
-    expect(attached.text).toContain('Attached: board as "board".')
+    // The Assistant reaches a root app when it needs one (#1205): app find names it, as its agent does
+    const attached = await w.mgr.runCentraluTool(assistant.id, 'app', { action: 'find', args: { app: 'board' } })
+    expect(attached.text).toMatch(/^board, \d+ tools\./)
     expect(attached.isError).toBeFalsy()
     const r = await read(assistant, 'app-board', 'sessions.list')
     expect(r.isError).toBe(false)

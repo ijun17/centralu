@@ -1,87 +1,59 @@
 # Starting other agents in the same project (#561)
 
-`start_agent` and `agent_session` let an ordinary session start a Claude or Codex session in its own project and
-work with it ([agent-host/delegation/start-agent.md](../agent-host/delegation/start-agent.md)). They add no reach the caller lacked (the child works on the
-same files under the same or a lower preset), but they multiply what runs. The rules below
-apply to `safe` and `normal`; `auto` opens the consent, ownership and trust
-boundaries (#603), with a log line instead of a card or refusal (Claude's own cross-session messaging is closed under `auto` too, [inter-agent-content.md](inter-agent-content.md#claudes-independent-session-messaging-569)). The agent depth binds every preset, `auto` included (#867):
+`sessions start` lets a session start another session in its own project, and `mail send`, `sessions stop` and
+`sessions archive` work with it ([agent-host/delegation/start-agent.md](../agent-host/delegation/start-agent.md)). A start
+never waits: the child's report comes to the caller by mail. It adds no reach the caller lacked (the child works on the
+same files under the same or a lower preset), but it multiplies what runs. The rules below apply under both presets
+(Claude's own cross-session messaging is closed under `auto` too, [inter-agent-content.md](inter-agent-content.md#claudes-independent-session-messaging-569)); the agent depth binds both (#867):
 
-- **The person's consent.** For a `normal` caller it is the project's trust (#673): only a trusted project's
-  sessions can start agents at all, and trusting it was the person's decision about that project, so no card is
-  raised; trust is read at each call and when a standing card is approved. A `safe` caller gets a card in its session
-  the first time it starts one: once, always for this session (kept while the host serves it), always for this
-  project (stored as the project's `agents` consent, revoked in Settings → Permissions). Injected text can at most
-  raise a card, and a card is never withdrawn by a timer: it stands until the person answers, the caller withdraws
-  it, the caller is deleted or the project loses trust, and survives a host swap (`agent_start_requests`). An
-  approval reads trust, depth and the caller's preset again: a preset raised above the one on the card starts
-  nothing, so the person never approves one set of permissions and gets another. Trust and depth are read once
-  more when the child's session exists, before it is given the task; a child that fails them gets none.
-- **Never above the caller**: the child gets the caller's preset; a child the person raised above it takes no
-  more work from the caller.
-- **The agent depth** (#867): a setting, 1 to 3 and 1 by default ("How deep agents may start agents" in Settings →
-  Assistant, `prefs.agentDepth`). A session the person started is depth 0; one started by another (`askedBy`), or
-  working on a task another session gave it (an unsettled delegation: `ask_project`, a fork, `agent_session`), is one
-  deeper than that session, the deepest link counting; a fork whose requester is gone is at least 1, so a fork the
-  assistant made (no `askedBy`) counts 1 for good, and a session an `auto` caller reached through `agent_session`
-  counts one deeper than that caller while the delegation is unsettled. A session another session started also
-  records the depth it was started at (`agent_depth:<id>` in `app_settings`, purged with the session), and never
-  counts less: deleting the middle of a chain does not let what hung below it start agents. A session at the
-  setting's depth or deeper can neither start agents, nor fork, nor ask a project, under every preset: `auto` opened
-  this until #867, and children under it each starting their own ran twelve sessions at once (#862). Read at each
-  call (`agentDepthRefusal`), so lowering it applies to the next start; the refusal names the setting and where it is.
-- **Ownership**: `agent_session` normally acts only on a session whose `askedBy` is the caller, in its project.
-  Deletion without a worktree accepts either `askedBy` or `parentSessionId` equal to the caller, and requires
-  that link in every preset (#637); it uses the same archive path as the sidebar. Stopping a busy child also
-  requires the caller's own unsettled delegation; a person's turn or pending approval/question is protected. Under
-  `auto`, another caller's delegation can be observed without consuming its report or result;
-  observer waits never grant files or stop work on cancellation. A person's turn or app request
-  with no delegation stays unowned by its observer, does not pin that caller awake, and
-  continues if the caller is stopped. An explicit stop preserves
-  the owner's error report/result. Self wait, stop, delete and send are refused in every preset.
+- **The person's consent** is the project's trust (#673, #2633 owner 2026-12-06): only a trusted project's sessions
+  start agents at all, and trusting it was the person's decision about that project, so a start on this computer
+  raises no card under either preset. Trust and depth are read at the call and once more when the child's session
+  exists, before it is given the task; a child that fails them gets none. A start on a linked machine keeps its card
+  ([assistant-commands.md](assistant-commands.md), `PRESET_ASKS.machineStart`).
+- **Never above the caller**: the child gets the caller's preset. A child the person raised above it is the person's
+  choice: the caller's mail to it is plain mail (#2633), which gives it no work, so nothing more is checked.
+- **Levels** (#867, #2633; [agent-host/tool-profiles.md](../agent-host/tool-profiles.md) "Levels"): a session's level is its
+  height in its project's sidebar, fixed when it is made; the person's setting is how many levels a project may have (2 by
+  default, `prefs.agentDepth`). A session at the last level starts no session anywhere, under every preset: `auto`
+  opened the depth until #867, and children under it each starting their own ran twelve sessions at once (#862). A level
+  that cannot be read counts as the last. Read at each call, so lowering it applies to the next start.
+- **Ownership**: `sessions stop` and `sessions archive` act only on a session the caller started (`askedBy`, or `started_by` for one started in another project; the role
+  table's `acts`, [tool-matrix.md](tool-matrix.md)), in every preset (#637); archiving uses the same archive path as the
+  sidebar, and the session stays readable. A stop stops the child's current turn; the senders of the mail it owed are
+  told (W19).
+  A session never names itself: its own id resolves to no session it reads.
 - **Cards in a session the caller gave work** (#676, plans/mailbox.md §10.6.4): every session with a task open there (also
-  `ask_project`'s and `send_to_session`'s with `reportBack`) is told of a card by a Centralu notice and reads it as a tool result
-  it asks for, never as a user message carrying the target's text. One of them may answer it only as the one party with work open
-  there whose work started the running turn and is alone in it (nothing of the person's, an app's or another session's entered it), as the person may, and
-  the first answer counts; otherwise it is told only. An approval needs more: its own preset `auto` and the target `normal` or
-  `auto`; never for a `safe` target, never as or for an app's agent, never a card the host raised, never "always". An answer names
-  the handle of the card the caller read (request id, turn, content), so an id an adapter reuses after a restart cannot carry it onto
-  another card. Once its work is answered, nothing of the session's later turns is the caller's.
-- **Requests to a busy session** (#677): a turn that is not the requester's is never joined without the requester
-  choosing it. A note into it needs the requester's own `auto` (#606); a queue waits for the turn to end and is
-  then the requester's turn, whose tool's gates are read again when it goes in; a fork starts an agent, so it takes
-  start_agent's gates (depth, trust, ceiling, the consent card, with the gates read again once the card is answered
-  and a place under the ceiling taken before the fork is made), runs at the lower of the two presets, and gets a worktree of its own unless it is read-only work,
-  which shares the folder under at most `safe`, so two agents never write one folder.
-- **The Assistant's children** (#853): the Assistant reaches `start_agent` and `agent_session` too (as commands
-  in the `commands` tier), for light work outside any project. Its child has no project and works in a folder of its
+  one started in another project, and one given work by `mail send`) is told of a card by a Centralu notice and reads it
+  with `sessions read`, as a tool result it asks for, never as a user message carrying the target's text. Only the person
+  answers it (#2633): no session does, whatever its role or preset, so a giver's `auto` never answers a card for the person.
+  A child that needs its giver's decision asks it by mail, and the giver answers that mail or asks the person. Once its
+  work is answered, nothing of the session's later turns is the caller's.
+- **Work for a busy session** (#677, #1948 step 2): a turn that is not the requester's is never joined. Work sent by
+  `mail send` to a session in a turn, on a card or at a limit waits as mail until the session is free and reaches it
+  as a turn of its own, reported to the sender ([approvals.md](approvals.md)).
+- **The Assistant's children** (#853): the Assistant starts sessions with `sessions start` too, for light work
+  outside any project. Its child has no project and works in a folder of its
   own under `<data>/orchestrator-agents`, never the Assistant's, so nothing it writes lands where the Assistant
   reads (Codex loads `.agents/skills` from a session's folder whatever the trust) and no two children share one; the
   folder goes when the child is deleted for good. It runs under the Assistant's preset with only the person's own
-  settings (no project to trust), and with the `helper` seat (#2577, [agent-host/tool-profiles.md](../agent-host/tool-profiles.md)): it reads
-  and searches only the sessions of no project in its own folder, never the Assistant, a sibling child, a project's session or a linked
-  machine, and a name it gives is looked for among those alone, so a session out of view is answered as no session; it mails only its
-  parent (the Assistant, also `assistant`) and the person ([mailbox-and-requests.md](mailbox-and-requests.md)); it has no
-  `update_centralu`, `ask_project`, `start_agent`, `agent_session` or app tools, and the bridge refuses them by name. The one rule for all
-  three is `isAssistantChild` (no project, `askedBy` an Assistant, a child's folder). On the ACP tools nothing changes: Cursor, OpenCode
+  settings (no project to trust). Its role is `session`, as every session's but the Assistant's
+  ([tool-matrix.md](tool-matrix.md), [agent-host/tool-profiles.md](../agent-host/tool-profiles.md#roles) "Roles"): it reads
+  every session but the Assistant's, acts only on sessions it started, and has no `centralu` tool. It starts sessions
+  only outside any project, each in a folder of its own, as the Assistant's children do; a start that names a project is
+  refused, as any session's in another project is (owner 12-05 B-21; provisional, owner question). Where its folder is decided is `isAssistantChild` (no project, `askedBy` an Assistant, a child's folder). On the ACP tools nothing changes: Cursor, OpenCode
   and Antigravity stay refused for it (no project, so no trusted project's settings), before any card: the answer names the tools that
-  can run it (`launchRefusal`, read in `StartAgentFlow`). The consent is a card under `safe` and `normal` (no
-  project's trust stands in for it), with "always for this project" kept as always for the Assistant while the host
-  serves it, since there is no project to remember it for; `auto` opens it. `agent_session` acts only on a child whose
-  `askedBy` is the Assistant, in every preset. The depth binds as for any caller: the Assistant is at 0.
-- **A ceiling**: Settings → Agents → Running agents per project (`prefs.agentCeiling`).
-  Empty uses the preset default: no ceiling under `auto`, 4 otherwise (`AGENT_CEILING`); zero
-  explicitly removes the ceiling, and a positive integer limits all running children in each project.
+  can run it (`launchRefusal`, read in `StartAgentFlow`). It raises no card under either preset (#2633). The depth binds
+  as for any caller: the Assistant is at 0.
+- **No ceiling**: nothing limits how many children run at once (design §6, a warning only). `prefs.agentCeiling` is a
+  protocol field nothing sets or reads.
 - **Visible**: each child is an ordinary session in the sidebar with its own approval cards and Stop, and outlives
   the caller's deletion. Its task is recorded as sent by the caller (`from`), not by the person.
-  Mid-turn follow-ups keep that provenance and are framed as the parent's words, through the same message path
-  the person uses. They do not interrupt the child or replace the turn an existing wait follows; only a turn
-  delegated by this parent accepts them, and the preset check still applies on every send (#592). If a note runs
-  as a new turn after the earlier result, its completion receipt keeps that turn in the parent's delegation:
-  a `mail` send (more work, #1948), stop and wait still apply. Intermediate results cannot answer the task; the last note's
-  answer is delivered once through a wait or the last response. Follow-ups use a note frame, not the initial task frame.
+  The parent's later mail to it is plain mail (#2633): it gives no work and no report follows it. Only the start's
+  task is answered, once, in the report.
 - **Not from an untrusted project** (#382's rule).
 
-**Worktree deletion** (#608, owner 2026-10-13) no longer requires a clean worktree or merge proof in any preset.
+**Worktree deletion** (#608, owner 2026-10-13) does not require a clean worktree or merge proof in any preset.
 Same-project scope, the preset's ownership rules and the refusal for working children remain. Sends and resumes
 are blocked during cleanup; disposal
 must complete before snapshotting or removing the worktree. Patches preserve tracked and non-ignored untracked
@@ -117,8 +89,8 @@ permissions can still write the repository while it is captured: stopping the se
 Worktree children (#582) keep the same preset as their parent. **Every Codex session under `auto` runs
 with `danger-full-access` (no sandbox) and `never` approval**, including a child of an `auto` parent. This
 matches Claude's `auto` bypass permissions. Commands have the person's OS access, including network and
-files outside the project. `safe` uses workspace-write with `untrusted` approval. `normal` follows the
-person's configured approval policy and sandbox mode, including a personal full-access mode.
+files outside the project. `ask` follows the person's configured approval policy and sandbox mode, including a personal
+full-access mode.
 **Antigravity can read its account token on Windows and Linux** (the Google sign-in it keeps in
 `<data>/tools/antigravity/gemini-home/antigravity-acp/acp_token.json` there, and on a Mac without a usable Keychain):
 its own viewer and search read files without asking under every preset, as Codex can read its `auth.json` and Claude
@@ -129,15 +101,14 @@ a usable Keychain the agent keeps the token there instead. Accepted by the owner
 In the Codex adapter, every linked-worktree session still adds its repository's canonical git common
 directory to workspace-write's writable roots on start and resume (#585), retaining existing extra roots.
 **Codex keeps `.git` read-only even inside writable roots**, so this does not permit commits or index locks.
-Committing in that repository needs `auto`, or the person's own full-access sandbox under `normal`.
+Committing in that repository needs `auto`, or the person's own full-access sandbox under `ask`.
 Git metadata is shared between branches, so a worktree is not isolation from changes to refs or repository
 configuration. No guessed git path is granted when discovery fails.
 
-Codex workspace-write network access is explicitly off under `safe` and `normal` (#585); `auto` has
-unrestricted network access through its full-access sandbox. The effective
-thread sandbox, rather than the CLI name in the manager, determines the notice in `start_agent`'s answer:
-"this child cannot reach the network under <preset>" when blocked, with no such notice under `auto`.
-The mapping applies on thread start and resume; a changed preset takes effect on the session's next thread.
+Whether Codex's workspace-write sandbox reaches the network is the person's own Codex setting under `ask`: Centralu sets
+nothing there (owner 2026-12-06 Q3; #585 had turned it off); `auto` has unrestricted network access through its
+full-access sandbox. The mapping applies on thread start and resume; a changed preset takes effect on the session's next
+thread.
 This controls commands in Codex's sandbox, not host-run MCP app servers. Claude children receive no
 Centralu SDK sandbox override, just like
 ordinary Claude sessions; the person's own loaded sandbox settings may still restrict them. This comparison

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps, type AppCaller, type AppRef, type BrokerHost } from './runtime.js'
+import { memoryCapabilityBook } from './capabilities.js'
 import { PROJECT_APPS, fakeBrokerHost, memoryLedger, plantApp, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -28,12 +29,13 @@ const SESSION: AppCaller = { kind: 'session', sessionId: 's1' }
 const rowsOf = (appId: string) => ledger.rows.filter((r) => r.appId === appId)
 const brokerRows = () => ledger.rows.filter((r) => r.kind === 'broker')
 
-const make = (host: Partial<BrokerHost> = {}) => {
+const make = (host: Partial<BrokerHost> = {}, permissions = memoryCapabilityBook()) => {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: join(root, 'p1'), trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
     runs: ledger,
+    permissions,
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
@@ -59,27 +61,26 @@ afterEach(async () => {
 })
 
 describe('one row per request — under the run that triggered it', () => {
-  it('an agent request gets a running row as soon as it arrives, points at the session once it exists, and gets its outcome written when it ends', async () => {
+  it('an agent request gets a running row as soon as it arrives, points at the session it started, and gets its outcome written when it ends', async () => {
     plant('notes', { agent: true })
     let release!: () => void
     make({
-      runAgent: async (req, ctx) => {
-        ctx.onSession('s-agent')
+      startAgent: async (req) => {
         await new Promise<void>((r) => (release = r))
-        return { sessionId: 's-agent', text: `ran ${req.prompt}` }
+        return { sessionId: 's-agent', mailId: `m for ${req.task}` }
       },
     })
-    const pending = ask('notes', 'run_agent', { prompt: 'sum up' })
+    const pending = ask('notes', 'run_agent', { task: 'sum up' })
 
-    const [running] = await until(brokerRows, (l) => l.length === 1 && l[0]!.sessionId !== null)
+    const [running] = await until(brokerRows, (l) => l.length === 1)
     const parent = rowsOf('notes').find((r) => r.kind === 'tool')!
     expect(running).toMatchObject({
       appId: 'notes', projectId: 'p1', kind: 'broker', tool: 'run_agent', callerKind: 'app', callerSessionId: null,
-      parentRunId: parent.id, status: 'running', durationMs: null, sessionId: 's-agent', argsSummary: '{"prompt":"sum up"}',
+      parentRunId: parent.id, status: 'running', durationMs: null, sessionId: null, argsSummary: '{"task":"sum up"}',
     })
     release()
     const { parent: parentId, said } = await pending
-    expect(said).toMatchObject({ isError: false, text: 'ran sum up' })
+    expect(said).toMatchObject({ isError: false, text: '{"sessionId":"s-agent","mailId":"m for sum up"}' })
     expect(parentId).toBe(parent.id)
     expect(brokerRows()[0]).toMatchObject({ status: 'ok', error: null, sessionId: 's-agent' })
     expect(brokerRows()[0]!.durationMs).toBeGreaterThanOrEqual(0)
@@ -87,10 +88,11 @@ describe('one row per request — under the run that triggered it', () => {
 
   it('a denial is also a row — outside the declaration (host data), or not allowed by the person (agent)', async () => {
     plant('notes', { agent: true })
-    // A caller under safe, so the person is asked (#2237), and denies
-    make({ asksPerson: () => true, askCapability: async () => 'deny' })
+    // The person denied it once, and the deny is remembered
+    const book = memoryCapabilityBook([{ app: ref('notes'), decision: { capability: 'agent:claude', text: 'run an agent', decision: 'deny', decidedAt: 1 } }])
+    make({}, book)
     const undeclared = await ask('notes', 'host_data', { name: 'sessions.list' })
-    const denied = await ask('notes', 'run_agent', { prompt: 'x' })
+    const denied = await ask('notes', 'run_agent', { task: 'x' })
     expect(brokerRows().map((r) => [r.tool, r.status, r.parentRunId])).toEqual([
       ['host_data', 'rejected', undeclared.parent],
       ['run_agent', 'rejected', denied.parent],
@@ -104,11 +106,10 @@ describe('one row per request — under the run that triggered it', () => {
   it('a malformed request is recorded as a failure and its input is kept as the original text — read by the agent fixing the app', async () => {
     plant('notes', { agent: true })
     make()
-    const { parent } = await ask('notes', 'run_agent', { prompt: 'x', schema: { type: 'array' } })
+    const { parent } = await ask('notes', 'run_agent', { task: '  ' })
     const [row] = brokerRows()
-    expect(row).toMatchObject({ tool: 'run_agent', status: 'error', parentRunId: parent })
-    expect(row!.error).toContain('the schema must describe a JSON object at the top level')
-    expect(ledger.failures).toEqual([{ runId: row!.id, args: '{"prompt":"x","schema":{"type":"array"}}', result: expect.stringContaining('the schema must describe') }])
+    expect(row).toMatchObject({ tool: 'run_agent', status: 'error', parentRunId: parent, error: 'run_agent needs a task' })
+    expect(ledger.failures).toEqual([{ runId: row!.id, args: '{"task":"  "}', result: expect.stringContaining('run_agent needs a task') }])
   })
 
   it('when call_app reaches the called app, that app\'s own row is the record. Only a request that never got through stays as the requesting app\'s row', async () => {
@@ -128,20 +129,21 @@ describe('one row per request — under the run that triggered it', () => {
   it('when a request is cancelled, its row closes as cancelled', async () => {
     plant('notes', { agent: true })
     let started = false
+    const ac = new AbortController()
+    // The agent's start has not answered when the request is cancelled
     make({
-      runAgent: (_req, ctx) =>
+      startAgent: () =>
         new Promise((_resolve, reject) => {
           started = true
-          ctx.signal.addEventListener('abort', () => reject(new Error('the request was cancelled, so the agent was stopped')), { once: true })
+          ac.signal.addEventListener('abort', () => reject(new Error('the start was stopped')), { once: true })
         }),
     })
-    const ac = new AbortController()
-    const pending = ask('notes', 'run_agent', { prompt: 'x' }, {}, ac.signal)
+    const pending = ask('notes', 'run_agent', { task: 'x' }, {}, ac.signal)
     await until(() => started, (s) => s)
     ac.abort()
     expect((await pending).outcome.status).toBe('cancelled')
     const [row] = await until(brokerRows, (l) => l[0]?.status !== 'running')
-    expect(row).toMatchObject({ tool: 'run_agent', status: 'cancelled', error: 'the request was cancelled, so the agent was stopped' })
+    expect(row).toMatchObject({ tool: 'run_agent', status: 'cancelled', error: 'the start was stopped' })
   })
 })
 
@@ -150,20 +152,20 @@ describe('a request the gatekeeper never accepted is also a row — with no pare
     plant('notes', { agent: true })
     plant('other', { agent: true })
     make()
-    await ask('notes', 'run_agent', { prompt: 'x' }, { mode: 'none' })
+    await ask('notes', 'run_agent', { task: 'x' }, { mode: 'none' })
     // Presents another app's open run id — the row cannot be nested under that id
     let otherRun = ''
     let release!: () => void
     await rt.dispose()
     make({
-      runAgent: async () => {
+      startAgent: async () => {
         await new Promise<void>((r) => (release = r))
-        return { sessionId: 's', text: 'done' }
+        return { sessionId: 's', mailId: 'm' }
       },
     })
-    const holding = rt.call(ref('other'), 'ask_broker', { mode: 'run', tool: 'run_agent', args: { prompt: 'hold' } }, SESSION, { onRun: (id) => (otherRun = id) })
+    const holding = rt.call(ref('other'), 'ask_broker', { mode: 'run', tool: 'run_agent', args: { task: 'hold' } }, SESSION, { onRun: (id) => (otherRun = id) })
     await until(brokerRows, (l) => l.some((r) => r.appId === 'other' && r.status === 'running'))
-    await ask('notes', 'run_agent', { prompt: 'x' }, { mode: 'given', runId: otherRun })
+    await ask('notes', 'run_agent', { task: 'x' }, { mode: 'given', runId: otherRun })
     release()
     await holding
 
@@ -204,10 +206,9 @@ describe('the signal behind the runs panel — a chain started by a read-only to
     rt.refresh()
     rt.attachBrokerHost(
       fakeBrokerHost({
-        runAgent: async (_req, ctx) => {
-          ctx.onSession('s-agent')
+        startAgent: async () => {
           await new Promise<void>((r) => (release = r))
-          return { sessionId: 's-agent', text: 'summed up' }
+          return { sessionId: 's-agent', mailId: 'm' }
         },
       }),
     )
@@ -218,22 +219,22 @@ describe('the signal behind the runs panel — a chain started by a read-only to
       { mode: 'run', tool: 'call_app', args: { app: 'other', tool: 'ask_broker_read', args: { mode: 'run', tool: 'run_agent' } } },
       SESSION,
     )
-    await until(brokerRows, (l) => l.length === 1 && l[0]!.sessionId === 's-agent')
-    // While the agent runs: all three rows (notes, other, the agent) are visible on notes' panel — a notification already went there
+    await until(brokerRows, (l) => l.length === 1)
+    // While the agent's session starts: all three rows (notes, other, the agent) are visible on notes' panel — a notification already went there
     expect(ledger.rows.map((r) => [r.appId, r.kind, r.status])).toEqual([
       ['notes', 'tool', 'running'],
       ['other', 'tool', 'running'],
       ['other', 'broker', 'running'],
     ])
-    expect(runsChanged.filter((a) => a === 'notes').length).toBeGreaterThanOrEqual(4) // its own row, other's row, the agent's row appeared, and the session got linked
-    expect(runsChanged.filter((a) => a === 'other').length).toBeGreaterThanOrEqual(3)
+    expect(runsChanged.filter((a) => a === 'notes').length).toBeGreaterThanOrEqual(3) // its own row, other's row, the agent's row appeared
+    expect(runsChanged.filter((a) => a === 'other').length).toBeGreaterThanOrEqual(2)
     const whileRunning = runsChanged.length
 
     release()
     const out = await pending
     expect(out.status).toBe('ok')
-    // The three rows that ended also notify — the agent's row on two panels, other's row on two panels, notes' row on its own panel
-    expect(runsChanged.length - whileRunning).toBe(5)
+    // The session got linked, and the three rows that ended also notify — the agent's row twice on two panels, other's row on two panels, notes' row on its own panel
+    expect(runsChanged.length - whileRunning).toBe(7)
     // Only read-only tools were called — not a single signal that wakes a screen
     expect(changed).toEqual([])
   })

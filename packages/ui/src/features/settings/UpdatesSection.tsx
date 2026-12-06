@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { APP_VERSION } from '@cc/protocol/client'
+import { APP_VERSION, MOVE_IDLE_TO_NEW_CLI } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { applyWords, installedUpdate, applyOffer, updateStateText, useRelaunchCheck, useUpdateCheckWhileOpen } from './apply-update.js'
 import { SettingToggle } from './SettingToggle.jsx'
@@ -121,7 +121,7 @@ export function AgentCliUpdates() {
         checked={versions?.autoApply ?? true}
         disabled={versions === null}
         onChange={setAutoApply}
-        label="Move idle sessions to a newly installed agent CLI"
+        label={MOVE_IDLE_TO_NEW_CLI}
         hint="A session restarts on the newer one once it is idle; its conversation continues."
         more={
           <>

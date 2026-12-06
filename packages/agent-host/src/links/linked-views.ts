@@ -16,10 +16,6 @@ export function linkedViews(call: RpcHandler): RemoteViews {
       try {
         answer = await call('apps.viewDocument', { instanceId })
       } catch (err) {
-        // A machine on a Centralu from before phase 2 (connected anyway, on one protocol): say what would fix it
-        if (err instanceof Error && err.message.startsWith('Unknown method: apps.viewDocument')) {
-          throw rpcError('This app view is on a machine whose Centralu cannot show its views here yet. Update Centralu there to open it.')
-        }
         // A view is the person's, in their window (#1143): a machine down is said as the window says it, though the call has no window's context
         if (err instanceof MachineUnreachableError) throw new MachineUnreachableError(err.machine, true)
         throw err

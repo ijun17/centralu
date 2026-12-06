@@ -1,5 +1,5 @@
 import { CLIENT_INFO, parseCliVersion } from '@cc/protocol'
-import { agentTextOf, joinedAgentText } from '../../sessions/agent-text.js'
+import { agentTextOf } from '../../tools/agent-text.js'
 import { rpcError } from '../../rpc-error.js'
 import type { CreateSessionOpts, EventSink } from '../contract.js'
 import type { CodexClient } from './client.js'
@@ -66,17 +66,9 @@ export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<stri
       ...(opts.serviceTier ? { service_tier: opts.serviceTier } : {}),
       ...autoCompactConfig(opts),
       /*
-       * MCP servers are loaded **on resume too** (M4 A-5, plan "to confirm separately" 1).
-       *
-       * The old resume sent no servers at all — if the initial settings do not survive on
-       * the thread, a Codex assistant that wakes back up loses the centralu tools.
-       * Whether they actually survive can only be known by running it (S-7), and we could
-       * not re-check because Codex was logged out. So we load them again without waiting
-       * for that confirmation: resume's `config` is a settings override (generated type
-       * ThreadResumeParams — "Configuration overrides for the resumed thread"), so the same
-       * name lands in the same slot, and overwriting it loses nothing if it had survived.
-       * For apps, resume is effectively "starting the next thread" — an app attached while
-       * the thread was running gets attached here.
+       * MCP servers are loaded on resume too (M4 A-5): resume's `config` overrides the resumed thread's ("Configuration
+       * overrides for the resumed thread"), so the same name lands in the same slot whether or not it survived, and an app
+       * attached while the thread ran is attached here
        */
       ...servers,
       // Files in the repository only reach this thread in a trusted project — resume follows the same rule (#92)
@@ -87,26 +79,13 @@ export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<stri
 }
 
 /**
- * A resume's failure as it is thrown on.
- *
- * The raw message ("already has an active writer") explains nothing to the user.
- *
- * And **a sentence meant for a human is not enough on its own** — if the layer above has
- * to re-parse that sentence with a regular expression, that is not a contract. We surface
- * a machine-readable code alongside it: the UI needs this code to be able to offer
- * "split off and continue" (codex's thread/fork works fine even on a locked thread —
- * confirmed by measurement).
+ * A resume's failure as it is thrown on: a locked thread gets a sentence and the code `conversation_locked`, which the UI
+ * reads to offer "split off and continue" (codex's thread/fork works on a locked thread, measured)
  */
 export function resumeFailure(err: unknown): unknown {
   const msg = (err as Error).message
   if (/active writer/i.test(msg)) {
-    /*
-     * Measurement (#57) narrowed down what this error actually means: the lock is a flock,
-     * not a file's mere existence, so a file left behind by a dead process **cannot**
-     * produce this error. Landing here means a live process is holding the flock at this
-     * exact moment — codex running in a terminal, another app, or an orphan that survived
-     * without being cleaned up, having inherited only the fd.
-     */
+    // The lock is a flock (#57, measured): a live process holds it now, never a file a dead one left
     return rpcError('This conversation is already open elsewhere (codex in a terminal, another app, or a process left behind by an unclean shutdown)', 'conversation_locked')
   }
   return err
@@ -148,23 +127,14 @@ export function startThreadParams(opts: CreateSessionOpts, servers: Record<strin
   }
 }
 
-/** Whether the thread's sandbox reaches the network, from a start or resume answer; undefined when it does not say */
-export function networkAccessOf(res: Record<string, unknown>): boolean | undefined {
-  const sandbox = res.sandbox as { type?: string; networkAccess?: boolean | string } | undefined
-  return sandbox?.type === 'dangerFullAccess' || sandbox?.networkAccess === 'enabled'
-    ? true
-    : typeof sandbox?.networkAccess === 'boolean' ? sandbox.networkAccess : undefined
-}
-
-/** What Codex calls its own subagent tool (the `multi_agent` feature): the name Centralu's instructions put `start_agent` before (#1587) */
+/** What Codex calls its own subagent tool (the `multi_agent` feature): the name Centralu's instructions put its `sessions` start before (#1587) */
 export const CODEX_SUBAGENT_TOOL = 'spawn_agent'
 
 /**
- * The thread's developer instructions: the session's whole agent text (`joinedAgentText`), as Codex shows a server's
- * `initialize` instructions to no model. Sent at thread/start only: `thread/resume` ignores the field. Both measured:
- * docs/agent-host/tool-profiles.md "What every tool is told".
+ * The thread's developer instructions: the session's whole agent text (`agentTextOf`). Sent at thread/start only: `thread/resume` ignores the field. Both measured:
+ * docs/agent-host/tool-profiles.md "One system prompt".
  */
 function developerInstructions(opts: CreateSessionOpts): { developerInstructions?: string } {
-  const text = joinedAgentText(agentTextOf(opts, CODEX_SUBAGENT_TOOL, !!(opts.centraluTools && opts.centraluBridge)))
+  const text = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
   return text ? { developerInstructions: text } : {}
 }

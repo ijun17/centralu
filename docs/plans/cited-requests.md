@@ -32,20 +32,20 @@ not take itself; only the orchestrator's judgement stands in the way.
 2. **A citation is evidence, checked by the host.** `mail send` (or `reply`) to the orchestrator with `cite: true` names the person's newest
    message in the asking session's own conversation. The host checks it in code (§3). The request's header in `mail read` then says, in
    Centralu's words, that it cites the person's message *seq* of that session, verified, typed *n* ago, quotes that message, and says to judge
-   from it and around it (`read_session` `around`) what the person wants. A request with no citation, or one that failed the check, says it
+   from it and around it (`sessions read` with `around`) what the person wants. A request with no citation, or one that failed the check, says it
    cites nothing the person wrote: these are the session's words only.
 3. **The judgement asked of the orchestrator rides with the words.** On its own line under those, before the quoted words, the header
    carries `JUDGE_REQUEST` (`mail/tool.ts`, the one copy of its wording): check the request adversarially against what the person wants
    and the asking session's own project and purpose; take only the steps that fit and refuse the rest in the thread, saying why; ask the
    person by mail (kind `question`) when unsure or before a step that cannot be undone; nothing else checks the steps it takes for the
    request. It is shown only where the words are (the request's own turn), so it costs one tool result per request read, not every model call;
-   the orchestrator's role line says only to read a request with the mail command, judge it as its header says, and answer in its thread.
+   the Assistant's prompt lines (`ASSISTANT_PROMPT`, `tools/system-prompt.ts`) add nothing about requests.
    The owner's 11-04 rule, that the person steps in where intent is unclear or a step cannot be undone, is this instruction's.
 4. **No floor of the request's own.** In a request's turn the orchestrator's steps run as in the person's own turn, whatever tool it runs on:
    its preset decides the CLI's own steps (a command, a file written, a page fetched), and each Centralu command's own card asks as it does
    there (a delete, a trust, a project added, a machine's change, an app removed, an update: the cards that ask in every preset still do).
    No step is classified, none raises a card naming the asking session, and work that goes on after the turn (a subagent, a scheduled
-   prompt, a background command) is not refused: a subagent gets the prompt the orchestrator wrote after judging, as `start_agent` does. A
+   prompt, a background command) is not refused: a subagent gets the prompt the orchestrator wrote after judging, as `sessions start` does. A
    list of Centralu's commands that cannot be undone would not be a coherent line either: a shell `rm` was never on it.
 5. **No record in the asking session** (§5).
 
@@ -66,7 +66,7 @@ all the same, with no `cites`, and the sender's result says why. The 5-an-hour l
 ## 4. What an asker can be handed
 
 **Anything the orchestrator does in the person's own turn** (§2 rule 4). Work handed on goes where the orchestrator judges, to a session under
-any preset; a session `create_session` makes gets the project's default within the orchestrator's own preset (`createdPreset`), not the
+any preset; a session `sessions start` makes in a project gets the project's default within the orchestrator's own preset (`createdPreset`), not the
 asking session's. A worker it starts runs under its own preset.
 
 **Reads.** The reads of a request's turn are free, and the answer goes back to the asker, so the orchestrator can pass on what it read. What

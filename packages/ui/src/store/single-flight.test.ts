@@ -23,19 +23,19 @@ describe('a list read that finishes after the platform was swapped', () => {
   it('mail: the new platform is read, and the old answer is not written', async () => {
     const old = new MockPlatform()
     const next = new MockPlatform()
-    const oldList = deferred<Awaited<ReturnType<MockPlatform['mail']['list']>>>()
-    old.mail.list = () => oldList.promise
-    const fresh = next.seedMail({ subject: 'New host', from: mockSessionParty('s1', 'Parser'), body: 'hi' })
+    const oldList = deferred<Awaited<ReturnType<MockPlatform['mail']['inbox']>>>()
+    old.mail.inbox = () => oldList.promise
+    const fresh = next.seedMail({ from: mockSessionParty('s1', 'Parser'), body: 'hi' })
 
     useStore.setState({ platform: old })
     void useStore.getState().loadMail()
     useStore.setState({ platform: next })
     await useStore.getState().loadMail()
-    expect(useStore.getState().mail?.threads.map((t) => t.id)).toEqual([fresh])
+    expect(useStore.getState().mail?.feed.map((m) => m.id)).toEqual([fresh])
 
-    oldList.resolve({ threads: [], held: [], waiting: 9 })
+    oldList.resolve({ waiting: [], feed: [], older: false })
     await new Promise((r) => setTimeout(r, 0))
-    expect(useStore.getState().mail?.threads.map((t) => t.id)).toEqual([fresh])
+    expect(useStore.getState().mail?.feed.map((m) => m.id)).toEqual([fresh])
   })
 
   it('apps: the old platform\'s list never lands over the new one\'s', async () => {

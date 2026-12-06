@@ -75,10 +75,8 @@ describe('the Codex bridge reading its stdin', () => {
   }, 20_000 * SLOW)
 })
 
-async function initializeResult(instructions: string | undefined): Promise<Record<string, unknown>> {
-  const env: NodeJS.ProcessEnv = { ...process.env, CC_HOST_URL: 'ws://127.0.0.1:9', CC_BRIDGE_TOKEN: 't', CC_SESSION_ID: 's1' }
-  delete env.CC_BRIDGE_INSTRUCTIONS
-  if (instructions !== undefined) env.CC_BRIDGE_INSTRUCTIONS = instructions
+async function initializeResult(instructions: string): Promise<Record<string, unknown>> {
+  const env: NodeJS.ProcessEnv = { ...process.env, CC_HOST_URL: 'ws://127.0.0.1:9', CC_BRIDGE_TOKEN: 't', CC_SESSION_ID: 's1', CC_BRIDGE_INSTRUCTIONS: instructions }
   child = spawn(process.execPath, [bridgePath()], { env })
   const stdout = child.stdout
   const answer = new Promise<Record<string, unknown>>((resolve) => {
@@ -96,8 +94,10 @@ async function initializeResult(instructions: string | undefined): Promise<Recor
 }
 
 describe("the bridge's initialize answer", () => {
-  it('carries the tool instructions it was started with, and none when it was started without them, as for Codex', async () => {
-    expect((await initializeResult('Use mail to reach the parent.')).instructions).toBe('Use mail to reach the parent.')
-    expect(await initializeResult(undefined)).not.toHaveProperty('instructions')
+  // How the tools are used is the session's system prompt and their descriptions (#2633): no environment gives the bridge words of its own
+  it('carries no instructions, even when the environment holds the variable that once carried them', async () => {
+    const result = await initializeResult('Use mail to reach the parent.')
+    expect(result).toMatchObject({ serverInfo: { name: 'centralu' }, capabilities: { tools: {} } })
+    expect(result).not.toHaveProperty('instructions')
   }, 10_000 * SLOW)
 })

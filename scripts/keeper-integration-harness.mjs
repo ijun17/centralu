@@ -7,7 +7,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { killFamily, once, printLogTails, status, waitFor } from './keeper-test-processes.mjs'
+import { HOST_PROTOCOL, killFamily, once, printLogTails, status, waitFor } from './keeper-test-processes.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
@@ -113,7 +113,7 @@ async function helloOk(port, token) {
   try {
     return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('no hello_ok')), 8000)
-      ws.onopen = () => ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: 1 }))
+      ws.onopen = () => ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: HOST_PROTOCOL }))
       ws.onmessage = (e) => {
         const f = JSON.parse(String(e.data))
         if (f.kind === 'hello_ok') {

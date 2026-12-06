@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkedProject, LinkedSessions } from '../adapters/contract.js'
-import { linkedSessions } from './linked-sessions.js'
+import type { AcrossFact } from '../mail/across-fact.js'
+import { linkedReader } from './linked-reader.test-helpers.js'
 import { Qualifier } from './qualifier.js'
 import type { RoutedMachine } from './router.js'
 
 /**
- * What every method that acts on a linked machine says for an id no linked machine owns, word for word: the model reads
- * these sentences, so a change to one is a change to what an agent is told. Nothing is sent anywhere.
+ * What every method that acts on a linked machine answers for an id no linked machine owns: the same fact for each kind of id (the tools word it,
+ * tools/remote-texts.ts `acrossRefused`). Nothing is sent anywhere.
  */
 
 const sent: string[] = []
@@ -28,23 +29,17 @@ const project: LinkedProject = { id: 'm2.p1', name: 'apps', path: '/srv/apps', d
 const spec = { name: 'x' }
 
 type Call = (r: LinkedSessions) => Promise<unknown>
-const NOT_SESSION = 'Not a session of a linked machine: m2.s1'
-const NOT_PROJECT = 'Not a project of a linked machine: m2.p1'
-const NO_MACHINE = 'No linked machine m2'
+const NOT_SESSION: AcrossFact = { fact: 'no_session' }
+const NOT_PROJECT: AcrossFact = { fact: 'no_project' }
+const NO_MACHINE: AcrossFact = { fact: 'unlinked', computer: 'm2' }
 
-const CASES: [string, Call, string][] = [
+const CASES: [string, Call, AcrossFact][] = [
   ['updateSettings', (r) => r.updateSettings('m2.s1', { model: 'opus' }), NOT_SESSION],
   ['interrupt', (r) => r.interrupt('m2.s1'), NOT_SESSION],
   ['deleteSession', (r) => r.deleteSession('m2.s1'), NOT_SESSION],
-  ['deleteAgentChild', (r) => r.deleteAgentChild!('m2.s1', 'feat/x'), NOT_SESSION],
-  ['cards', (r) => r.cards('m2.s1', 'a1'), NOT_SESSION],
-  ['answerCard', (r) => r.answerCard('m2.s1', 'a1', 'c1', 'yes'), NOT_SESSION],
-  ['lastWords', (r) => r.lastWords('m2.s1', 100), NOT_SESSION],
   ['read', (r) => r.read('m2.s1', 10), NOT_SESSION],
-  ['projectSessions', (r) => r.projectSessions(project), NOT_PROJECT],
   ['createSession', (r) => r.createSession(project, {}), NOT_PROJECT],
   ['origin', (r) => r.origin(project), NOT_PROJECT],
-  ['agentInstructions', (r) => r.agentInstructions!(project), NOT_PROJECT],
   ['hubAuto', (r) => r.hubAuto('m2'), NO_MACHINE],
   ['previewProject', (r) => r.previewProject('m2', spec), NO_MACHINE],
   ['createProject', (r) => r.createProject('m2', spec), NO_MACHINE],
@@ -53,15 +48,25 @@ const CASES: [string, Call, string][] = [
 ]
 
 describe('an id no linked machine owns', () => {
-  it.each(CASES)('%s is refused in the same words, and nothing is sent', async (_name, call, error) => {
+  it.each(CASES)('%s is refused with the same fact, and nothing is sent', async (_name, call, said) => {
     sent.length = 0
     const routed: string[] = []
-    const reader = linkedSessions(() => [m1], async (method) => {
+    const reader = linkedReader(() => [m1], async (method) => {
       routed.push(method)
       return {}
     })
-    expect(await call(reader)).toEqual({ ok: false, error })
+    expect(await call(reader)).toEqual({ ok: false, said })
     expect(sent).toEqual([])
     expect(routed).toEqual([])
+  })
+})
+
+// A machine's refusal of a new project reaches the hub in that machine's own sentence (owner 12-05: a rare admin error is not a fact)
+describe("a machine's new project refusal", () => {
+  it("is the machine's sentence, at the preview and after it", async () => {
+    const preview = (answer: unknown) => linkedReader(() => [m1], async () => answer).previewProject('m1', spec)
+    expect(await preview({ parent: '/srv', path: null, error: 'There is no folder at /srv.' })).toEqual({ ok: false, error: 'There is no folder at /srv.' })
+    const refusing = linkedReader(() => [m1], async () => Promise.reject(new Error('Something named "x" is already in /srv'))).createProject('m1', spec)
+    expect(await refusing).toEqual({ ok: false, said: { fact: 'failed', computer: m1.name, cause: 'Something named "x" is already in /srv' } })
   })
 })

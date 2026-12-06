@@ -39,7 +39,7 @@ The essence of a control tower is **not showing everything, but picking out the 
 stood between the first two of the paragraph above, and it was read as "Centralu offers tools to the person's sessions
 and does not direct them": ordinary sessions got Centralu's tools with no instructions (#320), and only the
 assistant was told to look at Centralu first (#512). The owner replaced it with the rule above, so ordinary
-sessions and the Assistant now carry it as instructions ([agent-host/tool-profiles.md](agent-host/tool-profiles.md); what it costs in every
+sessions and the Assistant now carry it in their one system prompt ([agent-host/tool-profiles.md](agent-host/tool-profiles.md) "One system prompt"; what it costs in every
 request and what it changes: [tool-cost.md](tool-cost.md) §11). Recorded rather than deleted, as in §1.5.
 
 Every time a feature is added or changed, ask against this standard: does it block the person or make things visible, does it conserve human attention or waste it?
@@ -121,7 +121,7 @@ If the user has set the CLI to global bypass (auto-approve), approval request ev
 | Project | One registered local directory. It may or may not be a git repository |
 | Session | One agent conversation instance. Belongs to a project and has a tool (Claude Code/Codex), model and permission setting |
 | Adapter | A module wrapping a specific agent tool in the common interface |
-| Assistant session | A session with `kind: 'orchestrator'` — able to inspect and instruct every session in the app. Exactly one, belonging to no project. A project has no directing seat of its own: the worktree manager (#69) was folded into ordinary sessions (#561 part 3), and any ordinary session starts and owns agents in its own project with `start_agent` (FR-11) |
+| Assistant session | A session with `kind: 'orchestrator'` — able to inspect and instruct every session in the app. Exactly one, belonging to no project. A project has no directing seat of its own: the worktree manager (#69) was folded into ordinary sessions (#561 part 3), and any ordinary session starts and owns agents in its own project with `sessions start` (FR-11) |
 | Workspace | The registered project list + layout + the full state of open sessions (the unit of restore) |
 | Inbox | A triage view that ignores project structure and shows only "items waiting on my intervention right now" |
 | Read/unread | Independent of session state: whether there is new content since I last looked |
@@ -142,7 +142,7 @@ If the user has set the CLI to global bypass (auto-approve), approval request ev
 - Right focus view: one selected session takes the full width — conversation, files, git and viewer tabs at a size where they can actually be seen.
 - Project registration: pick a directory or drag and drop. Keeps a recent projects list.
 - **Projects on linked machines stand in the same list** (owner, 2026-10-16, [#734](https://github.com/ijun17/centralu/issues/734)): one order the person sets by dragging, across machines, with no "this computer" or per-machine heading. A linked machine's project, and its user-folder apps in "Other apps" (a machine on a build from before #1141), carry the machine's name as a badge right of their name: a solid border while the machine is connected, dashed while it is not (connecting, away, unreachable), and the row stays dimmed while the machine is away. Pressing the badge opens Settings → Machines, where the link's last error and the version prompt are; its tooltip carries that error. Once a machine is linked, Add project asks where: this computer (the folder picker) or a connected machine (its path typed, or a new folder made there). With no linked machine nothing of this shows.
-- **A session stands in the project that holds it, on the machine that holds it** (owner, 2026-10-21, [#1416](https://github.com/ijun17/centralu/issues/1416)). A project on another machine stays a project of its own, even for the same GitHub repository, so a child `start_agent` starts there (`machine: …`) is drawn in that machine's project ("cc · win-pc"), in the same tree rules as any session there, with its "Asked by <parent>" mark; #1038 had drawn it under its parent, in the parent's project, which read as confusing. The parent's row carries no pointer to the work it handed to other machines (owner, 2026-10-26: the "2 on win-pc" pointer was removed); a waiting or errored child still shows in the inbox and in its own project's row. Within one project on one machine nothing changes: a `start_agent` child hangs under its parent.
+- **A session stands in the project that holds it, on the machine that holds it** (owner, 2026-10-21, [#1416](https://github.com/ijun17/centralu/issues/1416)). A project on another machine stays a project of its own, even for the same GitHub repository, so a child `sessions start` starts there (`machine: …`) is drawn in that machine's project ("cc · win-pc"), in the same tree rules as any session there, with its "Asked by <parent>" mark; #1038 had drawn it under its parent, in the parent's project, which read as confusing. The parent's row carries no pointer to the work it handed to other machines (owner, 2026-10-26: the "2 on win-pc" pointer was removed); a waiting or errored child still shows in the inbox and in its own project's row. Within one project on one machine nothing changes: a `start_agent` child hangs under its parent.
 - Switching is by keyboard: ⌘1~9 to jump projects, j/k to move between sessions (→ FR-17).
 
 #### FR-2. Worktrees not forced + concurrent session safeguards
@@ -168,7 +168,7 @@ If the user has set the CLI to global bypass (auto-approve), approval request ev
 
 - Chat-style UI: user message / agent response (streaming markdown) / tool call card (collapsed by default, expand for detail; a run of them between two bubbles folds into one line, design-system §7).
 - Tool call card: shows the command, file path and diff summary in structured form. Raw output only on expand. **The collapse default differs by tool kind**: read-oriented ones (Read/Grep/read-oriented Bash) are collapsed — 20 in a row still does not bury the conversation. File changes (Edit/Write) default to an expanded diff summary. Adjustable per tool in settings. (Half of the conversation view's readability is this policy)
-- A call to Centralu's own tools (`start_agent`, `agent_session`, `send_to_session`, an app's tools, …) stands apart from the other tool cards: Centralu's mark (an app's window icon and name), what it did in words ("Started an agent") with the job or text it carried, and **Open session →** to the session it names. These are where an agent reaches other sessions, projects, machines or apps, which a person most wants to follow. Emphasis by shape and a stronger edge, never the signal's brightness (#730). `ask_project` is one of them: its sentence names the project ("Asked Docs") and, in place of running or failed, how the work there stands (working…, waiting for approval there, waiting for an answer there, still working, did not finish, answered); its chip is the session doing the work, known from the task's provenance before the answer arrives (#371). A failed call writes **Failed** as a capsule of its own and the first sentence of the host's answer under its words ("The session … is busy with a turn that is not yours"); the header is one row whose chevron stays at the right end: the session chip takes at most 30% of it and cuts its name with an ellipsis (the whole name in its tooltip), so the label and the reason keep a readable width and nothing overlaps (#1544, owner 2026-11-06).
+- A call to Centralu's own tools (`mail`, `sessions`, `app` and its app's tools, `centralu`) stands apart from the other tool cards: Centralu's mark (an app's window icon and name), what its action did in words ("Started a session", "Sent mail") with the job or text it carried, and **Open session →** to the session it names. These are where an agent reaches other sessions, projects, machines or apps, which a person most wants to follow. Emphasis by shape and a stronger edge, never the signal's brightness (#730). A failed call writes **Failed** as a capsule of its own and the first sentence of the host's answer under its words ("The session … is busy with a turn that is not yours"); the header is one row whose chevron stays at the right end: the session chip takes at most 30% of it and cuts its name with an ellipsis (the whole name in its tooltip), so the label and the reason keep a readable width and nothing overlaps (#1544, owner 2026-11-06).
 - A card that launched a native subagent (Claude Code's `Agent`, Codex's `spawnAgent`) has a collapsed **Subagent's steps** section. Opening it shows what the subagent did — its text, reasoning and tool cards, drawn like the conversation's own — and a running one's later steps join it as they arrive. The conversation itself never shows them: another actor's steps among the parent's made it impossible to tell who did what (#98). Agents that ran before the steps were kept (#222) say that none are kept. Steps moved to the session archive without their session (#418) are said to be there, with Settings → Archive as the way back; steps deleted from the archive for good leave the card saying none are kept.
 - Session control: interrupt, retry, new session, rename session (auto naming is FR-18).
 - Message input: multiline, attachments (FR-13), slash command passthrough (where the tool supports it).
@@ -214,7 +214,7 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
 
 #### FR-7. Per-project and per-session tool selection
 
-- Chosen in the session creation dialog: **tool** (Claude Code / Codex) → **model** → **permission preset** (safe/normal/edits/auto-approve; `edits` is `normal` plus edits inside the project folder without a card, #1525; the default is `auto` in a trusted project and `normal` in an untrusted one, owner decision 2026-11-05) → starting prompt.
+- Chosen in the session creation dialog: **tool** (Claude Code / Codex) → **model** → **permission preset** (Ask: the agent's own permission settings, the person's; Auto: rarely asks. #2633, owner 2026-12-06; the default is `auto`, and only a trusted project starts sessions, owner decisions 2026-11-05 and #2643) → starting prompt.
 - **The permission preset overrides the CLI's global setting per session** (verified in M0 — see §2). Regardless of the user's global bypass setting, a session created in Centralu behaves according to the chosen preset.
 - The model & effort menu also carries per-tool knobs the tools expose: Claude effort levels, **Codex `model_verbosity`** (issue #54, shipped 2026-08-25 — measured on real runs to change output length before being surfaced).
 - Per-project defaults saved ("this project defaults to Codex + gpt-5.x").
@@ -296,58 +296,43 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
   in dogfooding, and the promote row was never used once. What survives is the pair that earns its keep: one
   assistant across everything, and a manager per project whose scope comes from a **relationship** (it has worktree
   children) rather than from a menu choice. Since #561 part 3 the manager seat is gone too: any ordinary session starts
-  agents in its own project with `start_agent` and owns them, and a former manager's worktree sessions became its
+  agents in its own project with `sessions start` and owns them, and a former manager's worktree sessions became its
   children (store v48). Schema v26 clears the marker off any session that still carries it with a
   project — without that step, removing the project tier would silently *widen* those sessions to central scope.
-- The host exposes **curated tools** to assistant sessions (inspect sessions, read conversations, send instructions,
-  `create_session`, `update_session_settings`) plus a **compiled-in app guide** (overview/sessions/assistant/approvals/
-  settings/updates) — compiled in, not read from `docs/` at runtime, because runtime doc reads are an AGENTS.md-style
-  injection surface one level sideways.
-- **Ordinary sessions get a light, read-only set** (#320, owner decision 2026-10-05, on by default): other
-  sessions and their conversations (`read_session`, which lists them when called without an id), a search of past
-  conversations (`recall`) and the app guide (`app_guide`). Until #984 (owner decision 2026-10-17) this covered only
-  its own project; from a **trusted** project it now covers every project on this computer and on the linked
-  machines, so a session can find the one to talk to later. From an untrusted project it stays inside its own
-  project, as `ask_project` and `attach_app` refuse there (#382): text planted in an untrusted clone must not search
-  every conversation. It reads every session but an Assistant's (#1941): a coordinator's, an app's (its
-  builder, or an agent an app asked for) and one with no project too; an Assistant's conversation is the
-  person's own talk with it. Each row names its project and
-  machine, a project nobody trusted is marked "(not trusted)", and the text stays framed as someone else's. The list
-  shows 40 rows and counts the rest; `project` narrows it, and the own project's sessions and hits come first. A
-  linked machine that does not answer within 4 s is listed from what the hub last knew, or named under "Not
-  searched", so one slow link does not hold up every session's call. Sending,
-  creating and proposing stay with the Assistant, acting on another project goes through `ask_project` and its
-  consent, and no role goes with it; since
-  #564 (2026-10-12) one short instruction does, the rule of §1.2 worded as which tool answers which need. It
-  rides in every session on every turn, so it was measured and cut: the four candidates in the Assistant's
-  words cost +672 input tokens per request, the shipped set +192 (numbers and reasons in agent-host/tool-profiles.md).
-  It is always on (owner decision 2026-10-20): the Settings switch "Let sessions look at other sessions" is gone.
-- **An ordinary session can ask another project to do a task** (#371 part B, owner decision 2026-10-05):
-  `ask_project({ project, session?, task })` gives the task to an **existing ordinary session** in that project (the
-  one named, or the project's only one) and never creates one there (#614, owner decision 2026-10-13); creating a
-  session stays the person's action in that project. It waits for the turn and returns its answer, the way a
-  subagent's result comes back. The session keeps its own name, tool, model and permissions; the task appears in its
-  conversation as sent by the asking session. A session in a turn that is not the caller's gets nothing; the caller
-  gets the choices instead (a note for an `auto` caller, or a queue; agent-host/delegation/delegated-turns.md "Requests to a busy session"). The person's consent is per pair of projects: the first ask from X to Y raises a card in the caller's session
-  (allow once / always for this pair / deny); "always" is remembered and revocable in Settings → Permissions. The
-  session doing the task may change code in its own project within that project's own permissions; it carries no
-  "asked by" mark (the one ask_project left before #614 is removed), and the caller's conversation shows a compact card
-  linking to it. Files the answer names inside
-  the target project become readable to the caller, nothing broader. Stop on the caller stops the delegated turn while the caller waits; a
-  session working on another project's task cannot ask a third project. Details in agent-host/delegation/ask-project.md.
-- **Another project's apps, on demand** (#371 part A, owner decision 2026-10-05): an ordinary project session can
-  find an app another project shares, or one of the person's own user-folder apps, attach it while it needs its tools
-  and detach it afterwards (`find_apps`, `attach_app`, `detach_app`), so those tools cost no context otherwise. Sharing
-  is the person's choice per project app (Settings → Apps or the app's header, off by default); using another
-  project's app asks once per pair of projects (allow once, always, deny; "always" revocable in Settings). Claude has
-  the tools in the same turn; a Codex session gets them from its next turn. Detail in apps/other-projects-apps.md.
+- The host gives the Assistant **its own role** ([agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Roles"):
+  `mail`, `sessions` and `app` as every session has them, reading every session and stopping or archiving any, plus the
+  `centralu` tool, whose commands manage Centralu (updates, projects, sessions' settings, the archive, linked machines,
+  apps). `app guide` is a **compiled-in app guide** (overview/sessions/assistant/approvals/settings/updates) — compiled
+  in, not read from `docs/` at runtime, because runtime doc reads are an AGENTS.md-style injection surface one level
+  sideways.
+- **Every other session has the `session` role** (#320, owner decision 2026-10-05): `mail`, `sessions` and `app`. It
+  reads every session on this computer and on the linked machines, archived ones included, but an Assistant's (#1941):
+  an Assistant's conversation is the person's own talk with it. `sessions find` lists sessions by name, project and
+  state and searches past conversations, so a session can find the one to talk to; `sessions read` reads one, its text
+  framed as someone else's. A linked machine that does not answer in time is named under "Not searched", so one slow
+  link does not hold up every session's call. It stops and archives only the sessions it started; the `centralu` tool
+  stays with the Assistant. The rule of §1.2 rides in every session as one short system prompt, said once; it rides in
+  every request, so it was measured and cut ([tool-cost.md](tool-cost.md) §17). It is always on (owner decision
+  2026-10-20): the Settings switch "Let sessions look at other sessions" is gone.
+- **A session can have another project do a task** (#371 part B, owner decision 2026-10-05):
+  `sessions start { task, project }` starts a session in that project, which works with that project's own agent,
+  rules and permissions; the call never waits: the task goes to the new session as mail that needs its reply, and the
+  reply comes back by mail, the way a subagent's result comes back. Only the Assistant starts in another project (owner 12-05 B-21); any other session asks the Assistant by mail, and its
+  own project on a linked machine (the same repository) counts as its own. A start in an untrusted project is refused
+  (#2654). Details in agent-host/delegation/start-in-another-project.md.
+- **Another project's apps, on demand** (#371 part A, owner decision 2026-10-05): a project session finds an app
+  another project shares, or one of the person's own user-folder apps, with `app find`, and calls it with `app call`;
+  there is no attach step, and those tools cost no context until called. Sharing is the person's choice per project app
+  (Settings → Apps or the app's header, off by default); using another project's app asks once per pair of projects
+  (allow once, always, deny; "always" revocable in Settings). The app is callable on the next call, on every CLI.
+  Detail in apps/other-projects-apps.md.
 - **The permission preset is deliberately inexpressible** in the Assistant's settings tool schema — an Assistant
   must not be able to quietly widen another session's approval back door.
 - Settings changes surface as a `settings_changed` event + toast, so the human sees
   what the Assistant changed the moment it changes it.
 - Assistant-sent instructions are marked in the target session's conversation (built 2026-08-26): a source label
-  above the bubble and the agent bubble's fill and a solid edge (`surface-raised`) — no color, per the palette rule. Worker completion reports in the
-  Assistant's own chat carry the same marker. The sticky banner prefixes the source name.
+  above the bubble and the agent bubble's fill and a solid edge (`surface-raised`) — no color, per the palette rule. Mail from
+  other sessions reaches the Assistant as a mail line naming its sender (design-system.md §7). The sticky banner prefixes the source name.
 - **Dropped (2026-08-27): the per-session "refuse assistant instructions" toggle.** It was written into v0.4 as the
   other half of that safeguard sentence, never requested and never missed: the person who creates the Assistant and
   chooses its scope is the same person who would flip the switch, so refusing your own control tower has no situation
@@ -413,7 +398,7 @@ idle → working → (waiting_approval | waiting_input | limited | error) → wo
 #### FR-15. Inbox (triage view) — the entrance to the core usage loop
 
 - A single list that **ignores** project structure and gathers only the items waiting on my intervention right now.
-- Ordering (owner, 2026-11-12, [#2213](https://github.com/ijun17/centralu/issues/2213); it was urgency first, then the longest wait): **newest first**, the sessions and the threads of the person's mailbox that have something unread in one list; a row with no start time of its own (an assistant's proposal, an app that arrived) is ordered by when this window first saw it, which a reload does not keep: after one it counts as just seen, so it sorts as the newest. Mail that could not be delivered is **pinned above the list**, and a thread with nothing unread is folded under **Earlier** (closed until opened). What kind of wait it is stays in the row's words and the counters, which are never summed (FR-12); nothing ranks one kind above another.
+- Ordering (owner, 2026-11-12, [#2213](https://github.com/ijun17/centralu/issues/2213); it was urgency first, then the longest wait): **newest first**, the sessions and the mail of the person's mailbox that have something unread in one list; a row with no start time of its own (an assistant's proposal, an app that arrived) is ordered by when this window first saw it, which a reload does not keep: after one it counts as just seen, so it sorts as the newest. Mail that waits for the person's reply is one card per mail above the list (#2633, design §8), and every mail to or from the person, by time, is folded under **Everything** (closed until opened). What kind of wait it is stays in the row's words and the counters, which are never summed (FR-12); nothing ranks one kind above another.
 - Each item: session name, project, kind of wait, elapsed time, a one-line preview of the last content.
 - Select an item → jump to that session's focus view. When handling (approval/response) is complete, the person **stays on that session**, so they can see how the agent takes what they just sent; `⌘⇧A` (FR-17) moves to the next waiting item. *(Changed 2026-10-02: this used to say the app moves to the next item automatically. Nothing did since the hide feature's `d` key and its `afterHandled` path were retired with FR-20, and the owner chose to keep it that way: a screen that switches the moment a reply is sent is hard to predict.)*
 - ~~**`d` (dismiss)**~~ — **retired 2026-09-02.** It hid the session, which was the only entry point that hiding ever had and had no exit; "I do not need to answer this" removed the session from the app. The inbox is a view of *state*, so the only honest way to empty it is to change the state — that is, to answer. See FR-20.
@@ -531,10 +516,10 @@ delete one for good; and the archive is emptied by nothing but the person.
 
 - M1: search session names and projects from the command palette (⌘K).
 - M2: full-text search of conversation **content** (SQLite FTS) — "where did we talk about that" is guaranteed to come up with 4 sessions over a few days.
-- **Content is what was said**: the person's words, the agents' answers and their reasoning. Tool calls and their output are not searched ([#221](https://github.com/ijun17/centralu/issues/221)). Commands were indexed until then, and they were 55,131 of 81,816 index rows and most of a 124.5MiB index in a 236.2MiB store (a copy of the real one, 2026-09-30); a command's output never was. Taking them out cost nothing a search for what was said finds (all 397 sampled queries returned the same messages) and left a 36.6MiB index in a 145.4MiB store. What a session ran is read with `read_session`, not searched.
+- **Content is what was said**: the person's words, the agents' answers and their reasoning. Tool calls and their output are not searched ([#221](https://github.com/ijun17/centralu/issues/221)). Commands were indexed until then, and they were 55,131 of 81,816 index rows and most of a 124.5MiB index in a 236.2MiB store (a copy of the real one, 2026-09-30); a command's output never was. Taking them out cost nothing a search for what was said finds (all 397 sampled queries returned the same messages) and left a 36.6MiB index in a 145.4MiB store. What a session ran is read with `sessions read`, not searched.
 - **A native subagent's steps are not searched either, its text included** ([#222](https://github.com/ijun17/centralu/issues/222)). The parent's own report on what its subagent found is in the conversation, and that is what search finds.
-- Sessions in the session archive (FR-22) are **not** searched, by the person or by an agent's `recall`: their index rows are dropped when they are archived and rebuilt when they come back.
-- **An agent's `recall` and `read_session` reach its own session only for messages earlier than its last compaction point** ([#974](https://github.com/ijun17/centralu/issues/974)): a compaction that folded something, or a fresh conversation (`/clear`). Messages earlier than that point are gone from the model's context and kept in the store; messages later than it, or all of them when there is no such point, are still in context and finding them is an echo, so they stay out. `recall` labels such a hit "(this session, before compaction)", and its snippet stops at the point; `read_session` reads itself only with `around` at such a hit, and stops at that point. Both adapters store a compaction as the same marker row (Claude's `compact_boundary`, Codex's `contextCompaction`, and either read back from the tool), so the point is known for both; a session with no marker is treated as never compacted.
+- Sessions in the session archive (FR-22) are **not** searched, by the person or by an agent's `sessions find`: their index rows are dropped when they are archived and rebuilt when they come back.
+- **An agent's `sessions find` and `sessions read` reach its own session as they reach any other** (2026-12-05, the owner's decision, replacing [#974](https://github.com/ijun17/centralu/issues/974)'s limit to messages before its last compaction): every message, before and after a compaction. A limit of its own differed from the rule every other session follows, for the small gain of not finding what is still in its context.
 
 #### FR-22. Session archive (2026-09-30, [#204](https://github.com/ijun17/centralu/issues/204))
 
@@ -560,7 +545,7 @@ as the operating system's Recycle Bin and permanently deleted 108 sessions; the 
     drops the record), and Claude files a conversation by its working directory, so a moved worktree
     would lose the restored session its own history too.
 - **Out of reach while archived**: the sidebar, inbox, palette, grid, project screen (§5.5), conversation search (FR-21), the
-  Assistant's `list_sessions` / `recall` / `read_session`, the apps' `host_data` `sessions.list`,
+  agents' `sessions find`, the apps' `host_data` `sessions.list`,
   and the approval rules list in Settings. Every store query that reads sessions has to say what it
   does about the archive; a host test fails on one that does not.
 - **The way back**, in Settings → Archive: each session with its name, project, when it was archived,
@@ -578,16 +563,13 @@ as the operating system's Recycle Bin and permanently deleted 108 sessions; the 
 - **Nobody but the person decides to delete for good.** The archive is reached through the UI's RPC, and by the
   Assistant's `delete_archived` and `delete_all_archived` (#1219; `delete_trashed` and `empty_trash` until #1404), which make the same calls only after a card the person
   answers, naming what goes. The agents' other tools and the apps' broker have no verb for it. An agent can put a session in the archive (a session's
-  deletion of an agent it started, `agent_session` `delete`, does; a child without a worktree is stopped first), never take one out of it.
-- **The one deletion the host makes itself: a finished app-agent session** ([#378](https://github.com/ijun17/centralu/issues/378)).
-  A session an app stood up with `run_agent` is deleted for good once its run ends cleanly, because what
-  it did is kept as the run's record: the app's request, the answer and the whole conversation, tool
-  calls included (owner decision, 2026-10-06). An app calling `run_agent` a few dozen times a day filled
-  the sidebar with sessions nobody would talk to. It stays a session, as before, when the run failed,
-  was stopped or cancelled, when a card was shown during it, when the person opened it or wrote to it
-  before the delete was final, when it is in use again, or when it holds attachments. The records wait in Settings → Archive, grouped by app, next to archived sessions: each
-  reads (request, answer, status, tokens, conversation) and is deleted for good there, one, an app's
-  all, or with all archived sessions deleted. They go on their own only with the run log's 30-day retention.
+  archiving of a session it started, `sessions archive`, does; a child without a worktree is stopped first), never take one out of it.
+- **The host deletes no session itself** (design §7, #2633): a session an app starts with `run_agent` is archived by
+  the app's code or the person, as any session. An older build deleted one for good once its run ended cleanly and kept
+  its record ([#378](https://github.com/ijun17/centralu/issues/378)); those records still wait in Settings → Archive,
+  grouped by app, next to archived sessions: each reads (request, answer, status, tokens, conversation) and is deleted for
+  good there, one, an app's all, or with all archived sessions deleted. They go on their own only with the run log's
+  30-day retention.
   Subagent steps the person had moved to the archive (#418) are not part of the record: they stay where the person put
   them, and go with the session's purge.
 - **A session's subagent steps go to the archive on their own** (#418). The steps of the native subagents a session
@@ -643,7 +625,7 @@ Observation (left, dense) separated from operation (right, full width). Not a gr
     it is the only mark a folded project (#205) has room for. The grid, the Assistant, a session with no
     project and an app in the user folder tint nothing — none of them is a project. Both layers are colour only, so selecting moves no row.
   - **A project folds and unfolds on click, not on hover.** Clicking the fold arrow or anywhere on the project row's background (empty space or status counts) toggles the saved fold — opening a folded project or collapsing an open one. Clicking the project's name opens the project screen (§5.5) without toggling the fold; clicking the root app icon or the `⋯` menu acts on those controls alone without toggling the fold. Resting the mouse pointer on a folded project does not expand it. Hovering the row background tints the row and lights the chevron; hovering the project name underlines the name and leaves the row toggle quiet so the two actions read apart.
-  - **The Assistant's children fold under its button and expand while in the Assistant.** The sessions the Assistant started with `start_agent` (and the "Started by an earlier assistant" group) are folded while on other views (Grid, a project, a project session, or an app) and do not expand on hover. Entering the Assistant page expands them under the Assistant button; clicking one of the children keeps the list expanded while that child is open, and leaving to another view folds them again. Nothing on the folded button says how many children there are: no count and no mark. A child waiting on an approval or in error still shows in the inbox.
+  - **The Assistant's children fold under its button and expand while in the Assistant.** The sessions the Assistant started with `sessions start` (and the "Started by an earlier assistant" group) are folded while on other views (Grid, a project, a project session, or an app) and do not expand on hover. Entering the Assistant page expands them under the Assistant button; clicking one of the children keeps the list expanded while that child is open, and leaving to another view folds them again. Nothing on the folded button says how many children there are: no count and no mark. A child waiting on an approval or in error still shows in the inbox.
 - Focus view: one session at full width. Bottom tabs switch to the file tree/git/viewer — at full width each tab is actually a usable size.
   - **Background work** ([#290](https://github.com/ijun17/centralu/issues/290)). When the agent runs tasks behind the
     turn — subagents, backgrounded shells, MCP tasks — the session header counts the running ones ("2 background";
@@ -841,7 +823,7 @@ interface AgentAdapter {
 - `projects(id, path, name, default_tool, default_models, sidebar_order, trusted, …)`
 - `sessions(id, project_id, tool, external_id, name, auto_named, state, is_assistant, verbosity, last_read_seq, created_at, deleted_at, trash, …)` — `kind` comes from `is_assistant`, which only the app's single assistant carries (FR-11). `deleted_at` is set while the session is in the session archive (FR-22, v39), and every listing filters on it
 - `messages(session_id, seq, role, kind, payload, ts)` — the conversation cache for restore (+ FTS5 index, M2). One row is one **message**, not one streaming delta (#66): the open message's row is updated in place while streaming (periodic flush) and indexed when it closes. It closes at a recorded event, at the end of a turn, at a switch between answer and reasoning, and at a chunk that names a different message than the open row (`messageId`, #212: codex can say two things in a row with nothing recorded between them). A tool's row does not close a message that names itself: it is set aside, indexed as it stands, and grows again by a chunk naming it (#2657, #2666). Reads merge legacy per-delta rows, so pre-migration data behaves identically. A tool call is kept whole (#221, v40): its `summary` (the card) plus the raw `input` and the whole `output`, which only the store keeps — readers get the card unless they ask for the record by name, and the index holds only `text` and `reasoning` rows (FR-21; [security-boundaries/untrusted-text.md](security-boundaries/untrusted-text.md#tool-output-in-the-store)). Rows written before v40 have the card alone.
-- `subagent_messages(session_id, parent_call_id, seq, role, kind, payload, ts, trashed_at)` — what a native subagent did, under the call that launched it (#222, v41): its text, readable reasoning, and tool calls and results whole, in the same payload shapes as `messages`. A table of its own rather than a column on `messages`, so every reader of the conversation (history pages, unread, the handoff record and note, `read_session`, `recall`, the Assistant's memory) skips it by reading what it reads today; the only reader names one launch card. `seq` counts within that launch, so a subagent never moves the conversation's unread marker. Not indexed. The rows belong to the session: the session archive keeps them, a purge deletes them. Subagent runs from before v41 are not back-filled. `trashed_at` (v58, #418) is set while a step is in the archive without its session: its card no longer reads it, and the archive's purge of those steps deletes it.
+- `subagent_messages(session_id, parent_call_id, seq, role, kind, payload, ts, trashed_at)` — what a native subagent did, under the call that launched it (#222, v41): its text, readable reasoning, and tool calls and results whole, in the same payload shapes as `messages`. A table of its own rather than a column on `messages`, so every reader of the conversation (history pages, unread, the handoff record and note, `sessions read`, `sessions find`, the Assistant's memory) skips it by reading what it reads today; the only reader names one launch card. `seq` counts within that launch, so a subagent never moves the conversation's unread marker. Not indexed. The rows belong to the session: the session archive keeps them, a purge deletes them. Subagent runs from before v41 are not back-filled. `trashed_at` (v58, #418) is set while a step is in the archive without its session: its card no longer reads it, and the archive's purge of those steps deletes it.
 - `grid_layout(panel_key, kind, session_id?, project_id?, app_id?, position, span_cols?, span_rows?, remote_session_id?, remote_app_id?, app_machine?)` — what was placed on the grid, in order (§5.4): a session or an app, keyed `session:<id>` / `app:<project id | _user>/<app id>` so a panel is placed once (v42, #288). A session panel cascades with its session and leaves when it is archived; an app panel leaves with its project. `span_cols`/`span_rows` are the span the person chose for an app panel from its top bar, both NULL when none was chosen (v43, #306)
 - `approval_rules(scope, project_id?, session_id?, matcher, decision, created_at)` — "always allow" rules
 - `workspace(id, layout, updated_at)` — snapshot
@@ -965,7 +947,7 @@ In:
   app instead of the person; a restart when the builder's turn ends; a "fix it here" bar under the view; errors handed to the
   builder only by the person's click
 - **D. Broker** — an app asks, through the host, for the person's agent, another app's tools or host data; what its
-  manifest declares is the consent, and a caller under `safe` approves each capability on first use (#2237); limits on chains and rates; cancellation and records that follow the chain
+  manifest declares is the consent, under every preset (#2237, #2633); limits on chains and rates; cancellation and records that follow the chain
 
 Light: **E. Handing over, the local half** — snapshots for apps outside git, a confirmation screen when importing, a
 `centralu://` deep link. An app committed with the project is already shared with the team.
@@ -990,7 +972,7 @@ sessions, if one is wanted, is built as an external app). The inbox (FR-15) stay
 | The SDK may not give enough context/usage detail | FR-14 accuracy | Demote to 'estimate' via capability + say so in the tooltip (no ≈ on the figure, #1572), with log parsing as backup |
 | File conflicts between concurrent sessions in the same directory | **Data loss** | An explicit warning dialog at creation time + a same-file-modification detection badge (FR-2), worktree option later |
 | Situations where resume is impossible (tool update, lost logs) | FR-10 degraded | Design the "view the record + new session" fallback as a first-class path |
-| The Assistant running away (excessive instructions) | Cost and confusion | Instructions made visible (source label, built) + a `create_session` proposal card + respecting the approval preset. Per-session refusal was dropped — see FR-11 |
+| The Assistant running away (excessive instructions) | Cost and confusion | Instructions made visible (source label, built) + respecting the approval preset. Per-session refusal was dropped — see FR-11 |
 
 ---
 
@@ -1004,7 +986,7 @@ sessions, if one is wanted, is built as an external app). The inbox (FR-15) stay
 - Weekly usage data source → **stay with log parsing** (confirmed that the SDK only gives per-turn usage for its own sessions, with no weekly aggregation or plan limit API — see FR-9).
 
 - Front end → **React**. Idle energy is decided by the render policy (§7.1), so framework lightness is not the deciding factor; ecosystem and agent-driven-development friendliness take priority.
-- Assistant `create_session` → **proposal card + human confirmation** (the three inspect/read/send tools are automatic).
+- The Assistant's `sessions start` → **starts at once, in the preset it names or its own** (agent-host/tool-profiles.md "Roles"; its read, find and send actions are automatic too).
 - "Always allow" rules → **patterns allowed + a match preview at registration + rule management in settings**. Make the consequences visible instead of limiting expressiveness.
 - `waiting_input` notification → **silent by default (badge only)**; the "all done" notification was retired on 2026-10-20 (#1429).
 

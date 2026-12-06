@@ -455,7 +455,7 @@ describe('a streaming message is stored as a single row (#66)', () => {
  * A tool's whole record (#221) — a call's `input`, a result's `output` — is kept in the store and goes nowhere else.
  *
  * Not to the UI: one `cat` of a large file would ride the broadcast and every history page. And not to another session
- * (#73): `read_session`, `recall`, the handoff record, `list_sessions` and the Assistant's memory read the card at
+ * (#73): `sessions read` and `find`, the handoff record and the Assistant's memory read the card at
  * most. The secrets below sit where the card does not reach — past the result's first 300 characters, and in an input
  * field the title does not show — so any of them turning up means the record leaked.
  */
@@ -493,7 +493,7 @@ describe('a tool call is kept whole in the store and leaves it only as its card 
     expect(leaks(await rpc('trash.read', { sessionId: a.id }))).toEqual([])
   })
 
-  it('another session never reads it: read_session, recall, search, list_sessions, the handoff record, the memory', async () => {
+  it('another session never reads it: sessions read and find, search, the handoff record, the memory', async () => {
     const { a } = await setup()
     // Every reader below reads the store; what the store hands out by default is the card
     expect(leaks(store.messages.loadMessages(a.id, 50))).toEqual([])
@@ -501,13 +501,20 @@ describe('a tool call is kept whole in the store and leaves it only as its card 
 
     const orc = await mgr.assistant()
     const tools = adapter.lastCentraluTools!
-    expect(leaks(await tools.readSession(a.id, 40, { tools: true }))).toEqual([])
-    expect(leaks(await mgr.runCentraluTool(orc.id, 'read_session', { sessionId: a.id, tools: true }))).toEqual([])
-    for (const q of [INPUT_SECRET, OUTPUT_SECRET, 'npm run build']) {
-      expect((await tools.recall(q)).hits).toEqual([])
+    // Read in process and through the bridge: the card's title is there, its input and output are not
+    for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
+      expect(read.isError).toBeFalsy()
+      expect(read.text).toContain('npm run build')
+      expect(leaks(read.text)).toEqual([])
+    }
+    for (const q of [INPUT_SECRET, OUTPUT_SECRET]) {
+      expect((await tools.run('sessions', { action: 'find', args: { words: q } })).text).toContain('Nothing in past conversations matches.')
       expect(await rpc('messages.search', { query: q })).toEqual([])
     }
-    expect(leaks(await tools.listSessions())).toEqual([])
+    expect(await rpc('messages.search', { query: 'npm run build' })).toEqual([])
+    const listed = await tools.run('sessions', { action: 'find' })
+    expect(listed.text).toContain(a.id.slice(0, 8))
+    expect(leaks(listed.text)).toEqual([])
 
     const record = await mgr.handoffNotes.exportHandoffRecord(a.id, 'codex')
     expect(record.text).toContain('npm run build') // the card is there…
@@ -526,8 +533,8 @@ describe('a tool call is kept whole in the store and leaves it only as its card 
  * What a native subagent did (#222) is kept under the card that launched it, and read by nothing but a request for that
  * card's steps.
  *
- * Every reader of a session reads its conversation: a history page, unread, the handoff record and note, `read_session`,
- * `recall`, search, `list_sessions`, the Assistant's memory. None of them may see a subagent's steps — its tool
+ * Every reader of a session reads its conversation: a history page, unread, the handoff record and note, `sessions read`,
+ * `sessions find`, search, the Assistant's memory. None of them may see a subagent's steps — its tool
  * output reaching another session's prompt is the path #73 closed — and none may count them. The subagent's words may go
  * to the screen that opens its card (the broadcast, `messages.subagent`); its tool input and output go nowhere.
  */
@@ -614,17 +621,22 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     expect(leaks(await rpc('messages.load', { sessionId: a.id, limit: 50 }))).toEqual([])
   })
 
-  it('another session never reads them: read_session, recall, search, list_sessions, the handoff record and note, the memory', async () => {
+  it('another session never reads them: sessions read and find, search, the handoff record and note, the memory', async () => {
     const { a, h } = await setup()
     const orc = await mgr.assistant()
     const tools = adapter.lastCentraluTools!
-    expect(leaks(await tools.readSession(a.id, 40, { tools: true }))).toEqual([])
-    expect(leaks(await mgr.runCentraluTool(orc.id, 'read_session', { sessionId: a.id, tools: true }))).toEqual([])
+    // Read in process and through the bridge: the parent's words are there, its subagent's are not
+    for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
+      expect(read.text).toContain('here is what I know.')
+      expect(leaks(read.text)).toEqual([])
+    }
     for (const q of [INPUT_SECRET, OUTPUT_SECRET, WORDS, THOUGHT]) {
-      expect((await tools.recall(q)).hits).toEqual([])
+      expect((await tools.run('sessions', { action: 'find', args: { words: q } })).text).toContain('Nothing in past conversations matches.')
       expect(await rpc('messages.search', { query: q })).toEqual([])
     }
-    expect(leaks(await tools.listSessions())).toEqual([])
+    const listed = await tools.run('sessions', { action: 'find' })
+    expect(listed.text).toContain(a.id.slice(0, 8))
+    expect(leaks(listed.text)).toEqual([])
 
     const record = await mgr.handoffNotes.exportHandoffRecord(a.id, 'codex')
     expect(record.text).toContain('here is what I know.')
@@ -692,7 +704,7 @@ describe('resets, notices and switches the tool made (#304)', () => {
   const start = async (model?: string) => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal', ...(model ? { model } : {}),
+      projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask', ...(model ? { model } : {}),
     })) as SessionInfo
     return { p, s, h: adapter.last! }
   }

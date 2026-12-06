@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { DEFAULT_AUTO_COMPACT } from '@cc/protocol'
 import { inTurn, type SessionIdle } from '../idle.js'
+import type { SessionToolCalls } from '../adapters/contract.js'
 import { managerWorld, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { settingThenKeep } from './then-keep.js'
+import { COMPACT_TEXTS } from '../tools/compact-texts.js'
 import { COMPACT_FLOOR_TOKENS, COMPACT_LABELS, IDLE_COMPACT_MINUTES, SelfCompaction, THEN_KEEP_MS, THEN_QUEUE_MAX_MS, THEN_SETTLE_MS, WARN_COMPACT_CYCLES_PER_HOUR, type SelfCompactionHost } from './self-compaction.js'
 
 /**
@@ -44,6 +46,7 @@ function world(initial: Partial<SessionInfo> = {}, settings = memorySettings()) 
   const warned: [string, number][] = []
   const state = { now: 1_000_000, idle: { idle: true } as SessionIdle, running: true, ready: true, setting: { ...DEFAULT_AUTO_COMPACT, idleShare: 0.3 }, failSend: false, queued: false as boolean | null, failThen: false, thenGate: null as Promise<void> | null, nudgeTaken: true as boolean, modelWindow: undefined as number | null | undefined, noCompact: false }
   const host: SelfCompactionHost = {
+    texts: COMPACT_TEXTS,
     sessions: () => [...sessions.values()],
     session: (id) => sessions.get(id),
     idle: () => state.idle,
@@ -238,6 +241,13 @@ describe('compact_self (#1451)', () => {
     expect(w.sent).toEqual([])
     w.endTurn()
     expect(w.sent).toEqual([['s1', '/compact keep the PR number']])
+  })
+
+  it('takes a then of 4,000 characters and refuses a longer one with nothing asked (B-12)', () => {
+    const w = world()
+    w.startTurn()
+    expect(w.c.request('s1', undefined, 'x'.repeat(4_001))).toEqual({ text: COMPACT_TEXTS.thenTooLong(4_001, 4_000), isError: true })
+    expect(w.c.request('s1', undefined, 'x'.repeat(4_000)).isError).toBeFalsy()
   })
 
   it('keeps one request per session: a second one only replaces the focus', () => {
@@ -1755,6 +1765,9 @@ describe('a session at rest over the lower share (#1451)', () => {
 
 describe('on the session manager (#1451)', () => {
   const dir = projectDirs()
+  /** The agent's `sessions compact`, as its adapter calls it */
+  const compact = (tools: SessionToolCalls, focus?: string, then?: string) =>
+    tools.run('sessions', { action: 'compact', args: { ...(focus === undefined ? {} : { focus }), ...(then === undefined ? {} : { then }) } })
   let world: ReturnType<typeof managerWorld>
 
   beforeEach(() => {
@@ -1772,7 +1785,7 @@ describe('on the session manager (#1451)', () => {
   async function session() {
     const { rpc, mgr, adapter } = world
     const p = (await trustedProject(rpc, dir('compact-self-'))) as { id: string }
-    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('compact-cwd-'), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: dir('compact-cwd-'), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
     const tools = adapter.lastCentraluTools!
     const h = adapter.last!
     await mgr.inputs.send(s.id, 'hello')
@@ -1782,9 +1795,8 @@ describe('on the session manager (#1451)', () => {
 
   it('hands every ordinary session the tool, answers it, and compacts when the turn ends, never before', async () => {
     const { id, h, tools } = await session()
-    expect(tools.compactSelf).toBeTypeOf('function')
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    expect(tools.compactSelf!('keep the PR').text).toMatch(/when the current turn ends/)
+    expect((await compact(tools, 'keep the PR')).text).toMatch(/when the current turn ends/)
     expect(h.sent).toEqual(['hello'])
     h.finishTurn()
     expect(h.sent).toEqual(['hello', '/compact keep the PR'])
@@ -1800,19 +1812,19 @@ describe('on the session manager (#1451)', () => {
     expect(world.events).toContainEqual(expect.objectContaining({ type: 'compaction', sessionId: id, failed: false }))
   })
 
-  it("goes by the session's own compact command first: none means no compaction and compact_self says it cannot", async () => {
+  it("goes by the session's own compact command first: none means no compaction and sessions compact says it cannot", async () => {
     const { id, h, tools } = await session()
     // The handle decides per process (ACP: from the commands its agent advertised); the adapter's would send `/compact`
     ;(h as { compactCommand?: (focus: string | null) => string | null }).compactCommand = () => null
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    expect(tools.compactSelf!('keep the PR')).toEqual({ text: expect.stringMatching(/no compact command/), isError: true })
+    expect(await compact(tools, 'keep the PR')).toEqual({ text: expect.stringMatching(/no compact command/), isError: true })
     h.finishTurn()
     h.emitContext(156_000, 200_000)
     expect(h.sent).toEqual(['hello'])
     // One that has its own sends it, focus and all
     ;(h as { compactCommand?: (focus: string | null) => string | null }).compactCommand = (focus) => `/compact${focus ? ` [${focus}]` : ''}`
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    tools.compactSelf!('keep the PR')
+    await compact(tools, 'keep the PR')
     h.finishTurn()
     h.emitContext(157_000, 200_000)
     expect(h.sent).toEqual(['hello', '/compact [keep the PR]'])
@@ -1824,7 +1836,7 @@ describe('on the session manager (#1451)', () => {
     h.emitContext(40_000, 200_000)
     h.finishTurn()
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    expect(tools.compactSelf!().text).toMatch(/if the context is then over 100k tokens/)
+    expect((await compact(tools)).text).toMatch(/if the context is then over 100k tokens/)
     h.finishTurn()
     expect(h.sent).toEqual(['hello'])
     h.emitContext(156_000, 200_000)
@@ -1836,7 +1848,7 @@ describe('on the session manager (#1451)', () => {
     h.emitContext(40_000, 200_000)
     h.finishTurn()
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    tools.compactSelf!()
+    await compact(tools)
     h.finishTurn()
     h.emitContext(41_000, 200_000)
     expect(h.sent).toEqual(['hello'])
@@ -1846,7 +1858,7 @@ describe('on the session manager (#1451)', () => {
     const { id, h, tools } = await session()
     h.finishTurn()
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    tools.compactSelf!()
+    await compact(tools)
     h.finishTurn()
     h.emitContext(150_000, 200_000)
     expect(h.sent).toEqual(['hello', '/compact'])
@@ -1857,7 +1869,7 @@ describe('on the session manager (#1451)', () => {
     h.finishTurn()
     const ended = world.events.filter((e) => e.type === 'turn_complete')
     expect(ended).toHaveLength(1)
-    expect(ended[0]).toMatchObject({ turn: { by: 'work', compaction: true } })
+    expect(ended[0]).toMatchObject({ turn: { compaction: true } })
     // The next turn is the session's own and carries no mark
     world.events.length = 0
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
@@ -1876,7 +1888,7 @@ describe('on the session manager (#1451)', () => {
     const s = await session()
     s.h.finishTurn()
     s.h.emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
-    expect(s.tools.compactSelf!(undefined, 'Continue with step 3 of the plan').text).toMatch(/with your `then`/)
+    expect((await compact(s.tools, undefined, 'Continue with step 3 of the plan')).text).toMatch(/with your `then`/)
     s.h.finishTurn()
     s.h.emitContext(150_000, 200_000)
     expect(s.h.sent).toEqual(['hello', '/compact'])
@@ -1963,7 +1975,7 @@ describe('on the session manager (#1451)', () => {
     h.emitContext(40_000, 200_000)
     h.finishTurn()
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
-    tools.compactSelf!(undefined, 'Continue with step 3')
+    await compact(tools, undefined, 'Continue with step 3')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     h.finishTurn()
     h.emitContext(41_000, 200_000)

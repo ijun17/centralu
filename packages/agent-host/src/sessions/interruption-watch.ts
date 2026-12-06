@@ -1,5 +1,5 @@
 import { SHUTDOWN_WORDS, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import { RECONNECTING_FLAG_MS, interruptionAfter } from './interruptions.js'
 import type { SessionTrashHost } from './session-trash.js'
 

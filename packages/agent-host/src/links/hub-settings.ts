@@ -2,19 +2,19 @@ import { HUB_PATH_MAX, agentDepthOf, autoCompactOf, type AutoCompact, type HubSe
 import type { UiPreferenceStore } from '../sessions/ui-preferences.js'
 
 /**
- * The settings a hub governs on the machines it links: when agents compact (#1376), how deep agents may start agents and how
- * many run per project (#2621). A machine starts and judges its own sessions from its own preferences, and a headless one has
+ * The settings a hub governs on the machines it links: when agents compact (#1376) and how deep agents may start agents
+ * (#2621). A machine starts and judges its own sessions from its own preferences, and a headless one has
  * no window to change them, so the hub tells it these at every connect and when one changes here. The hub on the link
  * governs (`setPreferences`): a machine's own change is replaced by its hub's next offer, and two hosts that link each other
  * settle on one value (`HubSettingsStamp`). Decided in docs/agent-host/delegation/start-agent-linked-machine.md
  */
-export const HUB_SETTINGS = ['autoCompact', 'agentDepth', 'agentCeiling'] as const
+export const HUB_SETTINGS = ['autoCompact', 'agentDepth'] as const
 
-export type HubSettings = { autoCompact: AutoCompact; agentDepth: number; agentCeiling: number | null }
+export type HubSettings = { autoCompact: AutoCompact; agentDepth: number }
 
 /** The values in force here, as a machine is to apply them: a default is sent as its value, so the machine's own is replaced */
 export function hubSettingsOf(prefs: UiPreferences): HubSettings {
-  return { autoCompact: autoCompactOf(prefs), agentDepth: agentDepthOf(prefs), agentCeiling: prefs.agentCeiling ?? null }
+  return { autoCompact: autoCompactOf(prefs), agentDepth: agentDepthOf(prefs) }
 }
 
 const changesHubSettings = (patch: UiPreferencesPatch): boolean => HUB_SETTINGS.some((k) => patch[k] !== undefined)

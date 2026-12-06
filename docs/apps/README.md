@@ -21,7 +21,7 @@ the control rail (#81), were removed in #372 (decided in #97). Security reasonin
 |---|---|---|
 | Standard | MCP server; `ui://` resources (`text/html;profile=mcp-app`) and `_meta.ui.resourceUri`; `_meta.ui.visibility`; `_meta.ui.csp` and `permissions`; the view lifecycle (tool-input, tool-result, tool-cancelled, resource-teardown, size, host context); the sandbox proxy | Works |
 | Standard, inline | A view under the tool card that called it | **Works: `e2e/public-apps.spec.ts`**, two official examples, unmodified |
-| Centralu's way, within the standard | The manifest; the pinned view (the host calls `home`); attaching apps to sessions as `app-<id>`; trust; run records; `check`; the builder | The pinned view needs only a `home` tool with a view in the manifest (not covered by the compatibility test). The rest is invisible to the app |
+| Centralu's way, within the standard | The manifest; the pinned view (the host calls `home`); reaching apps through Centralu's `app` tool; trust; run records; `app check`; the builder | The pinned view needs only a `home` tool with a view in the manifest (not covered by the compatibility test). The rest is invisible to the app |
 | Centralu extension | `centralu/notifications/changed`; the fd 3 broker and `_meta["centralu/runId"]`; `run_status`; `centralu.fontScale`; `centralu.variables` (signal, scrollbar) | Does not apply: such an app ignores the notification, so an open view shows what it last read, and it has no broker |
 
 So "an app for another host runs as it is" holds **for the inline surface**. Keeping open views
@@ -42,9 +42,9 @@ another host has not been tested.
 - The broker answers only while the app handles a call, except `busy` and `notify`: an app cannot
   run an agent, call an app or read host data by itself (a timer, a watcher). The host data list has
   two names.
-- Attaching another project's app ([other-projects-apps.md](other-projects-apps.md)) is a project session's: the Assistant, a worktree
-  manager and a coordinator cannot. Codex gets an attached app only from its next turn, so the
-  person has to send another message for the model to use it.
+- Another project's app ([other-projects-apps.md](other-projects-apps.md)) is reached only by a session in a trusted
+  project; the Assistant reaches trusted projects' root apps and user-folder apps, and any other session with no
+  project reaches none.
 - Export (plan E-2) and sharing through a team server are not built: an app is shared by sending
   its folder or a zip of it, or by committing a project app.
 - App links arrive on macOS only, and have been exercised by hand, not in CI ([handing-over.md](handing-over.md#app-links-e-4)). An https

@@ -43,6 +43,8 @@ export function sessionFromInfo(f: SessionInfo, cur?: SessionSummary): SessionSu
     appId: f.appId,
     askedBy: f.askedBy ?? null,
     forkedFrom: f.forkedFrom ?? null,
+    // An older host sends none: no star
+    starred: f.starred ?? false,
     goal: f.goal,
     tool: f.tool,
     name: f.name,
@@ -170,7 +172,6 @@ export function forgetSessions(s: AppState, gone: ReadonlySet<string>): Partial<
     searchTargets: keep(s.searchTargets),
     wakeError: keep(s.wakeError),
     wakeLocked: keep(s.wakeLocked),
-    watches: keep(s.watches),
     focusedSessionId: s.focusedSessionId && gone.has(s.focusedSessionId) ? null : s.focusedSessionId,
     // The Assistant shows its start state; the next question starts a fresh session (#1653)
     assistantId: s.assistantId && gone.has(s.assistantId) ? null : s.assistantId,

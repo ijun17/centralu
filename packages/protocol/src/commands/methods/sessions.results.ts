@@ -40,13 +40,6 @@ export const sessionsResults = {
     z.object({ archived: z.literal(false), asks: z.array(z.string()) }),
   ]),
   'agents.archiveLosses': z.object({ asks: z.array(z.string()) }),
-  'agents.deleteAgentChild': z.object({
-    worktree: z.enum(['removed', 'kept', 'none']),
-    path: z.string().optional(),
-    branch: z.string().optional(),
-    why: z.string().optional(),
-    note: z.string().optional(),
-  }),
   'agents.mcpProposals': z.object({
     proposals: z.array(
       z.object({
@@ -129,6 +122,7 @@ export const sessionsResults = {
   'sessions.reorder': z.array(SessionInfo),
   'sessions.list': z.array(SessionInfo),
   'sessions.rename': z.object({ ok: z.literal(true) }),
+  'sessions.setStarred': z.object({ ok: z.literal(true) }),
   'sessions.markRead': z.object({ ok: z.literal(true) }),
   'sessions.clearError': z.object({
     ok: z.literal(true),

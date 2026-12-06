@@ -70,7 +70,7 @@ export function seedSession(store: Store, projectId: string, id: string, name: s
     effort: null,
     verbosity: null,
     serviceTier: null,
-    permissionPreset: 'normal',
+    permissionPreset: 'ask',
     importedFrom: null,
     worktree: null,
     parentSessionId: null,

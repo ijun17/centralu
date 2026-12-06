@@ -3,8 +3,8 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, resolve } from 'node:path'
 import type { GitSource, ProjectInfo, RpcResult } from '@cc/protocol'
-import { gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
-import type { LinkedSessions } from '../adapters/contract.js'
+import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
+import type { AcrossRefusal, LinkedSessions } from '../adapters/contract.js'
 import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { cloneInto } from '../dev-services/project-clone.js'
@@ -13,22 +13,37 @@ import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
 import { rpcError } from '../rpc-error.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import type { SessionTrashHost } from './session-trash.js'
-import { cardWithdrawn } from './tool-answers.js'
 import { realOs } from '../os/real.js'
+
+/** Why add_project stops before the card: where, and what is there */
+export type FolderRefused = { where: string; why: 'missing' | 'file' } | { where: string; why: 'project'; project: { name: string; id: string } }
+
+/** Project creation's refusals and notice an agent reads, which the MCP module words (`PROJECT_CREATION_TEXTS`, tools/project-texts.ts) */
+export type ProjectCreationTexts = {
+  folderRefused(fact: FolderRefused): string
+  folderChanged(fact: FolderRefused): string
+  /** The person's answer to add_project's or create_project's card: denied, or withdrawn (null) */
+  projectCard(decision: 'deny' | null, nothing: 'added' | 'made'): string
+  cloning(git: string, where: string): string
+  /** A folder not added or a project not made, in the window's own sentence (design §10: a rare admin error is not a fact) */
+  notDone(nothing: 'added' | 'made', error: string): string
+}
 
 /**
  * What making a project reaches of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectCreationHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'onEvent' | 'store'> & Pick<SessionTrashHost, 'appsHub' | 'projectInfo'>
+export type ProjectCreationHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'onEvent' | 'store'> & Pick<SessionTrashHost, 'appsHub' | 'projectInfo'> & {
+  readonly creationTexts: ProjectCreationTexts
+}
 
 /** What a folder is, as `projects.inspect` answers (#1220) */
 export type FolderFacts = RpcResult<'projects.inspect'>
 
 /** add_project's answer (#1220): the project registered, or why not, in words for the model */
-export type FolderAdded = { ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string }
+export type FolderAdded = { ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string } | AcrossRefusal
 
 /**
  * A project registered or made on this machine (#515, #655): an existing folder added, a new folder made empty or
@@ -105,15 +120,16 @@ export class ProjectCreation {
   async addFolderAsked(sessionId: string, path: string, signal?: AbortSignal): Promise<FolderAdded> {
     try {
       const facts = await this.inspectFolder(path)
-      const refused = folderRefusal(facts) ?? (await this.askFolderAdd(sessionId, facts, undefined, signal))
+      const before = folderRefusal(facts)
+      const refused = before ? this.host.creationTexts.folderRefused(before) : await this.askFolderAdd(sessionId, facts, undefined, signal)
       if (refused) return { ok: false, error: refused }
       const changed = folderRefusal(await this.inspectFolder(facts.path))
-      if (changed) return { ok: false, error: `${changed} It changed while the card stood, so nothing was added.` }
+      if (changed) return { ok: false, error: this.host.creationTexts.folderChanged(changed) }
       const info = await this.registerFolder(facts.path)
       this.host.emit({ type: 'projects_changed', added: info.id })
       return { ok: true, projectId: info.id, name: info.name, path: info.path }
     } catch (e) {
-      return { ok: false, error: (e as Error).message }
+      return { ok: false, error: this.host.creationTexts.notDone('added', errorMessage(e)) }
     }
   }
 
@@ -125,13 +141,14 @@ export class ProjectCreation {
   async addFolderOnMachine(sessionId: string, reader: LinkedSessions, machine: { id: string; name: string }, path: string, signal?: AbortSignal): Promise<FolderAdded> {
     const read = await reader.inspectFolder(machine.id, path)
     if (!read.ok) return read
-    const refused = folderRefusal(read.facts, machine.name) ?? (await this.askFolderAdd(sessionId, read.facts, machine.name, signal))
+    const before = folderRefusal(read.facts, machine.name)
+    const refused = before ? this.host.creationTexts.folderRefused(before) : await this.askFolderAdd(sessionId, read.facts, machine.name, signal)
     if (refused) return { ok: false, error: refused }
     // Read again, as here: a folder gone or added while the card stood is not added
     const again = await reader.inspectFolder(machine.id, read.facts.path)
     if (!again.ok) return again
     const changed = folderRefusal(again.facts, machine.name)
-    if (changed) return { ok: false, error: `${changed} It changed while the card stood, so nothing was added.` }
+    if (changed) return { ok: false, error: this.host.creationTexts.folderChanged(changed) }
     const added = await reader.addProject(machine.id, read.facts.path)
     if (!added.ok) return added
     this.host.emit({ type: 'projects_changed', added: added.projectId })
@@ -140,15 +157,13 @@ export class ProjectCreation {
 
   /**
    * add_project's card (#1220): the person's refusal or a withdrawn card as the error the Assistant reads, or null
-   * once allowed. Asked under every preset (`alwaysAsk`), auto included: an existing folder can be anything on that
+   * once allowed. Asked under every preset (no `action`), auto included: an existing folder can be anything on that
    * disk, and once it is a project the Assistant can start sessions in it.
    */
   private async askFolderAdd(sessionId: string, facts: FolderFacts, machine: string | undefined, signal?: AbortSignal): Promise<string | null> {
     const card = { name: folderName(facts.path), path: facts.path, ...(machine ? { machine } : {}), exists: facts.exists, folder: facts.folder, git: facts.git, origin: facts.origin }
-    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_add', ...card, text: projectAddQuestion(card) }, signal, { alwaysAsk: true })
-    if (decision === 'deny') return 'The person did not approve it. Do not ask again unless they tell you to.'
-    if (decision === null) return cardWithdrawn('nothing was added')
-    return null
+    const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_add', ...card, text: projectAddQuestion(card) }, signal)
+    return decision === 'deny' || decision === null ? this.host.creationTexts.projectCard(decision, 'added') : null
   }
 
   /**
@@ -225,7 +240,7 @@ export class ProjectCreation {
       const t = await this.newProjectTarget(name, given, source)
       return { parent: t.parent, path: t.path, error: null }
     } catch (e) {
-      return { parent: location, path: null, error: (e as Error).message }
+      return { parent: location, path: null, error: errorMessage(e) }
     }
   }
 
@@ -245,7 +260,7 @@ export class ProjectCreation {
       } catch (e) {
         // Only the folder made just above: it held nothing before the clone
         realOs().files.rmSync(target.path, { recursive: true, force: true })
-        console.error(`[projects] clone into ${target.path} failed, folder removed: ${(e as Error).message}`)
+        console.error(`[projects] clone into ${target.path} failed, folder removed: ${errorMessage(e)}`)
         throw e
       }
     }
@@ -287,7 +302,7 @@ export class ProjectCreation {
     try {
       target = this.appProjectTarget(spec.id, spec.parent)
     } catch (e) {
-      return (e as Error).message
+      return this.host.creationTexts.notDone('made', errorMessage(e))
     }
     return this.askToMake(sessionId, { name: target.name, path: target.path }, { parent: spec.parent }, target.path, signal)
   }
@@ -307,7 +322,7 @@ export class ProjectCreation {
     try {
       target = await this.newProjectTarget(spec.name, spec.parent, spec.source)
     } catch (e) {
-      return { ok: false, error: (e as Error).message }
+      return { ok: false, error: this.host.creationTexts.notDone('made', errorMessage(e)) }
     }
     const refused = await this.askToMake(sessionId, { name: target.name, path: target.path }, spec, target.path, signal)
     if (refused) return { ok: false, error: refused }
@@ -315,7 +330,7 @@ export class ProjectCreation {
       const info = await this.createProject(target.name, spec.parent, spec.source)
       return { ok: true, projectId: info.id, name: info.name, path: info.path }
     } catch (e) {
-      return { ok: false, error: (e as Error).message }
+      return { ok: false, error: this.host.creationTexts.notDone('made', errorMessage(e)) }
     }
   }
 
@@ -330,9 +345,9 @@ export class ProjectCreation {
     machine: { id: string; name: string },
     spec: { name: string; parent?: string; source?: GitSource },
     signal?: AbortSignal,
-  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine: string } | { ok: false; error: string }> {
+  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine: string } | { ok: false; error: string } | AcrossRefusal> {
     const preview = await reader.previewProject(machine.id, spec)
-    if (!preview.ok) return preview
+    if (!preview.ok) return 'error' in preview ? { ok: false, error: this.host.creationTexts.notDone('made', preview.error) } : preview
     const refused = await this.askToMake(sessionId, { name: preview.name, path: preview.path, machine: machine.name }, spec, `${preview.path} on ${machine.name}`, signal)
     if (refused) return { ok: false, error: refused }
     const made = await reader.createProject(machine.id, spec)
@@ -356,22 +371,21 @@ export class ProjectCreation {
     if (!ask) return null
     const { source } = spec
     const decision = await this.host.hostCards.askHost(sessionId, { kind: 'project_create', name: card.name, path: card.path, ...(source ? { source } : {}), ...(card.machine ? { machine: card.machine } : {}) }, signal, ask)
-    if (decision === 'deny') return 'The person did not approve it. Do not ask again unless they tell you to.'
-    if (decision === null) return cardWithdrawn('nothing was made')
-    if (source) this.host.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'cloning', text: `Cloning ${source.git} into ${where}…` })
+    if (decision === 'deny' || decision === null) return this.host.creationTexts.projectCard(decision, 'made')
+    if (source) this.host.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'cloning', text: this.host.creationTexts.cloning(source.git, where) })
     return null
   }
 }
 
 /**
  * create_project's card (#2643), or null for none. A clone holds someone else's files and is registered untrusted: its
- * card, which `auto` answers. An empty folder is registered trusted, so where a trusted session there would read files
+ * card, which the preset decides (`PRESET_ASKS.cloneProject`). An empty folder is registered trusted, so where a trusted session there would read files
  * nobody trusted (a parent the model chose, which may be in any repository: its git config and hooks, an ancestor
  * CLAUDE.md; or inside an untrusted project) the person is asked under every preset. Elsewhere it holds nothing to run.
  */
-function cardFor(spec: { parent?: string; source?: GitSource }, insideUntrusted: boolean): { alwaysAsk: boolean } | null {
-  if (spec.source) return { alwaysAsk: false }
-  return spec.parent?.trim() || insideUntrusted ? { alwaysAsk: true } : null
+function cardFor(spec: { parent?: string; source?: GitSource }, insideUntrusted: boolean): { action?: 'cloneProject' } | null {
+  if (spec.source) return { action: 'cloneProject' }
+  return spec.parent?.trim() || insideUntrusted ? {} : null
 }
 
 /** A folder's name, from a path in either machine's terms */
@@ -379,11 +393,11 @@ function folderName(path: string): string {
   return path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
 }
 
-/** Why add_project stops before the card (#1220), in words for the model; null when the person can be asked */
-function folderRefusal(facts: FolderFacts, machine?: string): string | null {
+/** Why add_project stops before the card (#1220); null when the person can be asked */
+function folderRefusal(facts: FolderFacts, machine?: string): FolderRefused | null {
   const where = machine ? `${facts.path} on ${machine}` : facts.path
-  if (!facts.exists) return `Nothing is at ${where}.`
-  if (!facts.folder) return `${where} is a file, not a folder.`
-  if (facts.project) return `${where} is already the project ${JSON.stringify(facts.project.name)} [${facts.project.id}].`
+  if (!facts.exists) return { where, why: 'missing' }
+  if (!facts.folder) return { where, why: 'file' }
+  if (facts.project) return { where, why: 'project', project: facts.project }
   return null
 }

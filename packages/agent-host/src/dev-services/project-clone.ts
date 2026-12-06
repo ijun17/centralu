@@ -11,8 +11,7 @@ import { rpcError } from '../rpc-error.js'
  * helper, an ssh key or agent), and never asks for one: there is nobody at a terminal to answer, and a dialog popping
  * up on a remote Windows desktop would hang the call.
  *
- * The repository's own programs cannot run during a clone: it has no configuration or hooks yet, so this runs git as
- * plain git does (`allowRepoPrograms`), with the person's own configuration (an LFS filter, for one).
+ * It runs git as plain git does (`allowRepoPrograms`): the repository has no configuration or hooks of its own yet.
  */
 
 /** How long a clone may take before it is stopped and its folder removed */

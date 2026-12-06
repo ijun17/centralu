@@ -4,6 +4,14 @@
  * never keeps the host running
  */
 
+/** A time as the person reads it: HH:MM, as a machine's switch says it too (serve-switch.mjs `clockOf`) */
+export const timeOfDay = (at: number | null | undefined): string => (typeof at === 'number' ? new Date(at).toTimeString().slice(0, 5) : 'an unknown time')
+
+/** A day as a list names it, in UTC: 2026-12-05 */
+export const dayText = (at: number): string => new Date(at).toISOString().slice(0, 10)
+/** A minute as a list names it, in UTC: 2026-12-05 14:03 */
+export const minuteText = (at: number): string => new Date(at).toISOString().slice(0, 16).replace('T', ' ')
+
 /**
  * A duration as a sentence says it, in full words (ux-writing.md §1): `20 milliseconds`, `2 minutes`, `4 hours`; seconds up to
  * three minutes unless it is whole minutes, then minutes up to three hours, then hours. Compact units (`20 s`) are for labels
@@ -58,12 +66,15 @@ function unrefTimer(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
  * unnamed timeout surfaced only as the outer RPC's 30-second "RPC timed out: agents.resumeSession", which does not say where it
  * stopped when a session died that way
  */
-export function withTimeout<T>(p: Promise<T>, ms: number, label: string | ((ms: number) => string) = 'A call'): Promise<T> {
+export function withTimeout<T>(p: Promise<T>, ms: number, label: string | ((ms: number) => string | Error) = 'A call'): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   return Promise.race([
     p,
     new Promise<T>((_, reject) => {
-      timer = unrefTimer(() => reject(new Error(typeof label === 'string' ? `${label} did not finish within ${durationText(ms)}` : label(ms))), ms)
+      timer = unrefTimer(() => {
+        const said = typeof label === 'string' ? `${label} did not finish within ${durationText(ms)}` : label(ms)
+        reject(typeof said === 'string' ? new Error(said) : said)
+      }, ms)
     }),
   ]).finally(() => clearTimeout(timer))
 }

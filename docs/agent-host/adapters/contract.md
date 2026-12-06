@@ -33,16 +33,16 @@ interface AdapterCapabilities {
   exclusiveWriter: boolean      // nobody else can write the conversation while we hold it
   backgroundTasks: boolean      // reports its background work as `background_tasks` (#290)
   toolDeferral: boolean         // can individual Centralu definitions wait behind tool search
-  instructionChannel: 'server' | 'developer' // where Centralu's tool instructions reach the model (#525)
+  instructionChannel: 'server' | 'developer' // how Centralu's one system prompt reaches the model (#525; ../tool-profiles.md "One system prompt"); an ACP tool (OpenCode, Cursor) without `developer` reads it before the first prompt of a new conversation
   processModel: 'per-session' | 'shared-server' // whether one CLI process owns one or several conversations
   builtInSubagents: boolean     // child-agent events are normalized by this adapter
-  subagentTool?: string         // what the model calls the CLI's own subagent tool; the reader's `start_agent` line names it (#1587)
+  subagentTool?: string         // what the model calls the CLI's own subagent tool (#1587)
   peerMessaging: boolean        // the CLI has a direct session-to-session path (#575)
   midTurnInput?: boolean         // send accepts a message during a running turn without interrupting it (#592)
   sleep?: boolean               // #568: an idle session may be put to sleep (resume measured to keep the cache); ../lifecycle/agent-cli-updates.md "Putting idle sessions to sleep"
   presets?: PermissionPreset[]  // the presets it can keep; absent: all (Cursor keeps `auto` only, plans/acp-adapter.md §0.1)
   keepsRepoFilesOut?: boolean   // can be kept from a project's own files when untrusted (#92); absent: true
-  roleText?: boolean            // takes Centralu's role text (`systemPromptAppend`); absent: true
+  roleText?: boolean            // takes the Assistant's role lines (`systemPromptAppend`); absent: true. ACP's false: no Assistant runs on it
 }
 ```
 
@@ -106,7 +106,7 @@ Implementation rules:
     `background_tasks_changed`), or until it has been quiet for two hours, which is logged and recorded as none. A level
     built from an ending or a timer neither settles it nor is recorded. The record goes when the session is deleted.
   - **Restarts and background work** (#648). A restart that changes safety (the permission preset, the launch
-    settings, the tool definitions a profile serves) waits only for the turn: an idle session restarts at once, and a
+    settings, the tool definitions its role serves) waits only for the turn: an idle session restarts at once, and a
     mid-turn change applies when the turn ends, whatever runs in the background or is unknown. Any other deferred
     restart (a model, an app set) also waits while listed background work runs, at most one hour
     (`applyDeferredRestart`, in `RestartPolicy`, `sessions/restart-policy.ts`). A restart that ends background work, or work that is unknown, says so in the
@@ -178,9 +178,9 @@ Implementation rules:
   host swallowed, which no later process replays, so the leaving host ends the turn with that error now ("Centralu was
   going to retry this turn, but it restarted first. Send a message to go on."); no later host sends anything. It says so before the host is marked as leaving, so the
   end is the provider's error and not a quit's stop; a note already handed to the tool leaves as any running turn does. A session with
-  no process when the time comes ends the same way. **A hub's `ask_project` task** marks its depth for the input (`hub_ask_depth:`), and Codex fails the tracked input when the turn
-  fails, before the host sees the error: the failure takes the mark down only when no retry stands once the error was seen
-  (`TurnContinue.stands`); the end the turn reaches later takes it, so the continued turn keeps the depth (#2015). The mailbox's
+  no process when the time comes ends the same way. A tracked input carries no depth mark: the hub's ask (`hub.askProject`) that wrote one went with ask_project (#2633, design §9),
+  and nothing writes `hub_ask_depth` now. Codex fails the tracked input when the turn
+  fails, before the host sees the error. The mailbox's
   `takeInput` reads a failure only before the tool took the input, so a held error never reads as a refusal there (#2029).
   **A crash of the host** during the wait ends the process with it: the next start finds the session `working` with no
   process and marks the turn stopped, as any crash's ([../lifecycle/turn-endings-and-mail.md](../lifecycle/turn-endings-and-mail.md)). The retry is not resumed (it lived in the dead host).
@@ -207,8 +207,8 @@ Implementation rules:
   within `stopConfirmMs`, 10 s, for every tool: "<tool> has not confirmed the stop; the turn may still be running.")
   leaves the turn running, and is said as a notice (`stopNotConfirmed`, label
   `STOP_NOT_CONFIRMED_LABEL`), not an error: an error moves the session to `error`, which the manager takes as the
-  turn's end (delegation waits settle, mail that waited goes in), and the turn's own ending (`waiting_input`) is not a
-  move `error` allows. The notice also clears the wait's `stoppedByPerson` (`AgentRunWait`), so a child that then
+  turn's end (waits on the turn settle, mail that waited goes in), and the turn's own ending (`waiting_input`) is not a
+  move `error` allows. The notice also clears the wait's `stoppedByPerson` (`TurnWait`), so a child that then
   finishes hands its answer to the one waiting. A second Stop joins the first one's wait and bound; one pressed after
   the bound was said starts the bound again on the same wait. A turn's end after the bound still ends it as
   stopped. A turn that fails or hits a limit while a Stop waits ends as it did: nothing says it stopped after that.

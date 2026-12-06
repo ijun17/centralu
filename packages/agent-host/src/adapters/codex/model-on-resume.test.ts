@@ -52,7 +52,7 @@ beforeEach(() => {
 async function open(over: { model?: string; effort?: string; resumeExternalId?: string }) {
   const events: NormalizedEvent[] = []
   const handle = await new CodexAdapter().createSession(
-    { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', ...over },
+    { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', ...over },
     (e) => events.push(e),
   )
   return { handle, events }
@@ -133,7 +133,7 @@ describe('what the screen shows is what runs', () => {
     let release = () => {}
     state.gate = new Promise<void>((resolve) => (release = resolve))
     const events: NormalizedEvent[] = []
-    const session = new CodexSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', resumeExternalId: 'ext-1' }, (e) => events.push(e))
+    const session = new CodexSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'ext-1' }, (e) => events.push(e))
     expect(session.takeOpenedSettings()).toBeNull()
     release()
     await session.ready

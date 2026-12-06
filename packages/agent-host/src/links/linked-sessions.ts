@@ -1,17 +1,17 @@
-import { AGENT_INSTRUCTIONS_MAX, BackgroundTask, HostLastAnswerResult, HostReadSessionResult, PermissionPreset, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, SessionInfo, ToolName, isAssistantKind } from '@cc/protocol'
-import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit, type RoutedCard } from '../adapters/contract.js'
-import { trustedJsonText } from '../sessions/centralu-tools.js'
-import { isOrdinary } from '../sessions/tool-profiles.js'
+import { HOST_DEFAULT_PRESET, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
+import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../adapters/contract.js'
+import type { AcrossFact } from '../mail/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
+import type { SessionTexts } from '../sessions/session-texts.js'
 import { askHubAuto } from './hub-auto.js'
 import { findMachine, qualifiedMachine } from './machine-ids.js'
-import { older } from '../mail/across-core.js'
 import { listedProject } from '../sessions/listed-project.js'
-import { awaySentence, LOOKUP_MS, notReachable, settleForCall, TAIL, type Tail } from './machine-reach.js'
+import { LOOKUP_MS, awayFact, settleForCall } from './machine-reach.js'
 import type { RoutedMachine, RpcHandler } from './router.js'
-import { isObj, tryParseJson } from '../json-value.js'
+import { asObj, isObj, tryParseJson, trustedJsonText } from '../json-value.js'
 import { durationText, withTimeout } from '../timing.js'
-import { rpcError } from '../rpc-error.js'
+import { reasonWord, refusedReason, rpcError } from '../rpc-error.js'
+import { isStarred } from '../sessions/starred.js'
 
 /** A machine's last-known session row's project id, which arrives unchecked */
 const projectIdOf = (s: Record<string, unknown>): string | null => (typeof s.projectId === 'string' ? s.projectId : null)
@@ -35,16 +35,8 @@ const notRouted: RpcHandler = async (method) => {
  * are JSON-quoted by the renderer, as a worker's text already is (#121).
  */
 
-/** Long enough for any name a person or the auto-namer gives (60 characters plus a suffix), short enough to stay a label */
-const LABEL_MAX = 200
-
 /** What breaks a line, or is not text, as `oneLineText` reads it: control and format characters, and the line separators */
 const NOT_ONE_LINE = /[\p{Cc}\p{Cf}\u2028\u2029]/u
-
-/** One line of a machine's text (`oneLineText`, #428), cut to a label's length */
-function oneLine(value: unknown, max = LABEL_MAX): string {
-  return oneLineText(value, max)
-}
 
 /** The longest path a machine's answer is read with */
 const PATH_MAX = 4096
@@ -59,9 +51,6 @@ function onePath(value: unknown): string {
   return text.length > PATH_MAX ? `${text.slice(0, PATH_MAX)}…` : text
 }
 
-/** The most of a last response a hub reads in one call (`host.lastAnswer`'s ceiling) */
-const ANSWER_MAX_CHARS = 100_000
-
 /** Whether a line of a conversation is a tool call's (#1480): left out of a `none` read whatever the machine sent */
 function isToolLine(line: string): boolean {
   const parsed = tryParseJson(line)
@@ -73,12 +62,31 @@ function fencedLine(line: string): string {
   return NOT_ONE_LINE.test(line) ? trustedJsonText(line) : line
 }
 
-/** A machine past its lookup bound, in the words the model reads */
-const notWithin = (ms: number): string => `did not answer within ${durationText(ms)}`
+/** A machine past its lookup bound, as the fact failed() reads */
+const notWithin = (ms: number) => rpcError(`did not answer within ${durationText(ms)}`, 'internal', { data: { reason: 'no_answer', within: ms } })
 
-/** What to tell the model when a machine could not answer: its own words for a refusal, a plain cause otherwise */
+/** Why a machine could not be asked, as a list marks it (`away`): its own words for a refusal, a plain cause otherwise */
 function cause(err: unknown): string {
-  return oneLine(err instanceof Error ? err.message : String(err), 300)
+  return oneLineText(errorMessage(err))
+}
+
+/**
+ * A call to a machine that failed, as a fact. The router's unreachable machine is away; an error with a code of its own (the machine's answer, or
+ * the hub's own check on its behalf) is refused by that code, or by its reason for `refused` (protocol.md §5), never its sentence (design §10).
+ * Anything else (coded `internal`, or no code: a git or OS error there, the link dropping mid-call, no answer in time) has no word for why, so its
+ * cause is what the agent needs (owner 12-05 Q2: a failure answers the error as it is): the one the machine's error carries (`data.cause`, a
+ * start's), else the error's own text
+ */
+function acrossFailure(m: RoutedMachine, err: unknown): AcrossFact {
+  const e = asObj(err)
+  const data = asObj(e.data)
+  const reason = refusedReason(err)
+  if (reason === 'unreachable' || reason === 'closed') return awayFact(m)
+  if (reason === 'no_answer') return { fact: 'no_answer', computer: m.name, within: typeof data.within === 'number' ? data.within : null }
+  if (reason === 'dropped') return { fact: 'dropped', computer: m.name }
+  const why = e.code === 'refused' ? (reason ?? 'refused') : e.code === 'internal' ? null : reasonWord(e.code)
+  if (why) return { fact: 'refused', computer: m.name, why }
+  return { fact: 'failed', computer: m.name, cause: typeof data.cause === 'string' ? oneLineText(data.cause) : cause(err) }
 }
 
 /**
@@ -89,56 +97,54 @@ function cause(err: unknown): string {
 export function linkedSessions(
   machines: () => Iterable<RoutedMachine>,
   route: RpcHandler = notRouted,
-  /** How long resolving a project name waits for one machine's project list (`lookupMs`); tests shorten it */
-  options: { lookupMs?: number } = {},
+  /**
+   * How long resolving a project name waits for one machine's project list (`lookupMs`; tests shorten it), and the words of a read cut to fit,
+   * which the host plugs in (design §10: the lower modules get their texts from the host's wiring)
+   */
+  options: { lookupMs?: number; texts: Pick<SessionTexts, 'machineReadStopped'> },
 ): LinkedSessions {
   const lookupMs = options.lookupMs ?? LOOKUP_MS
   const owner = (qualifiedId: string): RoutedMachine | null => qualifiedMachine(machines(), qualifiedId)?.machine ?? null
   const machineById = (id: string): RoutedMachine | null => findMachine(machines(), id)
-  type Refusal = { ok: false; error: string }
-  /** A machine that is still down after `settleForCall`, as the refusal the model reads (`tail`: see `away`); null when it is up */
-  const reach = async (m: RoutedMachine, tail: Tail): Promise<Refusal | null> => {
+  const refusal = (said: AcrossFact): AcrossRefusal => ({ ok: false, said })
+  /** The router's call on a machine tried first if it is down (`settleForCall`); its failure as a fact */
+  const attempt = async <T>(m: RoutedMachine, run: () => Promise<T>): Promise<({ ok: true } & T) | AcrossRefusal> => {
     await settleForCall(m)
-    return m.reachable ? null : { ok: false, error: awaySentence(m, tail) }
-  }
-  /** The router's call, its refusal as the sentence the model reads */
-  const attempt = async <T>(m: RoutedMachine, run: () => Promise<T>, tail: Tail = TAIL.tryAgain): Promise<({ ok: true } & T) | Refusal> => {
-    const down = await reach(m, tail)
-    if (down) return down
+    if (!m.reachable) return refusal(awayFact(m))
     try {
       return { ok: true, ...(await run()) }
     } catch (err) {
-      return { ok: false, error: cause(err) }
+      return refusal(acrossFailure(m, err))
     }
   }
   /**
    * The machine an id names, or the refusal that none of the linked machines does (by a session's id, a project's id, or a
    * machine's own): `find` for a method that checks at its top, `via` to make the call as an `attempt`
    */
-  const reaching = (find: (id: string) => RoutedMachine | null, refusal: (id: string) => string) => {
-    const found = (id: string): readonly [RoutedMachine, null] | readonly [null, Refusal] => {
+  const reaching = (find: (id: string) => RoutedMachine | null, none: (id: string) => AcrossFact) => {
+    const found = (id: string): readonly [RoutedMachine, null] | readonly [null, AcrossRefusal] => {
       const m = find(id)
-      return m ? [m, null] : [null, { ok: false, error: refusal(id) }]
+      return m ? [m, null] : [null, refusal(none(id))]
     }
-    const via = async <T>(id: string, run: (m: RoutedMachine) => Promise<T>, tail?: Tail) => {
+    const via = async <T>(id: string, run: (m: RoutedMachine) => Promise<T>) => {
       const [m, refused] = found(id)
-      return m ? attempt(m, () => run(m), tail) : refused
+      return m ? attempt(m, () => run(m)) : refused
     }
     return [found, via] as const
   }
-  const [, viaSession] = reaching(owner, (id) => `Not a session of a linked machine: ${id}`)
-  const [findProject, viaProject] = reaching(owner, (id) => `Not a project of a linked machine: ${id}`)
-  const [findMachineRef, viaMachine] = reaching(machineById, (id) => `No linked machine ${id}`)
-  /** What a machine answers to a list method, as an array: none when it did not answer with a list */
-  const listOf = async (m: RoutedMachine, method: 'sessions.list' | 'projects.list'): Promise<unknown[]> => {
-    const list = await m.call(method, {})
-    return Array.isArray(list) ? (list as unknown[]) : []
-  }
-  /** The row of a machine's session list that `id` (the machine's own, stripped) names */
-  const rowOf = async (m: RoutedMachine, id: string): Promise<unknown> => (await listOf(m, 'sessions.list')).find((s) => isObj(s) && s.id === id)
-  /** A call's failure, in the update's words for a machine from before the call (#1948 step 6) */
-  const rethrowOlder = (m: RoutedMachine, e: unknown): never => {
-    throw older(e) ? new Error(`${m.name} runs an older Centralu, which takes no work from this computer. Update Centralu on ${m.name}.`) : e
+  /*
+   * A call on a machine's session: a machine that answers it shares no such session (`session_not_found`: one it keeps from a hub, archived or
+   * deleted there; `LinkedHost`) is refused by that code, as any answered error
+   */
+  const [, viaSession] = reaching(owner, () => ({ fact: 'no_session' }))
+  const [findProject, viaProject] = reaching(owner, () => ({ fact: 'no_project' }))
+  const [findMachineRef, viaMachine] = reaching(machineById, (id) => ({ fact: 'unlinked', computer: id }))
+  /** A project a machine made or added, read with the method's result schema: an answer that does not parse is `unreadable` */
+  const projectMade = (method: 'projects.create' | 'projects.add', r: ({ ok: true; raw: unknown; m: RoutedMachine }) | AcrossRefusal) => {
+    if (!r.ok) return r
+    const p = RpcMethods[method].result.safeParse(r.raw)
+    if (!p.success) return refusal({ fact: 'unreadable', computer: r.m.name })
+    return { ok: true as const, projectId: p.data.id, name: oneLineText(p.data.name), path: onePath(p.data.path) }
   }
   /** A machine's answer within `lookupMs` (#700): past it, an error that says so (`notWithin`) */
   const boundedAsk = (m: RoutedMachine, method: string, params: unknown): Promise<unknown> => withTimeout(m.call(method, params), lookupMs, notWithin)
@@ -150,14 +156,12 @@ export function linkedSessions(
     if (!tool.success) return null
     return {
       id: p.id,
-      name: oneLine(p.name),
+      name: oneLineText(p.name),
       path: onePath(p.path),
       defaultTool: tool.data,
       machine: m.name,
       machineId: m.id,
       ...(typeof p.trusted === 'boolean' ? { trusted: p.trusted } : {}),
-      // Bounded here too: the machine's answer is its own, and the text goes into a task given there
-      ...(typeof p.agentInstructions === 'string' && p.agentInstructions.trim() ? { agentInstructions: p.agentInstructions.slice(0, AGENT_INSTRUCTIONS_MAX) } : {}),
     }
   }
 
@@ -177,14 +181,14 @@ export function linkedSessions(
       const s = r.data
       out.push({
         sessionId: m.q.id(s.sessionId),
-        name: oneLine(s.name),
-        project: oneLine(s.project),
-        state: oneLine(s.state, 40),
-        tool: oneLine(s.tool, 40),
+        name: oneLineText(s.name),
+        project: oneLineText(s.project),
+        state: oneLineText(s.state, 40),
+        tool: oneLineText(s.tool, 40),
         ...(s.merged ? { merged: true } : {}),
-        ...(s.pr ? { pr: { number: s.pr.number, state: oneLine(s.pr.state, 20) } } : {}),
+        ...(s.pr ? { pr: { number: s.pr.number, state: oneLineText(s.pr.state, 20) } } : {}),
         preview: s.preview,
-        ...(s.lastActive ? { lastActive: oneLine(s.lastActive, 40) } : {}),
+        ...(s.lastActive ? { lastActive: oneLineText(s.lastActive, 40) } : {}),
         ...(cut.get(s.sessionId) ? { interruption: cut.get(s.sessionId) } : {}),
         machine: m.name,
       })
@@ -207,27 +211,26 @@ export function linkedSessions(
    * What the hub last knew of a machine it cannot ask: the headers mirror, the same rows its window keeps (§5). No
    * preview: the mirror holds headers only
    */
-  const lastKnown = (m: RoutedMachine, away: string): OrchestratedSession[] => {
+  const lastKnown = (m: RoutedMachine): OrchestratedSession[] => {
     const projects = new Map<string, string>()
-    for (const p of m.lastKnown('projects') ?? []) if (isObj(p) && typeof p.id === 'string') projects.set(p.id, oneLine(p.name))
+    for (const p of m.lastKnown('projects') ?? []) if (isObj(p) && typeof p.id === 'string') projects.set(p.id, oneLineText(p.name))
     const out: OrchestratedSession[] = []
     for (const s of m.lastKnown('sessions') ?? []) {
       if (!isObj(s) || m.hides(s) || typeof s.id !== 'string' || !SessionId.safeParse(s.id).success) continue
       out.push({
         sessionId: m.q.id(s.id),
-        name: oneLine(s.name),
+        name: oneLineText(s.name),
         project: listedProject(projectIdOf(s), (id) => projects.get(id)),
-        state: oneLine(s.state, 40),
-        tool: oneLine(s.tool, 40),
+        state: oneLineText(s.state, 40),
+        tool: oneLineText(s.tool, 40),
         preview: '',
         machine: m.name,
-        away,
       })
     }
     return out
   }
 
-  type Listed = { projects: LinkedProject[]; away: { machine: string; machineId: string; why: string }[] }
+  type Listed = { projects: LinkedProject[]; away: { machine: string; machineId: string; said: AcrossFact }[] }
   /**
    * One machine's projects, asked within `lookupMs` (#700). One that cannot be asked gives what the headers mirror last
    * held, each project marked `away` with why. `tried`: a call just tried to connect it, so one still connecting is away
@@ -236,18 +239,18 @@ export function linkedSessions(
   const projectsOf = async (m: RoutedMachine, tried = false): Promise<Listed> => {
     const away: Listed['away'] = []
     /** What the headers mirror last held of the machine's projects, each marked with why it could not be asked */
-    const mirrored = (why: string): LinkedProject[] => {
-      away.push({ machine: m.name, machineId: m.id, why })
-      return lastProjects(m).map((p) => ({ ...p, away: why }))
+    const mirrored = (said: AcrossFact): LinkedProject[] => {
+      away.push({ machine: m.name, machineId: m.id, said })
+      return lastProjects(m).map((p) => ({ ...p, away: said }))
     }
     // Not away while it is connecting: its projects stand as last listed, and the act that follows waits for the link
     if (!m.reachable && m.attemptUnderWay && !tried) return { projects: lastProjects(m), away }
-    if (!m.reachable) return { projects: mirrored(m.waitsForPerson ? NOT_CONNECTED : notReachable(m)), away }
+    if (!m.reachable) return { projects: mirrored(awayFact(m)), away }
     try {
       const list = await boundedAsk(m, 'projects.list', {})
       return { projects: (Array.isArray(list) ? list : []).map((raw) => projectOf(m, raw)).filter((p): p is LinkedProject => p !== null), away }
     } catch (err) {
-      return { projects: mirrored(cause(err)), away }
+      return { projects: mirrored(acrossFailure(m, err)), away }
     }
   }
   /** Whether `ref` names machine `m`: `<machine>/<name>` by its name or id, or a qualified id (`<machine id>.<id>`) */
@@ -322,185 +325,87 @@ export function linkedSessions(
 
   return {
 
-    updateSettings(sessionId, s) {
-      return viaSession(sessionId, async (m) => {
-        // Not a session the machine hides from the hub (its Assistant, a coordinator): a machine from before it refuses one too would change it
-        if (m.hides(await rowOf(m, m.q.strip(sessionId, 'The session')))) throw new Error(`Not a session ${m.name} shares: ${sessionId}`)
-        return { info: (await route('agents.updateSettings', { sessionId, ...s, by: 'assistant' })) as SessionInfo & { applied?: string } }
-      })
+    async updateSettings(sessionId, s) {
+      // The machine refuses a session it hides from the hub (its Assistant) as one it does not share (`directedFromHub`)
+      const r = await viaSession(sessionId, async (m) => ({ raw: await route('agents.updateSettings', { sessionId, ...s, by: 'assistant' }), m }))
+      if (!r.ok) return r
+      // The machine's answer, read with the method's result schema (data from outside the process)
+      const info = RpcMethods['agents.updateSettings'].result.safeParse(r.raw)
+      return info.success ? { ok: true, info: info.data } : refusal({ fact: 'unreadable', computer: r.m.name })
     },
 
     projects: everyProject,
 
-    async projectSessions(project) {
-      const [m, refusal] = findProject(project.id)
-      if (!m) return refusal
-      const projectId = m.q.strip(project.id, 'The project')
-      return attempt(m, async () => {
-        const sessions: { id: string; name: string; state: string }[] = []
-        for (const raw of await listOf(m, 'sessions.list')) {
-          // Ordinary sessions only, as on this computer: not an app's or a builder's, not the machine's assistant or a lead
-          if (!isObj(raw) || m.hides(raw) || raw.projectId !== projectId || !isOrdinary({ kind: raw.kind, projectId, appId: typeof raw.appId === 'string' ? raw.appId : null })) continue
-          if (typeof raw.id !== 'string' || !SessionId.safeParse(raw.id).success) continue
-          sessions.push({ id: m.q.id(raw.id), name: oneLine(raw.name), state: oneLine(raw.state, 40) })
-        }
-        return { sessions }
-      })
-    },
-
-    async sessionsMoved(project) {
-      const [m] = findProject(project.id)
-      if (!m || !m.reachable) return {}
-      // Best effort: an older build, a slow or a failed answer lists no time
-      const answer = await boundedAsk(m, 'host.sessions', {}).then((a) => rows(m, a), () => [])
-      return Object.fromEntries(answer.flatMap((r) => (r.lastActive ? [[r.sessionId, r.lastActive]] : [])))
-    },
-
     async createSession(project, opts) {
-      const [m, refusal] = findProject(project.id)
-      if (!m) return refusal
+      const [m, refused] = findProject(project.id)
+      if (!m) return refused
       const tool = opts.tool ?? project.defaultTool
-      if (!tool) return { ok: false, error: `No agent tool is available on ${m.name}. Install and configure an agent CLI before creating a session.` }
-      return attempt(m, async () => {
-        const info = (await route('agents.createSession', {
+      if (!tool) return refusal({ fact: 'no_tool', computer: m.name })
+      const made = await attempt(m, async () => ({
+        raw: await route('agents.createSession', {
           projectId: project.id,
           cwd: project.path,
           tool,
-          // The caller's cap (#838): never above the seat that asked, `normal` when it says nothing
-          permissionPreset: opts.preset ?? 'normal',
+          // The caller's cap (#838): never above the seat that asked, `HOST_DEFAULT_PRESET` when it says nothing
+          permissionPreset: opts.preset ?? HOST_DEFAULT_PRESET,
           ...(opts.model ? { model: opts.model } : {}),
           ...(opts.effort ? { effort: opts.effort } : {}),
           ...(opts.worktreeBranch ? { worktree: true, worktreeBranch: opts.worktreeBranch } : {}),
           ...(opts.agentDepth ? { agentDepth: opts.agentDepth } : {}),
           // The caller's preset carried across (#1273): the machine starts it under `auto` only as its own switch allows
           ...(opts.callerPreset ? { fromHub: { callerPreset: opts.callerPreset } } : {}),
-        })) as { id: string; name: string; permissionPreset?: unknown; worktreeBase?: unknown }
-        if (opts.name) await route('sessions.rename', { sessionId: info.id, name: opts.name })
-        const preset = PermissionPreset.safeParse(info.permissionPreset)
-        return {
-          sessionId: info.id, name: opts.name ?? info.name,
-          ...(preset.success ? { preset: preset.data } : {}),
-          ...(typeof info.worktreeBase === 'string' && info.worktreeBase ? { worktreeBase: oneLine(info.worktreeBase, 600) } : {}),
-        }
+        }),
+      }))
+      if (!made.ok) return made
+      const info = RpcMethods['agents.createSession'].result.safeParse(made.raw)
+      if (!info.success) return refusal({ fact: 'unreadable', computer: m.name })
+      const { id, name, permissionPreset, worktreeBase } = info.data
+      return attempt(m, async () => {
+        if (opts.name) await route('sessions.rename', { sessionId: id, name: opts.name })
+        return { sessionId: id, name: opts.name ?? name, preset: permissionPreset, ...(worktreeBase ? { worktreeBase: oneLineText(worktreeBase) } : {}) }
       })
     },
 
-    hubAuto(machineId) {
-      return viaMachine(machineId, async (m) => {
-        // Within the lookup bound like the reads here: a machine that never answers is a refusal in a sentence, not a call that waits for the client's own limit
-        const state = await askHubAuto((method, params) => boundedAsk(m, method, params))
-        if (state === 'older') throw new Error(`${m.name} runs a Centralu from before "Allow auto from a linked computer"; update it there`)
-        return { allowed: state === 'on' }
-      })
+    async hubAuto(machineId) {
+      // Within the lookup bound like the reads here: a machine that never answers is a refusal, not a call that waits for the client's own limit
+      const r = await viaMachine(machineId, async (m) => ({ state: await askHubAuto((method, params) => boundedAsk(m, method, params)), machine: m.name }))
+      if (!r.ok) return r
+      return { ok: true, allowed: r.state === 'on' }
     },
 
     origin(project) {
-      return viaProject(project.id, async () => {
-        const r = (await route('projects.origin', { projectId: project.id })) as { origin?: unknown }
-        return { origin: typeof r?.origin === 'string' ? r.origin : null }
+      return viaProject(project.id, async (m) => ({ raw: await route('projects.origin', { projectId: project.id }), m })).then((r) => {
+        if (!r.ok) return r
+        // The machine's answer, read with the method's result schema: one that does not parse is `unreadable`, not "no origin"
+        const read = RpcMethods['projects.origin'].result.safeParse(r.raw)
+        return read.success ? { ok: true as const, origin: read.data.origin } : refusal({ fact: 'unreadable', computer: r.m.name })
       })
     },
 
-    interrupt(sessionId) {
+    interrupt(sessionId, by) {
       return viaSession(sessionId, async () => {
-        await route('agents.interrupt', { sessionId })
+        await route('agents.interrupt', { sessionId, ...(by ? { by } : {}) })
         return {}
       })
     },
 
-    deleteSession(sessionId) {
-      return viaSession(sessionId, async () => {
-        await route('agents.deleteSession', { sessionId })
-        return {}
-      })
-    },
-
-    agentInstructions(project) {
-      return viaProject(project.id, async (m) => {
-        const now = (await listOf(m, 'projects.list')).map((raw) => projectOf(m, raw)).find((p) => p?.id === project.id)
-        if (!now) throw new Error(`${project.name} is no longer a project there`)
-        return { text: now.agentInstructions ?? '' }
-      })
-    },
-
-    deleteAgentChild(sessionId, branch) {
-      return viaSession(sessionId, async () => {
-        const answer = RpcMethods['agents.deleteAgentChild'].result.safeParse(await route('agents.deleteAgentChild', { sessionId, worktreeBranch: branch }))
-        if (!answer.success) throw new Error('its answer to agents.deleteAgentChild did not parse')
-        const { worktree, path, branch: on, why, note } = answer.data
-        // The machine's words, each on one line, as every text from it the hub puts in an answer
-        return {
-          worktree,
-          ...(path ? { path: onePath(path) } : {}),
-          ...(on ? { branch: oneLine(on) } : {}),
-          // A sentence, not a label: longer, and still one line
-          ...(why ? { why: oneLine(why, 1_000) } : {}),
-          ...(note ? { note: oneLine(note, 1_000) } : {}),
+    async deleteSession(sessionId) {
+      let starred = false
+      const r = await viaSession(sessionId, async () => {
+        try {
+          await route('agents.deleteSession', { sessionId })
+        } catch (e) {
+          // The fact, not the machine's sentence: the hub words it (W24)
+          if (!isStarred(e)) throw e
+          starred = true
         }
-      })
-    },
-
-    cards(sessionId, callerId) {
-      return viaSession(sessionId, async (m) => {
-        const id = m.q.strip(sessionId, 'The session')
-        // The machine says which cards are the caller's and whether it may answer each; what each asks is read off its row
-        const mine = RpcMethods['host.cards'].result.safeParse(await m.call('host.cards', { sessionId: id, caller: callerId }).catch((e: unknown) => rethrowOlder(m, e)))
-        if (!mine.success) throw new Error(`${m.name} gave no readable answer about the cards`)
-        if (!mine.data.cards.length) return { cards: [] }
-        const raw = await rowOf(m, id)
-        if (!isObj(raw)) throw new Error(`${m.name} no longer has this session`)
-        // Read as the window reads them, in the hub's terms: what does not parse is no card the hub can show or answer.
-        // The ids an approval's detail names are the machine's, so they are qualified as the window's event has them
-        const pending = isObj(raw.pendingApproval) ? { ...raw.pendingApproval, detail: m.q.approvalDetail(raw.pendingApproval.detail) } : null
-        const approval = SessionInfo.shape.pendingApproval.safeParse(pending)
-        const questions = SessionInfo.shape.pendingQuestions.safeParse(raw.pendingQuestions ?? [])
-        const cards = mine.data.cards.flatMap((c): RoutedCard[] => {
-          const q = c.kind === 'question' && questions.success ? questions.data.find((x) => x.requestId === c.requestId) : undefined
-          if (q) return [{ ...c, kind: 'question', questions: q.questions }]
-          const a = c.kind === 'approval' && approval.success && approval.data?.requestId === c.requestId ? approval.data : undefined
-          return a ? [{ ...c, kind: 'approval', detail: a.detail }] : []
-        })
-        return { cards }
-      })
-    },
-
-    answerCard(sessionId, callerId, card, text) {
-      return viaSession(sessionId, async (m) => {
-        await m.call('host.answerCard', { sessionId: m.q.strip(sessionId, 'The session'), caller: callerId, card, text }).catch((e: unknown) => rethrowOlder(m, e))
         return {}
       })
-    },
-
-    stopTask(sessionId, callerId, taskId) {
-      return viaSession(sessionId, async (m) => {
-        const r: unknown = await m.call('host.stopTask', { sessionId: m.q.strip(sessionId, 'The session'), caller: callerId, task: taskId }).catch((e: unknown) => {
-          throw older(e) ? new Error(`${m.name} runs an older Centralu, which cannot stop work from this computer. Update Centralu on ${m.name}`) : e
-        })
-        return { stopped: isObj(r) && r.stopped === true }
-      })
+      return starred ? { ok: false, starred: true } : r
     },
 
     machineLinked(machineId) {
       return !!machineById(machineId)
-    },
-
-    async backgroundTasks(machineId) {
-      const m = machineById(machineId)
-      if (!m || !m.reachable) return null
-      try {
-        const out: { sessionId: string; tasks: BackgroundTask[] }[] = []
-        for (const raw of await listOf(m, 'sessions.list')) {
-          if (!isObj(raw) || typeof raw.id !== 'string' || !SessionId.safeParse(raw.id).success) continue
-          const tasks = (Array.isArray(raw.backgroundTasks) ? raw.backgroundTasks : []).flatMap((t) => {
-            const parsed = BackgroundTask.safeParse(t)
-            return parsed.success ? [parsed.data] : []
-          })
-          out.push({ sessionId: m.q.id(raw.id), tasks })
-        }
-        return out
-      } catch {
-        return null
-      }
     },
 
     machineNamed(ref) {
@@ -510,55 +415,62 @@ export function linkedSessions(
     },
 
     async previewProject(machineId, spec) {
-      const [m, refusal] = findMachineRef(machineId)
-      if (!m) return refusal
-      const r = await attempt(m, async () => ({ preview: (await route('projects.createPreview', { ...spec, machine: m.id })) as { path: string | null; error: string | null } }))
+      const [m, refused] = findMachineRef(machineId)
+      if (!m) return refused
+      const r = await attempt(m, async () => ({ raw: await route('projects.createPreview', { ...spec, machine: m.id }) }))
       if (!r.ok) return r
-      if (r.preview.error || !r.preview.path) return { ok: false, error: oneLine(r.preview.error ?? 'Give a name for the folder', 300) }
-      const path = onePath(r.preview.path)
+      const preview = RpcMethods['projects.createPreview'].result.safeParse(r.raw)
+      if (!preview.success) return refusal({ fact: 'unreadable', computer: m.name })
+      const { error } = preview.data
+      if (error || !preview.data.path) return { ok: false, error: oneLineText(error ?? 'Give a name for the folder') }
+      const path = onePath(preview.data.path)
       // A clone named by its repository: the folder the machine would make names it
       return { ok: true, name: spec.name.trim() || (path.split(/[\\/]/).pop() ?? path), path }
     },
 
-    createProject(machineId, spec) {
-      return viaMachine(machineId, async (m) => {
-        const p = (await route('projects.create', { ...spec, machine: m.id })) as { id: string; name: string; path: string }
-        return { projectId: p.id, name: oneLine(p.name), path: onePath(p.path) }
-      })
+    async createProject(machineId, spec) {
+      return projectMade('projects.create', await viaMachine(machineId, async (m) => ({ raw: await route('projects.create', { ...spec, machine: m.id }), m })))
     },
 
     async inspectFolder(machineId, path) {
-      const [m, refusal] = findMachineRef(machineId)
-      if (!m) return refusal
+      const [m, refused] = findMachineRef(machineId)
+      if (!m) return refused
       const r = await attempt(m, async () => ({ raw: await route('projects.inspect', { path, machine: m.id }) }))
       if (!r.ok) return r
       const facts = RpcMethods['projects.inspect'].result.safeParse(r.raw)
-      if (!facts.success) return { ok: false, error: `${m.name} answered something that is not a folder's facts` }
+      if (!facts.success) return refusal({ fact: 'unreadable', computer: m.name })
       const project = facts.data.project
       return {
         ok: true,
-        facts: { ...facts.data, path: onePath(facts.data.path), origin: facts.data.origin === null ? null : oneLine(facts.data.origin, 500), project: project ? { id: project.id, name: oneLine(project.name) } : null },
+        facts: { ...facts.data, path: onePath(facts.data.path), origin: facts.data.origin === null ? null : oneLineText(facts.data.origin, 500), project: project ? { id: project.id, name: oneLineText(project.name) } : null },
       }
     },
 
-    addProject(machineId, path) {
-      return viaMachine(machineId, async (m) => {
-        const p = (await route('projects.add', { path, machine: m.id })) as { id: string; name: string; path: string }
-        return { projectId: p.id, name: oneLine(p.name), path: onePath(p.path) }
-      })
+    async addProject(machineId, path) {
+      return projectMade('projects.add', await viaMachine(machineId, async (m) => ({ raw: await route('projects.add', { path, machine: m.id }), m })))
     },
 
     readerFacts(sessionId) {
       const at = qualifiedMachine(machines(), sessionId)
       if (!at) return null
       const m = at.machine
-      // A coordinator is read too, though the window does not show it (#1941); an Assistant never
+      // A session the window does not show is read too (`unshown`, #1941); an Assistant never
       const s = (m.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === at.id) ?? m.unshown?.(at.id)
       if (!isObj(s) || isAssistantKind(s.kind)) return null
       const projectId = projectIdOf(s)
       if (projectId === null) return { trusted: true }
       const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === projectId)
       return { trusted: isObj(p) && p.trusted === true }
+    },
+
+    mirrored() {
+      return [...machines()].flatMap((m) =>
+        [...(m.lastKnown('sessions') ?? []), ...(m.allUnshown?.() ?? [])].flatMap((s) =>
+          isObj(s) && typeof s.id === 'string'
+            ? [{ id: m.q.id(s.id), name: oneLineText(s.name), project: typeof s.projectId === 'string' ? s.projectId : null, state: oneLineText(s.state, 40), machine: m.name, isAssistant: isAssistantKind(s.kind), startedBy: typeof s.askedBy === 'string' ? m.q.id(s.askedBy) : null, ...(s.starred === true ? { starred: true } : {}), ...(typeof s.lastActive === 'number' ? { lastActive: s.lastActive } : {}) }]
+            : [],
+        ),
+      )
     },
 
     describe(sessionId) {
@@ -569,35 +481,20 @@ export function linkedSessions(
       if (!isObj(s)) return null
       const projectName = listedProject(projectIdOf(s), (id) => {
         const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === id)
-        return isObj(p) ? oneLine(p.name) : undefined
+        return isObj(p) ? oneLineText(p.name) : undefined
       })
-      return { name: oneLine(s.name), project: `${projectName} on ${m.name}`, projectName }
-    },
-
-    lastWords(sessionId, maxChars, opts) {
-      return viaSession(
-        sessionId,
-        async (m) => {
-          const answer = await m.call('host.lastAnswer', { sessionId: m.q.strip(sessionId, 'The session'), maxChars: Math.min(maxChars, ANSWER_MAX_CHARS), ...(opts?.turn ? { turn: true } : {}), ...(opts?.since !== undefined ? { since: opts.since } : {}) })
-          const r = HostLastAnswerResult.safeParse(answer)
-          if (!r.success) throw new Error(`${m.name} answered in a shape this Centralu does not read`)
-          // Its head, cut as this host cuts its own preview (`clipPreview`, #428): an answer says first what it did
-          const text = r.data.text.length > maxChars || r.data.length > r.data.text.length ? `${r.data.text.slice(0, maxChars)}…` : r.data.text
-          return { text, length: r.data.length, seq: r.data.seq }
-        },
-        TAIL.none,
-      )
+      return { name: oneLineText(s.name), project: `${projectName} on ${m.name}`, projectName }
     },
 
     async list() {
       const perMachine = await Promise.all(
         [...machines()].map(async (m) => {
-          if (!m.reachable) return lastKnown(m, m.waitsForPerson ? NOT_CONNECTED : NOT_REACHABLE)
+          if (!m.reachable) return lastKnown(m)
           try {
             // Bounded like a lookup (#984): every session's list waits on the slowest machine otherwise
             return rows(m, await boundedAsk(m, 'host.sessions', {}))
-          } catch (err) {
-            return lastKnown(m, cause(err))
+          } catch {
+            return lastKnown(m)
           }
         }),
       )
@@ -608,11 +505,11 @@ export function linkedSessions(
       return owner(sessionId)?.name ?? null
     },
 
-    read(sessionId, limit, opts) {
+    async read(sessionId, limit, opts) {
       const toolMode = toolLinesOf(opts?.tools)
-      return viaSession(
+      const r = await viaSession(
         sessionId,
-        async (m) => {
+        async (m): Promise<{ state: string; lines: string[]; name?: string; trusted: boolean } | { unreadable: string }> => {
           const answer = await m.call('host.readSession', {
             sessionId: m.q.strip(sessionId, 'The session'),
             ...(limit !== undefined ? { limit } : {}),
@@ -621,10 +518,9 @@ export function linkedSessions(
             ...(opts?.maxChars !== undefined ? { maxChars: budgetOf(opts.maxChars) } : {}),
             ...(opts?.before !== undefined ? { before: opts.before } : {}),
             ...(opts?.from !== undefined ? { from: opts.from } : {}),
-            ...(opts?.offset !== undefined ? { offset: opts.offset } : {}),
           })
           const r = HostReadSessionResult.safeParse(answer)
-          if (!r.success) throw new Error(`${m.name} answered in a shape this Centralu does not read`)
+          if (!r.success) return { unreadable: m.name }
           // The held bounds apply to every answer, a machine's own too: tool lines left out for `none`, then the budget
           const all = r.data.lines
           const kept = toolMode === 'none' ? all.filter((l) => !isToolLine(l)) : all
@@ -632,23 +528,25 @@ export function linkedSessions(
           const spot = Math.min(Math.floor(Math.min(limit ?? 40, 200) / 2), all.length - 1)
           const around = opts?.around !== undefined && opts.before === undefined && opts.from === undefined
           const center = !around ? null : Math.min(toolMode === 'none' ? all.slice(0, spot).filter((l) => !isToolLine(l)).length : spot, kept.length - 1)
-          const lines = fitMachineLines(kept, budgetOf(opts?.maxChars), center)
-          return { state: oneLine(r.data.state, 40), lines: lines.map(fencedLine) }
+          const lines = fitMachineLines(kept, budgetOf(opts?.maxChars), center, options.texts)
+          const { name, trusted } = r.data
+          return { state: oneLineText(r.data.state, 40), lines: lines.map(fencedLine), ...(name !== undefined ? { name: oneLineText(name) } : {}), trusted }
         },
-        TAIL.readAgain,
       )
+      if (!r.ok) return r
+      return 'unreadable' in r ? refusal({ fact: 'unreadable', computer: r.unreadable }) : r
     },
 
     async recall(query, limit) {
-      const notSearched: string[] = []
+      const notSearched: AcrossFact[] = []
       const hits = await Promise.all(
         [...machines()].map(async (m): Promise<RecallHit[]> => {
           if (!m.reachable) {
-            notSearched.push(m.waitsForPerson ? `${m.name} ${NOT_CONNECTED_PHRASE}` : `${m.name} (${NOT_REACHABLE})`)
+            notSearched.push(awayFact(m))
             return []
           }
           try {
-            const answer = await boundedAsk(m, 'host.recall', { query, limit })
+            const answer = await boundedAsk(m, 'host.recall', { query, ...(limit !== undefined ? { limit } : {}) })
             if (!Array.isArray(answer)) return []
             const out: RecallHit[] = []
             for (const raw of answer) {
@@ -656,17 +554,17 @@ export function linkedSessions(
               if (!h.success || !SessionId.safeParse(h.data.sessionId).success || !Number.isSafeInteger(h.data.seq)) continue
               out.push({
                 sessionId: m.q.id(h.data.sessionId),
-                session: oneLine(h.data.session),
-                project: oneLine(h.data.project),
+                session: oneLineText(h.data.session),
+                project: oneLineText(h.data.project),
                 snippet: h.data.snippet,
                 seq: h.data.seq,
-                ...(h.data.at ? { at: oneLine(h.data.at, 40) } : {}),
+                ...(h.data.at ? { at: oneLineText(h.data.at, 40) } : {}),
                 machine: m.name,
               })
             }
-            return out.slice(0, limit)
+            return limit === undefined ? out : out.slice(0, limit)
           } catch (err) {
-            notSearched.push(`${m.name} (${cause(err)})`)
+            notSearched.push(acrossFailure(m, err))
             return []
           }
         }),

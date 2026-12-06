@@ -72,8 +72,12 @@ export type BrokerAdmission = {
    * it is refused, or null once taken.
    */
   busy(reason: string | null): string | null
-  /** The app posts a notice to `address` (#1161 item 1, `NOTICE_TOOL`). Answers why it is refused, or null once delivered */
+  /** The app mails `address`, needing no reply (#1161 item 1, `NOTICE_TOOL`, design §12). Answers why it is refused, or null once sent */
   notify(address: string, text: string): Promise<string | null>
+  /** The replies to a mail this app sent and where it stands (`ANSWERS_TOOL`, design §7), or why it is refused */
+  answers(mailId: string): { answers: Record<string, unknown> } | { refused: string }
+  /** Archives a session this app started (`ARCHIVE_TOOL`, design §7): what it answers, or why it is refused */
+  archive(sessionId: string): Promise<{ archived: string } | { refused: string }>
   /** Also records a request that was never admitted, in the run ledger (D-6) — a denial is a row too. This is where a person reads it, in the app's runs panel */
   refused(tool: BrokerToolName, args: Record<string, unknown>, why: string): void
 }
@@ -81,12 +85,12 @@ export type BrokerAdmission = {
 const schemas: Record<BrokerToolName, { description: string; input: z.ZodObject<z.ZodRawShape> }> = {
   run_agent: {
     description:
-      'Ask the agent of the person using this app, and get its final answer. Each request runs in a new session under this app. With schema (a JSON Schema whose top level is an object) the answer comes as JSON of that shape in structuredContent',
+      "Start a session of the person's agent under this app, whose work is task: a mail from this app that needs a reply, with choices when given. Answers at once with sessionId and mailId in structuredContent; the session's reply is read with answers",
     input: z.object({
-      prompt: z.string(),
+      task: z.string(),
+      choices: z.array(z.string()).optional(),
       /** A tool name the manifest's `uses.agent` allows. If absent, the person's default agent */
       tool: z.string().optional(),
-      schema: z.record(z.string(), z.unknown()).optional(),
     }),
   },
   call_app: {
@@ -111,11 +115,20 @@ const schemas: Record<BrokerToolName, { description: string; input: z.ZodObject<
 export const BUSY_TOOL = 'busy'
 
 /**
- * The other request without a run id (#1161 item 1): a notice the app posts into a session that called it, to the
- * address it was given with that call (`notices.ts`). Its whole check is the desk's (`BrokerDesk.notice`), which
+ * A request without a run id (#1161 item 1, design §12): mail that needs no reply, from the app to a session that called it,
+ * to the address it was given with that call (`notices.ts`). Its whole check is the desk's (`BrokerDesk.notice`), which
  * records it as a run row with no parent.
  */
 export const NOTICE_TOOL = 'notify'
+
+/**
+ * The last request without a run id (design §7): the app reads the replies to a mail it sent, from a timer as well, as no
+ * reply is delivered to an app. It reads only this pipe's app's own mail (`BrokerDesk.answers`)
+ */
+export const ANSWERS_TOOL = 'answers'
+
+/** Archiving a session this app started, once its work is done (design §7: the app's code or the person archives it); a timer may too, so no run id */
+export const ARCHIVE_TOOL = 'archive'
 
 const text = (t: string, isError = false): CallToolResult => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError } : {}) })
 
@@ -156,8 +169,8 @@ export function serveBroker(
         NOTICE_TOOL,
         {
           description:
-            'Post a notice into a session that called this app, to the address the call carried in _meta["centralu/notice"]. Needs "uses": { "notices": true } in the manifest; no run id',
-          inputSchema: z.object({ to: z.string().max(400), text: z.string().max(20_000) }),
+            'Mail a session that called this app, needing no reply, to the address the call carried in _meta["centralu/notice"]. Needs "uses": { "notices": true } in the manifest; no run id',
+          inputSchema: z.object({ to: z.string().max(400), text: z.string() }),
         },
         async ({ to, text: body }) => {
           const refused = await admission.notify(to, body)
@@ -165,7 +178,24 @@ export function serveBroker(
             admission.note(`broker ${refused}`)
             return text(refused, true)
           }
-          return text('delivered')
+          return text('sent')
+        },
+      )
+      server.registerTool(
+        ANSWERS_TOOL,
+        { description: 'The replies to a mail this app sent (centralu.agent), and where it stands; no run id', inputSchema: z.object({ mailId: z.string().max(200) }) },
+        async ({ mailId }) => {
+          const r = admission.answers(mailId)
+          if ('refused' in r) return text(r.refused, true)
+          return { content: [{ type: 'text', text: JSON.stringify(r.answers) }], structuredContent: r.answers }
+        },
+      )
+      server.registerTool(
+        ARCHIVE_TOOL,
+        { description: 'Archive a session this app started (centralu.agent) once its work is done; it stays readable. No run id', inputSchema: z.object({ sessionId: z.string().max(200) }) },
+        async ({ sessionId }) => {
+          const r = await admission.archive(sessionId)
+          return 'refused' in r ? text(r.refused, true) : text(r.archived)
         },
       )
       for (const tool of BROKER_TOOLS) {

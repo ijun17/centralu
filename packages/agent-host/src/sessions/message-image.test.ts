@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { IMAGE_PREVIEW_MAX_BYTES, type ApprovalDecision, type MessageImage, type NormalizedEvent, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { itSymlink } from '../link.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -71,7 +71,7 @@ beforeEach(async () => {
   mkdirSync(elsewhere)
   adapter = new ScriptAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  rpc = createRpcHandler(new SessionManager(new Store(), adapters, () => {}), adapters)
+  rpc = createRpcHandler(new HostSessionManager(new Store(), adapters, () => {}), adapters)
   project = await trustedProject(rpc, join(root, 'project'))
   session = (await rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude' })) as SessionInfo
 })

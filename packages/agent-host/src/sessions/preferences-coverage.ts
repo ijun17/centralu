@@ -27,8 +27,8 @@ export const PREFERENCE_COVERAGE: Record<keyof UiPreferences, PreferenceReach> =
   lineHeight: { tool: 'set_preferences', field: 'lineHeight' },
   textSize: { tool: 'set_preferences', field: 'textSize' },
   sessionTools: { excluded: 'Not a setting any more (2026-10-20): always on, Settings does not offer it.' },
-  agentCeiling: { tool: 'set_agent_limits', field: 'agentCeiling' },
-  agentDepth: { tool: 'set_agent_limits', field: 'agentDepth' },
+  agentCeiling: { excluded: 'Nothing enforces it (design §6: no limit on sessions running at once, a warning only), so there is nothing to set.' },
+  agentDepth: { tool: 'set_agent_limits', field: 'levels' },
   agentModels: { tool: 'set_preferences', field: 'agentModels' },
   hubAuto: {
     excluded: 'No set_preferences field yet: the call the window makes (prefs.set, and machines.hubAuto for a linked machine) turns it on or off with no card, with the limited credential too (owner decision 2026-11-05, method-rights.ts).',

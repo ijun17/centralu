@@ -11,14 +11,14 @@
  *                     of the same user can read this environment (`ps eww`), so it opens only the calls below,
  *                     and only for CC_SESSION_ID (#382)
  *   CC_SESSION_ID     this session's id (the host judges permission by this)
- *   CC_BRIDGE_INSTRUCTIONS  the tool instructions `initialize` answers with, when the session's tool shows them
  */
 import { WebSocket } from 'ws'
 
 const URL_ = process.env.CC_HOST_URL
 const TOKEN = process.env.CC_BRIDGE_TOKEN
 const SESSION_ID = process.env.CC_SESSION_ID
-const INSTRUCTIONS = process.env.CC_BRIDGE_INSTRUCTIONS
+/** The host's `PROTOCOL_VERSION`, written out: this file runs under bare node and imports nothing of the host's (tooling/hello-protocol.test.ts holds them equal) */
+const HOST_PROTOCOL = 2
 /**
  * The ceiling for waiting on a single tool call. It must be shorter than Codex's own ceiling
  * (`tool_timeout_sec`, 300 seconds — set explicitly by the adapter) so the bridge is the one that
@@ -78,7 +78,7 @@ function connect() {
       }
     })
     sock.on('open', () => {
-      sock.send(JSON.stringify({ kind: 'hello', token: TOKEN, protocolVersion: 1 }))
+      sock.send(JSON.stringify({ kind: 'hello', token: TOKEN, protocolVersion: HOST_PROTOCOL }))
       ws = sock
       resolve(sock)
     })
@@ -106,16 +106,11 @@ async function handle(msg) {
   const { id, method, params } = msg
 
   if (method === 'initialize') {
-    /*
-     * The tool instructions only where the session's tool shows a server's (`acpMcpServers` sets them: OpenCode). Codex
-     * shows them to no model and gets them in its developer instructions, so its bridge sends none (#525);
-     * docs/agent-host/tool-profiles.md "What every tool is told".
-     */
+    // No instructions: how each tool is used is in its description, and the session's system prompt says the rest
     return ok(id, {
       protocolVersion: params?.protocolVersion ?? '2025-06-18',
       capabilities: { tools: {} },
       serverInfo: { name: 'centralu', version: '1' },
-      ...(INSTRUCTIONS ? { instructions: INSTRUCTIONS } : {}),
     })
   }
   if (method === 'notifications/initialized') return
@@ -134,9 +129,9 @@ async function handle(msg) {
   if (method === 'tools/call') {
     try {
       /*
-       * The long call's ceiling, not the 60-second default: ask_project (#371) waits for another project's turn, and an
-       * app's call (#2231) for its run or the person's card; the host answers either at 240 seconds — the default would
-       * cut that call first and the model would read a timeout instead. Every other tool here answers in well under a
+       * The long call's ceiling, not the 60-second default: an app's call (#2231) waits for its run or the person's card,
+       * and the host answers it at 240 seconds — the default would cut that call first and the model would read a timeout
+       * instead. Every other tool here answers in well under a
        * second, so the longer bound costs them nothing.
        */
       const r = await rpc(
@@ -157,7 +152,8 @@ async function handle(msg) {
       const timedOut = /timed out/.test(e.message)
       const after = timedOut
         ? ' The host may have finished it anyway, so whether anything was created is not known here.' +
-          (params?.name === 'start_agent' ? ' Call read_session without a sessionId to see whether a new session exists before starting another.' : '') +
+          // Written as the host's call form (tools/answer.ts), which this standalone script cannot import
+          (params?.name === 'sessions' && params?.arguments?.action === 'start' ? ' Call sessions(action="find") to see whether a new session exists before starting another.' : '') +
           ' Do not do the work with your own subagents instead: tell the person and let them decide.'
         : ''
       return ok(id, { content: [{ type: 'text', text: `Could not run the tool — ${e.message}.${after}` }], isError: true })

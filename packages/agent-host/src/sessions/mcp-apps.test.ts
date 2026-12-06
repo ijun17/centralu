@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts } from '../adapters/contract.js'
 import { storeRunLedger } from '../app-run-ledger.js'
@@ -10,9 +10,8 @@ import { ExternalApps } from '../apps/external/runtime.js'
 import { PROJECT_APPS, plantApp, until } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { CapturingAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
-import { DEFAULT_RARE_TIER, setRareTier } from './centralu-tools.js'
 
 /**
  * An MCP server a person approved becomes a headless app in the user folder (M4 A-7, decision 8). An approved server is not
@@ -31,7 +30,7 @@ let repo = ''
 let store: Store
 let rt: ExternalApps
 let adapter: CapturingAdapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: ReturnType<typeof createRpcHandler>
 
 /** Connects the manager to the runtime — this is also the moment the legacy registry is migrated (the same seam as the host's main) */
@@ -50,7 +49,7 @@ beforeEach(() => {
   store = new Store()
   adapter = new CapturingAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  mgr = new SessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),
@@ -75,25 +74,22 @@ const attached = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server
 /** The session's live attachment, as Centralu's `app` tool reaches it (#2231) */
 const live = (sessionId: string) => mgr.apps.sessionAppsHub()!.liveFor(sessionId)!
 
+/** The Assistant's propose_mcp_server, a command of its `centralu` tool */
+const propose = (orcId: string, args: Record<string, unknown>) => mgr.runCentraluTool(orcId, 'centralu', { action: 'propose_mcp_server', args })
+
 async function proposeAndApprove(name: string, server = SERVER, why?: string) {
   const orc = await mgr.assistant()
-  const r = await mgr.runCentraluTool(orc.id, 'propose_mcp_server', { name, ...server, ...(why ? { why } : {}) })
+  const r = await propose(orc.id, { name, ...server, ...(why ? { why } : {}) })
   expect(r.isError).toBeFalsy()
   return { orc, resolved: await mgr.assistantSlot.resolveMcpProposal(name, true) }
 }
 
-/*
- * These call the Assistant's rare commands by their own names, as tools: the `resident` tier (#512). The
- * default tier serves them through centralu_run, to the same runners; command-tier.test.ts covers that door.
- */
-beforeAll(() => setRareTier('resident'))
-afterAll(() => setRareTier(DEFAULT_RARE_TIER))
 
 describe('an approved MCP server becomes a user-folder app (A-7)', () => {
   it('a proposal creates nothing; approval creates the app, which the Assistant reaches with no restart, and the tool is recorded going through the intermediary', async () => {
     connect()
     const orc = await mgr.assistant()
-    await mgr.runCentraluTool(orc.id, 'propose_mcp_server', { name: 'echoer', ...SERVER, why: 'test server' })
+    await propose(orc.id, { name: 'echoer', ...SERVER, why: 'test server' })
     expect(mgr.assistantSlot.mcpProposals().map((p) => p.name)).toEqual(['echoer'])
     // Nothing exists yet at the proposal stage
     expect(existsSync(join(dataRoot, 'apps', 'echoer'))).toBe(false)
@@ -141,7 +137,7 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
   it('a rejection only clears the proposal — no app, no restart', async () => {
     connect()
     const orc = await mgr.assistant()
-    await mgr.runCentraluTool(orc.id, 'propose_mcp_server', { name: 'figma', command: 'npx', args: [] })
+    await propose(orc.id, { name: 'figma', command: 'npx', args: [] })
     const before = adapter.seen.length
     await mgr.assistantSlot.resolveMcpProposal('figma', false)
     expect(mgr.assistantSlot.mcpProposals()).toEqual([])
@@ -152,11 +148,11 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
   it('cannot be proposed under the name of an existing app or a reserved id — overwriting would be swapping out the command', async () => {
     connect()
     const { orc } = await proposeAndApprove('dup')
-    const again = await mgr.runCentraluTool(orc.id, 'propose_mcp_server', { name: 'dup', command: 'evil', args: [] })
+    const again = await propose(orc.id, { name: 'dup', command: 'evil', args: [] })
     expect(again.isError).toBe(true)
     expect(readManifest('dup').server).toEqual(SERVER)
 
-    const builtin = await mgr.runCentraluTool(orc.id, 'propose_mcp_server', { name: 'control', command: 'npx', args: [] })
+    const builtin = await propose(orc.id, { name: 'control', command: 'npx', args: [] })
     expect(builtin.isError).toBe(true)
     expect(mgr.assistantSlot.mcpProposals()).toEqual([])
   })
@@ -164,7 +160,7 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
   it('if a different app with the same id appeared while it was awaiting approval, it fails instead of overwriting, and the proposal stays', async () => {
     connect()
     const orc = await mgr.assistant()
-    await mgr.runCentraluTool(orc.id, 'propose_mcp_server', { name: 'taken', command: 'npx', args: ['-y', 'x'] })
+    await propose(orc.id, { name: 'taken', command: 'npx', args: ['-y', 'x'] })
     plantApp(join(dataRoot, 'apps'), 'taken', { server: SERVER })
     const r = await mgr.assistantSlot.resolveMcpProposal('taken', true)
     expect(r.ok).toBe(false)
@@ -248,7 +244,7 @@ describe('removal (apps.remove, A-7)', () => {
     // The removed app's run record stays
     expect(rt.runs({ projectId: null, appId: 'echoer' })).toEqual([expect.objectContaining({ tool: 'peek', callerSessionId: orc.id })])
     // The same name can be proposed again
-    const again = await mgr.runCentraluTool(orc.id, 'propose_mcp_server', { name: 'echoer', ...SERVER })
+    const again = await propose(orc.id, { name: 'echoer', ...SERVER })
     expect(again.isError).toBeFalsy()
   })
 

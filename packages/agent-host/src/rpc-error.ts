@@ -1,4 +1,5 @@
 import type { ProtocolErrorCode } from '@cc/protocol'
+import { asObj } from './json-value.js'
 
 /**
  * An error a call answers with (#850): the RPC door (transport/server.ts) sends `code`, `retryable` and `data` on as the
@@ -6,10 +7,7 @@ import type { ProtocolErrorCode } from '@cc/protocol'
  */
 export type RpcError = Error & { code: RpcErrorCode; retryable?: boolean; data?: unknown }
 
-/**
- * Codes only the host's own callers read (approval and question answers and their tests); the door sends them as `internal`, so
- * they are named here, not added to the protocol
- */
+/** Codes only the host's own callers read (approval and question answers); the door sends them as `internal` */
 type HostOnlyCode = 'approval_gone' | 'question_gone' | 'conversation_gone'
 
 export type RpcErrorCode = ProtocolErrorCode | HostOnlyCode
@@ -20,10 +18,7 @@ export function rpcError(message: string, code: RpcErrorCode = 'internal', more?
 
 const answeredByPeer = new WeakSet<object>()
 
-/**
- * The error the other side of a link answered to one of this host's calls (transport/server.ts `answered`), marked to tell it
- * from a call that got no answer (connection gone, timeout)
- */
+/** The error the other side of a link answered (transport/server.ts `answered`), told apart from a call that got no answer */
 export function peerAnswer(err: RpcError): RpcError {
   answeredByPeer.add(err)
   return err
@@ -35,4 +30,14 @@ export function isPeerAnswer(err: unknown): boolean {
 
 export function sessionNotFound(sessionId: string): RpcError {
   return rpcError(`Session not found: ${sessionId}`, 'session_not_found')
+}
+
+export const reasonWord = (v: unknown): string | null => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : null)
+
+/** The word a refusal names its reason by (`data.reason`, protocol.md §5), here or a machine's; `reasonWord`: a word, not a sentence */
+export const refusedReason = (err: unknown): string | null => reasonWord(asObj(asObj(err).data).reason)
+
+/** A refusal whose reason an agent's tool words (design §10): the window's sentence, the fact as `data` (protocol.md §5) */
+export function refusedWith<F extends { reason: string }>(sentence: string, fact: F): RpcError {
+  return rpcError(sentence, 'refused', { data: fact })
 }

@@ -1,5 +1,5 @@
 /**
- * SessionManager through RPC with an in-memory adapter: creating, running, restarting and deleting sessions.
+ * HostSessionManager through RPC with an in-memory adapter: creating, running, restarting and deleting sessions.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ import type { GridPanel, NormalizedEvent, SessionInfo, StoredMessage, ToolName, 
 import { NormalizedEvent as NormalizedEventSchema } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -18,7 +18,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 let store: Store
 let adapter: FakeAdapter
 let codexAdapter: FakeAdapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -31,7 +31,7 @@ const addProject = () => trustedProject(rpc, tmpdir())
 describe('registry defaults', () => {
   it('serves projects with no adapters and rejects session creation only when requested', async () => {
     const adapters = new Map<ToolName, AgentAdapter>()
-    const emptyManager = new SessionManager(store, adapters, (e) => events.push(e))
+    const emptyManager = new HostSessionManager(store, adapters, (e) => events.push(e))
     const emptyRpc = createRpcHandler(emptyManager, adapters)
     const project = (await trustedProject(emptyRpc, tmpdir())) as { id: string; path: string }
 
@@ -42,7 +42,7 @@ describe('registry defaults', () => {
     await expect(emptyRpc('assistant.get', {})).rejects.toMatchObject({
       code: 'tool_not_installed', message: expect.stringContaining('No agent adapter is available'),
     })
-    await expect(emptyManager.createSession({ projectId: project.id, cwd: project.path, tool: null, permissionPreset: 'normal' })).rejects.toMatchObject({
+    await expect(emptyManager.createSession({ projectId: project.id, cwd: project.path, tool: null, permissionPreset: 'ask' })).rejects.toMatchObject({
       code: 'tool_not_installed', message: expect.stringContaining('Install and configure an agent CLI'),
     })
     expect(emptyManager.listSessions()).toEqual([])
@@ -53,7 +53,7 @@ describe('registry defaults', () => {
     third.tool = 'fixture-agent'
     third.descriptor = { ...third.descriptor, name: third.tool, label: 'Fixture agent' }
     const adapters = new Map<ToolName, AgentAdapter>([[third.tool, third]])
-    const thirdManager = new SessionManager(store, adapters, (e) => events.push(e))
+    const thirdManager = new HostSessionManager(store, adapters, (e) => events.push(e))
     const thirdRpc = createRpcHandler(thirdManager, adapters)
     const project = (await trustedProject(thirdRpc, tmpdir())) as { id: string; path: string }
 
@@ -77,7 +77,7 @@ describe('session lifecycle', () => {
     expect((store.sessions.listSessions().find((s) => s.id === live.id)!).state).toBe('working')
 
     // Restart the host — create a new manager with the same store (there is not a single process).
-    const restarted = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
+    const restarted = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
     const after = (await createRpcHandler(restarted, new Map<ToolName, AgentAdapter>([['claude', adapter]]))('sessions.list', {})) as {
       id: string
       state: string
@@ -105,7 +105,7 @@ describe('session lifecycle', () => {
 
     // Restart the host — create a new manager with the same store (everything that was in memory is gone).
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
-    const restarted = new SessionManager(store, adapters, () => {})
+    const restarted = new HostSessionManager(store, adapters, () => {})
     const after = (await createRpcHandler(restarted, adapters)('sessions.list', {})) as SessionInfo[]
 
     expect(after.find((x) => x.id === s.id)!.context).toEqual({ used: 168_000, window: 200_000, exactness: 'exact' })
@@ -237,15 +237,15 @@ describe('deleting a session', () => {
       sessions: ((await rpc('sessions.list', {})) as SessionInfo[]).some((x) => x.id === s.id),
       grid: ((await rpc('grid.get', { tagged: true })) as GridPanel[]).some((x) => x.kind === 'session' && x.sessionId === s.id),
       search: ((await rpc('messages.search', { query: 'BLUEBIRD' })) as unknown[]).length > 0,
-      listTool: JSON.stringify(await mgr.runCentraluTool(orch.id, 'list_sessions', {})).includes(s.id),
-      recall: JSON.stringify(await mgr.runCentraluTool(orch.id, 'recall', { query: 'BLUEBIRD' })).includes(s.id),
-      // The refusal for a deleted session names it (the id's help), so the body is what must not come back
-      read: !JSON.stringify(await mgr.runCentraluTool(orch.id, 'read_session', { sessionId: s.id })).includes('No such session'),
+      listTool: (await mgr.runCentraluTool(orch.id, 'sessions', { action: 'find' })).text.includes(`(${s.id.slice(0, 8)})`),
+      recall: /In past conversations, \d+ matches in \d+:\n- .*\(/.test((await mgr.runCentraluTool(orch.id, 'sessions', { action: 'find', args: { words: 'BLUEBIRD' } })).text),
+      // An archived session stays readable, and says it is archived
+      read: ((r) => (r.isError ? 'refused' : r.text.includes(`(${s.id.slice(0, 8)}), archived:`) ? 'archived' : 'live'))(await mgr.runCentraluTool(orch.id, 'sessions', { action: 'read', args: { sessionId: s.id } })),
     })
-    expect(await reach()).toEqual({ sessions: true, grid: true, search: true, listTool: true, recall: true, read: true })
+    expect(await reach()).toEqual({ sessions: true, grid: true, search: true, listTool: true, recall: true, read: 'live' })
 
     await rpc('agents.deleteSession', { sessionId: s.id })
-    expect(await reach()).toEqual({ sessions: false, grid: false, search: false, listTool: false, recall: false, read: false })
+    expect(await reach()).toEqual({ sessions: false, grid: false, search: false, listTool: false, recall: false, read: 'archived' })
 
     // The way back: listed with what it holds, readable, restorable
     const trash = (await rpc('trash.list', {})) as { sessions: TrashedSession[]; bytes: number }
@@ -254,7 +254,7 @@ describe('deleting a session', () => {
     expect(said(await rpc('trash.read', { sessionId: s.id }))).toEqual(before)
     await rpc('trash.restore', { sessionId: s.id })
     // Back in its lists and in search; the grid is layout and is not put back
-    expect(await reach()).toEqual({ sessions: true, grid: false, search: true, listTool: true, recall: true, read: true })
+    expect(await reach()).toEqual({ sessions: true, grid: false, search: true, listTool: true, recall: true, read: 'live' })
     expect(said(await rpc('messages.load', { sessionId: s.id, limit: 100 }))).toEqual(before)
     expect(events.some((e) => e.type === 'session_created' && e.sessionId === s.id)).toBe(true)
 
@@ -359,7 +359,7 @@ describe('a settings change actually takes effect', () => {
   it('tells every subscriber the new model and permission preset, not only the caller (#659)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', model: 'fable', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', model: 'fable', permissionPreset: 'ask',
     })) as { id: string }
     events.length = 0
 
@@ -387,7 +387,7 @@ describe('a settings change actually takes effect', () => {
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', model: 'fable' })) as { id: string }
     events.length = 0
 
-    await rpc('agents.updateSettings', { sessionId: s.id, model: 'opus', by: 'orchestrator' })
+    await rpc('agents.updateSettings', { sessionId: s.id, model: 'opus', by: 'assistant' })
 
     const changed = events.filter((e) => e.type === 'settings_changed')
     expect(changed).toMatchObject([{ model: 'opus', by: 'assistant' }])
@@ -416,7 +416,7 @@ describe('a settings change actually takes effect', () => {
   it('changing permissions swaps out the live agent', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const before = adapter.last!
 
@@ -438,7 +438,7 @@ describe('a settings change actually takes effect', () => {
   it('changing verbosity swaps the process, and the new one launches with that value (#54)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const before = adapter.last!
 
@@ -459,7 +459,7 @@ describe('a settings change actually takes effect', () => {
   it('a swapped process is handed the goal the session had (knownGoal)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const goal = { objective: 'the file done.txt exists', status: 'active', iterations: 1 }
     adapter.last!.emitEvent({ type: 'goal', sessionId: s.id, goal })
@@ -473,11 +473,11 @@ describe('a settings change actually takes effect', () => {
   it('saving the same value again does not touch the process', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const before = adapter.last!
 
-    await rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'normal' })
+    await rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'ask' })
 
     expect(before.disposed).toBe(false)
     expect(adapter.last).toBe(before)
@@ -486,7 +486,7 @@ describe('a settings change actually takes effect', () => {
   it('a sleeping session only has its metadata fixed (it launches with the new settings next time)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     // Bring down only the process (the same state as a host restart)
     await mgr.tenure.disposeAll()
@@ -507,7 +507,7 @@ describe('settings drift is judged against the process, not the screen value', (
   it('when meta is already auto but the process is normal, reselecting the same value still swaps it', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
-      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal',
+      projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const before = adapter.last!
 
@@ -689,14 +689,14 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
 
   async function setupWith(a: FakeAdapter) {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new SessionManager(store, adapters, (e) => events.push(e))
+    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
     const r = createRpcHandler(m, adapters)
     const p = (await trustedProject(r, tmpdir())) as { id: string; path: string }
     const s = (await r('agents.createSession', {
       projectId: p.id,
       cwd: p.path,
       tool: 'claude',
-      permissionPreset: 'normal',
+      permissionPreset: 'ask',
     })) as SessionInfo
     return { m, r, s }
   }
@@ -742,7 +742,7 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
     await r('agents.deleteSession', { sessionId: s.id, deleteExternal: true })
     // The person imports the same conversation again: a live session now reads that file
     await r('agents.createSession', {
-      projectId: s.projectId, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', permissionPreset: 'normal',
+      projectId: s.projectId, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', permissionPreset: 'ask',
     })
     await m.trash.purgeSession(s.id)
     expect(a.deletedExternals).toEqual([])

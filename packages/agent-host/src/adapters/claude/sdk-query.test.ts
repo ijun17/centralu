@@ -1,9 +1,10 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPointOff, flagSettings } from './sdk-query.js'
 import type { CreateSessionOpts } from '../contract.js'
-import { TOOL_PROFILES } from '../../sessions/tool-cost.js'
-import { toolDefsFor } from '../../sessions/tool-seats.js'
+import { ROLE_NAMES } from '../../tools/roles.js'
+import { servedTools } from '../../tools/runner.js'
+import { SHARED_PROMPT } from '../../tools/system-prompt.js'
 
 /**
  * What Claude Code is told in the flag layer (#1376): where it compacts by itself, per session and without touching a file,
@@ -36,12 +37,15 @@ describe('flagSettings', () => {
   })
 })
 
+/** A role's tools; they are never called here */
+const tools = (role: (typeof ROLE_NAMES)[number]): NonNullable<CreateSessionOpts['centraluTools']> => ({ role, run: async () => ({ text: '' }) })
+
 describe('the options of a session\'s query', () => {
   const options = (autoCompactTokens?: number, more: Partial<CreateSessionOpts> = {}) =>
     claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', ...(autoCompactTokens ? { autoCompactTokens } : {}), ...more },
+      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', ...(autoCompactTokens ? { autoCompactTokens } : {}), ...more },
       executablePath: undefined,
       servers: {},
       permissionOptions: { permissionMode: 'default' },
@@ -57,36 +61,22 @@ describe('the options of a session\'s query', () => {
     expect(options().settings).toEqual({ crossSessionInbound: 'refuse' })
   })
 
-  it("turn the CLI's own choice tool off for a session that asks the person by mail, and only for one (#1630)", () => {
-    const tools = {} as NonNullable<CreateSessionOpts['centraluTools']>
-    expect(options(undefined, { centraluTools: tools, toolProfile: 'reader' }).disallowedTools).toContain('AskUserQuestion')
-    expect(options(undefined, { centraluTools: tools }).disallowedTools).toContain('AskUserQuestion')
-    // A builder has no mail, nor has a session without Centralu's tools: the card stays theirs
-    expect(options(undefined, { centraluTools: tools, toolProfile: 'builder' }).disallowedTools).not.toContain('AskUserQuestion')
+  // Owner 12-05 night: Centralu does not turn an agent CLI's own tools off; its question shows as the session's card
+  it("leave the CLI's own choice tool on for every session, one with Centralu's mail too", () => {
+    for (const role of ROLE_NAMES) expect(options(undefined, { centraluTools: tools(role) }).disallowedTools, role).not.toContain('AskUserQuestion')
     expect(options().disallowedTools).not.toContain('AskUserQuestion')
+  })
+
+  it("append Centralu's system prompt for a session given its tools, before its role's lines, and nothing for one without (#2633)", () => {
+    expect(options(undefined, { centraluTools: tools('session') }).systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: SHARED_PROMPT })
+    expect(options(undefined, { centraluTools: tools('session'), systemPromptAppend: 'Build the app.' }).systemPrompt).toMatchObject({ append: `${SHARED_PROMPT}\n\nBuild the app.` })
+    expect(options()).not.toHaveProperty('systemPrompt')
   })
 })
 
 describe('a session whose choice tool is off is told how to ask (#1630)', () => {
-  const off = (toolProfile: (typeof TOOL_PROFILES)[number]) =>
-    claudeQueryOptions({
-      sessionId: 's1',
-      userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', centraluTools: {} as NonNullable<CreateSessionOpts['centraluTools']>, toolProfile },
-      executablePath: undefined,
-      servers: {},
-      permissionOptions: { permissionMode: 'default' },
-      codeIntelligence: {},
-      spawn: () => {
-        throw new Error('not started')
-      },
-      canUseTool: () => Promise.resolve({ behavior: 'deny' as const, message: '' }),
-    }).disallowedTools?.includes('AskUserQuestion') === true
-
-  it('says it in the mail tool, for every seat that is served the tool', () => {
-    const served = TOOL_PROFILES.filter((p) => off(p) && toolDefsFor(p).some((t) => t.name === 'mail'))
-    expect(served).toContain('reader')
-    for (const p of served) expect(toolDefsFor(p).find((t) => t.name === 'mail')?.description).toContain('Ask the person with kind: "question"')
+  it('says it in the mail tool, for every role, each of which is served the tool', () => {
+    for (const role of ROLE_NAMES) expect(servedTools(role).find((t) => t.name === 'mail')?.description, role).toContain('To offer choices, add choices; the reply picks one by its number.')
   })
 })
 
@@ -96,7 +86,7 @@ describe('thinking (#2062)', () => {
     const o = claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' },
+      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' },
       executablePath: '/nowhere/claude',
       servers: {},
       permissionOptions: { permissionMode: 'default' },
@@ -119,13 +109,14 @@ describe('thinking (#2062)', () => {
 })
 
 describe('the task-list tools (#2063)', () => {
+  afterEach(() => vi.unstubAllEnvs())
   /** The environment the real SDK starts the CLI with */
-  const startedEnv = (more: Partial<CreateSessionOpts> = {}) => {
+  const startedEnv = () => {
     const specs: { env: Record<string, string | undefined> }[] = []
     const o = claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal', hostAccess: { url: 'http://127.0.0.1:1', credential: 'c' }, ...more },
+      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', hostAccess: { url: 'http://127.0.0.1:1', credential: 'c' } },
       executablePath: '/nowhere/claude',
       servers: {},
       permissionOptions: { permissionMode: 'default' },
@@ -141,13 +132,14 @@ describe('the task-list tools (#2063)', () => {
   }
 
   it('are offered to a session the person works in, through the environment the SDK starts the CLI with', () => {
+    vi.stubEnv('CLAUDE_CODE_ENABLE_TODO_TOOLS', undefined)
     expect(startedEnv()).toMatchObject({ CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', CC_HOST_URL: 'http://127.0.0.1:1' })
   })
 
-  it("are not offered to an app's agent (outputSchema), which shows no plan and would pay for them in every request", () => {
-    const env = startedEnv({ outputSchema: { type: 'object' } })
-    expect(env.CLAUDE_CODE_ENABLE_TODO_TOOLS).toBeUndefined()
-    expect(env.CC_HOST_URL).toBe('http://127.0.0.1:1')
+  // Owner 12-05 night: the person's own value wins
+  it("are the person's choice when their environment sets the variable", () => {
+    vi.stubEnv('CLAUDE_CODE_ENABLE_TODO_TOOLS', '0')
+    expect(startedEnv()).toMatchObject({ CLAUDE_CODE_ENABLE_TODO_TOOLS: '0' })
   })
 })
 
@@ -157,7 +149,7 @@ describe("the CLI's process", () => {
     const o = claudeQueryOptions({
       sessionId: 's1',
       userSettings: true,
-      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'normal' },
+      opts: { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' },
       executablePath: undefined,
       servers: {},
       permissionOptions: { permissionMode: 'default' },

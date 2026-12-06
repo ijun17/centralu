@@ -8,7 +8,10 @@ export const MACHINE_ID_RE = /^[a-z][a-z0-9-]{0,31}$/
 export const MachineId = z.string().regex(MACHINE_ID_RE, 'Not a machine id')
 export type MachineId = z.infer<typeof MachineId>
 
-/** A linked machine a hub's merged answer could not read just now (`trash.list`, `mail.tasks`) */
+/** What unlinking a machine does, as the window's Remove and the Assistant's remove_machine both say it */
+export const UNLINK_EFFECT = "its sessions and projects leave this computer's lists. Nothing on the machine changes."
+
+/** A linked machine a hub's merged answer could not read just now (`trash.list`, `subagents.usage`) */
 export const UnreachedMachine = z.object({ machineId: z.string(), name: z.string() })
 export type UnreachedMachine = z.infer<typeof UnreachedMachine>
 
@@ -148,19 +151,11 @@ export const MachineInfo = z.object({
   autostart: MachineAutostart.nullable().catch(null).default(null),
   /** On Windows an administrator linked over ssh gets a full token, no UAC split: every agent there runs elevated */
   elevated: z.boolean().nullable().catch(null).default(null),
-  /** Whether this machine's sessions may ask this computer's projects (remote-hub.md §12.7); `note`: why not, while on */
-  asks: z
-    .object({ on: z.boolean().catch(false), note: z.string().nullable().catch(null).default(null) })
-    .nullable()
-    .catch(null)
-    .default(null),
   logon: HostLogon.nullable().catch(null).default(null),
   /** From the host's hello and its `host_handover` events */
   handover: HostHandover.nullable().catch(null).default(null),
   /** Absent from an older hub, which reads as on */
   autoReconnect: z.boolean().catch(true).default(true),
-  /** An older hub sends nothing and stops at once, so a window must not promise a wait without this */
-  updateWaits: z.boolean().optional(),
   /** How a switch the machine ran itself ended, when this hub did not follow it (remote-hub.md §10.5a); said once */
   switchNote: z.string().nullable().catch(null).optional(),
   /** `retryAt` null: no retry for this version, though the person's Update still can */
@@ -195,22 +190,6 @@ export const MachineInfo = z.object({
   credentialFileUnreadable: z.boolean().catch(false).default(false),
 })
 export type MachineInfo = z.infer<typeof MachineInfo>
-
-/**
- * A pair the person approved for the reverse direction: that session may ask that project with no card, until withdrawn
- * (`machines.withdrawAsk`) or the machine's switch goes off. `sessionName` is as it was when approved
- */
-export const MachineAskConsent = z.object({
-  machineId: MachineId,
-  machineName: z.string(),
-  /** Not qualified */
-  sessionId: z.string(),
-  sessionName: z.string(),
-  projectId: z.string(),
-  projectName: z.string(),
-  decidedAt: z.number(),
-})
-export type MachineAskConsent = z.infer<typeof MachineAskConsent>
 
 /** `left`: folders `machines.install` could not remove (a Windows program still running from them) */
 export const MachineInstallResult = z.object({
@@ -275,19 +254,14 @@ export const HostReadSessionResult = z.object({
   lines: z.array(z.string()),
   /** The budget the machine fitted these lines to; absent from one that does not, and the hub bounds them itself */
   maxChars: z.number().int().optional(),
+  /**
+   * The session's name and whether its project is trusted, as the machine has them: a hub that does not mirror the session (one archived
+   * there) shows these. `name` is absent when the machine has no row for it, and the hub names it by its id
+   */
+  name: z.string().optional(),
+  trusted: z.boolean(),
 })
 export type HostReadSessionResult = z.infer<typeof HostReadSessionResult>
-
-/**
- * A session's last response, whole (`host.lastAnswer`): `host.readSession` cuts lines at 2,000 characters, so a long
- * answer read from it comes back as an older line or nothing. `seq` is its first message's, for `around`
- */
-export const HostLastAnswerResult = z.object({
-  text: z.string(),
-  length: z.number().int().min(0),
-  seq: z.number().int().nullable(),
-})
-export type HostLastAnswerResult = z.infer<typeof HostLastAnswerResult>
 
 /** One search hit, as `recall` shows it (`host.recall`); `seq` goes back as `host.readSession`'s `around` */
 export const HostRecallHit = z.object({

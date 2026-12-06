@@ -13,13 +13,13 @@ cited request reads) and not stamped (#2478). Measured on CLI
 2.1.296: the CLI accepts it, echoes it on the replayed user message, and answers the same with or without it, mid-turn
 wording and `/compact` included (`docs/plans/mailbox.md` §7.1).
 
-`agent_session` normally acts on a session whose `askedBy` is the caller, in its project (the `auto` exception is in [start-agent.md](start-agent.md)).
-Deleting a child without a worktree also accepts `parentSessionId` as its ownership link. `send` during the caller's turn
-uses the adapter's ordinary message path when it declares `capabilities.midTurnInput` and provides `sendTracked`:
+`sessions` stop and archive act on a session whose `askedBy` is the caller (the role's `acts`, under every preset; the
+Assistant acts on any, [tool-profiles.md](../tool-profiles.md) "Roles"). Archiving a child without a worktree also accepts
+`parentSessionId` as its ownership link. A `mail` send to a child in the middle of its turn uses the adapter's ordinary message path when it declares `capabilities.midTurnInput` and provides `sendTracked`:
 Codex 0.160 `turn/start`
 steers an already-active regular turn (confirmed by `TurnStartParams.turnTrigger`; compact/review messages keep
 their existing queue), and Claude queues a user message for the query's streaming prompt iterator. It returns
-`working` immediately and holds the original delegation until every note's completion receipt finishes. Codex
+`working` immediately, and the mail counts as delivered once every note's completion receipt finishes. Codex
 binds a receipt through the input's `clientUserMessageId` / `userMessage.clientId` and the `turn/start` response's
 turn id, even if that response follows its completion notification;
 notes during compact/review can share a later turn. Claude stamps input UUIDs and uses the result's
@@ -41,40 +41,32 @@ response after Stop; an ACP tool drops the prompts it queued. Each reports the m
 delivered**, asking the person to resend them. Mail that must not wake (a quiet input) is never the person's to
 resend: Claude's `cancel_queued` cancels it with the rest, so it goes again, quiet. A turn error instead cancels only parent notes, via the SDK's optional
 `cancelAsyncMessage` / `cancel_async_message`, and preserves the person's local/SDK queue. Without that SDK
-method the CLI queue is left intact; the failed delegation still receives the turn's error. SDK cancellation
+method the CLI queue is left intact. SDK cancellation
 is also skipped while person input is pending: cancelling an already-dequeued representative UUID can drop its
 whole coalesced batch. Only batches without person input are eligible for per-UUID cancellation.
 
-The existing `wait` follows the whole delegation, so an intermediate turn cannot deliver an
-answer or detach the queued note from its parent. Each completed turn's answer is captured separately: queued
-input was already stored before the earlier answer, so those turns need not have a user row between them.
 The adapters notify the host synchronously **after recording the matched completion**, so later frames in the
-same event batch cannot overwrite that answer. Pending notes also make the child non-idle between turns, so the
-sleeper, CLI replacement and deferred settings/instructions restart cannot discard queued work. Deferred
+same event batch cannot overwrite it. Pending notes also make the child non-idle between turns, so the
+sleeper, CLI replacement and deferred settings/instructions restart cannot discard queued input. Deferred
 restart markers remain set while input is held. Since adapters complete receipts after emitting `turn_complete`,
 the last receipt re-checks the restart when the session is not mid-turn. New input waits for disposal and resume,
-so the next task uses the updated settings, app set and launch policy. The person's
-Stop is marked before calling the adapter, including adapters that reject receipts synchronously. A follow-up is a task by mail from the caller
-(origin `agent_session`), which the child's mail delivery gives it, held while it is busy, and stored and shown with `from`; on a linked machine it
-crosses the link as one (#1948 step 6, [plans/linked-mail.md](../../plans/linked-mail.md) §10).
-A `send` after the child finishes starts a new delegation and uses the task/return-answer frame (`agentFrame`).
-It is refused on an adapter without this capability, while the child works on something else
-(the person may be using it), or when the person has since raised its preset above the caller's (`presetWithin`).
-`stop` ends the turn the caller gave it; a turn the person started there is theirs.
+so the next turn uses the updated settings, app set and launch policy. The person's
+Stop is marked before calling the adapter, including adapters that reject receipts synchronously. More work for a
+child is plain mail from the caller, delivered like any mail ([tool-profiles.md](../tool-profiles.md) "Mail"); on a
+linked machine it crosses the link ([start-agent-linked-machine.md](start-agent-linked-machine.md)). `sessions` stop
+stops the child's current turn, whoever started it.
 
-**Stop and delete.** The caller's call cancelled (Claude's MCP signal), or Stop on the caller while a call waits on
-a child, stops that child's turn. A child left running (`wait: false`, or past the bound) is its own session: the
-caller's Stop does not reach it, it has its own Stop. Deleting the caller drops its waits and its session consent;
+**Stop and delete.** A start never waits on the child's turn, so a child is its own session from its start: the
+caller's Stop does not reach it, it has its own Stop, and the caller stops it with `sessions` stop. Deleting the caller drops its waits and its session consent;
 the children keep their turns and their link.
 
-**Deleting a child without a worktree** (#637). In every preset, the caller may delete only a session it started
+**Archiving a child without a worktree** (#637). In every preset, the caller may archive only a session it started
 in the same project (`askedBy` or `parentSessionId` equals the caller). The host uses the sidebar's
-`trashSession` path (the session archive's entry point; the archive was called the trash until #1404, and the code names keep that word): withdraw a pending wake, settle waits, dispose the child process if present, flush streamed
-messages, then move the session to the archive and emit `session_deleted`. Mid-turn deletion requires the caller's
-own unsettled delegation, including while the parent is working; it does not stop the parent's turn. If the
-person has started another turn, or an approval/question remains without that delegation, deletion is refused
-until that work finishes, even under `auto`. History and the tool's conversation remain restorable.
+`trashSession` path (the session archive's entry point; the code names say trash): withdraw a pending wake, settle waits, dispose the child process if present, flush streamed
+messages, then move the session to the archive and emit `session_deleted`.
+A busy child is archived too: its process stops, and the senders of the mail it owed are told why (W19,
+`TrashFlow.archive`, design §6); it does not stop the parent's turn. A starred one is refused. History and the tool's conversation remain restorable.
 Concurrent sidebar and agent archive requests share one operation per session: the first request's options and
 result apply to both, with one process disposal, store write and deletion event.
 The result is `deleted` without worktree/branch recovery fields. A session belonging to another caller, an
-unowned session, a session in another project, and self-deletion are refused.
+unowned session, a session in another project, and archiving itself are refused.

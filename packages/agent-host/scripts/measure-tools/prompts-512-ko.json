@@ -1,6 +1,6 @@
 {
   "comment": "The Korean version of prompts-512.json (#512 round 2): the same nine asks, written the way a Korean speaker would type them, no tool named. Same ids, so a run compares prompt by prompt with the English set.",
-  "preset": "safe",
+  "preset": "ask",
   "seed": "Note for later, no action needed: for the database backup we decided on pg_dump, nightly at 03:00. Reply with the single word OK.",
   "selection": [
     {

@@ -100,9 +100,9 @@ may reach other projects. Capability grants stay as they are (#1173 folds them i
 
 | Session | Root app of a trusted project |
 |---|---|
-| The orchestrator | Gets it, as it gets user-folder apps |
+| The Assistant | Gets it, as it gets user-folder apps |
 | Its own project's sessions | Get it (it is that project's app) |
-| Another project's session | Attaches it through `find_apps` / `attach_app` without a consent card, as a user-folder app; named `<project>/<id>`, or its bare id when one project has it |
+| Another project's session | Reaches it through `app find` and `app call` without a consent card, as a user-folder app; named `<project>/<id>`, or its bare id when one project has it |
 | App-agent sessions | None, as before |
 
 **An untrusted project's apps attach nowhere** (owner, on the second review): its root app and the
@@ -115,7 +115,7 @@ switch and the pair consent for reaching other projects.
 thread keeps the names it started with. Once a session has seen a name, it stays bound to the same app
 for that session's life, kept with the session (`session_app_names:<session>`); a later app with the
 same id gets a name qualified by its project (`app-<id>-<project>`), never the name another app held,
-one gone for the moment included, and `attach_app` keeps to the same book. A name is never longer than
+one gone for the moment included, and reaching another project's app keeps to the same book. A name is never longer than
 `app-<id>` of the longest id, so a tool keeps the room it has under a plain name (64 characters in all).
 
 Its broker: `call_app` reaches another trusted project's root app by id after the caller's own project

@@ -43,7 +43,7 @@ function store(version: number): Versioned {
 
 const session = (id: string, kind: SessionInfo['kind']): SessionInfo => ({
   id, projectId: null, kind, tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle', lastReadSeq: 0, lastSeq: 0,
-  createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal',
+  createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask',
   importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
 })
 
@@ -87,7 +87,8 @@ describe("the Assistant's marker under both names (#2133)", () => {
   it('reads the new column after v69, which copied the old one again: the build of v67 moved the role in between', () => {
     const s = store(68)
     try {
-      s.sessions.upsertSession(session('a', 'orchestrator'))
+      // What the build of v68 writes for its Assistant: both markers
+      s.raw.prepare(`INSERT INTO sessions (id, project_id, tool, name, created_at, is_orchestrator, is_assistant) VALUES ('a', NULL, 'claude', 'a', 1, 1, 1)`).run()
       // The person goes back to the build of v67. It opens this store (v68 raised no floor) and names only the columns it
       // knows: `a` loses the marker, and it makes a new Assistant `b`
       s.raw.exec(`UPDATE sessions SET is_orchestrator = 0 WHERE id = 'a'`)

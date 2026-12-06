@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { newSession, setup } from './fixtures/control.js'
+import { newSession, setup, unstar } from './fixtures/control.js'
 
 /**
  * The session archive (#204), on the mock platform: archive → read → restore → delete for good.
@@ -9,9 +9,13 @@ import { newSession, setup } from './fixtures/control.js'
  * what purging removes) is held by the unit tests; the mock follows the same rules (platform.contract.test.ts).
  */
 
-/** A session in `projectName` that the agent has answered, so the archived conversation has both sides to read */
+/**
+ * A session in `projectName` that the agent has answered, so the archived conversation has both sides to read, with
+ * the star it was made with taken off, as Archive waits for that (#2633)
+ */
 async function answeredSession(page: Page, projectName: string, prompt: string): Promise<string> {
   const id = await newSession(page, projectName, prompt)
+  await unstar(page, id)
   await page.evaluate((sid: string) => {
     const m = (window as any).__mock
     m.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text: 'noted — the answer is forty-two' })
@@ -408,9 +412,9 @@ test('restoring a worktree session offers its recovery patch and bundle in the c
 })
 
 /*
- * App-agent run records (#378): a session an app stood up with run_agent is deleted once its run ends cleanly, and what
- * it did waits in the session archive, grouped by app. The host's side (when a session goes, what the record keeps) is held by
- * app-agents.test.ts; the mock never runs an app's agent, so the records are put in it directly.
+ * App-agent run records (#378): an older build deleted a session an app stood up with run_agent once its run ended cleanly,
+ * and what it did waits in the session archive, grouped by app. No build deletes one now (design §7); the records kept before
+ * are listed, read and purged (store-kept-runs.test.ts), and the mock has them put in it directly.
  */
 test('the records of finished app-agent runs are listed by app, read, and deleted for good from the session archive', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })

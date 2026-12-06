@@ -7,7 +7,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { FOLDER_CACHE_KEYS, remember } from './folder-cache.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 describe('the per-folder caches keep the most recently used tool-and-folder keys only (#392)', () => {
@@ -76,7 +76,7 @@ const FOLDERS = FOLDER_CACHE_KEYS + 8
 let root = ''
 let store: Store
 let adapter: Adapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: ReturnType<typeof createRpcHandler>
 
 /** What the manager holds in one of its caches — reached past its interface on purpose: the size is invisible through it */
@@ -92,7 +92,7 @@ beforeEach(() => {
   store = new Store()
   adapter = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  mgr = new SessionManager(store, adapters, () => {})
+  mgr = new HostSessionManager(store, adapters, () => {})
   rpc = createRpcHandler(mgr, adapters)
 })
 
@@ -152,7 +152,7 @@ describe('the session manager writes its per-folder caches through remember (#39
     // Private: it is reached only on the wake path, and the key it caches under is all this asks about
     // In a trusted project: none other lists the tool's conversations (#2643)
     store.projects.addProject({ id: 'p', path: root, name: 'p', trusted: true })
-    const session = { id: 's', tool: 'claude', kind: 'worker', projectId: 'p', appId: null, roleAppend: null, permissionPreset: 'normal' }
+    const session = { id: 's', tool: 'claude', kind: 'worker', projectId: 'p', appId: null, roleAppend: null, permissionPreset: 'ask' }
     const indexOf = (cwd: string) => (mgr as unknown as { externals: { externalIndexOf(m: typeof session, c: string): Promise<unknown> } }).externals.externalIndexOf(session, cwd)
     for (let i = 0; i < FOLDERS; i++) expect(await indexOf(join(root, `f${i}`))).not.toBeNull()
     expect(held('externalIndex')).toBe(FOLDER_CACHE_KEYS)

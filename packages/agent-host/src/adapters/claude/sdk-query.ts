@@ -1,11 +1,9 @@
 import type { McpServerConfig, PermissionMode } from '@anthropic-ai/claude-agent-sdk'
-import { hostAccessEnv, toolProfileOf } from '../contract.js'
+import { hostAccessEnv } from '../contract.js'
 import type { randomUUID } from 'node:crypto'
 import type { AgentProcess, CreateSessionOpts, InputOrigin } from '../contract.js'
 import type { LocalSpawnSpec } from '../local-process.js'
-import { agentTextOf } from '../../sessions/agent-text.js'
-import { seatHas } from '../../sessions/tool-seats.js'
-import { CLAUDE_SUBAGENT_TOOL } from './centralu-mcp.js'
+import { agentTextOf } from '../../tools/agent-text.js'
 import { withoutCrossSessionMessaging } from './cross-session.js'
 import { probeIds } from './live-queries.js'
 import type { ModelQuery } from './models.js'
@@ -114,9 +112,10 @@ export function flagSettings(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>,
 
 /** The options a session's `query()` starts with */
 export function claudeQueryOptions({ sessionId, opts, userSettings, executablePath, servers, permissionOptions, codeIntelligence, spawn, canUseTool }: ClaudeQueryInputs) {
-  const { role } = agentTextOf(opts, CLAUDE_SUBAGENT_TOOL)
+  const role = agentTextOf(opts)
   return withoutCrossSessionMessaging({
-    env: { ...hostAccessEnv(opts.hostAccess), ...(opts.outputSchema ? {} : { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' }) },
+    // The task-list tools on (#2063), unless the person's own environment says otherwise (owner 12-05 night): `withoutCrossSessionMessaging` spreads these over it
+    env: { ...hostAccessEnv(opts.hostAccess), ...(process.env.CLAUDE_CODE_ENABLE_TODO_TOOLS === undefined ? { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' } : {}) },
     cwd: opts.cwd,
     model: opts.model,
     // The person's installed `claude`, in dev too: a bundled host breaks the SDK's lookup ("Native CLI binary … not found")
@@ -133,12 +132,10 @@ export function claudeQueryOptions({ sessionId, opts, userSettings, executablePa
     // A subagent's text and thinking, not only its tool blocks (#222, sdk.d.ts); kept under the launch card (#98)
     forwardSubagentText: true,
     /*
-     * Thinking as readable text (#2062). Current models send thinking blocks with no text unless asked for a summary
-     * ("omitted" is their default). Measured (CLI 2.1.316, 2026-11-07): with
-     * the flag the blocks carry summarized text, and the output tokens stay as they were; the API documents `display` as
-     * what is shown, not what is thought or billed. A flag rather than the SDK's `thinking` option, which would also pass
-     * `--thinking adaptive` and so decide for the model whether it thinks. The CLI takes it since 2.1.100 at least (that
-     * version's SDK already passes it); an older CLI refuses an unknown option and would not start.
+     * Thinking as readable text (#2062): current models send thinking blocks with no text unless asked for a summary. Measured
+     * (CLI 2.1.316): with the flag the blocks carry summarized text and the output tokens stay the same. A flag rather than the
+     * SDK's `thinking` option, which would also pass `--thinking adaptive` and decide for the model whether it thinks. The CLI
+     * takes it since 2.1.100 at least; an older CLI refuses an unknown option and would not start.
      */
     extraArgs: { 'thinking-display': 'summarized' },
     ...(Object.keys(servers).length > 0 ? { mcpServers: servers } : {}),
@@ -157,26 +154,14 @@ export function claudeQueryOptions({ sessionId, opts, userSettings, executablePa
     ...(role ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: role } } : {}),
     ...permissionOptions,
     ...flagSettings(opts, codeIntelligence),
-    // A usage probe starts no server of the person's: those in ~/.claude.json would run for a read that needs none (#726); nor does
-    // a script's host, whose runs they would add tools to (#2583)
+    // A usage probe (#726) and a script's host (#2583) start no server of the person's from ~/.claude.json
     ...(probeIds.has(sessionId) || !userSettings ? { strictMcpConfig: true } : {}),
-    /*
-     * The agent an app hands a schema (M4 D-1), a per-query option so given only at start. Measured (SDK 0.3.263, CLI
-     * 2.1.282, haiku): the CLI adds a `StructuredOutput` tool, never through `canUseTool`, and a plain-text answer gets a
-     * "[structured-output-enforce]" message; the answer is `result.structured_output` (`turn_complete.output`).
-     */
-    ...(opts.outputSchema ? { outputFormat: { type: 'json_schema' as const, schema: opts.outputSchema } } : {}),
     resume: opts.resumeExternalId,
-    /*
-     * A session with Centralu's mail asks the person through it (#1630): a question by mail does not hold the turn, lives past a host swap and a
-     * dropped link, and is answered in the Inbox. The CLI's own choice tool is off for it.
-     * A session without mail (a builder, an app's agent) keeps the card
-     */
-    ...(opts.centraluTools && seatHas(toolProfileOf(opts), 'mail') ? { disallowedTools: ['AskUserQuestion'] } : {}),
+    // The CLI's own choice tool stays on for every session, Centralu's mail or not (owner 12-05 night): its question is the session's card
     // allowedTools is never set (M0: it would shadow canUseTool).
     /*
      * **The callback is passed even in auto** (#171): without it AskUserQuestion never reaches the person. Measured with
-     * bypassPermissions (probe-auto-callback.mts in git history, CLI 2.1.282, SDK 0.3.263, haiku, 2026-09-27):
+     * bypassPermissions (CLI 2.1.282, SDK 0.3.263):
      *   AskUserQuestion                             reaches the callback (a tool asked about even before bypass)
      *   ordinary Bash                                does not reach it — bypass just lets it through
      *   Bash caught by an `ask` rule in the settings file   reaches the callback → answering allow runs it

@@ -6,7 +6,7 @@ import { createRpcHandler } from '../rpc.js'
 import { Store } from '../dev-services/store.js'
 import { FakeAdapter } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { adoptOpenedSettings } from './opened-settings.js'
 
 /**
@@ -66,14 +66,14 @@ class OpeningAdapter extends FakeAdapter {
 
 describe('a session whose conversation runs another model than the record', () => {
   let adapter: OpeningAdapter
-  let mgr: SessionManager
+  let mgr: HostSessionManager
   let events: NormalizedEvent[]
   let rpc: ReturnType<typeof createRpcHandler>
   beforeEach(() => {
     adapter = new OpeningAdapter()
     events = []
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    mgr = new SessionManager(new Store(), adapters, (e) => events.push(e))
+    mgr = new HostSessionManager(new Store(), adapters, (e) => events.push(e))
     rpc = createRpcHandler(mgr, adapters)
   })
   const drifted = (id: string) => (mgr as unknown as { restartPolicy: { settingsDrifted(id: string): boolean } }).restartPolicy.settingsDrifted(id)

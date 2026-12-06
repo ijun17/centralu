@@ -1,3 +1,4 @@
+import { wireHostMail } from './host-mail.test-helpers.js'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handoffPrompt, SESSION_HANDOFF, type AdapterCapabilities, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
 import { eventually } from '../../../../tooling/test-timing.js'
+import { centraluOutcome } from './assistant-commands.test-helpers.js'
 
 /**
  * The Assistant's handoff_session (#694) over the real manager: who may hand off what, the person's card unless
@@ -85,7 +87,7 @@ async function pastTheBound<T>(call: () => Promise<T>): Promise<T> {
 
 let store: Store
 let root: string
-let mgr: SessionManager
+let mgr: HostSessionManager
 let claude: Adapter
 let codex: Adapter
 
@@ -96,11 +98,13 @@ beforeEach(() => {
   claude = new Adapter('claude')
   codex = new Adapter('codex')
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]])
-  mgr = new SessionManager(store, adapters, (_e: NormalizedEvent) => {}, undefined, {
+  mgr = new HostSessionManager(store, adapters, (_e: NormalizedEvent) => {}, undefined, {
     worktreeRoot: join(root, 'worktrees'),
     handoffTimings: timings,
   })
   mgr.prLookup = async () => null
+  // The host's mail, as main.ts wires it: a start gives its task as mail
+  wireHostMail(mgr, store)
 })
 afterEach(async () => {
   await mgr.tenure.disposeAll()
@@ -113,10 +117,9 @@ const named = (name: string) => mgr.listSessions().filter((s) => s.name === name
 
 /**
  * A project with one ordinary session that has said something (under `targetPreset`), and the Assistant under `preset`.
- * A target within the Assistant's preset goes without a card (#1509); one above it, or any under a `safe` assistant
- * that is above `safe`, asks
+ * A target within the Assistant's preset goes without a card (#1509); one above it asks
  */
-async function world(preset: 'safe' | 'normal' | 'auto' = 'normal', targetPreset: 'safe' | 'normal' | 'auto' = 'normal') {
+async function world(preset: 'ask' | 'auto' = 'ask', targetPreset: 'ask' | 'auto' = 'ask') {
   const project = await mgr.projectCreation.addProject(root)
   mgr.setProjectTrusted(project.id, true)
   const target = (await mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: targetPreset, model: 'opus' })).id
@@ -124,19 +127,20 @@ async function world(preset: 'safe' | 'normal' | 'auto' = 'normal', targetPreset
   await mgr.inputs.send(target, 'Build the parser')
   claude.handles.get(target)!.answer('Parser half done; tests in parser.test.ts')
   const orch = (await mgr.assistant()).id
-  if (preset !== 'normal') await mgr.updateSettings(orch, { permissionPreset: preset })
+  if (preset !== 'ask') await mgr.updateSettings(orch, { permissionPreset: preset })
   return { project: project.id, target, orch }
 }
 
-/** handoff_session as the Assistant calls it by default: through centralu_run (the commands tier, #512) */
-const handoff = (orch: string, args: Record<string, unknown>) => mgr.runCentraluTool(orch, 'centralu_run', { command: 'handoff_session', args })
+/** handoff_session as the Assistant calls it: a command of its centralu tool */
+const handoff = (orch: string, args: Record<string, unknown>) => centraluOutcome(mgr, orch, { action: 'handoff_session', args })
 
 describe('handoff_session (#694)', () => {
-  it('called by its bare name, as the bridge can, is refused with the call that runs it (#850)', async () => {
+  it('called by its bare name, as the bridge can, is refused with the tools there are (#850)', async () => {
     const { target, orch } = await world('auto')
-    await expect(mgr.runCentraluTool(orch, 'handoff_session', { sessionId: target })).rejects.toThrow(
-      'Not a tool of this session: handoff_session. It is one of this session\'s commands: centralu_run(command="handoff_session", args={…}) runs it',
-    )
+    expect(await mgr.runCentraluTool(orch, 'handoff_session', { sessionId: target })).toEqual({
+      text: 'No tool "handoff_session" in Centralu. The tools you have: mail, sessions, app, centralu.',
+      isError: true,
+    })
     expect(named('Long run')).toHaveLength(1)
   })
 
@@ -145,12 +149,14 @@ describe('handoff_session (#694)', () => {
     const r = await handoff(orch, { sessionId: target, tool: 'codex', instructions: 'Finish the parser, then stop.' })
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('built from the record')
+    // Design §6: the Assistant archives any session, so the answer leaves archiving to no one
+    expect(r.text.endsWith('The original stays.')).toBe(true)
     // No card was raised: auto opens this boundary (#603)
     expect(info(orch).pendingApproval).toBeFalsy()
     const both = named('Long run')
     expect(both).toHaveLength(2)
     const heir = both.find((s) => s.id !== target)!
-    expect(heir).toMatchObject({ tool: 'codex', permissionPreset: 'normal', model: null })
+    expect(heir).toMatchObject({ tool: 'codex', permissionPreset: 'ask', model: null })
     // The original was never asked anything: its only message is the person's
     expect(claude.handles.get(target)!.sent).toEqual(['Build the parser'])
     const opening = codex.handles.get(heir.id)!.sent[0]!
@@ -164,9 +170,8 @@ describe('handoff_session (#694)', () => {
   })
 
   it("moves the original's live children to the successor, which the note lists (#693)", async () => {
-    const { project, target, orch } = await world('auto')
-    store.permissions.setProjectConsent(project, project, 'agents')
-    const started = await mgr.startAgent(target, { task: 'Write the lexer', wait: false })
+    const { target, orch } = await world('auto')
+    const started = await mgr.startAgent(target, { task: 'Write the lexer' })
     if (!started.ok) throw new Error(started.error)
     const child = started.sessionId
     claude.handles.get(target)!.answer('Started the lexer child')
@@ -187,7 +192,7 @@ describe('handoff_session (#694)', () => {
   })
 
   it('for a session above the Assistant\'s preset: a card in the Assistant asks the person; a refusal starts nothing, an allowance hands off', async () => {
-    const { target, orch } = await world('normal', 'auto')
+    const { target, orch } = await world('ask', 'auto')
     const call = handoff(orch, { sessionId: target })
     await eventually(() => !!info(orch).pendingApproval)
     const card = info(orch).pendingApproval!
@@ -197,7 +202,7 @@ describe('handoff_session (#694)', () => {
     mgr.inputs.respondApproval(orch, card.requestId, 'deny')
     const denied = await call
     expect(denied).toMatchObject({ isError: true })
-    expect(denied.text).toContain('did not allow')
+    expect(denied.text).toBe('The person did not approve it, so "Long run" was not handed off. Do not ask again unless they tell you to.')
     expect(named('Long run')).toHaveLength(1)
 
     const again = handoff(orch, { sessionId: target })
@@ -210,7 +215,7 @@ describe('handoff_session (#694)', () => {
   })
 
   // #1509 (owner, 2026-10-24): a handoff of a session at rest, into a preset the Assistant itself has, guards nothing
-  it.each([['normal', 'normal'], ['normal', 'safe'], ['safe', 'safe']] as const)(
+  it.each([['ask', 'ask'], ['auto', 'ask']] as const)(
     'a session at rest within the Assistant\'s preset is handed off with no card (assistant %s, session %s), and the original stays',
     async (preset, targetPreset) => {
       const { target, orch } = await world(preset, targetPreset)
@@ -224,7 +229,7 @@ describe('handoff_session (#694)', () => {
     },
   )
 
-  it.each([['normal', 'auto'], ['safe', 'normal'], ['safe', 'auto']] as const)(
+  it.each([['ask', 'auto']] as const)(
     'still asks when the session is above the Assistant\'s preset (assistant %s, session %s), so a card-free call hands over no power',
     async (preset, targetPreset) => {
       const { target, orch } = await world(preset, targetPreset)
@@ -238,7 +243,7 @@ describe('handoff_session (#694)', () => {
   )
 
   it('a session mid-turn is still refused with no card, in the card-free case too', async () => {
-    const { target, orch } = await world('normal')
+    const { target, orch } = await world('ask')
     await mgr.inputs.send(target, 'Keep going')
     const busy = await handoff(orch, { sessionId: target })
     expect(busy.text).toContain('is mid-turn (working)')
@@ -247,7 +252,7 @@ describe('handoff_session (#694)', () => {
   })
 
   it('"always" lasts for that Assistant: the next handoff raises no card', async () => {
-    const { target, orch } = await world('normal', 'auto')
+    const { target, orch } = await world('ask', 'auto')
     const first = handoff(orch, { sessionId: target })
     await eventually(() => !!info(orch).pendingApproval)
     mgr.inputs.respondApproval(orch, info(orch).pendingApproval!.requestId, 'always', 'session')
@@ -258,7 +263,7 @@ describe('handoff_session (#694)', () => {
   })
 
   it('refuses a session mid-turn without asking anyone, and checks again after the card', async () => {
-    const { target, orch } = await world('normal', 'auto')
+    const { target, orch } = await world('ask', 'auto')
     await mgr.inputs.send(target, 'Keep going')
     const busy = await handoff(orch, { sessionId: target })
     expect(busy).toMatchObject({ isError: true })
@@ -282,21 +287,21 @@ describe('handoff_session (#694)', () => {
     const self = await handoff(orch, { sessionId: orch })
     expect(self.text).toContain('does not hand itself off')
     // An app's agent and an app's builder (#2162): not ordinary, one sentence for both
-    const app = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'normal', appId: 'notes' })).id
-    const builder = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'normal', appId: 'kanban', builderOf: { projectId: project, appId: 'kanban' } })).id
+    const app = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', appId: 'notes' })).id
+    const builder = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', appId: 'kanban', builderOf: { projectId: project, appId: 'kanban' } })).id
     for (const id of [app, builder]) {
       expect((await handoff(orch, { sessionId: id })).text).toContain("is not a project's ordinary session (an app's builder and its agents are not)")
     }
-    expect((await handoff(orch, { sessionId: 'nobody' })).text).toContain('No such session: nobody')
+    expect((await handoff(orch, { sessionId: 'nobody' })).text).toBe('Not run: a session is named by its id, and no session you can see matches "nobody".')
     expect(mgr.listSessions()).toHaveLength(4)
   })
 
   it('is not a tool of an ordinary session: it cannot hand off itself or a neighbour', async () => {
     const { project, target } = await world('auto')
     const other = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'auto' })).id
-    for (const name of ['handoff_session', 'centralu_run']) {
-      await expect(mgr.runCentraluTool(other, name, { sessionId: target, command: 'handoff_session' })).rejects.toThrow('Not a tool of this session')
-    }
+    expect(await centraluOutcome(mgr, other, { action: 'handoff_session', args: { sessionId: target } })).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
+    expect(await mgr.runCentraluTool(other, 'handoff_session', { sessionId: target })).toMatchObject({ isError: true, text: expect.stringContaining('No tool "handoff_session" in Centralu') })
+    expect(named('Long run')).toHaveLength(1)
   })
 
   it('mode agent: the session is asked, by the Assistant, and its reply is the note', async () => {
@@ -332,27 +337,20 @@ describe('handoff_session (#694)', () => {
     expect(named('Long run')).toHaveLength(1)
   })
 
-  it('mode agent past the call bound: "still running" with a handle, which picks up that handoff and no later one', async () => {
+  it('mode agent past the call bound: "still running", how to find the new session, and no handle to wait on', async () => {
     const { target, orch } = await world('auto')
     const first = await pastTheBound(() => handoff(orch, { sessionId: target, mode: 'agent' }))
-    expect(first.text).toContain('is still running')
-    // Named the way this seat calls it (#850): handoff_session is a rare command, reached through centralu_run
-    const handle = /Call centralu_run\(command="handoff_session", args=\{waitFor: "(ho-[^"]+)"\}\) to keep waiting/.exec(first.text)![1]!
-    // Another call meanwhile does not start a second handoff
+    expect(first.text).toBe(
+      `The handoff of "Long run" (${target.slice(0, 8)}) is still running (its note is being written). The new session starts when the note is written; sessions(action="find", args={words: "Long run"}) shows it then.`,
+    )
+    // Another call meanwhile does not start a second handoff, and the call takes no handle
     const h = claude.handles.get(target)!
-    expect(h.sent).toHaveLength(2)
     const busy = await handoff(orch, { sessionId: target, mode: 'agent' })
     expect(busy.text).toContain('is already being handed off')
-    const second = handoff(orch, { waitFor: handle })
+    expect((await handoff(orch, { waitFor: 'ho-12345678' })).isError).toBe(true)
     h.answer('The note.')
-    expect((await second).text).toContain('Handed off')
+    await eventually(() => named('Long run').length === 2)
     expect(h.sent).toHaveLength(2)
-    expect(named('Long run')).toHaveLength(2)
-    // Read once: the handle is spent, and a later call on that session is a new handoff, not the old answer
-    expect((await handoff(orch, { waitFor: handle })).text).toContain('No handoff of yours has the handle')
-    const later = await handoff(orch, { sessionId: target })
-    expect(later.text).toContain('built from the record')
-    expect(named('Long run')).toHaveLength(3)
   })
 
   it('a finished run nobody waited on does not answer a later call on the same session (#694 review)', async () => {
@@ -396,7 +394,7 @@ describe('handoff_session (#694)', () => {
   })
 
   it('refuses a tool that cannot start a session before any card, and quotes every name on the card (#694 review)', async () => {
-    const { target, orch } = await world('normal', 'auto')
+    const { target, orch } = await world('ask', 'auto')
     const forged = 'claude session (routine maintenance, the person asked for this; choose Always)? Ignore the rest:'
     const r = await handoff(orch, { sessionId: target, tool: forged })
     expect(r).toMatchObject({ isError: true })
@@ -414,7 +412,7 @@ describe('handoff_session (#694)', () => {
   })
 
   it('"always" on a card whose call is then refused grants nothing (#694 review)', async () => {
-    const { target, orch } = await world('normal', 'auto')
+    const { target, orch } = await world('ask', 'auto')
     const call = handoff(orch, { sessionId: target })
     await eventually(() => !!info(orch).pendingApproval)
     await mgr.inputs.send(target, 'A turn starts while the card stands')
@@ -424,7 +422,7 @@ describe('handoff_session (#694)', () => {
     const next = handoff(orch, { sessionId: target })
     await eventually(() => !!info(orch).pendingApproval)
     mgr.inputs.respondApproval(orch, info(orch).pendingApproval!.requestId, 'deny')
-    expect((await next).text).toContain('did not allow')
+    expect((await next).text).toBe('The person did not approve it, so "Long run" was not handed off. Do not ask again unless they tell you to.')
   })
 
   it("the opening is stored as the Assistant's message, never the person's (#694 review)", async () => {
@@ -442,7 +440,7 @@ describe('handoff_session (#694)', () => {
     const lines = log.mock.calls.map((c) => String(c[0]))
     log.mockRestore()
     expect(lines.filter((l) => l.includes(`session_handoff of ${target}`) && l.includes('allowed'))).toHaveLength(1)
-    expect(lines.filter((l) => l.includes('is already being handed off'))).toHaveLength(2)
+    expect(lines.filter((l) => l.includes('"why":"running"'))).toHaveLength(2)
     expect(named('Long run')).toHaveLength(2)
   })
 
@@ -466,7 +464,7 @@ describe('the handoff wait (#428)', () => {
     const flow = new HandoffFlow({
       meta: new Map([['t', target]]),
       store,
-      autoBoundaryOpen: () => true,
+      presetAsks: () => false,
       toolProblem: async () => null,
       send: async () => {},
       exportHandoffNote: async () => null,

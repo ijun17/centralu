@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { errorMessage, LinkedAppCallResult, LinkedAppsResult, oneLineText, type ExternalAppInfo, type LinkedApp } from '@cc/protocol'
 import { NOT_REACHABLE } from '../adapters/contract.js'
-import { LINK_HOLD_MS, older } from '../mail/across-core.js'
 import type { AppCallOutcome, AppRef } from '../apps/external/runtime.js'
 import { LOOKUP_MS, awayRefusal } from './machine-reach.js'
 import { qualify, splitQualified } from './machine-ids.js'
-import { RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../sessions/app-call-bounds.js'
+import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../sessions/app-call-bounds.js'
+
+/** How long an app call refused while its host was away is still named to its session once the host is back (docs/plans/remote-hub.md §13.6): older, the session has moved on */
+export const LINK_HOLD_MS = 10 * 60_000
 
 /**
  * The calling session's side of a project's app on another machine (#1938, docs/plans/remote-hub.md §13.3): what the app's host
@@ -26,12 +28,12 @@ export type AppsPeer = {
   id: string
   name: string
   reachable: boolean
-  /** It said it answers app calls on this connection (`apps` on the offer or its answer); false: a Centralu from before it */
+  /** It said it answers app calls on this connection (`apps` on the offer or its answer); false until it did: not reachable yet */
   answers: boolean
   /** Its apps are the session's own, with no attach step: a hub's, for a session it started here (§13.5) */
   gives: boolean
-  /** `apps`, `appCall`, `appCancel` or `appNotice` on the link: `host.*` from a hub, `hub.*` from a machine */
-  call(method: 'apps' | 'appCall' | 'appCancel' | 'appNotice', params: unknown, timeoutMs: number): Promise<unknown>
+  /** `apps`, `appCall`, `appCancel`, `appNotice` or `approveAppCall` on the link: `host.*` from a hub, `hub.*` from a machine. `signal` withdraws it there */
+  call(method: 'apps' | 'appCall' | 'appCancel' | 'appNotice' | 'approveAppCall', params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown>
 }
 
 export type LinkedAppsDeps = {
@@ -66,6 +68,10 @@ const SLACK_MS = 30_000
 const START_LIST_MS = TOOL_LIST_WAIT_MS + SLACK_MS
 
 const LOST_KEPT = 500
+
+/** A machine that could not be asked which apps it offers, and why: the app tool's list and a withheld call say it alike */
+export const appsNotAsked = (why: string): string => `could not be asked for its apps (${why})`
+
 /** Gives a session here Centralu's notice under `dedupeKey` */
 export type TellSession = (sessionId: string, body: string, dedupeKey: string) => void
 
@@ -76,6 +82,12 @@ export class LinkedApps {
   private labels = new Map<string, string>()
   /** Runs whose call lost its link: `run_status` asks the app's host about them. The oldest go past `LOST_KEPT` */
   private lost = new Set<string>()
+  /**
+   * Each session's calls into a linked host, by `key(peer, session)`: how many are open (one handed back as running stays open until its
+   * run ends), and until when one the link lost still counts, as its run may go on there. A chain hop's ask from that host is taken only for
+   * such a session (`calledInto`, review H1); a call that ended with its outcome counts no more
+   */
+  private into = new Map<string, { open: number; until: number }>()
   /** By host id: its name, and the apps each session here called there while it was away, with when (`back`) */
   private refusedAway = new Map<string, { name: string; sessions: Map<string, Map<string, number>> }>()
 
@@ -123,7 +135,8 @@ export class LinkedApps {
       const names = [...apps].filter(([, at]) => now - at <= LINK_HOLD_MS).map(([name]) => name)
       if (names.length === 0) continue
       const which = names.length === 1 ? `${names[0]} was` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} were`
-      const body = `[Centralu] ${host.name} is reachable again; ${which} not called while it was away. Call ${names.length === 1 ? 'it again if it is' : 'them again if they are'} still needed.`
+      // The mail's own head says it is Centralu's notice (design §0A)
+      const body = `${host.name} is reachable again; ${which} not called while it was away. Call ${names.length === 1 ? 'it again if it is' : 'them again if they are'} still needed.`
       this.tell(sessionId, body, `reachable-again:${hostId}:${sessionId}:${now}`)
     }
     if (host.sessions.size === 0) this.refusedAway.delete(hostId)
@@ -169,10 +182,10 @@ export class LinkedApps {
    */
   withheldWhy(hub: AppsPeer, appId: string, sessionId: string): string {
     const copy = `This computer's copy of ${appId} is not used in its place.`
-    if (!hub.reachable) return `${awayRefusal(hub.name, NOT_REACHABLE, `${appId} there was not called; nothing ran`)} ${copy}`
+    if (!hub.reachable) return `${awayRefusal(hub.name, `${appId} there was not called; nothing ran`)} ${copy}`
     const missed = this.lists.get(key(hub.id, sessionId))?.missed
     if (missed) {
-      const what = missed === NOT_REACHABLE ? 'did not answer in time with the apps it offers this session' : `could not be asked for its apps (${missed})`
+      const what = missed === NOT_REACHABLE ? 'did not answer in time with the apps it offers this session' : appsNotAsked(missed)
       return `${hub.name} ${what}, so ${appId} there was not called; nothing ran. Try again in a moment. ${copy}`
     }
     return `${hub.name} does not offer ${appId} to this session now: there its project may not be trusted, the app may not be able to run, or the session that started this one may be gone. ${copy} Nothing ran.`
@@ -190,7 +203,7 @@ export class LinkedApps {
   }
 
   /**
-   * The projects of the session's linked hosts that have an app it may reach, as `ask_project` names projects
+   * The projects of the session's linked hosts that have an app it may reach, named as a start names a project
    * (`matchProjects`): the qualified id, the name there, and the host
    */
   projects(sessionId: string): { id: string; name: string; machine: string; machineId: string }[] {
@@ -204,7 +217,7 @@ export class LinkedApps {
     return [...seen.values()]
   }
 
-  /** How an app's project there is named to an agent: `<host>/<project>`, which `attach_app` reads back; undefined if never listed */
+  /** How an app's project there is named to an agent: `<host>/<project>`, which an `app` call reads back; undefined if never listed */
   label(qualifiedProjectId: string): string | undefined {
     return this.labels.get(qualifiedProjectId)
   }
@@ -241,8 +254,8 @@ export class LinkedApps {
         const k = key(peer.id, sessionId)
         const kept = this.lists.get(k)
         if (kept && Date.now() - kept.at < maxAgeMs) return
-        if (!peer.reachable) return void away.push({ name: peer.name, why: NOT_REACHABLE })
-        if (!peer.answers) return void away.push({ name: peer.name, why: `it runs a Centralu from before this; update it there to use its apps from here` })
+        // One that has not answered this connection's offer is not reachable yet, as one that is down
+        if (!peer.reachable || !peer.answers) return void away.push({ name: peer.name, why: NOT_REACHABLE })
         try {
           const params = { session: sessionId, ...(there && start ? { start: { projectId: there.id, appId: start.appId } } : {}) }
           const r = LinkedAppsResult.safeParse(await peer.call('apps', params, there ? START_LIST_MS : (this.deps.lookupMs ?? LOOKUP_MS)))
@@ -252,8 +265,8 @@ export class LinkedApps {
             return
           }
           away.push({ name: peer.name, why: 'its answer could not be read' })
-        } catch (err) {
-          away.push({ name: peer.name, why: older(err) ? 'it runs a Centralu from before this; update it there to use its apps from here' : NOT_REACHABLE })
+        } catch {
+          away.push({ name: peer.name, why: NOT_REACHABLE })
         }
         // Not asked again within `maxAgeMs`, so a host that hangs does not hold every call of the session; the list it gave
         // last stays, and why this ask got none, which `withheldWhy` says rather than blaming the hub's project or app
@@ -278,18 +291,19 @@ export class LinkedApps {
     if (!hit) return failed('', 'That app is not offered to this session from its computer now. Nothing ran.')
     const { peer, app } = hit
     const what = `${app.name} on ${peer.name}`
-    if (!peer.reachable) {
+    // One that has not answered this connection's offer is not reachable yet, as one that is down
+    if (!peer.reachable || !peer.answers) {
       // A tool not in a list the session has would be refused there anyway; with no list yet, it may be one
       if (!opts.notListed || !app.tools) this.calledAway(peer, sessionId, opts.name ?? ref.appId)
-      return failed('', awayRefusal(peer.name, NOT_REACHABLE, `${what} was not called; nothing ran`))
+      return failed('', awayRefusal(peer.name, `${what} was not called; nothing ran`))
     }
-    if (!peer.answers) return failed('', `Update Centralu on ${peer.name} to use its apps from here. Nothing ran.`)
     // Called now, it is no longer one that was not called (`back`)
     this.refusedAway.get(peer.id)?.sessions.get(sessionId)?.delete(opts.name ?? ref.appId)
     const call = randomUUID()
     let runId = ''
     const cancel = () => void peer.call('appCancel', { call }, this.deps.lookupMs ?? LOOKUP_MS).catch(() => {})
     opts.signal?.addEventListener('abort', cancel, { once: true })
+    const into = this.openInto(peer.id, sessionId)
     try {
       for (let wait = Math.min(FIRST_MS, this.deps.chunkMs ?? CHUNK_MS); ; wait = this.deps.chunkMs ?? CHUNK_MS) {
         if (opts.signal?.aborted) return { runId, status: 'cancelled', result: null, error: 'The call was cancelled', durationMs: 0 }
@@ -297,11 +311,11 @@ export class LinkedApps {
         let raw: unknown
         try {
           raw = await peer.call('appCall', params, wait + SLACK_MS)
-        } catch (err) {
+        } catch {
           if (opts.signal?.aborted) return { runId, status: 'cancelled', result: null, error: 'The call was cancelled', durationMs: 0 }
-          if (older(err)) return failed(runId, `Update Centralu on ${peer.name} to use its apps from here. Nothing ran.`)
-          // Sent, and no answer: it may have run there. Never sent again by itself
+          // Sent, and no answer: it may have run there, and may still be running. Never sent again by itself
           if (runId) this.keepLost(runId)
+          into.until = Date.now() + DETACHED_KEEP_MS
           // The link's own words are left out: they may say "may or may not" already, and the agent needs it once
           const lost = `The link to ${peer.name} was lost during the call, so ${what} may or may not have done this.`
           if (!runId) return failed(runId, `${lost} Its run id there is not known: check what it did before calling it again.`)
@@ -318,7 +332,23 @@ export class LinkedApps {
       }
     } finally {
       opts.signal?.removeEventListener('abort', cancel)
+      into.open -= 1
     }
+  }
+
+  /** Whether the session has a call into that host open, or one the link lost within `DETACHED_KEEP_MS` */
+  calledInto(sessionId: string, peer: string): boolean {
+    const e = this.into.get(key(peer, sessionId))
+    return !!e && (e.open > 0 || e.until > Date.now())
+  }
+
+  private openInto(peer: string, sessionId: string): { open: number; until: number } {
+    const now = Date.now()
+    for (const [k, e] of this.into) if (e.open === 0 && e.until <= now) this.into.delete(k)
+    const e = this.into.get(key(peer, sessionId)) ?? { open: 0, until: 0 }
+    e.open += 1
+    this.into.set(key(peer, sessionId), e)
+    return e
   }
 
   /** Whether this side has the run's outcome, or never had a call of it lose its link; false: `run_status` asks the app's host */
@@ -335,7 +365,7 @@ export class LinkedApps {
   async runStatus(sessionId: string, ref: AppRef, runId: string): Promise<AppCallOutcome | 'running'> {
     const hit = this.where(sessionId, ref)
     if (!hit) return failed(runId, 'That app is not offered to this session from its computer now.')
-    if (!hit.peer.reachable) return failed(runId, awayRefusal(hit.peer.name, NOT_REACHABLE, `run ${runId} cannot be looked up`))
+    if (!hit.peer.reachable) return failed(runId, awayRefusal(hit.peer.name, `run ${runId} cannot be looked up`))
     try {
       const raw = await hit.peer.call('appCall', { call: randomUUID(), session: sessionId, projectId: hit.app.projectId, appId: ref.appId, tool: 'run_status', args: { run_id: runId }, waitMs: 1_000 }, this.deps.lookupMs ?? LOOKUP_MS)
       const r = LinkedAppCallResult.safeParse(raw)

@@ -243,7 +243,8 @@ describe('the link client (#82)', () => {
       const flat = outcome(c.call('host.readSession', {}))
       await vi.advanceTimersByTimeAsync(30_001)
       expect([short.ended, flat.ended, own.ended]).toEqual([true, false, false])
-      expect(short.error).toMatchObject({ retryable: true, message: expect.stringMatching(/did not answer sessions.list in time/) })
+      // The fact links/linked-sessions failed() reads (design §10), with the bound it waited
+      expect(short.error).toMatchObject({ retryable: true, message: expect.stringMatching(/did not answer sessions.list in time/), data: { reason: 'no_answer', within: 30_000 } })
       await vi.advanceTimersByTimeAsync(170_000)
       expect([flat.ended, own.ended]).toEqual([true, false])
       await vi.advanceTimersByTimeAsync(10 * 60_000)
@@ -441,27 +442,6 @@ describe('a host asked to prove it holds the token (#838)', () => {
     c.connect()
     await eventually(() => c.connected)
     expect(seen.hellos).toHaveLength(1)
-  })
-
-  // A machine rolled back to a build from before #838 closes on `prove` (4001): a refusal, so the line is read again
-  it('a host that refuses the prove is reported as a refusal, not retried', async () => {
-    const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
-    await new Promise<void>((r) => wss.once('listening', () => r()))
-    cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
-    let opened = 0
-    wss.on('connection', (ws) => {
-      opened++
-      ws.on('message', () => ws.close(4001, 'not a hello'))
-    })
-    const sockets = counted()
-    const { c, seen } = client((wss.address() as { port: number }).port, { proveHost: true, WebSocketImpl: sockets.Counted })
-    c.connect()
-    await eventually(() => seen.refusals.length === 1)
-    await retriesPassed(2)
-    expect(seen.refusals).toEqual([expect.objectContaining({ code: 4001 })])
-    expect(sockets.opened.n).toBe(1)
-    expect(opened).toBe(1)
-    expect(seen.downs).toEqual([])
   })
 
   it('a program on the port that cannot prove it never receives the token', async () => {

@@ -1,5 +1,5 @@
 import type { ApprovalScope } from '@cc/protocol'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 
 /**
  * What the approval rules reach of the session manager (#1143), typed as the manager declares each member. The manager

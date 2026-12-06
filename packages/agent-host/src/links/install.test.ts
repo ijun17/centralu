@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fakeRegistry, linuxRemote, pinnedRuntime, sha256, sha512, tarGz, type FakePackage, type FakeRegistry } from './fake-registry.test-helpers.js'
-import { installCommand, installRemote, installScript, nodeCommand, preflight, preflightCommand, remoteRuntime, type PreflightFacts, type RemoteRuntime } from './install.js'
+import { installCommand, installRemote, installScript, nodeCommand, preflight, preflightCommand, readStep, remoteRuntime, STEP, type PreflightFacts, type RemoteRuntime } from './install.js'
 import { VERSION_WORD } from './registry.js'
 import { powershell } from '../os.js'
 import { connectionCommand, SshTunnel, WINDOWS_INLINE_MAX, type RemoteCommand, type RemoteSpec } from './tunnel.js'
@@ -586,4 +586,13 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
     expect(reg.hits.slice(hits).filter((h) => h.startsWith('/dist/') || h.endsWith('.tgz'))).toEqual([])
     expect(existsSync(remote('node'))).toBe(false)
   }, 60_000 * SLOW)
+})
+
+describe('an install step that did not answer as asked', () => {
+  // What the machine answered is given whole, however long (owner 12-05 Q5: no cap nobody stated)
+  it('says the whole answer', () => {
+    const long = `placed ${'1.0.0 '.repeat(60).trim()}`
+    expect(() => readStep({ code: 0, stdout: `${STEP} ${long}
+`, stderr: '' }, 'ok', 'box')).toThrow(`Installing on box answered something unexpected: ${long}`)
+  })
 })

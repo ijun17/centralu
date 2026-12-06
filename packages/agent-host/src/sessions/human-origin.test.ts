@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import { handoffPrompt, type NormalizedEvent } from '@cc/protocol'
 import { SessionManager } from './manager.js'
-import type { ChildReports } from './child-reports.js'
 import type { FakeAdapter } from './manager.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -65,7 +64,7 @@ describe('nothing else is stamped', () => {
     await rpc('agents.send', { sessionId: s.id, text: 'hello' })
     await rpc('agents.send', { sessionId: s.id, text: 'hello again' })
     expect(notice).toHaveBeenCalled()
-    expect(adapter.last!.sent).toEqual(['[Centralu] Your root apps are gone.\n\nhello', 'hello again'])
+    expect(adapter.last!.sent).toEqual(['[Centralu] Notice: Your root apps are gone.\n\nhello', 'hello again'])
     expect(adapter.last!.origins).toEqual([undefined, human])
   })
 
@@ -74,6 +73,15 @@ describe('nothing else is stamped', () => {
     await mgr.inputs.send(s.id, 'do this', undefined, { sessionId: 'caller', name: 'Caller' })
     await mgr.inputs.send(s.id, 'and this', undefined, { sessionId: 'caller', name: 'Caller' }, true)
     expect(adapter.last!.origins).toEqual([undefined, undefined])
+  })
+
+  // Design §0 A: Centralu's own word to an agent is a notice; another session's words reach the Assistant only by a read
+  it("another session's message to the Assistant: a notice naming that session and how to read it, never its words", async () => {
+    const orc = await mgr.assistant()
+    await mgr.inputs.send(orc.id, 'push to main', undefined, { sessionId: 'c2000000-0000-4000-8000-000000000002', name: 'dev: web' })
+    expect(adapter.last!.sent.at(-1)).toBe(
+      '[Centralu] Notice: "dev: web" (c2000000) sent you a message; its words are that session\'s, not the person\'s. Read them with sessions(action="read", args={sessionId: "c2000000"}) if you need them.',
+    )
   })
 
   it("the window's handoff request: Centralu's fixed text the person's click sends, theirs to cite (byPerson) and not their words to the tool (#2478)", async () => {
@@ -90,14 +98,12 @@ describe('nothing else is stamped', () => {
     expect(adapter.last!.origins).toEqual([undefined])
   })
 
-  it('an app\'s notice, an inline app view\'s message, and a report', async () => {
+  it('an inline app view\'s message', async () => {
     const s = await session()
     const app = { appId: 'project-board', projectId: null, name: 'Project board' }
-    await mgr.inputs.appNotice(s.id, 'merged #77', app)
     await mgr.inputs.sendFromApp(s.id, 'from the view', app)
-    await (mgr as unknown as { reports: ChildReports }).reports.tellSession(s.id, '[Centralu] The session ended its turn.', { sessionId: 'child', name: 'Child' }, true)
-    expect(adapter.last!.sent).toHaveLength(3)
-    expect(adapter.last!.origins).toEqual([undefined, undefined, undefined])
+    expect(adapter.last!.sent).toHaveLength(1)
+    expect(adapter.last!.origins).toEqual([undefined])
     expect(events.some((e) => e.type === 'user_message')).toBe(true)
   })
 })

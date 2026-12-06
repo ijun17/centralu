@@ -19,6 +19,10 @@ describe('orderAsTree', () => {
     ).toEqual(['parent', '  same-folder', '  worktree', 'other', '  mine-too'])
   })
 
+  it('puts the person\'s starred sessions on top, each with its children, the rest after in list order (#2633)', () => {
+    expect(shape([s('a'), s('b', { starred: true }), s('c'), s('b-child', { askedBy: 'b' }), s('d', { starred: true })])).toEqual(['b', '  b-child', 'd', 'a', 'c'])
+  })
+
   it('hangs a fork under the session it was copied from, not under the session that asked for it (#677)', () => {
     expect(
       shape([

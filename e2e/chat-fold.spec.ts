@@ -269,20 +269,6 @@ test('opening the run at the end of a conversation does not pull the view down a
   await expect.poll(async () => Math.round((await line.boundingBox())!.y - before)).toBe(0)
 })
 
-test('an ask_project call stays on the page until it is answered, then folds with the run', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  const sid = await newSession(page, 'alpha')
-  const ask = { tool: 'mcp__centralu__ask_project', title: 'Ask the sprite project', callId: 'ask1', result: undefined, ok: undefined }
-  await seed(page, sid, [user(1), said(2), tool(3), tool(4, ask), tool(5), said(6)])
-  // Two runs, the call between them
-  await expect(page.getByTestId('fold-line')).toHaveCount(2)
-  await expect(page.getByTestId('ask-project-card')).toHaveCount(1)
-
-  await seed(page, sid, [user(1), said(2), tool(3), tool(4, { ...ask, result: 'done', ok: true }), tool(5), said(6)])
-  await expect(page.getByTestId('fold-line')).toHaveCount(1)
-  await expect(page.getByTestId('ask-project-card')).toHaveCount(0)
-})
-
 test('a press while the rows still fade out opens the run again, it never waits', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha')

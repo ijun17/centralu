@@ -9,15 +9,15 @@ import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { readAppFlag } from './app-access.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 
 /**
- * Another project's app tools through the manager (#371 part A) — the sharing RPC, the three tools
- * as a session's agent calls them (`runCentraluTool`, the stdio bridge's door; Claude's in-process
- * server runs the same function), and the app reached through Centralu's `app` tool, on every CLI at
- * once with nothing restarted (#2231). A real store, real trust and a real app; only the adapter is fake.
+ * Another project's app tools through the manager (#371 part A) — the sharing RPC, and Centralu's `app` tool as a
+ * session's agent calls it (`runCentraluTool`, the stdio bridge's door; Claude's in-process server runs the same
+ * function): `find` reaches an app, `call` runs its tools, on every CLI at once with nothing restarted (#2231). A real
+ * store, real trust and a real app; only the adapter is fake.
  */
 
 class Handle implements SessionHandle {
@@ -54,7 +54,7 @@ let store: Store
 let rt: ExternalApps
 let claude: CapturingAdapter
 let codex: CapturingAdapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let rpc: ReturnType<typeof createRpcHandler>
 let alpha = ''
 let beta = ''
@@ -71,7 +71,14 @@ function repo(name: string): string {
 const servers = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server)
 const tool = (sessionId: string, name: string, args: Record<string, unknown> = {}) => mgr.runCentraluTool(sessionId, name, args)
 /** One app tool called the way the session's agent calls it: through Centralu's `app` tool (#2231) */
-const call = (sessionId: string, app: string, name: string, args: Record<string, unknown> = {}) => tool(sessionId, 'app', { action: 'call', app, tool: name, args })
+const call = (sessionId: string, app: string, name: string, input: Record<string, unknown> = {}) => tool(sessionId, 'app', { action: 'call', args: { app, tool: name, input } })
+/** The apps a session can use, as `app find` lists them */
+const find = (sessionId: string) => tool(sessionId, 'app', { action: 'find' })
+/** An app reached by name, as `app find` with `app` reaches it: attached to the session, behind the person's card when it asks */
+const attach = (sessionId: string, app: string) => tool(sessionId, 'app', { action: 'find', args: { app } })
+/** What `app find` or `app call` answers for an app the session cannot reach */
+/** The host's own reason, which says itself what may be done, so it stands alone */
+const refusedBy = (why: string, verb = 'found') => `Not ${verb}: ${why}`
 
 beforeEach(async () => {
   root = tempRoot('cc-app-access-')
@@ -90,7 +97,7 @@ beforeEach(async () => {
     ['claude', claude],
     ['codex', codex],
   ])
-  mgr = new SessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], shared: (ref) => readAppFlag(store.settings, 'shared', ref), off: (ref) => readAppFlag(store.settings, 'off', ref) })
   mgr.apps.useExternalApps(rt, { toolListWaitMs: 10_000 })
@@ -131,9 +138,8 @@ describe('sharing an app (apps.setShared)', () => {
     await rpc('projects.setTrusted', { projectId: beta, trusted: false })
     rt.refresh()
     expect(rt.list().find((a) => a.appId === 'board')?.status).toBe('untrusted')
-    expect((await tool(s.id, 'find_apps')).text).not.toContain('beta/board')
-    const result = await mgr.runCentraluTool(s.id, 'attach_app', { app: 'beta/board' })
-    expect(result).toMatchObject({ isError: true, text: expect.stringContaining('not trusted') })
+    expect((await find(s.id)).text).not.toContain('beta/board')
+    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching apps is refused/) })
     expect(card(s.id)).toBeUndefined()
     expect(mgr.consents.projectConsents()).toEqual([])
     // Nor is it run for that session, by any name
@@ -144,23 +150,26 @@ describe('sharing an app (apps.setShared)', () => {
     const s = await create(alpha, 'claude')
     allowedBefore()
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
-    expect((await tool(s.id, 'attach_app', { app: 'beta/board' })).isError).toBeFalsy()
+    expect((await attach(s.id, 'beta/board')).isError).toBeFalsy()
     await mgr.updateSettings(s.id, { permissionPreset: 'auto' })
     mgr.consents.revokeProjectConsent(alpha, beta, 'apps')
     expect(servers(claude.last())).toContain('app-board')
     expect((await call(s.id, 'board', 'peek')).isError).toBe(false)
-    await mgr.updateSettings(s.id, { permissionPreset: 'normal' })
+    await mgr.updateSettings(s.id, { permissionPreset: 'ask' })
     expect(servers(claude.last())).not.toContain('app-board')
   })
 
-  it.each(['safe', 'normal'] as const)('%s still refuses untrusted callers and target apps', async (preset) => {
+  it.each(['ask'] as const)('%s still refuses untrusted callers and target apps', async (preset) => {
     const s = await mgr.createSession({ projectId: alpha, cwd: join(root, 'alpha'), tool: 'claude', permissionPreset: preset })
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     await rpc('projects.setTrusted', { projectId: beta, trusted: false })
     rt.refresh()
-    expect((await tool(s.id, 'attach_app', { app: 'beta/board' })).isError).toBe(true)
+    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: refusedBy('beta/board is in a project the person has not trusted, so it does not run.') })
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
-    expect((await tool(s.id, 'find_apps')).isError).toBe(true)
+    // The caller's own project untrusted: find lists nothing and says why
+    const listed = (await find(s.id)).text
+    expect(listed).toContain('No app matches.')
+    expect(listed).toContain('not trusted')
     expect(card(s.id)).toBeUndefined()
   })
 
@@ -182,7 +191,7 @@ describe('an app off on this computer (apps.setOff, #1938, docs/plans/remote-hub
     const own = await create(beta, 'claude')
     const ownOpts = claude.last()
     const other = await create(alpha, 'codex')
-    await tool(other.id, 'attach_app', { app: 'beta/board' })
+    await attach(other.id, 'beta/board')
     const otherOpts = codex.last()
     expect([servers(ownOpts), servers(otherOpts)]).toEqual([['app-board'], ['app-board']])
     expect((await call(own.id, 'board', 'peek')).isError).toBe(false)
@@ -193,11 +202,10 @@ describe('an app off on this computer (apps.setOff, #1938, docs/plans/remote-hub
     expect(rt.list().find((a) => a.appId === 'board')).toMatchObject({ status: 'stopped', off: true })
     expect((await call(own.id, 'board', 'peek')).isError).toBe(true)
     expect(await rpc('apps.reach', { sessionId: own.id, appId: 'board', projectId: beta })).toEqual({ reachable: false, reason: 'app-unusable', status: 'off' })
-    // Not offered to attach either, and asked for by name, the agent is told who can turn it on
-    expect((await tool(other.id, 'find_apps')).text).not.toContain('beta/board')
-    expect((await tool(other.id, 'attach_app', { app: 'beta/board' })).text).toContain("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).")
-    // Its own project's session is told the same, not that the app is attached already
-    expect((await tool(own.id, 'attach_app', { app: 'beta/board' })).text).toContain("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).")
+    // Not offered either, and asked for by name, it is refused, in its own project's session too
+    expect((await find(other.id)).text).not.toContain('beta/board')
+    expect(await attach(other.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).") })
+    expect(await attach(own.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).") })
     // Nothing above started it again
     expect(rt.list().find((a) => a.appId === 'board')?.status).toBe('stopped')
 
@@ -209,47 +217,54 @@ describe('an app off on this computer (apps.setOff, #1938, docs/plans/remote-hub
   })
 })
 
-describe('attaching from a session (find_apps, attach_app, detach_app)', () => {
-  it.each(['claude', 'codex'] as const)("%s: the app is the session's at once through the app tool, with nothing restarted, and leaves on detach_app", async (cli) => {
+describe('reaching an app from a session (app find, app call)', () => {
+  it.each(['claude', 'codex'] as const)("%s: the app is the session's at once through the app tool, with nothing restarted", async (cli) => {
     const adapter = cli === 'claude' ? claude : codex
     allowedBefore()
     const s = await create(alpha, cli)
     const o = adapter.last()
-    expect((await tool(s.id, 'find_apps')).text).toContain('No app can be attached')
+    expect((await find(s.id)).text).toContain('No app matches.')
+    expect(await call(s.id, 'beta/board', 'peek')).toEqual({ isError: true, text: refusedBy('beta/board is not shared with other projects. Only the person can share it (Settings → Apps).', 'called') })
 
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
-    expect((await tool(s.id, 'find_apps')).text).toContain('- beta/board · project "beta"')
+    // Named by its id alone while no other app it can use has that id (design §12)
+    expect((await find(s.id)).text).toContain('- board (project beta): ')
 
-    const attached = await tool(s.id, 'attach_app', { app: 'beta/board' })
+    const attached = await attach(s.id, 'beta/board')
     expect(attached.isError).toBeFalsy()
-    expect(attached.text).toContain('Attached: beta/board as "board".')
+    expect(attached.text).toMatch(/^board, \d+ tools\./)
     expect(attached.text).toContain('poke')
-    expect(attached.text).toContain('app(action="call", app="board", tool=…, args={…})')
     expect(servers(o)).toEqual(['app-board'])
-    expect((await tool(s.id, 'app', { action: 'list' })).text).toContain('- board: ')
+    expect((await find(s.id)).text).toContain('- board (yours): ')
     expect((await call(s.id, 'board', 'peek')).isError).toBe(false)
     // Nothing was restarted for it
     expect(adapter.seen).toHaveLength(1)
-
-    expect((await tool(s.id, 'detach_app', { app: 'beta/board' })).text).toBe('Detached beta/board: calls to "board" are refused from now on.')
-    expect(servers(o)).toEqual([])
-    expect(await call(s.id, 'board', 'peek')).toMatchObject({ isError: true, text: expect.stringContaining('This session has no app named "board"') })
-    expect(adapter.seen).toHaveLength(1)
   })
 
-  it("a session in a project that is not trusted cannot attach, and a call by an attached app's name is refused once sharing goes off", async () => {
+  it('a call by name reaches an app the session has not found yet', async () => {
     allowedBefore()
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     const s = await create(alpha, 'claude')
-    await tool(s.id, 'attach_app', { app: 'beta/board' })
+    expect(servers(claude.last())).toEqual([])
+    expect((await call(s.id, 'beta/board', 'peek')).isError).toBe(false)
+    expect(servers(claude.last())).toEqual(['app-board'])
+  })
+
+  it("a session in a project that is not trusted cannot reach an app, and a call by an attached app's name is refused once sharing goes off", async () => {
+    allowedBefore()
+    await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
+    const s = await create(alpha, 'claude')
+    await attach(s.id, 'beta/board')
     expect((await call(s.id, 'board', 'peek')).isError).toBe(false)
 
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: false })
     await waitFor(() => !servers(claude.last())!.includes('app-board'))
-    expect((await call(s.id, 'board', 'peek')).isError).toBe(true)
+    expect(await call(s.id, 'board', 'peek')).toEqual({ isError: true, text: refusedBy('beta/board is not shared with other projects. Only the person can share it (Settings → Apps).', 'called') })
 
+    await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
-    expect((await tool(s.id, 'find_apps')).text).toContain('not trusted')
+    expect((await find(s.id)).text).toContain('not trusted')
+    expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching apps is refused/) })
   })
 
   /*
@@ -259,14 +274,14 @@ describe('attaching from a session (find_apps, attach_app, detach_app)', () => {
   it('an "off" an older window sends for the session tools leaves attached apps, "once" and "always" alike', async () => {
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     const once = await create(alpha, 'claude')
-    const pending = tool(once.id, 'attach_app', { app: 'beta/board' })
+    const pending = attach(once.id, 'beta/board')
     await waitFor(() => !!card(once.id))
     mgr.inputs.respondApproval(once.id, card(once.id)!.requestId, 'allow')
-    expect((await pending).text).toContain('Attached: beta/board')
+    expect((await pending).text).toMatch(/^board, \d+ tools/)
     const onceOpts = claude.last()
     // The person says "always" for the pair afterwards, in another session of the same project
     const always = await create(alpha, 'claude')
-    const asked = tool(always.id, 'attach_app', { app: 'beta/board' })
+    const asked = attach(always.id, 'beta/board')
     await waitFor(() => !!card(always.id))
     mgr.inputs.respondApproval(always.id, card(always.id)!.requestId, 'always')
     await asked
@@ -282,7 +297,7 @@ describe('attaching from a session (find_apps, attach_app, detach_app)', () => {
     allowedBefore()
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     const s = await create(alpha, 'claude')
-    await tool(s.id, 'attach_app', { app: 'beta/board' })
+    await attach(s.id, 'beta/board')
     await mgr.processes.restartSession(s.id)
     expect(claude.seen).toHaveLength(2)
     expect(servers(claude.last())).toEqual(['app-board'])
@@ -290,22 +305,22 @@ describe('attaching from a session (find_apps, attach_app, detach_app)', () => {
 })
 
 describe('consent per pair of projects, through the card', () => {
-  it('asks once in the calling session; "always" covers the next session of that project, and revoking it detaches the app', async () => {
+  it('asks once in the calling session; "always" covers the next session of that project, and revoking it takes the app away until the person is asked again', async () => {
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     const s = await create(alpha, 'claude')
-    const pending = tool(s.id, 'attach_app', { app: 'beta/board' })
+    const pending = attach(s.id, 'beta/board')
     await waitFor(() => !!card(s.id))
-    expect(card(s.id)!.detail).toMatchObject({ access: 'apps', from: { id: alpha }, to: { id: beta }, app: { appId: 'board' } })
+    expect(card(s.id)!.detail).toMatchObject({ kind: 'project_access', from: { id: alpha }, to: { id: beta }, app: { appId: 'board' } })
     // Not attached while the person has not answered
     expect(servers(claude.last())).toEqual([])
     mgr.inputs.respondApproval(s.id, card(s.id)!.requestId, 'always')
-    expect((await pending).text).toContain('Attached: beta/board')
+    expect((await pending).text).toMatch(/^board, \d+ tools/)
     const first = claude.last()
     expect(servers(first)).toEqual(['app-board'])
 
     // Another session of the same project: no card
     const t = await create(alpha, 'claude')
-    expect((await tool(t.id, 'attach_app', { app: 'beta/board' })).text).toContain('Attached: beta/board')
+    expect((await attach(t.id, 'beta/board')).text).toMatch(/^board, \d+ tools/)
     expect(card(t.id)).toBeUndefined()
 
     // Revoked in Settings: both sessions lose the app — at once, not at the app's next change of state
@@ -313,21 +328,24 @@ describe('consent per pair of projects, through the card', () => {
     await rpc('projectConsents.revoke', { fromProjectId: alpha, toProjectId: beta, kind: 'apps' })
     expect(servers(first)).toEqual([])
     expect(servers(claude.last())).toEqual([])
-    expect((await call(s.id, 'board', 'peek')).isError).toBe(true)
+    // Reached again, the person is asked again, and a denial runs nothing
+    const again = call(s.id, 'beta/board', 'peek')
+    await waitFor(() => !!card(s.id))
+    mgr.inputs.respondApproval(s.id, card(s.id)!.requestId, 'deny')
+    expect(await again).toEqual({ isError: true, text: refusedBy('The person did not allow alpha to reach beta this way. Do not ask again unless they tell you to.', 'called') })
+    expect(servers(first)).toEqual([])
   })
 
   it('a denial attaches nothing and is not remembered — the next attempt asks again', async () => {
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     const s = await create(alpha, 'claude')
-    const pending = tool(s.id, 'attach_app', { app: 'beta/board' })
+    const pending = attach(s.id, 'beta/board')
     await waitFor(() => !!card(s.id))
     mgr.inputs.respondApproval(s.id, card(s.id)!.requestId, 'deny')
-    const r = await pending
-    expect(r.isError).toBe(true)
-    expect(r.text).toContain('did not allow')
+    expect(await pending).toEqual({ isError: true, text: refusedBy('The person did not allow alpha to reach beta this way. Do not ask again unless they tell you to.') })
     expect(servers(claude.last())).toEqual([])
     expect(store.permissions.getProjectConsent(alpha, beta, 'apps')).toBeNull()
-    void tool(s.id, 'attach_app', { app: 'beta/board' })
+    void attach(s.id, 'beta/board')
     await waitFor(() => !!card(s.id))
   })
 })
@@ -337,7 +355,7 @@ describe('a handoff carries the attached apps (#1638)', () => {
   async function handOff(from: SessionInfo, t: ToolName, removesOriginal = false) {
     await writeHandoffNote(alpha, from.id, 'NOTE BODY')
     return mgr.createSession({
-      projectId: alpha, cwd: join(root, 'alpha'), tool: t, permissionPreset: 'normal', initialPrompt: 'You are taking over.',
+      projectId: alpha, cwd: join(root, 'alpha'), tool: t, permissionPreset: 'ask', initialPrompt: 'You are taking over.',
       handoff: { from: 'Planner', note: 'NOTE BODY', fromSessionId: from.id, ...(removesOriginal ? { removesOriginal: true } : {}) },
     })
   }
@@ -349,8 +367,8 @@ describe('a handoff carries the attached apps (#1638)', () => {
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     await rpc('apps.setShared', { appId: 'ledger', projectId: beta, shared: true })
     const s = await create(alpha, t)
-    expect((await tool(s.id, 'attach_app', { app: 'beta/board' })).isError).toBeFalsy()
-    expect((await tool(s.id, 'attach_app', { app: 'beta/ledger' })).isError).toBeFalsy()
+    expect((await attach(s.id, 'beta/board')).isError).toBeFalsy()
+    expect((await attach(s.id, 'beta/ledger')).isError).toBeFalsy()
     return s
   }
 
@@ -366,13 +384,11 @@ describe('a handoff carries the attached apps (#1638)', () => {
     expect(adapter.startServers.get(heir.id)).toEqual(['app-board', 'app-ledger'])
     expect(servers(opened)).toEqual(['app-board', 'app-ledger'])
     expect((await call(heir.id, 'ledger', 'peek')).isError).toBe(false)
-    // A copy: the original keeps its own, and detaching there leaves the successor's alone
+    // A copy: the original keeps its own
     expect(servers(original)).toEqual(['app-board', 'app-ledger'])
-    expect((await tool(s.id, 'detach_app', { app: 'beta/board' })).isError).toBeFalsy()
-    expect(servers(opened)).toEqual(['app-board', 'app-ledger'])
     const note = readFileSync(handoffNotePath(alpha, s.id), 'utf8')
     expect(note).toContain('The previous session had these apps attached.')
-    expect(note).toContain('- app "beta/board" — attached to you too — handle: app-board. Its tools are yours under that server name.')
+    expect(note).toContain('- app "beta/board" — attached to you too — handle: app-board. Its tools are yours: app(action="find", args={app: "beta/board"}) lists them.')
     expect(note).toContain('- app "beta/ledger" — attached to you too — handle: app-ledger.')
     expect(note).not.toContain('not attached to you')
   })
@@ -392,14 +408,14 @@ describe('a handoff carries the attached apps (#1638)', () => {
   async function withOnceApp() {
     await rpc('apps.setShared', { appId: 'board', projectId: beta, shared: true })
     const s = await create(alpha, 'claude')
-    const pending = tool(s.id, 'attach_app', { app: 'beta/board' })
+    const pending = attach(s.id, 'beta/board')
     await waitFor(() => !!card(s.id))
     mgr.inputs.respondApproval(s.id, card(s.id)!.requestId, 'allow')
-    expect((await pending).text).toContain('Attached: beta/board')
+    expect((await pending).text).toMatch(/^board, \d+ tools/)
     return s
   }
 
-  it('does not copy an "Allow once" answer to the successor of an original that stays: the note says to attach it again, and the person is asked there', async () => {
+  it('does not copy an "Allow once" answer to the successor of an original that stays: the note says to reach it again, and the person is asked there', async () => {
     const s = await withOnceApp()
     const heir = await handOff(s, 'claude')
 
@@ -407,10 +423,10 @@ describe('a handoff carries the attached apps (#1638)', () => {
     expect(store.settings.appSetting(`session_apps:${heir.id}`)).toBeNull()
     const note = readFileSync(handoffNotePath(alpha, s.id), 'utf8')
     expect(note).toContain('- app "beta/board" — not attached to you — handle: beta/board. It does not carry over')
-    expect(note).toContain('attach it again with attach_app, where the person is asked')
+    expect(note).toContain('If you need it, app(action="find", args={app: "beta/board"}) reaches it again.')
     expect(note).not.toContain('attached to you too')
-    // Attaching it there asks the person
-    const again = tool(heir.id, 'attach_app', { app: 'beta/board' })
+    // Reaching it there asks the person
+    const again = attach(heir.id, 'beta/board')
     await waitFor(() => !!card(heir.id))
     mgr.inputs.respondApproval(heir.id, card(heir.id)!.requestId, 'deny')
     expect((await again).isError).toBe(true)

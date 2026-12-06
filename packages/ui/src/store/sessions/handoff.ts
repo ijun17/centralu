@@ -142,7 +142,9 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
        */
 
       if (deleteOld) {
-        // Destruction comes last — if this fails, both sessions are left standing (better than half deleted)
+        // Destruction comes last — if this fails, both sessions are left standing (better than half deleted). The person chose to
+        // replace it, so its star, which the heir took over, does not hold it (#2633)
+        if (session.starred) await s.platform.agents.setStarred(sessionId, false)
         await s.platform.agents.deleteSession(sessionId, false, true)
       }
       set({ toast: `Handed off: ${session.name}` })

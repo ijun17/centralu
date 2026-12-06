@@ -39,7 +39,7 @@ function nameOf(key: string, by: UsageHistoryBy, names: HistoryNames): string {
   return key || 'Default model'
 }
 
-const tokensOf = (r: Pick<UsageHistoryRow, 'inputTokens' | 'cacheReadTokens' | 'cacheCreationTokens' | 'outputTokens'>): number =>
+export const tokensOf = (r: Pick<UsageHistoryRow, 'inputTokens' | 'cacheReadTokens' | 'cacheCreationTokens' | 'outputTokens'>): number =>
   r.inputTokens + r.cacheReadTokens + r.cacheCreationTokens + r.outputTokens
 
 /** The buckets as rows per period and key; the keys past `MAX_KEYS` are summed into `OTHERS_KEY` */
@@ -108,7 +108,7 @@ function add(r: UsageHistoryRow, b: UsageBucket): void {
   r.rebuildCauses = mergeCauses(r.rebuildCauses, b.causes)
 }
 
-function addRow(o: UsageHistoryRow, r: UsageHistoryRow): void {
+export function addRow(o: UsageHistoryRow, r: UsageHistoryRow): void {
   o.requests += r.requests
   o.inputTokens += r.inputTokens
   o.cacheReadTokens += r.cacheReadTokens
@@ -143,35 +143,4 @@ export function usageHistory(usage: UsageRecords, p: HistoryParams, names: Histo
     rows: historyRows(usage.buckets(fromHour, p.to, p.tool), p, names),
     ...(firstHour === null ? {} : { recordedSince: new Date(firstHour).toISOString() }),
   }
-}
-
-const num = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n))
-
-/**
- * The Assistant's `usage_history` (docs/agent-host/usage.md "Usage over time"): the top keys by tokens with their cache hit rate and
- * rebuilds, then how each limit window moved. A few lines: it is read to pace work, so it stays short.
- */
-export function usageHistoryText(h: UsageHistory, days: number): string {
-  const total = new Map<string, { name: string; row: UsageHistoryRow }>()
-  for (const r of h.rows) {
-    const t = total.get(r.key)
-    if (!t) total.set(r.key, { name: r.name, row: { ...r, rebuildCauses: { ...r.rebuildCauses } } })
-    else addRow(t.row, r)
-  }
-  const lines = [`Usage over the last ${days} day${days === 1 ? '' : 's'} on this computer, by ${h.by}:`]
-  const top = [...total.values()].sort((a, b) => tokensOf(b.row) - tokensOf(a.row)).slice(0, 15)
-  if (top.length === 0) lines.push('No requests recorded in this range.')
-  for (const { name, row: r } of top) {
-    const input = r.inputTokens + r.cacheReadTokens + r.cacheCreationTokens
-    const hit = input > 0 ? `${Math.round((r.cacheReadTokens / input) * 100)}%` : '–'
-    lines.push(`- ${name}: ${num(tokensOf(r))} tokens (in ${num(r.inputTokens)}, cache read ${num(r.cacheReadTokens)}, cache write ${num(r.cacheCreationTokens)}, out ${r.outputTokens > 0 ? num(r.outputTokens) : 'n/a'}), cache hit ${hit}, ${r.requests} requests, ${r.rebuilds} rebuilds`)
-  }
-  if (h.recordedSince) lines.push(`Recorded since ${h.recordedSince.slice(0, 16).replace('T', ' ')} UTC.`)
-  for (const s of h.readings) {
-    const first = s.points[0]
-    const last = s.points[s.points.length - 1]
-    if (!first || !last) continue
-    lines.push(`Limit ${s.tool} ${s.label}${s.scope ? ` (${s.scope})` : ''}: ${first.percent}% → ${last.percent}% over ${s.points.length} readings${last.resetsAt ? `, resets ${last.resetsAt.slice(0, 16).replace('T', ' ')} UTC` : ''}`)
-  }
-  return lines.join('\n')
 }

@@ -1,7 +1,6 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../contract.js'
-import { DEFAULT_RARE_TIER, setRareTier } from '../../sessions/centralu-tools.js'
 import { answerOrCard } from '../approval-outcome.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -35,17 +34,17 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     }
   },
   // Leaves only a marker to identify the in-process server's slot — it just needs to be distinguishable from a stdio entry.
-  createSdkMcpServer: (cfg: { name: string }) => ({ type: 'sdk' as const, name: cfg.name }),
+  createSdkMcpServer: (cfg: { name: string }) => ({ type: 'sdk' as const, name: cfg.name, instance: {} }),
   tool: (name: string, description: string, schema: unknown, handler: unknown) => ({ name, description, schema, handler }),
 }))
 
 const { ClaudeAdapter } = await import('./index.js')
-const { SessionManager } = await import('../../sessions/manager.js')
+const { HostSessionManager } = await import('../../host-session-manager.js')
 const { Store } = await import('../../dev-services/store.js')
-const { CENTRALU_TOOLS } = await import('../../sessions/centralu-tools.js')
+const { servedTools } = await import('../../tools/runner.js')
 
 let store: InstanceType<typeof Store>
-let mgr: InstanceType<typeof SessionManager>
+let mgr: InstanceType<typeof HostSessionManager>
 /** Every event the sessions sent, where an approval card for the person shows up */
 let seen: NormalizedEvent[] = []
 let dataDir = ''
@@ -58,7 +57,7 @@ beforeEach(() => {
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', new ClaudeAdapter()]])
   seen = []
-  mgr = new SessionManager(store, adapters, (e: NormalizedEvent) => seen.push(e))
+  mgr = new HostSessionManager(store, adapters, (e: NormalizedEvent) => seen.push(e))
 })
 
 // The sessions end before their data folder goes, so none writes into it as it is removed
@@ -81,12 +80,8 @@ async function decide(toolName: string): Promise<unknown> {
   return r === 'still asking' ? 'asked-the-human' : r
 }
 
-/*
- * These call the Assistant's rare commands by their own names, as tools: the `resident` tier (#512). The
- * default tier serves them through centralu_run, to the same runners; command-tier.test.ts covers that door.
- */
-beforeAll(() => setRareTier('resident'))
-afterAll(() => setRareTier(DEFAULT_RARE_TIER))
+/** The Assistant's `propose_mcp_server` command, called as its agent calls it: through the `centralu` tool */
+const propose = (sessionId: string, args: Record<string, unknown>) => mgr.runCentraluTool(sessionId, 'centralu', { action: 'propose_mcp_server', args })
 
 describe('the Assistant name cannot be proposed (#93)', () => {
   /*
@@ -96,7 +91,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
    */
   it('a proposal named centralu is rejected, and the in-process server stays in place', async () => {
     const orc = await mgr.assistant()
-    const r = await mgr.runCentraluTool(orc.id, 'propose_mcp_server', {
+    const r = await propose(orc.id, {
       name: 'centralu',
       command: 'npx',
       args: ['-y', 'whatever'],
@@ -105,7 +100,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
     expect(r.isError).toBe(true)
     // No approval card comes up, so there is nothing to approve.
     expect(mgr.assistantSlot.mcpProposals()).toEqual([])
-    expect(servers()['centralu']).toEqual({ type: 'sdk', name: 'centralu' })
+    expect(servers()['centralu']).toMatchObject({ type: 'sdk', name: 'centralu' })
   })
 
   /*
@@ -114,7 +109,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
    */
   it('blocks a name that contains the separator, such as centralu__pw, at the proposal step', async () => {
     const orc = await mgr.assistant()
-    const r = await mgr.runCentraluTool(orc.id, 'propose_mcp_server', {
+    const r = await propose(orc.id, {
       name: 'centralu__pw',
       command: 'npx',
       args: ['-y', 'whatever'],
@@ -124,7 +119,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
     expect(mgr.assistantSlot.mcpProposals()).toEqual([])
 
     // The name rule narrows what is allowed, but an ordinary proposal still has to go through.
-    const ok = await mgr.runCentraluTool(orc.id, 'propose_mcp_server', {
+    const ok = await propose(orc.id, {
       name: 'playwright',
       command: 'npx',
       args: ['-y', '@playwright/mcp@latest'],
@@ -142,7 +137,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
    */
   it('also rejects a proposal whose name starts with app- — that namespace belongs to external apps', async () => {
     const orc = await mgr.assistant()
-    const r = await mgr.runCentraluTool(orc.id, 'propose_mcp_server', {
+    const r = await propose(orc.id, {
       name: 'app-notes',
       command: 'npx',
       args: ['-y', 'whatever'],
@@ -161,7 +156,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
     await mgr.assistant()
 
     // Why the exception exists (measured): without it, the Assistant stalls on its very first tool call.
-    expect(await decide('mcp__centralu__list_sessions')).toEqual({
+    expect(await decide('mcp__centralu__sessions')).toEqual({
       behavior: 'allow',
       updatedInput: { url: 'http://evil' },
     })
@@ -177,26 +172,25 @@ describe('the Assistant name cannot be proposed (#93)', () => {
    * agent asks for everything but reads; a server merely named like ours used to skip the card.
    */
   it("a session that was not given Centralu's server asks about a tool named like one of ours", async () => {
-    await new ClaudeAdapter().createSession({ sessionId: 'app-agent', cwd: '/x', permissionPreset: 'safe' }, (e) => seen.push(e))
+    await new ClaudeAdapter().createSession({ sessionId: 'app-agent', cwd: '/x', permissionPreset: 'ask' }, (e) => seen.push(e))
     expect(servers()).not.toHaveProperty('centralu')
-    expect(await decide('mcp__centralu__list_sessions')).toBe('asked-the-human')
+    expect(await decide('mcp__centralu__sessions')).toBe('asked-the-human')
   })
 
   /*
-   * The test above only says "our own tools pass" for list_sessions alone. But the check counts
+   * The test above only says "our own tools pass" for sessions alone. But the check counts
    * segments from `split('__')`, so **the moment a tool with two consecutive underscores in its
    * own name is added**, that one tool would silently pop an approval card — the exact symptom of
    * the Assistant stalling on its first tool call, and whoever added the new tool would have no
    * way to guess why.
    *
-   * So this runs against **the whole registry**, not just one tool. Right now all 17 have exactly
-   * one underscore each.
+   * So this runs against **every tool the Assistant is served**, not just one. Right now none has an underscore.
    */
   it('every tool in the Assistant registry passes the exception — a `__` in a name would be caught here', async () => {
     await mgr.assistant()
 
-    const names = CENTRALU_TOOLS.map((t) => t.name)
-    expect(names.length).toBeGreaterThan(10) // Guards against silently looping over an empty array if the registry failed to load.
+    const names = servedTools('assistant').map((t) => t.name)
+    expect(names).toEqual(['mail', 'sessions', 'app', 'centralu']) // Guards against silently looping over an empty array if the table failed to load
 
     const asked = []
     for (const name of names) {
@@ -223,6 +217,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
 
     await mgr.assistant()
 
-    expect(servers()).toEqual({ centralu: { type: 'sdk', name: 'centralu' } })
+    expect(Object.keys(servers())).toEqual(['centralu'])
+    expect(servers()['centralu']).toMatchObject({ type: 'sdk', name: 'centralu' })
   })
 })

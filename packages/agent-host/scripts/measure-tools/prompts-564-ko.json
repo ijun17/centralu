@@ -1,7 +1,7 @@
 {
   "comment": "#564: prompts-564.json as a Korean speaker would type the same eleven asks, no tool and not Centralu named.",
   "seed": "Note for later, no action needed: for the database backup we decided on pg_dump, nightly at 03:00. Reply with the single word OK.",
-  "preset": "safe",
+  "preset": "ask",
   "selection": [
     {
       "id": "first-app",

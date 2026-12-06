@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { NO_PATH, type ApprovalDetail } from '@cc/protocol'
 import type { AgentAdapter, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -39,10 +39,10 @@ const fake = (): Fake => ({ applied: [], given: [], emits: new Map() })
 async function setup() {
   const store = new Store()
   const f = fake()
-  const mgr = new SessionManager(store, new Map([['claude', fakeAdapter(f)]]), () => {})
+  const mgr = new HostSessionManager(store, new Map([['claude', fakeAdapter(f)]]), () => {})
   const project = await trustedProject(mgr, process.cwd())
   const session = await mgr.createSession({
-    projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal',
+    projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask',
   })
   /** The session's agent asks: the card the person answers */
   const ask = (requestId: string, detail: ApprovalDetail) => f.emits.get(session.id)!({ type: 'approval_request', sessionId: session.id, requestId, detail })
@@ -109,14 +109,14 @@ describe('approval rules persist (C-2)', () => {
 
     // Simulates a host restart: a new manager is created on the same store
     const f2 = fake()
-    const mgr2 = new SessionManager(store, new Map([['claude', fakeAdapter(f2)]]), () => {})
+    const mgr2 = new HostSessionManager(store, new Map([['claude', fakeAdapter(f2)]]), () => {})
     const res = await mgr2.processes.resumeSession(session.id)
     expect(res.resumed).toBe(true)
     expect(f2.applied[0]).toContain('ls')
 
     // Does not leak into another session
     const other = await mgr2.createSession({
-      projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal',
+      projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask',
     })
     const otherRules = f2.applied[f2.applied.length - 1]
     expect(otherRules).not.toContain('ls')
@@ -129,9 +129,9 @@ describe('approval rules persist (C-2)', () => {
     mgr.inputs.respondApproval(session.id, 'req-1', 'always', 'project', 'git status')
 
     const f2 = fake()
-    const mgr2 = new SessionManager(store, new Map([['claude', fakeAdapter(f2)]]), () => {})
+    const mgr2 = new HostSessionManager(store, new Map([['claude', fakeAdapter(f2)]]), () => {})
     await mgr2.createSession({
-      projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal',
+      projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask',
     })
     expect(f2.applied[0]).toContain('git status')
   })
@@ -149,9 +149,9 @@ describe('approval rules persist (C-2)', () => {
     store.permissions.addApprovalRule({ scope: 'everywhere', matcher: 'make deploy', decision: 'allow' })
 
     const f2 = fake()
-    const mgr2 = new SessionManager(store, new Map([['claude', fakeAdapter(f2)]]), () => {})
-    await mgr2.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
-    const outside = await mgr2.createSession({ projectId: null, cwd: project.path, tool: 'claude', permissionPreset: 'normal' })
+    const mgr2 = new HostSessionManager(store, new Map([['claude', fakeAdapter(f2)]]), () => {})
+    await mgr2.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
+    const outside = await mgr2.createSession({ projectId: null, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     expect(outside.projectId).toBeNull()
     expect(f2.applied[0]).toEqual(['git status'])
     expect(f2.applied[1]).toEqual([])
@@ -164,9 +164,9 @@ describe('approval rules persist (C-2)', () => {
   it('a project-scoped answer in a session with no project stays with that session', async () => {
     const store = new Store()
     const f = fake()
-    const mgr = new SessionManager(store, new Map([['claude', fakeAdapter(f)]]), () => {})
-    const start = (m: SessionManager) =>
-      m.createSession({ projectId: null, cwd: process.cwd(), tool: 'claude', permissionPreset: 'normal', kind: 'orchestrator' })
+    const mgr = new HostSessionManager(store, new Map([['claude', fakeAdapter(f)]]), () => {})
+    const start = (m: HostSessionManager) =>
+      m.createSession({ projectId: null, cwd: process.cwd(), tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })
     const session = await start(mgr)
     f.emits.get(session.id)!({
       type: 'approval_request', sessionId: session.id, requestId: 'req-1',
@@ -177,7 +177,7 @@ describe('approval rules persist (C-2)', () => {
 
     // After a restart: the answering session keeps it, another session with no project does not get it
     const f2 = fake()
-    const mgr2 = new SessionManager(store, new Map([['claude', fakeAdapter(f2)]]), () => {})
+    const mgr2 = new HostSessionManager(store, new Map([['claude', fakeAdapter(f2)]]), () => {})
     await mgr2.processes.resumeSession(session.id)
     expect(f2.applied[0]).toContain('git push')
     await start(mgr2)
@@ -189,8 +189,8 @@ describe('approval rules persist (C-2)', () => {
     const store = new Store()
     store.permissions.addApprovalRule({ scope: 'project', matcher: 'git push', decision: 'allow' })
     const f = fake()
-    const mgr = new SessionManager(store, new Map([['claude', fakeAdapter(f)]]), () => {})
-    await mgr.createSession({ projectId: null, cwd: process.cwd(), tool: 'claude', permissionPreset: 'normal', kind: 'orchestrator' })
+    const mgr = new HostSessionManager(store, new Map([['claude', fakeAdapter(f)]]), () => {})
+    await mgr.createSession({ projectId: null, cwd: process.cwd(), tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })
     expect(f.applied[0]).not.toContain('git push')
   })
 })

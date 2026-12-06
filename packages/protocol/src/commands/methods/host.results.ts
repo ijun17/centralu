@@ -1,13 +1,11 @@
 import { z } from 'zod'
 import { DevTab, HostRequest, UpdateStatus } from '../../entities.js'
-import { LinkedAppCallResult, LinkedAppsResult } from '../../linked-apps.js'
+import { LinkedAppCallResult, LinkedAppsResult, LinkedApproveResult } from '../../linked-apps.js'
 import {
   HostActivity,
-  HostLastAnswerResult,
   HostReadSessionResult,
   HostRecallHit,
   HostSessionRow,
-  MachineAskConsent,
   MachineAutostartResult,
   MachineInfo,
   MachineInstallResult,
@@ -44,10 +42,7 @@ export const hostResults = {
   'machines.uninstall': MachineUninstallResult,
   'machines.autostart': MachineAutostartResult,
   'machines.activity': z.object({ activity: HostActivity.nullable() }),
-  'machines.hubAuto': z.object({ state: z.enum(['on', 'off', 'older', 'unreachable']) }),
-  'machines.setAsks': MachineInfo,
-  'machines.askConsents': z.array(MachineAskConsent),
-  'machines.withdrawAsk': z.object({ ok: z.literal(true) }),
+  'machines.hubAuto': z.object({ state: z.enum(['on', 'off', 'unreachable']) }),
   'host.activity': HostActivity,
   'host.sessions': z.array(HostSessionRow),
   'host.readSession': HostReadSessionResult,
@@ -69,8 +64,6 @@ export const hostResults = {
      */
     usedIds: z.array(z.string().max(16)).optional(),
   }),
-  'host.lastAnswer': HostLastAnswerResult,
-  'host.send': z.object({ ok: z.literal(true) }),
   'host.stop': z.union([
     z.object({ ok: z.literal(true) }),
     z.object({ ok: z.literal(false), busy: HostActivity, calls: z.number().int() }),
@@ -84,30 +77,24 @@ export const hostResults = {
   'host.revokeDevTab': z.object({ ok: z.literal(true) }),
   // `mail`: this host takes `host.mail`, so the hub's task for a child here says to mail
   // `apps`: this host answers `host.apps` and `host.appCall`
-  // `tasks`: this host takes the hub's tasks as mail and reports them back (`host.mail` with `task`)
-  // `lacks`: the offer's `open` tasks this host never received; an older host sends none
   // `host`: this host's id in mail addresses (`hubSelfId`), by which the hub reads its mail in the hub's terms
   'host.hubOffer': z.object({
     ok: z.literal(true),
     mail: z.boolean().optional(),
     apps: z.boolean().optional(),
-    tasks: z.boolean().optional(),
-    lacks: z.array(z.string().max(200)).max(500).optional(),
     host: z.string().max(200).optional(),
   }),
   // As `hub.mail` answers (machines-hub.ts `HubMailResult`, which the window's bundle leaves out)
   'host.mail': z.union([
-    z.object({ ok: z.literal(true), messageId: z.string().min(1).max(200), to: z.string().max(500), address: z.string().max(300).optional(), quiet: z.literal(true).optional() }),
+    z.object({ ok: z.literal(true), messageId: z.string().min(1).max(200), to: z.string().max(500), address: z.string().max(300) }),
     z.object({ ok: z.literal(false), why: z.string().min(1).max(100), text: z.string().max(4000) }),
   ]),
   'host.mailRows': z.object({ ok: z.literal(true) }),
   // The tasks moved; one this host does not have from that hub, or settled already, is left out
   'host.mailMove': z.union([z.object({ ok: z.literal(true), moved: z.number().int().min(0) }), z.object({ ok: z.literal(false), why: z.string().min(1).max(100), text: z.string().max(4000) })]),
-  'host.cards': z.object({ cards: z.array(z.object({ card: z.string().max(200), requestId: z.string().max(200), kind: z.enum(['question', 'approval']), answerable: z.boolean() })).max(50) }),
-  'host.answerCard': z.object({ ok: z.literal(true) }),
-  'host.stopTask': z.object({ stopped: z.boolean() }),
   'host.apps': LinkedAppsResult,
   'host.appCall': LinkedAppCallResult,
   'host.appCancel': z.object({ ok: z.literal(true) }),
   'host.appNotice': z.object({ ok: z.literal(true) }),
+  'host.approveAppCall': LinkedApproveResult,
 } as const

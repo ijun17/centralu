@@ -2,7 +2,6 @@ import { create } from 'zustand'
 import { isolatedListeners } from './isolated-listeners.js'
 import { errorMessage, DEFAULT_UI_PREFERENCES, notifyPolicyOf, parseUiPreferences } from '@cc/protocol/client'
 import type {
-  AppQuestion,
   ToolStatus,
   ExternalAppInfo,
   GridPanel,
@@ -180,8 +179,6 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     themeFiles: [] as ThemeFileEntry[],
     // What the last run showed stands in for a custom theme whose file is broken when the window starts (`cachedThemeFiles`)
     lastGoodThemes: cachedThemeFiles(),
-    appQuestions: [] as AppQuestion[],
-    appQuestionsVersion: 0,
     projectConsentsVersion: 0,
     skillProposals: [] as { name: string; content: string; why?: string; at?: number }[],
     history: {},
@@ -240,9 +237,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     agentVersions: null,
     toolSetups: {},
     mail: null,
-    mailThread: null,
-    mailTasks: null,
-    watches: {},
+    mailOpen: null,
     sleepPolicy: null,
     machines: {} as Record<string, MachineInfo>,
     machineAgentVersions: {} as Record<string, AgentVersions>,

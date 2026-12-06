@@ -3,7 +3,7 @@ import { launchRefusal } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { registeredTool } from '../adapters/registry.js'
 import { ASSISTANT_TOOL_KEY } from '../dev-services/store/settings.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import type { ProjectRegistry } from './project-registry.js'
 
 /**

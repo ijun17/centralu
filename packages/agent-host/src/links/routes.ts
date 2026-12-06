@@ -11,7 +11,7 @@ import type { Qualifier } from './qualifier.js'
  *   machine / merge   the optional `machine` parameter, the hub when absent / every reachable machine, combined by the router
  *   view   an app view's call, named by several ids (`keys`): the machine any names; ids of two machines, or of a machine and the hub, are refused: a view reaches only its own machine (plan §11)
  *   noRemote   like `session`/`project`, refused for a remote one: the answer is a path for this computer's OS
- *   chain   the machine named by `threadId`'s prefix when a mail id follows it (#2268; a hub's own id is shaped as a machine id too); the hub's own otherwise
+ *   chain   the machine named by `id`'s prefix when a mail id follows it (#2268; a hub's own id is shaped as a machine id too); the hub's own otherwise
  * `params` turns the hub's parameters into the remote's; `result` turns the answer into the hub's terms (`fields`, `each`).
  */
 
@@ -114,7 +114,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'agents.deleteSession': session(),
   'agents.archiveIfAtRest': session(),
   'agents.archiveLosses': session(),
-  'agents.deleteAgentChild': session(),
   'agents.exportHandoffRecord': session(),
   'agents.exportHandoffNote': session(),
   'agents.worktreeStatus': session(),
@@ -127,6 +126,7 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'agents.commands': session(),
   'attachments.save': session(),
   'sessions.rename': session(),
+  'sessions.setStarred': session(),
   'sessions.markRead': session(),
   'sessions.clearError': session(),
   'sessions.stopContinue': session(),
@@ -167,7 +167,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'projects.setTrusted': project(),
   'projects.setCommands': project(),
   'projects.setWorktreeSetup': project(),
-  'projects.setAgentInstructions': project(),
   'projects.gitStatus': project(projectInfo),
   // A remote address, nothing of this machine's ids in it
   'projects.origin': project(),
@@ -296,8 +295,6 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'apps.closeView': view(['instanceId']),
   // The hub's own leases; another machine's ids are passed over (views/view-host.ts `hold`)
   'apps.holdViews': HUB,
-  'apps.questions': HUB,
-  'apps.answerQuestion': HUB,
   'apps.importPrepare': HUB,
   'apps.importCommit': HUB,
   'apps.importCancel': HUB,
@@ -315,26 +312,11 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'workspace.save': HUB,
   'workspace.load': HUB,
   // The mailbox is the hub's: a linked machine's mail reaches it there (slice 4 of #1347)
-  'mail.list': HUB,
-  // Every machine's open work in one list (#2268, router.ts); a machine's chain opens there, to read only: reply and close are the hub's mailbox's,
-  // and the machine reads nothing in it for its own person (`lookIn`)
-  'mail.tasks': MERGE,
-  'mail.thread': {
-    kind: 'chain',
-    params: (p) => ({ ...p, lookIn: true }),
-    result: (r, q) => {
-      const v = q.mailThread(r)
-      return isObj(v) ? { ...v, lookIn: true, canReply: false } : v
-    },
-  },
-  'mail.reply': HUB,
-  'mail.close': HUB,
-  'mail.held': HUB,
-  'mail.resume': HUB,
-  'mail.wake': HUB,
-  // A watch lives on its owner's host (docs/plans/mailbox.md §18.6): the window lists the watches of the host it talks to
-  'watches.list': HUB,
-  'watches.cancel': HUB,
+  'mail.inbox': HUB,
+  // Every machine's open work in one list (#2268, router.ts); a machine's mail opens there (`<machine>.<mail id>`): reply and Done are the hub's mailbox's
+  'mail.read': { kind: 'chain', result: (r, q) => q.mailOpened(r) },
+  'mail.answer': HUB,
+  'mail.done': HUB,
   'grid.get': HUB,
   'grid.set': HUB,
   'prefs.get': HUB,
@@ -383,32 +365,24 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'machines.autostart': HUB,
   'machines.activity': HUB,
   'machines.hubAuto': HUB,
-  // The reverse direction's switch and pairs are this computer's own (#550)
-  'machines.setAsks': HUB,
-  'machines.askConsents': HUB,
-  'machines.withdrawAsk': HUB,
   // A hub offering itself to this host (#550): answered here, never passed on
   'host.hubOffer': HUB,
   // Mail from a hub to this host's sessions, and what became of mail that crossed (#2067 item 2): answered here, never passed on
   'host.mail': HUB,
   'host.mailRows': HUB,
   'host.mailMove': HUB,
-  'host.cards': HUB,
-  'host.answerCard': HUB,
-  'host.stopTask': HUB,
   // A project's app here used by the hub's sessions (#1938): answered here, never passed on
   'host.apps': HUB,
   'host.appCall': HUB,
   'host.appCancel': HUB,
   'host.appNotice': HUB,
+  'host.approveAppCall': HUB,
   // The hub's own answer; a hub asks a remote's through `machines.activity`
   'host.activity': HUB,
   // The hub's own sessions; the hub's Assistant asks each machine's directly (links/linked-sessions.ts, plan §12)
   'host.sessions': HUB,
   'host.readSession': HUB,
   'host.recall': HUB,
-  'host.lastAnswer': HUB,
-  'host.send': HUB,
   'host.hubAuto': HUB,
   'host.setHubAuto': HUB,
   'host.credentials': HUB,

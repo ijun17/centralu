@@ -8,7 +8,6 @@ import type { MailboxRecords } from './mailbox.js'
 import { asObj, filled, isObj } from '../../json-value.js'
 import { parseJson } from './json.js'
 import { SESSION_SETTING_OF } from './settings.js'
-import { agentInstructionsKey } from './projects.js'
 import { HUB_SELF_KEY } from './store-keys.js'
 import { STAMP_AHEAD_WINDOW_MS, stampAfter } from './archive-stamp.js'
 
@@ -194,7 +193,6 @@ export class TrashRecords {
       this.db.prepare(`DELETE FROM commit_sessions WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`UPDATE app_runs SET session_id = NULL WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`UPDATE app_runs SET caller_session_id = NULL WHERE caller_session_id = ?`).run(sessionId)
-      this.db.prepare(`DELETE FROM agent_start_requests WHERE caller_session_id = ?`).run(sessionId)
       /*
        * The mail it was a party to (#1347): its rows and its turns go with the
        * session. Its address is `session:<hostId>/<sessionId>`; the messages it sent stay while another
@@ -237,17 +235,6 @@ export class TrashRecords {
       return rows.length < chunk
     })
     while (!step()) await new Promise<void>((resolve) => setImmediate(resolve))
-  }
-
-  /**
-   * A trashed session keeps the tool's conversation file when deleted for good (#378). A delete the person asked
-   * for while the host's own was under way ends in the trash, with the person's choice: the host's had chosen to
-   * delete the file, which only the person may.
-   */
-  keepConversationFile(sessionId: string): void {
-    this.db
-      .prepare(`UPDATE sessions SET trash = json_set(trash, '$.removeExternal', json('false')) WHERE id = ? AND deleted_at IS NOT NULL AND json_valid(trash)`)
-      .run(sessionId)
   }
 
   isTrashed(sessionId: string): boolean {
@@ -398,8 +385,8 @@ export class TrashRecords {
       this.db.prepare(`DELETE FROM app_run_failures WHERE project_id = ? AND run_id NOT IN (SELECT id FROM app_runs)`).run(projectId)
       // Answers given to that project's apps' capabilities too (M4 D-4) — a folder registered again, even under the same id by a restore, is asked again
       this.db.prepare(`DELETE FROM app_permissions WHERE project_id = ?`).run(projectId)
-      // Its instructions for started agents (#1161 item 2) are a setting of the project, as its commands are a column
-      this.db.prepare(`DELETE FROM app_settings WHERE key = ?`).run(agentInstructionsKey(projectId))
+      // The instructions for agents an earlier build kept for it (#1161, removed): nothing reads them; a later contract step drops this (#2633)
+      this.db.prepare(`DELETE FROM app_settings WHERE key = ?`).run(`agent_instructions:${projectId}`)
       this.db.prepare(`DELETE FROM projects WHERE id = ?`).run(projectId)
     })
     tx()

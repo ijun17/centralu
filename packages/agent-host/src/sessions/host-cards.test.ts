@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
-import type { CapabilityQuestion } from '../apps/external/runtime.js'
 import { Store } from '../dev-services/store.js'
 import { HostCards, type HostAsk, type HostCardsHost } from './host-cards.js'
 
@@ -16,7 +15,7 @@ let events: NormalizedEvent[]
 let open: boolean
 let cards: HostCards
 
-const access: HostAsk['detail'] = { kind: 'project_access', access: 'delegate', from: { id: 'p1', name: 'One' }, to: { id: 'p2', name: 'Two', trusted: true }, text: 'One asks Two' }
+const access: HostAsk['detail'] = { kind: 'project_access', from: { id: 'p1', name: 'One' }, to: { id: 'p2', name: 'Two', trusted: true }, text: 'One asks Two' }
 
 beforeEach(() => {
   store = new Store()
@@ -28,7 +27,7 @@ beforeEach(() => {
     store: { sessions: { upsertSession: () => {} } } as unknown as Store,
     meta,
     emit: (e) => void events.push(e),
-    autoBoundaryOpen: () => open,
+    presetAsks: () => !open,
     applyStateHint: (e, m) => {
       if (e.type === 'approval_request') Object.assign(m, { pendingApproval: { requestId: e.requestId, detail: e.detail }, state: 'waiting_approval' })
       if (e.type === 'state_change') m.state = e.state
@@ -55,10 +54,14 @@ afterEach(() => store.close())
 const raised = () => events.filter((e) => e.type === 'approval_request').map((e) => (e as { requestId: string }).requestId)
 
 describe('the approval slot', () => {
-  it("an open auto boundary answers allow and raises nothing", async () => {
+  it("an action the session's preset does not ask about answers allow and raises nothing; a card with no action stands under every preset", async () => {
     open = true
-    expect(await cards.askHost('s', access)).toBe('allow')
+    expect(await cards.askHost('s', access, undefined, { action: 'projectAccess' })).toBe('allow')
     expect(events).toEqual([])
+    const asked = cards.askHost('s', access, undefined, { requestId: 'xp-1' })
+    expect(raised()).toEqual(['xp-1'])
+    cards.withdrawHostAsk('xp-1')
+    expect(await asked).toBeNull()
   })
 
   it('one card at a time: the next is raised when the first is withdrawn, which answers it with nothing', async () => {
@@ -113,16 +116,6 @@ describe('the approval slot', () => {
     expect(events.at(-2)).toEqual({ type: 'state_change', sessionId: 's', state: 'idle' })
   })
 
-  it("an app's capability question stopped the same way leaves the same rest (#428)", async () => {
-    const stop = new AbortController()
-    const q = { app: { appId: 'a1', projectId: 'p1' }, appName: 'App', capability: 'read', text: 'App reads', origin: { kind: 'session', sessionId: 's' }, askedAt: 1, expiresAt: 2 } as CapabilityQuestion
-    const asked = cards.askCapability(q, stop.signal)
-    turnEnds()
-    stop.abort()
-    expect(await asked).toBeNull()
-    expect(meta.get('s')).toMatchObject({ state: 'idle', pendingApproval: null })
-  })
-
   it('a handoff moves a standing card: the original rests, the heir shows it as raised between turns (#693)', () => {
     meta.set('h', { id: 'h', state: 'idle', pendingApproval: null } as unknown as SessionInfo)
     meta.get('s')!.state = 'idle'
@@ -136,24 +129,3 @@ describe('the approval slot', () => {
   })
 })
 
-describe("the screen's capability questions (M4 D-4)", () => {
-  const question = (origin: CapabilityQuestion['origin']): CapabilityQuestion =>
-    ({ app: { appId: 'a1', projectId: 'p1' }, appName: 'App', capability: 'read', text: 'App reads', origin, askedAt: 1, expiresAt: 2 }) as CapabilityQuestion
-
-  it('a chain started from a view asks the screen, and the answer goes back once', async () => {
-    const answer = cards.askCapability(question({ kind: 'view', app: { appId: 'a1', projectId: 'p1' } } as CapabilityQuestion['origin']), new AbortController().signal)
-    const [q] = cards.appQuestionList()
-    expect(q).toMatchObject({ app: { appId: 'a1', projectId: 'p1', name: 'App' }, capability: 'read', origin: { appId: 'a1', projectId: 'p1' } })
-    cards.answerAppQuestion(q!.id, 'allow')
-    expect(await answer).toBe('allow')
-    expect(events.filter((e) => e.type === 'external_app_questions_changed')).toHaveLength(2)
-    expect(() => cards.answerAppQuestion(q!.id, 'deny')).toThrow('That question is no longer open — it timed out, or the app stopped waiting')
-  })
-
-  it("a session's chain raises the card in that session, and its always is an allow", async () => {
-    const answer = cards.askCapability(question({ kind: 'session', sessionId: 's' } as CapabilityQuestion['origin']), new AbortController().signal)
-    const [id] = raised()
-    cards.hostAsks.get(id!)!.resolve('always')
-    expect(await answer).toBe('allow')
-  })
-})

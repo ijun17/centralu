@@ -47,7 +47,7 @@ the person's Continue would.
   so there the line is written: it is the row that carries the conversation past the mark of the list still standing. Nothing expires: a list is the next start's, whenever it comes,
   on that machine's own clock. A list of another format continues nothing and is left to the host that wrote it.
 - **Continued.** A listed session the start finds mid-turn with no process stays `working` (no "stopped" mark, no quit
-  notice), its owed report and its delegated turn kept, and once the start is done it is woken
+  notice), the mail it owes kept open, and once the start is done it is woken
   (by the one continue engine, `TurnContinue.wakeAfterUpdate`, [auto-continue.md](auto-continue.md): a few at a time, below)
   and given Centralu's note through Centralu's channel (`deliverMail`, no message of the person's): "Centralu on this
   machine was updated while your turn was running, which stopped the turn before it finished. Continue where you stopped.
@@ -56,10 +56,9 @@ the person's Continue would.
   not read the turn as ended, and the note goes in once. A window wakes nothing when the machine is back (#2538): the
   machine continues it. The conversation shows "Centralu was updated during this turn, which stopped it; Centralu
   continued it on the new version."
-- **The stop keeps what is owed.** A quitting host's failed delegation waits no longer settle the child's report or
-  turn (`DelegationFlow`, `closing`): the next start decides, from the marks the store kept, whether the turn is told as
-  stopped (a quit) or continued (an update). Work the person owns gets no "stopped" report in their Inbox; its one report
-  is the continued turn's end.
+- **The stop keeps what is owed.** A quit or an update settles nothing a session owes: its stop is no Stop, error or
+  limit, so no sender is told (W19 is for those, archive and delete; `stopReason` in `mail/host-mail.ts`), and the mail
+  it owes a reply to stays open for the continued turn, reminded as any mail is.
 - **What else the stop ended** (#1902). Measured on real hosts, an update used to lose three things without a word to the
   agent: a background task of a session whose turn had ended (a dev server, a watcher; the store's record of it was
   overwritten with an empty list at the next start), a question card (the CLI wrote "The user doesn't want to proceed…
@@ -134,27 +133,22 @@ the person's Continue would.
   Stop, it was archived or deleted. A Stop still on its way when the host stops is not taken: that session is listed and
   continued. A session whose turn had ended but whose background work (a dev server, a watcher) still ran loses that
   work with its process and is not continued as a turn, but its agent is told (above). One whose tool cannot take it up again
-  ends as a crash's does (`turnLostInSwap`): `quit`, and its report or its requester told it stopped.
+  ends as a crash's does (`turnLostInSwap`): `quit`; the mail it owes stays open, and the reminder covers it.
 - **A swap's cut was continued the same way** (#1966). Between #1895 step 4 PR 1 and PR 5 a swap's drain was a stop for
   an update, so the turns it cut were listed and continued as above, through the same door (`TurnContinue.wakeAfterUpdate`),
   the state kept `working` while the new process comes up (`continuingTurns`). No host is drained for a swap since PR 5
   ([front-door.md](front-door.md)). A turn cut by the person's own quit (`markQuit`, no list) is not continued, as before (#1947).
 - **Its caller hears nothing of the cut** (#1966). The update used to send one notice per cut child, each waking the parent's turn
-  for no decision. Now the parent is told nothing until the continued turn ends; that report carries one line, "An update of
-  Centralu cut this turn and Centralu continued it." (`TurnStarter.cut`, set before the Continue goes in and dropped if it fails, `ChildOwnership.noteContinuedCut`; the machine's host
-  says it on the ending event, `TurnWho.cut`, so a hub carries it on that one turn's report whether or not its link caught the turn mid-way).
-  Every session whose turn Centralu cut is continued, the person's own sessions too, not only children: Centralu cut it, the person did not stop it (owner, #1966). A turn that cannot be
-  continued ends as a stopped turn and is told as such (above): one report for that child, which the parent is owed anyway. A caller on the hub (a child start_agent made there) is not
-  told that the link dropped: its task is the machine's mail, reported by that machine when the continued turn ends (#1948 step 6). The new host's `hello_ok`
-  names the turns it continues from its start on, before it answers any hello, whether or not the Continue is in yet
-  (`updateContinued`, with when its start took each up, on its clock; one that turns out lost is no longer named), so
-  the order of the Continue and the reconnect does not matter; once the link is back and the child is in
-  its turn again and named there, its report is marked as continued (above). An
-  update that ends with the machine not back lets the link go, and the drop is told then. Either way the report it is
-  owed is the continued turn's end: one report, never "finished" for the cut.
+  for no decision. Now the caller waits for the child's reply as for any mail. The continued turn is marked on its ending event
+  (`TurnStarter.cut`, set before the Continue goes in and dropped if it fails, `ChildOwnership.noteContinuedCut`; a machine's host
+  says it as `TurnWho.cut`). Every session whose turn Centralu cut is continued, the person's own sessions too, not only children:
+  Centralu cut it, the person did not stop it (owner, #1966). A caller on the hub (a child its `sessions start` made on a machine) is
+  not told that the link dropped. The new host's `hello_ok` names the turns it continues from its start on, before it answers any
+  hello, whether or not the Continue is in yet (`updateContinued`, with when its start took each up, on its clock; one that turns out
+  lost is no longer named), so the order of the Continue and the reconnect does not matter. An update that ends with the machine not
+  back lets the link go, and the drop is told then.
 - **What it does not cover.** A child on the machine found at rest when the link is back after it could not be
-  continued is reported as at rest, as before: neither `host.sessions` nor the hello carries the loss (one whose
-  continued turn ended meanwhile is reported finished, which it is). A machine whose host predates #1618 lists nothing as
+  continued reads as at rest: neither `host.sessions` nor the hello carries the loss. A machine whose host predates #1618 lists nothing as
   it stops; the hub's sentence then says the turns were lost, and a caller on the hub hears the drop as before.
   `pnpm remote-dev` (`dev-build.ts`) goes through the update's steps, so its stop is for an update too: the turns running
   are listed and the dev build's host continues them like any next host.

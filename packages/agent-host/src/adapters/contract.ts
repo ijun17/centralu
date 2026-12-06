@@ -13,8 +13,7 @@ import type {
   ToolDescriptor,
   ToolSetup,
 } from '@cc/protocol'
-import type { ToolProfile } from '../apps/contract.js'
-import type { CentraluTools } from './contract/centralu-tools.js'
+import type { RoleName, Standing, ToolOutput } from '../apps/contract.js'
 import type { AgentProcess, AgentSpawnSpec } from './contract/process.js'
 import type { SessionApps } from './contract/session-apps.js'
 import type { AdapterSurface } from './contract/surface.js'
@@ -125,13 +124,6 @@ export type CreateSessionOpts = {
    *    value: touching the thread's sandbox would only end up overriding the user's own settings.
    */
   readableDirs?: string[]
-  /**
-   * Paths this session was given to read **after it started** (#371 part B): the output files another project named
-   * in its answer to this session's ask_project. Asked on every read, since grants arrive mid-turn and
-   * `readableDirs` is fixed when the process starts. Claude uses it in `canUseTool` (a read outside the folder lands
-   * there and is allowed without a card when this says yes); Codex does not restrict reads, so it has no use for it.
-   */
-  mayRead?: (path: string) => boolean
   resumeExternalId?: string
   /**
    * The running cost of the conversation, for a tool that reports only its total (an ACP tool's `usage_update.cost`, OpenCode's):
@@ -152,8 +144,8 @@ export type CreateSessionOpts = {
    * starts, #297), so what that version does can be counted on from the first input. Absent when unknown; the process's own word wins
    */
   agentVersion?: string
-  /** If given, this session receives Centralu's own tools — each adapter attaches them its own way */
-  centraluTools?: CentraluTools
+  /** If given, this session receives Centralu's own tools: each adapter attaches them its own way, and every call goes through `run` */
+  centraluTools?: SessionToolCalls
   /**
    * External apps of this session (M4 A-5), reached through Centralu's `app` tool (#2231). The adapter only tells the
    * host which card a call is and stops the calls with the session (`SessionApps`).
@@ -163,24 +155,6 @@ export type CreateSessionOpts = {
    * becomes a user-folder app and arrives through `apps` instead (M4 A-7), so its calls go through mediation and logging.
    */
   apps?: SessionApps
-  /**
-   * The JSON schema this session's answer must follow (M4 D-1 — an agent an app asked for by
-   * giving a `schema`). The root is an object.
-   *
-   * The two tools take it in different places: Claude receives it only **when starting the
-   * query** (`outputFormat`, per query). Codex receives it **per turn** (`outputSchema` on
-   * `turn/start`). So an app's request is always given to a fresh session per request — the format
-   * of a running session cannot be changed mid-flight. A turn answered with the schema arrives as
-   * `turn_complete.output` (Claude) — for Codex, the last message itself is that JSON.
-   */
-  outputSchema?: Record<string, unknown>
-  /**
-   * Which bundle of tools is received (#69). 'assistant' gets all of them; 'reader' is an ordinary
-   * session's light set (#320), with ask_project and start_agent beside it. Only meaningful when centraluTools is present. Both exposure and execution use the same decision
-   * (profileAllows) — narrowing only the exposure would let a caller who already knows the name
-   * just call it anyway.
-   */
-  toolProfile?: ToolProfile
   /**
    * The role description the app vouches for. **Appended** to the tool's default prompt.
    *
@@ -215,9 +189,12 @@ export function readsRepoFiles(opts: Pick<CreateSessionOpts, 'projectTrusted' | 
   return opts.projectTrusted === true && !opts.noSettingFiles
 }
 
-/** The seat a session's Centralu tools are for: the Assistant's when the caller named none. One answer for the adapters (the tools' server, Claude's disallowed tools, Codex's instructions) */
-export function toolProfileOf(opts: Pick<CreateSessionOpts, 'toolProfile'>): ToolProfile {
-  return opts.toolProfile ?? 'assistant'
+/** A session's Centralu tools as an adapter serves them: its role (which tools it is served) and the one door every call goes through */
+export type SessionToolCalls = {
+  role: RoleName
+  /** Where the session stands (its level), which its sessions tool's description says; a session the person started when absent */
+  standing?: Standing
+  run(name: string, input: Record<string, unknown>, call?: { signal?: AbortSignal; callId?: string; waitMs?: number }): Promise<ToolOutput>
 }
 
 /**
@@ -237,7 +214,7 @@ export function hostAccessEnv(access: CreateSessionOpts['hostAccess']): Record<s
  */
 export type LaunchSettings = Pick<
   CreateSessionOpts,
-  'cwd' | 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset' | 'projectTrusted' | 'noSettingFiles' | 'toolProfile' | 'noCodeIntelligence'
+  'cwd' | 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset' | 'projectTrusted' | 'noSettingFiles' | 'noCodeIntelligence'
 >
 
 /** A single previous session kept by the tool (a tool's own type never reaches this far) */
@@ -321,8 +298,6 @@ export type InputOrigin = { kind: 'human' } | { kind: 'channel'; server: 'centra
 export interface SessionHandle {
   readonly sessionId: string
   readonly externalId: string | null
-  /** Limits the parent should know before delegating more work; decided by the adapter's effective settings. */
-  delegationNotice?(): string | undefined
   /**
    * `id`: a name the host gives the input, which `turnInputs` then reports back (a UUID). `quiet`: appended to the conversation without
    * starting a turn, and read with the next message that does (Claude's `shouldQuery: false`). Only an adapter with `quietInput` takes
@@ -341,7 +316,7 @@ export interface SessionHandle {
   nudge?(text: string): boolean | Promise<boolean>
   /**
    * How many inputs the host handed to the tool that no turn has answered yet and that are not the turn that just ended: queued behind a running turn, or
-   * written and not yet started. Asked when a turn ends, to send a note of the host's own (`compact_self`'s `then`) after them and not beside them, and to
+   * written and not yet started. Asked when a turn ends, to send a note of the host's own (`sessions` compact's `then`) after them and not beside them, and to
    * tell a turn the tool ran on its own while one of them waits from the work's end (#2318). Absent: the tool cannot say
    */
   queuedInputs?(): number
@@ -384,7 +359,7 @@ export interface SessionHandle {
   /**
    * The input that makes this session's tool compact (#1451), for a tool that can only say so per process (ACP: from the
    * commands its agent advertised, docs/plans/acp-adapter.md §5.6). `null`: the tool has no compact command, so Centralu never
-   * compacts the session and `compact_self` answers that it cannot. Absent: `AgentAdapter.compactCommand` decides.
+   * compacts the session and `sessions` compact answers that it cannot. Absent: `AgentAdapter.compactCommand` decides.
    */
   compactCommand?(focus: string | null): string | null
   /**
@@ -395,13 +370,6 @@ export interface SessionHandle {
    * background resume) comes as a `settings_changed` the tool made. Left unimplemented by a tool that always runs what it is asked.
    */
   takeOpenedSettings?(): { model: string | null; effort: string | null } | null
-  /**
-   * The preset the session is set to now, for the one grant that is decided on the host's side of a call and needs no
-   * new process: `edits` (#1525) differs from `normal` only in what the adapter answers itself, so lowering `edits` to
-   * `normal` (or raising `normal` to `edits`) takes effect at once, in the next call. Called with every saved change of
-   * the preset; a change that does alter the launch still restarts the process (`settingsDrifted`)
-   */
-  setPermissionPreset?(preset: PermissionPreset): void
   /** Changes model or permission (starting next turn). Left unimplemented if unsupported */
   updateSettings?(settings: {
     model?: string | null
@@ -425,13 +393,6 @@ export interface SessionHandle {
    * tasks it held as ended (`stopped`) — the work went with the process (measured for both tools).
    */
   stopBackgroundTask?(taskId: string): Promise<void>
-  /**
-   * Whether this live agent runs under the person's own setting that lets it act without asking (#2231): Claude's
-   * `bypassPermissions` mode, Codex's `approval_policy = "never"`, read where the preset leaves the choice to the person
-   * (`normal`, `edits`). The host asks about an app call under those presets unless this says so, as each CLI's own card
-   * did. An adapter that cannot tell leaves it out, which reads as no.
-   */
-  bypassesApprovals?(): boolean
   dispose(): Promise<void>
 }
 

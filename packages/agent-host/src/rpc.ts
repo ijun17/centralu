@@ -4,7 +4,7 @@ import { relative } from 'node:path'
 import type { z } from 'zod'
 import { ThemeFiles } from './themes.js'
 import { RpcMethods, handoffPrompt, hubAutoOf, noSuchAppText, type LinkedAppNoticeParams, type RpcMethodName, sameApp } from '@cc/protocol'
-import type { SessionManager } from './sessions/manager.js'
+import type { HostSessionManager } from './host-session-manager.js'
 import { searchFiles } from './dev-services/file-search.js'
 import type { TerminalHandle, TerminalService } from './dev-services/terminal.js'
 import type { CommandRunner } from './dev-services/commands.js'
@@ -34,17 +34,14 @@ import { openHomeView } from './app-home-view.js'
 import { askBuilder, sendErrorToBuilder, type BuilderRequestDeps } from './builder-requests.js'
 import type { ScriptTextCall } from './links/routes.js'
 import { setPreferences } from './links/hub-settings.js'
-import { centraluToolSchemas } from './sessions/centralu-tools.js'
+import { servedTools } from './tools/runner.js'
 import type { AgentAdapter, ToolSetupControl } from './adapters/contract.js'
 import type { ViewHost } from './views/view-host.js'
 import type { MailPerson } from './mail/person.js'
-import type { Watches } from './mail/watches.js'
-import { sessionAddress } from './mail/address.js'
 import type { MailAcross } from './mail/across.js'
 import type { LinkedAppCalls } from './links/linked-app-calls.js'
 import type { InlineViews } from './inline-views.js'
 import type { CredentialsReport } from './lifecycle/serve-credentials.js'
-import { retiredMethodAnswer } from './transport/retired-methods.js'
 import type {
   HostActivity,
   HostHandover,
@@ -133,7 +130,7 @@ export type RpcServices = {
    * Mail across linked machines (#2067 item 2, mail/across.ts): `host.mail` and `host.mailRows` from the hub that offered
    * on the connection they came in on, and from no other. Without it both are refused, as a build from before them
    */
-  mailAcross?: Pick<MailAcross, 'fromHub' | 'rows' | 'moveFromHub' | 'lacking' | 'hostId'>
+  mailAcross?: Pick<MailAcross, 'fromHub' | 'rows' | 'moveFromHub' | 'hostId'>
   /**
    * This host's project apps used by the hub's sessions (#1938, docs/plans/remote-hub.md §13): `host.apps`, `host.appCall`
    * and `host.appCancel` from the hub that offered apps on the connection they came in on, and from no other; and a hub's
@@ -142,8 +139,6 @@ export type RpcServices = {
   appsAcross?: { calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>; notice(hub: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void> }
   /** The person's side of the mailbox (#1347, mail/person.ts); without it this host has no Inbox mail */
   mail?: MailPerson
-  /** The watches sessions keep (#1324, mail/watches.ts): the person lists and cancels them where they look at the session */
-  watches?: Pick<Watches, 'views' | 'cancel'>
   /** The calls of the limited credential waiting for the person (#1405, host-requests.ts) */
   requests?: Pick<HostRequests, 'list' | 'answer'>
   /** A `centralu serve` host's full credentials as the launcher lists them (#1405, `host.credentials`); absent or null: none */
@@ -180,29 +175,23 @@ export type MachinesPort = {
   autostart(id: string, on?: boolean): Promise<MachineAutostartResult>
   activity(id: string): Promise<HostActivity | null>
   /** That machine's "Allow auto from a linked computer", read or set over the link (#1273) */
-  hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'older' | 'unreachable'>
-  /** The reverse direction's switch for one machine (#550) */
-  setAsks(id: string, on: boolean): Promise<MachineInfo>
+  hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'unreachable'>
   /** Every connected machine on an older release starts following this hub's version (#1508), as automatic updates went on */
   followHub?(): void
 }
 
 /** RPC routing. Parameters are validated exactly once, at the boundary (docs/protocol.md §4) */
 export function createRpcHandler(
-  mgr: SessionManager,
+  mgr: HostSessionManager,
   adapters: Map<ToolName, AgentAdapter>,
-  { settleDeletedProjects, deleteOutlook, terminals, updates, commands, externalApps, views, inlineViews, themes, agentVersions, signIns, sleeper, machines, stopHost, stopGate, handover, systemEnding, devTabs, activity, updateApply, hubs, mailAcross, appsAcross, mail, watches, requests, serveCredentials }: RpcServices = {},
+  { settleDeletedProjects, deleteOutlook, terminals, updates, commands, externalApps, views, inlineViews, themes, agentVersions, signIns, sleeper, machines, stopHost, stopGate, handover, systemEnding, devTabs, activity, updateApply, hubs, mailAcross, appsAcross, mail, requests, serveCredentials }: RpcServices = {},
 ) {
   const reportUiCrash = createUiCrashLog((line) => console.error(line))
-  /**
-   * The Centralu tools the bridge offers a session (`assistant.tools`): the full list when no session is given
-   * (for compatibility), only that session's bundle when one is known (#69: the manager takes a subset), and nothing for a session
-   * with no bundle, since the full list would advertise tools its calls are refused
-   */
+  /** The Centralu tools the bridge offers a session (`assistant.tools`): its role's, nothing for a session that is not here */
   const sessionToolSchemas = (sessionId: string | undefined) => {
-    if (!sessionId) return centraluToolSchemas('assistant')
-    const profile = mgr.tools.toolProfileOf(sessionId)
-    return profile ? centraluToolSchemas(profile) : []
+    const role = sessionId ? mgr.tools.roleOf(sessionId) : null
+    const m = sessionId ? mgr.listSessions().find((s) => s.id === sessionId) : undefined
+    return role ? servedTools(role, mgr.tools.standingOf(m ?? {})).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) : []
   }
   const requireThemes = (): ThemeFiles => {
     if (!themes) throw rpcError('Theme files are unavailable')
@@ -287,17 +276,6 @@ export function createRpcHandler(
       requireAgentVersions().setAutoApply(RpcMethods['agents.setAutoApplyVersions'].params.parse(p).enabled),
     'agents.applyVersions': async (p: unknown) => requireAgentVersions().applyNow({ keepQuiet: RpcMethods['agents.applyVersions'].params.parse(p).keepQuiet === true }),
     'agents.setSleepPolicy': async (p: unknown) => requireSleeper().setAfterMinutes(RpcMethods['agents.setSleepPolicy'].params.parse(p).afterMinutes),
-    'mail.resume': async (p: unknown) => {
-      requireMail().resume(RpcMethods['mail.resume'].params.parse(p))
-      return { ok: true as const }
-    },
-    'mail.wake': async (p: unknown) => {
-      requireMail().wake(RpcMethods['mail.wake'].params.parse(p).wake)
-      return { ok: true as const }
-    },
-    // A host without watches (a test's) lists none and cancels nothing
-    'watches.list': async (p: unknown) => ({ watches: watches?.views(RpcMethods['watches.list'].params.parse(p).sessionId) ?? [] }),
-    'watches.cancel': async (p: unknown) => ({ cancelled: (watches?.cancel(RpcMethods['watches.cancel'].params.parse(p).id, 'person') ?? 'ended') !== 'ended' }),
     'apps.inlineViews': async (p: unknown) => inlineViews?.list(RpcMethods['apps.inlineViews'].params.parse(p).sessionId) ?? [],
     'apps.importPrepare': async (p: unknown) => requireExternalApps().prepareImport(RpcMethods['apps.importPrepare'].params.parse(p).source),
     'apps.importCancel': async (p: unknown) => {
@@ -375,20 +353,24 @@ export function createRpcHandler(
     'agents.respondApproval': async ({ sessionId, requestId, decision, scope, matcher }) => ack(mgr.inputs.respondApproval(sessionId, requestId, decision, scope, matcher)),
     'agents.answerQuestion': async ({ sessionId, requestId, answers }) => ack(mgr.inputs.answerQuestion(sessionId, requestId, answers)),
     'agents.models': async (p) => mgr.toolQueries.listModels(p.tool),
-    'agents.interrupt': async (p) => ack(mgr.inputs.interrupt(p.sessionId)),
+    // `by`: a session on a hub stopped it (`LinkedSessions.interrupt`), which its stop notice names (W19)
+    'agents.interrupt': async (p) => {
+      if (p.by) mgr.mail.stoppedBy(p.sessionId, p.by)
+      return ack(mgr.inputs.interrupt(p.sessionId))
+    },
     'agents.stopBackgroundTask': async ({ sessionId, taskId }) => ack(await mgr.sessionSettings.stopBackgroundTask(sessionId, taskId)),
     'agents.clearBackgroundTasks': async (p) => ack(mgr.sessionSettings.clearBackgroundTasks(p.sessionId)),
     // Deleting moves the session to the trash (#204); only the trash.* methods below remove anything for good
-    'agents.deleteSession': async ({ sessionId, deleteWorktree, deleteExternal }) => ack(await mgr.trash.trashSession(sessionId, deleteWorktree, deleteExternal)),
+    'agents.deleteSession': async ({ sessionId, deleteWorktree, deleteExternal }) => {
+      return ack(await mgr.trash.trashSession(sessionId, deleteWorktree, deleteExternal))
+    },
     // The window's archive of a session that looks idle: only when nothing is lost (#1512)
-    'agents.archiveIfAtRest': async ({ sessionId, deleteExternal }) => mgr.trash.archiveIfAtRest(sessionId, deleteExternal),
+    'agents.archiveIfAtRest': async ({ sessionId, deleteExternal }) => {
+      return mgr.trash.archiveIfAtRest(sessionId, deleteExternal)
+    },
     // What the window's archive dialog lists before it moves anything (#1595)
     'agents.archiveLosses': async ({ sessionId }) => {
       return { asks: mgr.trash.archiveLosses(sessionId) }
-    },
-    // A hub's start_agent child deleted with the worktree made for it, when nothing would be lost (#1161 item 3)
-    'agents.deleteAgentChild': async ({ sessionId, worktreeBranch }) => {
-      return mgr.worktrees.deleteHubChild(sessionId, worktreeBranch)
     },
     'agents.exportHandoffRecord': async ({ sessionId, toTool }) => {
       return mgr.handoffNotes.exportHandoffRecord(sessionId, toTool)
@@ -435,9 +417,8 @@ export function createRpcHandler(
        * through whole means this spot never needs fixing again as more settings are added.
        */
       const { sessionId, by, ...settings } = p
-      // `by` comes only from a hub's Assistant, which directs no Assistant nor coordinator here (#1941)
+      // `by` comes only from a hub's Assistant, which directs no Assistant here (#1941)
       if (by) mgr.linkedHost.directedFromHub(sessionId)
-      // `orchestrator` is the same hand under the role's old name, from a hub of beta.57 to beta.84 (#2532)
       return await mgr.updateSettings(sessionId, settings, by ? 'assistant' : 'person')
     },
     'agents.switchTool': async ({ sessionId, tool }) => {
@@ -511,17 +492,12 @@ export function createRpcHandler(
     'messages.search': async ({ query, limit }) => {
       return mgr.searchMessages(query, limit)
     },
-    'mail.list': async () => requireMail().list(),
-    'mail.tasks': async () => requireMail().tasks(),
-    'mail.thread': async ({ threadId, after, all, tail, before, lookIn }) => {
-      return requireMail().thread(threadId, { after, all, tail, before, lookIn })
-    },
-    'mail.reply': async ({ threadId, text, kind, answers }) => {
-      return requireMail().reply(threadId, text, kind, answers)
-    },
-    'mail.close': async ({ threadId, outcome }) => requireMail().close(threadId, outcome),
-    'mail.held': async ({ action, recipient, messageIds }) => {
-      return requireMail().held(action, recipient, messageIds)
+    'mail.inbox': async ({ before }) => requireMail().inbox(before),
+    'mail.read': async ({ id }) => requireMail().read(id),
+    'mail.answer': async ({ id, text, choice }) => requireMail().answer(id, text, choice),
+    'mail.done': async ({ id }) => {
+      requireMail().done(id)
+      return { ok: true as const }
     },
     'approvals.deleteRule': async (p) => ack(mgr.approvalRules.deleteApprovalRule(p.id)),
     'workspace.save': async (p) => ack(mgr.prefs.saveWorkspace(p.layout)),
@@ -686,8 +662,6 @@ export function createRpcHandler(
     },
     // A capability question (M4 D-4) — one from a chain started by a view. One started by a session
     // comes through `agents.respondApproval` as that session's own approval card
-    'apps.questions': async () => mgr.hostCards.appQuestionList(),
-    'apps.answerQuestion': async ({ questionId, decision }) => ack(mgr.hostCards.answerAppQuestion(questionId, decision)),
     'apps.permissions': async ({ appId, projectId }) => {
       return requireExternalApps().permissions({ appId, projectId })
     },
@@ -729,22 +703,7 @@ export function createRpcHandler(
       } catch {
         // No such project — nothing to clean up
       }
-      // Its name before it goes, for the notice the senders of its held mail get once it is gone (§7.4)
-      const name = mail?.projectName(projectId)
-      const gone = () => {
-        try {
-          mgr.cwdOfProject(projectId)
-          return false
-        } catch {
-          return true
-        }
-      }
-      try {
-        await mgr.deleteProject(projectId)
-      } finally {
-        // Also after a deletion that failed part way, once the project is gone: its held mail must not wait for a trust that cannot come
-        if (name !== undefined && gone()) mail?.projectDeleted(projectId, name)
-      }
+      await mgr.deleteProject(projectId)
       if (cwd !== null) {
         terminals?.closeCwd(cwd)
         commands?.stopCwd(cwd)
@@ -757,8 +716,6 @@ export function createRpcHandler(
     'projects.setTrusted': async ({ projectId, trusted }) => {
       // The toggle answers at once; the project's idle sessions restart behind it (#663)
       void mgr.setProjectTrusted(projectId, trusted).catch((err) => console.error('[sessions] restarting for a trust change failed:', err))
-      // The trust is written by now: what the project's sessions sent that waited for it goes, in order (§7.4)
-      if (trusted) mail?.trusted(projectId)
       externalApps?.refresh()
       return { ok: true as const }
     },
@@ -769,7 +726,6 @@ export function createRpcHandler(
       return mgr.projectRegistry.setProjectCommands(projectId, saved)
     },
     'worktrees.setTrunk': async ({ projectId, baseBranch }) => ack(await mgr.projectRegistry.setWorktreeTrunk(projectId, baseBranch)),
-    'projects.setAgentInstructions': async ({ projectId, text }) => ack(mgr.projectRegistry.setAgentInstructions(projectId, text)),
     'projects.setWorktreeSetup': async ({ projectId, setup }) => ack(mgr.projectRegistry.setWorktreeSetup(projectId, setup)),
     'sessions.reorder': async ({ projectId, orderedIds }) => {
       return mgr.layout.reorderSessions(projectId, orderedIds)
@@ -779,6 +735,7 @@ export function createRpcHandler(
     },
     'sessions.list': async () => mgr.listSessions(),
     'sessions.rename': async ({ sessionId, name }) => ack(mgr.rename(sessionId, name)),
+    'sessions.setStarred': async ({ sessionId, starred }) => ack(mgr.setStarred(sessionId, starred)),
     'sessions.clearError': async ({ sessionId, seq }) => {
       return { ok: true as const, ...mgr.clearError(sessionId, seq) }
     },
@@ -892,8 +849,6 @@ export function createRpcHandler(
     'machines.sshHosts': async () => requireMachines().sshHosts(),
     'machines.remove': async ({ machineId }) => {
       await requireMachines().remove(machineId)
-      // Its asks' cards close with it (#550)
-      mgr.closeMachineAskCards(machineId)
       return { ok: true as const }
     },
     'machines.revokeCredential': async ({ machineId, credentialId }) => {
@@ -916,29 +871,13 @@ export function createRpcHandler(
     'machines.hubAuto': async ({ machineId, allowed }) => {
       return { state: await requireMachines().hubAuto(machineId, allowed) }
     },
-    // The reverse direction (#550): the switch per machine, and the pairs approved on this computer's card
-    'machines.setAsks': async ({ machineId, on }) => {
-      const machine = await requireMachines().setAsks(machineId, on)
-      // Off closes what still stands: the card would only be refused once answered (#550)
-      if (!on) mgr.closeMachineAskCards(machineId)
-      return machine
-    },
-    'machines.askConsents': async () => {
-      const names = new Map((machines?.list() ?? []).map((m) => [m.id, m.name]))
-      return mgr.machineAskConsents((id) => names.get(id))
-    },
-    'machines.withdrawAsk': async ({ machineId, sessionId, projectId }) => ack(mgr.withdrawMachineAsk(machineId, sessionId, projectId)),
     'host.hubOffer': async (p, ctx) => {
       const offer = p
       if (hubs && ctx) hubs.offer(ctx.client, offer)
-      // A hub's task for a child here says to mail its parent when this host takes mail from it (#2067 item 2); its tasks come as mail (#1948 step 6);
-      // `host` names this host's sessions in its mail, which the hub's Tasks reads in the hub's terms (#2268)
-      // The hub's open tasks that never arrived here (#2289): it deletes its copies of them
-      const lacks = mailAcross && hubs && offer.open?.length ? mailAcross.lacking(offer.hub.id, offer.open) : []
+      // This host takes mail from the hub (#2067 item 2); `host` names this host's sessions in its mail, which the hub's Tasks reads in the hub's terms (#2268)
       return {
         ok: true as const,
-        ...(mailAcross && hubs ? { mail: true, tasks: true, host: mailAcross.hostId } : {}),
-        ...(lacks.length ? { lacks } : {}),
+        ...(mailAcross && hubs ? { mail: true, host: mailAcross.hostId } : {}),
         ...(appsAcross && hubs?.appsOn ? { apps: true } : {}),
       }
     },
@@ -958,22 +897,6 @@ export function createRpcHandler(
       if (!mailAcross || !hub) throw rpcError('Only a hub that offered on this connection moves the work it gave here')
       return mailAcross.moveFromHub(hub, p)
     },
-    // A hub's session reads and answers the cards of work it gave here, as this host's rule for that giver lets it (#1948 step 6)
-    'host.cards': async (p, ctx) => {
-      const hub = ctx ? hubs?.on?.(ctx.client) : undefined
-      if (!hub) throw rpcError('Only a hub that offered on this connection reads the cards of work it gave here')
-      return { cards: mgr.linkedHost.hubCards(p.sessionId, sessionAddress(hub.id, p.caller)) }
-    },
-    'host.answerCard': async (p, ctx) => {
-      const hub = ctx ? hubs?.on?.(ctx.client) : undefined
-      if (!hub) throw rpcError('Only a hub that offered on this connection answers the cards of work it gave here')
-      return mgr.linkedHost.hubAnswer(p.sessionId, sessionAddress(hub.id, p.caller), p.card, p.text)
-    },
-    'host.stopTask': async (p, ctx) => {
-      const hub = ctx ? hubs?.on?.(ctx.client) : undefined
-      if (!hub) throw rpcError('Only a hub that offered on this connection stops the work it gave here')
-      return mgr.linkedHost.hubStopTask(p.sessionId, sessionAddress(hub.id, p.caller), p.task)
-    },
     'host.apps': async (p, ctx) => {
       const { hub, calls } = appsHub(ctx)
       return { apps: await calls.list(hub, p.session, p.start) }
@@ -987,6 +910,7 @@ export function createRpcHandler(
       calls.cancel(hub, p.call)
       return { ok: true as const }
     },
+    'host.approveAppCall': async (p, ctx) => mgr.apps.linkedApproveIn(appsHub(ctx).hub, p, ctx?.signal ?? new AbortController().signal),
     'host.appNotice': async (p, ctx) => {
       await appsHub(ctx).notice(p)
       return { ok: true as const }
@@ -997,18 +921,14 @@ export function createRpcHandler(
     },
     // What a hub's Assistant reads of this host's sessions (#82 phase 4, docs/plans/remote-hub.md §12)
     'host.sessions': async () => mgr.linkedHost.hostReader().sessions(),
-    'host.readSession': async ({ sessionId, limit, around, tools, offset, toolLines, maxChars, before, from }) => {
+    'host.readSession': async ({ sessionId, limit, around, toolLines, maxChars, before, from }) => {
       return mgr.linkedHost.hostReader().read(sessionId, limit, {
         around,
-        tools: toolLines ?? tools,
-        ...(offset !== undefined ? { offset } : {}),
+        tools: toolLines,
         ...(maxChars !== undefined ? { maxChars } : {}),
         ...(before !== undefined ? { before } : {}),
         ...(from !== undefined ? { from } : {}),
       })
-    },
-    'host.lastAnswer': async ({ sessionId, maxChars, turn, since }) => {
-      return mgr.linkedHost.hostReader().lastAnswer(sessionId, maxChars, turn, since)
     },
     'host.recall': async ({ query, limit }) => {
       return mgr.linkedHost.hostReader().recall(query, limit)
@@ -1018,7 +938,6 @@ export function createRpcHandler(
     // Who else holds full access here (#1405): the hub's machine row reads it between links
     // The hub's Settings → Machines sets it for a machine with no window of its own (#1273)
     'host.setHubAuto': async (p) => ({ allowed: hubAutoOf(mgr.prefs.setUiPreferences({ hubAuto: p.allowed }).saved) }),
-    'host.send': async ({ sessionId, text, from, ask }) => ack(await mgr.linkedHost.sendFromHub(sessionId, text, from.name, ask)),
     'updates.setAutoApply': async (p) => {
       const enabled = p.enabled
       const status = requireUpdates().setAutoApply(enabled)
@@ -1073,14 +992,8 @@ export function createRpcHandler(
   return async (method: string, params: unknown, ctx?: CallContext): Promise<unknown> => {
     const name = method as RpcMethodName
     const h = routes[method]
-    /*
-     * Also the answer to a method this protocol retired (docs/protocol.md §3.2): a window of an older build attached to
-     * this host may still call one, and every caller in a released build catches the failure. Not retryable (the
-     * transport says so for everything but a swap's cut): asking again gets the same answer.
-     */
+    // Also the answer to a method this protocol retired (docs/protocol.md §3.2). Not retryable: asking again gets the same answer
     if (!h) {
-      const retired = retiredMethodAnswer(method)
-      if (retired !== null) throw rpcError(retired)
       throw rpcError(`Unknown method: ${method}. This Centralu host does not have it; the window may be from another build.`)
     }
     /*

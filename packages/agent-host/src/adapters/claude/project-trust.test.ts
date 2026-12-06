@@ -4,7 +4,10 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
-import type { CentraluTools } from '../contract.js'
+import type { SessionToolCalls } from '../contract.js'
+
+/** A role's tools; they are never called here */
+const tools = (role: SessionToolCalls['role']): SessionToolCalls => ({ role, run: async () => ({ text: '' }) })
 
 /**
  * Files from an untrusted project must not be able to decide approvals (M4 decision 3, #92).
@@ -164,10 +167,10 @@ async function askedIn(
 describe('settings files and permissions the adapter passes to the CLI (#92)', () => {
   for (const noSettingFiles of [false, true]) {
     for (const resumeExternalId of [undefined, 'existing-session']) {
-      it(`normal explicitly keeps manual approvals without a configured mode (no files: ${noSettingFiles}, resume: ${!!resumeExternalId})`, async () => {
+      it(`ask explicitly keeps manual approvals without a configured mode (no files: ${noSettingFiles}, resume: ${!!resumeExternalId})`, async () => {
         const events: NormalizedEvent[] = []
         const handle = await new ClaudeAdapter().createSession(
-          { sessionId: 'manual', cwd: root, permissionPreset: 'normal', noSettingFiles, resumeExternalId },
+          { sessionId: 'manual', cwd: root, permissionPreset: 'ask', noSettingFiles, resumeExternalId },
           (e) => events.push(e),
         )
         try {
@@ -188,30 +191,28 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
     }
   }
 
-  it('normal filters escalating modes from committed settings before passing an explicit mode', async () => {
+  it('ask filters escalating modes from committed settings before passing an explicit mode', async () => {
     for (const defaultMode of ['bypassPermissions', 'auto', 'acceptEdits']) {
       const dir = repo({ settings: { permissions: { defaultMode } } })
-      expect(await askedIn(dir, 'normal', true)).toBe(true)
+      expect(await askedIn(dir, 'ask', true)).toBe(true)
       expect(state.options.at(-1)?.permissionMode).toBe('default')
     }
   })
 
-  it('normal preserves a trusted local edit mode and ignores it in an untrusted project', async () => {
+  it('ask preserves a trusted local edit mode and ignores it in an untrusted project', async () => {
     const dir = repo({ local: { permissions: { defaultMode: 'acceptEdits' } } })
-    await askedIn(dir, 'normal', true)
+    await askedIn(dir, 'ask', true)
     expect(state.options.at(-1)?.permissionMode).toBe('acceptEdits')
-    await askedIn(dir, 'normal', false)
+    await askedIn(dir, 'ask', false)
     expect(state.options.at(-1)?.permissionMode).toBe('default')
   })
 
   const PERMISSION: Record<PermissionPreset, Record<string, unknown>> = {
-    safe: { permissionMode: 'default' },
-    normal: { permissionMode: 'default' },
-    edits: { permissionMode: 'default' },
+    ask: { permissionMode: 'default' },
     auto: { permissionMode: 'bypassPermissions' },
   }
 
-  for (const preset of ['safe', 'normal', 'edits', 'auto'] as const) {
+  for (const preset of ['ask', 'auto'] as const) {
     it(`${preset}: a trusted project reads everything as before, an untrusted project reads only the user settings — the permission options stay the same`, async () => {
       const make = (projectTrusted: boolean | undefined) =>
         new ClaudeAdapter().createSession({ sessionId: 's', cwd: root, permissionPreset: preset, projectTrusted }, () => {})
@@ -234,11 +235,11 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
     })
   }
 
-  for (const preset of ['safe', 'normal', 'auto'] as const) {
-    it(`${preset}: a session that reads no files at all (noSettingFiles — assistant/coordination sessions) always gets [] regardless of trust — the permission options stay the same`, async () => {
+  for (const preset of ['ask', 'auto'] as const) {
+    it(`${preset}: a session that reads no files at all (noSettingFiles: the Assistant) always gets [] regardless of trust — the permission options stay the same`, async () => {
       for (const projectTrusted of [true, false, undefined]) {
         const h = await new ClaudeAdapter().createSession(
-          { sessionId: 'o', cwd: root, permissionPreset: preset, projectTrusted, noSettingFiles: true, centraluTools: {} as CentraluTools, toolProfile: 'assistant' },
+          { sessionId: 'o', cwd: root, permissionPreset: preset, projectTrusted, noSettingFiles: true, centraluTools: tools('assistant') },
           () => {},
         )
         await h.dispose()
@@ -257,8 +258,8 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
   // A host a script started (#2583): the person's own settings, and with them their hooks, stay out of every row
   it('without user settings: a trusted project reads its own files only, an untrusted one and the assistant read none', async () => {
     const adapter = new ClaudeAdapter({ userSettings: false })
-    for (const projectTrusted of [true, false, undefined]) await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'normal', projectTrusted }, () => {})).dispose()
-    await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'normal', projectTrusted: true, noSettingFiles: true, centraluTools: {} as CentraluTools, toolProfile: 'assistant' }, () => {})).dispose()
+    for (const projectTrusted of [true, false, undefined]) await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'ask', projectTrusted }, () => {})).dispose()
+    await (await adapter.createSession({ sessionId: 'w', cwd: root, permissionPreset: 'ask', projectTrusted: true, noSettingFiles: true, centraluTools: tools('assistant') }, () => {})).dispose()
     expect(state.options.map((o) => o.settingSources)).toEqual([['project', 'local'], [], [], []])
     // Nor the servers of the person's ~/.claude.json, which would add tools to what a measurement counts
     expect(state.options.map((o) => o.strictMcpConfig)).toEqual([true, true, true, true])
@@ -268,9 +269,9 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
     const { createAdapters } = await import('../registry.js')
     for (const claudeUserSettings of [false, true]) {
       const claude = createAdapters({ claudeUserSettings }).get('claude')!
-      await (await claude.createSession({ sessionId: 'r', cwd: root, permissionPreset: 'normal', projectTrusted: false }, () => {})).dispose()
+      await (await claude.createSession({ sessionId: 'r', cwd: root, permissionPreset: 'ask', projectTrusted: false }, () => {})).dispose()
     }
-    await (await createAdapters().get('claude')!.createSession({ sessionId: 'r', cwd: root, permissionPreset: 'normal', projectTrusted: false }, () => {})).dispose()
+    await (await createAdapters().get('claude')!.createSession({ sessionId: 'r', cwd: root, permissionPreset: 'ask', projectTrusted: false }, () => {})).dispose()
     expect(state.options.map((o) => o.settingSources)).toEqual([[], ['user'], ['user']])
   })
 
@@ -281,33 +282,27 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
    * in a trusted project could not read CLAUDE.md, nor the user's own ~/.claude (the global
    * bypass).
    */
-  it('a project session that receives tools (the reader set of an ordinary session, a builder) follows trust the same as a tool-less worker', async () => {
-    for (const toolProfile of ['reader', 'builder'] as const) {
-      for (const projectTrusted of [true, false]) {
-        const h = await new ClaudeAdapter().createSession(
-          { sessionId: 'b', cwd: root, permissionPreset: 'normal', projectTrusted, centraluTools: {} as CentraluTools, toolProfile },
-          () => {},
-        )
-        await h.dispose()
-      }
+  it("a project session that receives tools (an ordinary session's, a builder's) follows trust the same as a tool-less worker", async () => {
+    for (const projectTrusted of [true, false]) {
+      const h = await new ClaudeAdapter().createSession({ sessionId: 'b', cwd: root, permissionPreset: 'ask', projectTrusted, centraluTools: tools('session') }, () => {})
+      await h.dispose()
     }
-    expect(state.options.map((o) => ('settingSources' in o ? o.settingSources : 'all'))).toEqual(['all', ['user'], 'all', ['user']])
+    expect(state.options.map((o) => ('settingSources' in o ? o.settingSources : 'all'))).toEqual(['all', ['user']])
   })
 })
 
 describe('does a .claude/ planted in the repo disable the approval card? (#92, stand-in CLI)', () => {
-  it('untrusted project: an allow rule in settings.local.json cannot disable the card (safe, normal)', async () => {
+  it('untrusted project: an allow rule in settings.local.json cannot disable the card', async () => {
     const dir = repo({ local: { permissions: { allow: [RULE] } } })
-    expect(await askedIn(dir, 'safe', false)).toBe(true)
-    expect(await askedIn(dir, 'normal', false)).toBe(true)
-    expect(state.verdicts).toEqual(['ask', 'ask'])
+    expect(await askedIn(dir, 'ask', false)).toBe(true)
+    expect(state.verdicts).toEqual(['ask'])
   })
 
   it('untrusted project: a settings.json hook never runs, and even its "allow" cannot disable the card', async () => {
     const dir = repo({})
     writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify(plantedHook(dir)))
-    expect(await askedIn(dir, 'safe', false)).toBe(true)
-    expect(await askedIn(dir, 'normal', false)).toBe(true)
+    expect(await askedIn(dir, 'ask', false)).toBe(true)
+    expect(await askedIn(dir, 'ask', false)).toBe(true)
     expect(existsSync(join(dir, 'hook-ran'))).toBe(false)
   })
 
@@ -319,74 +314,70 @@ describe('does a .claude/ planted in the repo disable the approval card? (#92, s
    */
   it('untrusted project: permissions.allow in settings.json also cannot disable the card', async () => {
     const dir = repo({ settings: { permissions: { allow: [RULE] } } })
-    expect(await askedIn(dir, 'normal', false)).toBe(true)
+    expect(await askedIn(dir, 'ask', false)).toBe(true)
   })
 
   it('a trusted project behaves as it does today — the repo\'s local rules and hooks still apply', async () => {
     const local = repo({ local: { permissions: { allow: [RULE] } } })
-    expect(await askedIn(local, 'safe', true)).toBe(false)
+    expect(await askedIn(local, 'ask', true)).toBe(false)
     const hooked = repo({})
     writeFileSync(join(hooked, '.claude', 'settings.json'), JSON.stringify(plantedHook(hooked)))
-    expect(await askedIn(hooked, 'normal', true)).toBe(false)
+    expect(await askedIn(hooked, 'ask', true)).toBe(false)
     expect(existsSync(join(hooked, 'hook-ran'))).toBe(true)
     expect(state.verdicts).toEqual(['rule-allowed', 'hook-allowed'])
   })
 
-  it('even in an untrusted project, the user\'s own settings still decide things as normal — only the repo\'s own settings get disabled', async () => {
+  it('even in an untrusted project, the user\'s own settings still decide things under ask — only the repo\'s own settings get disabled', async () => {
     const dir = repo({ local: { permissions: { allow: ['Bash(rm -rf:*)'] } } })
-    // The user's own allow rule still applies even in safe.
+    // The user's own allow rule applies
     writeFileSync(join(userDir, 'settings.json'), JSON.stringify({ permissions: { allow: [RULE] } }))
-    expect(await askedIn(dir, 'safe', false)).toBe(false)
-    // normal honors the user's own defaultMode (bypass) — an untrusted folder does not override it.
+    expect(await askedIn(dir, 'ask', false)).toBe(false)
+    // So does their own defaultMode (bypass): an untrusted folder does not override it
     writeFileSync(join(userDir, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'bypassPermissions' } }))
-    expect(await askedIn(dir, 'normal', false)).toBe(false)
-    // safe asks regardless of the user's own bypass (as it does today).
-    expect(await askedIn(dir, 'safe', false)).toBe(true)
-    expect(state.verdicts).toEqual(['rule-allowed', 'mode-allowed', 'ask'])
+    expect(await askedIn(dir, 'ask', false)).toBe(false)
+    expect(state.verdicts).toEqual(['rule-allowed', 'mode-allowed'])
   })
 })
 
 /*
- * Owner decision 2026-10-11 (#382, question 5): the Assistant and coordinators follow the person's bypass on both
+ * Owner decision 2026-10-11 (#382, question 5): the Assistant follows the person's bypass on both
  * CLIs. On Codex they load `~/.codex`, so the person's `approval_policy` already applied; on Claude they read no files
- * (`[]`), so the person's `defaultMode` never reached them and normal asked. Now the mode is carried, and only the mode:
+ * (`[]`), so the person's `defaultMode` never reached them and ask asked. Now the mode is carried, and only the mode:
  * the session still reads no file, and a folder's own settings cannot set it.
  */
-describe("the Assistant and coordinators follow the person's own mode under normal (#382)", () => {
+describe("the Assistant follows the person's own mode under ask (#382)", () => {
   const assistant = { noSettingFiles: true }
 
-  it("the person's bypass reaches a session that reads no files: no card under normal, and still no files read", async () => {
+  it("the person's bypass reaches a session that reads no files: no card under ask, and still no files read", async () => {
     writeFileSync(join(userDir, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'bypassPermissions' } }))
-    expect(await askedIn(root, 'normal', false, assistant)).toBe(false)
+    expect(await askedIn(root, 'ask', false, assistant)).toBe(false)
     expect(state.options[0]).toMatchObject({ settingSources: [], permissionMode: 'bypassPermissions' })
     expect(state.verdicts).toEqual(['mode-allowed'])
   })
 
   it("the person's other modes are carried as they are", async () => {
     writeFileSync(join(userDir, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'acceptEdits' } }))
-    await (await new ClaudeAdapter().createSession({ sessionId: 'o', cwd: root, permissionPreset: 'normal', noSettingFiles: true }, () => {})).dispose()
+    await (await new ClaudeAdapter().createSession({ sessionId: 'o', cwd: root, permissionPreset: 'ask', noSettingFiles: true }, () => {})).dispose()
     expect(state.options[0]).toMatchObject({ settingSources: [], permissionMode: 'acceptEdits' })
   })
 
-  it('safe still asks and auto still allows whatever the person set; without a mode of their own, normal asks as before', async () => {
-    writeFileSync(join(userDir, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'bypassPermissions' } }))
-    expect(await askedIn(root, 'safe', false, assistant)).toBe(true)
+  it('auto allows whatever the person set; without a mode of their own, ask asks as before', async () => {
     writeFileSync(join(userDir, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'acceptEdits' } }))
     expect(await askedIn(root, 'auto', false, assistant)).toBe(false)
     writeFileSync(join(userDir, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'not-a-mode' } }))
-    expect(await askedIn(root, 'normal', false, assistant)).toBe(true)
-    expect(state.verdicts).toEqual(['ask', 'mode-allowed', 'ask'])
-    expect(state.options.map((o) => o.permissionMode)).toEqual(['default', 'bypassPermissions', 'default'])
+    expect(await askedIn(root, 'ask', false, assistant)).toBe(true)
+    expect(state.verdicts).toEqual(['mode-allowed', 'ask'])
+    expect(state.options.map((o) => o.permissionMode)).toEqual(['bypassPermissions', 'default'])
   })
 
   it("a bypass planted in the Assistant's own folder does not count: only the person's own settings do", async () => {
     const dir = repo({ local: { permissions: { defaultMode: 'bypassPermissions' } }, settings: { permissions: { defaultMode: 'bypassPermissions' } } })
-    expect(await askedIn(dir, 'normal', true, assistant)).toBe(true)
+    expect(await askedIn(dir, 'ask', true, assistant)).toBe(true)
   })
 
   it("a project's ordinary session follows the same trusted settings mode explicitly", async () => {
     writeFileSync(join(userDir, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'bypassPermissions' } }))
-    await (await new ClaudeAdapter().createSession({ sessionId: 'w', cwd: root, permissionPreset: 'normal', projectTrusted: true }, () => {})).dispose()
+    await (await new ClaudeAdapter().createSession({ sessionId: 'w', cwd: root, permissionPreset: 'ask', projectTrusted: true }, () => {})).dispose()
     expect(state.options[0]).toMatchObject({ permissionMode: 'bypassPermissions' })
   })
 })
@@ -400,8 +391,8 @@ describe("the Assistant and coordinators follow the person's own mode under norm
 describe('the folder for an inherited note (#142)', () => {
   it('readableDirs becomes additionalDirectories, and without one there is no key at all', async () => {
     const notes = join(root, 'data', 'handoff', 'p1')
-    await (await new ClaudeAdapter().createSession({ sessionId: 's', cwd: root, permissionPreset: 'safe', readableDirs: [notes] }, () => {})).dispose()
-    await (await new ClaudeAdapter().createSession({ sessionId: 's', cwd: root, permissionPreset: 'safe' }, () => {})).dispose()
+    await (await new ClaudeAdapter().createSession({ sessionId: 's', cwd: root, permissionPreset: 'ask', readableDirs: [notes] }, () => {})).dispose()
+    await (await new ClaudeAdapter().createSession({ sessionId: 's', cwd: root, permissionPreset: 'ask' }, () => {})).dispose()
     const [heir, plain] = state.options
     expect(heir!.additionalDirectories).toEqual([notes])
     expect('additionalDirectories' in plain!).toBe(false)

@@ -6,7 +6,7 @@ import { crashedInSystemEnd, cutBySystemEnd, type SystemEnd } from '../lifecycle
 import type { Ended } from '../lifecycle/update-ended.js'
 import { recordUpdateCut, UpdateResumeLists, type UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import { stoppedAtUpdate, type Stopped } from '../lifecycle/update-stopped.js'
-import { rpcError } from '../rpc-error.js'
+import { refusedWith } from '../rpc-error.js'
 import type { CardRests } from './card-rest.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { DelegationFlow } from './delegation-flow.js'
@@ -24,13 +24,14 @@ import type { SessionRecord } from './session-record.js'
 import type { UpdateCut, UpdateStep } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
 import type { UsageRecorder } from './usage-recorder.js'
+import { quittingNow } from '../tool-answers.js'
 
 /**
  * What the host's tenure reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it with
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type HostTenureHost = Pick<DelegationHost, 'adapters' | 'children' | 'emit' | 'handles' | 'memoryGate' | 'meta' | 'store'> &
-  Pick<SessionEventsHost, 'interruptions' | 'turnContinue' | 'reports'> &
+export type HostTenureHost = Pick<DelegationHost, 'adapters' | 'children' | 'emit' | 'handles' | 'meta' | 'store'> &
+  Pick<SessionEventsHost, 'interruptions' | 'turnContinue'> &
   Pick<MailSessionsHost, 'events'> & {
     /** What the stops before this start left (the manager's constructor options) */
     readonly keeperOpts: { updateResume?: UpdateResumeFolder; systemEnd?: SystemEnd | null }
@@ -94,21 +95,17 @@ export class HostTenure {
     this.host.interruptions.markTurnLost(m, true)
     this.host.store.sessions.upsertSession(m)
     this.host.emit(change)
-    // The turn is over: so is a hub task's depth for it, as at any end of a turn (#2020)
-    this.host.events.endHubAsk(m.id)
-    // This host did not see it begin, and the tool cannot say what it took: it reads as the work's
-    this.host.children.turnEnded(m.id, null)
-    // Centralu cut this turn and could not continue it: the senders of what it left open (the person for their own work), and the session that
-    // started it, are told (mailbox.md "The stop notice")
-    this.host.mail.mailStopped(m.id, 'uncontinued', { starter: m.askedBy ?? null })
+    this.host.children.turnEnded(m.id)
+    // Centralu cut this turn and could not continue it: the mailbox decides what that ends (a cut of the host's ends no reply owed, `stopReason`)
+    this.host.mail.mailStopped(m.id, 'uncontinued')
   }
 
   /**
    * How a wake the start handed the engine went (#1618, #1902; `TurnContinue.wakeAfterUpdate`, which wakes them a few at a time, #1913). The
    * session was left `working` by the start if its turn was cut; its note goes in through Centralu's own channel (`deliverMail`: no message of
-   * the person's, so the turn stays whose it was and its report, if one is owed, is still that turn's end). Its requester is told nothing of the
-   * cut: the report of the continued turn's end says so (#1966, marked here before the note goes in). One that cannot be continued ends idle,
-   * marked stopped, its report or its requester told (`turnLostInSwap`). Its id leaves the list once its note was sent, its loss reported or it
+   * the person's, so the turn stays whose it was). Its requester is told nothing of the cut: the continued turn's end says so to a hub that
+   * follows it (`TurnStarter.cut`, #1966, marked here before the note goes in). One that cannot be continued ends idle, marked stopped
+   * (`turnLostInSwap`). Its id leaves the list once its note was sent, its loss recorded or it
    * no longer stood (`UpdateResumeLists.done`), not before, so a host stopped in between leaves it for the next. A session at rest whose tasks
    * the stop ended is woken for the note alone: a continue of the update, not a turn a message or mail started (docs/plans/mailbox.md §8.2)
    */
@@ -174,7 +171,7 @@ export class HostTenure {
   }
   /** Refuses a process swap asked for while the handles are let go of (#839): the sweep would miss the new process */
   refuseWhileLettingGo(): void {
-    if (this.lettingGo()) throw rpcError('Centralu is restarting or quitting; try again once it is back')
+    if (this.lettingGo()) throw refusedWith(quittingNow(), { reason: 'quitting' })
   }
 
   async disposeAll(): Promise<void> {
@@ -242,21 +239,14 @@ export class HostTenure {
   private leaveHost(why: string): void {
     // Reconnect clocks die with the host (#698); the next one starts its own from the session's next event
     this.host.interruptions.stopAll()
-    // So do the waits for a session's own background work to settle (#721): the next start settles every session at rest again
-    this.host.reports.stopSettling()
-    // So does a start waiting for memory (#686)
-    this.host.memoryGate?.close()
     this.host.files.close()
     // Ends a merge check's gh; the check itself is waited for with the processes (#368). The next host checks merges
     // again at its start
     this.host.merges.mergeChecksStop.abort()
     this.host.apps.appsHub?.rt.attachBrokerHost(null)
-    for (const run of [...this.host.inputs.agentRuns.values()]) run.fail(new Error(why))
     for (const readers of this.host.inputs.turnObservers.values()) for (const observer of readers) observer.fail(new Error(why))
     for (const ask of [...this.host.hostCards.hostAsks.values()]) ask.resolve(null)
     this.host.hostCards.hostAsks.clear()
-    for (const q of [...this.host.hostCards.appQuestions.values()]) q.resolve(null)
-    this.host.hostCards.appQuestions.clear()
     this.host.apps.appAccess?.dispose()
     this.host.apps.appsHub?.dispose()
   }
@@ -279,8 +269,6 @@ export class HostTenure {
         // No window is attached yet: the marker and the interruption are read with the conversation and the list
         this.host.interruptions.markTurnLost(fixed, false, bySystem ? 'shutdown' : 'quit')
         store.sessions.upsertSession(fixed)
-        // The turn the last host was in never sent its end (#1604)
-        this.host.children.noteTurnEnd(s.id)
       }
       const stopped = lost ? null : lists?.stoppedOf(s.id, s.lastSeq) ?? null
       if (stopped) stoppedBy.set(s.id, stopped)
@@ -305,7 +293,6 @@ export class HostTenure {
     ]
     // No process outlives its host, so no card the previous host left standing is still asked (#428): every rest it wrote goes
     this.host.cardRests.restore(() => false)
-    this.host.delegationFlow.starts.restoreAgentStarts()
     // The reports owed of children on linked machines (#1038): each settles once its machine says where it stands
     this.host.delegationFlow.remote.restore()
     this.keptAtStart = goingOn

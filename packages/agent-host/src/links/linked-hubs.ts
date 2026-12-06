@@ -1,44 +1,30 @@
-import { HubAskResult, HubMethods, errorMessage, oneLineText, type HubAskParams, type HubOffer, type HubProject } from '@cc/protocol'
+import { errorMessage, oneLineText, type HubOffer } from '@cc/protocol'
 import { z } from 'zod'
 import type { SettingAccess } from '../dev-services/store/settings.js'
 import { NOT_REACHABLE } from '../adapters/contract.js'
-import { LOOKUP_MS } from './machine-reach.js'
-import { older } from '../mail/across-core.js'
 import { labelHere } from './machine-ids.js'
 import type { AppsPeer } from './linked-apps.js'
 import type { StartingHub } from '../sessions/hub-preset.js'
 
 /**
- * The hubs linked to this host that let its sessions ask their projects (#550, docs/plans/remote-hub.md §12.7, owner decision
- * 2026-10-18). Each hub says so itself (`host.hubOffer`) on the connection it opened, and is called back on that connection only
- * (`HostServer.call`), never by an address of its own choosing.
- *   - **Several hubs** appear to sessions by their own names. A hub whose connection is gone stays listed as "not reachable right
- *     now", with the projects it last listed, until it says otherwise or this host restarts.
- *   - **A hub that never offered**, or offered and then said off, is not listed: its projects cannot be named.
- *   - **What a hub answers is someone else's words**: names on one line; an answer that does not read as one is a refusal, never passed on as it came.
- *   - **Mail** (#2067, docs/plans/linked-mail.md §3): a hub that takes mail is kept whatever its asks switch says, and a session
- *     it started mails its parent there through that hub only. Its projects are listed and asked only while that switch is on.
+ * The hubs linked to this host (#550, docs/plans/remote-hub.md §12.7). Each hub offers itself (`host.hubOffer`) on the connection
+ * it opened, and is called back on that connection only (`HostServer.call`), never by an address of its own choosing.
+ *   - **Several hubs** appear to sessions by their own names.
+ *   - **Mail** (#2067, docs/plans/linked-mail.md §3): a hub that takes mail is kept, and a session it started mails its parent
+ *     there through that hub only.
  */
 
-/** `asks`: the hub's switch for this machine is on. `mail`: it takes mail from the sessions it started here */
-type Hub = { id: string; name: string; label: string | null; client: number | null; projects: HubProject[] | null; asks: boolean; mail: boolean; apps: boolean; you: string | null; upAt: number; offered: boolean }
+/** `mail`: it takes mail from the sessions it started here */
+type Hub = { id: string; name: string; label: string | null; client: number | null; mail: boolean; apps: boolean; you: string | null; upAt: number; offered: boolean }
 // `upAt`: the last time its link was known up (an offer, or the end of the connection it offered on). `offered`: it offered on
 // this run; a hub kept from an earlier run (`MAIL_HUBS_KEY`) has not, and stands only for mail to the person until it does
 
 /** How long a message to a hub may take before the send is refused as not known to have arrived */
 const MAIL_MS = 30_000
 
-/** A hub's project as an ask_project names it here: its id under the hub's label (`<label>.<project id>`, `LinkedHubs.peer`) */
-export type HubProjectRef = { id: string; projectId: string; name: string; hub: string; hubId: string; label: string; away?: string }
-
 export type LinkedHubsDeps = {
   /** A call to a connected client (`HostServer.call`) */
-  call: (client: number, method: string, params: unknown, opts: { timeoutMs?: number; signal?: AbortSignal; holdMaxMs?: number }) => Promise<unknown>
-  lookupMs?: number
-  /** How long one ask may wait for the hub's answer, its card included; the transport's bound when absent. For tests */
-  askTimeoutMs?: number
-  /** How long the hub may hold one ask's limit in all (#2271); `CALL_HOLD_MAX_MS` when absent. For tests */
-  askHoldMaxMs?: number
+  call: (client: number, method: string, params: unknown, opts: { timeoutMs?: number; signal?: AbortSignal }) => Promise<unknown>
   /** How long one message may wait for the hub's answer (30 s when absent). For tests */
   mailTimeoutMs?: number
   /** Records the hub that started a session here (`recordStartingHub`), for one created before that hub offered (`awaitOffer`) */
@@ -91,7 +77,7 @@ export class LinkedHubs {
     const read = KeptMailHubs.safeParse(kept)
     // One down past `KEPT_MAIL_HUB_MS` is forgotten at its first use (`peer`)
     for (const h of read.success ? read.data : []) {
-      this.hubs.set(h.id, { id: h.id, name: h.name || h.id, label: h.label, client: null, projects: null, asks: false, mail: true, apps: false, you: h.you, upAt: h.at, offered: false })
+      this.hubs.set(h.id, { id: h.id, name: h.name || h.id, label: h.label, client: null, mail: true, apps: false, you: h.you, upAt: h.at, offered: false })
     }
   }
 
@@ -139,28 +125,22 @@ export class LinkedHubs {
     this.mailOffered.add(fn)
   }
 
-  /** A hub's offer, on the connection it came in on. Off, without mail and without apps, forgets it */
+  /** A hub's offer, on the connection it came in on. Without mail and without apps it forgets the hub */
   offer(client: number, o: HubOffer): void {
     const mail = o.mail === true
     const apps = o.apps === true
-    if (!o.on && !mail && !apps) {
+    if (!mail && !apps) {
       if (this.hubs.delete(o.hub.id)) this.keepMailHubs()
       return
     }
     const prev = this.hubs.get(o.hub.id)
-    const projects = o.on ? (prev?.projects ?? null) : null
     const name = oneLineText(o.hub.name, 120) || o.hub.id
-    this.hubs.set(o.hub.id, { id: o.hub.id, name, label: o.hub.label ?? null, client, projects, asks: o.on, mail, apps, you: o.you ?? null, upAt: Date.now(), offered: true })
+    this.hubs.set(o.hub.id, { id: o.hub.id, name, label: o.hub.label ?? null, client, mail, apps, you: o.you ?? null, upAt: Date.now(), offered: true })
     if (mail || prev?.mail) this.keepMailHubs()
     const waiting = this.waiting.get(client)
     this.waiting.delete(client)
     for (const id of waiting ?? []) this.deps.record?.(id, { id: o.hub.id, name, apps })
     if (mail) for (const fn of this.mailOffered) fn(o.hub.id)
-  }
-
-  /** The hubs whose switch for this machine is on: the ones whose projects its sessions may ask */
-  private asking(): Hub[] {
-    return [...this.hubs.values()].filter((h) => h.asks)
   }
 
   /** A connection ended: a hub it carried is not reachable until it offers again */
@@ -174,67 +154,6 @@ export class LinkedHubs {
       mail ||= h.mail
     }
     if (mail) this.keepMailHubs()
-  }
-
-  /** Whether any hub offered its projects (a session's project list says nothing of hubs otherwise) */
-  get any(): boolean {
-    return this.asking().length > 0
-  }
-
-  /**
-   * Every offered hub's projects, asked in parallel and each bounded: a hub that is away contributes the projects it
-   * last listed, marked, and its name under `away`
-   */
-  async projects(): Promise<{ projects: HubProjectRef[]; away: { hubId: string; hub: string; label: string; why: string }[] }> {
-    const projects: HubProjectRef[] = []
-    const away: { hubId: string; hub: string; label: string; why: string }[] = []
-    await Promise.all(
-      this.asking().map(async (h) => {
-        let why: string | null = null
-        if (h.client === null) why = NOT_REACHABLE
-        else {
-          try {
-            const raw = await this.deps.call(h.client, 'hub.projects', {}, { timeoutMs: this.deps.lookupMs ?? LOOKUP_MS })
-            const parsed = HubMethods['hub.projects'].result.safeParse(raw)
-            if (parsed.success) h.projects = parsed.data.projects
-            else why = 'its answer could not be read'
-          } catch (err) {
-            why = older(err) ? 'it runs a Centralu from before this; update it there' : NOT_REACHABLE
-          }
-        }
-        const label = this.labelOf(h)
-        if (why) away.push({ hubId: h.id, hub: h.name, label, why })
-        for (const p of h.projects ?? []) {
-          projects.push({ id: `${label}.${p.id}`, projectId: p.id, name: oneLineText(p.name, 120), hub: h.name, hubId: h.id, label, ...(why ? { away: why } : {}) })
-        }
-      }),
-    )
-    return { projects, away }
-  }
-
-  /** One ask into a hub's project (`hub.askProject`), waited on until the hub answers or `signal` withdraws it */
-  async ask(hubId: string, params: HubAskParams, signal?: AbortSignal): Promise<HubAskResult> {
-    const h = this.hubs.get(hubId)
-    if (!h?.asks) return { ok: false, error: 'That computer no longer lets this machine ask its projects.' }
-    if (h.client === null) return { ok: false, error: `${h.name} is ${NOT_REACHABLE}. Try again once its link is back.` }
-    let raw: unknown
-    try {
-      raw = await this.deps.call(h.client, 'hub.askProject', params, {
-        signal,
-        ...(this.deps.askTimeoutMs ? { timeoutMs: this.deps.askTimeoutMs } : {}),
-        ...(this.deps.askHoldMaxMs ? { holdMaxMs: this.deps.askHoldMaxMs } : {}),
-      })
-    } catch (err) {
-      if (signal?.aborted) return { ok: false, error: 'The call was cancelled.' }
-      if (older(err)) return { ok: false, error: `${h.name} runs a Centralu from before this, so it cannot be asked. Update it there.` }
-      return { ok: false, error: `${h.name} could not be asked: ${oneLineText(errorMessage(err), 500)}` }
-    }
-    const parsed = HubAskResult.safeParse(raw)
-    if (!parsed.success) return { ok: false, error: `${h.name} answered in a form this machine does not read.` }
-    const r = parsed.data
-    // A refusal may list sessions one per line: kept as lines, and cut to size
-    if (!r.ok) return { ok: false, error: r.error.length > 4000 ? `${r.error.slice(0, 4000)}…` : r.error }
-    return { ...r, project: oneLineText(r.project, 120), sessionName: oneLineText(r.sessionName, 120) }
   }
 
   /**
@@ -252,10 +171,10 @@ export class LinkedHubs {
       reachable: h.client !== null,
       answers: h.apps,
       gives: true,
-      call: (method, params, timeoutMs) => {
+      call: (method, params, timeoutMs, signal) => {
         const client = this.hubs.get(hubId)?.client
         if (client === null || client === undefined) return Promise.reject(new Error(`${h.name} is ${NOT_REACHABLE}`))
-        return this.deps.call(client, `hub.${method}`, params, { timeoutMs })
+        return this.deps.call(client, `hub.${method}`, params, { timeoutMs, ...(signal ? { signal } : {}) })
       },
     }
   }
@@ -274,17 +193,16 @@ export class LinkedHubs {
 
   /**
    * A hub that takes mail (#2067), as mail across calls it (`MailAcross`, docs/plans/linked-mail.md §6): on the connection
-   * it offered on and no other. `you`: this machine's id there, which a hub from before item 2 does not say. `label`: the
+   * it offered on and no other. `you`: this machine's id there, which a hub that offers no mail does not say. `label`: the
    * prefix its own sessions go under here (`labelHere`, remote-hub.md §3.3); `offered`: the one it offered, which its other machines use
    */
   peer(hubId: string): { id: string; name: string; label: string; offered: string | null; reachable: boolean; you: string | null; call(method: string, params: unknown): Promise<unknown> } | undefined {
-    // A hub that offered asks and not mail is from before it: called all the same, it answers "Unknown method", which names the cause
     const h = this.hubs.get(hubId)
     if (!h) return undefined
     if (this.expired(h) && h.mail) {
       // Down past `KEPT_MAIL_HUB_MS`: forgotten for mail, and altogether when mail was all it offered
       h.mail = false
-      const forgotten = !h.asks && !h.apps
+      const forgotten = !h.apps
       if (forgotten) this.hubs.delete(h.id)
       this.keepMailHubs()
       if (forgotten) return undefined

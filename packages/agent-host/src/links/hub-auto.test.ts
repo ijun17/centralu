@@ -17,8 +17,7 @@ describe('what a machine says of its "Allow auto from a linked computer"', () =>
     expect(seen).toEqual([{ method: 'host.hubAuto', params: {} }, { method: 'host.setHubAuto', params: { allowed: false } }])
   })
 
-  it('reads a machine without the method as older, and any other failure as it came', async () => {
-    expect(await askHubAuto(answering(new Error('Unknown method: host.hubAuto')))).toBe('older')
+  it('throws a failure as it came', async () => {
     await expect(askHubAuto(answering(new Error('the store is read-only')))).rejects.toThrow('the store is read-only')
   })
 })

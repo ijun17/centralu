@@ -74,7 +74,7 @@ export class UserAppAdoptionRecords {
       // The run ledger and its kept failures
       this.db.prepare(`UPDATE app_runs SET project_id = ? WHERE project_id IS NULL AND app_id = ?`).run(projectId, appId)
       this.db.prepare(`UPDATE app_run_failures SET project_id = ? WHERE project_id IS NULL AND app_id = ?`).run(projectId, appId)
-      // Its sessions (its builder, the agents it started): a user-folder app's had no project; the Assistant and coordinators are not its
+      // Its sessions (its builder, the agents it started): a user-folder app's had no project; the Assistant (and a session an older build kept as a coordinator) is not its
       const sessions = (
         this.db
           .prepare<unknown[], { id: string }>(
@@ -102,7 +102,7 @@ export class UserAppAdoptionRecords {
         const assigned = book.assigned
         if (isObj(assigned) && typeof assigned[from] === 'number' && assigned[to] === undefined) assigned[to] = assigned[from]
       })
-      // Apps sessions attached themselves (find_apps / attach_app): the record names the app's project now
+      // Apps sessions attached themselves (`app` find): the record names the app's project now
       const attached = this.db.prepare<unknown[], {
         key: string
         value: string
@@ -130,7 +130,7 @@ export class UserAppAdoptionRecords {
       }
       /*
        * The Assistant was given it as a user-folder app; a root app it attaches when it needs one (#1205). One it has
-       * seen keeps it attached, under the name it called it by: an attachment of its own, as attach_app writes one
+       * seen keeps it attached, under the name it called it by: an attachment of its own, as an `app` call writes one
        */
       const assistants = this.db.prepare<unknown[], { id: string }>(`SELECT id FROM sessions WHERE is_assistant = 1 AND deleted_at IS NULL`).all()
       for (const { id } of assistants) {

@@ -1,0 +1,45 @@
+import type { CentraluTools } from '../adapters/contract.js'
+import type { MailPort } from '../mail/port.js'
+import type { AppsPort, SessionsPort } from '../sessions/ports.js'
+import type { GuideSeats } from './app-guide.js'
+import { ROLES, type Role, type RoleName, type Seat } from './roles.js'
+import { resolve, unresolvedText, type SessionRow } from '../session-ref.js'
+
+/**
+ * What one call of a tool runs with: who calls, under which role, and the ports its actions call (design §10). The role's
+ * rules are checked by the actions, here, before a port runs; `ops` are the Assistant's centralu commands
+ */
+export type ToolContext = {
+  sessionId: string
+  role: RoleName
+  me: Seat
+  /** null in a host that has no mailbox */
+  mail: MailPort | null
+  sessions: SessionsPort
+  apps: AppsPort
+  ops: CentraluTools
+  signal?: AbortSignal
+  /** The card's id where the agent's MCP client sends it, and the bound a bridge cuts a call at: only `app call` reads them */
+  callId?: string
+  waitMs?: number
+  /** Cards the call raises in the caller's session, and Centralu's notice to it: a command behind a card answers at once (`asked`) */
+  cards?: { raised(fn: () => void): () => void; notice(text: string): void }
+  /** The tools each role is served, for the app guide */
+  guide: () => GuideSeats
+  /** Which app the caller builds, for the top of the app guide; null for a session that builds none */
+  building: () => string | null
+}
+
+export const roleOfCtx = (ctx: ToolContext): Role => ROLES[ctx.role]
+
+/** Whether the caller's role reads this session: itself too, like any other (owner B-13) */
+export const reads = (ctx: ToolContext) => (s: SessionRow) => roleOfCtx(ctx).reads(ctx.me, s)
+
+/** A session the caller reads that is not itself: what it mails, stops or archives */
+export const others = (ctx: ToolContext) => (s: SessionRow) => s.id !== ctx.sessionId && reads(ctx)(s)
+
+/** The session `word` names among those the caller reads (`among`: `others` for an act on it), or why none */
+export function sessionNamed(ctx: ToolContext, word: string, among = reads(ctx)): { ok: true; session: SessionRow; heir?: SessionRow } | { ok: false; why: string } {
+  const r = resolve(ctx.sessions.directory, word, among)
+  return r.ok ? r : { ok: false, why: unresolvedText(r) }
+}

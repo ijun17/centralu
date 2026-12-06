@@ -53,9 +53,7 @@ export class StepsV41ToV47 extends MigrationRange {
          * not a record. Step 78 drops `grid_panels`.
          */
         run: () => {
-          const has = (name: string) =>
-            this.db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name = ?`).get(name) !== undefined
-          if (has('grid_layout')) return
+          if (this.hasTable('grid_layout')) return
           this.db.transaction(() => {
             this.db.exec(`
               CREATE TABLE grid_layout (
@@ -67,7 +65,7 @@ export class StepsV41ToV47 extends MigrationRange {
                 position   INTEGER NOT NULL
               )
             `)
-            if (!has('grid_panels')) return
+            if (!this.hasTable('grid_panels')) return
             this.db.exec(`
               INSERT OR IGNORE INTO grid_layout (panel_key, kind, session_id, position)
               SELECT 'session:' || session_id, 'session', session_id, position

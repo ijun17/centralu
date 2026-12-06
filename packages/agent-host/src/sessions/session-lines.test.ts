@@ -1,10 +1,11 @@
 import type { StoredMessage } from '@cc/protocol'
 import { describe, expect, it } from 'vitest'
 import { budgetOf, fitLines, fitMachineLines, lineCutOf, sessionLines } from './session-lines.js'
+import { SESSION_TEXTS } from '../tools/session-texts.js'
 
 const row = (seq: number, payload: Record<string, unknown>): StoredMessage => ({ sessionId: 's1', seq, role: 'user', kind: 'text', payload, ts: Date.UTC(2026, 9, 21, 9, 30) })
 
-describe('a user line in read_session says who wrote it', () => {
+describe('a user line in a sessions read says who wrote it', () => {
   it('a script’s first message carries the script’s label, and is not the person’s (§8.1)', () => {
     const lines = sessionLines([row(1, { text: 'Triage the build', fromScript: { credential: 'ci runner' } }), row(2, { text: 'my own words' })])
     expect(lines[0]!.fields).toMatchObject({ role: 'user', fromScript: 'ci runner', text: 'Triage the build' })
@@ -28,14 +29,14 @@ describe('the budget of one read (#1480)', () => {
   })
 
   it('shows the newest lines that fit, notes counted, and the note names what is older than the oldest shown', () => {
-    const out = fitLines(lines(10, 1000), 'back', 3500)
+    const out = fitLines(lines(10, 1000), 'back', 3500, SESSION_TEXTS)
     expect(total(out)).toBeLessThanOrEqual(3500)
     expect(numbers(out)).toEqual([8, 9, 10])
     const note = parsed(out)[0]!.note!
     expect(note).toContain('7 older lines of this read are not shown')
     // Not around: that centres on a line and shows half of what was shown. `before` reads only what is older
-    expect(note).toContain('before=8 reads on')
-    expect(fitLines(lines(3, 100), 'back', 3500)).toHaveLength(3)
+    expect(note).toContain('sessions(action="read", args={sessionId: "…", before: 8}) reads on, back from the oldest line shown')
+    expect(fitLines(lines(3, 100), 'back', 3500, SESSION_TEXTS)).toHaveLength(3)
   })
 
   it('a read on from a note shows nothing twice, back to the start and forward to the end', () => {
@@ -43,80 +44,76 @@ describe('the budget of one read (#1480)', () => {
     const shownBack: number[] = []
     let upto = all.length
     for (let i = 0; i < 20 && upto > 0; i++) {
-      const out = fitLines(all.slice(0, upto), 'back', 3500)
+      const out = fitLines(all.slice(0, upto), 'back', 3500, SESSION_TEXTS)
       shownBack.unshift(...numbers(out))
       const note = parsed(out)[0]!.note
-      upto = note === undefined || !parsed(out)[0]!.note!.includes('before=') ? 0 : Number(/before=(\d+)/.exec(note)![1]) - 1
+      upto = note === undefined || !parsed(out)[0]!.note!.includes('before: ') ? 0 : Number(/before: (\d+)/.exec(note)![1]) - 1
     }
     expect(shownBack).toEqual(Array.from({ length: 20 }, (_, i) => i + 1))
     const shownForward: number[] = []
     let at = 0
     for (let i = 0; i < 20 && at < all.length; i++) {
-      const out = fitLines(all.slice(at), 'forward', 3500)
+      const out = fitLines(all.slice(at), 'forward', 3500, SESSION_TEXTS)
       shownForward.push(...numbers(out))
       const note = parsed(out).at(-1)!.note
-      at = note === undefined ? all.length : Number(/from=(\d+)/.exec(note)![1]) - 1
+      at = note === undefined ? all.length : Number(/from: (\d+)/.exec(note)![1]) - 1
     }
     expect(shownForward).toEqual(Array.from({ length: 20 }, (_, i) => i + 1))
   })
 
   it('always shows the first line, even when it alone is past the budget', () => {
-    const out = fitLines(lines(3, 2000), 'back', 2000)
+    const out = fitLines(lines(3, 2000), 'back', 2000, SESSION_TEXTS)
     expect(numbers(out)).toEqual([3])
   })
 
   it('fills outward from the spot of a read around it, and each end that is left out names its own read on', () => {
-    const out = fitLines(lines(20, 1000), { around: 10 }, 4500)
+    const out = fitLines(lines(20, 1000), { around: 10 }, 4500, SESSION_TEXTS)
     const texts = parsed(out)
     expect(total(out)).toBeLessThanOrEqual(4500)
     expect(numbers(out)).toContain(11)
     expect(numbers(out)).toEqual([...numbers(out)].sort((a, b) => a - b))
     const first = numbers(out)[0]!
     const last = numbers(out).at(-1)!
-    expect(texts[0]!.note).toContain(`before=${first} `)
-    expect(texts.at(-1)!.note).toContain(`from=${last + 1} `)
+    expect(texts[0]!.note).toContain(`before: ${first}}`)
+    expect(texts.at(-1)!.note).toContain(`from: ${last + 1}}`)
   })
 
-  it('repeats the tools and maxChars a reader gave in the call of a note, and no default (#1487)', () => {
-    const plain = parsed(fitLines(lines(10, 1000), 'back', 3500, { tools: 'titles' }))[0]!.note!
-    expect(plain).toContain('before=8 reads on')
-    const given = fitLines(lines(10, 1000), 'back', 3500, { tools: 'full', maxChars: 3500 })
-    expect(parsed(given)[0]!.note).toContain('before=8 tools=full maxChars=3500 reads on')
-    const forward = parsed(fitLines(lines(10, 1000), 'forward', 3500, { tools: 'none', maxChars: 3500 }))
-    expect(forward.at(-1)!.note).toContain('from=4 tools=none maxChars=3500 reads on')
+  it('names the read that goes on forward from the first line not shown', () => {
+    const forward = parsed(fitLines(lines(10, 1000), 'forward', 3500, SESSION_TEXTS))
+    expect(forward.at(-1)!.note).toContain('sessions(action="read", args={sessionId: "…", from: 4}) reads on, forward from the first line not shown')
   })
 
   it('tells a reader behind a hub what to do when the hub is too old for before and from (#1487)', () => {
-    expect(parsed(fitLines(lines(10, 1000), 'back', 3500, { viaHub: true }))[0]!.note).toContain('the hub needs an update to read on; until then around=8 reads near the same spot')
-    expect(parsed(fitLines(lines(10, 1000), 'back', 3500))[0]!.note).not.toContain('hub')
+    expect(parsed(fitLines(lines(10, 1000), 'back', 3500, SESSION_TEXTS, { viaHub: true }))[0]!.note).toContain('the hub needs an update to read on; until then around=8 reads near the same spot')
+    expect(parsed(fitLines(lines(10, 1000), 'back', 3500, SESSION_TEXTS))[0]!.note).not.toContain('hub')
   })
 
   it('shows more of a long line as maxChars grows: 2,000 at the default, a sixth of the budget above, 8,000 at most', () => {
     expect([lineCutOf(2000), lineCutOf(12_000), lineCutOf(24_000), lineCutOf(40_000), lineCutOf(100_000)]).toEqual([2000, 2000, 4000, 6666, 8000])
     const one = lines(1, 20_000)
-    expect(parsed(fitLines(one, 'back', 12_000))[0]!.shown).toBe('characters 0-2000 of 20000')
-    expect(parsed(fitLines(one, 'back', 40_000))[0]!.shown).toBe('characters 0-6666 of 20000')
+    expect(parsed(fitLines(one, 'back', 12_000, SESSION_TEXTS))[0]!.shown).toBe('characters 0-2000 of 20000')
+    expect(parsed(fitLines(one, 'back', 40_000, SESSION_TEXTS))[0]!.shown).toBe('characters 0-6666 of 20000')
   })
 
   it('bounds the lines of a machine that did not, newest first, with a note that cannot name the read on', () => {
-    const out = fitMachineLines(Array.from({ length: 10 }, (_, i) => `${i}`.padEnd(1000, 'x')), 3500, null)
+    const out = fitMachineLines(Array.from({ length: 10 }, (_, i) => `${i}`.padEnd(1000, 'x')), 3500, null, SESSION_TEXTS)
     expect(total(out)).toBeLessThanOrEqual(3500)
     expect(out).toHaveLength(4)
     expect(JSON.parse(out[0]!).note).toContain('7 older lines of this read are not shown')
-    expect(JSON.parse(out[0]!).note).toContain('recall')
-    expect(fitMachineLines(['a', 'b'], 3500, null)).toEqual(['a', 'b'])
+    expect(JSON.parse(out[0]!).note).toContain('sessions(action="find"')
+    expect(fitMachineLines(['a', 'b'], 3500, null, SESSION_TEXTS)).toEqual(['a', 'b'])
   })
 
   it('keeps the lines nearest the spot of a read around it from a machine that did not, and its own notes', () => {
     const body = Array.from({ length: 30 }, (_, i) => `${i}`.padEnd(1000, 'x'))
-    const out = fitMachineLines(body, 4500, 15)
+    const out = fitMachineLines(body, 4500, 15, SESSION_TEXTS)
     expect(total(out)).toBeLessThanOrEqual(4500)
     const kept = out.filter((l) => !l.startsWith('{"note"')).map((l) => Number(l.split('x')[0]))
     expect(kept).toContain(15)
     expect(kept.every((n) => Math.abs(n - 15) <= 2)).toBe(true)
     // A machine's own notes at the ends stay and are counted
     const own = ['{"note":"older"}', ...body, '{"note":"newer"}']
-    const bounded = fitMachineLines(own, 4500, 15)
+    const bounded = fitMachineLines(own, 4500, 15, SESSION_TEXTS)
     expect(bounded[0]).toBe('{"note":"older"}')
     expect(bounded.at(-1)).toBe('{"note":"newer"}')
     expect(total(bounded)).toBeLessThanOrEqual(4500)

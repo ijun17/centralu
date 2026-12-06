@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 
 /**
  * Two windows open the Assistant at once (#839, item 6). Each `assistant.get` read "none yet" and created one
@@ -39,7 +39,7 @@ describe('the role session an earlier build named (#2133)', () => {
   })
 
   const restarted = async () => {
-    const next = new SessionManager(w.store, w.adapters, () => {})
+    const next = new HostSessionManager(w.store, w.adapters, () => {})
     const name = next.listSessions().find((s) => s.kind === 'assistant')?.name
     await next.tenure.disposeAll()
     return name

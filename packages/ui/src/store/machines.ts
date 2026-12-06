@@ -62,7 +62,6 @@ type MachineActions = Pick<
   | 'changeMachineInstall'
   | 'cancelMachineUpdate'
   | 'setMachineAutostart'
-  | 'setMachineAsks'
   | 'machineActivity'
   | 'acceptMachineVersions'
   | 'checkMachineAgentVersions'
@@ -185,17 +184,6 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
       return true
     } catch (e) {
       set({ toast: `Could not turn ${on ? 'on' : 'off'} starting at boot: ${errorMessage(e)}` })
-      return false
-    }
-  },
-
-  async setMachineAsks(machineId, on) {
-    try {
-      const machine = await get().platform!.machines.setAsks(machineId, on)
-      set((s) => ({ machines: withAnswered(s.machines, machine) }))
-      return true
-    } catch (e) {
-      set({ toast: `Could not turn ${on ? 'on' : 'off'} asks from that machine: ${errorMessage(e)}` })
       return false
     }
   },

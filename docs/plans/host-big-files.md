@@ -204,7 +204,7 @@ the `NOT_REACHABLE || NOT_CONNECTED_PHRASE` test.
    started is not covered: #2114, **fixed in #1948 step 2** (a deleting marker, and the stop notice for a note held for a child that is gone).
 3. "started from here" against "started here" (`agent-session-actions.ts:123`, pinned by `delegation-flow.test.ts:436`).
    This one is wording the person reads, so it was a proposal (§6). **Decided (owner): one phrase, "started from here"
-   (#2111)**: it is true of a child on another machine too, and `agent_session list` already says it.
+   (#2111)**: it is true of a child on another machine too, and the session list already said it.
 
 **A change in `links/` that would help, not made:** `LinkedSessions.read` types `state` as `string`
 (`contract/orchestrator.ts`); typing it as `SessionState` removes the last state cast at line 600.

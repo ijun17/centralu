@@ -110,8 +110,7 @@ const REFUSED: [string, unknown, string][] = [
   ['updates.reportApply', { requestId: 'r', ticket: 't', state: 'failed' }, 'window'],
   ['agents.respondApproval', { sessionId: 's1', requestId: 'r', decision: 'allow' }, 'window'],
   ['workspace.save', {}, 'window'],
-  ['host.send', { sessionId: 's1', text: 'x' }, 'link'],
-  ['host.hubOffer', { hub: { id: 'h', name: 'h' }, on: true }, 'link'],
+  ['host.hubOffer', { hub: { id: 'h', name: 'h' } }, 'link'],
   // A project's app used from another machine (#1938): only a linked hub calls a machine's apps
   ['host.appCall', { call: 'c', session: 'h1', projectId: 'p1', appId: 'board', tool: 'peek', args: {}, waitMs: 1000 }, 'link'],
   ['assistant.tool', { sessionId: 's1', name: 'empty_trash', args: {} }, 'bridge'],

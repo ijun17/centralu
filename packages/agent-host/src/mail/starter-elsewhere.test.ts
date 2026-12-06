@@ -15,7 +15,7 @@ const taskIn = (w: ReturnType<typeof hostWorld>) => {
   return (to: string, sender: string, origin: MailRow['origin']) =>
     w.store.mailbox.insert(
       {
-        id: `${HOST}.m_01JZZZZZZZZZZZZZZZZZZZZZZ${++n}`, sender, senderProject: null, kind: 'task', body: 'work', origin, needsReply: true, replyTo: null, causeId: null,
+        id: `${HOST}.m_01JZZZZZZZZZZZZZZZZZZZZZZ${++n}`, sender, senderProject: null, kind: 'message', body: 'work', origin, needsReply: true, replyTo: null, causeId: null,
         depth: 0, urgent: false, facts: {}, choices: null, subject: null, dedupeKey: null, legacyThread: null, createdAt: w.clock.t + n,
       },
       [{ recipient: to, recipientProject: 'p1', dueAt: w.clock.t }],

@@ -13,12 +13,12 @@ them is reviewed at the deep tier (`.centralu/tiers.json`, `pnpm tier`).
 | File | What it holds |
 |---|---|
 | [inter-agent-content.md](inter-agent-content.md) | Text one agent passes to another; Claude's independent-session messaging |
-| [start-agent.md](start-agent.md) | Starting other agents in the same project: the child's preset, depth and workspace |
-| [ask-project.md](ask-project.md) | Asking another project, and a linked machine's session asking this computer |
-| [tool-matrix.md](tool-matrix.md) | What each session's tools can do: the profiles and the profile × tool matrix (`tool-matrix.test.ts` reads it) |
+| [start-agent.md](start-agent.md) | Starting other sessions in the same project: the child's preset, depth and workspace |
+| [cross-project-and-machines.md](cross-project-and-machines.md) | Starting a session in another project, and a linked machine's session reaching this computer |
+| [tool-matrix.md](tool-matrix.md) | What each session's tools can do: the two roles, the role × tool matrix and each role's rules |
 | [mailbox-and-requests.md](mailbox-and-requests.md) | The mailbox's boundaries, the one hold's accepted gaps, a session asking the Assistant |
-| [assistant-commands.md](assistant-commands.md) | `create_session`, `start_agent` on a linked machine, the switch, proposals, the rare-commands tier |
-| [presets.md](presets.md) | The `edits` preset, and turning things off |
+| [assistant-commands.md](assistant-commands.md) | The Assistant's start in a project, `sessions start` on a linked machine, the switch, proposals, the `centralu` tool |
+| [presets.md](presets.md) | The two presets (`ask`, `auto`), the table of which of Centralu's own actions each cards, and turning things off |
 | [approvals.md](approvals.md) | When the person is asked: the table per call and preset, archiving in the window |
 | [approvals-from-the-assistant.md](approvals-from-the-assistant.md) | "Always allow"; an existing folder, linked machines, settings and trust from the Assistant |
 | [untrusted-text.md](untrusted-text.md) | Tool output in the store, a subagent's steps, text an app sends |

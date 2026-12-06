@@ -58,10 +58,8 @@ function ToolSwitch({ sessionId, projectId, tool }: { sessionId: string; project
   const [setupFor, setSetupFor] = useState<ToolName | null>(null)
   // A tool that cannot keep what this project asks (an untrusted project, `launchRefusal`) is left out like one not installed
   const trusted = useStore((s) => !!s.projects[projectId]?.trusted)
-  // Asked with the session's own preset (#1562): the switch keeps it, so a tool must keep it too
-  const preset = useStore((s) => s.sessions[sessionId]?.permissionPreset ?? 'normal')
   // No role text: only a project's ordinary session with no app starts here (SessionView's `starting`), and none has one
-  const demands = useMemo(() => ({ permissionPreset: preset, projectTrusted: trusted }), [preset, trusted])
+  const demands = useMemo(() => ({ projectTrusted: trusted }), [trusted])
   const refusal = useRefusals(list, demands, machine ?? undefined)
 
   /*

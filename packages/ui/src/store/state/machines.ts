@@ -36,8 +36,6 @@ export type MachinesSlice = {
   cancelMachineUpdate: (machineId: string) => Promise<void>
   /** docs/plans/remote-hub.md §10.4; false, with a toast, when refused */
   setMachineAutostart(machineId: string, on: boolean): Promise<boolean>
-  /** Lets a machine's sessions ask this computer's projects (#550); false, with a toast, when refused */
-  setMachineAsks(machineId: string, on: boolean): Promise<boolean>
   /** What would stop if the machine's host stopped now; null when unknown */
   machineActivity(machineId: string): Promise<HostActivity | null>
   checkMachineAgentVersions(machineId: string, force?: boolean): Promise<void>

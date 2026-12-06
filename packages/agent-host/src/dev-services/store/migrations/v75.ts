@@ -2,7 +2,7 @@ import { parseAddress } from '../../../mail/address.js'
 import { MigrationRange, type MigrationStep } from './context.js'
 import { endOldHolds } from './v65.js'
 
-/** The migration steps from v75 on. The rule it follows is written above `migrationSteps` in `index.ts` */
+/** The migration steps v75 to v79. The rule they follow is written above `migrationSteps` in `index.ts` */
 export class StepsV75 extends MigrationRange {
   steps(): MigrationStep[] {
     return [
@@ -97,12 +97,11 @@ export class StepsV75 extends MigrationRange {
          * builds still write it, so dropping it would keep them out (#2578).
          */
         run: () => {
-          const has = (table: string) => this.db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table) !== undefined
           // The keys as they were when this step shipped, not the live list in store/settings.ts
-          if (has('app_settings')) {
+          if (this.hasTable('app_settings')) {
             this.db.exec(`DELETE FROM app_settings WHERE key IN ('orchestrator_tool', 'orchestrator_mcp_proposals', 'orchestrator_skill_proposals', 'orchestrator_skills')`)
           }
-          if (has('mail_recipients')) this.db.exec(`UPDATE mail_recipients SET via = 'assistant' WHERE via = 'orchestrator'`)
+          if (this.hasTable('mail_recipients')) this.db.exec(`UPDATE mail_recipients SET via = 'assistant' WHERE via = 'orchestrator'`)
         },
       },
     ]
@@ -110,9 +109,8 @@ export class StepsV75 extends MigrationRange {
 
   /** Step 75: every pending receipt of the thread tables written as mail, and the old receipt marked handled */
   private moveThreadMail(): void {
-    const has = (table: string) => this.db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table) !== undefined
     // Earlier steps made every one of these in a real store: a partial schema (a test's) has nothing to move
-    if (!['mail_threads', 'mail_messages', 'mail_receipts', 'mail', 'mail_recipients', 'sessions', 'projects'].every(has)) return
+    if (!['mail_threads', 'mail_messages', 'mail_receipts', 'mail', 'mail_recipients', 'sessions', 'projects'].every((t) => this.hasTable(t))) return
     const now = Date.now()
     const pending = this.pendingReceipts(now)
     if (pending.length === 0) return

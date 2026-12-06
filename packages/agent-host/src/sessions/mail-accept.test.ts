@@ -9,7 +9,7 @@ import { SessionEvents, type SessionEventsHost } from './session-events.js'
 
 function world(handle: Partial<SessionHandle>, state = 'idle') {
   const events: unknown[] = []
-  /** The stops told to the mailbox (`mailStopped`): a wake counted after the tool ran a turn of its own instead, which no turn runs */
+  /** The stops told to the mailbox (`mailStopped`): a delivery, taken or not, stops nothing */
   const stops: [string, string][] = []
   const handles = new Map<string, SessionHandle>([['s1', { sessionId: 's1', ...handle } as SessionHandle]])
   const host = {
@@ -112,23 +112,7 @@ describe('handing a wake to a tool that tracks its inputs', () => {
       await delivery
       expect(taken).toHaveBeenCalledTimes(1)
       expect(w.events).toHaveLength(1)
-      // Only a turn of the tool's own while it waited says none will run it (links/own-turn-report.test.ts)
       expect(w.stops).toEqual([])
-    }
-  })
-
-  it('a wake counted after a turn of the tool\'s own is stopped at rest, but not while a second turn of its own still runs', async () => {
-    vi.useFakeTimers()
-    for (const [state, stopped] of [['idle', [['s1', 'error']]], ['working', []]] as const) {
-      const w = world({ sendTracked: () => new Promise(() => {}) }, state)
-      const delivery = w.sessionEvents.deliverMail('s1', input)
-      await vi.advanceTimersByTimeAsync(0)
-      // The tool ended a turn of its own while the wake waited (links/own-turn-report.test.ts drives it from the tool's events)
-      const taking = (w.sessionEvents as unknown as { taking: Map<string, { ownTurn: boolean }> }).taking.get('s1')
-      if (taking) taking.ownTurn = true
-      await vi.advanceTimersByTimeAsync(MAIL_ACCEPT_MS + 1_000)
-      await delivery
-      expect(w.stops).toEqual(stopped)
     }
   })
 

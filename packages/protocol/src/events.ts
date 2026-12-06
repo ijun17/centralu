@@ -25,7 +25,7 @@ import {
 } from './entities.js'
 import { MachineInfo } from './machines.js'
 import { HostHandover } from './host-logon.js'
-import { TurnContinues, TurnOrigin, TurnWho } from './turn-who.js'
+import { TurnWho } from './turn-who.js'
 
 /** Normalized events, adapter → app (docs/protocol.md §2); per-tool differences stop at the adapter */
 const base = { sessionId: z.string() }
@@ -53,8 +53,8 @@ export const APP_VIEWS_LIVE_PER_SESSION = 3
  */
 export const STOP_NOT_CONFIRMED_LABEL = 'stop not confirmed'
 
-/** One message a mail delivery's line stands for; `threadId` is its chain's root (`mail.thread`) */
-export const MailDelivered = z.object({ threadId: z.string(), messageId: z.string() })
+/** One mail a mail delivery's line stands for, by the id `mail.read` opens it by */
+export const MailDelivered = z.object({ messageId: z.string() })
 export type MailDelivered = z.infer<typeof MailDelivered>
 
 /**
@@ -231,8 +231,6 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     type: z.literal('state_change'),
     state: SessionState,
     reason: z.string().optional(),
-    origin: TurnOrigin.optional(),
-    continues: TurnContinues.optional(),
   }),
   // How every window but the caller's learns that `SessionInfo.live` changed
   z.object({
@@ -283,6 +281,8 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
   // Who set the name travels with it: a receiver judging from its own autoNamed state drops every edit after a person's
   // first. `auto` false: a person's, never overwritten (FR-18); absent, as from an older host: automatic
   z.object({ ...base, type: z.literal('session_title'), title: z.string(), auto: z.boolean().default(true) }),
+  // The person's star went on or off (#2633), from a window or the Assistant
+  z.object({ ...base, type: z.literal('session_starred'), starred: z.boolean() }),
   z.object({ ...base, type: z.literal('files_touched'), paths: z.array(z.string()) }),
   // Null: an ordinary wait for a reply
   z.object({ ...base, type: z.literal('activity'), activity: SessionActivity.nullable() }),
@@ -355,8 +355,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     /** Absent from an older host and on a tool's own switch, which never touches it: the receiver keeps its value */
     permissionPreset: PermissionPreset.optional(),
     /** Absent: the Assistant. `tool`: the tool switched by itself (docs/protocol.md §2) */
-    // `orchestrator`: the same as `assistant`, under the role's old name, which a host of beta.57 to beta.84 sends (#2532)
-    by: z.enum(['orchestrator', 'tool', 'assistant']).optional(),
+    by: z.enum(['tool', 'assistant']).optional(),
     /** A client's `agents.updateSettings`: no toast. A flag, not a `by` word, which an older build fails to parse (§2) */
     person: z.boolean().optional(),
   }),
@@ -398,8 +397,6 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     /** The tool's own full list (Claude's `background_tasks_changed`), the only one that settles an adopted process's */
     snapshot: z.boolean().optional(),
   }),
-  // A signal, not the list (docs/plans/mailbox.md §18.8): the header asks `watches.list` again. Live-only
-  z.object({ ...base, type: z.literal('watches_changed') }),
   // Claude's init `claude_code_version`, Codex's `initialize` `userAgent`. Once per process, live-only
   z.object({ ...base, type: z.literal('agent_version'), version: z.string() }),
   // App-wide: the host reads the installed versions on its own schedule, with no RPC to answer
@@ -408,14 +405,13 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
   z.object({ ...appScoped, type: z.literal('tool_setup'), tool: ToolName, setup: ToolSetup }),
   // App-wide: the host checks on its own schedule, and a check hours into a running window has no RPC answer to ride
   z.object({ ...appScoped, type: z.literal('update_status'), status: UpdateStatus }),
-  // Names the thread and nothing of its content, which the screen asks for (`mail.thread`; docs/plans/mailbox.md §12.2)
+  // Says that mail changed and nothing of its content, which the screen asks for (`mail.inbox`, `mail.read`)
   z.object({
     ...appScoped,
     type: z.literal('mail_changed'),
-    threadId: z.string(),
     toPerson: z.boolean().default(false),
-    /** A new message the person can read, not their own: an OS notification, once per message */
-    arrived: z.object({ messageId: z.string(), from: MailParty, kind: z.string(), preview: z.string() }).optional(),
+    /** A new mail the person can read, not their own: an OS notification, once per mail */
+    arrived: z.object({ messageId: z.string(), from: MailParty, needsReply: z.boolean(), preview: z.string() }).optional(),
   }),
   // A replay after the host stopped asking is answered with no ticket, so it starts nothing
   z.object({ ...appScoped, type: z.literal('update_apply_request'), requestId: z.string() }),
@@ -459,13 +455,9 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     requestId: z.string(),
     outcome: HostRequestOutcome,
   }),
-  // Refetch `apps.questions`. A chain that started from a session raises that session's `approval_request` instead
-  z.object({ ...appScoped, type: z.literal('external_app_questions_changed') }),
   // Sent after the write: a screen must not guess the moment from the Assistant's `tool_call`, which comes before the
   // save. Refetch `agents.mcpProposals` and `agents.skillProposals`
   z.object({ ...appScoped, type: z.literal('assistant_proposals_changed') }),
-  // The same event under the role's old name, which a linked machine of beta.57 to beta.84 sends (#2532)
-  z.object({ ...appScoped, type: z.literal('orchestrator_proposals_changed') }),
   // Settings refetches `projectConsents.list`
   z.object({ ...appScoped, type: z.literal('project_consents_changed') }),
   // A project changed without this window asking (docs/protocol.md §2): the list is re-read. `added`: a folder the person

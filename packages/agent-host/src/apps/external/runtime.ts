@@ -8,7 +8,7 @@ import type { AppProcess } from './app-process.js'
 import { BrokerDesk, type BrokerHost, type CapabilityDecisionListed } from './desk.js'
 import { memoryCapabilityBook } from './capabilities.js'
 import type { AppCheckReport } from './check.js'
-import { AppCalls, type AppCallOptions } from './app-calls.js'
+import { AppCalls, type AppCallOptions, type ApproveCall } from './app-calls.js'
 import { checkApp } from './app-check.js'
 import { appTrashEntry, createApp, installUserApp, moveToAppTrash, removeUserApp, writeAppProject, type AppProjectTarget, type FoldersHost, type NewAppSpec, type UserAppSpec } from './app-folders.js'
 import { AppLifecycle } from './app-lifecycle.js'
@@ -54,7 +54,7 @@ export { MANIFEST_FILE } from './manifest.js'
 /** The shape of a check report also leaves through this door (C-3) */
 export type { AppCheckReport } from './check.js'
 /** The part of the broker's body the host's core fills in (D) — the manager supplies it via `attachBrokerHost` */
-export type { AgentRunRequest, AgentRunResult, BrokerHost, CapabilityQuestion } from './desk.js'
+export type { AgentRunRequest, AgentRunResult, BrokerHost } from './desk.js'
 /** Where a capability approval's answer is stored (D-4) — the host fills it in with the store (`app-permission-book.ts`) */
 export type { CapabilityBook } from './capabilities.js'
 /** The closed list of host data (D-3) — the manager fills in what each name gives */
@@ -117,6 +117,8 @@ export class ExternalApps {
   private reflector: ChangeReflector
   /** The single path an app's tool is called through, and the runs it holds open (A-4) — `app-calls.ts` */
   private calls: AppCalls
+  /** Who decides a call made for a session that did not make it itself (`approveCallsWith`); none: every such call runs */
+  private approver: ApproveCall | null = null
 
   constructor(private deps: ExternalAppsDeps) {
     this.timing = { ...DEFAULT_TIMING, ...deps.timing }
@@ -164,6 +166,7 @@ export class ExternalApps {
       recordError: (e, b, proc) => this.recordError(e, b, proc),
       emitChanged: (ref, caller) => this.deps.emitChanged?.(ref, caller),
       noticeAddress: (e, sessionId) => (e.manifest?.uses.notices ? this.notices.mint(this.startEnv.appKey(e.ref), sessionId) : null),
+      approveCall: (...a) => this.approver?.(...a) ?? null,
     })
     this.desk = new BrokerDesk(
       {
@@ -172,7 +175,6 @@ export class ExternalApps {
         roots: (id) => [...this.scopes.values()].flatMap(({ apps }) => [...apps.values()]).filter((e) => e.found.root === true && e.scope.trusted && e.ref.appId === id).map((e) => e.ref),
         name: (ref) => this.find(ref)?.manifest?.name ?? ref.appId,
         redactor: (ref) => this.startEnv.masker(ref),
-        origin: (runId) => this.calls.chainOrigin(runId),
         agentCallers: (ref) => this.calls.agentCallers(ref),
         chain: (runId) => this.calls.chainOf(runId),
         denied: (runId, d) => this.calls.denied(runId, d),
@@ -180,7 +182,6 @@ export class ExternalApps {
         noticeSession: (ref, address) => this.notices.open(this.startEnv.appKey(ref), address),
       },
       deps.permissions ?? memoryCapabilityBook(),
-      () => ({ questionMs: this.timing.capabilityQuestionMs, agentRateWindowMs: this.timing.agentRateWindowMs }),
       this.deps.runs ?? null,
     )
     this.secrets = new SecretStore(deps.dataRoot)
@@ -255,18 +256,12 @@ export class ExternalApps {
     this.desk.attach(host)
   }
 
-  /**
-   * The remembered capability answers for one app (D-4), most recent first. `current` means it is
-   * still used: a deny always, an allow when it was given against the manifest's current `uses`
-   * (`BrokerDesk.permissions`). An allow is non-current if the manifest is invalid or the app is gone.
-   */
+  /** The remembered capability answers for one app (D-4), most recent first (`BrokerDesk.permissions`) */
   permissions(ref: AppRef): CapabilityDecisionListed[] {
-    ref = this.resolve(ref)
-    const m = this.find(ref)?.manifest
-    return this.desk.permissions(ref, m ? m.uses : null)
+    return this.desk.permissions(this.resolve(ref))
   }
 
-  /** Forgets one remembered answer (D-4) — the next time that capability is needed, `permit` decides afresh (#2237) */
+  /** Forgets one remembered answer (D-4) — a forgotten deny no longer refuses (#2237) */
   forgetPermission(ref: AppRef, capability: string): void {
     ref = this.resolve(ref)
     this.desk.forgetPermission(ref, capability)
@@ -366,6 +361,11 @@ export class ExternalApps {
     const e = this.require(ref)
     const all = await this.lifecycle.use(e, async () => e.life.tools ?? [])
     return all.filter((t) => !audience || t.visibility.includes(audience)).map((t) => t.tool)
+  }
+
+  /** The session apps' hub decides a call an inline view or an app's chain makes for a session (`madeFor` (apps/external/chain-start.ts)), as at the session's own `app` call */
+  approveCallsWith(fn: ApproveCall): void {
+    this.approver = fn
   }
 
   /**

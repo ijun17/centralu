@@ -26,8 +26,8 @@ import { dataRoot } from '../../data-dir.js'
  * What OpenCode through ACP can keep (docs/plans/acp-adapter.md §7), measured on 1.19.4. Its `usage_update` is the
  * context in tokens and the model's window, so the share is exact. Every preset, through its inline config
  * (`config.ts`), which reads the person's own (`config-files.ts`). Nothing keeps it from running a project's own plugin
- * code (its switches for the project's files still import plugins, #2592), so trusted projects only; ACP has no field for Centralu's role text, so it cannot be the Assistant, a
- * coordinator or an app's builder (a way to give it is #2479). A second prompt during a turn is folded into it (measured), so input waits for
+ * code (its switches for the project's files still import plugins, #2592), so trusted projects only; ACP has no field for Centralu's role text, so it cannot be the Assistant or
+ * an app's builder (a way to give it is #2479). A second prompt during a turn is folded into it (measured), so input waits for
  * the turn's end instead (`midTurnInput: false`, the core's queue).
  */
 const CAPABILITIES: AdapterCapabilities = {

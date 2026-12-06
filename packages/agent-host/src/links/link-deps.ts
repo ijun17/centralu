@@ -17,8 +17,6 @@ export type MachineRecord = {
   addedAt: number
   /** The version pair the person chose to connect without aligning, if any (versions.ts) */
   acceptedVersions: string | null
-  /** Whether this machine's sessions may ask this computer's projects (#550); off when absent */
-  asks?: boolean
   /** Auto reconnect (#1341); absent: on */
   autoReconnect?: boolean
   /** When the link was last up (#1398); absent: never, or a registry that does not keep it */
@@ -35,8 +33,6 @@ export interface MachineRegistry {
   add(record: Omit<MachineRecord, 'slot'>): MachineRecord
   remove(id: string): void
   setAcceptedVersions(id: string, key: string | null): void
-  /** The reverse direction's switch (#550); off also forgets the machine's approved pairs */
-  setAsks?(id: string, on: boolean): void
   setAutoReconnect(id: string, autoReconnect: boolean): void
   /** The link was up at this time (#1398), kept so "last connected" survives a restart; a registry may keep none */
   setLastConnected?(id: string, at: number): void
@@ -46,9 +42,9 @@ export interface MachineRegistry {
 
 /**
  * Answers a linked machine's call to this hub (#550): the machine is the link's own, never what the call says; `signal` fires
- * on withdrawal or link loss; `hold` holds or releases the call's limit (#2271)
+ * on withdrawal or link loss
  */
-export type ReverseCalls = (machine: { id: string; name: string }, method: string, params: unknown, signal: AbortSignal, hold: (held: boolean) => void) => Promise<unknown>
+export type ReverseCalls = (machine: { id: string; name: string }, method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 
 /**
  * What the hub last heard from a machine, for when it cannot ask (mirror.ts): session and project headers, never a conversation
@@ -94,13 +90,13 @@ export type LinkDeps = {
    */
   ownerOf?: (sessionId: string) => string | undefined
   /**
-   * The reverse direction (#550): this hub's id and name, offered to a machine whose switch is on (`host.hubOffer`). Without
-   * them no machine is offered anything and its calls are dropped
+   * The reverse direction (#550): this hub's id and name, offered to every machine (`host.hubOffer`). Without them no machine
+   * is offered anything and its calls are dropped
    */
   hubSelf?: () => { id: string; name: string }
   /**
    * Whether `reverse` takes mail from sessions this hub started on a machine (`hub.mail`, #2067); said to every machine in the
-   * offer, whatever its asks switch says
+   * offer
    */
   hubMail?: boolean
   /**
@@ -109,12 +105,10 @@ export type LinkDeps = {
    */
   hubApps?: boolean
   /**
-   * A machine answered this hub's offer, whatever it said (#1948 step 6): mail that crossed while the link was down is told
-   * now, and mail owed to it is passed on or settled (`MailAcross.changed`)
+   * A machine answered this hub's offer, whatever it said: mail that crossed while the link was down is told now, and mail owed to it is passed on
+   * or settled (`MailAcross.changed`)
    */
-  onOfferAnswered?: (machineId: string, lacks: readonly string[]) => void
-  /** The open tasks this hub gave the machine's sessions, which its offer asks it about (`HubOffer.open`, #2289); `lacks` above are those it never got */
-  openTasks?: (machineId: string) => readonly string[]
+  onOfferAnswered?: (machineId: string) => void
   /** The settings this hub governs on its machines (`HUB_SETTINGS`) with their stamp (`hubOffer`), told to every machine at connect and on change */
   hubSettings?: () => { patch: HubSettings; stamp: HubSettingsStamp }
   reverse?: ReverseCalls

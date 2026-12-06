@@ -453,11 +453,11 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
     expect(await lines(rpc, 'mgr.trash.emptyTrash()', 'purge-callers')).toEqual([1])
   })
   it('lets a listed call be made as many times as listed: a second identical call is a finding (#204)', async () => {
-    const manager = 'packages/agent-host/src/sessions/manager.ts'
-    const once = ['self.trash.purgeSession(id)'].join(NL)
-    expect(await lines(manager, once, 'purge-callers')).toEqual([])
+    const trash = 'packages/agent-host/src/sessions/session-purge.ts'
+    const once = ['this.host.store.trash.purgeSession(id)', 'this.purgeSession(id)'].join(NL)
+    expect(await lines(trash, once, 'purge-callers')).toEqual([])
     // The listed line did not make it free: the second call is reported, with the first (the finding is a count, not a place)
-    expect(await lines(manager, once + NL + 'self.trash.purgeSession(other)', 'purge-callers')).toEqual([1, 2])
+    expect(await lines(trash, once + NL + 'this.purgeSession(other)', 'purge-callers')).toEqual([2, 3])
     expect(await lines('packages/agent-host/src/rpc.ts', 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(a)' + NL + 'mgr.trash.purgeSession(b)', 'purge-callers')).toEqual([2, 3])
     expect(await lines('packages/agent-host/src/rpc.ts', 'mgr.trash.purgeSubagentSteps(a)' + NL + 'mgr.trash.purgeSubagentSteps(b)', 'subagent-purge-callers')).toEqual([1, 2])
   })

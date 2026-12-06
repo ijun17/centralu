@@ -338,9 +338,6 @@ export class MockPlatform implements Platform {
   // app-settings.ts
   get secretWrites() { return this.appSettingsMock.secretWrites }
   get sharedWrites() { return this.appSettingsMock.sharedWrites }
-  get appQuestionList() { return this.appSettingsMock.appQuestionList }
-  set appQuestionList(value: AppSettingsMock['appQuestionList']) { this.appSettingsMock.appQuestionList = value }
-  get answeredQuestions() { return this.appSettingsMock.answeredQuestions }
   get appPermissions() { return this.appSettingsMock.appPermissions }
   get appUsage() { return this.appSettingsMock.appUsage }
   get forgottenPermissions() { return this.appSettingsMock.forgottenPermissions }
@@ -366,18 +363,9 @@ export class MockPlatform implements Platform {
   set gitStatusCalls(value: ProjectsMock['gitStatusCalls']) { this.projectsMock.gitStatusCalls = value }
   get trustCalls() { return this.projectsMock.trustCalls }
 
-  // mail.ts: the mailbox as the Inbox sees it. A test or the demo puts a thread in with `seedMail`
+  // mail.ts: the mailbox as the Inbox sees it. A test or the demo puts a mail in with `seedMail`
   seedMail(...a: Parameters<MailMock['seed']>): ReturnType<MailMock['seed']> {
     return this.mailMock.seed(...a)
-  }
-  seedTask(...a: Parameters<MailMock['seedTask']>): ReturnType<MailMock['seedTask']> {
-    return this.mailMock.seedTask(...a)
-  }
-  seedMailMessage(...a: Parameters<MailMock['say']>): void {
-    this.mailMock.say(...a)
-  }
-  seedWatch(...a: Parameters<MailMock['seedWatch']>): ReturnType<MailMock['seedWatch']> {
-    return this.mailMock.seedWatch(...a)
   }
   // machines.ts
   get machinesList() { return this.machinesMock.machinesList }
@@ -386,9 +374,6 @@ export class MockPlatform implements Platform {
   set sshConfig(value: MachinesMock['sshConfig']) { this.machinesMock.sshConfig = value }
   get probeAnswers() { return this.machinesMock.probeAnswers }
   set probeAnswers(value: MachinesMock['probeAnswers']) { this.machinesMock.probeAnswers = value }
-  /** The pairs approved for a machine's sessions to ask this computer's projects (#550) */
-  get askPairs() { return this.machinesMock.askPairs }
-  set askPairs(value: MachinesMock['askPairs']) { this.machinesMock.askPairs = value }
   /** Machines whose "Allow auto from a linked computer" a test turned off (#1273) */
   get hubAutoOff() { return this.machinesMock.hubAutoOff }
   get reconnectPlan() { return this.machinesMock.reconnectPlan }
@@ -508,7 +493,6 @@ export class MockPlatform implements Platform {
   replaceApprovalUnseen(...args: Parameters<ApprovalsMock['replaceApprovalUnseen']>): ReturnType<ApprovalsMock['replaceApprovalUnseen']> { return this.approvalsMock.replaceApprovalUnseen(...args) }
   saveProposal(...args: Parameters<ProposalsMock['saveProposal']>): ReturnType<ProposalsMock['saveProposal']> { return this.proposalsMock.saveProposal(...args) }
   setInstalledVersions(...args: Parameters<AgentVersionsMock['setInstalledVersions']>): ReturnType<AgentVersionsMock['setInstalledVersions']> { return this.agentVersionsMock.setInstalledVersions(...args) }
-  askAppQuestion(...args: Parameters<AppSettingsMock['askAppQuestion']>): ReturnType<AppSettingsMock['askAppQuestion']> { return this.appSettingsMock.askAppQuestion(...args) }
   emitTerminal(...args: Parameters<TerminalsMock['emitTerminal']>): ReturnType<TerminalsMock['emitTerminal']> { return this.terminalsMock.emitTerminal(...args) }
   emitTerminalExit(...args: Parameters<TerminalsMock['emitTerminalExit']>): ReturnType<TerminalsMock['emitTerminalExit']> { return this.terminalsMock.emitTerminalExit(...args) }
   emitCommandOutput(...args: Parameters<CommandsMock['emitCommandOutput']>): ReturnType<CommandsMock['emitCommandOutput']> { return this.commandsMock.emitCommandOutput(...args) }

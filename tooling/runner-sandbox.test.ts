@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentFrame } from '../packages/agent-host/src/sessions/start-agent.js'
+import { SHARED_PROMPT } from '../packages/agent-host/src/tools/system-prompt.js'
 
 vi.mock('../e2e/browser-sandbox.js', async (load) => {
   const actual = await load<typeof import('../e2e/browser-sandbox.js')>()
@@ -10,8 +10,8 @@ vi.mock('../e2e/browser-sandbox.js', async (load) => {
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.resetModules() })
 
 describe('repository runner guidance stays out of Centralu children', () => {
-  it('is in AGENTS.md and never in the generic child task frame', () => {
-    expect(agentFrame('parent', 'task')).not.toContain('E2E_BROWSER')
+  it('is in AGENTS.md and never in the text every Centralu session is told', () => {
+    expect(SHARED_PROMPT).not.toContain('E2E_BROWSER')
     const instructions = readFileSync(new URL('../AGENTS.md', import.meta.url), 'utf8')
     expect(instructions).toContain('`pnpm e2e`, `pnpm ux` and `pnpm perf`')
     expect(instructions).toContain('`E2E_BROWSER=chromium` only; CI runs WebKit')

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Fold } from '../../components/Fold.jsx'
 import { ChevronIcon } from '../../components/icons.jsx'
 
-/** A part of the Inbox's list folded under its name and count, opened in place by a press (Waiting's Earlier, Tasks' Done) */
+/** A part of the Inbox's list folded under its name and count, opened in place by a press (Everything) */
 export function FoldedGroup({ label, count, open, onToggle, testId, children }: { label: string; count: number; open: boolean; onToggle: () => void; testId: string; children: ReactNode }) {
   return (
     <>

@@ -3,22 +3,17 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 /**
- * Where an app may post a notice (#1161 item 1): the address of a session that called it.
+ * Where an app may send mail that needs no reply (#1161 item 1, design §12): the address of a session that called it.
  *
  * An app whose manifest declares `uses.notices` receives, with each call a session's chain started, an address for
  * that session (`_meta["centralu/notice"]`). Later, with no call in progress (a timer, a queue it drives), it posts a
- * notice there (`centralu.notify(address, text)`), and the session hears it as a report arrives. The address is the
+ * mail there (`centralu.notify(address, text)`), and the session reads it as mail from the app. The address is the
  * session id with a MAC over (app, session) under a key kept in the data folder: the app can name only sessions that
  * called it, never one it read from a list or made up, the host checks it without keeping a table, and an address
  * still works after the host restarts (a queue that runs overnight survives a swap). Another app's address does not
  * open for this one.
  */
 export const NOTICE_META = 'centralu/notice'
-
-/** What one notice may say: a message, not data (an app's notices fill the session's context on every turn) */
-export const NOTICE_MAX_CHARS = 4_000
-/** Notices one app may post in a minute: a merge queue says a few an hour; a loop is stopped here */
-export const NOTICES_PER_MINUTE = 10
 
 export class NoticeAddresses {
   private key: Buffer | null = null

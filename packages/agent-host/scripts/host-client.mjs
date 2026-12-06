@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
 
 const MAIN = fileURLToPath(new URL('../src/main.ts', import.meta.url))
+/** The host's `PROTOCOL_VERSION`, written out: plain JavaScript imports nothing of the host's (tooling/hello-protocol.test.ts holds them equal) */
+const HOST_PROTOCOL = 2
 
 /**
  * What every host a script starts is started with (#2583): its Claude sessions leave the person's user settings out, so their
@@ -85,7 +87,7 @@ export function connect({ port, token }, { timeoutMs = 240_000, onEvent } = {}) 
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('no hello_ok')), 10_000)
     ws.on('error', reject)
-    ws.on('open', () => ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: 1 })))
+    ws.on('open', () => ws.send(JSON.stringify({ kind: 'hello', token, protocolVersion: HOST_PROTOCOL })))
     ws.on('message', (raw) => {
       const m = JSON.parse(String(raw))
       if (m.kind === 'hello_ok') (clearTimeout(timer), resolve(client))

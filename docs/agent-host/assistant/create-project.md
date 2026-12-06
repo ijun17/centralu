@@ -45,30 +45,27 @@ Tested end to end against a local bare repository served over https (git's dumb 
 self-signed certificate trusted through `GIT_SSL_CAINFO`, the person's git configuration left out), including a
 path that answers 401 for a repository that needs a sign-in (`sessions/clone-project.test.ts`).
 
-**The Assistant's `create_project { name?, parent?, git?, branch? }`** replaced `propose_project`, which only lit
-up the sidebar's Add project button. It raises a card in the Assistant's own approval slot
-(`project_create`: the name, the full path and, for a clone, the repository and branch), and the call waits for the answer, as `ask_project`'s
-consent card does (`askHost`). Nothing is made until the person chooses Create; "always" is read as
+**The Assistant's `create_project { name?, parent?, git?, branch? }`**, a command of the `centralu` tool, makes the project
+rather than lighting up the sidebar's Add project button. It raises a card in the Assistant's own approval slot
+(`project_create`: the name, the full path and, for a clone, the repository and branch), and the call waits for the answer, as a start's
+consent card in another project does (`askHost`). Nothing is made until the person chooses Create; "always" is read as
 allow and nothing is remembered; deny, or the call stopping, makes nothing. The target is checked
 before the card (a refusal costs the person nothing) and again after it. A project made this way is
 announced with `projects_changed`, which every window answers by re-reading the project list. It is
 the Assistant's alone (security-boundaries/tool-matrix.md), and it makes projects on this computer only: the
 hub's Assistant does not see the linked machines; their projects are made from Add project, by picking the machine. A
-clone also says "Cloning … into …" in the Assistant's conversation once Create is chosen, while the call runs. The
-swap left the Assistant's resident set smaller than before (`residentCost`, Claude: 11,798 → 11,620 characters, and
-11,770 with the clone's arguments; docs/tool-cost.md).
+clone also says "Cloning … into …" in the Assistant's conversation once Create is chosen, while the call runs.
 
 **Adding a folder that already exists** (`add_project { path, machine? }` and `list_machines`, #1220, the first slice of
 #1219). The person linked a laptop and asked for two folders on its desktop as projects; `create_project` never reuses
-a folder, and nothing named the machines. Both are rare commands of the Assistant (`RARE_COMMANDS`, reached through
-`centralu_run`, #1205), the Assistant's alone:
+a folder, and nothing named the machines. Both are commands of the `centralu` tool (`sessions/centralu-command-defs.ts`), the Assistant's alone:
 
 1. The folder's machine reads it, changing nothing: `projects.inspect { path, machine? }` (additive, routed by `machine`)
    answers the absolute path in that machine's terms (a leading `~` is its home; any other relative path is refused),
    whether something is there and is a folder, whether it is in a git repository and that repository's `origin` (git's
    config only, with the untrusted-project settings), and the project already kept for it (`ProjectCreation.inspectFolder`).
 2. A missing path, a file or a folder already a project is refused with that reason, before any card.
-3. The card (`project_add`, raised by `askHost` with `alwaysAsk`, so `auto` asks too) shows the machine, the path, that it
+3. The card (`project_add`, raised by `askHost` with no `action`, so `auto` asks too) shows the machine, the path, that it
    exists and is a folder, and the git facts; `text` carries the whole question for a window that does not know the kind
    (#844). Allow or deny; "always" is read as allow and nothing is remembered.
 4. On Allow the folder is registered as the sidebar's Add project registers it: on this computer the facts are read again
@@ -82,7 +79,7 @@ line per machine from what `machines.list` answers (`SessionManager.useMachineLi
 `main.ts`): its name, status, OS and shell (from the shell the hub reaches it with), and whether it reconnects by itself
 (Auto reconnect, `MachineInfo.autoReconnect`, #1341).
 
-**Managing the linked machines** (#1219, second slice). The Assistant's rare commands `add_machine { sshTarget, name?,
+**Managing the linked machines** (#1219, second slice). The Assistant's `centralu` commands `add_machine { sshTarget, name?,
 wslDistro? }`, `install_machine { machine, action: install | update }`, `remove_machine`, `reconnect_machine`,
 `set_machine_auto_reconnect { on }` and `set_machine_autostart { on }` make the calls the Machines screen makes on the
 hub's links (`MachineFlow`, `sessions/machine-flow.ts`, wired by `SessionManager.useMachineOps(links)` in main.ts).

@@ -1,0 +1,291 @@
+import type { MailChoices } from '@cc/protocol'
+import {
+  MailTargetMissing,
+  type MailFacts,
+  type MailKind,
+  type MailRow,
+  type MailboxRecords,
+  type NewMail,
+  type NewRecipient,
+  type StoredMail,
+} from '../dev-services/store/mailbox.js'
+import { CENTRALU, PERSON, isPerson, parseAddress, senderKind, sessionAddress } from './address.js'
+import { Handoffs } from './handoff.js'
+import { OwedReplies } from './owed-replies.js'
+import type { MailTexts } from './mail-texts.js'
+import { MailReads } from './mail-reads.js'
+import { MailRefused, type Handled, type ReaderMail, type Refusal } from './port.js'
+import { UlidMaker, messageIdOf } from './ids.js'
+import { MailChanges, type MailChange } from './mail-changes.js'
+import type { MailReach } from './reach.js'
+import { checkedBody, pickedChoice, refuse } from './rules.js'
+
+/*
+ * The mailbox (#2633, docs/agent-host/tool-profiles.md "Mail"): mail between parties, each one needing a reply or not, a reply
+ * naming the one mail it answers, and choices a reply picks by number. A mail's "needs reply" mark is per recipient: a reply
+ * from that recipient or `handled` by either side takes it off. Nothing here is work: no task, no report, no turn.
+ *
+ * It holds the rules and the facts; what an agent reads is the MCP module's (`MailTexts`, tools/mail-texts.ts). A refusal is
+ * thrown as `MailRefused` with its facts, for the caller to put in words.
+ */
+
+const refused = (r: Refusal): MailRefused => new MailRefused(r)
+
+export class Mailbox {
+  private readonly ulids: UlidMaker
+  private readonly changes: MailChanges
+  /** A party that goes and one that takes over (§7.7): a handoff, the Assistant's role, and on a machine a hub's handoff */
+  readonly handoffs: Handoffs
+  /** The replies a reader owes: reminders, and what its stop or archiving settles */
+  readonly owed: OwedReplies
+  /** What a reader reads: a mail, its unread mail, a search, and how it names parties */
+  readonly reads: MailReads
+
+  /** Centralu's words about mail (`MailTexts`), for the parts of the mail module that write a notice */
+  get texts(): MailTexts {
+    return this.opts.texts
+  }
+
+  constructor(
+    private readonly records: MailboxRecords,
+    private readonly reach: MailReach,
+    private readonly opts: {
+      hostId: string
+      texts: MailTexts
+      now?: () => number
+      ids?: UlidMaker
+      /** The session that took over from a gone one by a handoff, by address; null when none */
+      heirOf?: (address: string) => string | null
+      /** The Assistant's address, or null while there is none: only the Assistant reads the Assistant's mail */
+      assistant: () => string | null
+    },
+  ) {
+    this.ulids = opts.ids ?? new UlidMaker()
+    this.changes = new MailChanges((fn) => records.transaction(fn))
+    this.handoffs = new Handoffs({
+      records, reach, now: () => this.now(), run: (fn) => this.run(fn), centralu: (to, n) => this.centralu(to, n), across: (a) => this.across(a),
+    })
+    this.reads = new MailReads({ records, reach, now: () => this.now(), assistant: opts.assistant })
+    this.owed = new OwedReplies({
+      records, texts: opts.texts, now: () => this.now(), run: (fn) => this.run(fn), changed: (m, to) => this.changed(m, to),
+      item: (m, reader) => this.reads.item(m, reader), view: (reader) => this.reads.view(reader), notice: (to, body) => this.notice(to, { body, facts: {} }),
+    })
+  }
+
+  private now(): number {
+    return this.opts.now?.() ?? Date.now()
+  }
+
+  sessionAddress(sessionId: string): string {
+    return sessionAddress(this.opts.hostId, sessionId)
+  }
+
+  /** A session's name, or its shown id while the host gives none (`MailReach.labelOf`) */
+  labelOf(address: string): string {
+    return this.reach.labelOf(address)
+  }
+
+  /** The id a tool prints for an address (`MailReach.shownId`) */
+  shownId(address: string): string {
+    return this.reach.shownId(address)
+  }
+
+  /** Hears every change once it has committed: a message written, and who it is for. A listener that throws is said on stderr */
+  onChange(listener: (c: MailChange) => void): () => void {
+    return this.changes.onChange(listener)
+  }
+
+  private run<T>(fn: () => T): T {
+    return this.changes.run(fn)
+  }
+
+  /** A new message id of this host's, for a message another host writes first (`MailAcross.send`) */
+  mintId(): string {
+    return messageIdOf(this.opts.hostId, this.ulids.next(this.now()))
+  }
+
+  /**
+   * The sender's copy of a message another host took (docs/plans/linked-mail.md §6): written only once that host answered with the message's
+   * id, under the same id, so a reply there and here names one message. Its one row is the foreign recipient's, delivered at hand-over; the
+   * recipient's host pushes what becomes of it (`MailboxRecords.mergeAcross`). A reply takes the sender's own mark off what it answers.
+   */
+  sentAcross(
+    sender: string,
+    input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; subject?: string; choices?: MailChoices },
+  ): MailRow {
+    return this.run(() => {
+      const now = this.now()
+      const target = input.replyTo === undefined ? undefined : this.records.message(input.replyTo)
+      const stored = this.put(
+        { id: input.id, sender, body: input.text, needsReply: input.needsReply, replyTo: target?.id ?? null, createdAt: now, kind: 'message', origin: 'mail', facts: {}, subject: input.subject ?? null, choices: input.choices ?? null },
+        [this.row(input.to, { dueAt: now, deliveredAt: now })],
+      )
+      this.settleAnswered(sender, target, stored.id, now)
+      return stored
+    })
+  }
+
+  /** A notice from Centralu. Undefined when its `dedupeKey` was used already. `delivered`: written delivered and read, as the caller puts it into the receiver itself */
+  notice(recipient: string, input: { body: string; facts: MailFacts; dedupeKey?: string; delivered?: boolean }): MailRow | undefined {
+    const stored = this.run(() => this.centralu(recipient, { kind: 'notice', ...input }))
+    return stored.duplicate ? undefined : stored
+  }
+
+  /** Something the Inbox shows changed that is no message: the listeners hear an empty change for the person */
+  announce(rootId = ''): void {
+    this.changes.emit({ messageId: '', rootId, recipients: [PERSON] })
+  }
+
+  sweep(): { messages: number } {
+    return this.records.sweep(this.now())
+  }
+
+  /** A reply, from `sender`, to `target` takes the mark off that mail (design §5.1 "always"): all of it when `sender` wrote it, else `sender`'s own */
+  private settleAnswered(sender: string, target: MailRow | undefined, answerId: string, now: number): void {
+    if (target?.sender === sender) this.records.settle(target.id, 'all', 'answered', now, answerId)
+    else if (target?.needsReply && this.records.recipient(target.id, sender)) this.records.settle(target.id, sender, 'answered', now, answerId)
+  }
+
+  /** A message stored for its recipients; the change is queued for the listeners. A missing reply target is the sender's `unknown_message` */
+  private put(mail: Partial<NewMail> & Pick<NewMail, 'sender' | 'kind' | 'body' | 'origin'>, rows: NewRecipient[]): StoredMail {
+    const now = this.now()
+    let stored: StoredMail
+    try {
+      stored = this.records.insert(
+        { id: messageIdOf(this.opts.hostId, this.ulids.next(now)), senderProject: this.reach.projectOf(mail.sender), needsReply: false, replyTo: null, causeId: null, depth: 0, urgent: false, facts: {}, choices: null, subject: null, dedupeKey: null, legacyThread: null, createdAt: now, ...mail },
+        rows,
+      )
+    } catch (e) {
+      if (e instanceof MailTargetMissing) throw refuse('unknown_message', this.opts.texts.unknownMessage(e.replyTo))
+      throw e
+    }
+    if (!stored.duplicate) this.changes.queue({ messageId: stored.id, rootId: stored.rootId, recipients: rows.map((r) => r.recipient), arrived: true })
+    return stored
+  }
+
+  private changed(m: Pick<MailRow, 'id' | 'rootId'>, recipients: readonly string[]): void {
+    this.changes.queue({ messageId: m.id, rootId: m.rootId, recipients: [...recipients] })
+  }
+
+  private row(recipient: string, over: Partial<NewRecipient> & Pick<NewRecipient, 'dueAt'>): NewRecipient {
+    return { recipient, recipientProject: this.reach.projectOf(recipient), ...over }
+  }
+
+  /** A message from Centralu to `recipient`. `delivered` writes it already delivered and read */
+  private centralu(recipient: string, m: { kind: MailKind; body: string; facts: MailFacts; dedupeKey?: string; replyTo?: string; delivered?: boolean }): StoredMail {
+    const now = this.now()
+    return this.put(
+      { sender: CENTRALU, kind: m.kind, body: m.body, facts: m.facts, dedupeKey: m.dedupeKey ?? null, replyTo: m.replyTo ?? null, origin: 'centralu' },
+      [this.row(recipient, { dueAt: now, ...(m.delivered ? { deliveredAt: now, readAt: now } : {}) })],
+    )
+  }
+
+  /** Whether an address is a session on another computer: another host's, or on a hub a linked machine's (`<machine>.<id>`) */
+  private across(address: string): boolean {
+    const p = parseAddress(address)
+    return p?.kind === 'session' && (p.host !== this.opts.hostId || p.sessionId.includes('.'))
+  }
+
+  /** A new mail from `from` (a session, the person writing from a hub, or an app) to one party */
+  send(from: string, input: { to: string; text: string; needsReply: boolean; choices?: readonly string[]; id?: string; via?: string }): StoredMail {
+    const choices = input.choices && input.choices.length > 0 ? [...input.choices] : null
+    const text = checkedBody(input.text)
+    const to = this.writable(from, input.to)
+    return this.run(() => {
+      const now = this.now()
+      return this.put(
+        { ...(input.id ? { id: input.id } : {}), sender: from, kind: 'message', body: text, needsReply: input.needsReply, choices, origin: senderKind(from) === 'person' ? 'person' : senderKind(from) === 'app' ? 'app' : 'mail' },
+        [this.row(to, { dueAt: now, ...(input.via ? { via: input.via } : {}) })],
+      )
+    })
+  }
+
+  /**
+   * A reply to mail `mailId` the caller sent or was sent: it goes to the other side (the sender, or the one it was sent to), or to
+   * the session that took over from it, and always takes that mail's mark off (design §5.1). Mail with choices needs one picked
+   */
+  reply(from: string, input: { mailId: string; text: string; choice?: number; id?: string }): { message: StoredMail; answers: MailRow; to: string } {
+    const target = this.own(from, input.mailId)
+    if (target.sender === CENTRALU) throw refused({ why: 'notice', mailId: target.id })
+    const choice = pickedChoice(target, input.choice, input.text)
+    const text = checkedBody(input.text)
+    const other = target.sender === from ? (this.records.recipients(target.id)[0]?.recipient ?? null) : target.sender
+    if (other === null) throw refused({ why: 'unknown_message', mailId: target.id })
+    const app = senderKind(other) === 'app'
+    // An app takes no delivery: it reads the replies to its mail itself (docs/agent-host/tool-profiles.md "Mail")
+    const to = app ? other : this.writable(from, this.heir(other))
+    return this.run(() => {
+      const now = this.now()
+      const facts: MailFacts = choice ? { choice } : {}
+      const message = this.put(
+        { ...(input.id ? { id: input.id } : {}), sender: from, kind: 'message', body: text, needsReply: false, replyTo: target.id, facts, origin: senderKind(from) === 'person' ? 'person' : 'mail' },
+        [this.row(to, app ? { dueAt: now, deliveredAt: now, readAt: now } : { dueAt: now })],
+      )
+      this.settleAnswered(from, target, message.id, now)
+      return { message, answers: target, to }
+    })
+  }
+
+  /** `handled` on mail the caller was sent (it needs nothing from it: its sender is told) or sent (it waits for no answer: nobody is told) */
+  handled(by: string, mailId: string): Handled {
+    const m = this.own(by, mailId)
+    return this.run(() => {
+      const now = this.now()
+      if (m.sender === by) {
+        const open = this.records.recipients(m.id).filter((r) => m.needsReply && r.settled === null).map((r) => r.recipient)
+        if (open.length === 0) return { how: 'already', mail: m }
+        this.records.settle(m.id, 'all', 'withdrawn', now)
+        this.changed(m, open)
+        return { how: 'withdrawn', mail: m, from: open }
+      }
+      const row = this.records.recipient(m.id, by)
+      if (!m.needsReply || !row || row.settled !== null || row.answerId !== null) return { how: 'already', mail: m }
+      this.records.settle(m.id, by, 'done', now)
+      this.changed(m, [by])
+      this.owed.toldSender(m, { why: 'receiver' }, (who) => this.opts.texts.handledWithoutReply(m, isPerson(by) ? null : who), by)
+      return { how: 'done', mail: m }
+    })
+  }
+
+  /** The mail waiting to go to `recipient` now, oldest first: all of it goes in one input (docs/agent-host/tool-profiles.md "Mail") */
+  pending(recipient: string): ReaderMail[] {
+    return this.records
+      .pendingFor(recipient, this.now())
+      .map(({ message }) => this.reads.item(message, recipient))
+  }
+
+  /** The input that gives `items` to `recipient`: its words, and which mails it gives whole (one mail alone is read by it) */
+  input(recipient: string, items: readonly ReaderMail[]): { text: string; whole: string[] } {
+    return { text: this.opts.texts.delivered(items, this.reads.view(recipient)), whole: items.length === 1 ? items.map((i) => i.message.id) : [] }
+  }
+
+  /** The reader took `ids` in: delivered, and read when given whole */
+  delivered(recipient: string, ids: readonly string[], whole: readonly string[], at: number): void {
+    this.run(() => {
+      this.records.markDelivered(recipient, ids, at, null)
+      if (whole.length > 0) this.records.markRead(recipient, whole, at)
+    })
+  }
+
+  /** The address a mail to `to` goes to, or the refusal: the party must take mail, and a session in a project the person does not trust takes none */
+  private writable(from: string, to: string): string {
+    const why = this.reach.mayWrite(from, to)
+    if (why !== null) throw refused({ why: 'cannot_write', to, reason: why === 'gone' || why === 'elsewhere' || why === 'bad_address' ? why : 'not_allowed' })
+    const project = this.reach.projectOf(to)
+    if (project !== null && this.reach.untrusted(project)) throw refused({ why: 'untrusted', to, projectName: this.reach.projectLabel(project) })
+    return to
+  }
+
+  /** The session that took over from a gone one, or the party itself */
+  private heir(address: string): string {
+    return this.reach.gone(address) ? (this.opts.heirOf?.(address) ?? address) : address
+  }
+
+  /** Mail the caller sent or was sent; anything else is not there for it */
+  private own(by: string, mailId: string): MailRow {
+    const m = this.records.message(mailId.trim())
+    if (!m) throw refused({ why: 'unknown_message', mailId })
+    if (m.sender !== by && !this.records.recipient(m.id, by)) throw refused({ why: 'not_yours', mailId })
+    return m
+  }
+}

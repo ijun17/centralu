@@ -74,7 +74,7 @@ export type SessionSummary = {
   startedFromHub?: boolean
   /** The app that created this session (#81); null: the sidebar owns it */
   appId: string | null
-  /** The session that asked for this one through ask_project (#371) */
+  /** The session on another computer that started this one (#1038) */
   askedBy?: string | null
   /** Forked from a busy session asked for work (#677); the sidebar hangs it there, ahead of who asked */
   forkedFrom?: string | null
@@ -87,6 +87,8 @@ export type SessionSummary = {
   unreachable?: boolean
   /** Decided by the host (#698); the state alone cannot tell a stopped turn from a finished one */
   interruption?: Interruption | null
+  /** The person's star (#2633): on top of its project's list, and not archived until it is taken off */
+  starred?: boolean
 }
 
 export function initialSession(init: Pick<SessionSummary, 'id' | 'projectId' | 'name' | 'tool'> & Partial<SessionSummary>): SessionSummary {
@@ -94,7 +96,7 @@ export function initialSession(init: Pick<SessionSummary, 'id' | 'projectId' | '
     autoNamed: true, state: 'idle', activity: null, waitingSince: null, lastSeq: 0, lastReadSeq: 0,
     live: true, preview: '', pendingApproval: null, pendingQuestions: [], usage: null, context: null,
     limit: null, lastError: null, touchedPaths: [], model: null, effort: null, verbosity: null, serviceTier: null,
-    permissionPreset: 'normal', worktree: null, parentSessionId: null, merged: false, pr: null, goal: null, backgroundTasks: [], agentVersion: null, thinkingTokens: null, plan: null, kind: 'worker' as const,
+    permissionPreset: 'ask', worktree: null, parentSessionId: null, merged: false, pr: null, goal: null, backgroundTasks: [], agentVersion: null, thinkingTokens: null, plan: null, kind: 'worker' as const,
     appId: null,
     ...init,
   }

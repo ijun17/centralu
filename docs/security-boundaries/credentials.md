@@ -30,12 +30,12 @@ the session a card names, which says "which says it runs under the session". The
 session's name can be changed by any limited caller (`sessions.rename` is everyday), and on a serve host whoever reads
 `serve.json`'s key can derive a session credential for any session ([remote-host.md](remote-host.md)). Beside it, a Codex
 session's bridge process holds `CC_BRIDGE_TOKEN` (`ccb1`) in its environment, readable the same way, and that one gives
-more than the session credential: the session's own tool channel as that session, under its preset ("The Codex bridge gets a credential of its own" in [keeper.md](keeper.md); the rare commands still raise a card in every preset). Derived like the bridge's, so the next
+more than the session credential: the session's own tool channel as that session, under its preset ("The Codex bridge gets a credential of its own" in [keeper.md](keeper.md); the Assistant's commands that ask still raise a card in every preset). Derived like the bridge's, so the next
 host after a swap, and a keeper's adopted agent, keep it working. An agent started by a build from before slice 6 and
 adopted after an update has none (a process's environment is fixed when it starts) until its next start. A host started
 inside an agent takes both variables out of its own environment at start (`LAUNCH_VARIABLES`), so its agents get only
-its own. The Assistant's instructions do not mention it:
-their resident budget had no room, and `keeper.sock` hands out only the limited credential anyway.
+its own. The shared system prompt does not mention it:
+its resident budget has no room, and `keeper.sock` hands out only the limited credential anyway.
 
 **Where it is judged:** in the transport, before the router, on the host where the call starts. A limited call naming a
 linked machine's session is refused on the hub and never relayed; the machine does not judge again, since it cannot tell
@@ -46,8 +46,8 @@ protocol does not compile until someone classifies it, and a test compares its k
 
 | Class | With the limited credential | Which methods |
 |---|---|---|
-| everyday | runs | reading, creating and messaging sessions (a preset of `normal` or below), renaming, sleep policy, the trash's list, read and restore, git, files, terminals, commands, stopping a process, app upkeep that keeps what it replaces. What the user could do by hand anyway is not held back |
-| asks | waits for the person's card in the window and runs once allowed ("The card for a limited call" below); refused at once when no window that shows the card holds the token | deleting for good (`trash.purge`, `trash.purgeRuns`, `trash.purgeSubagentSteps`, `trash.empty`); deleting a session (#1371: not fully undoable); deleting or adding a project, its trust either way, its commands, worktree setup and agent instructions; removing, enabling, importing apps, sharing one; adding, removing, installing, updating (save the catch-up below), rolling back, uninstalling a machine, its autostart, its versions, letting it ask here; installing an update (save the idle one below) or turning automatic updates on; a session created above `normal` or carrying a hub's preset (`fromHub`: an `auto` one starts it under `auto` while the hub-auto switch is on, and only a hub, which holds the token, sends it), or set to any preset but `safe` (the parameters do not say what it was); a preference that sets the agent ceiling or depth, or turns approval notifications or their sound off. The hub-auto switch, here (`prefs.set`) or on a linked machine (`machines.hubAuto`), turns on and off with no card (owner decision 2026-11-05) |
+| everyday | runs | reading, creating and messaging sessions (under `ask`; naming any other preset, an unknown one included, asks), renaming, sleep policy, the trash's list, read and restore, git, files, terminals, commands, stopping a process, app upkeep that keeps what it replaces. What the user could do by hand anyway is not held back |
+| asks | waits for the person's card in the window and runs once allowed ("The card for a limited call" below); refused at once when no window that shows the card holds the token | deleting for good (`trash.purge`, `trash.purgeRuns`, `trash.purgeSubagentSteps`, `trash.empty`); deleting a session (#1371: not fully undoable); deleting or adding a project, its trust either way, its commands, worktree setup and agent instructions; removing, enabling, importing apps, sharing one; adding, removing, installing, updating (save the catch-up below), rolling back, uninstalling a machine, its autostart, its versions, letting it ask here; installing an update (save the idle one below) or turning automatic updates on; a session created with any preset but `ask`, an unknown one included, or carrying a hub's preset (`fromHub`: an `auto` one starts it under `auto` while the hub-auto switch is on, and only a hub, which holds the token, sends it), or set to any preset but `ask`; a preference that sets the agent ceiling or depth, or turns approval notifications or their sound off. The hub-auto switch, here (`prefs.set`) or on a linked machine (`machines.hubAuto`), turns on and off with no card (owner decision 2026-11-05) |
 | window | refused, never a card | the person's own answers (approval cards, questions, an update's apply and its report, whose ticket every client hears, MCP and skill proposals), the window's layout written whole, an app's secret, an import's preparing and cancelling, an app view's own calls |
 | link | refused | a hub's `host.*` calls (`host.stop` and `host.activity` are everyday: stopping is what `kill` does) |
 | bridge | refused | `assistant.tool(s)` (`orchestrator.tool(s)` until #2532, `apps.sessionTools`, `apps.sessionCall` until #2231): through them a caller would act as an `auto` session, whose own cards are skipped |
@@ -60,9 +60,8 @@ on, `when` is `idle` or absent, and the machine runs an older release of the hub
 hub's own version (#1508, owner 2026-10-24; `LinkedMachine.followsHub`, the one place the condition lives, which the
 Assistant's `install_machine` reads too). The person already chose that with "Automatic updates", which brings the
 hub itself to that version unasked, and the hub runs the same update by itself (agent-host/remote/install-and-update.md). Such an update
-waits for the turns there and for its terminals and project commands (it closes none of them; after 30 minutes it gives
-up), stops no host it cannot ask what runs (found out before anything is installed), and gives up once automatic updates
-go off. Once spent for a version (the person cancelled it, or its two tries failed) `followsHub` is false, so an agent's
+does not wait (#1618): the turns it stops are continued by the next host, terminals and project commands there close, and
+a machine that cannot say what runs there is updated unread (owner, 2026-12-06). Once spent for a version (the person cancelled it, or its two tries failed) `followsHub` is false, so an agent's
 update of that machine asks again. `machines.cancelUpdate` stays everyday: a limited caller can end the hub's own
 catch-up of a machine while it waits, and that stops it until the hub's next version (the person's Update still works).
 Stopping an update is what the person's Cancel does and changes nothing there, so it is not held back. `now`,

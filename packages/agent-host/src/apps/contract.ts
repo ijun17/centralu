@@ -5,16 +5,14 @@ import { RESERVED_NAME_PREFIX, appIdProblemText, newAppIdProblem, serverNameProb
  * and the app runtime that all stand on it, so no caller of it owns the definition.
  */
 
-/**
- * The set of tools a session receives (#69). The Assistant gets all of them, a coordination session gets the three within its
- * scope, an app's building session (M4 C-3) gets exactly one, `check`, to check its own app. Every other session gets the light
- * `reader` set (#320): it reads its own project's sessions, and directs only the agents it started itself (#561). A child the
- * Assistant started outside any project gets `helper` (#2577): the reader's read tools over its own folder, and mail to its parent.
- */
-export type ToolProfile = 'assistant' | 'scoped' | 'builder' | 'reader' | 'helper'
+/** A session's role in the role table (tools/roles.ts): the Assistant's, or every other session's */
+export type RoleName = 'assistant' | 'session'
 
-/** Whoever called a tool — sessionId=null means a person (the UI) */
-export type ToolCaller = { sessionId: string | null; profile: ToolProfile | 'human' }
+/**
+ * Where a session stands, which its sessions tool's description tells it (docs/agent-host/tool-profiles.md "Levels"): its
+ * level (null when it cannot be read), how many levels the person allows, and whether an app started it
+ */
+export type Standing = { level: number | null; levels: number; byApp: boolean }
 
 /**
  * What a Centralu tool answers. `content` and `structuredContent` carry an app's own result through the `app` tool (#2231),
@@ -24,7 +22,7 @@ export type ToolOutput = { text: string; isError?: boolean; content?: unknown[];
 
 /**
  * The name of the Assistant MCP server: both the name shown on screen and the key trust is checked against (a tool call card
- * shows `mcp__centralu__list_sessions`; the claude adapter's approval exception and codex's elicitation acceptance judge trust
+ * shows `mcp__centralu__sessions`; the claude adapter's approval exception and codex's elicitation acceptance judge trust
  * by this same name). It lives once, here, because the manager has to validate a proposed server name and cannot import an
  * adapter (that drags its SDK along), and a fix to one of two copies of the key would be an accident waiting to happen (#93).
  * It sits in the app contract because an external app's id follows the same rule (the server attached to a session is
@@ -72,4 +70,4 @@ export function proposedMcpServerNameError(name: string): string | null {
 }
 
 // What the host does with how risky an app says a write is (an app tool's approval, `tool-risk.ts`)
-export { presetAsks, runsUnasked } from './external/tool-risk.js'
+export { runsUnasked, type RiskTool } from './external/tool-risk.js'

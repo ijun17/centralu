@@ -1,17 +1,14 @@
 import { z } from 'zod'
 import { GitSource } from './git.js'
-import { AppId, PermissionPreset } from './ids.js'
+import { PermissionPreset } from './presets.js'
 import { AgentDifficulty } from './tools.js'
 import { trimmed } from '../tolerant.js'
 
 export const ApprovalDecision = z.enum(['allow', 'deny', 'always'])
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>
 
-/**
- * How one project may reach another: 'delegate' is ask_project, 'apps' another project's app tools, 'agents' a
- * project's sessions starting agents in that same project (start_agent; its row names the project on both sides).
- */
-export const ProjectConsentKind = z.enum(['delegate', 'apps', 'agents'])
+/** How one project may reach another: 'apps' another project's app tools. A stored kind not listed is not read */
+export const ProjectConsentKind = z.enum(['apps'])
 export type ProjectConsentKind = z.infer<typeof ProjectConsentKind>
 
 export const ApprovalScope = z.enum(['session', 'project'])
@@ -51,31 +48,13 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
    * window that does not know it reads `raw`, so the question is the whole card in every build.
    */
   z.object({ kind: z.literal('other'), raw: z.string(), about: z.string().optional() }),
-  z.object({
-    kind: z.literal('capability'),
-    app: z.object({ appId: AppId, projectId: z.string().nullable(), name: z.string() }),
-    /** `agent:<tool>`, `app:<scope>/<app>` or `host:<name>` */
-    capability: z.string(),
-    text: z.string(),
-  }),
   /**
-   * One project reaching another, raised by the host the first time a session of `from` asks to reach `to`. Three
-   * answers: allow once, always (remembered for the pair and kind, revocable in Settings), deny (not remembered).
+   * A session of one project using another project's apps, raised by the host the first time a session of `from` asks. Three
+   * answers: allow once, always (remembered for the pair, revocable in Settings), deny (not remembered).
    */
   z.object({
     kind: z.literal('project_access'),
-    access: ProjectConsentKind,
-    from: z.object({
-      id: z.string(),
-      name: z.string(),
-      /**
-       * The linked machine of the asking project: the card is this computer's, and approving it is remembered for
-       * (that session, this project) until withdrawn in Settings → Machines. Absent: this computer
-       */
-      machine: z.string().optional(),
-      /** The asking session there, by its id on that machine; absent otherwise */
-      session: z.object({ id: z.string(), name: z.string() }).optional(),
-    }),
+    from: z.object({ id: z.string(), name: z.string() }),
     to: z.object({
       id: z.string(),
       name: z.string(),
@@ -87,14 +66,8 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
     /** What the caller wants done there (the task, cut short; or the app's use) */
     text: z.string(),
     app: z.object({ appId: z.string(), name: z.string() }).optional(),
-    /** The existing session chosen for ask_project; absent from older hosts. */
-    session: z.object({ id: z.string(), name: z.string() }).optional(),
   }),
-  /**
-   * A session asks to start another agent in its own project (start_agent), raised by the host the first time. Answers:
-   * allow once; always with scope `session` (kept while this host serves the session); always with scope `project` (the
-   * project's 'agents' consent, revoked in Settings); deny.
-   */
+  /** A session asks to start an agent on a linked machine (start_agent with `machine`), every time: allow or deny */
   z.object({
     kind: z.literal('agent_start'),
     project: z.object({ id: z.string(), name: z.string() }),
@@ -112,15 +85,14 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
     name: z.string().optional(),
     /**
      * The linked machine it starts on; `project` is then that machine's checkout of the caller's repository. Absent:
-     * this computer. Then no "always": the consent is for this call only, as for ask_project's
+     * this computer. Then no "always": the consent is for this call only
      */
     machine: z.string().optional(),
     /**
      * The `auto` caller's child on `machine` will not run under `auto`: `machine_off`, its "Allow auto from a linked
-     * computer" switch is off; `older`, its Centralu cannot take `auto` from another computer. Absent: the child runs
-     * under the caller's preset (such a start raises no card at all), or an older host.
+     * computer" switch is off. Absent: the child runs under the caller's preset (such a start raises no card at all).
      */
-    autoWithheld: z.enum(['machine_off', 'older']).optional(),
+    autoWithheld: z.enum(['machine_off']).optional(),
   }),
   /**
    * An ordinary session asks to check or install Centralu. The apply card is not an action here: a released window
@@ -336,9 +308,9 @@ export function isMachineChange(d: ApprovalDetail): boolean {
  */
 export const ASSISTANT_CHANGE = 'assistant_change'
 
-/** `orchestrator_change` is the same card's `about` under the role's old name, which a linked machine of beta.57 to beta.84 sends (#2532) */
+/** The Assistant's settings and archive card (`ASSISTANT_CHANGE`) */
 export function isAssistantChange(d: ApprovalDetail): boolean {
-  return d.kind === 'other' && (d.about === ASSISTANT_CHANGE || d.about === 'orchestrator_change')
+  return d.kind === 'other' && d.about === ASSISTANT_CHANGE
 }
 
 /**

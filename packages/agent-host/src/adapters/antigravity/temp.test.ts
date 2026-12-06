@@ -74,7 +74,7 @@ describe("the agent's TEMP", () => {
     expect(leftovers(t.home, '.sign-in-')).toEqual([])
     // An unpack the end could not remove (a tree that still held it) goes at the session's next start
     folder(pathIn(String(env.TEMP), '_MEI-held'))
-    const next = await adapter.createSession(sessionOpts('agy-t1', 'normal', { resumeExternalId: 'ses-t' }), w.emit)
+    const next = await adapter.createSession(sessionOpts('agy-t1', 'ask', { resumeExternalId: 'ses-t' }), w.emit)
     expect(specs[1]!.env?.TEMP).toBe(env.TEMP)
     expect(inFolder(String(env.TEMP)).sort()).toEqual(['_MEI2', 'daemon.sock'])
     await next.dispose()
@@ -89,7 +89,7 @@ describe("the agent's TEMP", () => {
     const adapter = new AntigravityAdapter(antigravityProfile({ dataDir: t.dir, platform: 'win32', arch: 'x64' }), unpacking(t.dir, specs, []))
     const earlier = await adapter.createSession(sessionOpts('agy-t4'), driven().emit)
     // The host lets go of a handle and disposes it without waiting (a crash, an app agent's end), and the next message starts another
-    const later = await adapter.createSession(sessionOpts('agy-t4', 'normal', { resumeExternalId: 'ses-t' }), driven().emit)
+    const later = await adapter.createSession(sessionOpts('agy-t4', 'ask', { resumeExternalId: 'ses-t' }), driven().emit)
     await earlier.dispose()
     expect(inFolder(sessionTemp(t.home, 'agy-t4'))).toEqual(['_MEI2'])
     await later.dispose()
@@ -246,7 +246,7 @@ describe("the agent's TEMP", () => {
       await first.dispose()
       expect(inFolder(tmp)).toEqual([])
       // The session's next process gets a folder of its own again
-      const next = await adapter.createSession(sessionOpts('agy-p1', 'normal', { resumeExternalId: 'ses-t' }), w.emit)
+      const next = await adapter.createSession(sessionOpts('agy-p1', 'ask', { resumeExternalId: 'ses-t' }), w.emit)
       expect(inFolder(tmp)).toHaveLength(1)
       expect(specs[1]!.env?.TMPDIR).not.toBe(env.TMPDIR)
       await next.dispose()

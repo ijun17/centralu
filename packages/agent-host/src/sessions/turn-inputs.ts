@@ -2,11 +2,10 @@ import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer, Sessi
 import { alwaysAllowKey, sessionOnlyAlways } from '@cc/protocol'
 import { rpcError } from '../rpc-error.js'
 import { inTurn } from '../idle.js'
-import type { AgentRunWait } from './app-agents.js'
-import type { AppMessageSource, AppViewPlace } from './app-messages.js'
-import type { AppSessions } from './app-sessions.js'
+import type { TurnWait } from './turn-wait.js'
+import type { AppMessageSource, AppViewPlace } from './session-texts.js'
 import type { ApprovalRules } from './approval-rules.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import type { HostCards } from './host-cards.js'
 import type { MailSessionsHost } from './mail-sessions.js'
 import type { PersonInput, SessionEventsHost } from './session-events.js'
@@ -18,53 +17,30 @@ import type { PersonInput, SessionEventsHost } from './session-events.js'
 export type TurnInputsHost = Pick<DelegationHost, 'children' | 'closing' | 'emit' | 'handles' | 'meta' | 'trashing'> &
   Pick<SessionEventsHost, 'turnContinue' | 'requireHandle'> &
   Pick<MailSessionsHost, 'events'> & {
-    /** The sessions an external app owns: a message of the person's makes an app's agent session theirs */
-    readonly appSessions: AppSessions
     /** The cards the host raises in a session's approval slot, and the approvals already answered */
     readonly hostCards: HostCards
     /** The remembered "always allow" answers */
     readonly approvalRules: ApprovalRules
   }
 
-/**
- * What goes into a session's turn from outside its tool: a message, an app's message or notice, an approval or an answer, a Stop, and the
- * waits that read a turn as it runs (an app's agent run, an observer). Moved out of the session manager as it was (#1143); what it reaches of
- * the manager is `TurnInputsHost`.
- */
+/** What goes into a session's turn from outside its tool, and the waits that read a turn as it runs (#1143) */
 export class TurnInputs {
   constructor(private readonly host: TurnInputsHost) {}
 
-  /**
-   * Agent sessions launched at an app's request that are **still waiting for an answer** (M4 D-1) —
-   * session id -> the wait. Removed once the turn ends, fails or is canceled. After it finishes the
-   * session stays in the list like any ordinary session (the archive feature was dropped — see the
-   * comment on `runAppAgent`).
-   */
-  readonly agentRuns = new Map<string, AgentRunWait>()
   /** Temporary readers of a person's turn; they never own work or pin the calling session awake. */
-  readonly turnObservers = new Map<string, Set<AgentRunWait>>()
-  /**
-   * Sends a message. If there is no process, it is **resumed first and then sent.** It does not reply "this session is not
-   * running", which pushes a machine-side problem onto the person: all the person wants is to keep talking, and the means to
-   * continue (external_id) is already ours to use.
-   */
+  readonly turnObservers = new Map<string, Set<TurnWait>>()
+  /** Sends a message. With no process it is resumed first and then sent, not refused as "not running": that would push a machine-side problem onto the person */
   async send(
     sessionId: string,
     text: string,
     attachments?: Attachment[],
-    /*
-     * Who sent this (FR-11). Empty when the person sent it — that is the default, so no migration was
-     * needed. Only the Assistant's send_to_session and a reportBack reply ever fill this in. The
-     * screen uses it to draw "what the person said" and "what another session instructed" differently.
-     */
+    /* Who sent this (FR-11): empty when the person did; the screen draws what the person said and what another session instructed differently */
     from?: { sessionId: string; name: string },
     /** The person's own typing, as the screen's composer sends it: the tool is told it is the person's (`InputOrigin`); `click`, as `deliverNow` takes it */
     fromPerson: PersonInput = false,
     /** A script wrote it (the limited credential, §8.1): its words are not the person's — no `origin: human` */
     fromScript?: { credential: string },
   ): Promise<void> {
-    // The person wrote to it (#378): an app's agent session they wrote to becomes theirs
-    if (!from && !fromScript) this.host.appSessions.noteTookPart(sessionId, 'wrote')
     // A person's message never closes a delegation report (#1377, #1948): its turn is theirs, and not reported
     await this.host.events.deliver(sessionId, text, attachments, from, false, undefined, 'inline', undefined, undefined, undefined, from || fromScript ? false : fromPerson, fromScript)
   }
@@ -78,18 +54,6 @@ export class TurnInputs {
     return this.host.events.deliver(sessionId, text, undefined, undefined, false, app, place)
   }
 
-  /**
-   * An app's notice into a session that called it (#1161 item 1, the broker's `notify`) — delivered as a report
-   * arrives: recorded as the app's message and handed to the agent framed as the app's text (`appMessageFrame`
-   * `notice`), waking the session if it is idle or asleep. Throws a reason the app reads when it cannot be delivered
-   * now: while this host hands over or quits (the app tries again; the next host takes it), or once the session is gone.
-   */
-  async appNotice(sessionId: string, text: string, app: AppMessageSource): Promise<void> {
-    if (this.host.closing) throw new Error('Centralu is restarting; post it again in a moment')
-    if (!this.host.meta.has(sessionId) || this.host.trashing.has(sessionId)) throw new Error('that session is gone')
-    return this.host.events.deliver(sessionId, text, undefined, undefined, false, app, 'notice')
-  }
-
   respondApproval(
     sessionId: string,
     requestId: string,
@@ -99,19 +63,16 @@ export class TurnInputs {
   ): void {
     const m = this.host.meta.get(sessionId)
 
-    // A card the host raised (M4 D-4, #371) — the adapter has never heard of this card, so it is resolved right here.
-    // For a capability question "always allow" is treated as allow (the answer gets remembered regardless); a
+    // A card the host raised (#371) — the adapter has never heard of this card, so it is resolved right here. A
     // cross-project consent keeps all three (always is the pair remembered)
     const ask = this.host.hostCards.hostAsks.get(requestId)
     if (ask && ask.sessionId === sessionId) {
       // A new project (#515) has nothing to remember either: "always" makes this one, as allow does. An update, an apply
       // and a handoff (#694) keep theirs for the asking session
-      const keepsAlways = ask.detail.kind === 'project_access' || ask.detail.kind === 'agent_start' || sessionOnlyAlways(ask.detail)
+      const keepsAlways = ask.detail.kind === 'project_access' || sessionOnlyAlways(ask.detail)
       const answer = !keepsAlways && decision === 'always' ? 'allow' : decision
-      // Starting agents (#561) has two always: this session (the card's default) or the whole project (⌥)
-      this.host.hostCards.closeAsk(ask, answer, ask.detail.kind === 'agent_start' && answer === 'always' && scope === 'project' ? 'always_project' : answer)
-      // The agent is still inside that tool call — if there are no other pending questions, it is working
-      // again
+      this.host.hostCards.closeAsk(ask, answer, answer)
+      // The agent is still inside that tool call: with no other pending question, it is working again
       const after = this.host.meta.get(sessionId)
       if (after?.state === 'waiting_approval' && !after.pendingApproval && after.pendingQuestions.length === 0) {
         this.host.events.onEvent({ type: 'state_change', sessionId, state: 'working' })
@@ -120,14 +81,9 @@ export class TurnInputs {
     }
 
     /*
-     * **Checks whether it actually landed, first.** If it did not land, no rule is recorded either —
-     * remembering a command that was never even run as 'always allow' would let it pass silently the next
-     * time.
-     */
-    /*
-     * What "always" remembers is the host's own key for the card it answers (#838), not what the window sent: a
-     * window from before #838 (during a swap) sends a command ending in `*`, or a flagged one, as its matcher, and the
-     * adapter and the store would keep it. A matcher that is not the card's key remembers nothing; the call is allowed once.
+     * No rule is recorded unless the answer landed: a command that never ran must not pass silently next time as 'always allow'.
+     * What "always" remembers is the host's own key for the card it answers (#838), not what the window sent: a matcher that is
+     * not the card's key remembers nothing, and the call is allowed once.
      */
     const pending = m?.pendingApproval
     const key = pending?.requestId === requestId ? alwaysAllowKey(pending.detail) : ''
@@ -146,37 +102,17 @@ export class TurnInputs {
     }
 
     if (!landed) {
-      /*
-       * No such request exists. Usually this means the process got swapped in the meantime (changing
-       * the permission preset does this). The card on screen is already unanswerable, so it is
-       * **removed first**, and only then is the error reported. Without removing it, an unresponsive
-       * card that does nothing when clicked would just stay there.
-       */
+      // No such request exists, usually as the process was swapped (a preset change does that): the card is unanswerable, so remove it before reporting, or it stays and does nothing when clicked
       this.host.emit({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' })
       throw rpcError('That approval request is already gone (the agent restarted). The command was not run.', 'approval_gone')
     }
 
-    // Persisting the rule (approval-rules.ts)
     // Only the card's own key (`remembered` above): an edit with no path has none (#428), so "(no path)" is never a rule
     if (decision === 'always' && m && remembered) this.host.approvalRules.rememberAlways(sessionId, m.projectId, scope, remembered)
   }
 
-  /**
-   * Answers a set of choices (AskUserQuestion).
-   *
-   * Keeps exactly what was learned from approvals — **if it did not land, it is never quietly treated
-   * as a success.** Leaving an unanswerable card on screen recreates the same "clicking it does nothing"
-   * state.
-   */
+  /** Answers a set of choices (AskUserQuestion): one that did not land is never treated as a success, and its unanswerable card does not stay on screen */
   answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): void {
-    this.host.requireHandle(sessionId)
-    // Marked first: an answer the tool took and the mark lost would let a stop notice quote a turn that holds the person's answer (#1948)
-    this.host.children.noteQuestionAnswered(sessionId)
-    this.giverAnswer(sessionId, requestId, answers)
-  }
-
-  /** The answer of the session whose work the turn is alone, which the gate allowed (docs/plans/mailbox.md §10.6.4): unmarked, so the turn stays its alone */
-  giverAnswer(sessionId: string, requestId: string, answers: QuestionAnswer[]): void {
     const handle = this.host.requireHandle(sessionId)
     const landed = handle.answerQuestion?.(requestId, answers) ?? false
     if (!landed) {
@@ -196,25 +132,13 @@ export class TurnInputs {
     if (!waiting && !inTurn(m?.state ?? 'idle') && (hadWait || (m && !this.host.handles.has(sessionId)))) return
     const handle = waiting ? this.host.handles.get(sessionId) : this.host.requireHandle(sessionId)
     // Receipt failures and ending events may be emitted synchronously by interrupt.
-    const run = this.agentRuns.get(sessionId)
-    if (run) run.stoppedByPerson = true
     for (const observer of this.turnObservers.get(sessionId) ?? []) observer.stoppedByPerson = true
     if (waiting) this.host.events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })
     else handle?.interrupt()
-    // Stop reaches delegated work only while the caller waits. A note that joined the person's turn
-    // only ends that caller's wait; work left running past the bound has its own Stop. Not "the person": a script, or a hub's agent
-    // stopping a child of its on this machine, calls the same Stop (#1474 item 7)
-    for (const d of this.host.children.delegations.values()) {
-      if (d.callerId === sessionId && (d.waiters ?? 0) > 0) d.stop('your turn was stopped')
-    }
   }
 
-  /**
-   * Whether a turn runs in the session for anyone (#677): its state says so, or a wait on it (an app's run, a
-   * delegation) has not settled yet, which a turn that has not stepped into `working` already holds
-   */
+  /** Whether a turn runs in the session for anyone (#677): its state says so */
   turnRunning(m: SessionInfo): boolean {
-    const run = this.agentRuns.get(m.id)
-    return inTurn(m.state) || (!!run && !run.finished)
+    return inTurn(m.state)
   }
 }

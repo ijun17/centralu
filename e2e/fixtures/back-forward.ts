@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openGrid, setApps, slider } from './grid-apps.js'
+import { unstar } from './control.js'
 import { newSession, setup } from './project-screen.js'
 
 /**
@@ -126,7 +127,8 @@ export function backForwardTests(): void {
       const c = await newSession(page, 'alpha')
       await page.getByTestId(`session-row-${b}`).click()
       await page.getByTestId(`session-row-${c}`).click()
-      // History: … A, B, C, B, C. B goes
+      // History: … A, B, C, B, C. B goes, its star taken off first as Archive waits for that (#2633)
+      await unstar(page, b)
       await page.evaluate((id) => (window as any).__store.getState().deleteSession(id), b)
       await expect(page.getByTestId(`session-row-${b}`)).toHaveCount(0)
       await page.getByTestId('nav-back').click()

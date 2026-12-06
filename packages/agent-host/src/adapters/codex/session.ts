@@ -1,8 +1,6 @@
 import { hostAccessEnv, withAttachmentPaths } from '../contract.js'
 import type { InputObserver, InputOrigin } from '../contract.js'
-import { launchPreset } from '../edit-grant.js'
-import { followsPersonsPolicy } from './launch-config.js'
-import { endsStreamRow, streamRowKind, type ApprovalDecision, type ApprovalScope, type Attachment, type PermissionPreset } from '@cc/protocol'
+import { endsStreamRow, streamRowKind, type ApprovalDecision, type ApprovalScope, type Attachment } from '@cc/protocol'
 import { toolCommand } from '../../tool-launch.js'
 import type { CreateSessionOpts, EventSink, SessionHandle } from '../contract.js'
 import { CodexClient } from './client.js'
@@ -25,7 +23,7 @@ import { CodexServers } from './thread-servers.js'
 import { CodexChildThreads } from './child-threads.js'
 import { CodexSlashCommands } from './slash-commands.js'
 import { threadIdOf, turnIdOf } from './turn-reads.js'
-import { initializeAppServer, networkAccessOf, resumeFailure, resumeThreadParams, startThreadParams } from './thread-open.js'
+import { initializeAppServer, resumeFailure, resumeThreadParams, startThreadParams } from './thread-open.js'
 import { watchBackgroundResume } from './background-resume.js'
 import { keepAttachedAppMarks } from '../tool-titles.js'
 import { MidTurnLedger } from '../core/mid-turn-ledger.js'
@@ -88,24 +86,16 @@ export class CodexSession implements SessionHandle {
   /** Thread ready — awaited at construction time to obtain externalId */
   readonly ready: Promise<void>
 
-  /** The preset the session is set to now (#1525), which can differ from the one it launched under only between `normal` and `edits` */
-  private livePreset: PermissionPreset
-
   /** Which reasoning item the open reasoning row last grew from, so a second item's summary does not run into the first's (#1464) */
   private readonly reasoningParts = new ReasoningParts()
   /** Which agentMessage items streamed their text, so one that came only whole keeps it (#2447) */
   private readonly streamedMessages = new StreamedMessages()
-
-  setPermissionPreset(preset: PermissionPreset): void {
-    this.livePreset = preset
-  }
 
   constructor(
     private opts: CreateSessionOpts,
     private emit: EventSink,
   ) {
     this.sessionId = opts.sessionId
-    this.livePreset = opts.permissionPreset
     // An app's mark only for an app attached here (#730): a repository's own server may be named `app-<x>`
     const sink = emit
     this.emit = (e) => {
@@ -133,7 +123,6 @@ export class CodexSession implements SessionHandle {
       respond: (id, result) => this.client.respond(id, result),
       threadId: () => this.threadId,
       ownServer: () => this.threadServers.ownServer,
-      editsFolder: () => (this.livePreset === 'edits' && launchPreset(opts.permissionPreset) === 'normal' ? opts.cwd : null),
     })
     this.client = new CodexClient(
       {
@@ -217,7 +206,7 @@ export class CodexSession implements SessionHandle {
   private async start(): Promise<void> {
     await initializeAppServer(this.client, this.sessionId, (e) => this.emit(e))
 
-    const workspaceConfig = await sandboxConfig(this.opts.cwd, this.opts.permissionPreset, () => this.threadServers.personsConfig())
+    const workspaceConfig = await sandboxConfig(this.opts.cwd, () => this.threadServers.personsConfig())
     if (this.opts.resumeExternalId) {
       // Resume (FR-10). If it fails, the session manager guides the person through the fallback
       let res: Record<string, unknown>
@@ -236,8 +225,6 @@ export class CodexSession implements SessionHandle {
         if (this.opts.model) this.shown = { model: opened.settings.model, effort: this.opts.effort ?? null }
         this.adoptOpened(opened.settings)
       }
-      this.threadServers.noteThreadPolicy(res)
-      this.networkAccess = networkAccessOf(res)
       /*
        * The goal is a live field (2026-09-07) — for the badge to stay accurate after a restart,
        * we ask again on resume. Older codex has no such method: a failure lies down quietly as
@@ -256,20 +243,10 @@ export class CodexSession implements SessionHandle {
       const res = await this.client.request<Record<string, unknown>>('thread/start', startThreadParams(this.opts, await this.threadServers.mcpConfig(), workspaceConfig))
       this.threadId = threadIdOf(res)
       this.threadSettings = threadSettingsOf(res)
-      this.threadServers.noteThreadPolicy(res)
-      this.networkAccess = networkAccessOf(res)
       // No rollout yet: the thread is named at its first turn (see externalId)
       return
     }
     this.externalId = this.threadId
-  }
-
-  private networkAccess: boolean | undefined
-
-  delegationNotice(): string | undefined {
-    return this.networkAccess === false
-      ? `this child cannot reach the network under ${this.opts.permissionPreset}`
-      : undefined
   }
 
   /** A turn started on this thread, so Codex has written its rollout and the thread can be resumed (see externalId) */
@@ -495,7 +472,6 @@ export class CodexSession implements SessionHandle {
         ...(clientId ? { clientUserMessageId: clientId } : {}),
         input: inputs.map(({ text }) => ({ type: 'text', text })),
         ...this.turnSettings(),
-        ...this.outputSchemaParam(),
       })
       // The turn also rides on the response, which can come before its notification (the target of a Stop)
       .then((res) => {
@@ -522,30 +498,12 @@ export class CodexSession implements SessionHandle {
     }
   }
 
-  /**
-   * A turn belonging to an agent that an app gave a schema and asked for (M4 D-1). Codex receives
-   * the schema **per turn** — the installed 0.153.4's generated type is
-   * `TurnStartParams.outputSchema` (an optional JSON Schema that constrains the final assistant
-   * message for this turn). So it is loaded onto every turn of this session: leaving it out even
-   * once means that turn's last message is free text outside the schema. The answer is the last
-   * message itself — the manager reads and validates that text as JSON. We could not re-verify by
-   * running it while logged out (confirmed only from the generated type).
-   */
-  private outputSchemaParam(): Record<string, unknown> {
-    return this.opts.outputSchema ? { outputSchema: this.opts.outputSchema } : {}
-  }
-
   respondApproval(requestId: string, decision: ApprovalDecision, _scope?: ApprovalScope, matcher?: string): boolean {
     return this.serverRequests.respondApproval(requestId, decision, _scope, matcher)
   }
 
   applyRules(matchers: readonly string[]): void {
     this.serverRequests.applyRules(matchers)
-  }
-
-  /** The person's own `approval_policy = "never"` under `normal` and `edits`, which the thread runs under: an app call runs unasked too (#2231) */
-  bypassesApprovals(): boolean {
-    return followsPersonsPolicy(this.livePreset) && this.threadServers.policyIsNever()
   }
 
   /** Slash commands (skills) — the app-server's official RPC (see `CodexSlashCommands.list`) */

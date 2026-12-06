@@ -293,7 +293,15 @@ export class AppProcess {
       this.exitWaiters.push(() => reject(new Error(`exited before it was ready (${describeExit(this.exit!)})`)))
     })
     died.catch(() => {})
-    const transport = new StreamTransport(stdout, stdin, { pid: this.child.pid ?? null })
+    /*
+     * An app that broke its connection (#2680) is a dead app, whether or not its process ends: reported as an exit is (`onUnexpectedExit`), so the
+     * lifecycle counts the failure and stops the process (`crashed`); while it starts, the connect that fails stops it. Its log names what it wrote
+     */
+    const onBroken = (why: string) => {
+      this.log.note(why)
+      if (!this.stopping) this.onUnexpectedExit?.(this.reason(why))
+    }
+    const transport = new StreamTransport(stdout, stdin, { pid: this.child.pid ?? null, onBroken })
     const opts = { timeout: spec.connectTimeoutMs }
     await Promise.race([this.client.connect(transport, spec.prior ? { ...opts, prior: spec.prior } : opts), died])
     const listed = await Promise.race([this.client.listTools(undefined, opts), died])

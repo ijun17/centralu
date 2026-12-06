@@ -1,4 +1,3 @@
-import type { PermissionPreset } from '@cc/protocol'
 
 /**
  * What an app says about the risk of a tool that changes something, and what the host does with it (the levels, `askWhen` and
@@ -54,7 +53,6 @@ const matches = (given: unknown, named: unknown): boolean => (named === ANY_VALU
 export type RiskScope = {
   /** The app belongs to the session's own project (its project's session, not the Assistant, not an app attached from elsewhere) */
   own: boolean
-  preset: PermissionPreset
   /** The call's arguments: the host decides at the call on every CLI (#2231) */
   args: Record<string, unknown>
 }
@@ -63,7 +61,7 @@ export type RiskScope = {
 export function runsUnasked(tool: RiskTool, scope: RiskScope): boolean {
   const risk = declaredRisk(tool)
   if (risk === 'local') return true
-  if (risk !== 'routine' || !scope.own || scope.preset !== 'normal') return false
+  if (risk !== 'routine' || !scope.own) return false
   const when = askWhen(tool)
   const unless = askUnless(tool)
   // A declaration that is there but not readable is not a licence: ask
@@ -76,11 +74,3 @@ export function runsUnasked(tool: RiskTool, scope: RiskScope): boolean {
   return !unless || Object.entries(unless).some(([k, v]) => matches(args[k], v))
 }
 
-/**
- * Whether the session's preset asks the person about an app tool that does not run unasked (#2231, decision 5), the same on
- * every CLI since the host decides at the call: `safe` always, `auto` never, `normal` and `edits` unless the person's own
- * settings let this agent run without asking (Claude's `bypassPermissions`, Codex's `approval_policy = "never"`)
- */
-export function presetAsks(preset: PermissionPreset, personBypasses: boolean): boolean {
-  return preset === 'safe' || (preset !== 'auto' && !personBypasses)
-}

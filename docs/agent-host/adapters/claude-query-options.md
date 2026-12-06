@@ -1,13 +1,13 @@
 # Claude query options and independent-session messaging (#569)
 
 `ClaudeSession.start` is the single SDK `query({ options })` construction site. Both
-`SessionManager.createSession` and the resume/wake path use it, for ordinary sessions,
-assistants, coordinators, worktree managers, builders, app agents and `start_agent` children.
+`SessionManager.createSession` and the resume/wake path use it, for every session: the Assistant's
+and those of the session role (project sessions, builders, app agents and started children).
 The two build the adapter's options in one place (`SessionStarts.launchOptions` in `sessions/session-start.ts`, #428), so an option
 added there reaches a new session and a wake alike (`sessions/sleep.test.ts`).
 Its `spawnClaudeCodeProcess` callback sends the SDK's flags and environment to either the local
 spawn or the keeper; a fresh keeper replacement therefore receives the same options.
-The environment also carries `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`, except for an app's agent (`outputSchema`), so every other session has the task-list tools whose calls are
+The environment also carries `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`, so every session has the task-list tools whose calls are
 its plan (#2063; their cost: [tool-cost.md](../../tool-cost.md) §18).
 
 `withoutCrossSessionMessaging` wraps the existing options in the Claude adapter, under every preset: `auto` too

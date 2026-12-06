@@ -59,22 +59,24 @@
    Codex's calls to Centralu's own tools need a real host behind the bridge, so they are recorded through one
    (`scripts/frames-record-host.mts`: the host from source in a temporary data folder, its own `HOME` and `CODEX_HOME`, driven over
    its WebSocket like a window; `codex/centralu-scenarios.test-helpers.ts`) and replayed by `codex/centralu.test.ts`, which does
-   not compare a thread's `config` and tool instructions (the bridge's address and credential, words that change with the build).
+   not compare a thread's `config` and developer instructions (the bridge's address and credential, words that change with the build).
    Past the host's own rules, the same script records the situations a host creates around a session: a context filled past
-   `COMPACT_FLOOR_TOKENS` by four commands' output so `compact_self` really compacts (`centralu-compact-real`: the nudge steered into a
+   `COMPACT_FLOOR_TOKENS` by four commands' output so the session's request to compact really compacts (`centralu-compact-real`: the nudge steered into a
    running turn, refused by the app-server when the turn was ending, then `thread/compact/start` and the context falling from 124k to 6k;
    a bulky output is cut in the recording, `cutText`; the recording goes on past the compaction turn's own end into one more short turn,
-   `after`, which shows the context read again from the summary); a session woken by mail (`centralu-wake`); `agent_session` send (recorded before
-   #1948 made more work mail: replayed now, it is refused with the pointer to mail) and wait, and stop then delete of a child that is still working (`centralu-agent-stop`); and `ask_project` to a second project, refused
-   while the project is untrusted and answered once trusted and once the other project has a session. `codex/centralu.test.ts` plays
-   the host's part at the point of the recording where it acted.
+   `after`, which shows the context read again from the summary); a session woken by mail (`centralu-wake`); stop then delete of a child that is still working (`centralu-agent-stop`); and an ask
+   of a second project, refused while the project is untrusted and answered once trusted. `codex/centralu.test.ts` plays
+   the host's part at the point of the recording where it acted. These were recorded with the tool set before #2633 (`compact_self`,
+   `agent_session`, `ask_project`): a recording whose CLI was served tools that no longer exist (`servedOldTools`,
+   `claude/own-answers.test-helpers.ts`) is replayed for the adapter's side only, since its calls reach tools that are gone,
+   and it was given no system prompt. A scenario of the `mail`, `sessions` and `app` tools needs a new recording.
    **Codex's own automatic compaction is not recordable on 0.160.0 with the limits tried:** the run reached 233k of the 258,400-token
    window, with `model_auto_compact_token_limit` set to 155,040, and Codex never compacted by itself. Only Centralu's compaction
    (`trigger: manual`) is recorded. The adapter's `auto` trigger is only checked by the hand-written frames in `codex/compact.test.ts`,
    which model an automatic compaction as a turn of its own where a real one may run inside a regular turn, until a run on a later
    version triggers it.
-   Claude Code's are recorded the same way (`frames-record-host.mts claude`; `claude/centralu-scenarios.test-helpers.ts`: start_agent,
-   agent_session, ask_project into a second, trusted project, and a refused call) with a `CLAUDE_CONFIG_DIR` holding a copy of the
+   Claude Code's are recorded the same way (`frames-record-host.mts claude`; `claude/centralu-scenarios.test-helpers.ts`: a started
+   child, work for it, an ask into a second, trusted project, and a refused call, all with the tools before #2633) with a `CLAUDE_CONFIG_DIR` holding a copy of the
    sign-in alone, put back if the CLI refreshed it. Its Centralu tools are an in-process MCP server, so `claude/centralu.test.ts`
    does not compare the host's answers to the CLI's `mcp_message` calls (`streamJsonCodec`'s `hostAnswers`). A Claude scenario's own
    settings are flags of its process (`settings: 'mcp'`: `--mcp-config` to the probe server; `'tasks'`: `--tools TaskCreate,...`,
@@ -103,22 +105,22 @@
    message, which a host does, so `codexCodec(cwd, { host: true })` accepts the name and gives it back on the app-server's echo of
    the message; a recording made through a host holds the names its host gave and is compared as it is. The host asks for the
    command list (`skills/list`) when it likes, so that is a probe (`skills`): answered from the recording if it holds an answer, else with the
-   result an app-server answered a host with. `centralu-compact-real` is not played: its compaction the host starts after `compact_self`, a call a replay host never serves.
+   result an app-server answered a host with. `centralu-compact-real` is not played: its compaction the host starts after the session asks for it, a call a replay host never serves.
 
    **What a replay compares (#2068).** Every line the adapter sends the tool is compared with the recorded one, and a difference
    fails the run at once, naming the recording, its line and the JSON path (`claude-code-2.1.296/centralu-mail.jsonl line 26: the
    adapter's answer: first difference at response.behavior: the recording has "deny", the adapter sent "allow"`), not as a step that
    waits out its timeout (`ReplayState.failed`, raced by `drive`). Only what Centralu itself writes into the stream, from code in
    this repository, is checked against that code instead of the recorded bytes: Claude's `centralu` MCP server answers the CLI's
-   `initialize` with instructions and `tools/list` with tool definitions, and the replay compares the instructions with
-   `instructionsFor` and each tool's name, description and parameter names with `toolDefsFor` (`OwnAnswers`, `centraluAnswers` in
-   `claude/replay.test.ts`). A change to a Centralu tool's words or parameters then needs no re-record, and the recorded
+   `initialize` with empty instructions (the system prompt says how the tools are used) and `tools/list` with tool definitions,
+   and the replay compares the instructions with the empty string and each tool's name, description and parameter names with
+   the role's `servedTools` (`OwnAnswers`, `centraluAnswers` in `claude/own-answers.test-helpers.ts`). A change to a Centralu tool's words or parameters then needs no re-record, and the recorded
    `instructions` and `tools` may be anything that parses. The rest of those two answers (protocol version, capabilities, server
    info, the envelope) and every other line, the answers to the CLI's `tools/call` and to its approval requests included, are
    still compared byte for byte; a tool's parameter types, `required` and `_meta` are the SDK's rendering of the definition and
    are not compared. That keeps the recording honest: it shows what really went over the wire, and the replay still fails when
    the adapter stops answering the CLI as the CLI was answered. Codex and ACP recordings hold no
-   such copy (Codex's `config` and tool instructions are skipped, `codex/centralu.test.ts`). A recording is scrubbed with a streamed
+   such copy (Codex's `config` and developer instructions are skipped, `codex/centralu.test.ts`). A recording is scrubbed with a streamed
    text read joined (ACP and Claude chunks, Codex's item deltas), so a value cut across pieces, such as the random suffix of a
    recorder's temporary folder, is replaced whole; `frames/recordings-private.test.ts` fails when one survives in any frame.
 4. Write down the vendor surface you depend on, and give it a drift check (see [vendor-drift-checks.md](vendor-drift-checks.md)) —
@@ -154,6 +156,6 @@ to present it. Mixing the two is how a knob ends up having to be taught to the U
 **A model's id is stored as given (#1989).** A full id such as `claude-opus-5-5` is a pin: Claude's list names it by the alias
 `opus`, which may later name another model, so the host never rewrites one. The CLI's list says which model each alias names
 (`resolvedModel`, carried as `ModelOption.resolved`); the screen reads a stored id as the one entry that names it
-(`listedModel`, skipping `default`) and start_agent's check accepts it. Matching is exact, as the SDK defines `resolvedModel`: a 1M variant (`claude-opus-5[1m]`) and its base id are different
+(`listedModel`, skipping `default`) and a start's model check accepts it. Matching is exact, as the SDK defines `resolvedModel`: a 1M variant (`claude-opus-5[1m]`) and its base id are different
 models, so an id nothing names reads "not in list" (and says nothing when no row of the tool carries `resolved`, as from an
 older host).

@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test'
 import { HelloServer, NormalizedEvent, RpcMethods, type RpcMethodName } from '@cc/protocol'
 import { withoutDefaultedFields } from '../packages/protocol/src/test-helpers.js'
 import { sessionAddress } from '../packages/agent-host/src/mail/address.js'
-import { movedThread } from '../packages/agent-host/src/mail/moved.test-helpers.js'
 import { RECOVERY_RELAY_PORT, Relay, freePort, hostCall, seedSession, startHost, withStore, workspace, type RealHost } from './fixtures/real-host.js'
 
 /**
@@ -28,16 +27,19 @@ test('a window on an older host draws its sessions and a conversation without cr
   withStore(ws.db, (store) => {
     store.projects.addProject({ id: PROJECT, path: ws.project, name: 'older' })
     seedSession(store, PROJECT, SESSION, 'alpha')
-    // A question to the person, from that session: the thread row's `ask` (#2229) is a field an older host never sends
-    movedThread({ store, reach: { projectOf: () => PROJECT } }, { id: 'hub-aaaaaaaa.t_01ARZ3NDEKTSV4RRFFQ69G5F01', at: Date.now() - 5_000 }, [
-      { id: 'hub-aaaaaaaa.m_01ARZ3NDEKTSV4RRFFQ69G5F02', sender: sessionAddress('hub-aaaaaaaa', SESSION), kind: 'question', body: 'Which branch?', to: [{ recipient: 'person' }] },
-    ])
+    // A mail to the person that needs a reply, from that session: its marks are fields with defaults, which an older host is taken not to send
+    const at = Date.now() - 5_000
+    store.mailbox.insert(
+      {
+        id: 'hub-aaaaaaaa.m_01ARZ3NDEKTSV4RRFFQ69G5F02', sender: sessionAddress('hub-aaaaaaaa', SESSION), senderProject: PROJECT, kind: 'message', body: 'Which branch?',
+        needsReply: true, replyTo: null, causeId: null, depth: 0, urgent: false, facts: {}, choices: null, subject: null, dedupeKey: null, origin: 'mail', legacyThread: null, createdAt: at,
+      },
+      [{ recipient: 'person', dueAt: at }],
+    )
   })
   const port = await freePort()
   const relay = new Relay(() => port)
   const stripped = new Set<string>()
-  // The methods the page called that this older host does not have, answered as the host answers a method it does not know
-  const unknown = new Set<string>()
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
 
@@ -46,12 +48,6 @@ test('a window on an older host draws its sessions and a conversation without cr
     const methods = new Map<string, RpcMethodName>()
     route.onMessage((m) => {
       const f = JSON.parse(String(m)) as { kind?: string; id?: string; method?: string }
-      // The watches a session keeps (#1324) came after every older host
-      if (f.kind === 'rpc' && f.id && (f.method === 'watches.list' || f.method === 'watches.cancel')) {
-        unknown.add(f.method)
-        route.send(JSON.stringify({ kind: 'res', id: f.id, ok: false, error: { code: 'internal', message: `Unknown method: ${f.method}. This Centralu host does not have it; the window may be from another build.`, retryable: false } }))
-        return
-      }
       if (f.kind === 'rpc' && f.id && f.method && f.method in RpcMethods) methods.set(f.id, f.method as RpcMethodName)
       server.send(m)
     })
@@ -81,10 +77,6 @@ test('a window on an older host draws its sessions and a conversation without cr
 
     await row.click()
     await expect(page.getByTestId('session-view')).toBeVisible()
-    // The header asked for the session's watches and the host did not know the method: no badge, and no toast saying so
-    await expect.poll(() => unknown.has('watches.list')).toBe(true)
-    await expect(page.getByTestId('watches-badge')).toHaveCount(0)
-    await expect(page.getByTestId('toast')).toHaveCount(0)
     /*
      * An event in the older shape too, about a session the screen holds. Only that it is survived
      * is checked: taking out a default that was there from the start can change what the event
@@ -94,14 +86,12 @@ test('a window on an older host draws its sessions and a conversation without cr
     await hostCall(port, 'sessions.rename', { sessionId: SESSION, name: 'beta' })
     await expect.poll(() => stripped.has('event')).toBe(true)
 
-    // The mailbox in the older shape: the thread has no `ask`, so it is a row, not a card, and the Inbox draws it without crashing
+    // The mailbox in the older shape: the mail waits on the person, with none of its marks, and the Inbox draws its card without crashing
     await page.getByTestId('counter').click()
-    expect(stripped).toContain('mail.list')
-    // Its `unread` is a default too, so the older host's thread reads as read: it is under Earlier, drawn as a row
-    await page.getByTestId('inbox-earlier-toggle').click()
-    await expect(page.getByTestId('inbox-earlier')).toContainText('Which branch?')
-    await expect(page.locator('[data-testid^="mail-ask-"]')).toHaveCount(0)
-    await expect(page.locator('[data-testid^="mail-state-"]')).toHaveText('Open')
+    expect(stripped).toContain('mail.inbox')
+    await expect(page.locator('[data-testid^="mail-ask-text-"]')).toHaveText('Which branch?')
+    // `needsReply` is a default too: the card says no state of its own
+    await expect(page.locator('[data-testid^="mail-state-"]').first()).toHaveText('')
 
     await expect(page.getByTestId('app-crashed')).toHaveCount(0)
     expect(errors).toEqual([])

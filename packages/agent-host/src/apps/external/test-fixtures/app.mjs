@@ -199,11 +199,11 @@ serveStdio(() => {
         if (mode === 'run-detached') {
           // Waits only long enough for the request to reach the broker, then answers without waiting
           // for the result — an app whose requested work tries to outlive the run that requested it
-          void c.callTool({ name, arguments: given ?? { prompt: 'fire and forget' }, _meta: meta }).catch(() => {})
+          void c.callTool({ name, arguments: given ?? { task: 'fire and forget' }, _meta: meta }).catch(() => {})
           await new Promise((r) => setTimeout(r, 150))
           return say('detached')
         }
-        const args = given ?? { run_agent: { prompt: 'summarize this' }, call_app: { app: 'other', tool: 'echo' }, host_data: { name: 'sessions.list' } }[name]
+        const args = given ?? { run_agent: { task: 'summarize this' }, call_app: { app: 'other', tool: 'echo' }, host_data: { name: 'sessions.list' } }[name]
         const upToken = ctx.mcpReq._meta?.progressToken
         let beats = 0
         const up = (p) => {

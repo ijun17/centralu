@@ -52,8 +52,7 @@ either to act.
   is someone else's code, so it gets its own confirmation: it arrives turned off and runs only
   after the person has seen what it runs ([handing-over.md](handing-over.md)). A project app that arrives with `git pull` is
   governed by the project's trust above; it gets no second gate. That trust also stands for what an
-  app declares in `uses` (#2237): it runs with no card, unless a session under `safe` calls into the
-  app ([app-servers.md](../security-boundaries/app-servers.md#design-2237-a-trusted-projects-declared-uses-is-the-consent)).
+  app declares in `uses` (#2237): it runs with no card under every preset (#2633; [app-servers.md](../security-boundaries/app-servers.md#design-2237-2633-a-trusted-projects-declared-uses-is-the-consent)).
 
 ## Lifecycle
 
@@ -139,13 +138,14 @@ agent reads its whole context again on every call and that is the use the person
   (`app_run_failures`). The builder needs the input that failed.
 - Kept 30 days, pruned when the host starts. A row left `running` because the host died is closed
   at the next start.
-- **A `run_agent` row keeps its request and answer (#378, store v57)**: the app's prompt once a
-  session stood up for it, the agent's answer and its structured output, redacted like the rest of
-  the row. Deleting a session for good no longer deletes the runs it started or ran in: the link
+- **A `run_agent` row keeps its request (#378, store v57)**: the app's task once a session stood up
+  for it, redacted like the rest of the row; its answer is the session's reply, which the app reads as
+  mail (design §7). Rows an older build wrote also keep the agent's answer and structured output. Deleting a session for good no longer deletes the runs it started or ran in: the link
   (`session_id`, `caller_session_id`) is cleared and the row stays in the app's log. Until then
   purging an app-agent session erased its run, and purging a session that called an app erased
   those calls.
-- **The record of a deleted app-agent session (#378)** is kept in `app_run_records` (what the session archive
+- **The record of a deleted app-agent session (#378)**, which an older build kept and no build writes now (design §7:
+  the host deletes no session an app started), is in `app_run_records` (what the session archive
   lists: app, session name, tool, status, duration, tokens, request, answer, output, times),
   `app_run_messages` (the whole conversation, tool calls and their results included, copied from
   `messages`; owner decision 2026-10-06) and `app_run_subagent_messages` (its subagents' steps, from
@@ -169,6 +169,6 @@ agent reads its whole context again on every call and that is the use the person
   whenever a row it shows begins, gets its agent session, or ends: the host announces that per app
   (`external_app_runs_changed`, coalesced like [views.md](views.md#keeping-open-views-current-centralu-extension)'s notification) for every row of the app and of
   the chain under it, a read-only tool's call and the agent run it asked for included. Open views do
-  not hear it; they still get no "changed" for a read-only call ([views.md](views.md#keeping-open-views-current-centralu-extension)). Above the list: the answers the person gave to this app's
-  capability questions, asked only with a caller under `safe` (forgettable), and its agent use over the last day and 30 days (runs,
+  not hear it; they still get no "changed" for a read-only call ([views.md](views.md#keeping-open-views-current-centralu-extension)). Above the list: the denies the person remembered for this
+  app's capabilities on an older build's card (forgettable; an allow shows as outdated), and its agent use over the last day and 30 days (runs,
   duration, tokens).

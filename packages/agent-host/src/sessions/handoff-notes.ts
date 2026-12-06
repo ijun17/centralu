@@ -4,16 +4,16 @@ import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote } 
 import { inTurn } from '../idle.js'
 import { asObj } from '../json-value.js'
 import { rpcError } from '../rpc-error.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import { agentLook, errorMessage, liveBackgroundTasks } from '@cc/protocol'
-import { buildHandoffRecord, lineageLine, type RecordChild } from './handoff-record.js'
+import type { RecordChild } from './session-texts.js'
 import type { SessionAppWiringHost } from './session-app-wiring.js'
 
 /**
  * What the handoff notes reach of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type HandoffNotesHost = Pick<DelegationHost, 'adapters' | 'meta' | 'store' | 'trashing'> & Pick<SessionAppWiringHost, 'sessionOf'>
+export type HandoffNotesHost = Pick<DelegationHost, 'adapters' | 'meta' | 'sessionTexts' | 'store' | 'trashing'> & Pick<SessionAppWiringHost, 'sessionOf'>
 
 /**
  * A handoff's note as the sessions meet it (#102, #106, #142, #738): written from a dead agent's record or a living agent's
@@ -33,7 +33,7 @@ export class HandoffNotes {
       return liveHeirOf(this.host.store, sessionId, (id) => this.host.meta.has(id) && !this.host.trashing.has(id))
     } catch (e) {
       // A delete never fails over this: the children stay on their own, as before #738
-      console.error(`[agent-host] no handoff heir read for ${sessionId.slice(0, 8)}: ${(e as Error).message}`)
+      console.error(`[agent-host] no handoff heir read for ${sessionId.slice(0, 8)}: ${errorMessage(e)}`)
       return null
     }
   }
@@ -134,7 +134,7 @@ export class HandoffNotes {
         return { id: s.id, name: s.name, state: look === 'waiting' ? 'waiting for the person' : look }
       })
     const background = liveBackgroundTasks(m.backgroundTasks ?? []).map((t) => ({ id: t.id, kind: t.kind, description: t.description, ...(t.timer ? { timer: true } : {}) }))
-    const text = buildHandoffRecord({ name: m.name, tool: m.tool, toTool, summary, rows, pivotSeq, previousNote, lineage: this.lineageOf(sessionId), children, background })
+    const text = this.host.sessionTexts.handoffRecord({ name: m.name, tool: m.tool, toTool, summary, rows, pivotSeq, previousNote, lineage: this.host.sessionTexts.lineage(this.lineageOf(sessionId)), children, background })
     // Written into the data folder (#142) — nothing at all is written into the user's own repository
     return { text, path: await writeHandoffNote(m.projectId, sessionId, text) }
   }
@@ -168,7 +168,7 @@ export class HandoffNotes {
     note = note.trim()
     if (!note) return null
     // The lineage line first (#1487): the agent writes the rest, and the preview in the successor's first message shows it
-    const line = lineageLine(this.lineageOf(sessionId))
+    const line = this.host.sessionTexts.lineage(this.lineageOf(sessionId))
     const text = line ? `${line}\n${note}` : note
     return { text, path: await writeHandoffNote(m.projectId, sessionId, text) }
   }

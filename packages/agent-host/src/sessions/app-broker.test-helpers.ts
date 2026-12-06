@@ -11,9 +11,11 @@ import { storeRunLedger } from '../app-run-ledger.js'
 import { ExternalApps, type RuntimeTiming } from '../apps/external/runtime.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { appNameOf } from './session-apps.js'
 import { FIXTURE_APP, type PlantKit } from './session-apps.test-helpers.js'
+import { wireHostMail } from './host-mail.test-helpers.js'
+import type { HostMail } from '../mail/host-mail.js'
 
 /**
  * A test world that follows an app's mediation (M4 D) all the way through the manager — a real
@@ -152,17 +154,12 @@ export type BrokerWorld = {
   rt: ExternalApps
   claude: FakeAdapter
   codex: FakeAdapter
-  mgr: SessionManager
+  mgr: HostSessionManager
+  /** The host's mail, wired as `main.ts` wires it: a session an app starts is given its task as mail (design §7) */
+  mail: HostMail
   rpc: ReturnType<typeof createRpcHandler>
   events: NormalizedEvent[]
   projectId: string
-  /**
-   * Answers the capability question (M4 D-4; asked only with a caller under `safe`, #2237) in place
-   * of a person, on a session's card and on a screen alike — allowed by default (for a test that
-   * does not care about the question itself). null means nobody answers, and the test inspects the
-   * card or the screen's question and answers it directly.
-   */
-  answerCapabilities: 'allow' | 'deny' | null
   /**
    * Answers the host's card for an app call made through `appCall` (#2231: a write asks under safe and normal) in place
    * of a person — allowed by default, for a test about something else. null means nobody answers.
@@ -217,25 +214,8 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
         })
       }
     }
-    // Answer in place of the person — **after** the card has stood up, as a real person would (answering on the same tick would test an ordering that does not actually occur)
-    if (e.type === 'approval_request' && e.detail.kind === 'capability' && w?.answerCapabilities) {
-      const answer = w.answerCapabilities
-      timers.after(5, () => {
-        try {
-          w.mgr.inputs.respondApproval(e.sessionId, e.requestId, answer)
-        } catch {
-          // the card was already closed in the meantime
-        }
-      })
-    }
-    if (e.type === 'external_app_questions_changed' && w?.answerCapabilities) {
-      const answer = w.answerCapabilities
-      timers.after(5, () => {
-        for (const q of w.mgr.hostCards.appQuestionList()) void w.rpc('apps.answerQuestion', { questionId: q.id, decision: answer }).catch(() => {})
-      })
-    }
   }
-  const mgr = new SessionManager(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  const mgr = new HostSessionManager(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   const rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),
@@ -247,11 +227,11 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
   })
   rt.refresh()
   mgr.apps.useExternalApps(rt)
+  const mail = wireHostMail(mgr, store)
   const rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
   w = {
-    answerCapabilities: 'allow',
     answerAppCalls: 'allow',
     root,
     repo,
@@ -261,6 +241,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     claude,
     codex,
     mgr,
+    mail,
     rpc,
     events,
     projectId,

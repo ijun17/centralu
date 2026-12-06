@@ -8,7 +8,7 @@ import type { AgentAdapter } from './adapters/contract.js'
 import { ExternalApps } from './apps/external/runtime.js'
 import { PROJECT_APPS, plantApp } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
-import { SessionManager } from './sessions/manager.js'
+import { HostSessionManager } from './host-session-manager.js'
 import { createRpcHandler } from './rpc.js'
 
 /**
@@ -41,7 +41,7 @@ beforeEach(() => {
 
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
-  const mgr = new SessionManager(store, adapters, () => {})
+  const mgr = new HostSessionManager(store, adapters, () => {})
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
   rt.refresh()
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })

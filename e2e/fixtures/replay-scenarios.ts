@@ -117,12 +117,26 @@ const HELD: Record<string, (recording: Recording) => Held> = {
     const held: Held = { steps: [], said: [], order: [], tools: [], answers: [], compactions: [] }
     let running = false
     let ended = false
-    /** Whether the agent has called Centralu's `compact_self`, after which a compaction is the host's, not the person's */
+    /**
+     * Whether the agent has asked Centralu to compact (`sessions` action compact; `compact_self` in a recording of the tools before
+     * #2633), after which a compaction is the host's, not the person's
+     */
     let askedToCompact = false
     /** The block of words each message item is */
     const blocks = new Map<string, number>()
-    /** The reasoning items that said something of what they thought */
-    const thoughts = new Set<string>()
+    /**
+     * The reasoning items that said something of what they thought, and the thoughts the screen draws of them: items with nothing
+     * between them that ends a row (words, a call, the turn's end) are one row, as the adapter keeps them (`ReasoningParts`, #1464)
+     */
+    const thoughtItems = new Set<string>()
+    let thoughtRows = 0
+    let rowEnded = true
+    const thought = (id: string) => {
+      if (thoughtItems.has(id)) return
+      thoughtItems.add(id)
+      if (rowEnded) thoughtRows++
+      rowEnded = false
+    }
     /** The person's thread: a child agent's items arrive on the same connection under its own, and are drawn in its card */
     let thread: string | undefined
     for (const f of recording.frames) {
@@ -138,12 +152,13 @@ const HELD: Record<string, (recording: Recording) => Held> = {
         if (m.method === 'initialize' && ended && held.steps.length > 0) held.steps.push({ kind: 'restart' })
         if (m.method === 'initialize') ended = false
         if (m.method === 'turn/start') {
+          rowEnded = true
           thread ??= String(p.threadId)
           held.steps.push({ kind: 'prompt', text: (p.input as { text?: string }[]).map((i) => i.text ?? '').join(''), ...(running ? { during: true } : {}) })
           held.order.push('prompt')
           running = true
         } else if (m.method === 'thread/compact/start') {
-          // The command the person typed is drawn as their words; after the agent's own `compact_self` the host asked for it, and nothing is typed
+          // The command the person typed is drawn as their words; after the agent asked Centralu to compact, the host asked for it, and nothing is typed
           if (!askedToCompact) {
             held.steps.push({ kind: 'prompt', text: '/compact' })
             held.order.push('prompt')
@@ -154,26 +169,33 @@ const HELD: Record<string, (recording: Recording) => Held> = {
       }
       if (thread && p.threadId && p.threadId !== thread) continue
       const item = p.item as { type: string; id: string; text?: string; server?: string; tool?: string } | undefined
+      const endsRow =
+        m.method === 'turn/completed' ||
+        m.method === 'turn/plan/updated' ||
+        m.method === 'error' ||
+        (m.method === 'item/agentMessage/delta' && !!p.delta) ||
+        (m.method === 'item/started' && !!item && !['reasoning', 'agentMessage', 'userMessage'].includes(item.type))
+      if (endsRow) rowEnded = true
       if (m.method === 'turn/completed') running = false
       else if (m.method === 'item/started' && item?.type === 'agentMessage') {
         blocks.set(item.id, held.said.length)
         held.said.push('')
         held.order.push('said')
       } else if (m.method === 'item/agentMessage/delta') held.said[blocks.get(String(p.itemId))!] += String(p.delta)
-      else if (m.method === 'item/reasoning/summaryTextDelta' && p.delta) thoughts.add(String(p.itemId))
-      else if (m.method === 'item/completed' && item?.type === 'reasoning' && ((item as { summary?: string[] }).summary ?? []).some(Boolean)) thoughts.add(item.id)
+      else if (m.method === 'item/reasoning/summaryTextDelta' && p.delta) thought(String(p.itemId))
+      else if (m.method === 'item/completed' && item?.type === 'reasoning' && ((item as { summary?: string[] }).summary ?? []).some(Boolean)) thought(item.id)
       // The words the screen draws are the ones streamed; the whole message is the words of a message that was not streamed
       else if (m.method === 'item/completed' && item?.type === 'agentMessage' && held.said[blocks.get(item.id)!] === '') held.said[blocks.get(item.id)!] = item.text ?? ''
       else if (m.method === 'item/started' && item?.type === 'commandExecution') held.tools.push({ name: 'Bash' })
       else if (m.method === 'item/started' && item?.type === 'fileChange') held.tools.push({ name: changeCard(p.item) })
       else if (m.method === 'item/started' && item?.type === 'mcpToolCall') {
-        askedToCompact ||= item.tool === 'compact_self'
+        askedToCompact ||= item.tool === 'compact_self' || (item.tool === 'sessions' && (item as { arguments?: { action?: unknown } }).arguments?.action === 'compact')
         held.tools.push(marked(String(item.server)) ? { name: String(item.tool), marked: true } : { name: String(item.tool) })
       }
       // Codex says how large the conversation was before and after in no frame
       else if (m.method === 'item/completed' && item?.type === 'contextCompaction') held.compactions.push({})
     }
-    held.thoughts = thoughts.size
+    held.thoughts = thoughtRows
     return held
   },
 }
@@ -240,9 +262,11 @@ async function settled(page: Page, answers: Answers): Promise<void> {
     }
     if ((await card.count()) === 0) return
     const decision = answers.cards.shift()
-    if (!decision) throw new Error(`a card asked for ${await card.getByTestId('approval-detail').innerText()} and the entry has no answer for it`)
+    const detail = await card.getByTestId('approval-detail').innerText()
+    if (!decision) throw new Error(`a card asked for ${detail} and the entry has no answer for it`)
     await card.getByTestId(`approve-${decision}`).click({ timeout: 10_000 })
-    await expect(card).toHaveCount(0)
+    // The next card of the same turn can be up as this one goes
+    await expect(card.filter({ hasText: detail })).toHaveCount(0)
   }
 }
 
@@ -299,7 +323,7 @@ async function expectPane(page: Page, held: Held): Promise<Seen> {
   seen.folds = await folds(page)
   if (held.tools.length > 0) await openFolds(page)
   // Each call is a card: its tool's name on a badge, or the mark of Centralu's own tools and an app's where the call is one of theirs
-  const cards = page.locator('[data-testid=tool-card], [data-testid=ask-project-card]')
+  const cards = page.getByTestId('tool-card')
   await expect
     .poll(() => cards.evaluateAll((els, mark) => els.map((e) => (e.querySelector('[data-testid=centralu-call-mark]') ? mark : (e.querySelector('[data-testid=tool-card-toggle] > span:first-child')?.textContent ?? ''))), MARK), POLL)
     .toEqual(held.tools.map((t) => (t.marked ? MARK : t.name)))
@@ -333,20 +357,22 @@ export const REPLAYS: Replay[] = [
   {
     tool: 'claude',
     scenario: 'basic',
+    cards: ['allow'],
     async shows(page, _held, seen) {
-      // A file written inside the folder under `edits` asks nothing: the call is one folded line before the answer
+      // Under `ask` Claude Code's default mode asks before it writes the file, once
       expect(seen.folds).toEqual(['1 tool'])
-      expect(await approvals(page)).toEqual([])
+      expect(await approvals(page)).toEqual([expect.stringMatching(/^Allowed · .*probe\.txt/)])
     },
   },
   {
     tool: 'claude',
     scenario: 'tools',
-    cards: ['allow'],
+    cards: ['allow', 'allow'],
     async shows(page, _held, seen) {
-      // The read and the edit inside the folder are not asked; the command is, once
-      expect(await approvals(page)).toEqual(['Allowed · touch tools-done.txt'])
-      expect(seen.folds).toEqual(['3 tools'])
+      // The read is not asked; under `ask` the edit is, and the command once
+      expect(await approvals(page)).toEqual([expect.stringMatching(/^Allowed · .*note\.txt/), 'Allowed · touch tools-done.txt'])
+      // The edit's answer stands between the read and the command
+      expect(seen.folds).toEqual(['2 tools', '1 tool'])
     },
   },
   {
@@ -403,16 +429,16 @@ export const REPLAYS: Replay[] = [
     tool: 'claude',
     scenario: 'centralu-agents',
     async shows(page) {
-      // Each call is drawn as what it did, under the mark of Centralu's tools
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(["Searched past conversations","Read a session","Started an agent"])
+      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Recall', 'Read session', 'Start agent'])
     },
   },
   {
     tool: 'claude',
     scenario: 'centralu-compact',
     async shows(page) {
-      // Each call is drawn as what it did, under the mark of Centralu's tools
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(["Asked to compact"])
+      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Compact self'])
     },
   },
   {
@@ -440,9 +466,11 @@ export const REPLAYS: Replay[] = [
     tool: 'claude',
     scenario: 'mcp-app',
     async shows(page) {
-      // Through the one app tool (#2231): the listing is Centralu's own step, and the call is marked as the app's, named by the app and its tool
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Looked for apps', 'Listed its apps', 'weather: forecast'])
-      await expect(page.getByTestId('centralu-call-mark').last()).toHaveAttribute('data-mark', 'app')
+      /*
+       * Recorded with the tools before #2633: find_apps is drawn by its name, the `app` listing by the tool's, and the call, its app and
+       * tool beside the action rather than in its args, as an app call that names no app (tools/app-tool.ts reads `args`)
+       */
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Find apps', 'App', 'Called an app'])
     },
   },
   {
@@ -460,16 +488,8 @@ export const REPLAYS: Replay[] = [
     scenario: 'centralu-agent',
     // A recording made through a host: its tools were served by one, and the replay host stands in with tools that answer a success
     async shows(page) {
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Started an agent'])
-    },
-  },
-  {
-    tool: 'claude',
-    scenario: 'centralu-ask',
-    // A recording made through a host: its tools were served by one, and the replay host stands in with tools that answer a success
-    async shows(page) {
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Asked frames-record-other'])
-      expect(await page.getByTestId('ask-project-status').allInnerTexts()).toEqual(['answered'])
+      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Start agent'])
     },
   },
   {
@@ -478,7 +498,8 @@ export const REPLAYS: Replay[] = [
     // A recording made through a host: its tools were served by one, and the replay host stands in with tools that answer a success
     async shows(page, _held, seen) {
       // The call the host refused is counted failed on its line, and the turn goes on to say so
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Read a session'])
+      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Read session'])
       expect(seen.folds).toEqual(['1 tool 1 failed'])
     },
   },
@@ -487,7 +508,16 @@ export const REPLAYS: Replay[] = [
     scenario: 'centralu-session',
     // A recording made through a host: its tools were served by one, and the replay host stands in with tools that answer a success
     async shows(page) {
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Started an agent', 'Sent mail', 'Waited for an agent', 'Waited for an agent'])
+      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Start agent', 'Sent mail', 'Agent session', 'Agent session'])
+    },
+  },
+  {
+    tool: 'claude',
+    scenario: 'centralu-start-elsewhere',
+    // A start into another project, which the host refused: drawn as Centralu's start call
+    async shows(page) {
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Started a session'])
     },
   },
   { tool: 'claude', scenario: 'mcp-call' },
@@ -633,8 +663,8 @@ export const REPLAYS: Replay[] = [
     tool: 'codex',
     scenario: 'centralu-read',
     async shows(page) {
-      // Each call is drawn as what it did, with Centralu's mark: the sessions listed, then one read
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Listed sessions', 'Read a session'])
+      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Read session', 'Read session'])
     },
   },
   {
@@ -642,7 +672,8 @@ export const REPLAYS: Replay[] = [
     scenario: 'centralu-mail',
     async shows(page) {
       // A send says so since #1948; the inbox read stays "Mail"
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Listed sessions', 'Sent mail', 'Mail'])
+      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Read session', 'Sent mail', 'Mail'])
     },
   },
   {
@@ -650,7 +681,8 @@ export const REPLAYS: Replay[] = [
     scenario: 'centralu-compact',
     async shows(page) {
       // Asked to compact a small conversation, the call says why nothing is compacted; no compaction mark is drawn (the common check)
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Asked to compact'])
+      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Compact self'])
       expect((await cardTexts(page))[0]).toContain('over 100k tokens')
     },
   },
@@ -658,42 +690,36 @@ export const REPLAYS: Replay[] = [
     tool: 'codex',
     scenario: 'centralu-agent-session',
     async shows(page) {
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Started an agent', 'Sent more to an agent', 'Waited for an agent'])
+      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Start agent', 'Agent session', 'Agent session'])
     },
   },
   {
     tool: 'codex',
     scenario: 'centralu-agent-stop',
     async shows(page) {
-      // A child still working is stopped, then deleted: three calls of Centralu's, each drawn as what it did
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Started an agent', 'Stopped an agent', 'Deleted an agent'])
+      // A child still working is stopped, then deleted: three calls of Centralu's
+      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Start agent', 'Agent session', 'Agent session'])
     },
   },
   {
     tool: 'codex',
-    scenario: 'centralu-ask-untrusted',
+    scenario: 'centralu-start-elsewhere',
     async shows(page) {
-      // Work for another project is refused while this one is not trusted: the card says it did not finish, and why
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Asked frames-record-other'])
-      expect(await page.getByTestId('ask-project-status').allInnerTexts()).toEqual(['did not finish'])
-      await expect(page.getByTestId('ask-project-card')).toContainText('Refused (untrusted_project)')
-    },
-  },
-  {
-    tool: 'codex',
-    scenario: 'centralu-ask-project',
-    async shows(page) {
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Asked frames-record-other'])
-      expect(await page.getByTestId('ask-project-status').allInnerTexts()).toEqual(['answered'])
+      // A start into another project is refused: the card says it failed
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Started a session'])
+      await expect(page.getByTestId('centralu-call-failed')).toHaveCount(1)
     },
   },
   {
     tool: 'codex',
     scenario: 'centralu-agent',
     async shows(page) {
-      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Started an agent'])
-      // The new agent's job as the title, and its answer in the card
-      await expect(page.getByTestId('tool-card-title')).toHaveText(`Reply with exactly: pong (codex, ${REPLAYED.find((r) => r.tool === 'codex')!.model})`)
+      // Recorded with the tools before #2633: a call of a tool no longer served is drawn by its name, under Centralu's mark
+      expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Start agent'])
+      // Its arguments as the title (Codex's own preview of them), and its answer in the card
+      await expect(page.getByTestId('tool-card-title')).toContainText('task: Reply with exactly: pong')
       expect((await cardTexts(page))[0]).toContain('answered, as JSON: "pong"')
     },
   },
@@ -753,7 +779,7 @@ export function replayTests(): void {
         await page.goto('/')
         // Under the preset it was recorded with, as the adapter's own replay test drives it
         const preset = PermissionPreset.safeParse(recording.header.preset)
-        sessionId = await openSession(page, host, replay.scenario, replay.tool, preset.success ? preset.data : (scenariosFor(replay.tool).find((s) => s.name === replay.scenario)?.preset ?? 'normal'))
+        sessionId = await openSession(page, host, replay.scenario, replay.tool, preset.success ? preset.data : (scenariosFor(replay.tool).find((s) => s.name === replay.scenario)?.preset ?? 'ask'))
         await play(page, replay, held, run)
         const seen = await expectPane(page, held)
         await replay.shows?.(page, held, seen)

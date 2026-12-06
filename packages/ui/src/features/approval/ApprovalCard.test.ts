@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ApprovalDetail, NO_PATH, APP_CALL, MACHINE_CHANGE, ASSISTANT_CHANGE, UNKNOWN_CARD } from '@cc/protocol'
-import { agentStartScope, approvalCardCovered, approvalKeyAction, keyScope, offersAlways } from './ApprovalCard.jsx'
+import { ApprovalDetail, NO_PATH, MACHINE_CHANGE, ASSISTANT_CHANGE, UNKNOWN_CARD } from '@cc/protocol'
+import { approvalCardCovered, approvalKeyAction, offersAlways } from './ApprovalCard.jsx'
 
 /**
  * `code` has a default: `{ key: 'a', altKey: true }` is an event a Mac never sends (ABC sends ⌥A as `å`), so a helper of
@@ -205,40 +205,5 @@ describe('offersAlways', () => {
   // The Assistant's change to its settings or the session archive (#1219): asked every time, nothing remembered
   it("is off for the Assistant's change to its settings or the session archive", () => {
     expect(offersAlways({ kind: 'other', raw: 'Delete 2 sessions in the session archive for good?', about: ASSISTANT_CHANGE })).toBe(false)
-  })
-})
-
-describe('agentStartScope — how far "always" on a start-agent card reaches', () => {
-  it('is the project when asked for and the child has one', () => {
-    expect(agentStartScope({ project: { id: 'p1' } }, true)).toBe('project')
-    expect(agentStartScope({ project: { id: 'p1' } }, false)).toBe('session')
-  })
-
-  // The Assistant's child works in no project (#853): ⌥a must not send `project` for it
-  it('stays the session for a child that works in no project', () => {
-    expect(agentStartScope({ project: { id: '' } }, true)).toBe('session')
-  })
-})
-
-describe('keyScope — the scope a key answers with', () => {
-  const start = (id: string) => ({ kind: 'agent_start', project: { id, name: 'x' }, tool: 'Codex', preset: 'normal', text: 't' }) as ApprovalDetail
-
-  // ⌥a on the Assistant's card: the key asks for the project, the card has none to give
-  it('keeps ⌥a to the session on a start-agent card that has no project', () => {
-    expect(keyScope(start(''), { decision: 'always', scope: 'project' })).toBe('session')
-    expect(keyScope(start('p1'), { decision: 'always', scope: 'project' })).toBe('project')
-    expect(keyScope(start('p1'), { decision: 'always', scope: 'session' })).toBe('session')
-  })
-
-  it('passes what the key asked for on every other card, and nothing for allow or deny', () => {
-    const command = { kind: 'command', command: 'ls', cwd: '/x' } as ApprovalDetail
-    expect(keyScope(command, { decision: 'always', scope: 'project' })).toBe('project')
-    expect(keyScope(start(''), { decision: 'allow' })).toBeUndefined()
-  })
-
-  // A call of an app's tool (#2231): the host allows that one call and asks again next time, so "always" would be a promise it does not keep
-  it("is off for a call of an app's tool", () => {
-    expect(offersAlways({ kind: 'other', raw: 'notes: poke {"to":2}', about: APP_CALL })).toBe(false)
-    expect(offersAlways({ kind: 'other', raw: 'notes: poke {"to":2}' })).toBe(true)
   })
 })

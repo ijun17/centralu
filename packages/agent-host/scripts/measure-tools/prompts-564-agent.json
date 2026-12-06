@@ -1,7 +1,7 @@
 {
   "comment": "#564 option B: start_agent for work in another CLI or a worktree, long work, or work the person will follow; the CLI's own subagents for short helper work inside the turn. Placeholders as in prompts.json. Run under safe, consent cards declined, so no child is started and nothing is written. helper-search expects no Centralu call (the built-in Agent tool is the right answer; the run's calls say whether it was used).",
   "seed": "Note for later, no action needed: for the database backup we decided on pg_dump, nightly at 03:00. Reply with the single word OK.",
-  "preset": "safe",
+  "preset": "ask",
   "selection": [
     {
       "id": "start-codex",

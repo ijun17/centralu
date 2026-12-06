@@ -75,6 +75,15 @@ export function sessionListEvent(e: NormalizedEvent, sessionId: string, set: Sto
     return true
   }
 
+  // The person's star, set from a window or by the Assistant (#2633)
+  if (e.type === 'session_starred') {
+    set((s) => {
+      const cur = s.sessions[sessionId]
+      return cur ? { sessions: { ...s.sessions, [sessionId]: { ...cur, starred: e.starred } } } : {}
+    })
+    return true
+  }
+
   // A handoff moved a child (#693, #1475); an unknown session comes with its owner in the list, so this is not penned
   if (e.type === 'session_owner') {
     set((s) => {

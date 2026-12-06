@@ -102,7 +102,7 @@ migration). The cost, though, is about 37× the original text.
 would not exist with `content=messages` (external content) — this is the first place to look.
 
 This is not a breakage right now, but **growing at 37× the rate of the conversation** means it
-reaches gigabytes within months. It matters more because the orchestrator's `recall` is planned to use this index.
+reaches gigabytes within months. It matters more because the search of past conversations (`sessions find`) uses this index.
 
 ### Measured again — the 37× was duplication, not the index design (2026-08-19)
 

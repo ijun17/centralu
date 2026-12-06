@@ -100,7 +100,7 @@ export class HandoffMarkers {
 
   /**
    * Whether a session in the session archive was started by one of `starters`, by the record archiving keeps (its `asked_by`, which a handoff
-   * does not rewrite for an archived child) (#2474). Not its `parent` alone: a row with only that is the person's (`own-agents.ts`). False for a
+   * does not rewrite for an archived child) (#2474). Not its `parent` alone: a row with only that is the person's. False for a
    * live session, one deleted for good, and an Assistant's, which no session reads
    */
   archivedChildOf(sessionId: string, starters: readonly string[]): boolean {

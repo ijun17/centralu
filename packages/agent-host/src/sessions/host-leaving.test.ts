@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -70,7 +70,7 @@ class Adapter implements AgentAdapter {
 let store: Store
 let events: NormalizedEvent[]
 let claude: Adapter
-let mgr: SessionManager
+let mgr: HostSessionManager
 let projectId: string
 
 beforeEach(async () => {
@@ -78,7 +78,7 @@ beforeEach(async () => {
   events = []
   claude = new Adapter()
   const other = Object.assign(new Adapter(), { tool: 'claude-two' as ToolName })
-  mgr = new SessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude], ['claude-two' as ToolName, other]]), (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
+  mgr = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude], ['claude-two' as ToolName, other]]), (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
   projectId = (await trustedProject(mgr, tmpdir())).id
 })
 afterEach(async () => {
@@ -95,7 +95,7 @@ const holdNextStart = () => {
     release()
   }
 }
-const session = async () => (await mgr.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })).id
+const session = async () => (await mgr.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })).id
 /** Starts the host quitting and holds it while its sweep stops a live session's process. The returned function lets it finish */
 const leaveHeld = (live: Handle) => {
   let release!: () => void
@@ -125,7 +125,7 @@ describe('a host leaving (#839)', () => {
     release()
     const r = await waking
     await left()
-    expect(r).toMatchObject({ resumed: false, reason: 'Centralu is restarting or quitting' })
+    expect(r).toMatchObject({ resumed: false, reason: 'Centralu is restarting or quitting; try again once it is back' })
     // The process the wake brought up, after the one that went away and the live one
     expect(claude.created).toHaveLength(3)
     expect(claude.last.sessionId).toBe(id)
@@ -136,11 +136,13 @@ describe('a host leaving (#839)', () => {
   it('a new session whose process comes up during a quit stops it, and is not created', async () => {
     const live = await session()
     const release = holdNextStart()
-    const creating = mgr.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })
+    const creating = mgr.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })
     void creating.catch(() => {})
     const left = leaveHeld(claude.last)
     release()
     await expect(creating).rejects.toThrow(/restarting or quitting/)
+    // The fact a hub's agent reads (refused `quitting`), beside the window's sentence
+    await expect(creating).rejects.toMatchObject({ code: 'refused', data: { reason: 'quitting', step: 'quitting', cause: '' } })
     await left()
     expect(claude.created).toHaveLength(2)
     expect(claude.last.disposed).toBe(true)
@@ -169,6 +171,7 @@ describe('a host leaving (#839)', () => {
     const live = claude.last
     const left = leaveHeld(live)
     await expect(act(id)).rejects.toThrow(/restarting or quitting/)
+    await expect(act(id)).rejects.toMatchObject({ code: 'refused', data: { reason: 'quitting' } })
     await left()
     expect(live.disposed).toBe(true)
     expect(claude.created).toHaveLength(1)

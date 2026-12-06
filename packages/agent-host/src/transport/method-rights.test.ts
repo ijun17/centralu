@@ -16,7 +16,6 @@ describe('the method classification (#1405)', () => {
       'trash.purgeSubagentSteps',
       'trash.empty',
       'agents.deleteSession',
-      'agents.deleteAgentChild',
       'agents.deleteAssistantSkill',
       'projects.delete',
       'projects.add',
@@ -24,7 +23,6 @@ describe('the method classification (#1405)', () => {
       'projects.setTrusted',
       'projects.setCommands',
       'projects.setWorktreeSetup',
-      'projects.setAgentInstructions',
       'apps.remove',
       'apps.enable',
       'apps.importCommit',
@@ -48,11 +46,11 @@ describe('the method classification (#1405)', () => {
   })
 
   it("never lets the limited credential answer the person's cards or speak as a hub or a bridge", () => {
-    for (const m of ['agents.respondApproval', 'agents.answerQuestion', 'apps.answerQuestion', 'updates.answerApply', 'updates.reportApply', 'agents.resolveMcpProposal', 'agents.resolveSkillProposal'])
+    for (const m of ['agents.respondApproval', 'agents.answerQuestion', 'updates.answerApply', 'updates.reportApply', 'agents.resolveMcpProposal', 'agents.resolveSkillProposal'])
       expect(limitedRight(m, {}), m).toBe('window')
     // #1970: a program of this user must not be able to plant a system end
     expect(limitedRight('host.systemEnding', {})).toBe('window')
-    for (const m of ['host.send', 'host.hubOffer', 'host.setHubAuto', 'host.readSession', 'host.apps', 'host.appCall', 'host.appCancel', 'host.appNotice', 'host.mail', 'host.mailRows', 'host.mailMove', 'host.cards', 'host.answerCard', 'host.stopTask']) expect(limitedRight(m, {}), m).toBe('link')
+    for (const m of ['host.hubOffer', 'host.setHubAuto', 'host.readSession', 'host.apps', 'host.appCall', 'host.appCancel', 'host.appNotice', 'host.mail', 'host.mailRows', 'host.mailMove']) expect(limitedRight(m, {}), m).toBe('link')
     for (const m of ['assistant.tool', 'assistant.tools']) expect(limitedRight(m, {}), m).toBe('bridge')
   })
 
@@ -65,14 +63,17 @@ describe('the method classification (#1405)', () => {
   it('asks when the parameters widen, runs when they narrow, and asks for parameters it cannot read', () => {
     const cases: [string, unknown, 'asks' | 'everyday'][] = [
       ['agents.createSession', { permissionPreset: 'auto' }, 'asks'],
-      ['agents.createSession', { permissionPreset: 'normal' }, 'everyday'],
-      ['agents.createSession', { permissionPreset: 'safe' }, 'everyday'],
+      ['agents.createSession', { permissionPreset: 'ask' }, 'everyday'],
+      ['agents.createSession', {}, 'everyday'],
       ['agents.createSession', { permissionPreset: 7 }, 'asks'],
+      // A value this build does not know (an older build's `safe` or `normal`, or a newer one's) asks: fail closed
+      ['agents.createSession', { permissionPreset: 'normal' }, 'asks'],
+      ['agents.createSession', { permissionPreset: 'safe' }, 'asks'],
       ['agents.createSession', { projectId: 'p1', fromHub: { callerPreset: 'auto' } }, 'asks'],
-      ['agents.createSession', { projectId: 'p1', fromHub: { callerPreset: 'safe' } }, 'asks'],
+      ['agents.createSession', { projectId: 'p1', fromHub: { callerPreset: 'ask' } }, 'asks'],
       ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'auto' }, 'asks'],
-      ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'normal' }, 'asks'],
-      ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'safe' }, 'everyday'],
+      ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'safe' }, 'asks'],
+      ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'ask' }, 'everyday'],
       ['agents.updateSettings', { sessionId: 's1', model: 'm' }, 'everyday'],
       ['apps.setShared', { shared: true }, 'asks'],
       ['apps.setShared', { shared: false }, 'everyday'],
@@ -83,16 +84,13 @@ describe('the method classification (#1405)', () => {
       ['updates.setAuto', { enabled: true }, 'asks'],
       ['updates.setAuto', { enabled: false }, 'everyday'],
       ['updates.setAutoApply', { enabled: true }, 'asks'],
-      ['machines.setAsks', { on: true }, 'asks'],
-      ['machines.setAsks', { on: false }, 'everyday'],
       ['machines.hubAuto', { machineId: 'm1' }, 'everyday'],
       // Turning a machine's hub-auto switch on or off asks nothing (owner decision 2026-11-05)
       ['machines.hubAuto', { machineId: 'm1', allowed: true }, 'everyday'],
       ['machines.hubAuto', { machineId: 'm1', allowed: false }, 'everyday'],
       ['prefs.set', { patch: { textSize: 14 } }, 'everyday'],
-      ['prefs.set', { patch: { agentCeiling: null } }, 'asks'],
       ['prefs.set', { patch: { agentDepth: 3 } }, 'asks'],
-      ['prefs.set', { patch: { agentCeiling: 'auto', hubAuto: true } }, 'asks'],
+      ['prefs.set', { patch: { agentDepth: 2, hubAuto: true } }, 'asks'],
       ['prefs.set', { patch: { hubAuto: true } }, 'everyday'],
       ['prefs.set', { patch: { hubAuto: false } }, 'everyday'],
       ['prefs.set', { patch: { notifyPolicy: { approval: false } } }, 'asks'],

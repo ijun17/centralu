@@ -26,7 +26,7 @@ export function turnAnswer(messages: readonly StoredMessage[], opts: AnswerOpts 
     .trim()
 }
 
-/** The seq of the first message of `turnAnswer`'s answer in the same rows, or null when the turn has no final text (#1186): read_session
+/** The seq of the first message of `turnAnswer`'s answer in the same rows, or null when the turn has no final text (#1186): `sessions` read
  * finds the answer there (`around`), read from an offset to its end */
 export function turnAnswerSeq(messages: readonly StoredMessage[], opts: AnswerOpts = {}): number | null {
   return answerRows(messages, opts)[0]?.seq ?? null

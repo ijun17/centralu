@@ -57,7 +57,7 @@ const init = { type: 'system', subtype: 'init', session_id: 'conv-1', claude_cod
 const result = { type: 'result', subtype: 'success', is_error: false, result: 'done', user_message_uuids: [] }
 
 async function session(events: NormalizedEvent[]) {
-  return new ClaudeAdapter().createSession({ sessionId: 'i1', cwd: '/tmp', permissionPreset: 'normal' }, (e) => events.push(e))
+  return new ClaudeAdapter().createSession({ sessionId: 'i1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
 }
 
 /** A session whose one turn ran and ended: the CLI is up and nothing is in flight */

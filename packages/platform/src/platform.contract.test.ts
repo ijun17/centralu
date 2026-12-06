@@ -10,13 +10,14 @@ import { basename, join, posix, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
 import { HostServer } from '../../agent-host/src/transport/server.js'
-import { SessionManager } from '../../agent-host/src/sessions/manager.js'
+import { HostSessionManager } from '../../agent-host/src/host-session-manager.js'
 import { Store } from '../../agent-host/src/dev-services/store.js'
 import { createRpcHandler } from '../../agent-host/src/rpc.js'
 import { isolatedUpdateService } from '../../agent-host/src/updates.test-helpers.js'
 import { AgentVersionService } from '../../agent-host/src/agent-versions.js'
 import { MailPerson } from '../../agent-host/src/mail/person.js'
 import { hostMail, mailSessionsOf } from '../../agent-host/src/mail/host-mail.js'
+import { MAIL_TEXTS } from '../../agent-host/src/tools/mail-texts.js'
 import { ThemeFiles } from '../../agent-host/src/themes.js'
 import { ViewHost } from '../../agent-host/src/views/view-host.js'
 import { OriginPorts } from '../../agent-host/src/views/origin-ports.js'
@@ -158,7 +159,7 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
   const store = new Store()
   const echo = new EchoAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', echo]])
-  const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
   /*
    * The registry, `npm i -g`, the global package and the installed copy are all fakes (`isolatedUpdateService`):
    * otherwise a test could reach the real registry, or swap or wait on this machine's global package (#2299).
@@ -183,8 +184,8 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
     publish: (status) => server.broadcast({ type: 'agent_versions', status }),
   })
   // The person's side of the mailbox over this store (#1347), wired as main.ts wires it; its delivery is not started, so nothing is delivered
-  const hostMailbox = hostMail(store, mailSessionsOf(mgr, () => false), { hostId: 'hub-contract' })
-  const mail = new MailPerson(hostMailbox.service, store.mailbox, hostMailbox.delivery, { session: () => undefined, projectLabel: (id) => id, untrusted: () => false, turnOn: () => undefined, tellsNow: () => false, tell: async () => {} })
+  const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: 'hub-contract', texts: MAIL_TEXTS })
+  const mail = new MailPerson(hostMailbox.mailbox, store.mailbox, { session: () => undefined })
   const server = new HostServer({
     port: 0,
     token: 'contract',
@@ -311,7 +312,7 @@ describe.each([
 
   it('creating a session shows up in the list', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     expect(s.id).toBeTruthy()
     const list = await h.platform.agents.listSessions()
     expect(list.some((x) => x.id === s.id)).toBe(true)
@@ -319,7 +320,7 @@ describe.each([
 
   it('sending delivers an event to subscribers', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     events.length = 0
     await h.platform.agents.send(s.id, 'hi')
     await waitFor(() => events.length > 0)
@@ -328,14 +329,14 @@ describe.each([
 
   it('the first message becomes the session name (FR-18)', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     await h.platform.agents.send(s.id, 'refactor auth please')
     await waitFor(async () => (await h.platform.agents.listSessions()).find((x) => x.id === s.id)?.name === 'refactor auth please')
   })
 
   it('after a rename, the automatic name does not overwrite it', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     await h.platform.agents.rename(s.id, 'my session')
     await h.platform.agents.send(s.id, 'a different prompt')
     const found = (await h.platform.agents.listSessions()).find((x) => x.id === s.id)
@@ -344,7 +345,7 @@ describe.each([
 
   it('markRead does not move backward', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     await h.platform.agents.markRead(s.id, 10)
     await h.platform.agents.markRead(s.id, 3)
     const found = (await h.platform.agents.listSessions()).find((x) => x.id === s.id)
@@ -353,7 +354,7 @@ describe.each([
 
   it('saves a message and reads it back', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     await h.platform.agents.send(s.id, 'a message to record')
     await waitFor(async () => (await h.platform.agents.loadMessages(s.id)).length > 0)
     const msgs = await h.platform.agents.loadMessages(s.id)
@@ -366,7 +367,7 @@ describe.each([
    */
   it('keeps one row per message and the marker row of an error, as the host stores them', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     events.length = 0
     h.agentSays([
       { type: 'state_change', sessionId: s.id, state: 'working' },
@@ -396,7 +397,7 @@ describe.each([
    */
   it('text, an image, then text are three rows in that order', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     events.length = 0
     h.agentSays([
       { type: 'state_change', sessionId: s.id, state: 'working' },
@@ -420,7 +421,7 @@ describe.each([
   // The same order when the image carries its bytes and the host writes them to a file (each test file has its own data folder)
   it('text, an image with its bytes, then text are three rows in that order, and the image row ends up with its picture', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     events.length = 0
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
     h.agentSays([
@@ -448,11 +449,14 @@ describe.each([
   // e2e drives the mock, so a mock that deleted for real would pass every archive scenario
   it('a deleted session goes to the session archive, reads, comes back, and is deleted for good only from there', async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     await h.platform.agents.send(s.id, 'kept in the session archive')
     await waitFor(async () => (await h.platform.agents.loadMessages(s.id)).length > 0)
     const said = (await h.platform.agents.loadMessages(s.id)).map((m) => [m.seq, m.role, m.payload])
 
+    // A session the person makes is starred, and kept from the archive until it is unstarred
+    await expect(h.platform.agents.deleteSession(s.id)).rejects.toThrow(/starred/)
+    await h.platform.agents.setStarred(s.id, false)
     await h.platform.agents.deleteSession(s.id)
     await waitFor(() => events.some((e) => e.type === 'session_deleted' && e.sessionId === s.id))
     expect((await h.platform.agents.listSessions()).some((x) => x.id === s.id)).toBe(false)
@@ -476,12 +480,12 @@ describe.each([
     await expect(h.platform.trash.restore(s.id)).rejects.toThrow(/Not in the session archive/)
   })
 
-  it('the mailbox is empty on a fresh host, and a thread that is not there is refused', async () => {
-    expect(await h.platform.mail.list()).toEqual({ threads: [], held: [], waiting: 0 })
-    await expect(h.platform.mail.thread('hub-contract.t_01ARZ3NDEKTSV4RRFFQ69G5FAV')).rejects.toMatchObject({ code: 'refused' })
-    await expect(h.platform.mail.reply('hub-contract.t_01ARZ3NDEKTSV4RRFFQ69G5FAV', 'hello')).rejects.toMatchObject({ code: 'refused' })
-    await h.platform.mail.resume({ threadId: 'hub-contract.t_01ARZ3NDEKTSV4RRFFQ69G5FAV' })
-    await h.platform.mail.wake(false)
+  it('the mailbox is empty on a fresh host, and a mail that is not there is refused', async () => {
+    expect(await h.platform.mail.inbox()).toEqual({ waiting: [], feed: [], older: false })
+    const missing = 'hub-contract.m_01ARZ3NDEKTSV4RRFFQ69G5FAV'
+    await expect(h.platform.mail.read(missing)).rejects.toMatchObject({ code: 'refused' })
+    await expect(h.platform.mail.answer(missing, 'hello')).rejects.toMatchObject({ code: 'refused' })
+    await expect(h.platform.mail.done(missing)).rejects.toMatchObject({ code: 'refused' })
   })
 
   // The mock never runs an app's agent, but its empty answers match the host's
@@ -494,7 +498,7 @@ describe.each([
 
   it("a session's subagent steps go to the session archive and back while the session stays", async () => {
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     const step = (text: string) => ({ type: 'subagent_event' as const, sessionId: s.id, parentCallId: 'toolu_a', step: { type: 'message_delta' as const, sessionId: s.id, role: 'assistant' as const, text } })
     events.length = 0
     h.agentSays([step('first'), step('second'), { type: 'turn_complete', sessionId: s.id }])
@@ -556,7 +560,7 @@ describe.each([
     })
     const session = async (projectId?: string) => {
       const p = projectId ?? (await aProject()).id
-      return h.platform.agents.createSession({ projectId: p, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })
+      return h.platform.agents.createSession({ projectId: p, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })
     }
     const sessionNamed = async (id: string) => (await h.platform.agents.listSessions()).find((x) => x.id === id)
 
@@ -593,7 +597,7 @@ describe.each([
           projectId: p.id,
           cwd: p.path,
           tool: 'claude',
-          permissionPreset: 'normal',
+          permissionPreset: 'ask',
           worktree: true,
           ...(worktreeBranch ? { worktreeBranch } : {}),
         })
@@ -607,7 +611,7 @@ describe.each([
 
     it('no session starts in a project that is not trusted, in the same words, and none is listed (#2643)', async () => {
       const p = await h.platform.projects.add(repo)
-      const start = () => h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+      const start = () => h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
       await expect(start()).rejects.toThrow(/^Could not start claude session: Project "[^"]+" is not trusted, so starting sessions is refused — trust it from the project menu\.$/)
       expect((await h.platform.agents.listSessions()).filter((s) => s.projectId === p.id)).toEqual([])
       await h.platform.projects.setTrusted(p.id, true)
@@ -652,12 +656,6 @@ describe.each([
       expect(await told(() => h.platform.projects.setWorktreeSetup(p.id, { command: 'pnpm i', copyFiles: [] }))).toBe(1)
       expect(await told(() => h.platform.projects.setWorktreeSetup(p.id, { command: 'pnpm i', copyFiles: [''] }))).toBe(0)
       expect(await told(() => h.platform.projects.setWorktreeTrunk(p.id, 'main'))).toBe(1)
-      // #1161 item 2: kept trimmed, and read back with the project
-      expect(await told(() => h.platform.projects.setAgentInstructions(p.id, 'Never use git stash.\n'))).toBe(1)
-      expect(await told(() => h.platform.projects.setAgentInstructions(p.id, ' Never use git stash. '))).toBe(0)
-      expect((await h.platform.projects.list()).find((x) => x.id === p.id)!.agentInstructions).toBe('Never use git stash.')
-      expect(await told(() => h.platform.projects.setAgentInstructions(p.id, ''))).toBe(1)
-      expect((await h.platform.projects.list()).find((x) => x.id === p.id)!.agentInstructions).toBe('')
     })
 
     it("a model chosen for a session becomes the project's default for that tool, and windows hear of it", async () => {
@@ -947,7 +945,7 @@ describe.each([
   describe('where a session compacts (#1376)', () => {
     it('answers what the next start passes: the setting, and no tokens for a model whose window has not been read', async () => {
       const p = await aProject()
-      const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+      const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
       expect(await h.platform.agents.autoCompact(s.id)).toEqual({ controlled: true, share: 0.65, tokens: null })
     })
   })
@@ -987,7 +985,7 @@ describe.each([
     const seen: NormalizedEvent[] = []
     const off = h.platform.agents.subscribe((e) => seen.push(e))
     const p = await aProject()
-    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+    const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     await h.platform.agents.send(s.id, 'a')
     await waitFor(() => seen.length > 0)
     const count = seen.length
@@ -1033,7 +1031,7 @@ describe('Platform contract: app screen (web + real host)', () => {
   it('an opened screen gets an address with a secret path, and resources and tools go to the host', async () => {
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
     const secret = 'contract-view-secret-0123456789abcdefgh'
     let port: number | null = null
     const reads: string[] = []
@@ -1096,7 +1094,7 @@ describe('Platform contract: tool call from a screen (web + real host + real app
     })
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projectCreation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const changes = broadcastAppChanges((e) => server.broadcast(e))
@@ -1178,7 +1176,7 @@ describe('Platform contract: external app list (web + real host)', () => {
     plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projectCreation.addProject(projRoot)
     const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()
@@ -1229,7 +1227,7 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
     plantApp(join(projRoot, ...PROJECT_APPS), 'plain', { server: server0, home: 'no_screen' })
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projectCreation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const rt = new ExternalApps({
@@ -1299,7 +1297,7 @@ describe('Platform contract: new app (web + real host)', () => {
     mkdirSync(join(fixture, 'data'))
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projectCreation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
@@ -1367,7 +1365,7 @@ describe('Platform contract: app secrets (web + real host)', () => {
     plantApp(join(projRoot, ...PROJECT_APPS), 'keys', { secrets: ['API_KEY'] })
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projectCreation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
@@ -1412,7 +1410,7 @@ describe('Platform contract: app import (web + real host)', () => {
     const source = plantApp(join(fixture, 'src'), 'notes', { uses: { agent: true } })
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
     mgr.projectCreation.useProjectsHome(() => join(fixture, 'Centralu'))
     const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()
@@ -1463,14 +1461,14 @@ describe('Platform contract: an image a reply names (web + real host)', () => {
     writeFileSync(join(dir, 'other.png'), png)
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new SessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
     const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters) })
     const port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     try {
       await waitFor(() => platform.agents.listSessions().then(() => true).catch(() => false))
       const p = await trustedProject(platform.projects, dir)
-      const s = await platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'normal' })
+      const s = await platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
       // The echo agent repeats the message as its reply, so the reply names the path
       await platform.agents.send(s.id, `![shot](${join(dir, 'shot.png')})`)
       expect(await platform.agents.messageImage(s.id, join(dir, 'shot.png'))).toEqual({

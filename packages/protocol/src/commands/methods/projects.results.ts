@@ -58,7 +58,6 @@ export const projectsResults = {
   'projects.setCommands': z.array(SavedCommand),
   'worktrees.setTrunk': z.object({ ok: z.literal(true) }),
   'projects.setWorktreeSetup': z.object({ ok: z.literal(true) }),
-  'projects.setAgentInstructions': z.object({ ok: z.literal(true) }),
   'projects.list': z.array(ProjectInfo),
   'projects.gitStatus': ProjectInfo,
   'projects.origin': z.object({ origin: z.string().nullable() }),

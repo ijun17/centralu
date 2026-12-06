@@ -7,7 +7,7 @@ import { machinesHoldingMirror } from './machines.js'
 import { inOrder, omitKey, stillInOrder } from './patch.js'
 
 /** What any client may change through the host (#719); `git` and the identity stay as the window has them */
-const PROJECT_SETTING_KEYS = ['trusted', 'commands', 'worktreeSetup', 'agentInstructions', 'worktreeManager', 'defaultTool', 'defaultModels', 'fromUserFolder'] as const satisfies readonly (keyof ProjectInfo)[]
+const PROJECT_SETTING_KEYS = ['trusted', 'commands', 'worktreeSetup', 'worktreeManager', 'defaultTool', 'defaultModels', 'fromUserFolder'] as const satisfies readonly (keyof ProjectInfo)[]
 
 /*
  * A list read begun before this window's write finished may carry the old value, which the next whole-list save would
@@ -103,7 +103,6 @@ type ProjectActions = Pick<
   | 'gitCommit'
   | 'gitCheckout'
   | 'saveWorktreeSetup'
-  | 'saveAgentInstructions'
   | 'setProjectCommands'
   | 'loadCommandRuns'
   | 'runCommand'
@@ -291,19 +290,6 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
       set((s) => {
         const now = s.projects[projectId]
         return now ? { projects: { ...s.projects, [projectId]: { ...now, worktreeSetup: clean } } } : {}
-      })
-    })
-  },
-
-  async saveAgentInstructions(projectId, text) {
-    const platform = get().platform
-    if (!platform || !get().projects[projectId]) return
-    await writingProject(projectId, () => void get().refreshProjects(), async () => {
-      await platform.projects.setAgentInstructions(projectId, text)
-      // As the host keeps them (trimmed), so the dialog opens on what is stored
-      set((s) => {
-        const now = s.projects[projectId]
-        return now ? { projects: { ...s.projects, [projectId]: { ...now, agentInstructions: text.trim() } } } : {}
       })
     })
   },

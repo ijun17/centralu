@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { tokenColor } from './fixtures/tokens.js'
-import { setup, newSession, pickSetting } from './fixtures/control.js'
+import { setup, newSession, pickSetting, unstar } from './fixtures/control.js'
 import { openSessionDialog, startSession } from './fixtures/new-session.js'
 
 /**
@@ -158,9 +158,9 @@ test('Creating a session: only the tool is picked — model and permission are s
   // Model and permission are changed in the settings menu below the composer
   await pickSetting(page, 'settings-model-haiku')
   await expect(page.getByTestId('toast')).toContainText('haiku')
-  await pickSetting(page, 'settings-preset-safe')
+  await pickSetting(page, 'settings-preset-ask')
   const sessions = await page.evaluate(() => [...(window as any).__mock.sessions.values()])
-  expect(sessions[0]).toMatchObject({ model: 'haiku', permissionPreset: 'safe' })
+  expect(sessions[0]).toMatchObject({ model: 'haiku', permissionPreset: 'ask' })
 })
 
 test('The create-session dialog warns about concurrent sessions (FR-2)', async ({ page }) => {
@@ -276,6 +276,8 @@ test('deleting a session: once confirmed it leaves the list and goes to the sess
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session to delete')
   const id = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  // A session made in the window starts starred, and Archive waits for the star to come off (#2633)
+  await unstar(page, id)
 
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
@@ -310,6 +312,8 @@ test("Deleting a session: by default the original is deleted too — unchecking 
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session to keep')
   const id = await page.evaluate(() => [...(window as any).__mock.sessions.keys()][0])
+  // A session made in the window starts starred, and Archive waits for the star to come off (#2633)
+  await unstar(page, id)
 
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
@@ -528,6 +532,8 @@ test('Deleting removes only our own record — the notice states plainly that it
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'session to delete')
   const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
+  // A session made in the window starts starred, and Archive waits for the star to come off (#2633)
+  await unstar(page, id)
 
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()

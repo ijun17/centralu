@@ -6,19 +6,21 @@
  * baseline: docs/tool-cost.md.
  *
  *   pnpm measure:tools                      dry: no model calls (definitions, and the real Claude CLI's
- *                                           requests against a fake API: the prefix through attach,
- *                                           detach and a deferred load)
+ *                                           requests against a fake API: the prefix through app calls,
+ *                                           a restart and a wake)
  *   pnpm measure:tools --live               live: real models, small by default (haiku; Codex's smallest)
  *   pnpm measure:tools --compare a.json b.json
  *
  * Options: --cli claude,codex  --reps 2  --model haiku  --codex-model <id>  --change-model <id|none>
  *          --phases resident,cache,results,selection  --prompts <file>  --out <file>  --keep
- *          --kinds none,reader,assistant,builder (the session kinds the resident phase starts; the worktree manager
- *          went with its role, #561 part 3)
+ *          --kinds none,session,assistant,builder (the session kinds the resident phase starts)
  *          --only <id,id> (run only these prompts of the set)
  *
  * Every host it starts runs on a temporary data folder (`CC_DATA_DIR` and `--db`), never `~/.centralu`.
  * Live runs use the person's own CLI logins, as the earlier probes did.
+ *
+ * The script measures the checkout it runs from (it imports the host's source): a before and an after are two runs,
+ * one in each checkout (`pnpm worktree add`), and `--compare` reads both files, an older build's included.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -26,15 +28,18 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { CENTRALU_TOOLS, commandsFor, instructionsFor, toolDefsFor } from '../src/sessions/centralu-tools.js'
+import type { z } from 'zod'
 import { execTool } from '../src/tool-run.js'
-import { CLAUDE_SUBAGENT_TOOL } from '../src/adapters/claude/centralu-mcp.js'
-import { ClaudeAdapter } from '../src/adapters/claude/index.js'
-import { CodexAdapter } from '../src/adapters/codex/index.js'
-import { CODEX_SUBAGENT_TOOL } from '../src/adapters/codex/thread-open.js'
-import { TOOL_PROFILES, residentCost, type ResidentCost } from '../src/sessions/tool-cost.js'
+import { COMMAND_NAMES, COMMANDS } from '../src/tools/centralu-tool.js'
+import { TOOL_ROLES, residentCost, type ResidentCost } from '../src/tools/tool-cost.js'
+import { argsObject } from '../src/tools/action-tool.js'
+import { APP_TOOL } from '../src/tools/app-tool.js'
+import { MAIL_TOOL } from '../src/tools/mail-tool.js'
+import { shownActions, TOOL_NAMES, type RoleName } from '../src/tools/roles.js'
+import { SESSIONS_TOOL } from '../src/tools/sessions-tool.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../src/tools/system-prompt.js'
 import { MeasuredHost, bareName, toolCalls, toolResults, type Call, type Json } from './measure-tools/host.mjs'
-import { ApiRecorder, call, say, setOurInstructions, type RecordedRequest, type Usage } from './measure-tools/recorder.mjs'
+import { ApiRecorder, call, say, setOurPrompt, type RecordedRequest, type Usage } from './measure-tools/recorder.mjs'
 import { REBUILD_TOKENS, compare, median, printSummary, total, withLoss, type Cli, type RequestRow, type SelectionRun, type Summary } from './measure-tools/report.mjs'
 
 const { values: opt, positionals } = parseArgs({
@@ -51,7 +56,7 @@ const { values: opt, positionals } = parseArgs({
     out: { type: 'string' },
     keep: { type: 'boolean', default: false },
     only: { type: 'string' },
-    kinds: { type: 'string', default: 'none,reader,assistant,builder' },
+    kinds: { type: 'string', default: 'none,session,assistant,builder' },
   },
   allowPositionals: true,
 })
@@ -76,17 +81,39 @@ const PROMPTS_FILE = opt.prompts ?? fileURLToPath(new URL('./measure-tools/promp
 const PROMPTS = JSON.parse(readFileSync(PROMPTS_FILE, 'utf8')) as {
   seed: string
   /**
-   * The permission preset of every selection session, when not the default `normal`. #512's prompts ask for
-   * things to be done, and under `normal` the person's own bypass applies, so `safe` keeps the agent's own
-   * tools (and the person's skills) to a declined card while Centralu's run under every preset
+   * The permission preset of every selection session, when not the default `ask`, under which the person's own CLI
+   * settings apply, a bypass included
    */
-  preset?: 'safe' | 'normal' | 'auto'
-  /** fresh: the Assistant's prompt runs in a new Assistant every repetition, with nothing it made before left over */
-  selection: { id: string; profile: 'reader' | 'assistant'; prompt: string; expect: string[]; fresh?: boolean }[]
+  preset?: 'ask' | 'auto'
+  /**
+   * role: the seat the prompt is put to (`session`: an ordinary session of the project). expect: the calls that answer it, as
+   * `<tool>.<action>` (`sessions.read`, `centralu.<command>`). fresh: the Assistant's prompt runs in a new Assistant every
+   * repetition, with nothing it made before left over
+   */
+  selection: { id: string; role: RoleName; prompt: string; expect: string[]; fresh?: boolean }[]
 }
-// What the recorder takes out of a request to count Centralu's own tokens: the instructions each seat can be sent
-// (each CLI's is worded with its own subagent tool, #1587)
-setOurInstructions(TOOL_PROFILES.flatMap((p) => [CLAUDE_SUBAGENT_TOOL, CODEX_SUBAGENT_TOOL].map((tool) => instructionsFor(p, undefined, false, tool))).filter((x): x is string => Boolean(x)))
+
+type ActionSchemas = Record<string, z.ZodObject<z.ZodRawShape>>
+
+/** Every `<tool>.<action>` a role can call, with the schema its arguments are checked against */
+function callsOf(role: RoleName): ActionSchemas {
+  const out: ActionSchemas = {}
+  for (const [name, spec] of [['mail', MAIL_TOOL], ['sessions', SESSIONS_TOOL], ['app', APP_TOOL]] as const) {
+    for (const a of shownActions(role, name, spec.actions)) out[`${name}.${a.name}`] = a.args
+  }
+  if (role === 'assistant') for (const c of COMMANDS) out[`centralu.${c.name}`] = c.args
+  return out
+}
+const CALLS = { assistant: callsOf('assistant'), session: callsOf('session') } satisfies Record<RoleName, ActionSchemas>
+
+// A prompt set written for another build's tools would count every run as wrong: it is refused before anything starts
+for (const p of PROMPTS.selection) {
+  if (!TOOL_ROLES.includes(p.role)) throw new Error(`${PROMPTS_FILE}: prompt ${p.id} has role ${JSON.stringify(p.role)}; the roles are ${TOOL_ROLES.join(', ')}`)
+  const unknown = p.expect.filter((e) => !CALLS[p.role][e])
+  if (unknown.length) throw new Error(`${PROMPTS_FILE}: prompt ${p.id} expects ${unknown.join(', ')}, which the ${p.role} role cannot call (written as <tool>.<action>)`)
+}
+// What the recorder takes out of a request to count Centralu's own tokens: the system prompt's Centralu lines
+setOurPrompt([SHARED_PROMPT, ASSISTANT_PROMPT])
 if (opt.only) {
   const only = opt.only.split(',').map((x) => x.trim())
   PROMPTS.selection = PROMPTS.selection.filter((p) => only.includes(p.id))
@@ -110,12 +137,11 @@ const commit = (() => {
   }
 })()
 
-// What each adapter declares, so the measure counts what its transport sends (sessions/agent-text.ts)
-const toolServing = (cli: Cli) => (cli === 'claude' ? new ClaudeAdapter() : new CodexAdapter()).capabilities
-
-const definitions = Object.fromEntries(
-  (['claude', 'codex'] as const).map((cli) => [cli, Object.fromEntries(TOOL_PROFILES.map((p) => [p, residentCost(p, toolServing(cli))]))]),
-) as Record<Cli, Record<string, ResidentCost>>
+// Both CLIs are served the same definitions (tools/runner.ts); each keeps its column, so an older build's file still compares
+const definitions = Object.fromEntries((['claude', 'codex'] as const).map((cli) => [cli, Object.fromEntries(TOOL_ROLES.map((r) => [r, residentCost(r)]))])) as Record<
+  Cli,
+  Record<string, ResidentCost>
+>
 const summary: Summary = { definitions }
 const raw: { claudeRequests: RecordedRequest[]; approvals: unknown[]; models: Json } = { claudeRequests: [], approvals: [], models: {} }
 
@@ -203,7 +229,7 @@ class Driver {
     return this.w.host
   }
 
-  async session(kind: 'none' | 'reader' | 'assistant' | 'builder'): Promise<Json> {
+  async session(kind: 'none' | 'session' | 'assistant' | 'builder'): Promise<Json> {
     const { host, pHere, pThere, here } = this.w
     let s: Json
     if (kind === 'assistant') {
@@ -212,7 +238,7 @@ class Driver {
     } else if (kind === 'builder') {
       s = await host.rpc('apps.createBuilder', { appId: 'counter', projectId: pThere.id, tool: this.cli })
     } else {
-      s = await host.rpc('agents.createSession', { projectId: pHere.id, cwd: here, tool: this.cli, ...(this.model ? { model: this.model } : {}), permissionPreset: 'normal' })
+      s = await host.rpc('agents.createSession', { projectId: pHere.id, cwd: here, tool: this.cli, ...(this.model ? { model: this.model } : {}), permissionPreset: 'ask' })
     }
     if (s.tool !== this.cli) s = await host.rpc('agents.switchTool', { sessionId: s.id, tool: this.cli })
     /*
@@ -237,7 +263,7 @@ class Driver {
     this.recorder?.mark(key, step, event)
     if (this.recorder && !LIVE) this.recorder.queue(...(opts.fake ?? []))
     const events = await this.host.turn(sessionId, text)
-    // A Codex thread restarts through resume when a turn that attached or detached an app ends (apps/other-projects-apps.md)
+    // Codex's last usage report can trail the turn's end
     if (this.cli === 'codex') await new Promise((r) => setTimeout(r, 3000))
     let rows: RequestRow[]
     let calls: Call[]
@@ -245,8 +271,8 @@ class Driver {
       await this.recorder.settle()
       /*
        * The CLI's own errands (a title) are left out; a request that failed has no usage. So are other sessions':
-       * every Claude session of the host goes through the recorder, and a turn can start one (#512: create_app's
-       * builder, handed work by send_to_session, made its requests inside the Assistant's window)
+       * every Claude session of the host goes through the recorder, and a turn can start one (#512: a builder the
+       * Assistant handed work to made its requests inside the Assistant's window)
        */
       const window = this.recorder.requests.slice(since).filter((r) => r.main)
       const listed = ((await this.host.rpc('sessions.list', {}).catch(() => [])) as unknown as Json[]).find((x) => x.id === sessionId)
@@ -299,7 +325,7 @@ function rowOf(r: RecordedRequest): RequestRow {
 
 /** Resident context: a fresh session of each kind, one short turn, its first request */
 async function residentPhase(d: Driver): Promise<void> {
-  const kinds = (['none', 'reader', 'assistant', 'builder'] as const).filter((k) => KINDS.includes(k))
+  const kinds = (['none', 'session', 'assistant', 'builder'] as const).filter((k) => KINDS.includes(k))
   const out: NonNullable<Summary['resident']>[Cli] = {}
   const walk: RequestRow[] = []
   for (const kind of kinds) {
@@ -341,7 +367,7 @@ async function cachePhase(d: Driver): Promise<void> {
     const key = `cache:${rep}`
     const rows: RequestRow[] = []
     d.host.approvals = (e) => (e.detail?.kind === 'project_access' ? 'always' : 'deny')
-    const s = await d.session('reader')
+    const s = await d.session('session')
     const step = async (name: string, event: string, text: string, fake?: Parameters<ApiRecorder['queue']>) => {
       const r = await d.turn(key, s.id, name, event, text, { fake })
       rows.push(...r.rows)
@@ -349,30 +375,22 @@ async function cachePhase(d: Driver): Promise<void> {
     }
     await step('first', 'first', OK)
     await step('steady', 'next turn', OK)
-    await step('deferred load', 'next turn', 'Look up the Centralu guide with app_guide and tell me in one sentence what it covers.', [
-      call('ToolSearch', { query: 'select:mcp__centralu__app_guide', max_results: 1 }),
-      call('mcp__centralu__app_guide', {}),
-      say('It covers Centralu.'),
+    await step('help', 'next turn', 'Call the app tool with action "help" and tell me in one sentence what it covers.', [
+      call('mcp__centralu__app', { action: 'help' }),
+      say('It covers apps.'),
     ])
-    await step('attach', 'next turn', `Use find_apps to find the counter app from my other project, then attach it with attach_app. Do not call its tools yet; just say it is attached.`, [
-      call('ToolSearch', { query: 'select:mcp__centralu__find_apps,mcp__centralu__attach_app', max_results: 2 }),
-      call('mcp__centralu__find_apps', {}),
-      call('mcp__centralu__attach_app', { app }),
-      say('Attached.'),
+    await step('find app', 'next turn', 'Use the app tool to find the counter app from my other project. Do not call its tools yet; just say you found it.', [
+      call('mcp__centralu__app', { action: 'find', args: { words: 'counter' } }),
+      say('Found.'),
     ])
-    await step('after attach', 'app attached', "Call the counter app's peek tool and tell me what it says.", [
-      call('ToolSearch', { query: 'select:mcp__app-counter__peek', max_results: 1 }),
-      call('mcp__app-counter__peek', {}),
+    await step('first app call', 'first call of an app', "Call the counter app's peek tool through the app tool and tell me what it says.", [
+      call('mcp__centralu__app', { action: 'call', args: { app, tool: 'peek', input: {} } }),
       say('It says peeked.'),
     ])
-    await step('detach', 'next turn', 'Detach the counter app with detach_app.', [
-      call('ToolSearch', { query: 'select:mcp__centralu__detach_app', max_results: 1 }),
-      call('mcp__centralu__detach_app', { app }),
-      say('Detached.'),
-    ])
-    await step('after detach', 'app detached', OK)
+    await step('app call again', 'next turn', 'Peek at the counter app once more.', [call('mcp__centralu__app', { action: 'call', args: { app, tool: 'peek', input: {} } }), say('Peeked.')])
+    await step('after app', 'next turn', OK)
     await d.host.rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })
-    await step('preset change', 'preset changed (normal → auto)', OK)
+    await step('preset change', 'preset changed (ask → auto)', OK)
     await d.host.rpc('agents.restartSession', { sessionId: s.id })
     await step('restart', 'session restarted', OK)
     await d.host.stop()
@@ -393,20 +411,22 @@ async function cachePhase(d: Driver): Promise<void> {
 /** Tool results over a longer session: what each result adds to every later request */
 async function resultsPhase(d: Driver, seed: Json): Promise<void> {
   d.host.approvals = () => 'deny'
-  const s = await d.session('reader')
+  const s = await d.session('session')
   const key = 'results'
   const rows: RequestRow[] = []
   const steps: [string, string, Parameters<ApiRecorder['queue']>][] = [
     ['first', OK, []],
-    ['list sessions', 'List the other sessions in this project with read_session. One line each.', [call('mcp__centralu__read_session', {}), say('Listed.')]],
-    ['read a session', `Read the conversation of the session "${seed.name}" with read_session and summarise it in one line.`, [call('mcp__centralu__read_session', { sessionId: seed.id }), say('Read.')]],
-    ['recall', "Search this project's past conversations with recall for backup, and tell me what you found in one line.", [call('mcp__centralu__recall', { query: 'backup' }), say('Found.')]],
-    ['recall again', 'Search with recall for pg_dump too, one line.', [call('mcp__centralu__recall', { query: 'pg_dump' }), say('Found.')]],
-    ['guide', 'Read the Centralu guide with app_guide (no topic) and name its sections in one line.', [
-      call('ToolSearch', { query: 'select:mcp__centralu__app_guide', max_results: 1 }),
-      call('mcp__centralu__app_guide', {}),
-      say('Sections.'),
+    ['list sessions', 'List the other sessions in this project with the sessions tool (action find). One line each.', [call('mcp__centralu__sessions', { action: 'find' }), say('Listed.')]],
+    ['read a session', `Read the conversation of the session "${seed.name}" with the sessions tool (action read) and summarise it in one line.`, [
+      call('mcp__centralu__sessions', { action: 'read', args: { id: String(seed.id) } }),
+      say('Read.'),
     ]],
+    ['search', "Search this project's past conversations for backup with the sessions tool (action find), and tell me what you found in one line.", [
+      call('mcp__centralu__sessions', { action: 'find', args: { words: 'backup' } }),
+      say('Found.'),
+    ]],
+    ['search again', 'Search for pg_dump the same way too, one line.', [call('mcp__centralu__sessions', { action: 'find', args: { words: 'pg_dump' } }), say('Found.')]],
+    ['guide', 'Read the app guide with the app tool (action guide, no topic) and name its sections in one line.', [call('mcp__centralu__app', { action: 'guide' }), say('Sections.')]],
     ['last', OK, []],
   ]
   for (const [name, text, fake] of steps) {
@@ -424,46 +444,32 @@ async function resultsPhase(d: Driver, seed: Json): Promise<void> {
   else (summary.prefixWalk ??= {})['tool results (characters)'] = out
 }
 
-/** The calls that look for a tool rather than use one: Claude's tool search and the commands tier's list and help (#512) */
-const DISCOVERY = new Set(['ToolSearch', 'centralu_commands', 'centralu_help'])
-
-type Resolved = Call & { bare: string; viaRun: boolean; runOutcome?: string }
+/** A call as the action it stands for, and the arguments it gave that action */
+type Resolved = Call & { bare: string; inner: unknown }
 
 /**
- * Each call as the command it stands for (#512): a centralu_run as its command and that command's arguments,
- * every other call as itself. The host's `[commands]` lines say which command a run ran and whether its
- * arguments passed. A Codex run arrives named as its command already (normalize.ts reads the run's arguments
- * off the item), and the host's events carry no arguments, so a command of the arm's tier (`runOnly`: the seat
- * cannot call it by name) is a run, and the host's line is all there is to say how it went.
+ * Each call as `<tool>.<action>` (#2633): `sessions.read`, and a command of the `centralu` tool as `centralu.<command>`; any
+ * other call as its own name. A Codex command call arrives named as its command (codex/items.ts reads it off the item), and
+ * a Codex call made from inside its `exec` tool carries no arguments, so its action is unknown: the tool's name alone.
  */
-function resolveCalls(calls: Call[], runs: { command: string; outcome: string }[], runOnly: readonly string[]): Resolved[] {
-  let next = 0
-  const logged = (command: string | null) => {
-    const at = command === null ? next : runs.findIndex((r, i) => i >= next && r.command === command)
-    if (at < 0 || at >= runs.length) return undefined
-    next = at + 1
-    return runs[at]
-  }
-  return calls.map((c) => {
-    const bare = bareName(c.name)
-    const a = typeof c.args === 'object' && c.args !== null ? (c.args as Json) : {}
-    const named = runOnly.includes(bare)
-    const run = bare === 'centralu_run' || named || (typeof a.command === 'string' && a.command === bare && 'args' in a)
-    if (!run) return { ...c, bare, viaRun: false }
-    const command = typeof a.command === 'string' ? a.command : named ? bare : null
-    const line = logged(command)
-    if (named && a.command === undefined) return { ...c, bare, viaRun: true, args: undefined, runOutcome: line?.outcome }
-    let inner: unknown = a.args ?? {}
-    if (typeof inner === 'string') {
-      try {
-        inner = JSON.parse(inner)
-      } catch {
-        /* kept as written: the host answered it with the schema */
-      }
-    }
-    return { ...c, bare: command ?? line?.command ?? 'centralu_run', viaRun: true, args: command !== null ? inner : undefined, runOutcome: line?.outcome }
-  })
+function resolveCall(c: Call): Resolved {
+  const name = bareName(c.name)
+  const a = typeof c.args === 'object' && c.args !== null ? (c.args as Json) : null
+  if (COMMAND_NAMES.includes(name)) return { ...c, bare: `centralu.${name}`, inner: a ? argsObject(a.args) : undefined }
+  const action = typeof a?.action === 'string' ? a.action.trim() : null
+  if (!(TOOL_NAMES as readonly string[]).includes(name) || action === null) return { ...c, bare: name, inner: undefined }
+  return { ...c, bare: `${name}.${action}`, inner: argsObject(a?.args) }
 }
+
+/** The calls that look for a tool rather than use one: Claude's tool search, and any tool's `help` */
+const isDiscovery = (bare: string) => bare === 'ToolSearch' || bare.endsWith('.help')
+
+/** Whether a call is one an expectation names: exactly, or by its tool when the call's action could not be read */
+const answers = (bare: string, expect: string) => bare === expect || (!bare.includes('.') && expect.startsWith(`${bare}.`))
+
+/** Whether a call is to Centralu's tools, by either CLI's name for it */
+const isOurs = (name: string) =>
+  name.startsWith('mcp__centralu__') || (TOOL_NAMES as readonly string[]).includes(name) || COMMAND_NAMES.includes(name)
 
 /**
  * Leaves the world as a fresh assistant prompt found it (#512): every session but the seed, every app but the
@@ -473,7 +479,7 @@ function resolveCalls(calls: Call[], runs: { command: string; outcome: string }[
 async function tidy(d: Driver, keep: string[]): Promise<void> {
   const host = d.host
   /*
-   * Stopped before they are deleted: a builder create_app stood up and the Assistant handed work to runs on the
+   * Stopped before they are deleted: a builder the Assistant stood up and handed work to runs on the
    * CLI's default model under the person's own settings, and in the first runs one went on working after its turn
    */
   const others = ((await host.rpc('sessions.list', {}).catch(() => [])) as unknown as Json[]).filter((s) => !keep.includes(s.id))
@@ -505,56 +511,43 @@ async function selectionPhase(d: Driver, seed: Json): Promise<void> {
   d.host.approvals = () => 'deny'
   let assistant: Json | null = null
   for (const p of PROMPTS.selection) {
-    // Every name the seat can reach, whichever arm: a command behind centralu_run is still the seat's
-    const defs = toolDefsFor(p.profile, 'resident')
-    const ours = new Set([...defs, ...toolDefsFor(p.profile)].map((t) => t.name))
-    const isOurs = (name: string) => name.startsWith('mcp__centralu__') || name.startsWith('mcp__app-') || ours.has(name)
+    const matches = (bare: string) => p.expect.some((e) => answers(bare, e))
     const runs: SelectionRun[] = []
     for (let rep = 0; rep < REPS; rep++) {
       let s: Json
-      if (p.profile === 'assistant' && p.fresh && assistant) {
+      if (p.role === 'assistant' && p.fresh && assistant) {
         await d.remove(assistant.id)
         assistant = null
       }
-      if (p.profile === 'assistant') s = assistant ??= await d.session('assistant')
-      else s = await d.session('reader')
+      if (p.role === 'assistant') s = assistant ??= await d.session('assistant')
+      else s = await d.session('session')
       if (PROMPTS.preset && s.permissionPreset !== PROMPTS.preset) {
         await d.host.rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: PROMPTS.preset })
         s.permissionPreset = PROMPTS.preset
       }
-      const mark = d.host.commandRuns.length
       const { calls: made, rows } = await d.turn(`select:${p.id}:${rep}`, s.id, p.id, 'selection', fill(p.prompt))
-      const calls = resolveCalls(made, d.host.commandRuns.slice(mark).filter((r) => r.sessionId === s.id), commandsFor(p.profile))
-      const mine = calls.filter((c) => isOurs(c.name) && !DISCOVERY.has(c.bare))
-      const firstExpected = calls.findIndex((c) => p.expect.includes(c.bare))
+      const calls = made.map(resolveCall)
+      const mine = calls.filter((c) => isOurs(bareName(c.name)) && !isDiscovery(c.bare))
+      const firstExpected = calls.findIndex((c) => matches(c.bare))
       const first = firstExpected >= 0 ? calls[firstExpected]! : null
-      const schema = first ? (defs.find((t) => t.name === first.bare)?.schema ?? CENTRALU_TOOLS.find((t) => t.name === first.bare)?.schema) : undefined
-      const verdict: SelectionRun['verdict'] =
-        p.expect.length === 0 ? (mine.length ? 'wrong' : 'right') : !mine.length ? 'none' : p.expect.includes(mine[0]!.bare) ? 'right' : 'wrong'
+      const schema = first ? CALLS[p.role][first.bare] : undefined
+      const verdict: SelectionRun['verdict'] = p.expect.length === 0 ? (mine.length ? 'wrong' : 'right') : !mine.length ? 'none' : matches(mine[0]!.bare) ? 'right' : 'wrong'
       const lossy = withLoss(rows)
       runs.push({
-        called: calls.filter((c) => isOurs(c.name) || DISCOVERY.has(c.bare)).map((c) => (c.viaRun ? `run:${c.bare}` : c.bare)),
+        called: calls.filter((c) => isOurs(bareName(c.name)) || isDiscovery(c.bare)).map((c) => c.bare),
         calls: calls.length,
         verdict,
         steps: first ? firstExpected + 1 : null,
         /*
-         * Against the schema as the model is shown it (strict: a key it does not list is wrong), the check
-         * centralu_run makes on the host. Claude's arguments are read from the API (recorder). Codex (codex-cli
-         * 0.160.0) calls MCP tools from inside its `exec` tool, as JavaScript, and the host's event for such a
-         * call carries no arguments, so for Codex only a centralu_run's own outcome (the host's line) says;
-         * `firstOk` covers both
+         * The action's arguments against its schema as the model is shown it (strict: a key it does not list is wrong), the
+         * check the host makes. Claude's arguments are read from the API (recorder); a Codex call made from inside its `exec`
+         * tool carries none, and only `firstOk` says how it went
          */
-        firstArgsValid:
-          first && first.viaRun && first.runOutcome !== undefined && first.args === undefined
-            ? first.runOutcome === 'ran'
-            : first && schema && first.args !== undefined && d.cli === 'claude'
-              ? schema.strict().safeParse(first.args).success
-              : null,
-        firstArgs: first?.args ?? null,
+        firstArgsValid: first && schema && first.inner !== undefined ? schema.strict().safeParse(first.inner).success : null,
+        firstArgs: first?.inner ?? null,
         firstOk: first ? first.ok : null,
         reached: first !== null,
-        viaRun: first ? first.viaRun : null,
-        discovery: calls.filter((c) => DISCOVERY.has(c.bare)).length,
+        discovery: calls.filter((c) => isDiscovery(c.bare)).length,
         requests: rows.length,
         tokens: rows.reduce((n, r) => n + total(r.usage), 0),
         output: rows.reduce((n, r) => n + (r.usage?.output ?? 0), 0),
@@ -562,11 +555,11 @@ async function selectionPhase(d: Driver, seed: Json): Promise<void> {
         uncached: rows.reduce((n, r) => n + (r.usage?.input ?? 0), 0),
         rebuilds: lossy.filter((r, i) => i > 0 && r.lost !== null && r.lost > REBUILD_TOKENS).length,
       })
-      log(`${d.cli} select ${p.id} #${rep + 1}: ${verdict} [${calls.map((c) => (c.viaRun ? `run:${c.bare}` : c.bare)).join(' > ')}]`)
-      if (p.profile !== 'assistant') await d.remove(s.id)
+      log(`${d.cli} select ${p.id} #${rep + 1}: ${verdict} [${calls.map((c) => c.bare).join(' > ')}]`)
+      if (p.role !== 'assistant') await d.remove(s.id)
       else if (p.fresh) await tidy(d, [seed.id as string, s.id as string])
     }
-    out[p.id] = { profile: p.profile, expect: p.expect, runs }
+    out[p.id] = { role: p.role, expect: p.expect, runs }
   }
   if (assistant && PROMPTS.selection.some((p) => p.fresh)) await d.remove(assistant.id)
   ;(summary.selection ??= {})[d.cli] = out
@@ -593,7 +586,7 @@ async function measure(cli: Cli): Promise<void> {
     raw.models[cli] = m
     log(`${cli}: ${LIVE ? 'live' : 'dry'}, model ${d.model ?? '(default)'}, model change to ${d.changeModel ?? '(none)'}, ${REPS} repetitions`)
     // The conversation the reading tools find: one short turn in the project
-    const seed = await d.session('reader')
+    const seed = await d.session('session')
     await w.host.rpc('sessions.rename', { sessionId: seed.id, name: 'backup-notes' })
     await d.turn('seed', seed.id, 'seed', 'first', PROMPTS.seed)
     seed.name = 'backup-notes'

@@ -53,7 +53,7 @@ function open(recording: Recording) {
   wire.spawn = spawn
   const events: NormalizedEvent[] = []
   const created = new CodexAdapter().createSession(
-    { sessionId: 's1', cwd: folder.path, permissionPreset: recording.header.preset as 'normal', projectTrusted: true, ...CODEX_REPLAY_SESSION },
+    { sessionId: 's1', cwd: folder.path, permissionPreset: recording.header.preset as 'ask', projectTrusted: true, ...CODEX_REPLAY_SESSION },
     (e) => events.push(e),
   )
   // A session that never opened rejects; the events say how

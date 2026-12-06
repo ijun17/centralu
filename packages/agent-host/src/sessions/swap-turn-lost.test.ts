@@ -6,7 +6,7 @@ import { Store } from '../dev-services/store.js'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { SessionManager } from './manager.js'
+import { HostSessionManager } from '../host-session-manager.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -77,22 +77,18 @@ beforeEach(() => {
 function host(updateResume: UpdateResumeFolder, failSend = false) {
   const adapter = new Adapter(failSend)
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  const mgr = new SessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tmpdir(), updateResume })
+  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tmpdir(), updateResume })
   const session = (id: string) => mgr.listSessions().find((s) => s.id === id)!
   return { mgr, adapter, session, rpc: createRpcHandler(mgr, adapters) }
 }
 
 /** A session mid-turn on the first host, which an update then stops; the next host tries to continue the turn it cut */
-async function updateMidTurn(hubGave = false) {
+async function updateMidTurn() {
   const folder = memoryUpdateFolder()
   const a = host(folder)
   const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
-  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'normal' })) as { id: string }
+  const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
   a.adapter.last.emit({ type: 'state_change', sessionId: s.id, state: 'working' })
-  // A hub follows it: the turn it was in began after row 1 (#1604)
-  if (hubGave) {
-    store.settings.setAppSetting(`turn_span:${s.id}`, JSON.stringify({ latest: { since: 1 } }))
-  }
   a.mgr.tenure.stopForUpdate()
   await a.mgr.tenure.disposeAll()
   // The next host's tool takes no input: its Continue fails
@@ -110,9 +106,4 @@ describe("a turn an update cut whose Continue cannot be sent (#1562 review)", ()
     expect(events.some((e) => e.type === 'notice' && e.sessionId === id && /Centralu quit or restarted/.test(e.text))).toBe(true)
   })
 
-  it('closes the turn a hub follows: the process that ran it is gone', async () => {
-    const { b, id } = await updateMidTurn(true)
-    expect(b.adapter.last.attempts).toBe(1)
-    expect(JSON.parse(store.settings.appSetting(`turn_span:${id}`)!)).toEqual({ latest: { since: 1, ended: true } })
-  })
 })

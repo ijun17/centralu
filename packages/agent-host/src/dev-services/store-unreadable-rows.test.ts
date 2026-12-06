@@ -14,7 +14,7 @@ function session(id: string, over: Partial<SessionInfo> = {}): SessionInfo {
   return {
     id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: false, state: 'idle',
     lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
-    verbosity: null, serviceTier: null, permissionPreset: 'normal', importedFrom: null, worktree: null,
+    verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
     parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(), ...over,
   }
 }
@@ -98,13 +98,13 @@ describe('a value a newer build wrote that this build cannot read (#384)', () =>
    * a session that may be raised. A permission that cannot be read is a refusal: it reads as `safe`, which asks about
    * everything, and the presets this build knows read as they are.
    */
-  it('a permission preset this build does not know reads as safe, and the known ones as they are', () => {
+  it('a permission preset this build does not know reads as ask, and the known ones as they are', () => {
     const s = seeded()
     s.sessions.upsertSession(session('s2', { permissionPreset: 'auto' }))
-    s.sessions.upsertSession(session('s3', { permissionPreset: 'safe' }))
+    s.sessions.upsertSession(session('s3', { permissionPreset: 'ask' }))
     dbOf(s).prepare(`UPDATE sessions SET permission_preset = 'plan' WHERE id = 's1'`).run()
     const presets = Object.fromEntries(s.sessions.listSessions().map((x) => [x.id, x.permissionPreset]))
-    expect(presets).toEqual({ s1: 'safe', s2: 'auto', s3: 'safe' })
+    expect(presets).toEqual({ s1: 'ask', s2: 'auto', s3: 'ask' })
   })
 
   /*

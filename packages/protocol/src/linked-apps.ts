@@ -53,3 +53,7 @@ export const LinkedAppCallResult = z.object({
   durationMs: z.number().min(0),
 })
 export type LinkedAppCallResult = z.infer<typeof LinkedAppCallResult>
+
+/** A linked host's answer to a chain hop's ask (`host.approveAppCall`): null, it may run; else why not, in that host's words. Here, where the UI reads results */
+export const LinkedApproveResult = z.object({ refused: z.string().max(2000).nullable() })
+export type LinkedApproveResult = z.infer<typeof LinkedApproveResult>

@@ -3,10 +3,9 @@ import { ASSISTANT_DEMANDS, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol
 import { rpcError } from '../rpc-error.js'
 import { BRIDGE_ANSWER_MS } from '../adapters/contract.js'
 import { ASSISTANT_TOOL_KEY } from '../dev-services/store/settings.js'
-import type { DelegationHost } from './delegation-flow.js'
+import type { DelegationHost } from './delegation-host.js'
 import { assistantHome } from './assistant-home.js'
 import { AssistantProposals, type ProposalOutcome } from './assistant-proposals.js'
-import { notAToolText, profileAllows, runCentraluTool } from './centralu-tools.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionStartsHost } from './session-start.js'
 import type { SessionTrashHost } from './session-trash.js'
@@ -90,29 +89,14 @@ export class AssistantSlot {
   }
 
   /**
-   * A tool execution called through the bridge (the Codex path).
-   *
-   * **Only the Assistant itself can call this.** The bridge is a separate process, so anyone
-   * holding its token could call anything at all — leaving that door open to let one session instruct
-   * another session that is not its own would turn access scope into a promise instead of something
-   * structurally guaranteed.
+   * A tool call through the bridge (Codex, the ACP tools): the session the bridge's token was issued for, through the same door
+   * as an in-process call, so its role decides what runs. The bridge cuts a call it waits on too long, so an app's call answers
+   * within the bound (#2231)
    */
   async runCentraluTool(sessionId: string, name: string, args: Record<string, unknown>) {
     const m = this.host.meta.get(sessionId)
-    const { profile, tools } = m ? this.host.tools.toolChoice(m) : { profile: null, tools: () => undefined }
-    if (!m || !profile) {
-      throw rpcError('Only the Assistant can use this tool')
-    }
-    /*
-     * Narrowing only what is exposed still lets anyone who knows the name just call it anyway (#69) —
-     * the bridge is a separate process and can ask for anything at all with just the token. The same
-     * check is made again on the execution side too.
-     */
-    if (!profileAllows(profile, name)) {
-      throw rpcError(notAToolText(profile, name))
-    }
-    // The bridge cuts a call it waits on too long: an app's call answers within the bound (#2231)
-    return runCentraluTool(tools()!, name, args, { sessionId, profile }, undefined, { waitMs: BRIDGE_ANSWER_MS })
+    if (!m) throw rpcError('This session is not here')
+    return this.host.tools.calls(m).run(name, args, { waitMs: BRIDGE_ANSWER_MS })
   }
 
   /**
@@ -194,7 +178,7 @@ export class AssistantSlot {
       kind: ASSISTANT_KIND,
       cwd: assistantHome(),
       tool: this.host.firstTool(configured),
-      permissionPreset: ASSISTANT_DEMANDS.permissionPreset,
+      permissionPreset: 'ask',
     })
     // Kept as a name the person set, so the auto-name (FR-18) never overwrites it with the first prompt
     this.host.rename(info.id, 'Assistant')

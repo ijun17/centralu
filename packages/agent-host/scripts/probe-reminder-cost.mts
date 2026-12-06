@@ -47,7 +47,7 @@ try {
   await host.start()
   const projectId = idOf(await host.rpc('projects.add', { path: project }))
   await host.rpc('projects.setTrusted', { projectId, trusted: true })
-  const make = async () => idOf(await host.rpc('agents.createSession', { projectId, cwd: project, tool: 'claude', model: 'haiku', permissionPreset: 'normal' }))
+  const make = async () => idOf(await host.rpc('agents.createSession', { projectId, cwd: project, tool: 'claude', model: 'haiku', permissionPreset: 'ask' }))
   const a = await make()
   const b = await make()
   recorder.mark('b', 'setup', 'person')

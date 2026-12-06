@@ -16,7 +16,7 @@ let running: RestartHost['running']
 let restarts: { id: string; cause?: RebuildCause }[]
 let policy: RestartPolicy
 
-const settings = { model: 'm1', effort: null, verbosity: null, serviceTier: null, permissionPreset: 'normal' as PermissionPreset }
+const settings = { model: 'm1', effort: null, verbosity: null, serviceTier: null, permissionPreset: 'ask' as PermissionPreset }
 const shell: BackgroundTask = { id: 't1', kind: 'shell', description: 'dev server', status: 'running' }
 
 beforeEach(() => {
@@ -29,7 +29,7 @@ beforeEach(() => {
     store,
     meta,
     running,
-    children: new ChildOwnership(store),
+    children: new ChildOwnership(),
     handles: new Map([['s', {} as SessionHandle]]),
     backgroundTasksKey: (id) => `background_tasks:${id}`,
     lettingGo: false,
@@ -96,7 +96,7 @@ describe('background work (#648)', () => {
   })
 
   it('a change of safety does not wait for it', async () => {
-    meta.get('s')!.permissionPreset = 'safe'
+    meta.get('s')!.permissionPreset = 'auto'
     meta.get('s')!.backgroundTasks = [shell]
     policy.restartAfterTurn.add('s')
     policy.applyDeferredRestart('s')

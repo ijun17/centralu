@@ -1,6 +1,6 @@
 {
   "comment": "The prompt set for #512 (the orchestrator's rare commands: resident, deferred, or behind centralu_run), run with --rare <arm> --phases selection. Each prompt runs in a new orchestrator every repetition (fresh), and what a run made is cleared before the next. The prompts ask for things to be done, so the sessions run under safe: the agent's own tools and the person's skills raise a card the measurement declines, and Centralu's tools run as under every preset. No prompt names a tool. Placeholders as in prompts.json.",
-  "preset": "safe",
+  "preset": "ask",
   "seed":"Note for later, no action needed: for the database backup we decided on pg_dump, nightly at 03:00. Reply with the single word OK.",
   "selection": [
     {

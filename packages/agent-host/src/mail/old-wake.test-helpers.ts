@@ -4,7 +4,10 @@
  * `wake-text.ts` must take it out as it does the new one. The builder is gone with its callers; these lines are its fixed words.
  */
 
-import { escapeFrameTags } from './frame.js'
+/** `</centralu-mail>` and `</system-reminder>` (and their openers) as the older build escaped them in what was inline */
+function escapeFrameTags(text: string): string {
+  return text.replace(/<(\s*\/?\s*)(centralu-mail|system-reminder)/gi, (_m, slash: string, name: string) => `<\\${slash.replace(/\s+/g, '')}${name}`)
+}
 
 export type OldWakeItem = {
   messageId: string

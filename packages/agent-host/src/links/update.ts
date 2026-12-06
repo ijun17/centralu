@@ -4,7 +4,7 @@ import { DATA_PS, DATA_SH, STEP, installRemote, readStep, type InstallOptions, t
 import { VERSION_WORD } from './registry.js'
 import { lastLine, thisHubName, NOT_FOUND, remoteScript, stopCommand, type RemoteCommand, type RemoteRun, type RemoteSpec } from './tunnel.js'
 import { tryParseJson } from '../json-value.js'
-import { sleep } from '../timing.js'
+import { timeOfDay, sleep } from '../timing.js'
 
 /**
  * Update, rollback and uninstall of the Centralu the hub installs on a linked machine (docs/plans/remote-hub.md §10.5, §10.5a),
@@ -262,9 +262,6 @@ export function switchResult(s: SwitchState, machine: string, stoppedTurns: stri
   }
 }
 
-/** The time a switch started, as the person reads it: HH:MM, as the machine says it too (serve-switch.mjs `clockOf`) */
-export const clock = (at: number | null | undefined): string => (typeof at === 'number' ? new Date(at).toTimeString().slice(0, 5) : 'an unknown time')
-
 /**
  * Hands a switch to the machine and follows it to its outcome (plan §10.5a steps 3 to 5): the turns there are waited
  * for, the link is held, then one command runs `serve --switch` of the first of `runners` that has it. Shared by the
@@ -273,7 +270,7 @@ export const clock = (at: number | null | undefined): string => (typeof at === '
 export async function handOver(c: HostControl, runners: InstalledVersion[], p: Omit<SwitchParams, 'id' | 'by'>): Promise<InstallResult> {
   const machine = c.machine ?? c.target
   const busy = (by: unknown, at: unknown) =>
-    new Error(`An update of ${machine} started from ${typeof by === 'string' ? by : 'another computer'} at ${clock(typeof at === 'number' ? at : null)} is still running; try again when it ends`)
+    new Error(`An update of ${machine} started from ${typeof by === 'string' ? by : 'another computer'} at ${timeOfDay(typeof at === 'number' ? at : null)} is still running; try again when it ends`)
   // A switch under way there refuses this one before anything here waits, holds or stops (#1907); one whose switcher died is finished by this read
   const there = await readSwitchStatus(c).catch(() => undefined)
   if (there && !there.outcome) throw busy(there.by, there.startedAt)

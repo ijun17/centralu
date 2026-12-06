@@ -3,7 +3,7 @@
  *
  *   O1  the tool is detected and installed
  *   O2  an untrusted project is refused before any process starts (`launchRefusal`)
- *   O3  a turn under Safe in a trusted project: the command's card, allowed, then its output reads back ok; the context
+ *   O3  a turn under ask in a trusted project, OpenCode's own settings asking before a command: the command's card, allowed, then its output reads back ok; the context
  *       share is read from OpenCode's `usage_update`
  *   O4  the host restarts and the next message opens the conversation again (`session/load`) and remembers it
  *   O5  killing the host leaves no `opencode acp` of this run behind
@@ -96,11 +96,11 @@ const session = await c1.call('agents.createSession', {
   projectId: project.id,
   cwd: TRUSTED,
   tool: TOOL,
-  permissionPreset: 'safe',
+  permissionPreset: 'ask',
   initialPrompt: 'Remember the code word: heron. Run the shell command: echo smoke-opencode-1 . Then say done.',
 })
 const card = await c1.next((e) => e.sessionId === session.id && e.type === 'approval_request', 'approval card')
-check(/smoke-opencode-1/.test(JSON.stringify(card.detail)), 'O3 Safe asks before the command, and the card names it', JSON.stringify(card.detail).slice(0, 80))
+check(/smoke-opencode-1/.test(JSON.stringify(card.detail)), 'O3 OpenCode asks before the command under ask, and the card names it', JSON.stringify(card.detail).slice(0, 80))
 await c1.call('agents.respondApproval', { sessionId: session.id, requestId: card.requestId, decision: 'allow' })
 await c1.next((e) => e.sessionId === session.id && e.type === 'turn_complete', 'turn end')
 const result = c1.events.find((e) => e.sessionId === session.id && e.type === 'tool_result' && /smoke-opencode-1/.test(e.output ?? e.summary ?? ''))
