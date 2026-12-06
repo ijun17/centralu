@@ -115,7 +115,6 @@ export const THEME_TOKENS: readonly ThemeTokenDef[] = [
     ['shadow-notice', 'Notice'],
     ['shadow-modal', 'Dialog'],
     ['shadow-sticky', 'Pinned question'],
-    ['shadow-dock', 'Folded composer'],
     ['shadow-dock-raised', 'Folded composer, raised'],
     ['shadow-key', 'Keycap'],
     ['shadow-chip', 'Session chip'],
@@ -136,6 +135,7 @@ export const RETIRED_THEME_TOKENS: readonly string[] = [
   'activity-3',
   'activity-4',
   'activity-5',
+  'shadow-dock',
 ]
 const RETIRED_THEME_TOKEN_SET: ReadonlySet<string> = new Set(RETIRED_THEME_TOKENS)
 

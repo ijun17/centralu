@@ -84,6 +84,8 @@ export const GUARDS: readonly Guard[] = [
   // The modules the app's build reaches from its entries, held to what may load first and to the calls left out of what ships
   { test: 'tooling/startup-bundle.test.ts', tests: 'startup bundle', reads: ['tooling/window-build.test-helpers.ts'] },
   { test: 'tooling/pure-calls.test.ts', tests: 'the window bundle', reads: ['tooling/pure-calls.mjs', 'tooling/window-build.test-helpers.ts'] },
+  // The modules the app's build reaches, held to leave out every one of the design gallery
+  { test: 'tooling/design-gallery.test.ts', tests: 'holds no module of the design gallery', reads: ['tooling/window-build.test-helpers.ts'] },
   // Each map of the folder names only paths that are there: another pull request that deletes or moves one fails it
   { test: 'tooling/feature-maps.test.ts', tests: 'name no repository path', reads: ['tooling/feature-maps.ts'] },
   // The board app's folder holds no data file of the person's

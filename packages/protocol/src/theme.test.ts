@@ -46,6 +46,11 @@ describe('the theme file format (#312)', () => {
     for (const key of RETIRED_THEME_TOKENS) expect(THEME_TOKENS.some((t) => t.key === key)).toBe(false)
   })
 
+  it('a theme that still sets the folded composer\'s resting shadow loads as before, that key ignored (owner, 2026-12-07)', () => {
+    const file = JSON.stringify({ name: 'Mine', base: 'dark', tokens: { 'shadow-dock': '0 0 1px #000', 'shadow-dock-raised': '0 -2px 4px #000' } })
+    expect(parseThemeFile('mine', '/mine', file)).toMatchObject({ tokens: { 'shadow-dock-raised': '0 -2px 4px #000' }, problems: [], broken: false })
+  })
+
   it('line-chrome reads as a token, and a token this build does not know (what an older build sees of it) is listed alone while the rest is kept', () => {
     const file = JSON.stringify({ name: 'Mine', base: 'dark', tokens: { line: '#111111', 'line-chrome': '#222222', 'line-from-a-newer-build': '#333333' } })
     expect(parseThemeFile('mine', '/mine', file)).toMatchObject({

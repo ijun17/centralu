@@ -128,6 +128,13 @@ module.exports = {
       to: { path: '\.test-helpers\.tsx?$' },
     },
     {
+      name: 'design-gallery-stays-out',
+      comment: 'apps/web/src/design is the dev-only design gallery (/design.html): the product imports nothing of it, so none of it reaches a build.',
+      severity: 'error',
+      from: { path: '^(packages|apps)/', pathNot: ['^apps/web/src/design/'] },
+      to: { path: '^apps/web/src/design/' },
+    },
+    {
       name: 'common-is-leaf',
       comment: 'common holds the pure helpers both sides of the process run: it depends on no other package, so the host, the screen and core can all take it without a cycle.',
       severity: 'error',
