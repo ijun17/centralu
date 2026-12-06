@@ -212,6 +212,19 @@ describe('what a linked machine may say about who wrote what (#2067 review)', ()
     expect(hub.store.mailbox.recipient(id, 'person')).toMatchObject({ settled: null })
   })
 
+  // Review L9: a receipt naming another sender than the stored one is merged only for mail a handoff moved, which the machine may not have been told of
+  it("a machine's receipt naming another sender is merged only for mail a handoff moved here, never for a reply or a plain message", async () => {
+    const { hub } = await rig()
+    const plain = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'FYI, merged.', needsReply: false }))
+    const moved = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'review this?', needsReply: true }))
+    const old = at(hub, 'h-old')
+    hub.store.mailbox.repoint(moved, at(hub, H1), null, { handedOver: true })
+    const row = (id: string) => ({ messageId: id, recipient: at(hub, `m1.${W1}`), deliveredAt: 5, readAt: 5, settled: null, settledAt: null, answerId: null, releasedAt: null, releasedWhy: null, sender: old })
+    await hub.mail!.across.rows([row(plain), row(moved)], { machine: 'm1' })
+    expect(hub.store.mailbox.recipient(plain, at(hub, `m1.${W1}`))?.readAt).toBeNull()
+    expect(hub.store.mailbox.recipient(moved, at(hub, `m1.${W1}`))?.readAt).toBe(5)
+  })
+
   it("a hub may not withdraw mail between two of the machine's own sessions", async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: C1, text: 'review this?', needsReply: true }))

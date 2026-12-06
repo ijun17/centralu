@@ -188,10 +188,11 @@ export class AcrossReceipts extends AcrossCore {
         const stored = message?.sender
         if (!this.tells(from, side === 'copy' ? recipient : stored)) continue
         // A row a hub passes on from another machine names the sender that machine told; it must be the one stored here. On a hub, a machine's
-        // receipt on a message a handoff moved names the old sender while the machine was not told of the move: the receipt is the machine's to tell,
-        // so it is merged, and the machine is told the move again (`tellMove`)
+        // receipt on a message a handoff moved (fact `handedOver`, `Handoffs.handOver`) names the old sender while the machine was not told of the
+        // move: the receipt is the machine's to tell, so it is merged, and the machine is told the move again (`tellMove`). Any other sender
+        // named that is not the stored one is refused, a reply or a plain message included (review L9)
         if (sender !== undefined && sender !== stored) {
-          if (!('machine' in from) || side !== 'copy' || message?.kind !== 'message' || stored === undefined) continue
+          if (!('machine' in from) || side !== 'copy' || message?.facts.handedOver !== true || stored === undefined) continue
           this.untoldMoves.set(from.machine, [...(this.untoldMoves.get(from.machine) ?? []), { from: sender, to: stored, ids: [row.messageId] }])
           this.changed()
         }
