@@ -141,10 +141,12 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
   // Design §5.7: a stop from another computer is the local stop: the mail it owed stays owed (owner 12-06), and the sender is told who stopped it (W19)
   it('a hub session that stops its child on a machine is told, as the sender of the mail the child owed, that it stopped it (W19)', async () => {
     const { machine, hub } = await rig()
-    const id = idOf(await tool(hub, H1, 'send', { to: `m1.${C1}`, text: 'which branch?', needsReply: true }))
-    await eventually(() => machine.store.mailbox.recipient(id, at(machine, C1)) !== undefined)
+    // The child is in its long turn first, and the mail waits for it: mail to a resting child would run a turn of its own, and a stop after
+    // that turn's end finds the child resting, stops nothing and tells no one
     await machine.mgr.inputs.send(C1, 'a long job')
     await eventually(() => machine.mgr.sessionInfo(C1)?.state === 'working')
+    const id = idOf(await tool(hub, H1, 'send', { to: `m1.${C1}`, text: 'which branch?', needsReply: true }))
+    await eventually(() => machine.store.mailbox.recipient(id, at(machine, C1)) !== undefined)
     expect((await hub.mgr.runCentraluTool(H1, 'sessions', { action: 'stop', args: { sessionId: `m1.${C1}` } })).isError).toBeFalsy()
     const told = () => hub.store.mailbox.feedOf(at(hub, H1), { limit: 10 }).find((m) => m.body.includes(`before answering your ${id}`))
     await eventually(() => told() !== undefined)
