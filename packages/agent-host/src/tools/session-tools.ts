@@ -3,8 +3,6 @@ import type { CentraluTools, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../apps/contract.js'
 import type { MailPort } from '../mail/port.js'
 import type { GuideSeats } from './app-guide.js'
-import { buildingText } from './app-builder.js'
-import type { AppSessions } from '../sessions/app-sessions.js'
 import type { DelegationHost } from '../sessions/delegation-host.js'
 import type { HostCards } from '../sessions/host-cards.js'
 import type { AgentTools, AppsPort, SessionsPort } from '../sessions/ports.js'
@@ -17,11 +15,10 @@ import { runTool, servedTools } from './runner.js'
 
 /**
  * What a session's tools reach of the host besides the ports, each read when used, never kept: who a session is, the
- * person's level setting, its cards and notices, the app it builds, and the Assistant's centralu commands.
+ * person's level setting, its cards and notices, and the Assistant's centralu commands.
  */
 export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'uiPreferences' | 'notice' | 'cwdFor'> & {
   readonly hostCards: Pick<HostCards, 'watchRaised'>
-  readonly appSessions: Pick<AppSessions, 'buildingAppOf'>
   /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
   mailPort: () => MailPort | null
   /** The Assistant's centralu commands (sessions/assistant-seat.ts) */
@@ -85,13 +82,8 @@ export class SessionTools implements AgentTools {
     const role = this.roleOf(sessionId)
     if (!role) return null
     const cards = { raised: (fn: () => void) => this.host.hostCards.watchRaised(sessionId, fn), notice: (text: string) => this.host.notice(sessionId, text) }
-    const building = () => {
-      const m = this.host.meta.get(sessionId)
-      const app = m && this.host.appSessions.buildingAppOf(m)
-      return m && app ? buildingText(app, this.host.cwdFor(m)) : null
-    }
     const me = { id: sessionId, projectId: this.host.meta.get(sessionId)?.projectId ?? null }
-    return { sessionId, role, me, mail: this.host.mailPort(), ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, building, cards, ...call }
+    return { sessionId, role, me, mail: this.host.mailPort(), ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, cards, ...call }
   }
 }
 

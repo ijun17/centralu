@@ -1,5 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { appTemplateDir, scaffoldApp } from '../../packages/agent-host/src/apps/external/scaffold.js'
+import { appTemplateDir } from '../../packages/agent-host/src/apps/external/discovery.js'
+import { scaffoldApp } from '../../packages/agent-host/src/apps/external/app-template.test-helpers.js'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'

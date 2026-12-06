@@ -26,8 +26,6 @@ export type ToolContext = {
   cards?: { raised(fn: () => void): () => void; notice(text: string): void }
   /** The tools each role is served, for the app guide */
   guide: () => GuideSeats
-  /** Which app the caller builds, for the top of the app guide; null for a session that builds none */
-  building: () => string | null
 }
 
 export const roleOfCtx = (ctx: ToolContext): Role => ROLES[ctx.role]

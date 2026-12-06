@@ -18,7 +18,8 @@ import type { SettingsRecords } from './settings.js'
 
 /** Where the record of adopted folders is kept: app id → the project it became, bound to the mark in its folder (`ADOPTION_MARK`) */
 export const ADOPTED_USER_APPS_KEY = 'apps.adoptedUserApps'
-const BUILDERS_KEY = 'apps.builders'
+/** Each app's builder session from before builders went, `<projectId | _user>/<appId>` -> id; only the adoption carry writes it */
+export const APP_BUILDERS_KEY = 'apps.builders'
 const VIEW_PORTS_KEY = 'apps.viewPorts'
 const ATTACHED_PREFIX = 'session_apps:'
 
@@ -94,7 +95,7 @@ export class UserAppAdoptionRecords {
           .prepare(`UPDATE grid_layout SET panel_key = ?, project_id = ? WHERE panel_key = ? AND kind = 'app' AND project_id IS NULL AND app_id = ?`)
           .run(`app:${to}`, projectId, `app:${from}`, appId)
       // The builder map: the same session, under the new key too
-      this.updateJson(BUILDERS_KEY, (map) => {
+      this.updateJson(APP_BUILDERS_KEY, (map) => {
         if (typeof map[from] === 'string' && map[to] === undefined) map[to] = map[from]
       })
       // The view origin port: the same app keeps the same origin, so its browser storage stays its own

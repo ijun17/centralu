@@ -244,8 +244,6 @@ type AppActions = Pick<
   | 'reopenInlineView'
   | 'sendViewMessage'
   | 'openApp'
-  | 'takeBuilderPaneFor'
-  | 'takeRunsPanelFor'
   | 'ensurePinnedView'
   | 'ensureGridAppView'
   | 'dismissPinnedView'
@@ -257,7 +255,6 @@ type AppActions = Pick<
   | 'stopApp'
   | 'reloadPinnedView'
   | 'reloadInlineView'
-  | 'createApp'
 >
 
 export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
@@ -370,8 +367,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     set((s) => ({
       view: 'app',
       focusedApp: machine ? { projectId, appId, machine } : { projectId, appId },
-      ...(opts?.builder ? { builderPaneFor: key } : {}),
-      ...(opts?.runs ? { runsPanelFor: key } : {}),
       // What is picked is shown, as in `focusSession`, and passes the intro, as in `setView` (#63)
       overlay: null,
       introSeen: true,
@@ -384,14 +379,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
           ],
     }))
     get().saveWorkspace()
-  },
-
-  takeBuilderPaneFor(key) {
-    if (get().builderPaneFor === key) set({ builderPaneFor: null })
-  },
-
-  takeRunsPanelFor(key) {
-    if (get().runsPanelFor === key) set({ runsPanelFor: null })
   },
 
   ensurePinnedView(projectId, appId) {
@@ -559,33 +546,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     get().saveWorkspace()
   },
 
-  async createApp(spec) {
-    const platform = get().platform
-    if (!platform) throw new Error('Not connected to the host')
-    // A refusal is thrown as is: the host's message is the reason the window shows
-    const made = await platform.apps.create(spec)
-    const { app, builder } = made
-    // An app the person made here is no news to them: seen before the list brings it (#1141)
-    const madeIn = app.projectId
-    if (madeIn && get().appsSeen[madeIn]) {
-      const key = appKeyOf(madeIn, app.appId)
-      set((s) => ({ appsSeen: { ...s.appsSeen, [madeIn]: [...new Set([...(s.appsSeen[madeIn] ?? []), key])].sort() } }))
-    }
-    // Listed at once, not at `external_apps_changed`: a pinned view opens only a listed app; the re-read replaces it
-    set((s) => ({
-      externalApps: s.externalApps.some((a) => isApp(a, app.projectId, app.appId, app.machine))
-        ? s.externalApps
-        : [...s.externalApps, app],
-    }))
-    void get().refreshExternalApps()
-    // Through the host's `session_created` path, so arriving twice counts once
-    if (builder) get().dispatchEvent({ type: 'session_created', sessionId: builder.id, session: builder })
-    get().openApp(app.projectId, app.appId)
-    if (!builder) {
-      set({ toast: `${appTitleOf(app)} was made, but its builder session could not start: ${made.builderError ?? 'unknown reason'}` })
-    }
-    return made
-  },
 })
 
 // The next read looks at the project afresh (#1141)

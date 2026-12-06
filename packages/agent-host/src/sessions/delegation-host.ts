@@ -2,7 +2,6 @@ import type { AcrossSent } from '../mail/across-core.js'
 import type { SessionTexts } from './session-texts.js'
 import type { WorktreeRecovery } from '../dev-services/worktree-recovery.js'
 import type { ChildOwnership } from './child-ownership.js'
-import type { AppRef } from '../apps/external/runtime.js'
 import type { RoleName } from '../apps/contract.js'
 import type { TurnWait } from './turn-wait.js'
 import type {
@@ -43,7 +42,6 @@ export type DelegationHost = {
   projectTrusted: (projectId: string | null) => boolean
   /** Why a session's tool would refuse to run it now (`SessionProcesses.toolRefusal`) */
   readonly processes: { toolRefusal(m: SessionInfo): string | null }
-  builderRefOf: (m: Pick<SessionInfo, "id" | "appId" | "projectId">) => AppRef | null
   /** Whether a send reaches the session as a turn it starts now; otherwise it goes as mail (`MailSessionsView.takesSendNow`) */
   takesSendNow: (sessionId: string) => boolean
   /** Work for a session that cannot take it now: mail from the caller that needs its reply (`MailSessionsView.mailTask`) */
@@ -51,7 +49,7 @@ export type DelegationHost = {
   /** `by` stops `sessionId`'s turn now: W19 names it (`MailSessionsView.stoppedBy`) */
   stoppedBy: (sessionId: string, by: string) => void
   readonly children: ChildOwnership
-  createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; builderOf?: AppRef; askedBy?: string; forkedFrom?: string; lsp?: boolean; onSetupProblems?: (problems: string[]) => void; onWorktreeBase?: (note: string) => void; }) => Promise<SessionInfo>
+  createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; askedBy?: string; forkedFrom?: string; lsp?: boolean; onSetupProblems?: (problems: string[]) => void; onWorktreeBase?: (note: string) => void; }) => Promise<SessionInfo>
   cwdFor: (m: SessionInfo) => string
   /** A session as Centralu's word names it to another: as `sessions` read lists it, or its id once it is gone */
   nameOf: (sessionId: string) => string

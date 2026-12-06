@@ -14,7 +14,7 @@ import { APP_CALL_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call
  * needs. Since #2231 no session carries an app's tools at all: it reaches every app through Centralu's one `app` tool, so
  * its list is Centralu's definitions whatever the number of apps it has, attached or given; every CLI is handed the same list.
  *
- * Each root app here is the one create_app makes (packages/agent-host/app-template/server.mjs): the agent sees `show`
+ * Each root app here is the template's (packages/agent-host/app-template/server.mjs): the agent sees `show`
  * and `increment` (`reset` is the screen's alone), and the host adds `run_status`. Counted as the model is sent them
  * (`definitionChars`, the same count as tool-cost.ts). The before and after figures are in docs/tool-cost.md §16.
  */

@@ -199,7 +199,7 @@ export class SessionManager {
   readonly record: SessionRecord
   /** What the host asks a tool outside a turn: commands, usage, models (tool-queries.ts) */
   readonly toolQueries: ToolQueries
-  /** The sessions an external app owns: its builder and the agents it asks for (app-sessions.ts) */
+  /** The sessions an external app owns: the agents it asks for (app-sessions.ts) */
   readonly appSessions: AppSessions
   /** A session's way to the session archive: delete, list, purge (session-trash.ts) */
   readonly trash: SessionTrash
@@ -452,12 +452,11 @@ export class SessionManager {
   }
 
   /**
-   * Sessions the store moved into a project behind the manager's back (#1141: a user-folder app's builder and agents,
-   * when its folder became a project in place, after this manager loaded them). The loaded copies follow, so the
-   * builder is found under the app's new key in this same run, and each window hears the session again
-   * (`session_created`, which a window applies to a session it already holds when the project differs). A live
-   * handle's attachment is moved as well, so a builder that outlived the move (kept across a host swap) is still given
-   * its own app.
+   * Sessions the store moved into a project behind the manager's back (#1141: a user-folder app's sessions, when its
+   * folder became a project in place, after this manager loaded them). The loaded copies follow, and each window hears
+   * the session again (`session_created`, which a window applies to a session it already holds when the project
+   * differs). A live handle's attachment is moved as well, so a session that outlived the move (kept across a host
+   * swap) is still given its own app.
    */
   sessionsMovedToProject(sessionIds: readonly string[], projectId: string): void {
     for (const id of sessionIds) {
@@ -465,7 +464,7 @@ export class SessionManager {
       if (!m || m.projectId === projectId) continue
       const moved = { ...m, projectId }
       this.meta.set(id, moved)
-      // A live handle's app attachment follows too (a builder kept running across a swap): it gets its own app again at once
+      // A live handle's app attachment follows too (a session kept running across a swap): it gets its own app again at once
       this.apps.appsHub?.sessionMoved(id, projectId)
       this.emit({ type: 'session_created', sessionId: id, session: moved })
     }
@@ -774,7 +773,6 @@ export class SessionManager {
       askHost: (...a) => self.hostCards.askHost(...a),
       presetAsks: (...a) => self.presetAsks(...a),
       backgroundTasksKey: (...a) => self.launches.backgroundTasksKey(...a),
-      builderRefOf: (...a) => self.appSessions.builderRefOf(...a),
       takesSendNow: (...a) => self.mail.takesSendNow(...a),
       mailTask: (...a) => self.mail.mailTask(...a),
       appMail: (...a) => self.mail.appMail(...a),
@@ -1093,7 +1091,6 @@ export class SessionManager {
       linkedReader: () => this.linkedReader,
       updateSettings: (sessionId, settings, by) => this.updateSettings(sessionId, settings, by),
       createProjectAsked: (sessionId, spec, signal) => this.projectCreation.createProjectAsked(sessionId, spec, signal),
-      askAppProject: (sessionId, spec, signal) => this.projectCreation.askAppProject(sessionId, spec, signal),
       createProjectOnMachine: (sessionId, reader, machine, spec, signal) => this.projectCreation.createProjectOnMachine(sessionId, reader, machine, spec, signal),
       addFolderAsked: (sessionId, path, signal) => this.projectCreation.addFolderAsked(sessionId, path, signal),
       addFolderOnMachine: (sessionId, reader, machine, path, signal) => this.projectCreation.addFolderOnMachine(sessionId, reader, machine, path, signal),
@@ -1106,7 +1103,6 @@ export class SessionManager {
       housekeepingRequest: (sessionId, req) => this.housekeepingFlow.run(sessionId, req),
       handoff: (callerId, target, opts, signal) => this.handoffFlow.handoff(callerId, target, opts, signal),
       usageHistory: (p) => this.usageHistory(p),
-      createApp: (params) => this.appSessions.createApp(params),
     })
   }
 

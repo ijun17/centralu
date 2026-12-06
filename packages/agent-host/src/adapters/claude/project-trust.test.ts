@@ -276,13 +276,11 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
   })
 
   /*
-   * Receiving Centralu tools alone does not disable file reading (#152). The worktree manager
-   * and builder sessions also receive Centralu tools, but they are still sessions of the
-   * project — previously, having tools meant settingSources was always [], so a builder session
-   * in a trusted project could not read CLAUDE.md, nor the user's own ~/.claude (the global
-   * bypass).
+   * Receiving Centralu tools alone does not disable file reading (#152): a session that receives
+   * them is still a session of the project, so in a trusted project it reads CLAUDE.md and the
+   * user's own ~/.claude (the global bypass).
    */
-  it("a project session that receives tools (an ordinary session's, a builder's) follows trust the same as a tool-less worker", async () => {
+  it("a project session that receives tools follows trust the same as a tool-less worker", async () => {
     for (const projectTrusted of [true, false]) {
       const h = await new ClaudeAdapter().createSession({ sessionId: 'b', cwd: root, permissionPreset: 'ask', projectTrusted, centraluTools: tools('session') }, () => {})
       await h.dispose()

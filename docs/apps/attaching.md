@@ -6,7 +6,6 @@
 |---|---|
 | Assistant | User-folder apps. The root apps of trusted projects it attaches when it needs one ([other-projects-apps.md](other-projects-apps.md), #1205); an untrusted project's root app reaches it under no preset. Two of one id are named apart, and a name once seen stays with its app (below) |
 | A project's sessions, worktree sessions included | That project's apps, if the project is trusted |
-| A builder | The above, and its own app (a user-folder app's builder has no project) |
 | Any other | None |
 
 Beyond this table, a project's session reaches an app **itself** when it needs one: an app another project shares, a
@@ -30,9 +29,9 @@ request carry every attached app (Claude deferred them behind tool search, so th
 them), and giving the Assistant every trusted project's root app (#1141) meant ten servers it mostly never called for
 ten projects that are apps. A rule that gives a session apps by a count that grows on its own (projects, shares) is not
 added to decision 4; such apps are reached on demand ([other-projects-apps.md](other-projects-apps.md)). What it is
-given is bounded by things the person set up for that session: its own project's apps, its own app as a builder, and
-for the Assistant the user folder, where an MCP server the person approved for it lands (A-7). Measured with the app
-`create_app` makes (two agent tools and the host's `run_status`), with 0, 3 and 10 trusted root apps: given to the
+given is bounded by things the person set up for that session: its own project's apps, and
+for the Assistant the user folder, where an MCP server the person approved for it lands (A-7). Measured with the template's app
+(two agent tools and the host's `run_status`), with 0, 3 and 10 trusted root apps: given to the
 Assistant as servers, Codex 6,800 / 9,179 / 14,733 characters and 11 / 20 / 41 tools, Claude 6,800 / 7,004 / 7,483 (the
 names alone); reached on demand, the same 6,800 in every case (`sessions/assistant-app-cost.test.ts`,
 [tool-cost.md](../tool-cost.md) §12).
@@ -58,7 +57,7 @@ name and schema envelope in every request.
 | `app find {words?}` | The session's own apps (decision 4's and those it reached) and those it can reach (another project's, a user-folder app, a linked machine's), one per line with where it is, its name and the first line of its description; the words narrow the list | Names `app find {app}` for the first; `app guide` when nothing matches |
 | `app find {app}` | That app's tools, with the read-only mark and the input schema; one app at a time. Reaches the app first if the session has not (the consent card where one is asked), and starts it if its list was never read (15 s bound, `TOOL_LIST_WAIT_MS`) | Names `app call`, on the app's `help` tool where it has one |
 | `app call {app, tool, input?}` | Runs one tool of an app the session can use, reaching it first as `find` does | The app's own result under `From the app "<name>":` (`content` and `structuredContent` as the app gave them); a mismatch answers with the tool's schema and runs nothing |
-| `app guide {topic?}` | How to build an app ([build-loop.md](build-loop.md)); for an app's builder, it first says which app it builds | The guide's text |
+| `app guide {topic?}` | How to build an app ([build-loop.md](build-loop.md)) | The guide's text |
 | `app check {app?}` | Restarts an app the session can edit (in its folder, or one it made) and reports its problems; the app it builds when left out | The report, or a refusal naming a session in the app's project |
 
 An app made or reached mid-session is callable on the next call, the same turn included, on every CLI: the call counts

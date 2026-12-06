@@ -31,7 +31,7 @@ Labels, headings, menu items and tooltips capitalise the first word and proper n
 - Follows: "New session" (`sidebar/menus/ProjectMenu.tsx`), "Load earlier messages"
   (`session/chat-stream/OlderSentinel.tsx`), "Restart to update" (`settings/UpdateLine.tsx`),
   "Add a machine" (`settings/MachinesSection.tsx`).
-- Breaks it: "Open Runs" (`pinned-app/ErrorTail.tsx`), "Open Updates" (`settings/MachinesSection.tsx`),
+- Breaks it: "Open Updates" (`settings/MachinesSection.tsx`),
   "Open Git" (`palette/CommandPalette.tsx`), where a panel's name is capitalised like a proper name. Also
   a heading in capitals, `GOAL` (`session/SessionHeader.tsx`).
 
@@ -48,7 +48,7 @@ is not the obvious one.
   shortcut goes in parentheses, and so does a consequence that is not obvious:
   "Collapse panel (⌘B)" (`evidence/EvidencePanel.tsx`), "Remove from the grid (the session keeps
   running)" (`grid/GridView.tsx`), "Close terminal (the shell exits)" (`evidence/Terminal.tsx`).
-- Breaks it: nouns as buttons, "Builder", "Runs", "Versions" (`pinned-app/PinnedApps.tsx`) and "Output"
+- Breaks it: nouns as buttons, "Runs", "Versions" (`pinned-app/PinnedApps.tsx`) and "Output"
   (`session/chat-rows/ChatRow.tsx`). These are toggles that open a panel, so they may be a case of their
   own (settled in section 3).
 
@@ -57,7 +57,7 @@ is not the obvious one.
 A label ends in "…" (the single character, never "...") when pressing it opens a dialog or asks for
 more before anything happens.
 
-- Follows: "Customise…" and "Import…" (`settings/ThemeSection.tsx`), "New app…" and "Delete project…"
+- Follows: "Customise…" and "Import…" (`settings/ThemeSection.tsx`), "Delete project…"
   (`sidebar/menus/ProjectMenu.tsx`), "Archive session…" (always: the dialog asks first, also for an idle session, #1589) and "Hand off to a fresh session…"
   (`sidebar/menus/SessionMenu.tsx`), "Other…" (`settings/OtherChoice.tsx`), "Delete for good…"
   (`settings/ArchiveSection.tsx`, then "Delete for good" on the confirmation itself).
@@ -75,8 +75,7 @@ The common shape is "Could not <verb> <what>: <reason>", with a way to try again
 - Follows: "Could not read {what}: {error}" with Retry (`components/LoadFailed.tsx`, used for runs,
   the session archive, grants), "Could not save the window layout; it is tried again on the next change or
   reconnect" (`store/connection.ts`), "<cannot>: <project> is not trusted. Trust the project to attach
-  its apps." (`session/appReachNotice.ts`), "You did not allow <app> to <action>. This is your decision,
-  not a bug in the app." (`pinned-app/ErrorTail.tsx`).
+  its apps." (`session/appReachNotice.ts`).
 - A list that could not be read says so; it is never drawn as empty ("No changes" would be false), see
   `LoadFailed`.
 - Breaks it: "Something went wrong" (the update capsule's tooltip with no error, `settings/UpdateLine.tsx`),
@@ -126,7 +125,7 @@ The common shape is "Could not <verb> <what>: <reason>", with a way to try again
   (`settings/Settings.tsx`).
 - Breaks it: this computer is "This computer" (`sidebar/menus/AddProjectMachines.tsx`)
   and "this machine" ("Usage on this machine", `usage/UsageDonuts.tsx`;
-  `settings/ArchiveSection.tsx`; `project/NewAppDialog.tsx`) (settled in section 3).
+  `settings/ArchiveSection.tsx`) (settled in section 3).
 
 ### 1.9 No internal words on screen unless the person needs them
 

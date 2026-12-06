@@ -83,13 +83,9 @@ for word: the same injection path as a worker's report, so the same rule applies
   `agentFrame`), a linked machine's names, consent cards' task lines, session labels.
   The ten copies had different sets, and the narrower ones let a NEL, a bidi override or U+2028 through.
 
-The same rule covers an app's error report. "Send to builder" hands the builder a bundle made of
-the app's own output: its reason and the last lines of its stderr, which can carry outside text
-too. It goes with a header saying the person sent a report Centralu built from the app's output,
-and every line behind `> ` (`builderErrorFrame` in `@cc/protocol`). Only a person's click sends
-it, and a bundle goes once (`builder-requests.test.ts`, "nothing goes out before it is clicked;
-clicking sends that bundle enclosed in a quotation exactly once, and a second click is
-rejected").
+An app's error bundle (its reason and the last lines of its stderr, which can carry outside text
+too) is sent to no session: an agent reads it only by asking (`apps.errors`, the Assistant's
+`list_app_errors`).
 
 Tests: `inline-views.test.ts` ("goes to that conversation, is recorded as a message sent by the
 app, and the agent receives it as the app's text enclosed in a quotation", with a forged header

@@ -27,7 +27,7 @@ function handoffRefusal(r: HandoffRefused): string {
     case 'running':
       return `${trustedJsonText(r.name)} is already being handed off.`
     case 'notOrdinary':
-      return `${trustedJsonText(r.name)} is not a project's ordinary session (an app's builder and its agents are not), so it cannot be handed off.`
+      return `${trustedJsonText(r.name)} is not a project's ordinary session (an app's agents are not), so it cannot be handed off.`
     case 'worktree':
       return `${trustedJsonText(r.name)} works in a worktree, and worktree sessions cannot hand off yet: merge or delete it first.`
     case 'background':

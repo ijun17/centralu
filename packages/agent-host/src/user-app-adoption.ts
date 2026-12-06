@@ -24,7 +24,7 @@ import type { AdoptedRecord } from './dev-services/store/user-app-adoption.js'
 export type AdoptionDeps = {
   rt: ExternalApps
   store: Store
-  /** Sessions now in the project (its builder, its agents): the manager updates the ones it holds and tells the windows */
+  /** Sessions now in the project (the app's): the manager updates the ones it holds and tells the windows */
   sessionsMoved(sessionIds: readonly string[], projectId: string): void
   /** The project list changed — the windows re-read it */
   changed(): void

@@ -1,8 +1,5 @@
 import { z } from 'zod'
-import { ToolName } from '@cc/protocol'
 import { trimmed, trustedJsonText } from '../../json-value.js'
-import { call, FILL } from '../../call-shape.js'
-import { sessionLabel, shortId } from '../../session-ref.js'
 import { trustFlow, upkeepFlow, command, proposal } from './command.js'
 
 /*
@@ -85,42 +82,6 @@ export const APPS = [
     asks: (a) => `to forget their answer to ${trustedJsonText(a.app)} for ${trustedJsonText(a.capability)}`,
     args: z.object({ app: APP, project: PROJECT, capability: z.string().describe('As list_app_grants names it.') }),
     run: ({ app, project, capability }, ctx) => trustFlow({ action: 'forget_app_answer', app, ...inProject(project), capability }, ctx),
-  }),
-  command('apps', {
-    name: 'create_app',
-    about:
-      'Creates a new app from a template, when the person asks for a tool or screen that does something. An app is a small MCP server that ' +
-      'the person clicks as a screen and an agent calls as the same tools. With project, it is made inside that project ' +
-      '(`.centralu/apps/<id>/`, committed to the repository and shared with the team); without, it becomes a new project of its own, a folder <parent>/<id> ' +
-      '(~/Centralu unless parent is given, which the person allows on a card first) whose root is the app. It can only be made in a trusted project, and an id that already exists is ' +
-      "not overwritten. Deleting it is the person's job.",
-    asks: (a) => `to create the app ${trustedJsonText(a.name)}`,
-    args: z.object({
-      id: z.string().describe('App id (for example, resource-search): lowercase letters, digits and hyphens, 32 characters or fewer, not starting with "centralu" or "app-". Its folder name and the name the app tool calls it by.'),
-      name: z.string().describe('The name shown to the person (for example, Resource Search).'),
-      project: z.string().optional().describe('Project name or id. If omitted, a new project that is the app.'),
-      parent: z.string().optional().describe('Without project: the full path of the folder its folder goes in. ~/Centralu if omitted.'),
-      description: z.string().optional().describe('One line on what the app does.'),
-      tool: ToolName.optional().describe("The tool for the building session. If omitted, the project's default tool."),
-    }),
-    run: async (args, ctx) => {
-      const parent = trimmed(args.parent)
-      const spec = { id: args.id.trim(), name: args.name.trim(), project: trimmed(args.project), description: args.description, tool: args.tool, ...(parent ? { parent } : {}) }
-      if (!spec.id || !spec.name) return { text: 'Give id and name: a folder name and a name to show the person are needed for the app to stand.', isError: true }
-      const r = await ctx.ops.createApp(spec, ctx.signal)
-      if (!r.ok) return { text: `Could not create it: ${r.error}`, isError: true }
-      const where = spec.project ? 'project' : 'a new project of its own'
-      // What comes next belongs to the building session: the Assistant does not write app code. A failed start's reason is passed on as it is
-      const next = r.builder
-        ? `Building session: ${sessionLabel({ id: r.builder.sessionId, name: r.builder.name })}. Mail it what to build, the person's request exactly as given: ${call('mail', 'send', { to: shortId(r.builder.sessionId), text: FILL, needsReply: true })}.`
-        : `The building session did not start: ${r.builderError ?? 'no reason was given'}. Let the person know.`
-      return {
-        text:
-          `Created the "${spec.name}" app (${where}, id ${r.appId}): ${r.dir}\n` +
-          `It is the app exactly as the template gives it (a counter). A session's app tool calls it as "${r.appId}". The app comes up the first time it is needed.\n` +
-          next,
-      }
-    },
   }),
   proposal('apps', {
     name: 'propose_mcp_server',

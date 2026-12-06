@@ -13,7 +13,7 @@
  *
  * Options: --cli claude,codex  --reps 2  --model haiku  --codex-model <id>  --change-model <id|none>
  *          --phases resident,cache,results,selection  --prompts <file>  --out <file>  --keep
- *          --kinds none,session,assistant,builder (the session kinds the resident phase starts)
+ *          --kinds none,session,assistant (the session kinds the resident phase starts)
  *          --only <id,id> (run only these prompts of the set)
  *
  * Every host it starts runs on a temporary data folder (`CC_DATA_DIR` and `--db`), never `~/.centralu`.
@@ -56,7 +56,7 @@ const { values: opt, positionals } = parseArgs({
     out: { type: 'string' },
     keep: { type: 'boolean', default: false },
     only: { type: 'string' },
-    kinds: { type: 'string', default: 'none,session,assistant,builder' },
+    kinds: { type: 'string', default: 'none,session,assistant' },
   },
   allowPositionals: true,
 })
@@ -229,14 +229,12 @@ class Driver {
     return this.w.host
   }
 
-  async session(kind: 'none' | 'session' | 'assistant' | 'builder'): Promise<Json> {
-    const { host, pHere, pThere, here } = this.w
+  async session(kind: 'none' | 'session' | 'assistant'): Promise<Json> {
+    const { host, pHere, here } = this.w
     let s: Json
     if (kind === 'assistant') {
       await host.rpc('assistant.configure', { tool: this.cli })
       s = await host.rpc('assistant.get', {})
-    } else if (kind === 'builder') {
-      s = await host.rpc('apps.createBuilder', { appId: 'counter', projectId: pThere.id, tool: this.cli })
     } else {
       s = await host.rpc('agents.createSession', { projectId: pHere.id, cwd: here, tool: this.cli, ...(this.model ? { model: this.model } : {}), permissionPreset: 'ask' })
     }
@@ -271,7 +269,7 @@ class Driver {
       await this.recorder.settle()
       /*
        * The CLI's own errands (a title) are left out; a request that failed has no usage. So are other sessions':
-       * every Claude session of the host goes through the recorder, and a turn can start one (#512: a builder the
+       * every Claude session of the host goes through the recorder, and a turn can start one (#512: a session the
        * Assistant handed work to made its requests inside the Assistant's window)
        */
       const window = this.recorder.requests.slice(since).filter((r) => r.main)
@@ -325,7 +323,7 @@ function rowOf(r: RecordedRequest): RequestRow {
 
 /** Resident context: a fresh session of each kind, one short turn, its first request */
 async function residentPhase(d: Driver): Promise<void> {
-  const kinds = (['none', 'session', 'assistant', 'builder'] as const).filter((k) => KINDS.includes(k))
+  const kinds = (['none', 'session', 'assistant'] as const).filter((k) => KINDS.includes(k))
   const out: NonNullable<Summary['resident']>[Cli] = {}
   const walk: RequestRow[] = []
   for (const kind of kinds) {
@@ -479,7 +477,7 @@ const isOurs = (name: string) =>
 async function tidy(d: Driver, keep: string[]): Promise<void> {
   const host = d.host
   /*
-   * Stopped before they are deleted: a builder the Assistant stood up and handed work to runs on the
+   * Stopped before they are deleted: a session the Assistant stood up and handed work to runs on the
    * CLI's default model under the person's own settings, and in the first runs one went on working after its turn
    */
   const others = ((await host.rpc('sessions.list', {}).catch(() => [])) as unknown as Json[]).filter((s) => !keep.includes(s.id))

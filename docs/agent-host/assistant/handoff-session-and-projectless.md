@@ -19,8 +19,8 @@ never asked to write its own note (owner decision, 2026-12).
   - Only the Assistant has the `centralu` tool (the role table, [tool-profiles.md](../tool-profiles.md) "Roles"), and
     its operations refuse the command for any view but the central one.
   - The target is a session of this computer the Assistant sees, and of those only a project's ordinary session:
-    never the Assistant itself, an Assistant, an app's session (its builder or an agent an app
-    started: the successor would not carry the tie to the app), a linked machine's session (handed off there), or a
+    never the Assistant itself, an Assistant, an app's session (an agent an app started: the
+    successor would not carry the tie to the app), a linked machine's session (handed off there), or a
     worktree session (refused with the window's reason).
   - A target mid-turn (working, waiting on an approval or a question) is refused, without a card: a handoff never cuts
     a running turn.

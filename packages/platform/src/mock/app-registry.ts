@@ -7,17 +7,15 @@ import type { Emit } from './event-bus.js'
 /** What the mock knows per app, keyed `(project ?? _user)/app`; the app modules each read and change it */
 export class AppRegistry {
   /** Most recent first; a test fills it in, as making a bundle is the runtime's job */
-  readonly appErrors = new Map<string, Omit<AppErrorBundle, 'sentAt'>[]>()
+  readonly appErrors = new Map<string, AppErrorBundle[]>()
   /** Broadcasts the list as the runtime does: a read-only tool's failure emits no "changed", so this is the only signal */
-  recordAppError(appId: string, projectId: string | null, bundle: Omit<AppErrorBundle, 'sentAt'>): void {
+  recordAppError(appId: string, projectId: string | null, bundle: AppErrorBundle): void {
     const key = appKeyOf(projectId, appId)
     this.appErrors.set(key, [bundle, ...(this.appErrors.get(key) ?? [])])
     this.emit({ type: 'external_apps_changed' })
   }
   /** Recorded by `openView`, as the host's ViewHost knows an instance */
   readonly pinnedInstances = new Map<string, { appId: string; projectId: string | null; uri: string }>()
-  /** App → builder session, the shape of the host's APP_BUILDERS_KEY */
-  readonly appBuilders = new Map<string, string>()
   /** Most recent first; a test fills it in. Only the runtime makes a record (tested in agent-host) */
   readonly appRuns = new Map<string, AppRun[]>()
   /** Recorded when `app_view`'s open is broadcast */

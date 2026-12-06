@@ -26,9 +26,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `base64urlLength` | `(bytes: number): number` | Without padding | link-wire.ts |
 | `base64urlShape` | `(bytes: number): RegExp` | Length and alphabet only; the strict decoding stays the receiver's | link-wire.ts |
 | `blockedOnQuestion` | `(s: Pick<SessionInfo, 'state' \| 'pendingApproval' \| 'pendingQuestions'>): boolean` | Blocked on a question only (the state says waiting_approval for both kinds), for a text that names the card | session-state.ts |
-| `builderErrorFrame` | `(app: { appId: string; name: string }, report: string): string` | An app's error report, sent to its builder only by the person's "Send to builder". | app-frames.ts |
-| `builderRequestFrame` | `(facts: BuilderRequestFacts, text: string): string` | What a person wrote under an app's screen, for its builder (docs/apps/build-loop.md "Fix it here"). | app-frames.ts |
-| `builderRequestOf` | `<B>(ask: BuilderRequestInput<B>): { frame: string; builder: B } \| { refusal: string }` | The request as the builder session receives it, or the sentence the person is shown for why it cannot be sent | app-frames.ts |
 | `busyWith` | `(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[] }): BusyReason \| null` | `atRest` written out once, so a check that says why it refuses names the part it tested | session-state.ts |
 | `callBudgetMs` | `(method: string): number` |  | call-budget.ts |
 | `canTransition` | `(from: SessionState, to: SessionState): boolean` |  | session-state.ts |

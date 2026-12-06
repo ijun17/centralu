@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps, type AppRef } from './runtime.js'
 import { memoryCapabilityBook, type CapabilityBook } from './capabilities.js'
-import { appTemplateDir, scaffoldApp } from './scaffold.js'
+import { appTemplateDir } from './discovery.js'
+import { scaffoldApp } from './app-template.test-helpers.js'
 import { fakeBrokerHost, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
@@ -12,7 +13,7 @@ import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
 useWarmProcessTable()
 
 /**
- * Errors reach the builder — the host's half of it (M4 C-6). Failing to start, crashing, and a tool
+ * An app's errors (M4 C-6). Failing to start, crashing, and a tool
  * failing are kept per app, and the host answers when asked. It does not send them on its own.
  * Exercised with real apps that use the template's runtime.
  */
@@ -173,30 +174,6 @@ describe('keeps recent errors per app', () => {
   })
 })
 
-describe('the bundle sent to the building session (C-6)', () => {
-  it('the sent mark is set only once, survives the bundle being replaced when it re-captures stderr, and clearing it allows sending again', async () => {
-    // one more line of stderr comes after the reply — this makes sure the code takes the path where
-    // the bundle captures that line and gets **replaced with a new object**
-    app('thrower', tools(`centralu.tool(server, 'save', { description: 'Save', annotations: { readOnlyHint: false } }, async () => {
-    setTimeout(() => console.error('written after the reply'), 30)
-    throw new Error('cannot save')
-  })`))
-    const r = make()
-    await r.call(ref('thrower'), 'save', {}, SESSION)
-    const at = r.errors(ref('thrower')).latest!.at
-    expect(r.errors(ref('thrower')).latest?.sentAt).toBeNull()
-    // right after the failure — sent 150ms before stderr is re-captured
-    expect(r.markErrorSent(ref('thrower'), at)).toMatchObject({ kind: 'tool', at })
-    expect(r.markErrorSent(ref('thrower'), at)).toBe('sent')
-    // Waits for the re-capture itself: a fixed 300 ms could end before the app's late line reached the host (#845)
-    await until(() => r.errors(ref('thrower')).latest!.stderr.join('\n'), (t) => t.includes('written after the reply'))
-    expect(r.errors(ref('thrower')).latest).toMatchObject({ at, sentAt: expect.any(Number) })
-    r.unmarkErrorSent(ref('thrower'), at)
-    expect(r.errors(ref('thrower')).latest?.sentAt).toBeNull()
-    expect(r.markErrorSent(ref('thrower'), at + 1)).toBeNull()
-  })
-})
-
 describe('the list\'s lastErrorAt (C-6)', () => {
   it('even a read-only tool throwing updates the list\'s last-error time and wakes list listeners — it does not emit "changed"', async () => {
     app('reader', tools(`centralu.tool(server, 'get', { description: 'Read', annotations: { readOnlyHint: true } }, async () => {
@@ -226,11 +203,9 @@ describe('the list\'s lastErrorAt (C-6)', () => {
 })
 
 /**
- * A capability the person denied (D-4) — measured: a tool that stopped on a remembered denial showed up as an app
- * error, complete with a stack trace and a "Send to builder" button under the fixed screen. But the host already
- * knows: the broker line beneath that run got a `refused` from the person's answer. The bundle now carries that decision
- * — the screen states it plainly, and it is not sent to the building session
- * (builder-requests.test.ts).
+ * A capability the person denied (D-4): a tool that stopped on a remembered denial is the person's decision, not an app
+ * bug, and the host knows it: the broker line beneath that run got a `refused` from the person's answer. The bundle
+ * carries that decision.
  */
 describe('a call stopped by a denied capability is not an app bug', () => {
   it('carries the decision whether it was a remembered denial or the failure of an app that called the denied one — a real bug still comes through as itself', async () => {
@@ -276,8 +251,7 @@ describe('a call stopped by a denied capability is not an app bug', () => {
 
 describe('an app that is gone takes its errors with it (#392)', () => {
   const kept = (r: ExternalApps) => {
-    const i = (r as unknown as { errorLog: { bundles: Map<string, unknown>; sent: Map<string, number> } }).errorLog
-    return { bundles: i.bundles.size, marks: i.sent.size }
+    return (r as unknown as { errorLog: { bundles: Map<string, unknown> } }).errorLog.bundles.size
   }
 
   it('when its folder is removed, and when its project is', async () => {
@@ -293,18 +267,17 @@ describe('an app that is gone takes its errors with it (#392)', () => {
     rt.refresh()
     for (const id of ['gone', 'left']) {
       await expect(rt.tools(ref(id))).rejects.toThrow()
-      expect(rt.markErrorSent(ref(id), rt.errors(ref(id)).latest!.at)).not.toBeNull()
     }
-    expect(kept(rt)).toEqual({ bundles: 2, marks: 2 })
+    expect(kept(rt)).toBe(2)
 
     rmSync(join(projRoot, '.centralu', 'apps', 'gone'), { recursive: true, force: true })
     rt.refresh()
     expect(rt.errors(ref('gone')).recent).toEqual([])
-    expect(kept(rt)).toEqual({ bundles: 1, marks: 1 })
+    expect(kept(rt)).toBe(1)
 
     projects = []
     rt.refresh()
-    expect(kept(rt)).toEqual({ bundles: 0, marks: 0 })
+    expect(kept(rt)).toBe(0)
   })
 })
 

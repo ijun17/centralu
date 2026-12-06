@@ -7,7 +7,7 @@ decided in its own issue; this is the whole matrix, checked against the code. Th
 ## Which tools a session has
 
 Every session has one of two roles, read from one table (`ROLES` in `tools/roles.ts`): the Assistant's, `assistant`,
-and every other session's, `session` (a project's sessions, the Assistant's children, worktree children, app builders,
+and every other session's, `session` (a project's sessions, the Assistant's children, worktree children,
 coordinators and the agents apps start). A role says which tools the session is shown and three rules its actions
 check: `reads` (which sessions `sessions find` and `sessions read` reach, and what a report or stop notice may quote),
 `acts` (which sessions `sessions stop` and `sessions archive` reach) and `startsIn` (whether a start in a project runs

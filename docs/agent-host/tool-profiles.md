@@ -60,8 +60,7 @@ start." The descriptions are the design's texts W3–W6 word for word (`tools/*-
 - **`sessions compact`** compacts the caller's own conversation when its turn ends ([context-compaction.md](context-compaction.md));
   the compaction notice names it.
 - **`app find`** shows an app the session can use and `app call` reaches it: there is no attach or detach step. `app guide`
-  is how to build one, and a builder's `app guide` first says which app it builds. `app check` restarts an app and reports
-  its problems.
+  is how to build one. `app check` restarts an app in the session's folder and reports its problems.
 
 ## One spec per tool
 
@@ -99,7 +98,7 @@ type Role = {
 
 | | `assistant` | `session` |
 |---|---|---|
-| Who | the one Assistant | every other session: a project's sessions, the Assistant's children, worktree children, an app's builder and the agents an app starts |
+| Who | the one Assistant | every other session: a project's sessions, the Assistant's children, worktree children and the agents an app starts |
 | Tools | `mail`, `sessions`, `app`, `centralu` | `mail`, `sessions`, `app` |
 | Reads | every session, archived ones included | every session but the Assistant's conversation, archived ones included |
 | Stops and archives | any session | the sessions it started |
@@ -341,6 +340,7 @@ Old names are not aliased: a call of one is answered as an unknown tool, with th
 | `compact_self` | `sessions compact` |
 | the `help` tool; `centralu_commands`, `centralu_help`, `centralu_run`; the Assistant's other tools as tools | each tool's `help`; the `centralu` tool |
 | `find_apps`, `attach_app`, `detach_app`, `app_guide`, the builder's `check` | `app find`, `guide`, `check` |
-| the profiles `assistant`, `reader`, `helper`, `builder`, `scoped` (coordinator) and the worker seat; per-seat instructions; the app builder's session prompt | the two roles; one system prompt; the builder's text is the top of `app guide` |
+| the profiles `assistant`, `reader`, `helper`, `builder`, `scoped` (coordinator) and the worker seat; per-seat instructions; the app builder's session prompt | the two roles; one system prompt; the building rules are the top of `app guide` |
+| the Assistant's `create_app` and the builder session each app was given | none: a session whose folder holds the app writes it (usually from a copy of the template) and runs `app check` on it |
 | watches: `mail watch` and `close`, the session header's watch badge, the `watches_changed` event | none: a pull request's checks are waited on by the project board's `wait-checks.mjs`. Protocol 2 dropped `watches.list` and `watches.cancel` with the event; the `mail_watches` table stays until a later contract step (#2656) |
 | the per-set ceilings (`READER_`, `HELPER_READ_`, `DELEGATE_`, `AGENT_`, `MAIL_`, `COMPACT_`, `APP_ACCESS_`, `APP_BUDGET_CHARS`) | one ceiling per role over the generated text |

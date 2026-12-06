@@ -6,8 +6,7 @@ else's code that will run as the user. It gets its own confirmation, separate fr
 - **Nothing runs before the person has seen what runs.** The source is copied into a staging folder
   the discovery never scans, and the review (the command and its arguments, what `uses` declares,
   the secrets it wants, every file) is shown before anything is in. An imported app arrives turned
-  off (`unconfirmed`): it never starts, is never attached to a session, every call is refused, and
-  no builder session is made for it. The runtime checks this at every call, start, `check` and
+  off (`unconfirmed`): it never starts, is never attached to a session, and every call is refused. The runtime checks this at every call, start, `check` and
   status, not only when it is listed (`runtime.ts` `held`; `imports.test.ts` "an app brought in
   shows unconfirmed with a reason, calling it is refused and no process starts — enabling it
   starts it"; `session-apps.test.ts` "an imported app does not attach to the Assistant before
@@ -27,7 +26,7 @@ else's code that will run as the user. It gets its own confirmation, separate fr
   writes both fields. The mark records a hash of the manifest's `server` and `uses`. Enabling sends
   back the key of the review the person saw, and the host
   compares it with the manifest at that moment, so what was reviewed is what is enabled. A later
-  change to `server` or `uses` (an editor, the builder, a restored version) asks again
+  change to `server` or `uses` (an editor, an agent, a restored version) asks again
   (`import-book.ts`, `handover.ts`; "a changed command blocks calls, and the confirmation dialog
   states what changed alongside the command it was enabled with — enabling with the new key runs
   it again", "if it changed after the confirmation dialog was seen, that dialog's key no longer
@@ -47,8 +46,8 @@ else's code that will run as the user. It gets its own confirmation, separate fr
   outside is refused (stating what it points at), and a link pointing inside is never moved",
   "caps: file count, one file, the total, depth, archive size", "a file stays executable whether the app came as a
   folder or as a zip").
-- **Dot-names are not copied.** A user-folder app's builder works in the app folder and reads the
-  settings there (decision 3 trusts that folder), so `.claude/` or `.codex/` inside an archive
+- **Dot-names are not copied.** A session working in a user-folder app's folder reads the settings
+  there, so `.claude/` or `.codex/` inside an archive
   would be hooks and settings nobody confirmed. `.git`, `.env` and the rest are left out too.
 - **Downloads.** Only `https:`; no user or password in the URL; loopback, link-local (cloud
   metadata lives there) and unspecified hosts are refused. Redirects are followed by hand, at most

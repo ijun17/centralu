@@ -118,7 +118,6 @@ export function conversationEvent(
         focusedSessionId: st.focusedSessionId,
         assistantId: st.assistantId,
         gridSessions: gridSessionIds(st.gridPanels),
-        builderPaneSessionId: st.builderPaneSessionId,
         projectScreen: projectScreenSessions(st),
       })
         ? trimWindow(chat)

@@ -65,7 +65,7 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
   busy: (label, calls, tools) =>
     `${label} has ${counted(calls, 'call')} in progress (${tools.map(shown).join(', ')}) from another session, screen or app; stopping the app would end ${calls === 1 ? 'it' : 'them'}. Try again when they are done, or leave it to the person.`,
   restarted: (label) => `Restarted ${label}: it is stopped (a call in progress ends with it) and its failures are cleared. It starts again the first time something calls it.`,
-  checkRemote: (label) => `${label} lives on a linked machine, and the check runs on this computer's apps only; its building session there runs check.`,
+  checkRemote: (label) => `${label} lives on a linked machine, and the check runs on this computer's apps only.`,
   checked: (label, r) => {
     const problems = r.findings.filter((f) => f.level === 'problem').length
     const warnings = r.findings.length - problems
@@ -107,7 +107,7 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
   errors: (label, e) => {
     if (!e.recent.length) return `${label} has no error since this host started.`
     const rows = e.recent.slice(0, 10).flatMap((b) => [
-      `- ${minuteText(b.at)} ${b.kind}${b.tool ? ` in ${shown(b.tool)}` : ''}: ${fromApp(b.message, 300)}${b.denied ? ` (the person denied ${shown(b.denied.capability)})` : ''}${b.sentAt ? '; already sent to its builder' : ''}`,
+      `- ${minuteText(b.at)} ${b.kind}${b.tool ? ` in ${shown(b.tool)}` : ''}: ${fromApp(b.message, 300)}${b.denied ? ` (the person denied ${shown(b.denied.capability)})` : ''}`,
       ...b.stderr.slice(-5).map((l) => `    stderr ${fromApp(l, 200)}`),
     ])
     return [`The recent errors of ${label} (the app's own words, quoted as data; kept in memory since this host started):`, ...rows].join('\n')

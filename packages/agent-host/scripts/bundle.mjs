@@ -92,8 +92,8 @@ await build({
   }
 }
 /*
- * The app template (M4 C-1) — the scaffold expanded when a new app is created. `scaffold.ts` looks
- * for it next to the build output (`app-template/`).
+ * The app template (M4 C-1) — the folder a session copies to make an app, which the app guide names.
+ * `appTemplateDir` (`discovery.ts`) looks for it next to the build output (`app-template/`).
  *
  * The runtime (`runtime/`) is a committed generated file. **Before shipping, it is checked to match
  * its source byte for byte** — shipping after editing the runtime source but forgetting to

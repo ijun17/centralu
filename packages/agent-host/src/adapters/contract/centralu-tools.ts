@@ -584,35 +584,4 @@ export type CentraluTools = {
    * over time, docs/agent-host/usage.md "Usage over time"), by session, project, model or tool. The Assistant's; counts only.
    */
   usageHistory?(spec: { days: number; by: 'session' | 'project' | 'model' | 'tool' }): Promise<UsageHistory>
-  /**
-   * Creates a new app from a template (M4 C-1b) — assistant only. The same path as the "New
-   * app" button (`apps.create`).
-   *
-   * Why this is a power rather than a propose: what gets created is **a copy of a template** — it
-   * loads no code that is already in the repository, and no command the person did not choose. An
-   * app is only ever created in a trusted project, and it never overwrites an id that already
-   * exists. Without a project it makes a new folder and registers it as a project whose root is the
-   * app (#1141); that folder is asked about as create_project's is (`ProjectCreation.askAppProject`).
-   * Deletion is still a human's job.
-   */
-  createApp(spec: {
-    /** The project's name or id. A new app project if omitted (#1141) */
-    project?: string
-    /** Without a project: the full path of the folder the new app project's folder goes in; `~/Centralu` if omitted */
-    parent?: string
-    id: string
-    name: string
-    description?: string
-    /** The tool for the session that creates it (C-2). The project's default tool if omitted */
-    tool?: ToolName
-  }, signal?: AbortSignal): Promise<{
-    ok: boolean
-    error?: string
-    appId?: string
-    projectId?: string | null
-    dir?: string
-    /** The session created alongside it to build the app (C-2) — absent if it failed to start, with `builderError` as the reason */
-    builder?: { sessionId: string; name: string }
-    builderError?: string
-  }>
 }

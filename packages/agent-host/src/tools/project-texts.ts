@@ -25,7 +25,7 @@ export const PROJECT_LOOKUP_TEXTS: ProjectLookupTexts = {
   projectAway: (one) => `${one.name} [${one.id}] is on ${one.machine}, which ${awayPhrase(one.away)}. ${tryAgainAfter(one.away)}`,
 }
 
-/** A refusal of create_project, add_project or create_app's project: one head, then why */
+/** A refusal of create_project or add_project: one head, then why */
 export const nothingWas = (nothing: 'added' | 'made', why: string) => `Nothing was ${nothing}: ${withoutStop(why)}.`
 
 function folderWhy(f: FolderRefused): string {

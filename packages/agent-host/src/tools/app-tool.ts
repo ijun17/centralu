@@ -8,7 +8,7 @@ import { trustedJsonText } from '../json-value.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolDone, quote, toolRefusal, wordsRefused } from './answer.js'
 import { call, FILL } from '../call-shape.js'
-import { offRefusal } from '../apps/external/runtime.js'
+import { appPlaces, offRefusal } from '../apps/external/runtime.js'
 import type { NotAttachable } from '../sessions/app-access.js'
 import type { ToolContext } from './context.js'
 import type { AppChecked } from '../sessions/ports.js'
@@ -144,7 +144,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     name: 'guide',
     summary: 'how to build or change an app. Read it before you do.',
     args: z.object({}),
-    run: (_a, ctx) => ({ text: appGuide(ctx.guide(), ctx.building()) }),
+    run: (_a, ctx) => ({ text: appGuide(ctx.guide(), appPlaces()) }),
   }),
   action({
     name: 'check',

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AppId, Attachment, ProjectConsentKind, ProjectId, SessionId, ToolName } from '../../entities.js'
+import { AppId, ProjectConsentKind, ProjectId, SessionId } from '../../entities.js'
 import { machineParam } from '../machine-fields.js'
 
 /** Params of the `apps` methods, parsed by the host (docs/apps/broker-and-rpcs.md "RPCs and events"). Results: ./apps.results.ts */
@@ -110,30 +110,9 @@ export const appsParams = {
    * session. With `machine`, removed there; this host's app of the same id is untouched.
    */
   'apps.remove': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
-  /**
-   * docs/apps/build-loop.md. With `projectId`: `.centralu/apps/<id>/` in that trusted project; null: a new trusted project
-   * `<parent>/<id>` whose root is the app (an older host uses its user folder). `id`: lowercase, digits and hyphens, at
-   * most 32, not starting with `centralu` or `app-` (it becomes `app-<id>`). Not started.
-   */
-  'apps.create': z.object({
-    projectId: ProjectId.nullable(),
-    id: z.string(),
-    name: z.string(),
-    description: z.string().optional(),
-    /** Absent: the project's default tool (the Assistant's, for a user-folder app) */
-    tool: ToolName.optional(),
-    /** Absent: `~/Centralu` */
-    parent: z.string().max(4096).optional(),
-  }),
-  /** Null when none. Its cwd is the project root for a project app, the app's own folder for a user-folder app */
-  'apps.builder': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
-  /** In memory since the host started; `latest` is what "Send to builder" sends. What lasts is `apps.runs` */
+  /** In memory since the host started, newest first. What lasts is `apps.runs` */
   'apps.errors': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
-  /**
-   * docs/apps/view-theme-layout-drag.md "Dragging an item out of a view". Decided by the apps/attaching.md rule and what
-   * the live agent has (a Codex thread keeps the servers it started with); a session not running counts as reachable
-   * when the rule gives it the app.
-   */
+  /** docs/apps/view-theme-layout-drag.md "Dragging an item out of a view": the apps/attaching.md rule and what the live agent has */
   'apps.reach': z.object({ sessionId: SessionId, appId: AppId, projectId: ProjectId.nullable() }),
   /** 'apps': its apps attach to the caller. Newest first */
   'projectConsents.list': z.object({}),
@@ -153,40 +132,7 @@ export const appsParams = {
   }),
   /** Readable while the record stays, also for an app whose folder is gone */
   'apps.usage': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
-  /** One per app: an existing one is returned. Refused in an untrusted project, where the app never starts to be tested */
-  'apps.createBuilder': z.object({
-    appId: AppId,
-    projectId: ProjectId.nullable(),
-    ...machineParam,
-    tool: ToolName.optional(),
-  }),
-  /**
-   * Only on the person's "Send to builder"; the host never sends one itself. Each bundle (`at`, from `apps.errors`) goes
-   * once. The agent gets the app's output quoted (`builderErrorFrame`).
-   */
-  'apps.sendError': z.object({
-    appId: AppId,
-    projectId: ProjectId.nullable(),
-    ...machineParam,
-    at: z.number(),
-  }),
-  /**
-   * "Fix this": the person's words go to the building session as an instruction, under a header the host adds (the app,
-   * the open `instanceId`, a stopped or failed state: `builderRequestFrame`). Attachments are saved first with
-   * `attachments.save` and the builder's id. Refused without a building session.
-   */
-  'apps.askBuilder': z.object({
-    appId: AppId,
-    projectId: ProjectId.nullable(),
-    ...machineParam,
-    text: z.string().max(64_000),
-    attachments: z.array(Attachment).optional(),
-    instanceId: z.string().optional(),
-  }),
-  /**
-   * As the building session's `check`: restarts the app on its current files (after in-flight calls) and reads its tools
-   * and their views. `text` is safe to send to an agent.
-   */
+  /** As a session's `app check`: a restart on the current files after in-flight calls; `text` is safe to send to an agent */
   'apps.check': z.object({ appId: AppId, projectId: ProjectId.nullable() }),
   /**
    * docs/apps/other-projects-apps.md. Off by default; turning it off detaches it from every session. A user-folder app is

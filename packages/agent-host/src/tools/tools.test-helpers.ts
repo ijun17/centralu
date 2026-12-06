@@ -94,7 +94,6 @@ export function contextFor(sessionId: string, w: ReturnType<typeof world>, given
     apps: recorded<AppsPort>(given.apps ?? {}, calls),
     ops: given.ops ?? recorded<CentraluTools>({}, calls),
     guide: () => ({ assistant: [], session: [] }),
-    building: () => null,
   }
 }
 

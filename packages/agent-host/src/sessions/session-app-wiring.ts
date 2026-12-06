@@ -1,6 +1,6 @@
 import { parseJson } from '../dev-services/store/json.js'
 import { isObj } from '../json-value.js'
-import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
+import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, type ToolName, isAssistantKind, sameApp } from '@cc/protocol'
 import { LINKED_FRESH_MS } from '../links/linked-apps.js'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
@@ -9,7 +9,7 @@ import type { AppRef, BrokerHost, ExternalApps } from '../apps/external/runtime.
 import { rpcError } from '../rpc-error.js'
 import { AppAccess, writeAppFlag, type AppFlag, type AttachTexts } from './app-access.js'
 import type { AppCallTexts } from './app-results.js'
-import type { AppSessions, AppSessionsHost } from './app-sessions.js'
+import type { AppSessions } from './app-sessions.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { AppMail } from '../mail/mail-reads.js'
 import type { HostCards } from './host-cards.js'
@@ -19,7 +19,8 @@ import type { SessionRoleHost } from './delegation-host.js'
 import { APP_NAMES_PREFIX, SessionAppsHub, type LinkedApprove } from './session-apps.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { ToolQueriesHost } from './tool-queries.js'
-import { isAppAgent } from './session-facts.js'
+import { isAppAgent, wasBuilder } from './session-facts.js'
+import { APP_BUILDERS_KEY } from '../dev-services/store/user-app-adoption.js'
 
 /** `orchestrator_apps_notice:<session id>`: set once an Assistant's first turn by a build since #1205 has gone in (purged with the session) */
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
@@ -28,14 +29,15 @@ export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
  * What the app wiring reaches of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'presetAsks' | 'trustGate' | 'builderRefOf' | 'ensureProjectAccess' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'store'> &
-  Pick<AppSessionsHost, 'defaultToolFor'> &
+export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'presetAsks' | 'trustGate' | 'ensureProjectAccess' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'store'> &
   Pick<SessionTrashHost, 'restartPolicy'> &
   Pick<RestartHost, 'restartSession'> &
   Pick<ToolQueriesHost, 'cacheLedger'> &
   Pick<SessionRoleHost, 'roleOf'> & {
     /** A session's row, or `session_not_found` */
     sessionOf: (sessionId: string) => SessionInfo
+    /** The tool a session starts on in a project, the app's agent's default: `ToolRegistry.defaultToolFor` */
+    defaultToolFor: (projectId: string | null) => ToolName | null
     readonly appSessions: Pick<AppSessions, 'appHostData' | 'startAppAgent' | 'archiveAppAgent'>
     /** Mail from an app to a session, and what an app reads of its mail (design §7, §12): `MailSessionsView` */
     readonly mail: AppMail
@@ -120,7 +122,7 @@ export class SessionAppWiring {
     if (!m || !hub || this.isAppAgentSession(m)) throw rpcError('That session is not here')
     const ref = { projectId: qualify(hostId, p.projectId), appId: p.appId }
     await hub.opts.linked?.refresh(m.id, LINKED_FRESH_MS, undefined, hostId)
-    const key = { id: m.id, kind: m.kind, projectId: m.projectId, builderOf: this.host.builderRefOf(m) }
+    const key = { id: m.id, kind: m.kind, projectId: m.projectId }
     if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this app')
     this.host.mail.appMail(ref, m.id, { text: p.text, needsReply: false })
   }
@@ -175,7 +177,7 @@ export class SessionAppWiring {
       session: (id) => {
         const m = this.host.meta.get(id)
         if (!m || this.isAppAgentSession(m)) return null
-        return { id: m.id, kind: m.kind, projectId: m.projectId, builderOf: this.host.builderRefOf(m) }
+        return { id: m.id, kind: m.kind, projectId: m.projectId }
       },
       projects: () => this.host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name })),
       ensureAccess: (id, to, what, signal) => this.host.ensureProjectAccess(id, to, what, signal),
@@ -206,7 +208,7 @@ export class SessionAppWiring {
   appReach(sessionId: string, ref: AppRef): AppReach {
     const m = this.host.sessionOf(sessionId)
     if (!this.appsHub) return { reachable: false, reason: 'unavailable' }
-    const key = this.isAppAgentSession(m) ? null : { id: m.id, kind: m.kind, projectId: m.projectId, builderOf: this.host.builderRefOf(m) }
+    const key = this.isAppAgentSession(m) ? null : { id: m.id, kind: m.kind, projectId: m.projectId }
     return this.appsHub.reach(key, ref)
   }
 
@@ -285,13 +287,11 @@ export class SessionAppWiring {
      * piece of text the app handed it.
      */
     if (this.isAppAgentSession(m)) return undefined
-    // A builder session receives its own app (C-3) — a user-folder app only ever goes to the Assistant
-    // under decision 4, so it is added here
-    return this.appsHub?.attach({ id: m.id, kind: m.kind, projectId: m.projectId, builderOf: this.host.builderRefOf(m) }) ?? undefined
+    return this.appsHub?.attach({ id: m.id, kind: m.kind, projectId: m.projectId }) ?? undefined
   }
 
   /** Is this an agent session stood up at an external app's request (M4 D-1; `isAppAgent` in tool-profiles.ts) */
   isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean {
-    return isAppAgent({ kind: m.kind, appId: m.appId ?? null, builder: this.host.builderRefOf(m) !== null })
+    return isAppAgent({ kind: m.kind, appId: m.appId ?? null, builder: wasBuilder(this.host.store.settings.appSetting(APP_BUILDERS_KEY), m) })
   }
 }

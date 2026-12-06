@@ -294,21 +294,6 @@ export class ProjectCreation {
   }
 
   /**
-   * The Assistant's create_app without a project (#1141) makes a folder and a project, so it is asked about as
-   * create_project's folder is (`askToMake`); null once allowed or with no card, else why not (a refusal, a withdrawn
-   * card, a name taken).
-   */
-  async askAppProject(sessionId: string, spec: { id: string; parent?: string }, signal?: AbortSignal): Promise<string | null> {
-    let target: ProjectFolderTarget
-    try {
-      target = this.appProjectTarget(spec.id, spec.parent)
-    } catch (e) {
-      return this.host.creationTexts.notDone('made', errorMessage(e))
-    }
-    return this.askToMake(sessionId, { name: target.name, path: target.path }, { parent: spec.parent }, target.path, signal)
-  }
-
-  /**
    * create_project (#515): a card in the Assistant's own approval slot, with the full path (and the repository, for a
    * clone) on it, and the folder is made only when the person allows it; an empty folder that needs none (`cardFor`) is
    * made and trusted at once. Checked before the card (a refusal costs the person nothing) and again after it (a folder
@@ -356,7 +341,7 @@ export class ProjectCreation {
   }
 
   /**
-   * The card for a folder the Assistant makes as a project (#515: create_project, create_app without a project), here or
+   * The card for a folder the Assistant makes as a project (#515: create_project), here or
    * for a linked machine, when it needs one (`cardFor`): the person's refusal or a withdrawn card as the error the
    * Assistant reads, or null once allowed or with no card. A linked machine's projects are not read here, so its default
    * location is taken as inside none. A clone says so in the conversation while it runs (into `where`).

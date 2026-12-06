@@ -20,7 +20,7 @@ module.exports = {
           // template's runtime/mcp-app.js (build-app-runtime.mjs).
           'agent-host/app-runtime/src/view\\.mjs$',
           // Files in the app template are used **by being copied into an app folder**
-          // (scaffold.ts). Nothing imports them from inside the template itself.
+          // (app-template.test-helpers.ts in tests). Nothing imports them from inside the template itself.
           'agent-host/app-template/',
           // Shared by test files only, which this cruise leaves out (doNotFollow below); one with no imports of its own
           // looks unused from here

@@ -3,9 +3,8 @@ import { useRef, useState } from 'react'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useTextZoom } from '../../store/store.js'
 import { ResizeHandle } from '../../components/ResizeHandle.jsx'
-import { AppPlusIcon, FolderPlusIcon } from '../../components/icons.jsx'
+import { FolderPlusIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
-import { NewAppDialog } from '../project/NewAppDialog.jsx'
 import { AddRemoteProjectDialog } from '../machines/AddRemoteProjectDialog.jsx'
 import { SIDEBAR_VARS } from './layout.js'
 import { AssistantButton } from './AssistantButton.jsx'
@@ -38,7 +37,6 @@ export function Sidebar() {
   const addProject = useStore((s) => s.addProject)
   const setToast = useStore((s) => s.setToast)
   const [adding, setAdding] = useState(false)
-  const [creatingApp, setCreatingApp] = useState(false)
   const pickHere = async () => {
     setAdding(true)
     try {
@@ -102,10 +100,6 @@ export function Sidebar() {
             <FolderPlusIcon size={14} />
           </IconButton>
         </span>
-        {/* An app is made like a project (#1141): a new folder that joins this list as a project whose root is the app */}
-        <IconButton label="New app" onClick={() => setCreatingApp(true)} testId="create-app" align="right">
-          <AppPlusIcon size={14} />
-        </IconButton>
       </div>
       {/*
         The bar is drawn over the list (OverlayScrollbar): a native one would shift every row as the list outgrows the
@@ -159,7 +153,6 @@ export function Sidebar() {
         />
       )}
       {addingOn && <AddRemoteProjectDialog machine={addingOn} onClose={() => setAddingOn(null)} />}
-      {creatingApp && <NewAppDialog projectId={null} onClose={() => setCreatingApp(false)} />}
     </aside>
   )
 }

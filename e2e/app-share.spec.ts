@@ -187,10 +187,9 @@ function review(over: Record<string, unknown> = {}) {
 
 const mockList = <T,>(page: Page, name: string) => page.evaluate((n) => (window as any).__mock[n] as T, name)
 
-/** The import dialog's door (#1141): with "Your apps" gone, it is in the New app dialog (and the command palette) */
+/** The import dialog's door: the command palette's "Import an app" */
 async function openImport(page: Page) {
-  await page.getByTestId('create-app').click()
-  await page.getByTestId('new-app-import').click()
+  await page.evaluate(() => (window as any).__store.getState().openImport())
 }
 
 /** The project an import landed as, by its folder name */

@@ -4,7 +4,6 @@ import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
 import { autoCompactPlan } from './auto-compact.js'
 import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
-import type { AppRef } from '../apps/external/runtime.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
 import { rpcError } from '../rpc-error.js'
@@ -12,7 +11,6 @@ import { leftText, startFailedOf, type StartFailed } from './start-facts.js'
 import { levelAtStart } from './levels.js'
 import { presetFromHub, recordStartingHub, startedFromHubKey, type StartingHub } from './hub-preset.js'
 import { adoptOpenedSettings } from './opened-settings.js'
-import type { AppSessions } from './app-sessions.js'
 import type { CardRests } from './card-rest.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { HandedOffBy, WakeRefused } from './session-texts.js'
@@ -77,7 +75,6 @@ export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | '
   Pick<HostCardsHost, 'settleState'> &
   Pick<LaunchRecordsHost, 'settingFilesFor'> &
   Pick<ProjectRegistry, 'projectRow' | 'trustGate'> & {
-    readonly appSessions: AppSessions
     readonly apps: SessionAppWiring
     readonly cardRests: CardRests
     /** The host's address and one session's bridge credential, once the host listens */
@@ -160,15 +157,9 @@ export class SessionStarts {
        * start that moves the project's default tool, and the start of a session the person made, which is starred. Not in the RPC contract: the host sets it from the connection
        */
       personsPick?: true
-      /** The app that created this session (#81). Filled by the host's own paths for an app (builder, `run_agent`),
+      /** The app that created this session (#81). Filled by the host's own path for an app (`run_agent`),
        * never by the app itself */
       appId?: string | null
-      /**
-       * This session is that app's **builder session** (M4 C-2) — filled only by `createAppBuilder`.
-       * Written **before** the adapter is launched: the app to attach and the tool bundle (C-3) see
-       * this relationship the moment they launch it.
-       */
-      builderOf?: AppRef
       /** The same-project session that started this agent (#561). */
       askedBy?: string
       /** The session whose conversation this one is a copy of (#677, a fork of a busy session) */
@@ -301,7 +292,6 @@ export class SessionStarts {
     // Everything from here until the session is saved is inside the cleanup below: a throw before the adapter starts
     // left the new worktree with no session pointing at it (#774)
     try {
-      if (params.builderOf) this.host.appSessions.setBuilder(params.builderOf, id)
       // External apps (M4 A-5) — a worker gets these too. If the handle never comes up, the catch below closes
       // it
       const role = this.host.tools.roleOfRow(info)
@@ -319,7 +309,6 @@ export class SessionStarts {
       noCodeIntelligence = codeIntelligenceOff({
         kind: info.kind,
         appId: info.appId ?? null,
-        builder: !!params.builderOf,
         askedBy: info.askedBy ?? null,
         forkedFrom: info.forkedFrom ?? null,
         ...(params.lsp !== undefined ? { lsp: params.lsp } : {}),
@@ -353,8 +342,6 @@ export class SessionStarts {
       this.host.record.unborn.delete(id)
       this.host.modelWindows.forget(id)
       apps?.close()
-      // A session that never came up is not a builder session — clear the slot the app points at
-      if (params.builderOf) this.host.appSessions.setBuilder(params.builderOf, null, id)
       // If the adapter fails, nobody will ever use the worktree just created — do not leave an
       // orphaned directory behind. (A session that fails here is never even saved, so there is no
       // way to recover it later if it is not cleaned up now.)
@@ -592,14 +579,12 @@ export class SessionStarts {
       ...(o.knownGoal ? { knownGoal: o.knownGoal } : {}),
       ...(m.agentVersion ? { agentVersion: m.agentVersion } : {}),
       // Which settings files reach this session (decision 3, #92, #152) — what the session is,
-      // and the trust at this exact moment of launch. If this is a builder session, the
-      // directory above already points at this session (setBuilder)
+      // and the trust at this exact moment of launch
       /*
        * Trust is **re-read every time it wakes** (decision 3, #92). Even if trust is changed
        * while a session is running, the tool process already read its files and stays as it was
        * — it picks up the changed value the next time it comes up (restart, resume). What it
-       * trusts is decided by the same check used at creation (settingFilesFor) — a session waking
-       * as a manager and a builder session both get the same answer here.
+       * trusts is decided by the same check used at creation (settingFilesFor).
        */
       ...this.host.settingFilesFor(m),
       ...(o.noCodeIntelligence ? { noCodeIntelligence: true } : {}),
@@ -608,8 +593,7 @@ export class SessionStarts {
       // An inherited note must still be readable after waking up (#142) — the first message still points
       // at that path
       ...this.host.handoffNotes.handoffReadDirs(m.projectId, o.inheritsHandoff),
-      // An Assistant gets all of them, a builder session (M4 C-3) just its own app's check (the bundle blocks
-      // the rest), an ordinary session its own project, read-only (#320, #561)
+      // An Assistant gets all of them, an ordinary session its own project, read-only (#320, #561)
       /*
        * **Tool and role must carry over on resume too.**
        *

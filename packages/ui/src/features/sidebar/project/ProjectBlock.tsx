@@ -3,7 +3,6 @@ import { isAway } from '@cc/core'
 import { groupProjectAppSessions } from '../tree.js'
 import { useStore } from '../../../store/store.js'
 import { NewSessionDialog } from '../../project/NewSessionDialog.jsx'
-import { NewAppDialog } from '../../project/NewAppDialog.jsx'
 import { DeleteProjectDialog } from '../../project/DeleteProjectDialog.jsx'
 import { useIsProjectOpen, useSessionsOf } from '../../../store/selectors.js'
 import { useProjectApps } from '../../../store/app-catalog.js'
@@ -31,7 +30,6 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
   const reorderProjects = useStore((s) => s.reorderProjects)
   // Its screen or one of its sessions is on screen: the whole group is tinted
   const open = useIsProjectOpen(projectId)
-  const [newAppOpen, setNewAppOpen] = useState(false)
   // Trust asked once, after registration (M4, decision 3)
   const askingTrust = useStore((s) => s.trustAsk === projectId)
   const apps = useProjectApps(projectId)
@@ -80,7 +78,6 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
         sessions={sessions}
         rootApp={rootApp}
         appCount={apps.length}
-        setNewAppOpen={setNewAppOpen}
         setDeleting={setDeleting}
       />
 
@@ -109,7 +106,6 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
       </Fold>
 
       {newSessionOpen && <NewSessionDialog projectId={projectId} onClose={() => openNewSession(null)} />}
-      {newAppOpen && <NewAppDialog projectId={projectId} onClose={() => setNewAppOpen(false)} />}
       {deleting && <DeleteProjectDialog project={project} onClose={() => setDeleting(false)} />}
 
       <ProjectSessionDialogs

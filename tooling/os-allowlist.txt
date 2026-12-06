@@ -72,6 +72,7 @@ packages/agent-host/src/apps/external/app-folders.ts
 packages/agent-host/src/apps/external/app-process.test.ts
 packages/agent-host/src/apps/external/app-process.ts
 packages/agent-host/src/apps/external/app-start-env.ts
+packages/agent-host/src/apps/external/app-template.test-helpers.ts
 packages/agent-host/src/apps/external/app-template.test.ts
 packages/agent-host/src/apps/external/broker-records.test.ts
 packages/agent-host/src/apps/external/busy-book.ts
@@ -106,7 +107,6 @@ packages/agent-host/src/apps/external/reload.test.ts
 packages/agent-host/src/apps/external/root-apps.test.ts
 packages/agent-host/src/apps/external/runtime-pins.test.ts
 packages/agent-host/src/apps/external/runtime.ts
-packages/agent-host/src/apps/external/scaffold.ts
 packages/agent-host/src/apps/external/secrets.ts
 packages/agent-host/src/apps/external/start-in-flight.test.ts
 packages/agent-host/src/apps/external/test-fixtures/app.mjs
@@ -115,7 +115,6 @@ packages/agent-host/src/apps/external/test-helpers.ts
 packages/agent-host/src/apps/external/untrusted-rescan.test.ts
 packages/agent-host/src/apps/external/versions.test.ts
 packages/agent-host/src/apps/external/versions.ts
-packages/agent-host/src/builder-requests.test.ts
 packages/agent-host/src/cli-version.ts
 packages/agent-host/src/data-dir.test.ts
 packages/agent-host/src/data-dir.ts
@@ -240,7 +239,6 @@ packages/agent-host/src/sessions/agent-versions-restart.test.ts
 packages/agent-host/src/sessions/app-access-manager.test.ts
 packages/agent-host/src/sessions/app-access.test.ts
 packages/agent-host/src/sessions/app-broker.test-helpers.ts
-packages/agent-host/src/sessions/app-builder.test.ts
 packages/agent-host/src/sessions/app-host-data.test.ts
 packages/agent-host/src/sessions/app-upkeep-commands.test.ts
 packages/agent-host/src/sessions/assistant-home.ts
@@ -250,7 +248,6 @@ packages/agent-host/src/sessions/background-tasks-swap.test.ts
 packages/agent-host/src/sessions/background-tasks.test.ts
 packages/agent-host/src/sessions/clone-project.test.ts
 packages/agent-host/src/sessions/codex-seats.test.ts
-packages/agent-host/src/sessions/create-app.test.ts
 packages/agent-host/src/sessions/create-project.test.ts
 packages/agent-host/src/sessions/cross-project.test-helpers.ts
 packages/agent-host/src/sessions/direct-process.test.ts
@@ -315,7 +312,6 @@ packages/agent-host/src/temp-dir.test.ts
 packages/agent-host/src/themes.test.ts
 packages/agent-host/src/themes.ts
 packages/agent-host/src/this-machine.ts
-packages/agent-host/src/tools/app-builder.ts
 packages/agent-host/src/transport/limited-token.test.ts
 packages/agent-host/src/transport/method-rights-doc.test.ts
 packages/agent-host/src/transport/server.test.ts

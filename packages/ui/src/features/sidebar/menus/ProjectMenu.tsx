@@ -15,7 +15,6 @@ export function ProjectMenu({
   onClose,
   onNewSession,
   onOpenApp,
-  onNewApp,
   onToggleTrust,
   trustListsApps,
   onOpenInVsCode,
@@ -28,7 +27,6 @@ export function ProjectMenu({
   onNewSession: () => void
   /** The project is an app (#1141): open its screen */
   onOpenApp?: () => void
-  onNewApp?: () => void
   onToggleTrust: () => void
   /** Trusting opens the card listing the project's apps (#1141), so the row ends in an ellipsis */
   trustListsApps?: boolean
@@ -50,7 +48,6 @@ export function ProjectMenu({
       {/*
         M4 C-1. Shown for an untrusted project too: the dialog says why and offers trust, where a missing row would not
       */}
-      {onNewApp && <ActionRow label="New app…" onClick={pick(onNewApp)} testId={`new-app-${project.name}`} />}
       {/*
         On the project's own machine (#82). Not in the file tree's tab strip: it would push tabs into "more"
       */}

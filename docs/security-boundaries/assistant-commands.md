@@ -68,8 +68,8 @@ second one would swap the command or text the person was reading for one they ne
 first to free the name.
 
 Names reach the model's text on one line (#838): `sessions find` keeps a session's, project's and machine's name to
-one line, a session's new name is made one line when it is set, and the top of a builder's `app guide` quotes its
-app's manifest name, so a name with a line break cannot add a row or a rule of its own.
+one line, and a session's new name is made one line when it is set, so a name with a line break cannot add a row or
+a rule of its own.
 
 **`update_centralu`** is a command of the Assistant's `centralu` tool; no other session has an update tool. It
 reaches the host's existing update service: `check` and `install` run at once, and it never changes the person's
@@ -91,7 +91,7 @@ command keeps its gates and its card (`runCommand` in `sessions/centralu-command
 with the tools it has.
 
 Apps are separate from the role. Decision 4 ([apps/attaching.md](../apps/attaching.md#which-session-gets-which-apps-decision-4)) gives the Assistant the
-user-folder apps, a project's sessions that project's apps, and a builder its own app (`givesApp` in
+user-folder apps, and a project's sessions that project's apps (`givesApp` in
 `sessions/session-apps.ts`); a session reaches others it may use by naming them to `app find` or `app call`, with no
 attach step ([apps/other-projects-apps.md](../apps/other-projects-apps.md)), and the Assistant reaches the
 root apps of trusted projects the same way (#1141: a project whose folder holds the manifest is an app, and

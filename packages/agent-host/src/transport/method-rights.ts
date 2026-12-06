@@ -241,8 +241,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'apps.runs': 'everyday',
   'apps.restart': 'everyday',
   'apps.remove': 'asks',
-  'apps.create': 'everyday',
-  'apps.builder': 'everyday',
   'apps.errors': 'everyday',
   'apps.reach': 'everyday',
   'projectConsents.list': 'everyday',
@@ -250,9 +248,6 @@ export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
   'apps.permissions': 'everyday',
   'apps.forgetPermission': 'everyday',
   'apps.usage': 'everyday',
-  'apps.createBuilder': 'everyday',
-  'apps.sendError': 'everyday',
-  'apps.askBuilder': 'everyday',
   'apps.check': 'everyday',
   'apps.setShared': { asks: switchedOn('shared'), when: 'it shares the app' },
   // Off only narrows (the copy stops, and this computer's sessions lose it); on gives it back to them unasked (#1938)

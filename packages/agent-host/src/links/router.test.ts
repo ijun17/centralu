@@ -26,7 +26,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       }
     }
     // A list read as an object was spread into one (`{ 0: … }`); a missing list was invented as an empty one
-    expect(ROUTES['apps.create'].kind === 'project' && ROUTES['apps.create'].result?.([1], q)).toStrictEqual([1])
+    expect(ROUTES['commands.state'].kind === 'project' && ROUTES['commands.state'].result?.([1], q)).toStrictEqual([1])
     expect(ROUTES['trash.readRun'].kind === 'machine' && ROUTES['trash.readRun'].result?.(['x'], q)).toStrictEqual(['x'])
     expect(ROUTES['terminal.list'].kind === 'project' && ROUTES['terminal.list'].result?.({}, q)).toStrictEqual({})
     expect(ROUTES['agents.applyVersions'].kind === 'machine' && ROUTES['agents.applyVersions'].result?.({ restarted: ['s1'] }, q)).toStrictEqual({ restarted: ['m1.s1'] })
@@ -292,7 +292,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(m1.calls).toEqual([{ method: 'apps.openView', params: { appId: 'board', projectId: 'p1' } }])
     })
 
-    it('a remote user-folder app’s own calls go to the machine `machine` names: runs, secrets, versions, the builder, Restart (plan §11.9)', async () => {
+    it('a remote user-folder app’s own calls go to the machine `machine` names: runs, secrets, versions, Restart (plan §11.9)', async () => {
       const { router, local, m2 } = rig()
       const named = { appId: 'notes', projectId: null, machine: 'm2' }
       const calls: [string, Record<string, unknown>][] = [
@@ -302,13 +302,9 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
         ['apps.permissions', named],
         ['apps.forgetPermission', { ...named, capability: 'agent:claude' }],
         ['apps.usage', named],
-        ['apps.sendError', { ...named, at: 5 }],
-        ['apps.builder', named],
-        ['apps.createBuilder', named],
         ['apps.setSecret', { ...named, name: 'TOKEN', value: 'x' }],
         ['apps.versions', named],
         ['apps.restoreVersion', { ...named, id: 'v1' }],
-        ['apps.askBuilder', { ...named, text: 'fix it' }],
       ]
       for (const [method, params] of calls) await router.handle(method, params)
       // On that machine it is its own user-folder app: the parameter does not travel
@@ -342,16 +338,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(await router.handle('apps.runs', { appId: 'notes', projectId: null, machine: 'm1', limit: 10 })).toEqual([
         { id: 'r1', projectId: null, appId: 'notes', callerSessionId: 'm1.s1', sessionId: 'm1.s9', parentRunId: null },
       ])
-    })
-
-    it('asking a builder from a view names one machine: its instance and `machine` must agree', async () => {
-      const { router, m1, m2 } = rig()
-      await router.handle('apps.askBuilder', { appId: 'notes', projectId: null, machine: 'm1', text: 'x', instanceId: 'm1.inst' })
-      expect(m1.calls).toEqual([{ method: 'apps.askBuilder', params: { appId: 'notes', projectId: null, text: 'x', instanceId: 'inst' } }])
-      await expect(
-        router.handle('apps.askBuilder', { appId: 'notes', projectId: null, machine: 'm2', text: 'x', instanceId: 'm1.inst' }),
-      ).rejects.toThrow(/only the machine it is open on/)
-      expect(m2.calls).toEqual([])
     })
 
     it('keeps every view address on the hub, which serves a remote one itself', async () => {
@@ -559,8 +545,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     for (const [method, params] of [
       ['agents.createSession', { projectId: 'm1.p1', cwd: '/srv', tool: 'claude', initialPrompt: 'Run the export' }],
       ['agents.send', { sessionId: 'm1.s1', text: 'hi' }],
-      ['apps.askBuilder', { projectId: 'm1.p1', appId: 'notes', text: 'bigger' }],
-      ['apps.sendError', { projectId: 'm1.p1', appId: 'notes', at: 1 }],
     ] as const) {
       await expect(router.handle(method, params, script)).rejects.toThrow("A script's message is not sent to Machine m1: Centralu there would store it as the person's. Run the script on Machine m1 instead.")
     }

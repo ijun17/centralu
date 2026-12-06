@@ -45,7 +45,7 @@ export function isRemoteUserApp(info: ExternalAppInfo): boolean {
   return !!info.machine && info.projectId === null
 }
 
-// The `machine` an app's own calls name (runs, secrets, versions, the builder, Restart)
+// The `machine` an app's own calls name (runs, secrets, versions, Restart)
 export function userAppMachine(info: ExternalAppInfo): string | undefined {
   return isRemoteUserApp(info) ? (info.machine ?? undefined) : undefined
 }

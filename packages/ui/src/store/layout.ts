@@ -50,7 +50,6 @@ let foldSaveSeq = 0
 
 type LayoutActions = Pick<
   AppState,
-  | 'setBuilderPane'
   | 'setAppFocused'
   | 'dismissNotices'
   | 'togglePanel'
@@ -90,10 +89,6 @@ type LayoutActions = Pick<
 >
 
 export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
-  setBuilderPane(sessionId) {
-    if (get().builderPaneSessionId !== sessionId) set({ builderPaneSessionId: sessionId })
-  },
-
   setAppFocused(focused) {
     // Only the false→true edge: `onVisibility` fires at mount, and focus and visibilitychange both fire for one alt-tab
     const returning = focused && !get().appFocused

@@ -10,12 +10,12 @@ import { memoryCapabilityBook } from './capabilities.js'
 import type { AppCheckReport } from './check.js'
 import { AppCalls, type AppCallOptions, type ApproveCall } from './app-calls.js'
 import { checkApp } from './app-check.js'
-import { appTrashEntry, createApp, installUserApp, moveToAppTrash, removeUserApp, writeAppProject, type AppProjectTarget, type FoldersHost, type NewAppSpec, type UserAppSpec } from './app-folders.js'
+import { appTrashEntry, installUserApp, moveToAppTrash, removeUserApp, type AppProjectTarget, type FoldersHost, type UserAppSpec } from './app-folders.js'
 import { AppLifecycle } from './app-lifecycle.js'
 import { ChangeReflector } from './change-reflector.js'
 import { ErrorLog } from './error-log.js'
 import { AppUnavailableError } from './unavailable.js'
-import type { HeldErrorBundle, SentErrorBundle } from './errors.js'
+import type { HeldErrorBundle } from './errors.js'
 import { folderFingerprint } from './fingerprint.js'
 import { USER_APPS_REL, scanApps, scanProject } from './discovery.js'
 import { RUN_RETENTION_MS, announcingLedger, type AgentUse, type AppRunListed } from './runs.js'
@@ -62,6 +62,8 @@ export type { HostCapability } from './capabilities.js'
 
 /** The shape of the ledger also leaves through this door — a place for the core to fill in (main.ts, `app-run-ledger.ts`) */
 export type { RunLedger, AppRunRow } from './runs.js'
+/** The folders the app guide names, the template a session copies and the user folder (`app-template.ts`) — the same door */
+export { appPlaces, type AppPlaces } from './discovery.js'
 /** The rule for reading a tool's declared screen also leaves through this door — an in-conversation screen (B-1) uses the same validation as a fixed screen */
 export { resourceUriOf } from './visibility.js'
 
@@ -148,11 +150,6 @@ export class ExternalApps {
       blocker: (e, opts) => this.blocker(e, opts),
       appsChanged: () => this.appsChanged(),
       emitChanged: (ref) => this.deps.emitChanged?.(ref),
-      builderBusy: (ref) => this.deps.builderBusy?.(ref) ?? false,
-      rescanNow: (ref) => {
-        const scopeKey = ref.projectId ?? USER_APP_SCOPE
-        if (this.scopes.has(scopeKey) && !this.disposed) this.rescan(scopeKey, { now: ref.appId })
-      },
     })
     // Every ledger row passes through this one place — a tool-call row (`call`) and a broker-request row (the desk) alike. So the runs panel's own signal is also produced here, once
     const notify = deps.emitRunsChanged
@@ -213,32 +210,11 @@ export class ExternalApps {
 
   /**
    * An app's recent error bundles (M4 C-6) — failing to start, an unannounced exit, a tool failure.
-   * `latest` is what "send to the building session" would send. **Never sent automatically** — the
-   * UI reads and sends this when a person presses the button (see the comment in errors.ts).
+   * Read by `apps.errors` (the Assistant's `list_app_errors`).
    */
-  errors(ref: AppRef): { latest: SentErrorBundle | null; recent: SentErrorBundle[] } {
+  errors(ref: AppRef): { latest: HeldErrorBundle | null; recent: HeldErrorBundle[] } {
     ref = this.resolve(ref)
     return this.errorLog.errors(appKeyOf(ref))
-  }
-
-  /**
-   * Records that one bundle was sent to the building session (C-6) — **only once.** Returns the
-   * bundle to send, `'sent'` if it was already sent, or null if it is no longer held (it aged out of
-   * the list, or the host restarted). Recording happens before sending: even if the person clicks
-   * twice, or from two windows, it goes out only once. If sending fails, the caller reverts this with
-   * `unmarkErrorSent` — a bundle that never actually went out is never left marked "sent".
-   *
-   * The sending itself does not happen here. The runtime only collects bundles and answers when asked
-   * (errors.ts); what actually sends it is the RPC a person triggers by clicking.
-   */
-  markErrorSent(ref: AppRef, at: number): HeldErrorBundle | 'sent' | null {
-    ref = this.resolve(ref)
-    return this.errorLog.markSent(appKeyOf(ref), at)
-  }
-
-  unmarkErrorSent(ref: AppRef, at: number): void {
-    ref = this.resolve(ref)
-    this.errorLog.unmarkSent(appKeyOf(ref), at)
   }
 
   /** Records one error bundle for this app (`ErrorLog.record`) */
@@ -508,8 +484,8 @@ export class ExternalApps {
   }
 
   /**
-   * Checks an app (M4 C-3) — called by a building session's `check` and by `apps.check`. This is
-   * where a building agent tests its own app in place of a person.
+   * Checks an app (M4 C-3) — called by a session's `check` and by `apps.check`. This is where an
+   * agent tests an app it edits in place of a person.
    *
    *   1. Rescans — reads the just-edited manifest under the same validation discovery uses
    *      (`parseManifest`)
@@ -534,8 +510,8 @@ export class ExternalApps {
         lifecycle: this.lifecycle,
         rescanNow: (r) => {
           const key = r.projectId ?? USER_APP_SCOPE
-          // A check is a request to read the current files right now — even a manifest change deferred because it was mid-turn is read now (C-4, `rescan`'s `now`)
-          if (this.scopes.has(key)) this.rescan(key, { now: r.appId })
+          // A check is a request to read the current files right now
+          if (this.scopes.has(key)) this.rescan(key)
           else this.refresh()
         },
         find: (r) => this.find(r),
@@ -544,24 +520,6 @@ export class ExternalApps {
       },
       ref,
     )
-  }
-
-  /**
-   * Creates a new app from the template (M4 C-1b) — "New app" (`apps.create`) and the Assistant's
-   * `create_app` use the same door. **This never starts it.** The body and what it refuses:
-   * `createApp` in `app-folders.ts`.
-   */
-  createApp(spec: NewAppSpec): ExternalAppInfo {
-    return createApp(this.folderHost, spec)
-  }
-
-  /**
-   * Writes a new app project's folder from the template (#1141) — the New app dialog, `apps.create` and `create_app`
-   * without a project. The host registers it as a project afterwards; the app is then that project's root app. **This
-   * never starts it.** The body and what it refuses: `writeAppProject` in `app-folders.ts`.
-   */
-  writeAppProject(target: AppProjectTarget, spec: { id: string; name: string; description?: string }): void {
-    writeAppProject(this.folderHost, target, spec)
   }
 
   /**
@@ -594,14 +552,14 @@ export class ExternalApps {
   }
 
   /** Rescans the user folder right now — scans everything if it has never scanned before (pre-startup) */
-  private rescanUser(opts: { now?: string } = {}): void {
-    this.rescanScopeOf({ projectId: null, appId: '' }, opts)
+  private rescanUser(): void {
+    this.rescanScopeOf({ projectId: null, appId: '' })
   }
 
   /** Rescans the scope an app lives in right now — scans everything if it has never scanned it before */
-  private rescanScopeOf(ref: AppRef, opts: { now?: string } = {}): void {
+  private rescanScopeOf(ref: AppRef): void {
     const key = ref.projectId ?? USER_APP_SCOPE
-    if (this.scopes.has(key)) this.rescan(key, opts)
+    if (this.scopes.has(key)) this.rescan(key)
     else this.refresh()
   }
 
@@ -811,8 +769,8 @@ export class ExternalApps {
     if (!this.keepsVersions(ref)) throw new AppUnavailableError("A project app's versions are its git history; restore it with git")
     const before = this.require(ref)
     this.handover.restore(appKeyOf(ref), id, before.dir, { root: before.found.root === true })
-    // A version the person chose — reads that version's manifest right now even if the building session is mid-turn
-    this.rescanScopeOf(ref, { now: ref.appId })
+    // A version the person chose — reads that version's manifest right now
+    this.rescanScopeOf(ref)
     const e = this.require(ref)
     resetLife(e.life)
     void this.reflector.reloadIfChanged(ref, { startIfStopped: true, why: 'a previous version was restored' })
@@ -837,12 +795,6 @@ export class ExternalApps {
   }
 
   // ── Reflecting changes (C-4) ─────────────────────────────────────────────────────────────────
-
-  /** This app's building session's turn ended (M4 C-4) — announced by the host from session state (`ChangeReflector.builderTurnEnded`) */
-  builderTurnEnded(ref: AppRef): void {
-    ref = this.resolve(ref)
-    this.reflector.builderTurnEnded(ref)
-  }
 
   /** An app that is gone takes its error bundles with it (`ErrorLog.forget`) */
   private forgetErrors(ref: AppRef): void {
@@ -987,13 +939,8 @@ export class ExternalApps {
     return 'stopped'
   }
 
-  /**
-   * Rescans one scope. `now` is the id of an app whose manifest change should be read **right now** —
-   * a building session's turn end, a check, or a version the person chose. Every other scan (watching,
-   * `refresh`) defers a manifest change for an app whose building session is mid-turn until turn end
-   * (see the comment below).
-   */
-  private rescan(key: string, opts: { now?: string } = {}): void {
+  /** Rescans one scope */
+  private rescan(key: string): void {
     const held = this.scopes.get(key)
     if (!held || this.disposed) return
     const { scope } = held
@@ -1024,21 +971,7 @@ export class ExternalApps {
        * someone's call.
        */
       if (prev) {
-        /*
-         * **If the building session is mid-turn, this is deferred until turn end** (C-4). Replacing the
-         * entry with a half-edited manifest would stop the old process, and an open screen would see the
-         * changed code in the list, reopen, and load the half-edited code (measured: within a turn
-         * spanning 10:09:55-10:11:09, "stopping: manifest changed" fired at 10:10:45, and the screen went
-         * blank and reopened with the code still being edited). Until then, the old entry continues to
-         * receive calls with its old manifest and old process. Turn end (`builderTurnEnded`) rescans with
-         * `now` and moves everything over at once. Losing trust is never deferred this way.
-         */
-        if (opts.now !== found.folder && scope.trusted && prev.scope.trusted && this.deps.builderBusy?.(prev.ref)) {
-          prev.scope = scope
-          continue
-        }
         void this.lifecycle.haltWhenDrained(prev, 'manifest changed')
-        this.reflector.manifestReplaced(prev.ref, prev)
       }
       held.apps.set(found.folder, newEntry(scope, found, this.deps.reservedIds))
       changed = true

@@ -293,49 +293,6 @@ export function toolSetupTests(): void {
       await expect(page.getByTestId('create-session-confirm')).toBeDisabled()
     })
 
-    test('the new-app dialog shows Install/Sign in for Antigravity and clears the block once ready', async ({ page }) => {
-      // Antigravity supports roleText, so the new-app dialog walks through Centralu setup rather than refusing it
-      for (const [setup, expected] of [
-        [centralu('not_installed'), 'install'],
-        [centralu('signed_out'), 'sign_in'],
-      ] as const) {
-        await antigravity(page, setup)
-        await page.getByTestId('create-app').click()
-        const dialog = page.getByTestId('new-app-dialog')
-        await dialog.getByTestId('new-app-tool-antigravity').click()
-        const line = dialog.getByTestId('new-app-tool-blocked')
-        await expect(line).toHaveAttribute('data-setup', expected)
-        await expect(dialog.getByTestId('new-app-create')).toBeDisabled()
-        await page.keyboard.press('Escape')
-        await expect(dialog).toHaveCount(0)
-      }
-      await antigravity(page, centralu('ready'))
-      await page.getByTestId('create-app').click()
-      const dialog = page.getByTestId('new-app-dialog')
-      await dialog.getByTestId('new-app-tool-antigravity').click()
-      await expect(dialog.getByTestId('new-app-tool-blocked')).toHaveCount(0)
-      await page.keyboard.press('Escape')
-      await expect(dialog).toHaveCount(0)
-    })
-
-    test('the new-app dialog gives the reason a tool without role text cannot build an app, and no Install or Sign in', async ({ page }) => {
-      // A Centralu-managed tool without roleText shows the refusal instead of Install or Sign in
-      await page.evaluate(() => ((window as unknown as MockWindow).__mock.capabilityLimits.antigravity = { roleText: false }))
-      for (const setup of [centralu('not_installed'), centralu('signed_out'), centralu('ready')]) {
-        await antigravity(page, setup)
-        await page.getByTestId('create-app').click()
-        const dialog = page.getByTestId('new-app-dialog')
-        await dialog.getByTestId('new-app-tool-antigravity').click()
-        const line = dialog.getByTestId('new-app-tool-blocked')
-        await expect(line).toHaveAttribute('data-setup', 'refused')
-        await expect(line).toContainText("Antigravity cannot take Centralu's role instructions yet")
-        await expect(line.getByRole('button')).toHaveCount(0)
-        await expect(dialog.getByTestId('new-app-create')).toBeDisabled()
-        await page.keyboard.press('Escape')
-        await expect(dialog).toHaveCount(0)
-      }
-    })
-
     test('an account that is not eligible: Verify account opens Google\'s address, then Sign in again', async ({ page }) => {
       const uri = 'https://accounts.google.com/verify?x=1'
       await antigravity(page, centralu('signed_out', { failure: { reason: 'ineligible', message: 'Google did not set up Antigravity for this account', verifyUri: uri } }))

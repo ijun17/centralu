@@ -14,9 +14,8 @@ import { ASSISTANT, contextFor, world } from './tools.test-helpers.js'
 
 function fakeTools() {
   return {
-    createApp: vi.fn(async () => ({ ok: true as const, appId: 'list', projectId: null, dir: '/apps/list' })),
     proposeMcpServer: vi.fn(async () => ({ ok: true })),
-  } as unknown as CentraluTools & Record<'createApp' | 'proposeMcpServer', ReturnType<typeof vi.fn>>
+  } as unknown as CentraluTools & Record<'proposeMcpServer', ReturnType<typeof vi.fn>>
 }
 
 const toolsWith = (partial: Partial<CentraluTools>) => partial as CentraluTools
@@ -59,9 +58,9 @@ describe('find and help', () => {
     for (const c of COMMANDS) expect(all).toContain(c.name)
     const area = (await run(toolsWith({}), 'help', { area: 'machines' })).text
     expect(area).toContain('- remove_machine {machine}: Unlinks a machine')
-    const one = (await run(toolsWith({}), 'help', { action: 'create_app' })).text
-    expect(one).toMatch(/^## create_app\nCreates a new app/)
-    expect(one).toContain('  - id (string, required): App id')
+    const one = (await run(toolsWith({}), 'help', { action: 'remove_machine' })).text
+    expect(one).toMatch(/^## remove_machine\nUnlinks a machine/)
+    expect(one).toContain('  - machine (string, required): The machine')
     expect(one).not.toContain('$schema')
   })
 
@@ -87,15 +86,14 @@ describe('find and help', () => {
 describe('a run', () => {
   it("answers wrong arguments with the command's schema and runs nothing", async () => {
     const tools = fakeTools()
-    const missing = await run(tools, 'create_app', { name: 'Shopping list' })
+    const missing = await run(tools, 'propose_mcp_server', { name: 'pw' })
     expect(missing.isError).toBe(true)
-    expect(missing.text).toMatch(/^Wrong arguments for centralu create_app\.\n\n## create_app\n/)
-    expect(missing.text).toContain('  - id (string, required)')
+    expect(missing.text).toMatch(/^Wrong arguments for centralu propose_mcp_server\.\n\n## propose_mcp_server\n/)
+    expect(missing.text).toContain('  - command (string, required)')
     // A key the command does not take is wrong, not dropped: propose_mcp_server would otherwise propose a server with no arguments
     const extra = await run(tools, 'propose_mcp_server', { name: 'pw', command: 'npx', arguments: ['-y', '@playwright/mcp'] })
     expect(extra.isError).toBe(true)
     expect(extra.text).toMatch(/^Wrong arguments for centralu propose_mcp_server\.\n\n## propose_mcp_server\n/)
-    expect(tools.createApp).not.toHaveBeenCalled()
     expect(tools.proposeMcpServer).not.toHaveBeenCalled()
   })
 

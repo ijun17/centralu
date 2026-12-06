@@ -5,7 +5,7 @@
 which only `agents.send` (the composer, slash commands, the person's Continue) sets.
 `SessionEvents.deliver` hands it to the handle as `send(text, { origin: { kind: 'human' } })`, and the Claude adapter
 writes `origin: { kind: 'human' }` on that stdin message. A message with a source (a caller's delivery, a report), an app's
-notice or view message, a builder request, a new session's first message (only the UI's handoff opening, which quotes a
+notice or view message, a new session's first message (only the UI's handoff opening, which quotes a
 handoff record), a message with a Centralu line in front of it (`rootAppsNotice`) and every note through `sendTracked` carry
 none, as before. Measured on CLI
 2.1.296: the CLI accepts it, echoes it on the replayed user message, and answers the same with or without it, mid-turn

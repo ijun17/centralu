@@ -37,7 +37,7 @@ export type SessionEventsHost = Pick<DelegationHost, 'children' | 'cwdFor' | 'em
   Pick<ToolQueriesHost, 'usageRecorder'> & { usageFor: (tool: ToolName) => Promise<unknown> } &
   Pick<SessionTrashHost, 'hostCards' | 'record' | 'restartPolicy'> &
   Pick<WorktreeHost, 'cwdOf' | 'resuming'> &
-  Pick<SessionStartsHost, 'appSessions' | 'apps' | 'cardRests' | 'launches' | 'openSession' | 'tools'> & {
+  Pick<SessionStartsHost, 'apps' | 'cardRests' | 'launches' | 'openSession' | 'tools'> & {
     /** Whether the session's tool reads the context size with every request, so a turn needs no estimate of it (`contextAtRequest`) */
     contextAtRequest(sessionId: string): boolean
     /** Sessions whose hub task's input is tracked (`sendFromHub`): its own turn takes the depth mark down, no other */
@@ -206,10 +206,6 @@ export class SessionEvents {
       this.host.mailRuns(m.id)
     }
     const endedTurn = turnEnds()
-    // A builder session's turn ended (M4 C-4): its app is relaunched from its files once, here, not on every change of its folder (an app
-    // mid-turn is code only half fixed). The runtime decides whether it actually changed or a call is still in flight
-    const ref = endedTurn ? this.host.appSessions.builderRefOf(m) : undefined
-    if (ref) this.host.apps.appsHub?.rt.builderTurnEnded(ref)
     // An image takes its row here too, in order; its file is written after (#40 part 2, #868: `persistImage`)
     const seq = this.host.record.persistMessage(e, m)
     // Commit attribution (#50) — caught in passing whenever a git commit tool call goes by
@@ -490,7 +486,7 @@ export class SessionEvents {
      * that session's own. A line Centralu adds once (`rootAppsNotice`) goes with it as with any text */
     relayedText?: string,
     /** The person typed this themselves (the composer, a slash command, Continue): the tool is told so. Never set for a message that has a
-     * source, or for words Centralu framed (a report, an app's notice, a builder request). Not stamped either when Centralu puts a line of its
+     * source, or for words Centralu framed (a report, an app's notice). Not stamped either when Centralu puts a line of its
      * own in front of it (`rootAppsNotice`, once) */
     fromPerson = false,
     /** A script wrote this (a call with the limited credential, `label` from the connection, §8.1): stored and shown as the script's, handed to

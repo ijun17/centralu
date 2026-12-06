@@ -157,6 +157,8 @@ packages/agent-host/src/apps/external/app-lifecycle.ts @typescript-eslint/no-uns
 packages/agent-host/src/apps/external/app-process.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/apps/external/app-process.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/apps/external/app-start-env.ts @typescript-eslint/no-non-null-assertion 1
+packages/agent-host/src/apps/external/app-template.test-helpers.ts @typescript-eslint/no-non-null-assertion 2
+packages/agent-host/src/apps/external/app-template.test-helpers.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/apps/external/app-template.test.ts @typescript-eslint/no-unnecessary-type-assertion 6
 packages/agent-host/src/apps/external/broker.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/agent-host/src/apps/external/broker.ts @typescript-eslint/no-unsafe-type-assertion 1
@@ -182,8 +184,6 @@ packages/agent-host/src/apps/external/runs.ts @typescript-eslint/no-non-null-ass
 packages/agent-host/src/apps/external/runs.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/apps/external/runtime.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/apps/external/runtime.ts @typescript-eslint/no-unsafe-type-assertion 1
-packages/agent-host/src/apps/external/scaffold.ts @typescript-eslint/no-non-null-assertion 2
-packages/agent-host/src/apps/external/scaffold.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/apps/external/secrets.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/apps/external/stream-transport.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/apps/external/versions.test.ts @typescript-eslint/no-unnecessary-type-assertion 1

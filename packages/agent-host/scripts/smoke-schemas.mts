@@ -96,7 +96,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   // Only sends it and checks the response shape (a full turn is covered by smoke.mjs)
   'agents.send': { sessionId: S, text: 'hi' },
   // Answers even for a nonexistent app — the building session is null, the error bundle is an empty list (M4 C-2, C-6)
-  'apps.builder': { appId: 'no-such-app', projectId: P },
   'apps.errors': { appId: 'no-such-app', projectId: P },
   // A conversation that never opened a view — holds no view (M4 B-1)
   'apps.inlineViews': { sessionId: S },
@@ -200,13 +199,9 @@ const SKIP: Record<string, string> = {
   'apps.closeView': 'needs an instance opened by apps.openView — covered by the same test',
   'apps.viewDocument': 'needs an open view instance — a hub asks it of a linked machine (covered by app-home-view.test.ts with a real app, and links/router.test.ts)',
   'apps.holdViews': 'needs a leased instance opened by apps.openView over a window connection (covered by views/view-host.test.ts and transport/server.test.ts)',
-  'apps.create': 'creates an app folder and its builder session (a real agent) (covered by sessions/create-app.test.ts and app-builder.test.ts)',
-  'apps.createBuilder': 'launches a builder session (a real agent) — same reason as apps.create',
   'apps.check': 'actually launches the app — needs a template app (covered by apps/external/check.test.ts)',
   'apps.viewMessage': 'needs an open inline view from an app tool with a view that the session called (covered by inline-views.test.ts with a real app)',
   'apps.inlineReopen': 'needs a collapsed inline view — covered by the same test (the cap and reopening)',
-  'apps.askBuilder': "feeds a message into the app's builder session (a real agent) (covered by builder-requests.test.ts and platform.contract.test.ts)",
-  'apps.sendError': "needs the app's error bundle and its builder session (a real agent) — covered by builder-requests.test.ts",
   'apps.setSecret': 'needs an app that declares a secret — writes the secret value onto this machine (covered by app-secrets.test.ts with a real app)',
   'apps.importPrepare': "needs a folder or zip to import — writes into the data folder's staging area (covered by apps/external/imports.test.ts and platform.contract.test.ts)",
   'apps.importCommit': 'needs the token from a prepared import — brings the app into the user folder (covered by the same test)',

@@ -156,10 +156,7 @@ export const AdapterCapabilities = z.object({
   sleep: z.boolean().optional(),
   /** Can be kept from the repository's own files (`.cursor/rules`, `AGENTS.md`) when untrusted. Absent: true; false: trusted only */
   keepsRepoFilesOut: z.boolean().optional(),
-  /**
-   * Takes Centralu's role text (`systemPromptAppend`). Absent: true. False: it cannot run a session given one (the
-   * Assistant, an app's builder), nor one that must read no setting files.
-   */
+  /** Takes Centralu's role text (`systemPromptAppend`), absent: true. False: it cannot run the Assistant, nor a session reading no setting files */
   roleText: z.boolean().optional(),
 })
 export type AdapterCapabilities = z.infer<typeof AdapterCapabilities>
@@ -180,12 +177,6 @@ export const ASSISTANT_DEMANDS: LaunchDemands = {
   roleText: true,
 }
 
-/** What an app's builder asks of its tool: a trusted project, and its role text */
-export const BUILDER_DEMANDS: LaunchDemands = {
-  projectTrusted: true,
-  roleText: true,
-}
-
 /**
  * Why `label`'s tool cannot run a session that demands this, or null when it can. The one rule for both sides: the host
  * refuses a launch with it, and a picker shows the same words beside a tool it greys out.
@@ -196,7 +187,7 @@ export function launchRefusal(
   demands: LaunchDemands,
 ): string | null {
   if (caps.roleText === false && (demands.roleText || demands.noSettingFiles)) {
-    return `${label} cannot take Centralu's role instructions yet, so it cannot run the Assistant or an app's builder.`
+    return `${label} cannot take Centralu's role instructions yet, so it cannot run the Assistant.`
   }
   if (caps.keepsRepoFilesOut === false && !demands.projectTrusted) {
     return `${label} cannot be kept from reading a project's own files (such as AGENTS.md and its rules), so it runs only in trusted projects.`

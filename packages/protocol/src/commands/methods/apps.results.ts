@@ -10,9 +10,7 @@ import {
   AppVersions,
   ExternalAppInfo,
   ProjectConsent,
-  SessionId,
 } from '../../entities.js'
-import { SessionInfo } from '../sessions.js'
 
 const AppHomeViewResult = z.object({
   instanceId: z.string(),
@@ -81,16 +79,6 @@ export const appsResults = {
   'apps.runs': z.array(AppRun),
   'apps.restart': z.object({ ok: z.literal(true) }),
   'apps.remove': z.object({ ok: z.literal(true) }),
-  /**
-   * Its building session is stood up too. If that fails the app stays: `builder` is null, `builderError` says why, and
-   * `apps.createBuilder` tries again.
-   */
-  'apps.create': z.object({
-    app: ExternalAppInfo,
-    builder: SessionInfo.nullable(),
-    builderError: z.string().optional(),
-  }),
-  'apps.builder': SessionInfo.nullable(),
   'apps.errors': z.object({ latest: AppErrorBundle.nullable(), recent: z.array(AppErrorBundle) }),
   'apps.reach': AppReach,
   'projectConsents.list': z.array(ProjectConsent),
@@ -98,9 +86,6 @@ export const appsResults = {
   'apps.permissions': z.array(AppPermission),
   'apps.forgetPermission': z.object({ ok: z.literal(true) }),
   'apps.usage': AppUsage,
-  'apps.createBuilder': SessionInfo,
-  'apps.sendError': z.object({ sessionId: SessionId }),
-  'apps.askBuilder': z.object({ sessionId: SessionId }),
   'apps.check': z.object({
     ok: z.boolean(),
     text: z.string(),

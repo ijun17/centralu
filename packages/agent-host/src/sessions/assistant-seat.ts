@@ -1,12 +1,11 @@
 import { errorMessage } from '@cc/protocol'
 import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName, UpdateStatus, UsageHistory, UsageHistoryBy } from '@cc/protocol'
-import { projectNamed, type ProjectLookupTexts } from './project-lookup.js'
+import type { ProjectLookupTexts } from './project-lookup.js'
 import type { HandoffRefused, HandoffResult, LinkedSessions, CentraluTools } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { DelegationHost } from './delegation-host.js'
-import type { AppSessions } from './app-sessions.js'
 import type { ProjectCreation } from './project-creation.js'
 import type { MachineAnswer, MachineRequest } from './machine-flow.js'
 import type { PreferencesAnswer, PreferencesRequest } from './preferences-flow.js'
@@ -25,7 +24,6 @@ export type SeatTexts = {
   noMachineNamed(named: string, nothing: 'added' | 'made'): string
   ownSettings: string
   noSuchSession(id: string): string
-  appMadeHere: string
 }
 
 /**
@@ -33,8 +31,8 @@ export type SeatTexts = {
  * the manager's own operations they call. The manager hands itself over through this (`SessionManager.seat`), so the
  * tools stay one function over a narrow surface rather than a method that sees the whole class.
  */
-export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'askAppProject' | 'createProjectOnMachine' | 'addFolderAsked' | 'addFolderOnMachine'> &
-  Pick<AppSessions, 'createApp'> & Pick<DelegationHost, 'projectTrusted' | 'sessionTexts'> & { readonly seatTexts: SeatTexts; readonly projectLookupTexts: ProjectLookupTexts } & {
+export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'createProjectOnMachine' | 'addFolderAsked' | 'addFolderOnMachine'> &
+  Pick<DelegationHost, 'projectTrusted' | 'sessionTexts'> & { readonly seatTexts: SeatTexts; readonly projectLookupTexts: ProjectLookupTexts } & {
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
   readonly meta: ReadonlyMap<string, SessionInfo>
@@ -210,42 +208,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
       return host.handoff(assistantId, target, { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) }, signal)
     },
 
-    // Creates a new app (M4 C-1b) — a project is referenced by name or id (same as create_session). Rules
-    // are enforced by the runtime's own gate
-    createApp: async (spec, signal) => {
-      let projectId: string | null = null
-      if (spec.project) {
-        // A project of this computer, read as a start reads one; an app is made only here
-        const named = await projectNamed(spec.project, host.store.projects.listProjects(), null, host.projectLookupTexts)
-        if (!named.ok) return named
-        if (!('here' in named)) return { ok: false, error: host.seatTexts.appMadeHere }
-        projectId = named.here.id
-      } else {
-        // Without a project it makes a folder and a project (#1141), asked about as create_project's folder is
-        const refused = await host.askAppProject(assistantId, { id: spec.id, ...(spec.parent ? { parent: spec.parent } : {}) }, signal)
-        if (refused) return { ok: false, error: refused }
-      }
-      try {
-        const { app, builder, builderError } = await host.createApp({
-          projectId,
-          id: spec.id,
-          name: spec.name,
-          description: spec.description,
-          tool: spec.tool,
-          ...(projectId === null && spec.parent ? { parent: spec.parent } : {}),
-        })
-        return {
-          ok: true,
-          appId: app.appId,
-          projectId: app.projectId,
-          dir: app.dir,
-          ...(builder ? { builder: { sessionId: builder.id, name: builder.name } } : {}),
-          ...(builderError ? { builderError } : {}),
-        }
-      } catch (e) {
-        return { ok: false, error: errorMessage(e) }
-      }
-    },
   }
   return tools
 }

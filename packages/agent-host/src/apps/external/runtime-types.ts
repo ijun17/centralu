@@ -94,12 +94,9 @@ export type RuntimeTiming = {
    */
   checkDrainMs: number
   /**
-   * When there is no building session, or it is idle, restarts after this much silence since the last
-   * change in the app folder (C-4). Several saves from an editor collapse into one restart.
+   * Restarts after this much silence since the last change in the app folder (C-4). Several saves from an editor collapse into one restart.
    */
   reloadQuietMs: number
-  /** How long to collect a building session's turn-end notifications (C-4) — a turn ending and a state change arriving back to back still produce one restart */
-  turnEndDebounceMs: number
   /** The interval for the keepalive progress notification sent to a waiting broker call (D) — see the BROKER_KEEPALIVE_MS comment in `broker.ts` */
   brokerKeepaliveMs: number
   /**
@@ -129,7 +126,6 @@ export const DEFAULT_TIMING: RuntimeTiming = {
   logMaxBytes: 1024 * 1024,
   checkDrainMs: 30_000,
   reloadQuietMs: 2_000,
-  turnEndDebounceMs: 300,
   brokerKeepaliveMs: BROKER_KEEPALIVE_MS,
   resumeBusyMs: 3_000,
 }
@@ -169,15 +165,6 @@ export type ExternalAppsDeps = {
    * again once the host restarts.
    */
   permissions?: CapabilityBook
-  /** The template folder a new app is expanded from (C-1). Defaults to the one the product ships (`appTemplateDir`) */
-  templateDir?: string
-  /**
-   * Whether this app's building session is currently mid-turn (C-4) — the host fills it in from
-   * session state. If so, a change to the app folder does not trigger an immediate restart; it waits
-   * for the turn to end (`builderTurnEnded`) instead. If not (edited from an editor), it waits for
-   * things to go quiet.
-   */
-  builderBusy?: (ref: AppRef) => boolean
   /** Handover's (E) limits and download — reduced and replaced with a fake by tests. Uses the product's values if absent */
   handover?: HandoverOptions
   /**

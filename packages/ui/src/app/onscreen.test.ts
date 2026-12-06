@@ -19,10 +19,8 @@ describe('the gust only blows when a session on screen finishes', () => {
     expect(isOnScreen('grid', 'a', ctx)).toBe(false)
   })
 
-  it('pinned screen — the one builder session whose conversation is open beside it (M4 C-5)', () => {
-    expect(isOnScreen('app', 'builder', { ...ctx, builderPaneSessionId: 'builder' })).toBe(true)
-    expect(isOnScreen('app', 'a', { ...ctx, builderPaneSessionId: 'builder' })).toBe(false)
-    expect(isOnScreen('app', 'builder', ctx)).toBe(false)
+  it('pinned screen — no session', () => {
+    expect(isOnScreen('app', 'a', ctx)).toBe(false)
   })
 
   it('the project screen — every session it shows, and only while no session is picked (#203)', () => {

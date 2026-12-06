@@ -807,7 +807,7 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await setApps(page, [app('timer', null, { name: 'Timer' })])
     const group = page.getByTestId('user-apps')
     await expect(group).toContainText('Other apps')
-    // Its New app and Import buttons are gone with "Your apps": those stand at the bottom and in the palette
+    // No New app or Import button stands in it
     await expect(group.getByRole('button', { name: /New app|Import/ })).toHaveCount(0)
     await group.getByTestId('app-row-_user/timer').click()
     const pinned = page.getByTestId('pinned-app-_user/timer')

@@ -2,7 +2,7 @@ import { defaultCapabilities } from '../capabilities.js'
 import { changedFileCount, type DevTab, type NormalizedEvent, type SavedCommand } from '@cc/protocol/client'
 import type { AgentPort, DiagnosticsPort, Platform } from '../ports/index.js'
 import { AgentVersionsMock } from './agent-versions.js'
-import { AppBuilderMock } from './app-builder.js'
+import { AppReachMock } from './app-reach.js'
 import { AppImportsMock } from './app-imports.js'
 import { AppRegistry } from './app-registry.js'
 import { AppSettingsMock } from './app-settings.js'
@@ -61,7 +61,7 @@ export class MockPlatform implements Platform {
   private readonly agentVersionsMock = new AgentVersionsMock(this.clock, this.forward, this.store, this.toolsMock, this.backgroundMock, this.sessionsMock)
   private readonly registry = new AppRegistry(this.forward)
   private readonly assistantMock = new AssistantMock(this.clock, this.store, this.toolsMock)
-  private readonly appBuilderMock = new AppBuilderMock(this.clock, this.forward, this.store, this.projectStore, this.registry, this.toolsMock, this.assistantMock)
+  private readonly appReachMock = new AppReachMock(this.store, this.registry)
   private readonly appImportsMock = new AppImportsMock(this.clock, this.forward, this.registry)
   private readonly appSettingsMock = new AppSettingsMock(this.forward, this.registry)
   private readonly rulesMock = new RulesMock(this.forward)
@@ -99,7 +99,7 @@ export class MockPlatform implements Platform {
   }
   readonly apps = {
     ...this.appsMock.apps,
-    ...this.appBuilderMock.apps,
+    ...this.appReachMock.apps,
     ...this.appSettingsMock.apps,
     ...this.appImportsMock.apps,
   }
@@ -135,8 +135,7 @@ export class MockPlatform implements Platform {
 
   constructor(opts: MockOptions = {}) {
     if (opts.now) this.clock.now = opts.now
-    // An app made or imported without a project lands in a new project folder, as on the host (#1141)
-    this.appBuilderMock.makeProject = (name, parent) => this.projectsMock.projects.create(name, parent)
+    // An app imported without a project lands in a new project folder, as on the host (#1141)
     this.appImportsMock.makeProject = async (name, parent, trusted) => {
       const made = await this.projectsMock.projects.create(name, parent)
       if (!trusted) await this.projectsMock.projects.setTrusted(made.id, false)
@@ -192,7 +191,6 @@ export class MockPlatform implements Platform {
   set externalAppList(value: AppRegistry['externalAppList']) { this.registry.externalAppList = value }
   get appErrors() { return this.registry.appErrors }
   get appRuns() { return this.registry.appRuns }
-  get appBuilders() { return this.registry.appBuilders }
   get pinnedInstances() { return this.registry.pinnedInstances }
   get inlineInstances() { return this.registry.inlineInstances }
   get inlineRecords() { return this.registry.inlineRecords }
@@ -324,16 +322,9 @@ export class MockPlatform implements Platform {
   get appResources() { return this.appsMock.appResources }
   get appResourceReads() { return this.appsMock.appResourceReads }
 
-  // app-builder.ts
-  get appAttachments() { return this.appBuilderMock.appAttachments }
-  get reachAsks() { return this.appBuilderMock.reachAsks }
-  get errorSends() { return this.appBuilderMock.errorSends }
-  get errorReads() { return this.appBuilderMock.errorReads }
-  set errorReads(value: AppBuilderMock['errorReads']) { this.appBuilderMock.errorReads = value }
-  get sendErrorGate() { return this.appBuilderMock.sendErrorGate }
-  set sendErrorGate(value: AppBuilderMock['sendErrorGate']) { this.appBuilderMock.sendErrorGate = value }
-  get createdApps() { return this.appBuilderMock.createdApps }
-  get builderAsks() { return this.appBuilderMock.builderAsks }
+  // app-reach.ts
+  get appAttachments() { return this.appReachMock.appAttachments }
+  get reachAsks() { return this.appReachMock.reachAsks }
 
   // app-settings.ts
   get secretWrites() { return this.appSettingsMock.secretWrites }

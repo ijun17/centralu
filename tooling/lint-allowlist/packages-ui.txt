@@ -56,7 +56,6 @@ packages/ui/src/features/onboarding/Intro.tsx @typescript-eslint/unbound-method 
 packages/ui/src/features/palette/CommandPalette.tsx @typescript-eslint/unbound-method 11
 packages/ui/src/features/pinned-app/AppSecrets.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/pinned-app/CapabilityAsk.tsx @typescript-eslint/unbound-method 1
-packages/ui/src/features/pinned-app/FixBar.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/pinned-app/MessageAsk.tsx @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/pinned-app/PinnedApps.tsx @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/pinned-app/PinnedApps.tsx @typescript-eslint/unbound-method 14
@@ -65,8 +64,6 @@ packages/ui/src/features/pinned-app/dragShield.tsx @typescript-eslint/no-unsafe-
 packages/ui/src/features/pinned-app/slots.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/project/DeleteProjectDialog.tsx @typescript-eslint/no-misused-promises 1
 packages/ui/src/features/project/DeleteProjectDialog.tsx @typescript-eslint/unbound-method 1
-packages/ui/src/features/project/NewAppDialog.tsx @typescript-eslint/no-misused-promises 2
-packages/ui/src/features/project/NewAppDialog.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/project/NewSessionDialog.tsx @typescript-eslint/no-misused-promises 1
 packages/ui/src/features/project/NewSessionDialog.tsx @typescript-eslint/unbound-method 4
 packages/ui/src/features/project/ProjectView.tsx @typescript-eslint/unbound-method 5

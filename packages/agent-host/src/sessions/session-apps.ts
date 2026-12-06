@@ -25,12 +25,8 @@ import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from './app-call
  * door too.
  */
 
-/**
- * The shape of a session needed to decide which apps to attach — this is the whole of what
- * decision 4 sees. `builderOf` is the app that session is building (M4 C-3): a building session
- * always receives its own app.
- */
-export type AppSessionKey = { id: string; kind: SessionKind; projectId: string | null; builderOf?: AppRef | null }
+/** The shape of a session needed to decide which apps to attach — this is the whole of what decision 4 sees */
+export type AppSessionKey = { id: string; kind: SessionKind; projectId: string | null }
 
 /** The number of early-returned calls one session may hold — past this, the oldest finished ones are dropped first */
 const DETACHED_PER_SESSION = 50
@@ -100,8 +96,7 @@ export type OnDemandApps = {
 
 /**
  * Decision 4's scope, apart from the app's state: whether this session is ever given this app. The
- * assistant gets the user-folder apps, a project's sessions that project's apps (its root app included),
- * and a building session its own app as well (see `refsFor`).
+ * assistant gets the user-folder apps, a project's sessions that project's apps (its root app included).
  *
  * Not the root apps for the Assistant (#1205): each one was its own MCP server in every Assistant
  * request, so the list grew with every project the person trusted (#1141 had given them all). It finds and
@@ -110,10 +105,7 @@ export type OnDemandApps = {
  * promised from the start.
  */
 function givesApp(session: AppSessionKey, app: Pick<ExternalAppInfo, 'appId' | 'projectId'>): boolean {
-  return (
-    (isAssistantKind(session.kind) ? app.projectId === null : session.projectId !== null && app.projectId === session.projectId) ||
-    (session.builderOf != null && sameApp(session.builderOf, app))
-  )
+  return isAssistantKind(session.kind) ? app.projectId === null : session.projectId !== null && app.projectId === session.projectId
 }
 
 /**
@@ -328,15 +320,13 @@ export class SessionAppsHub {
   }
 
   /**
-   * A session moved into a project behind its handle's back (#1141: a user-folder app's builder or agent, when the app's
-   * folder became a project in place). The live attachment's view of the session follows — its project, and the app it
-   * builds now under that project — and is counted again, so the builder is given its own app without a restart.
+   * A session moved into a project behind its handle's back (#1141: a user-folder app's agent, when the app's folder became
+   * a project in place). The live attachment's view of the session follows its project.
    */
   sessionMoved(sessionId: string, projectId: string): void {
     const a = this.live.get(sessionId)
     if (!a) return
     a.session.projectId = projectId
-    if (a.session.builderOf && a.session.builderOf.projectId === null) a.session.builderOf = { projectId, appId: a.session.builderOf.appId }
   }
 
   /** Creates the attachment for one handle — handed to the adapter, and closed by the adapter when the handle closes */

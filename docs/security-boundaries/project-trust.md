@@ -5,7 +5,7 @@
 No session of any tool starts or wakes in a project the person has not trusted. The check is one place,
 `startFit` in `session-start.ts`, which every start and wake passes through: a new session, a wake or
 resume, a fork, a handoff's successor, a session `sessions start` starts in its caller's project or in
-another, an app's builder and agent, a worktree child, and the host's own restarts. It refuses in the trust
+another, an app's agent, a worktree child, and the host's own restarts. It refuses in the trust
 sentence (`ProjectRegistry.trustGate`, boundary "starting sessions"), before any process starts. The
 Assistant, coordinators and user-folder app sessions belong to no project and are not gated. The `auto`
 preset does not open this gate, nor any other trust gate: it waives approval cards, not the person's trust.
@@ -30,8 +30,7 @@ new empty folder the Assistant makes with `create_project` in the default locati
 is made and trusted at once, with no card: it holds nothing to run. Given a `parent`, the folder may sit inside
 an untrusted project or repository whose files (its git config and hooks, an ancestor `CLAUDE.md`) a trusted
 session there would read, so the card stays, under both presets (`cardFor`: `askHost` with no `action`); so it does when the
-default location lies inside an untrusted project on this computer (a home folder added as a project), and
-`create_app` without a project follows the same rule. A linked machine's projects are not read from here, so
+default location lies inside an untrusted project on this computer (a home folder added as a project). A linked machine's projects are not read from here, so
 there the default location is taken as inside none: the one case left to that machine's person. A clone (`create_project` with `git`) holds someone else's files, so
 it keeps its card and stays untrusted until the person trusts it.
 
@@ -55,13 +54,12 @@ session is, not from whether it carries Centralu's own tools (#152). Only the As
 coordinators read no settings files, trusted or not: they belong to no project and work in a folder
 other sessions can write to (in Claude, `settingSources: []`, which leaves out `~/.claude` too, except
 the person's own `defaultMode`, carried under `ask` since #382; in Codex, their folder is marked
-`untrusted` and `project_doc_max_bytes = 0`, while `~/.codex` still loads). Agents a session started (in its folder or a worktree) and the builders of project apps follow their project's trust
-like any worker. The builder of a user-folder app counts as trusted, because that folder is the user's own
+`untrusted` and `project_doc_max_bytes = 0`, while `~/.codex` still loads). Agents a session started (in its folder or a worktree) follow their project's trust like any worker
 (decision 3).
 
 The same switch decides whether the project's apps may run (M4 decision 3; [apps/trust-lifecycle-calls.md](../apps/trust-lifecycle-calls.md#trust)).
 An untrusted project's apps are discovered and listed with the reason, but never started, never
-attached to a session, and every call to them is refused; no app or builder is created there.
+attached to a session, and every call to them is refused.
 Trust is re-read at every app call, not only when an app is attached (`runtime.ts` `call`,
 `session-apps.ts`; tests "an app in an untrusted project never starts even when a request
 arrives", "turning off trust immediately stops a running app", "a call after trust is lost is

@@ -5,7 +5,7 @@ import { RESERVED_APP_IDS, type AdapterCapabilities, type ToolName } from '@cc/p
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { codeIntelligenceOff, isAppAgent, isOrdinary, type CodeIntelligenceFacts, type SessionFacts } from './session-facts.js'
+import { codeIntelligenceOff, isAppAgent, isOrdinary, wasBuilder, type CodeIntelligenceFacts, type SessionFacts } from './session-facts.js'
 
 /** An ordinary session in a project; each case overrides what makes it different */
 const facts = (over: Partial<SessionFacts> = {}): SessionFacts => ({ kind: 'worker', projectId: 'p1', appId: null, builder: false, ...over })
@@ -30,6 +30,18 @@ describe('isAppAgent and isOrdinary', () => {
     for (const reserved of RESERVED_APP_IDS) expect(isOrdinary(facts({ appId: reserved }))).toBe(true)
     // The builder rule stands on its own: a builder slot is enough, whatever the row's app id says
     for (const appId of [null, ...RESERVED_APP_IDS]) expect(isOrdinary(facts({ appId, builder: true }))).toBe(false)
+  })
+
+  it("a builder an earlier build stored is not an app's agent; an app's own agent still is, and an unreadable map names none", () => {
+    const stored = JSON.stringify({ 'p1/app-notes': 'b1', '_user/todo': 'u1' })
+    const asAgent = (stored: string | null, m: { id: string; appId: string | null; projectId: string | null }) =>
+      isAppAgent({ kind: 'worker', appId: m.appId, builder: wasBuilder(stored, m) })
+    expect(asAgent(stored, { id: 'b1', appId: 'app-notes', projectId: 'p1' })).toBe(false)
+    expect(asAgent(stored, { id: 'u1', appId: 'todo', projectId: null })).toBe(false)
+    // Another session of the same app, the same id under another app or project: the app's own agents
+    expect(asAgent(stored, { id: 'a1', appId: 'app-notes', projectId: 'p1' })).toBe(true)
+    expect(asAgent(stored, { id: 'b1', appId: 'app-notes', projectId: 'p2' })).toBe(true)
+    for (const unread of [null, 'not json', '"x"']) expect(asAgent(unread, { id: 'b1', appId: 'app-notes', projectId: 'p1' })).toBe(true)
   })
 })
 
@@ -92,7 +104,7 @@ describe('through the manager: the same role under either tool and any preset', 
 })
 
 describe('codeIntelligenceOff — which sessions start without a language server (#686)', () => {
-  const ci = (over: Partial<CodeIntelligenceFacts> = {}): CodeIntelligenceFacts => ({ kind: 'worker', appId: null, builder: false, askedBy: null, forkedFrom: null, ...over })
+  const ci = (over: Partial<CodeIntelligenceFacts> = {}): CodeIntelligenceFacts => ({ kind: 'worker', appId: null, askedBy: null, forkedFrom: null, ...over })
 
   it('a child starts without it: one sessions start started, a fork, an agent an app asked for', () => {
     expect(codeIntelligenceOff(ci({ askedBy: 'parent' }))).toBe(true)
@@ -112,8 +124,6 @@ describe('codeIntelligenceOff — which sessions start without a language server
   it("sessions the person starts keep the person's own setting, whatever else they are", () => {
     expect(codeIntelligenceOff(ci())).toBe(false)
     expect(codeIntelligenceOff(ci({ kind: 'orchestrator' }))).toBe(false)
-    // A builder session is the person's own work on their app, not an app's agent
-    expect(codeIntelligenceOff(ci({ appId: 'app-notes', builder: true }))).toBe(false)
     // The removed control app's stamp is not an external app's agent (#372)
     expect(codeIntelligenceOff(ci({ appId: RESERVED_APP_IDS[0]! }))).toBe(false)
   })

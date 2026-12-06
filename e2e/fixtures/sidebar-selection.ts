@@ -202,7 +202,13 @@ export function sidebarSelectionTests(): void {
         m.setExternalApps([
           { appId: 'timer', projectId: null, dir: '/mock/data/apps/timer', name: 'Timer', version: '0.1.0', description: null, home: 'show', trusted: true, status: 'stopped', error: null, warnings: [] },
         ])
-        return (await m.apps.createBuilder('timer', null, 'claude')).id as string
+        // A builder session an earlier build made for the app: a session of no project under its app id. A row of its own,
+        // as the host lists it: a second `session_created` for a session the window holds takes only its project
+        const made = await m.agents.createSession({ projectId: (await m.projects.list())[0].id, cwd: '/mock/data/apps/timer', tool: 'claude', permissionPreset: 'auto' })
+        const session = { ...m.sessions.get(made.id), id: 'timer-builder-1', projectId: null, appId: 'timer', name: 'Timer · builder', autoNamed: false }
+        m.sessions.set(session.id, session)
+        m.emit({ type: 'session_created', sessionId: session.id, session })
+        return session.id as string
       })
       // As the host sends them: an agent the app's run_agent stood up, waiting on an approval; a foreman of the removed
       // control app; an agent of a user-folder app that has since been removed
@@ -256,17 +262,19 @@ export function sidebarSelectionTests(): void {
           )!.id,
       )
       const ordinary = await newSession(page, 'alpha')
+      // The project's app, and the builder session an earlier build made for it
       const builder = await page.evaluate(
-        async (id) =>
-          (
-            await (window as any).__mock.apps.create({
-              projectId: id,
-              id: 'timer',
-              name: 'Timer',
-              tool: 'claude',
-            })
-          ).builder.id as string,
-        projectId,
+        ([pid, base]) => {
+          const m = (window as any).__mock
+          m.setExternalApps([
+            { appId: 'timer', projectId: pid, dir: '/tmp/alpha/.centralu/apps/timer', name: 'Timer', version: '0.1.0', description: null, home: 'show', trusted: true, status: 'stopped', error: null, warnings: [] },
+          ])
+          const session = { ...m.sessions.get(base), id: 'timer-builder-1', appId: 'timer', name: 'Timer · builder', autoNamed: false }
+          m.sessions.set(session.id, session)
+          m.emit({ type: 'session_created', sessionId: session.id, session })
+          return session.id as string
+        },
+        [projectId, ordinary],
       )
       const [appAgent, removedAppAgent, startedAgent, worktree, builderChild] = await page.evaluate(
         ([id, parent, builder]) => {
@@ -335,12 +343,12 @@ export function sidebarSelectionTests(): void {
       const projectId = await page.evaluate(
         () => (Object.values((window as any).__store.getState().projects) as { id: string; name: string }[]).find((project) => project.name === 'alpha')!.id,
       )
-      const builder = await page.evaluate(
-        async (id) => (await (window as any).__mock.apps.create({ projectId: id, id: 'timer', name: 'Timer', tool: 'claude' })).builder.id as string,
-        projectId,
-      )
+      const base = await newSession(page, 'alpha')
       await page.evaluate(([id, base]) => {
         const mock = (window as any).__mock
+        mock.setExternalApps([
+          { appId: 'timer', projectId: id, dir: '/tmp/alpha/.centralu/apps/timer', name: 'Timer', version: '0.1.0', description: null, home: 'show', trusted: true, status: 'stopped', error: null, warnings: [] },
+        ])
         const session = {
           ...mock.sessions.get(base),
           id: 'timer-finished-1',
@@ -353,7 +361,7 @@ export function sidebarSelectionTests(): void {
         }
         mock.sessions.set(session.id, session)
         mock.emit({ type: 'session_created', sessionId: session.id, session })
-      }, [projectId, builder])
+      }, [projectId, base])
 
       await expect(page.getByTestId('app-session-row-timer-finished-1')).toContainText('Timer · finished')
       await expect(page.getByTestId(`app-row-${projectId}/timer`).getByTestId('app-row-hint')).toHaveCount(0)

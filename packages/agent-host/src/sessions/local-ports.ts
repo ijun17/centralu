@@ -137,7 +137,7 @@ export function localApps(host: LocalPortsHost): AppsPort {
     // An app it can edit (design §6 "app check"), which the runtime's own gate checks
     check: async (caller, app) => {
       const self = host.meta.get(caller)
-      const ref = self ? host.appSessions.editableApp(self, host.cwdFor(self), app) : { refused: host.localPortsTexts.callerGoneLower }
+      const ref = self ? host.appSessions.editableApp(host.cwdFor(self), app) : { refused: host.localPortsTexts.callerGoneLower }
       if ('refused' in ref) return { ok: false, text: ref.refused, ...('notEditable' in ref && ref.notEditable ? { notEditable: true as const } : {}) }
       const r = await host.appSessions.checkApp(ref)
       return { ok: true, checked: { app: ref.appId, restarted: r.restarted, findings: r.findings, notes: r.notes } }

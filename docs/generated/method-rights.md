@@ -38,11 +38,7 @@ With the limited credential: runs.
 - `agents.worktreeStatus`
 - `approvals.deleteRule`
 - `approvals.rules`
-- `apps.askBuilder`
-- `apps.builder`
 - `apps.check`
-- `apps.create`
-- `apps.createBuilder`
 - `apps.errors`
 - `apps.forgetPermission`
 - `apps.inlineViews`
@@ -53,7 +49,6 @@ With the limited credential: runs.
 - `apps.restoreVersion`
 - `apps.review`
 - `apps.runs`
-- `apps.sendError`
 - `apps.usage`
 - `apps.versions`
 - `assistant.configure`

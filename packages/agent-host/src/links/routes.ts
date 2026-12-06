@@ -69,7 +69,6 @@ const projectInfo: ResultFix = (r, q) => q.project(r)
 const terminal: ResultFix = (r, q) => q.terminal(r)
 const run: ResultFix = (r, q) => q.run(r)
 const appInfo: ResultFix = (r, q) => q.app(r)
-const builderSession = fields({ sessionId: id })
 /** A linked machine's rows keyed by session or project name ids of its own: the hub qualifies them like any other id */
 const historyResult: ResultFix = (r, q) => {
   if (!isObj(r) || (r.by !== 'session' && r.by !== 'project') || !Array.isArray(r.rows)) return r
@@ -90,7 +89,7 @@ const usageResult = fields({ cache: fields({ windows: each(fields({ sessions: ea
  * script's such call to a machine. rpc.ts's `scriptAuthor` is typed to take one of these names, so a caller has to name one; the
  * tie is in the types only (a listed name with no caller, or a caller naming another call, is not flagged)
  */
-const SCRIPT_TEXT_CALLS = ['agents.createSession', 'agents.send', 'apps.askBuilder', 'apps.sendError'] as const satisfies readonly RpcMethodName[]
+const SCRIPT_TEXT_CALLS = ['agents.createSession', 'agents.send'] as const satisfies readonly RpcMethodName[]
 export type ScriptTextCall = (typeof SCRIPT_TEXT_CALLS)[number]
 export const SCRIPT_TEXT: ReadonlySet<string> = new Set<RpcMethodName>(SCRIPT_TEXT_CALLS)
 
@@ -252,16 +251,11 @@ export const ROUTES: { readonly [M in RpcMethodName]: Route } = {
   'apps.runs': app(each((r, q) => q.appRun(r))),
   'apps.restart': app(),
   'apps.remove': app(),
-  'apps.create': project(fields({ app: appInfo, builder: sessionInfo })),
-  'apps.builder': app(sessionInfo),
-  'apps.createBuilder': app(sessionInfo),
   'apps.errors': app((r, q) => q.errorBundles(r)),
   'apps.permissions': app(),
   'apps.forgetPermission': app(),
   'apps.usage': app(),
-  'apps.sendError': app(builderSession),
   // It may name the view it came from, whose instance is qualified like any view's (plan §11)
-  'apps.askBuilder': { kind: 'view', keys: ['projectId', 'instanceId'], orMachine: true, result: builderSession },
   'apps.check': project(),
   'apps.setShared': project(),
   'apps.setOff': project(),

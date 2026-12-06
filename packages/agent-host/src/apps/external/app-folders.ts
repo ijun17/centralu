@@ -1,29 +1,26 @@
-import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { removeDataQuietly } from '../../dev-services/data-folder.js'
-import { USER_APP_SCOPE, appKeyOf, type ExternalAppInfo } from '@cc/protocol'
+import { join } from 'node:path'
+import { appKeyOf, type ExternalAppInfo } from '@cc/protocol'
 import type { AppLifecycle } from './app-lifecycle.js'
 import type { AppEntry } from './app-entry.js'
 import { MANIFEST_FILE, MANIFEST_VERSION, appIdRefusal, parseManifest } from './manifest.js'
-import { AppFolderTaken, nameTaken, placeAppFolder } from './placement.js'
+import { AppFolderTaken, placeAppFolder } from './placement.js'
 import type { AppRef } from './ref.js'
 import type { ExternalAppsDeps } from './runtime-types.js'
-import { appTemplateDir, oneLine, scaffoldApp } from './scaffold.js'
 import { AppUnavailableError } from './unavailable.js'
 import { realOs } from '../../os/real.js'
 
 /**
- * Making and removing an app folder (M4 A-7, C-1b) — an approved MCP server turned into an app, a
- * new app from the template, and a user-folder app moved to the trash. The bodies of the runtime's
- * doors (`ExternalApps.installUserApp`, `createApp`, `removeUserApp`); where a folder goes and how
+ * Making and removing an app folder (M4 A-7) — an approved MCP server turned into an app, and a
+ * user-folder app moved to the trash. The bodies of the runtime's doors (`ExternalApps.installUserApp`,
+ * `removeUserApp`); where a folder goes and how
  * it is written is `placement.ts`.
  */
 
 /** What these doors reach in the runtime (`ExternalApps.folderHost`) */
 export type FoldersHost = {
   disposed(): boolean
-  readonly deps: Pick<ExternalAppsDeps, 'dataRoot' | 'reservedIds' | 'projects' | 'templateDir'>
+  readonly deps: Pick<ExternalAppsDeps, 'dataRoot' | 'reservedIds' | 'projects'>
   hasScope(key: string): boolean
   rescan(key: string): void
   refresh(): void
@@ -41,7 +38,6 @@ export type FoldersHost = {
 }
 
 export type UserAppSpec = { id: string; name: string; description: string; server: { command: string; args: string[] } }
-export type NewAppSpec = { projectId: string | null; id: string; name: string; description?: string }
 /** Where a new app project goes (#1141): its folder, checked free by the caller, and whether its parent is the default one to make */
 export type AppProjectTarget = { path: string; isDefault: boolean }
 
@@ -103,90 +99,6 @@ export function installUserApp(host: FoldersHost, spec: UserAppSpec): ExternalAp
   const made = host.find(ref)
   if (!made) throw new AppUnavailableError(`The app folder was written, but discovery did not find it: ${dir}`)
   return host.info(made)
-}
-
-/**
- * Creates a new app from the template (M4 C-1b): "New app" (`apps.create`) and the Assistant's `create_app` use this door. A project app
- * goes to `<project>/.centralu/apps/<id>/` (committed, shared with the team: decision 1's default), a user-folder app (`projectId: null`)
- * to `<data folder>/apps/<id>/`. Refused before the folder is created:
- *   - **the name** (`newAppIdProblem`: #93's characters, the `centralu` reservation and a ban on the `app-` prefix: discovery still reads it in a hand-made app, a new one has no reason to carry it)
- *   - **an untrusted project**: an app there never starts (decision 3), and a building session would spin its wheels on one it can create but never run
- *   - **an id that already exists**: even a folder with an invalid manifest belongs to a person or an agent
- * Written like `installUserApp` (`placeAppFolder`); the parent is created one segment at a time through the path guard (`ensureDirInside`,
- * which stops at a `.centralu` link out of the project). Rescanned right after writing, as watching might not look at that location yet.
- * **This never starts it.**
- */
-export function createApp(host: FoldersHost, spec: NewAppSpec): ExternalAppInfo {
-  if (host.disposed()) throw new AppUnavailableError('The app runtime has shut down')
-  const { name, description } = newAppText(host, spec)
-
-  // Trust is read from the single source of truth (the store) every time this is called — never from the runtime's own copy of scope
-  let root = host.deps.dataRoot
-  if (spec.projectId !== null) {
-    const project = host.deps.projects().find((p) => p.id === spec.projectId)
-    if (!project) throw new AppUnavailableError(`There is no such project: ${spec.projectId}`)
-    if (!project.trusted) {
-      throw new AppUnavailableError('Centralu does not make apps in a project it does not trust — an app is code that runs on this machine, so trust the project first')
-    }
-    root = project.path
-  }
-  const key = spec.projectId ?? USER_APP_SCOPE
-  if (host.hasScope(key)) host.rescan(key)
-  else host.refresh()
-
-  const ref: AppRef = { projectId: spec.projectId, appId: spec.id }
-  const exists = (dir: string) => new AppUnavailableError(`An app "${spec.id}" already exists (${dir}) — use another id`)
-  const held = host.find(ref)
-  if (held) throw exists(held.dir)
-
-  let dir: string
-  try {
-    dir = placeAppFolder(root, spec.projectId, spec.id, (staging) => {
-      scaffoldApp(host.deps.templateDir ?? appTemplateDir(), staging, { id: spec.id, name, description })
-    })
-  } catch (err) {
-    // Even a folder with an invalid manifest belongs to a person or an agent: never overwritten
-    if (err instanceof AppFolderTaken) throw exists(err.dir)
-    throw new AppUnavailableError(`Could not make the app folder: ${(err as Error).message}`)
-  }
-  mkdirSync(host.dataDirOf(ref), { recursive: true })
-  host.rescan(key)
-  const made = host.find(ref)
-  if (!made) throw new AppUnavailableError(`The app folder was made, but discovery did not find it: ${dir}`)
-  return host.info(made)
-}
-
-/** The checks every new app passes before anything is written (C-1b): its id, its name; and the one-line texts it gets */
-function newAppText(host: Pick<FoldersHost, 'deps'>, spec: { id: string; name: string; description?: string }): { name: string; description: string } {
-  const refusal = appIdRefusal(spec.id, host.deps.reservedIds, { newName: true })
-  if (refusal) throw new AppUnavailableError(refusal)
-  const name = oneLine(spec.name)
-  if (!name) throw new AppUnavailableError('The app needs a name')
-  return { name, description: oneLine(spec.description ?? '') || `${name} (a Centralu app)` }
-}
-
-/**
- * Writes a new app project's folder (#1141): the template expanded at `target.path`, whose root is then the app. The
- * caller registers it as a project afterwards; until then no scan reads it, and it is written in a dot-named sibling
- * first and renamed into place anyway, so the folder never stands half made. The id and name are refused the same as
- * any new app's, before anything is written; the default parent (`~/Centralu`) is made when missing, a parent the
- * person chose is not. A name taken since the caller checked is refused, never written over. **This starts nothing.**
- */
-export function writeAppProject(host: Pick<FoldersHost, 'deps' | 'disposed'>, target: AppProjectTarget, spec: { id: string; name: string; description?: string }): void {
-  if (host.disposed()) throw new AppUnavailableError('The app runtime has shut down')
-  const { name, description } = newAppText(host, spec)
-  const parent = dirname(target.path)
-  if (target.isDefault) mkdirSync(parent, { recursive: true })
-  if (nameTaken(target.path)) throw new AppUnavailableError(`Something is already at ${target.path} — choose another id or folder`)
-  const staging = join(parent, `.${spec.id}.${randomUUID()}`)
-  try {
-    scaffoldApp(host.deps.templateDir ?? appTemplateDir(), staging, { id: spec.id, name, description })
-    if (nameTaken(target.path)) throw new Error(`something appeared at ${target.path} meanwhile`)
-    realOs().files.renameSync(staging, target.path)
-  } catch (err) {
-    removeDataQuietly(staging, '[apps]')
-    throw new AppUnavailableError(`Could not make the app folder: ${(err as Error).message}`)
-  }
 }
 
 /** Where a user-folder app's folder goes in `app-trash/` at this moment (`<id>-<ms>`) */

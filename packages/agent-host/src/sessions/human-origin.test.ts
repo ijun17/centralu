@@ -83,7 +83,7 @@ describe('nothing else is stamped', () => {
     )
   })
 
-  it('a send with no flag: a builder request or a Centralu frame the host sends on the person\'s click', async () => {
+  it('a send with no flag: a Centralu frame the host sends on the person\'s click', async () => {
     const s = await session()
     await mgr.inputs.send(s.id, '[Centralu] A frame')
     expect(adapter.last!.origins).toEqual([undefined])

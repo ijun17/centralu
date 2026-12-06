@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -175,18 +175,6 @@ describe('the spec generation is remembered per app (S-4)', () => {
     expect(second, 'the check restarted the app').toBeDefined()
     expect(methodsOf(first!.pid)).toContain('server/discover')
     expect(methodsOf(second!.pid)).toContain('server/discover')
-  })
-
-  it("a reload on a changed folder at the builder's turn end probes the generation again", async () => {
-    const dir = plant('notes')
-    make({ turnEndDebounceMs: 10 })
-    await rt.tools(ref('notes'))
-    writeFileSync(join(dir, 'notes.txt'), 'edited by the builder')
-    rt.builderTurnEnded(ref('notes'))
-    await until(() => starts('notes').length, (n) => n === 2)
-    const second = starts('notes')[1]!.pid
-    await until(() => methodsOf(second), (m) => m.includes('tools/list'))
-    expect(methodsOf(second)).toContain('server/discover')
   })
 })
 

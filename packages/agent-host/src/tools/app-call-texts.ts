@@ -47,6 +47,6 @@ export const ATTACH_TEXTS: AttachTexts = {
 }
 
 export const APP_CHECK_TEXTS: AppCheckTexts = {
-  noAppToCheck: 'no app is in your folder and you are building none.',
-  notEditable: (given) => `${JSON.stringify(given)} is not in your folder and you did not make it. You can check only apps you can edit.`,
+  noAppToCheck: 'no app is in your folder.',
+  notEditable: (given) => `${JSON.stringify(given)} is not in your folder. You can check only apps you can edit.`,
 }

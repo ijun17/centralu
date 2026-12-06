@@ -46,7 +46,7 @@ whether it has tools. Worker-originated records are excluded from
 privileged conversation memory. Text `sessions read` and `sessions find` show is framed as structured
 untrusted data, not human authorization, including what one ordinary session reads of
 another. A session reads every session but an Assistant's, here and on
-the linked machines (#984, #1941, the role table's `reads`): coordinators', app sessions' (a builder, an agent an app asked for) and those with no
+the linked machines (#984, #1941, the role table's `reads`): coordinators', app sessions' (an agent an app asked for) and those with no
 project included, each row of a project nobody trusted marked "(not trusted)". No session reads an Assistant's
 conversation, the person's own talk with it. What the Assistant says to another session is that session's: the
 Assistant's own agents (no project; their first message is its brief) are read like any session, and a brief, a
@@ -82,7 +82,7 @@ started inside a Claude session would otherwise hand its children that session's
 This is not opened by `auto` (it narrows #603 for this one control, as the mailbox plan's slice 0 decided,
 `docs/plans/mailbox.md` §9.6): two `auto` sessions are the same permission class, the CLI's default delivers between
 them at once, and that would reach another Centralu session past the relations, the record and the guards its own
-messaging keeps. The controls cover workers, assistants, coordinators, worktree managers, builders, app agents,
+messaging keeps. The controls cover workers, assistants, coordinators, worktree managers, app agents,
 children `sessions start` started and resumed sessions, including fresh keeper processes.
 
 What holds, and what does not, said plainly (CLI 2.1.263 to 2.1.299 read and measured):

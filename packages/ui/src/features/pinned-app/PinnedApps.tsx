@@ -10,10 +10,6 @@ import { AppIcon, CloseIcon } from '../../components/icons.jsx'
 import { RunsPanel } from './RunsPanel.jsx'
 import { MessageAsk } from './MessageAsk.jsx'
 import { useMessageAsk } from './useMessageAsk.js'
-import { BuilderPane } from './BuilderPane.jsx'
-import { ErrorTail } from './ErrorTail.jsx'
-import { FixBar } from './FixBar.jsx'
-import { useAppBuilder } from './useAppBuilder.js'
 import { UpdatedCue } from './UpdatedCue.jsx'
 import { SecretsPanel, missingSecrets } from './AppSecrets.jsx'
 import { ReviewAndEnable } from '../app-share/ReviewAndEnable.jsx'
@@ -65,7 +61,7 @@ export function PinnedApps() {
 }
 
 function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
-  // What only the app view has — the header, the side panels, the builder beside it
+  // What only the app view has — the header and the side panels
   const visible = mode === 'full'
   const section = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -105,44 +101,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
   // The Versions panel (M4 E-1): snapshots and a way back for a user-folder app; git's commits (read-only) for a project app
   const [versionsOpen, setVersionsOpen] = useState(false)
   const missing = missingSecrets(app)
-  // The builder session (C-5): the input row sends into it; its conversation opens beside the view (BuilderPane)
-  const builder = useAppBuilder(pv.projectId, pv.appId, pv.machine)
-  const [builderOpen, setBuilderOpen] = useState(false)
-  // A builder's conversation beside the view is on screen: its turn ending is a breeze, not a card (`isOnScreen`)
-  const setBuilderPane = useStore((s) => s.setBuilderPane)
-  const paneSession = builderOpen && visible && builder.id ? builder.id : null
-  useEffect(() => {
-    if (!paneSession) return
-    setBuilderPane(paneSession)
-    return () => {
-      if (useStore.getState().builderPaneSessionId === paneSession) setBuilderPane(null)
-    }
-  }, [paneSession, setBuilderPane])
-  // "Show the conversation" (FixBar, ErrorTail): a slot draws no pane (too narrow for 380px beside the app), so from a
-  // panel it opens the app view with the pane, through `openApp` like the panel's Open (on the grid, the app's own view, #288)
-  const openApp = useStore((s) => s.openApp)
-  // Builder and Runs open in place in the app view, else open it with the panel asked. A linked machine's user-folder
-  // app names its machine too (#82), or this computer's app of the same id would open
-  const showPanel = (panel: 'builder' | 'runs') => {
-    if (visible) (panel === 'builder' ? setBuilderOpen : setRunsOpen)(true)
-    else openApp(pv.projectId, pv.appId, { builder: panel === 'builder', runs: panel === 'runs', machine: pv.machine })
-  }
-  const showBuilder = () => showPanel('builder')
-  const showRuns = () => showPanel('runs')
-  const paneAsked = useStore((s) => s.builderPaneFor === pv.key)
-  const takePaneAsk = useStore((s) => s.takeBuilderPaneFor)
-  useEffect(() => {
-    if (!paneAsked || !visible) return
-    setBuilderOpen(true)
-    takePaneAsk(pv.key)
-  }, [paneAsked, visible, pv.key, takePaneAsk])
-  const runsAsked = useStore((s) => s.runsPanelFor === pv.key)
-  const takeRunsAsk = useStore((s) => s.takeRunsPanelFor)
-  useEffect(() => {
-    if (!runsAsked || !visible) return
-    setRunsOpen(true)
-    takeRunsAsk(pv.key)
-  }, [runsAsked, visible, pv.key, takeRunsAsk])
   // The view's `ui/message` (B-4) waits while MessageAsk asks which session (useMessageAsk); nothing goes before the pick
   const sendViewMessage = useStore((s) => s.sendViewMessage)
   const { ask, onMessage, take, settle: settleAsk } = useMessageAsk()
@@ -285,23 +243,9 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
               Changed · Reload
             </button>
           )}
-          {builder.id && (
-            <button
-              type="button"
-              className={`ml-auto rounded-md px-2 py-0.5 text-xs transition-colors ${
-                builderOpen ? 'bg-surface-hover text-ink' : 'text-ink-faint hover:bg-surface-hover/50 hover:text-ink'
-              }`}
-              aria-pressed={builderOpen}
-              onClick={() => setBuilderOpen((v) => !v)}
-              data-testid="pinned-builder-toggle"
-              title="The builder session's conversation, beside this app"
-            >
-              Builder
-            </button>
-          )}
           <button
             type="button"
-            className={`${builder.id ? '' : 'ml-auto '}rounded-md px-2 py-0.5 text-xs transition-colors ${
+            className={`ml-auto rounded-md px-2 py-0.5 text-xs transition-colors ${
               runsOpen ? 'bg-surface-hover text-ink' : 'text-ink-faint hover:bg-surface-hover/50 hover:text-ink'
             }`}
             aria-pressed={runsOpen}
@@ -374,12 +318,8 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col p-2">
           <Body app={app} pv={pv} frame={frame} onRestart={() => void onRestart()} onMessage={onMessage} />
-          <ErrorTail app={app} builder={builder} onShowBuilder={showBuilder} onShowRuns={showRuns} />
-          <FixBar app={app} pv={pv} builder={builder} onShowBuilder={showBuilder} />
           {ask && <MessageAsk appTitle={app?.title ?? pv.appId} projectId={pv.projectId} ask={ask} onAnswer={(id) => void answer(id)} />}
         </div>
-        {/* Drawn only while visible — if the focus view drew the same session while this is hidden, one conversation would stand in two panels */}
-        {builderOpen && visible && builder.id && <BuilderPane sessionId={builder.id} onClose={() => setBuilderOpen(false)} />}
         {visible && runsOpen && <RunsPanel appId={pv.appId} projectId={pv.projectId} machine={pv.machine} />}
         {visible && secretsOpen && app && <SecretsPanel app={app} />}
         {visible && versionsOpen && app && <VersionsPanel app={app} />}

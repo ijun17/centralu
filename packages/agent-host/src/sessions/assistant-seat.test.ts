@@ -54,7 +54,6 @@ beforeEach(() => {
     seatTexts: SEAT_TEXTS,
     projectLookupTexts: PROJECT_LOOKUP_TEXTS,
     createProjectAsked: vi.fn(),
-    askAppProject: vi.fn(async () => null),
     createProjectOnMachine: vi.fn(),
     addFolderAsked: vi.fn(),
     addFolderOnMachine: vi.fn(),
@@ -67,7 +66,6 @@ beforeEach(() => {
     housekeepingRequest: vi.fn(),
     handoff: vi.fn(async () => ({ ok: false as const, refused: { why: 'failed' as const, error: 'reached the flow' } })),
     usageHistory: vi.fn(() => ({ by: 'session' as const, readings: [], rows: [] })),
-    createApp: vi.fn(),
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
   }
 })

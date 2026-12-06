@@ -118,7 +118,7 @@ Codex starts no language server.
 **Code intelligence is off for a child.** `codeIntelligenceOff` (sessions/session-facts.ts) is the rule: a child
 (`isChildSession`: a started child, a fork, an app's agent) starts without it unless its start request carries
 `lsp: true` (`AgentStartRequest.lsp`), which the `sessions` start action does not offer; sessions the person starts,
-the Assistant and builder sessions keep the person's own setting. Research, docs, small fixes and tests do well with
+and the Assistant keep the person's own setting. Research, docs, small fixes and tests do well with
 search and a final typecheck; Centralu does not guess the task's kind from its words, and an argument for the rare
 refactor would ride in every request. The decision is made once,
 in `createSession`, and recorded as the app setting `code_intelligence:<id>` = `off` (no column, so no migration), so

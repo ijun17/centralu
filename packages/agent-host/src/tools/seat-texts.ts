@@ -13,7 +13,6 @@ export const SEAT_TEXTS: SeatTexts = {
   noMachineNamed: (named, nothing) => nothingWas(nothing, `${noMachineCalled(named)}, and leaving machine out means this computer`),
   ownSettings: 'The person changes its own settings',
   noSuchSession: (id) => `No such session: ${id}`,
-  appMadeHere: 'an app is made in a project of this computer.',
 }
 
 export const UPDATES_ASKED_TEXTS: UpdatesAskedTexts = {

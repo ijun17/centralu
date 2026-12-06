@@ -86,7 +86,7 @@ beforeEach(async () => {
   codex.readExternalHistory = undefined
   codex.detect = async () => ({ tool: 'codex', installed: true, loggedIn: true, detail: 'test' })
   const adapters = new Map<ToolName, AgentAdapter>([['codex', codex]])
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], builderBusy: (ref) => mgr.appSessions.builderBusy(ref) })
+  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   rt.refresh()
   mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   // Where an app made without a project goes (#1141): this test's ~/Centralu
@@ -147,11 +147,6 @@ describe("a Codex session gets the one system prompt in the thread's developer i
     const o = await mgr.assistant()
     await mgr.processes.resumeSession(o.id)
     expect(developerInstructions()).toBe(`${SHARED_PROMPT}\n\n${ASSISTANT_PROMPT}`)
-  })
-
-  it("an app's building session: the shared lines alone, as any session (the building rules are the app guide's)", async () => {
-    await rpc('apps.create', { projectId: null, id: 'timer', name: 'Timer', tool: 'codex' })
-    expect(developerInstructions()).toBe(SHARED_PROMPT)
   })
 
   it('an ordinary session: the shared lines alone, since it has no role', async () => {

@@ -436,8 +436,6 @@ const externalApps = new ExternalApps({
   emitChanged: appChanges.emit,
   // Every time an entry visible in the run panel starts or ends — the signal for the run panel to re-read (the UI store carries this to RunsPanel)
   emitRunsChanged: appRunChanges.emit,
-  // Even if the app folder changes, if the building session is mid-turn it waits until the turn ends (C-4) — the manager tells the runtime when the turn ends
-  builderBusy: (ref) => mgr.appSessions.builderBusy(ref),
   // Whether the person shares a project app with their other projects (#371 part A) — read fresh, like trust
   shared: (ref) => readAppFlag(store.settings, 'shared', ref),
   // A project app the person turned off on this computer (#1938) — read fresh, like trust

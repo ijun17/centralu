@@ -195,8 +195,7 @@ export const AppUsage = z.object({ day: AgentUse, month: AgentUse })
 export type AppUsage = z.infer<typeof AppUsage>
 
 /**
- * An app's failure to start, crash or failed tool call, for the screen's "send to builder" (docs/apps/build-loop.md):
- * the host never sends it on its own. A secret value reads `[redacted:name]`, as in the run history.
+ * An app's failure to start, crash or failed tool call, as `apps.errors` answers it (docs/apps/build-loop.md). A secret value reads `[redacted:name]`, as in the run history.
  */
 export const AppErrorBundle = z.object({
   kind: z.enum(['start', 'crash', 'tool']),
@@ -207,8 +206,8 @@ export const AppErrorBundle = z.object({
   args: z.string().nullable(),
   runId: z.string().nullable(),
   /**
-   * The person denied a request somewhere in this call's chain: the screen says so instead of an app error, offers no
-   * "send to builder", and points to that `app`'s Permissions. Absent from an older host: null
+   * The person denied a request somewhere in this call's chain: not an app error, and that `app`'s Permissions undo it.
+   * Absent from an older host: null
    */
   denied: z
     .object({
@@ -221,11 +220,6 @@ export const AppErrorBundle = z.object({
     .nullable()
     .default(null),
   text: z.string(),
-  /**
-   * When the person sent it; null if never, and from an older host. A bundle goes once: the host refuses a second send,
-   * and every screen draws "sent" from this
-   */
-  sentAt: z.number().nullable().default(null),
 })
 export type AppErrorBundle = z.infer<typeof AppErrorBundle>
 

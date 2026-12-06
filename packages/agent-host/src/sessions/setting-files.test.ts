@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ExternalAppInfo, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
+import type { PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { ClaudeAdapter } from '../adapters/claude/index.js'
 import { CodexAdapter } from '../adapters/codex/index.js'
@@ -18,8 +18,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 /**
  * The setting files a tool receives per session (M4 decision 3, #92/#152) — kind × project trust × preset, both when created
  * and when woken up. assistant, coordinating session: no files at all (Claude's `settingSources: []`, Codex turns off its store
- * layer); worker, worktree agent, a project app's building session, an agent a project app assigned (D-1): exactly that
- * project's trust; a user-folder app's building session: trusted, that folder is the user's own; an agent a user-folder app
+ * layer); worker, worktree agent, an agent a project app assigned (D-1): exactly that project's trust; an agent a user-folder app
  * assigned (D-1): only the person's own settings, as the app wrote the text and a worker can write the folder (assistantHome).
  * A real manager spins up a real adapter with only the tool mocked (Claude's SDK `query` and Codex's app-server client record
  * what they received): the test checks what the tool received; what the CLI reads from it is measured by
@@ -119,7 +118,7 @@ beforeEach(async () => {
     ['claude', offline(new ClaudeAdapter({ startGapMs: 0 }))],
     ['codex', offline(new CodexAdapter())],
   ])
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], builderBusy: (ref) => mgr.appSessions.builderBusy(ref) })
+  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   rt.refresh()
   openManager()
   projectId = (await trustedProject(rpc, repo)).id
@@ -146,13 +145,10 @@ type Kind =
   | 'coordinator'
   | 'worker'
   | 'worktree agent'
-  | 'project-app builder'
-  | 'user-folder-app builder'
   | 'project-app agent'
   | 'user-folder-app agent'
   | 'start_agent child'
 type Files = 'none' | 'user' | 'all'
-type Created = { app: ExternalAppInfo; builder: SessionInfo | null; builderError?: string }
 
 /** Decision 3's table — the entire contract this file holds */
 const FILES: Record<Kind, (projectTrusted: boolean) => Files> = {
@@ -160,8 +156,6 @@ const FILES: Record<Kind, (projectTrusted: boolean) => Files> = {
   coordinator: () => 'none',
   worker: (t) => (t ? 'all' : 'user'),
   'worktree agent': (t) => (t ? 'all' : 'user'),
-  'project-app builder': (t) => (t ? 'all' : 'user'),
-  'user-folder-app builder': () => 'all',
   'project-app agent': (t) => (t ? 'all' : 'user'),
   'user-folder-app agent': () => 'user',
   'start_agent child': (t) => (t ? 'all' : 'user'),
@@ -187,17 +181,6 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   'worktree agent': async (tool) => {
     const parent = ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id
     return (await mgr.createSession({ projectId, cwd: repo, tool, permissionPreset: 'ask', worktree: true, askedBy: parent })).id
-  },
-  'project-app builder': async (tool) => {
-    return ((await rpc('apps.create', { projectId, id: 'notes', name: 'Notes', tool })) as Created).builder!.id
-  },
-  /*
-   * A new app without a project is a project of its own now (#1141), so a user-folder app is one still listed there (an
-   * approved MCP server before the host moves it, or one it could not move); its builder is stood up the same way
-   */
-  'user-folder-app builder': async (tool) => {
-    rt.installUserApp({ id: 'timer', name: 'Timer', description: 'a user-folder app', server: { command: 'node', args: ['server.mjs'] } })
-    return ((await rpc('apps.createBuilder', { appId: 'timer', projectId: null, tool })) as SessionInfo).id
   },
   'project-app agent': (tool) => appAgent(tool, projectId, 'notes'),
   'user-folder-app agent': (tool) => appAgent(tool, null, 'timer'),
@@ -276,8 +259,8 @@ describe.each(['claude', 'codex'] as const)('%s — the session\'s kind decides 
   it.each(kinds)('%s: at creation, and again on every wake across trust × preset', async (kind) => {
     const id = await MAKE[kind](tool)
     await settle()
-    // An app's agent and builder start under auto, the default a new session gets (owner decision 2026-11-05); the rest here name ask
-    const born: PermissionPreset = kind.endsWith('app agent') || kind.endsWith('app builder') ? 'auto' : 'ask'
+    // An app's agent starts under auto, the default a new session gets (owner decision 2026-11-05); the rest here name ask
+    const born: PermissionPreset = kind.endsWith('app agent') ? 'auto' : 'ask'
     const seen = [launched(tool, id, born)]
     const want = [expected(tool, kind, trustedNow(), born, 'new')]
     // A session whose files follow its project's trust is one of that project: it does not wake while the project is untrusted (#2643)

@@ -1,31 +1,18 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { oneLineText } from '@cc/protocol'
-import { shippedPath } from '../../os.js'
+import { VERBATIM_DIR } from './discovery.js'
 import { walkAppFolder } from './folder-walk.js'
 import { MANIFEST_FILE, parseManifest, type AppManifest } from './manifest.js'
 
 /**
- * The scaffold for a new app (M4 C-1) — expands the template folder into an app folder.
- *
- * The template (`packages/agent-host/app-template/`) is a product asset: it is the first code a
- * building agent ever sees, and it has to be an app that **follows the rules from the start** (tool
- * annotations, audience, state kept in the server, the data folder, change notifications) for the
- * agent to keep following that shape when it edits (S-6: the agent left the runtime alone and only
- * edited the server and the screen). The runtime (`runtime/`) is a build artifact, so it is copied
- * byte for byte (`build-app-runtime.mjs`).
- *
- * This file **only expands the template** — where it gets expanded (trust, the name, whether the id
- * already exists) is decided by the runtime's door (`createApp`).
+ * Expands the app template (app-template.ts) into an app folder, as a session copying it does, for tests that need a real
+ * app to run. The runtime (`runtime/`) is copied byte for byte.
  */
 
 /** Placeholders where the app name and id are substituted in */
 const ID = '{{APP_ID}}'
 const NAME = '{{APP_NAME}}'
 const DESCRIPTION = '{{APP_DESCRIPTION}}'
-
-/** A build artifact — copied byte for byte, with no placeholder substitution */
-const VERBATIM_DIR = 'runtime'
 
 /**
  * A file that starts with a dot is kept in the template **without the dot**. The packaged build
@@ -34,22 +21,6 @@ const VERBATIM_DIR = 'runtime'
  * every app.
  */
 const RENAMED: Record<string, string> = { gitattributes: '.gitattributes' }
-
-/** These files must exist for this to count as a template — a template missing the runtime produces an app where `node server.mjs` never starts */
-const REQUIRED = [MANIFEST_FILE, 'server.mjs', join(VERBATIM_DIR, 'centralu-app-runtime.mjs'), join(VERBATIM_DIR, 'mcp-app.js')]
-
-/** Where the template lives, inside the package or next to a bundle's build output (`shippedPath`; `scripts/bundle.mjs` copies it there) */
-export function appTemplateDir(): string {
-  // The bundled layout is checked first — a packaged app trusts only the template next to it (whatever exists three levels up)
-  return shippedPath(
-    [
-      new URL('./app-template/', import.meta.url), // the bundled build layout (next to resources/host/main.mjs)
-      new URL('../../../app-template/', import.meta.url), // the source tree (src/apps/external → packages/agent-host)
-    ],
-    'app template not found (or its runtime is missing)',
-    (d) => REQUIRED.every((f) => existsSync(join(d, f))),
-  )
-}
 
 export type ScaffoldSpec = { id: string; name: string; description: string }
 
@@ -99,9 +70,4 @@ function fill(text: string, ext: string, spec: ScaffoldSpec): string {
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
-}
-
-/** Reduces a person-supplied name or description to one line — so a line break cannot cut off a code comment */
-export function oneLine(s: string): string {
-  return oneLineText(s)
 }

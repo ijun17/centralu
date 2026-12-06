@@ -8,7 +8,7 @@ next plan. Code: `apps/external/handover.ts` (staging, confirmation, versions), 
 
 ## Import (E-3)
 
-"Import one…" in the New app dialog, or "Import an app" in the command palette, opens one dialog for
+"Import an app" in the command palette opens one dialog for
 a folder, a `.zip` file, or an https link to a `.zip` (the "Your apps" group that had the button is
 gone, #1141). It takes two steps.
 
@@ -29,8 +29,7 @@ gone, #1141). It takes two steps.
    when the host starts. The app lands in the list and its pinned view opens.
 
 An imported app that is not enabled is treated like an untrusted project's app: it never starts,
-it is not attached to any session, every call to it is refused, `check` reports it, and no builder
-session is made for it. Its pinned view shows the same review with **Enable**; Settings > Apps
+it is not attached to any session, every call to it is refused, and `check` reports it. Its pinned view shows the same review with **Enable**; Settings > Apps
 says where it came from and offers "Review and enable…".
 
 **The confirmation is the host's.** It is kept in `<data folder>/app-imports.json` (0600), outside
@@ -43,7 +42,7 @@ unsafe numeric ids retain the import mark but are treated as unconfirmed. Lookup
 stored records. Importing or confirming writes `inoExact` alone, upgrading a legacy record to the
 exact id when the person reviews it again.
 The mark records a hash of the manifest's `server` (command and arguments) and `uses`; the runtime
-compares it at every call, start and status. If either changes later (an editor, the builder, a
+compares it at every call, start and status. If either changes later (an editor, an agent, a
 restored version), the app is `unconfirmed` again ("Needs
 review"), and the review shows what it ran and asked for when it was enabled. Other fields, and the
 code itself, do not ask again: the confirmation is about what runs and what it may ask for, not a
@@ -81,7 +80,7 @@ it through its interpreter (`sh start.sh`, `node server.mjs`) in `centralu.app.j
 keeps the mode).
 
 **Names starting with a dot are not copied** (`.git`, `.env`, and `.claude/` and `.codex/` among
-them): a user-folder app's builder works in the app folder and reads settings there, so an
+them): a session working in a user-folder app's folder reads settings there, so an
 archive could otherwise bring hooks that run before anyone confirmed anything. The folder
 fingerprint does not count dot-names as code either.
 
@@ -112,7 +111,7 @@ can be undone; the chosen version is written back (code files it does not hold a
 dot-names and `node_modules` are left alone, and so is anything deeper than the version looked: a
 version an older build kept walked 8 levels, `Snapshot.depth`; large files get their times back so the
 fingerprint matches); the failure count is cleared; and the app restarts on the restored code
-through the same path as a builder's turn end, after its calls in progress, so open views reopen on
+through the same path as an edit of its folder, after its calls in progress, so open views reopen on
 it ([views.md](views.md#keeping-open-views-current-centralu-extension)). An imported app restored to a version with a different `server` or `uses` is asked about
 again ([Import](#import-e-3)). Project apps are refused.
 

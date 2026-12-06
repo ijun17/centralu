@@ -27,7 +27,6 @@ export function ProjectHeader({
   sessions,
   rootApp,
   appCount,
-  setNewAppOpen,
   setDeleting,
 }: {
   project: ProjectInfo
@@ -41,7 +40,6 @@ export function ProjectHeader({
   rootApp?: ExternalCatalogApp
   /** Its root app and those in `.centralu/apps`: with any, trusting opens the card that lists them */
   appCount: number
-  setNewAppOpen: (open: boolean) => void
   setDeleting: (deleting: boolean) => void
 }) {
   // A project on a linked machine opens in VS Code over Remote-SSH (#82); null for this computer's, and where that cannot work
@@ -197,7 +195,6 @@ export function ProjectHeader({
           onNewSession={() => (proposalHere ? openNewSession(projectId) : void startSessionNow(projectId))}
           onOpenApp={openRootApp}
           // Not offered on another machine yet (#82): its views open here (remote-hub.md §11), its making does not
-          onNewApp={project.machine ? undefined : () => setNewAppOpen(true)}
           // Trusting a project with apps opens the card listing them (#1141); stopping is safe and needs no list
           onToggleTrust={() => (!project.trusted && appCount > 0 ? askTrust(projectId) : void setProjectTrusted(projectId, !project.trusted))}
           trustListsApps={!project.trusted && appCount > 0}

@@ -31,7 +31,6 @@ import type { SessionSleeper } from './sessions/sleep.js'
 import type { StopGate } from './lifecycle/stop-gate.js'
 import { resultText, type ExternalApps } from './apps/external/runtime.js'
 import { openHomeView } from './app-home-view.js'
-import { askBuilder, sendErrorToBuilder, type BuilderRequestDeps } from './builder-requests.js'
 import type { ScriptTextCall } from './links/routes.js'
 import { setPreferences } from './links/hub-settings.js'
 import { servedTools } from './tools/runner.js'
@@ -319,11 +318,6 @@ export function createRpcHandler(
    * hub refuses to forward, so a new caller has to add its call there. Nothing checks that the name is the caller's own, or that a listed name has a caller
    */
   const scriptAuthor = (_call: ScriptTextCall, ctx?: CallContext) => (ctx?.rights === 'limited' && !ctx.trustedDev ? { credential: scriptLabel(ctx.label) } : undefined)
-  /** An app's building session, written to by the person, or by the script that made the call (`scriptAuthor`) */
-  const builderDeps = (call: ScriptTextCall, ctx?: CallContext): BuilderRequestDeps => {
-    const fromScript = scriptAuthor(call, ctx)
-    return { apps: requireExternalApps(), views, builderOf: (ref) => mgr.appSessions.builderOf(ref), send: (id, t, a) => mgr.inputs.send(id, t, a, undefined, false, fromScript), byScript: fromScript !== undefined }
-  }
 
   const handlers: { [M in Exclude<RpcMethodName, keyof typeof raw>]: (p: z.output<(typeof RpcMethods)[M]['params']>, ctx?: CallContext) => Promise<unknown> } = {
     // A script (the limited credential) that starts a session with a first message owes nobody a wait: the work is the person's, a task answered in their Inbox (docs/plans/mailbox.md §10.6.3)
@@ -642,10 +636,6 @@ export function createRpcHandler(
     'apps.restoreVersion': async ({ appId, projectId, id }) => {
       return requireExternalApps().restoreVersion({ appId, projectId }, id)
     },
-    'apps.create': async (p) => mgr.appSessions.createApp(p),
-    'apps.builder': async ({ appId, projectId }) => {
-      return mgr.appSessions.builderOf({ appId, projectId })
-    },
     'apps.errors': async ({ appId, projectId }) => {
       return requireExternalApps().errors({ appId, projectId })
     },
@@ -668,12 +658,6 @@ export function createRpcHandler(
     'apps.usage': async ({ appId, projectId }) => {
       return requireExternalApps().agentUse({ appId, projectId })
     },
-    'apps.createBuilder': async ({ appId, projectId, tool }) => {
-      return mgr.appSessions.createAppBuilder({ appId, projectId }, tool)
-    },
-    'apps.sendError': async ({ appId, projectId, at }, ctx) => sendErrorToBuilder(builderDeps('apps.sendError', ctx), { appId, projectId }, at),
-    'apps.askBuilder': async ({ appId, projectId, text, attachments, instanceId }, ctx) =>
-      askBuilder(builderDeps('apps.askBuilder', ctx), { ref: { appId, projectId }, text, attachments, instanceId }),
     'assistant.tools': async ({ sessionId }) => sessionToolSchemas(sessionId),
     'assistant.tool': async ({ sessionId, name, args }) => {
       return mgr.runCentraluTool(sessionId, name, args)

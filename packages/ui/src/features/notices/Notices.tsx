@@ -17,7 +17,6 @@ export function Notices() {
   const assistantId = useStore((s) => s.assistantId)
   // Joined into one string, as projectScreen below: a selector that returns a new array on every call never settles
   const gridSessions = useStore((s) => gridSessionIds(s.gridPanels).join(' '))
-  const builderPaneSessionId = useStore((s) => s.builderPaneSessionId)
   const projectScreen = useStore((s) => projectScreenSessions(s).join(' '))
 
   /*
@@ -43,7 +42,6 @@ export function Notices() {
         focusedSessionId,
         assistantId,
         gridSessions: gridSessions ? gridSessions.split(' ') : [],
-        builderPaneSessionId,
         projectScreen: projectScreen ? projectScreen.split(' ') : [],
       })
     dismiss(
@@ -65,7 +63,7 @@ export function Notices() {
         })
         .map((n) => n.sessionId),
     )
-  }, [notices, sessions, tick, appFocused, view, focusedSessionId, assistantId, gridSessions, builderPaneSessionId, projectScreen, dismiss])
+  }, [notices, sessions, tick, appFocused, view, focusedSessionId, assistantId, gridSessions, projectScreen, dismiss])
 
   return null
 }

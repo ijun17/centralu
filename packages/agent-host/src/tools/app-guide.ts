@@ -1,4 +1,3 @@
-import { BUILD_RULES } from './app-builder.js'
 
 /**
  * The app guide given to the Assistant (#30). **It is code, not a file:** a guide read from docs/ at runtime could be edited by any
@@ -14,7 +13,9 @@ import { BUILD_RULES } from './app-builder.js'
  * too), and tool names left in the hand-written text are checked against it by app-guide.test.ts.
  */
 
-const APP_GUIDE_TOPICS = ['overview', 'sessions', 'assistant', 'apps', 'approvals', 'settings', 'updates'] as const
+import type { AppPlaces } from '../apps/external/runtime.js'
+
+const APP_GUIDE_TOPICS =['overview', 'sessions', 'assistant', 'apps', 'approvals', 'settings', 'updates'] as const
 type AppGuideTopic = (typeof APP_GUIDE_TOPICS)[number]
 
 /** One tool entry from the registry — the name and description (the same description given to the model) */
@@ -23,7 +24,7 @@ export type GuideTool = { name: string; description: string }
 /** The tools each role is served **right now** (tools/runner.ts `servedTools`), handed in by the caller, so the guide never lists them by hand */
 export type GuideSeats = { assistant: GuideTool[]; session: GuideTool[] }
 
-const STATIC: Record<Exclude<AppGuideTopic, 'assistant'>, string> = {
+const STATIC: Record<Exclude<AppGuideTopic, 'assistant' | 'apps'>, string> = {
   overview: `# Centralu overview
 A desktop app that runs, watches, and steers several Claude Code, Codex and other coding agent sessions in one window.
 (⌘ in shortcuts is for macOS. On other operating systems it is Ctrl.)
@@ -73,20 +74,6 @@ One session = one agent process (Claude Code, Codex or another coding agent).
 - There is no menu to change a session's agent (claude ↔ codex). A new tool does not know the old
   conversation, so use a handoff to continue with a different tool. The Assistant is the one
   exception (Settings → Assistant).`,
-
-  apps: `# Apps
-An app is a small tool built where it is used: a folder with a manifest (centralu.app.json) and an
-MCP server. A person uses it through its screen, and agents call the same tools.
-- Where they live: a project's apps are committed with that project and run only if the project is
-  trusted; your own apps (the user folder) work in every project.
-- Making one: a project row's ⋯ menu → New app…, or the + on "Your apps" in the sidebar. A builder
-  session starts and writes the app with you.
-- Using one: apps stand in the sidebar under their project (your own under "Your apps"); opening one
-  shows its screen in the main area, and it can be pinned into the grid. When an agent calls an
-  app tool that has a screen, the screen opens under that call's card in the conversation.
-- Which sessions get which apps: the Assistant gets your own apps, a project's sessions get
-  that project's apps.
-- Settings → Apps lists every app with its status and, when something is wrong, why.`,
 
   approvals: `# Approvals and permissions
 Every session has a permission preset: Ask (the agent's own permission settings) or Auto (rarely
@@ -175,10 +162,56 @@ ${toolLines(seats.assistant)}
 ${toolLines(seats.session)}`
 }
 
+/** How every app is built: the top of `app guide`, for whoever is about to build or change one */
+export const BUILD_RULES = `# Building a Centralu app
+A Centralu app is not a mobile or web app: it is a program that runs inside Centralu, with tools agents call and a screen the person uses.
+Rules to follow (the app folder's AGENTS.md has the detailed rules — read it once, at the start):
+- An app is one folder: centralu.app.json (the manifest, whose id matches the folder name),
+  server.mjs (the MCP server), and ui/index.html (the screen).
+- runtime/ is a build product Centralu generates. Do not edit it, and do not read it whole. Import
+  what you need from ./runtime/centralu-app-runtime.mjs.
+- Do not install anything: use only Node's built-in modules and the runtime, with no npm install
+  and no package.json.
+- Do not use "__" in a tool name. Give every tool an annotations.readOnlyHint (true if it only
+  reads, false if it changes anything). A tool meant only for the screen to call gets
+  _meta.ui.visibility: ['app']. A tool with a screen gets _meta.ui.resourceUri, and the home tool
+  must always carry a screen.
+- Keep state on the server and store it in the data folder (centralu.readJson/writeJson). Do not
+  write files into the app folder.
+- stdout is the MCP channel. Log with console.error.
+- To start a session of the person's agent (centralu.agent: its work is a mail that needs a reply,
+  whose replies centralu.answers reads), call another app (centralu.callApp), or read Centralu's data
+  (centralu.host), declare it under "uses" in the manifest (agent, apps, host). Centralu refuses a
+  request that was not declared.
+- Do not touch files outside the app unless the person separately asks you to.
+- app check actually starts the app and reads its tool list and screen, then reports any problem;
+  app call calls your app's own tools to confirm the behavior.
+- A running app restarts once its folder has changed and stayed quiet, after any call in progress
+  finishes. To confirm something right away, use app check — it restarts the app from the files as
+  they are now.`
+
+function appsTopic(places: AppPlaces): string {
+  return `# Apps
+An app is a small tool built where it is used: a folder with a manifest (centralu.app.json) and an
+MCP server. A person uses it through its screen, and agents call the same tools.
+- Where they live: a project's apps are committed with that project and run only if the project is
+  trusted; your own apps (the user folder) work in every project.
+- Making one: copy the app template (${places.template}) to .centralu/apps/<id>/ in a project, or to
+  ${places.userApps}/<id>/ for your own, replace {{APP_ID}}, {{APP_NAME}} and {{APP_DESCRIPTION}} in
+  its files, then run app check.
+- Using one: apps stand in the sidebar under their project (your own under "Your apps"); opening one
+  shows its screen in the main area, and it can be pinned into the grid. When an agent calls an
+  app tool that has a screen, the screen opens under that call's card in the conversation.
+- Which sessions get which apps: the Assistant gets your own apps, a project's sessions get
+  that project's apps.
+- Settings → Apps lists every app with its status and, when something is wrong, why.`
+}
+
 /**
  * The whole guide (design §3 guide: what an app is, the check rules, the manifest, tools, screens and themes, and how an app gives
- * sessions work): how an app is built first (docs/agent-host/tool-profiles.md "One system prompt"), after which app a builder builds
+ * sessions work): how an app is built first (docs/agent-host/tool-profiles.md "One system prompt")
  */
-export function appGuide(seats: GuideSeats, building: string | null = null): string {
-  return [building, BUILD_RULES, ...APP_GUIDE_TOPICS.map((k) => (k === 'assistant' ? assistantTopic(seats) : STATIC[k]))].filter(Boolean).join('\n\n')
+export function appGuide(seats: GuideSeats, places: AppPlaces): string {
+  const topic = (k: AppGuideTopic) => (k === 'assistant' ? assistantTopic(seats) : k === 'apps' ? appsTopic(places) : STATIC[k])
+  return [BUILD_RULES, ...APP_GUIDE_TOPICS.map(topic)].join('\n\n')
 }

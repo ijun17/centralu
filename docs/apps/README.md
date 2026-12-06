@@ -21,7 +21,7 @@ the control rail (#81), were removed in #372 (decided in #97). Security reasonin
 |---|---|---|
 | Standard | MCP server; `ui://` resources (`text/html;profile=mcp-app`) and `_meta.ui.resourceUri`; `_meta.ui.visibility`; `_meta.ui.csp` and `permissions`; the view lifecycle (tool-input, tool-result, tool-cancelled, resource-teardown, size, host context); the sandbox proxy | Works |
 | Standard, inline | A view under the tool card that called it | **Works: `e2e/public-apps.spec.ts`**, two official examples, unmodified |
-| Centralu's way, within the standard | The manifest; the pinned view (the host calls `home`); reaching apps through Centralu's `app` tool; trust; run records; `app check`; the builder | The pinned view needs only a `home` tool with a view in the manifest (not covered by the compatibility test). The rest is invisible to the app |
+| Centralu's way, within the standard | The manifest; the pinned view (the host calls `home`); reaching apps through Centralu's `app` tool; trust; run records; `app check` | The pinned view needs only a `home` tool with a view in the manifest (not covered by the compatibility test). The rest is invisible to the app |
 | Centralu extension | `centralu/notifications/changed`; the fd 3 broker and `_meta["centralu/runId"]`; `run_status`; `centralu.fontScale`; `centralu.variables` (signal, scrollbar) | Does not apply: such an app ignores the notification, so an open view shows what it last read, and it has no broker |
 
 So "an app for another host runs as it is" holds **for the inline surface**. Keeping open views

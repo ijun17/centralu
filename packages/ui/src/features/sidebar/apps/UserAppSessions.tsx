@@ -6,7 +6,7 @@ import { INDENT, GUIDE, ROW_PAD, ROW_PAD_IDLE } from '../layout.js'
 import { ToolMark } from '../marks/ToolMark.jsx'
 
 /**
- * A user-folder app's sessions (its builder, its `run_agent` agents): their one row, as they have no project and can
+ * A user-folder app's sessions (its `run_agent` agents, a builder an earlier build made): their one row, as they have no project and can
  * still wait on the person. A project-less session no listed app claims has no row; search, palette and inbox reach it.
  */
 export function UserAppSessions({ sessions: own }: { sessions: SessionSummary[] }) {

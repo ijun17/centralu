@@ -93,8 +93,6 @@ describe('whether a session can reach an app, and why not (#308, apps.reach)', (
   it('a session reaches the apps decision 4 gives it, and is told an app it is never given belongs elsewhere', () => {
     expect(hub.reach(worker('p1'), notes)).toEqual({ reachable: true })
     expect(hub.reach(ORCH, { projectId: null, appId: 'helper' })).toEqual({ reachable: true })
-    // A building session reaches its own user-folder app, which decision 4 alone would not give it
-    expect(hub.reach({ ...worker(null), builderOf: { projectId: null, appId: 'helper' } }, { projectId: null, appId: 'helper' })).toEqual({ reachable: true })
 
     const elsewhere = { reachable: false, reason: 'other-project' }
     expect(hub.reach(worker('p1'), { projectId: 'p2', appId: 'other' })).toEqual(elsewhere)
