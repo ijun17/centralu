@@ -251,9 +251,9 @@ packages/agent-host/src/sessions/direct-process.test.ts
 packages/agent-host/src/sessions/folder-cache.test.ts
 packages/agent-host/src/sessions/ghost.test.ts
 packages/agent-host/src/sessions/git-cancel.test.ts
-packages/agent-host/src/sessions/handoff-mail.test.ts
 packages/agent-host/src/sessions/handoff-session.test.ts
 packages/agent-host/src/sessions/handoff/handoff-children.test.ts
+packages/agent-host/src/sessions/handoff/handoff-mail.test.ts
 packages/agent-host/src/sessions/handoff/handoff-note-files.test.ts
 packages/agent-host/src/sessions/handoff/handoff-note-files.ts
 packages/agent-host/src/sessions/host-leaving.test.ts

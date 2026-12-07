@@ -2272,7 +2272,7 @@ the newest's words and no cause, and only for the delivered ones.
 keeps it open). A handoff that removes O moved T1 to the successor H, but T2 went again from H with no cause, so nothing held T1 open: H's
 takeover turn answered U with its own last response, before X had answered. Now T2 goes again with its cause T1, so T1 stays open on H until
 X answers; X's last response answers H, its delivery wakes H with T1 as the turn's work (`handedOnFrom`), and H's last response at rest answers U.
-The same holds when O is removed after a handoff that said it goes and after one that kept it (`sessions/handoff-mail.test.ts`, case 9).
+The same holds when O is removed after a handoff that said it goes and after one that kept it (`sessions/handoff/handoff-mail.test.ts`, case 9).
 
 **What stays, and why.** `ChildOwnership.moveOwner` stays, smaller: it moves only what memory alone holds, none of which the mail holds (the
 delegation records and the waits on them, start requests that made a child, linked machines' report waits, and the "handed over" record a

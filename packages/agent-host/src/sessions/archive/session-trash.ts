@@ -19,7 +19,6 @@ import {
 import type { SessionHandle } from '../../adapters/contract.js'
 import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from './session-purge.js'
 import { attachmentBytes } from '../../dev-services/attachments.js'
-import { handoffNoteBytes } from '../handoff/handoff-note-files.js'
 import type { DelegationFlow } from '../delegation-flow.js'
 import type { WorktreeSessions } from '../worktree-sessions.js'
 import type { HostCards } from '../host-cards.js'
@@ -41,6 +40,8 @@ export type SessionTrashHost = SessionPurgeHost & {
   readonly delegationFlow: DelegationFlow
   readonly emit: (e: NormalizedEvent) => void
   forgetCommits: (sessionId: string) => void
+  /** What a session's handoff note takes on disk (`SessionHandoff.noteBytes`) */
+  handoffNoteBytes: (projectId: string, sessionId: string) => Promise<number>
   /** The rest a card of it was raised in, if one is remembered (`CardRests`) */
   readonly cardRests: Pick<CardRests, 'forget'>
   /** The mail it held: its watched rows are settled and their senders told (#1347, `StopNotices.partyGone`). Never throws */
@@ -365,7 +366,7 @@ export class SessionTrash {
         const files =
           (await attachmentBytes(r.id).catch(() => 0)) +
           (await worktreeRecoveryBytes(r.id).catch(() => 0)) +
-          (record.projectId ? await handoffNoteBytes(record.projectId, r.id).catch(() => 0) : 0)
+          (record.projectId ? await this.host.handoffNoteBytes(record.projectId, r.id).catch(() => 0) : 0)
         return {
           id: r.id,
           name: r.name,

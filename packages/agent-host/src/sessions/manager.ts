@@ -3,7 +3,6 @@ import { windowAround } from './snippet.js'
 import { centraluToolsFor, type AssistantSeatHost, type SeatTexts } from './assistant-seat.js'
 import { sessionReads } from './session-reads.js'
 import { MailNotAtRest } from '../mail/delivery.js'
-import { HandoffChildren, type HandoffChildrenHost } from './handoff/handoff-children.js'
 import { InterruptionWatch, type InterruptionWatchHost } from './interruption-watch.js'
 import { TurnContinue } from './turn-continue.js'
 import { apiAnswers } from './api-answers.js'
@@ -23,7 +22,6 @@ import { localApps, type LocalPortsHost } from './local-ports.js'
 import { sessionsAcross, type AcrossHost } from './sessions-across.js'
 import type { AgentTools, AppsPort, SessionsPort } from './ports.js'
 import type { MailPort } from '../mail/port.js'
-import { HandoffNotes, type HandoffNotesHost } from './handoff/handoff-notes.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
 import { MailSessionsView, type MailSessionsHost } from './mail-sessions.js'
@@ -78,7 +76,7 @@ import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
 import { gitWorktreeDirty } from '../dev-services/git-worktree.js'
 import { gitBranchPr, type BranchPr } from '../dev-services/git-pr.js'
 import { ProjectFiles } from '../dev-services/project-files.js'
-import { HandoffFlow, type HandoffFlowHost } from './handoff/handoff-flow.js'
+import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './handoff/index.js'
 import { DelegationFlow } from './delegation-flow.js'
 import type { DelegationHost, SessionRoleHost } from './delegation-host.js'
 import type { AgentStartFlow } from './start-agent-flow.js'
@@ -106,8 +104,8 @@ export type ManagerWiring = {
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & DelegationHost & SessionRoleHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
+export type ManagerParts = ToolsParts & HandoffDeps['host'] & HostCardsHost & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+  SessionRecordHost & ExternalConversationsHost & DelegationHost & SessionRoleHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -145,10 +143,8 @@ export class SessionManager {
   private readonly children: ChildOwnership
   /** The work one session gives another: start_agent, agent_session (delegation-flow.ts) */
   private readonly delegationFlow: DelegationFlow
-  /** The Assistant's handoff_session (#694): who may hand off what, and the handoff itself */
-  private readonly handoffFlow: HandoffFlow
-  /** A handoff's move of the original's children to the session that took over (handoff-children.ts) */
-  private readonly handoffChildren: HandoffChildren
+  /** The handoff: the window's and the Assistant's, its note, and the move of the original's children and apps (sessions/handoff) */
+  readonly handoffs: SessionHandoff
   /** A session's `interruption` kept with its events, the reconnect clocks, and a quit's stop (interruption-watch.ts) */
   private readonly interruptions: InterruptionWatch
   /** A stopped turn waiting for its cause to clear to be continued: an overloaded provider, the network, a usage limit (turn-continue.ts, #1693, #1415) */
@@ -174,8 +170,6 @@ export class SessionManager {
   readonly apps: SessionAppWiring
   /** The tools a session receives: its profile, its bundle, the reader's set (session-tools.ts) */
   readonly tools: AgentTools
-  /** A handoff's note: written, read by a successor, swept when nobody owns it (handoff-notes.ts) */
-  readonly handoffNotes: HandoffNotes
   /** The conversations a tool keeps on its own side: listing, holders, import and catch-up (external-conversations.ts) */
   readonly externals: ExternalConversations
   /** What a session's events leave in the store: streamed messages, rows, images (session-record.ts) */
@@ -263,7 +257,7 @@ export class SessionManager {
     this.children = new ChildOwnership()
     this.usageRecorder = new UsageRecorder(store.usage, { accountOf: async (tool) => (await this.toolRegistry.accountFor(tool)).fingerprint ?? '' })
     this.startUsageHistory()
-    this.handoffNotes = new HandoffNotes(this.parts())
+    this.handoffs = wireHandoff({ host: this.parts() })
     this.sessions = this.sessionsPort()
     this.tools = this.wiring.tools(this.parts(), { sessions: this.sessions, apps: localApps(this.parts()) })
     this.apps = new SessionAppWiring(this.parts())
@@ -277,7 +271,6 @@ export class SessionManager {
     this.merges = new MergeChecks(this.parts())
     this.launches = new LaunchRecords(this.parts())
     this.interruptions = new InterruptionWatch(this.parts())
-    this.handoffChildren = new HandoffChildren(this.parts())
     this.cardRests = new CardRests(appSettingRests(store.settings))
     // Centralu's own housekeeping, which asks nothing of the person: placed for Centralu, so the line starts closed and its capsule says what happened (#2338)
     const compactNotice = (id: string, text: string, label: string) => this.events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
@@ -317,7 +310,6 @@ export class SessionManager {
       },
     })
     this.delegationFlow = new DelegationFlow(this.parts())
-    this.handoffFlow = new HandoffFlow(this.parts())
     this.externals = new ExternalConversations(this.parts())
     this.record = new SessionRecord(this.parts())
     this.toolQueries = new ToolQueries(this.parts())
@@ -385,7 +377,7 @@ export class SessionManager {
      * in progress right now — a note being read mid-flight cannot be cleaned up out from under
      * someone. A failure here is no reason to block session restore, so it is not awaited.
      */
-    void this.handoffNotes.sweepOrphanHandoffNotes().catch(() => {})
+    void this.handoffs.handoffNotes.sweepOrphanHandoffNotes().catch(() => {})
     void this.trash.sweepSessionFiles()
     // Worktree folders a removal left part way (#2344); listed now, before this host can make one of its own
     this.worktreeSweep = this.worktrees.sweepLeftoverWorktrees().catch((e: Error) => console.error(`[worktree] the sweep of leftover worktrees stopped: ${e.message}`))
@@ -807,7 +799,7 @@ export class SessionManager {
       get endpoint() {
         return self.endpoint
       },
-      exportHandoffRecord: (...a) => self.handoffNotes.exportHandoffRecord(...a),
+      exportHandoffRecord: (...a) => self.handoffs.handoffNotes.exportHandoffRecord(...a),
       get events() {
         return self.events
       },
@@ -851,6 +843,8 @@ export class SessionManager {
         }
       },
       forgetCommits: (...a) => self.events.forgetCommits(...a),
+      handoffNoteBytes: (...a) => self.handoffs.noteBytes(...a),
+      writeHandoffNote: (...a) => self.handoffs.writeNote(...a),
       workspace: (...a) => self.files.workspace(...a),
       handleSink: () => self.processes.handleSink(),
       get processes() {
@@ -872,12 +866,12 @@ export class SessionManager {
       get handles() {
         return self.handles
       },
-      handoffHeir: (...a) => self.handoffNotes.handoffHeir(...a),
+      handoffHeir: (...a) => self.handoffs.handoffNotes.handoffHeir(...a),
       get handoffChildren() {
-        return self.handoffChildren
+        return self.handoffs.handoffChildren
       },
       get handoffNotes() {
-        return self.handoffNotes
+        return self.handoffs.handoffNotes
       },
       get hostCards() {
         return self.hostCards
@@ -911,7 +905,7 @@ export class SessionManager {
       },
       modelsWithin: (...a) => self.toolQueries.modelsWithin(...a),
       listModels: (...a) => self.toolQueries.listModels(...a),
-      moveChildren: (...a) => self.handoffChildren.moveChildren(...a),
+      moveChildren: (...a) => self.handoffs.handoffChildren.moveChildren(...a),
       notBeingRemoved: (...a) => self.notBeingRemoved(...a),
       observeCommit: (...a) => self.events.observeCommit(...a),
       openSession: (...a) => self.openSession(...a),
@@ -972,7 +966,7 @@ export class SessionManager {
       get store() {
         return self.store
       },
-      sweepOrphanHandoffNotes: (...a) => self.handoffNotes.sweepOrphanHandoffNotes(...a),
+      sweepOrphanHandoffNotes: (...a) => self.handoffs.handoffNotes.sweepOrphanHandoffNotes(...a),
       notice: (...a) => self.mail.notice(...a),
       tellStart: (callerId, told) => self.mail.notice(callerId, self.wiring.texts.parts.startTexts.told(told)),
       ...self.wiring.texts.parts,
@@ -1064,7 +1058,8 @@ export class SessionManager {
       trustRequest: (sessionId, req, signal) => this.trustFlow.run(sessionId, req, signal),
       appUpkeepRequest: (sessionId, req, signal) => this.appUpkeepFlow.run(sessionId, req, signal),
       housekeepingRequest: (sessionId, req) => this.archive.housekeepingFlow.run(sessionId, req),
-      handoff: (callerId, target, opts, signal) => this.handoffFlow.handoff(callerId, target, opts, signal),
+      handoff: (callerId, target, opts, signal) => this.handoffs.handoffFlow.handoff(callerId, target, opts, signal),
+      handoffRefused: (...a) => this.handoffs.refused(...a),
       usageHistory: (p) => this.usageHistory(p),
     })
   }
@@ -1173,11 +1168,6 @@ export class SessionManager {
   /** `SessionArchive.trash`: a session's way to the session archive, kept on the manager for its callers */
   get trash(): SessionArchive['trash'] {
     return this.archive.trash
-  }
-
-  /** `HandoffFlow.forWindow` (handoff-flow.ts): the window's handoff in one call */
-  handoff(...a: Parameters<HandoffFlow['forWindow']>): ReturnType<HandoffFlow['forWindow']> {
-    return this.handoffFlow.forWindow(...a)
   }
 
   /**

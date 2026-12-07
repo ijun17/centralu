@@ -1,4 +1,3 @@
-import { liveHeirOf } from './handoff-heirs.js'
 import type { CreateSessionOpts } from '../../adapters/contract.js'
 import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote } from './handoff-note-files.js'
 import { asObj } from '../../kernel/json-value.js'
@@ -29,7 +28,7 @@ export class HandoffNotes {
    */
   handoffHeir(sessionId: string): string | null {
     try {
-      return liveHeirOf(this.host.store, sessionId, (id) => this.host.meta.has(id) && !this.host.trashing.has(id))
+      return this.host.store.handoffs.liveHeir(sessionId, (id) => this.host.meta.has(id) && !this.host.trashing.has(id))
     } catch (e) {
       // A delete never fails over this: the children stay on their own, as before #738
       console.error(`[agent-host] no handoff heir read for ${sessionId.slice(0, 8)}: ${errorMessage(e)}`)

@@ -516,7 +516,7 @@ describe('a tool call is kept whole in the store and leaves it only as its card 
     expect(listed.text).toContain(a.id.slice(0, 8))
     expect(leaks(listed.text)).toEqual([])
 
-    const record = await mgr.handoffNotes.exportHandoffRecord(a.id, 'codex')
+    const record = await mgr.handoffs.handoffNotes.exportHandoffRecord(a.id, 'codex')
     expect(record.text).toContain('npm run build') // the card is there…
     expect(leaks(record.text)).toEqual([]) // …and the record is not
     expect(leaks(readFileSync(record.path, 'utf8'))).toEqual([])
@@ -638,7 +638,7 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     expect(listed.text).toContain(a.id.slice(0, 8))
     expect(leaks(listed.text)).toEqual([])
 
-    const record = await mgr.handoffNotes.exportHandoffRecord(a.id, 'codex')
+    const record = await mgr.handoffs.handoffNotes.exportHandoffRecord(a.id, 'codex')
     expect(record.text).toContain('here is what I know.')
     expect(leaks(record.text)).toEqual([])
     expect(leaks(readFileSync(record.path, 'utf8'))).toEqual([])

@@ -1,10 +1,9 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../adapters/contract.js'
 import { ExternalApps } from '../apps/external/runtime.js'
-import { handoffNotePath, writeHandoffNote } from './handoff/handoff-note-files.js'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
@@ -266,7 +265,7 @@ describe('reaching an app from a session (app find, app call)', () => {
 describe('a handoff carries the attached apps (#1638)', () => {
   /** The handoff as the window does it: the note on disk, then the successor created from the original */
   async function handOff(from: SessionInfo, t: ToolName, removesOriginal = false) {
-    await writeHandoffNote(alpha, from.id, 'NOTE BODY')
+    mgr.handoffs.writeNote(alpha, from.id, 'NOTE BODY')
     return mgr.createSession({
       projectId: alpha, cwd: join(root, 'alpha'), tool: t, permissionPreset: 'ask', initialPrompt: 'You are taking over.',
       handoff: { from: 'Planner', note: 'NOTE BODY', fromSessionId: from.id, ...(removesOriginal ? { removesOriginal: true } : {}) },
@@ -300,7 +299,8 @@ describe('a handoff carries the attached apps (#1638)', () => {
     expect((await call(heir.id, 'ledger', 'peek')).isError).toBe(false)
     // A copy: the original keeps its own
     expect(servers(original)).toEqual(['app-board', 'app-ledger'])
-    const note = readFileSync(handoffNotePath(alpha, s.id), 'utf8')
+    // The note as the successor keeps it (its handoff marker holds what the note file says)
+    const note = store.messages.loadMessages(heir.id, 20).map((m) => m.payload as { type?: string; note?: string }).find((p) => p.type === 'handoff')?.note ?? ''
     expect(note).toContain('The previous session had these apps attached.')
     expect(note).toContain('- app "beta/board" — attached to you too — handle: app-board. Its tools are yours: app(action="find", args={app: "beta/board"}) lists them.')
     expect(note).toContain('- app "gamma/ledger" — attached to you too — handle: app-ledger.')

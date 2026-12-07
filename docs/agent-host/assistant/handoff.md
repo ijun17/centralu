@@ -4,7 +4,7 @@ A handoff (`createSession` with `handoff.fromSessionId`, the session handoff of 
 original's children where they were would have their replies go to the original, which the person stopped working in
 (and usually deletes next), and the new session could not stop or archive them, since only the starter may. The new
 session takes the original's children over as it is created, before its first turn reads the note
-(`HandoffChildren.moveChildren`, `sessions/handoff-children.ts`, owner decision on #693), and its apps with them (#1638).
+(`HandoffChildren.moveChildren`, `sessions/handoff/handoff-children.ts`, owner decision on #693), and its apps with them (#1638).
 
 | The original's | Carried to the new session | Left with the original |
 |---|---|---|

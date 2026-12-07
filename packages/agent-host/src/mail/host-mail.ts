@@ -1,7 +1,6 @@
 import { HubMethods, errorMessage, sameApp, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
 import { labelOf } from '../sessions/transcript-view.js'
-import { liveHeirOf } from '../sessions/handoff/handoff-heirs.js'
 import type { StopWhy } from '../sessions/interruptions.js'
 import type { Store } from '../dev-services/store.js'
 import type { SessionManager } from '../sessions/manager.js'
@@ -83,7 +82,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   /** The live session that took over from a gone one by a handoff, by address; null when none */
   const heirAddress = (address: string): string | null => {
     const party = parseAddress(address)
-    const heir = party?.kind === 'session' && party.host === hostId ? liveHeirOf(store, party.sessionId, (id) => sessions.sessionInfo(id) !== undefined) : null
+    const heir = party?.kind === 'session' && party.host === hostId ? store.handoffs.liveHeir(party.sessionId, (id) => sessions.sessionInfo(id) !== undefined) : null
     return heir ? addressOf(heir) : null
   }
   const projects = () => store.projects.listProjects()

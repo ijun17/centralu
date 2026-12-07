@@ -47,7 +47,7 @@ describe('the dead-agent handoff record (#78)', () => {
 
     // Summary extraction fails (adapter not implemented) -> the raw-text path: what came before the pivot is
     // included too.
-    let out = await mgr.handoffNotes.exportHandoffRecord(s.id, 'claude')
+    let out = await mgr.handoffs.handoffNotes.exportHandoffRecord(s.id, 'claude')
     expect(out.text).toContain('[user] Old question')
     expect(out.text).toContain('[user] Question after compaction')
     expect(out.text).toContain('[104] Bash ls')
@@ -69,13 +69,13 @@ describe('the dead-agent handoff record (#78)', () => {
       asked.push(ext)
       return 'Original compact summary text pulled from the rollout. '.repeat(30)
     }
-    out = await mgr.handoffNotes.exportHandoffRecord(s.id)
+    out = await mgr.handoffs.handoffNotes.exportHandoffRecord(s.id)
     expect(asked).toEqual(['ext-1'])
     expect(out.text).toContain('Original compact summary text pulled from the rollout')
     expect(out.text).not.toContain('Old question')
     expect(out.text).toContain('Question after compaction')
 
-    await expect(mgr.handoffNotes.exportHandoffRecord('nope')).rejects.toThrow(/Session not found/)
+    await expect(mgr.handoffs.handoffNotes.exportHandoffRecord('nope')).rejects.toThrow(/Session not found/)
   })
 })
 
@@ -96,7 +96,7 @@ describe('the contents of a handoff record (#1481)', () => {
       { sessionId: orig.id, seq: 102, role: 'assistant', kind: 'text', payload: { text: 'State: the parser is done.' }, ts: 2 },
     ])
 
-    const out = await mgr.handoffNotes.exportHandoffRecord(orig.id)
+    const out = await mgr.handoffs.handoffNotes.exportHandoffRecord(orig.id)
 
     expect(out.text).toContain(`previous handoff note (this session took over from another; the file is rewritten by every handoff from that session, and may be gone): ${join(process.env.CC_DATA_DIR!, 'handoff', p.id, `${earlier}.md`)}`)
     expect(out.text).toContain('Report at seq 102:\n    State: the parser is done.')
@@ -117,7 +117,7 @@ describe('the handoff lineage in a note (#1487)', () => {
     handoffFrom(mid.id, grand.id)
     handoffFrom(orig.id, mid.id)
     const line = SESSION_TEXTS.lineage([orig.id, mid.id, grand.id])
-    expect((await mgr.handoffNotes.exportHandoffRecord(orig.id)).text).toContain(line)
+    expect((await mgr.handoffs.handoffNotes.exportHandoffRecord(orig.id)).text).toContain(line)
 
     // A handoff names a live session of its own project: another project's, an archived one and an unknown id are refused,
     // so a marker cannot point a session at text it was never given (#1487)
@@ -140,7 +140,7 @@ describe('the handoff lineage in a note (#1487)', () => {
     // A predecessor deleted for good ends the list there
     await store.trash.trashSession(mid.id, { projectId: p.id, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false })
     await store.trash.purgeSession(mid.id)
-    expect((await mgr.handoffNotes.exportHandoffRecord(orig.id)).text).toContain(SESSION_TEXTS.lineage([orig.id]))
+    expect((await mgr.handoffs.handoffNotes.exportHandoffRecord(orig.id)).text).toContain(SESSION_TEXTS.lineage([orig.id]))
   })
 })
 

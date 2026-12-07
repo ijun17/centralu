@@ -14,7 +14,7 @@ never asked to write its own note (owner decision, 2026-12).
 - **Arguments**: the target session, the receiving tool (the same by default),
   and extra words for the new session, which its opening message gives after the note's opening as the
   Assistant's (`handoffOpening` in `packages/protocol/src/handoff.ts`, the window's own opening, now shared).
-- **Who may hand off what** (`HandoffFlow` in `sessions/handoff-flow.ts`, the Assistant's checks in
+- **Who may hand off what** (`HandoffFlow` in `sessions/handoff/handoff-flow.ts`, the Assistant's checks in
   `sessions/assistant-seat.ts`):
   - Only the Assistant has the `centralu` tool (the role table, [tool-profiles.md](../tool-profiles.md) "Roles"), and
     its operations refuse the command for any view but the central one.

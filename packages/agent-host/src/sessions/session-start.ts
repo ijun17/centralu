@@ -7,7 +7,6 @@ import type { SessionContext } from './context/port.js'
 import { launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
-import { writeHandoffNoteSync } from './handoff/handoff-note-files.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { leftText, startFailedOf, type StartFailed } from './start-facts.js'
 import { levelAtStart } from './levels.js'
@@ -17,8 +16,7 @@ import type { CardRests } from './card-rest.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { HandedOffBy, WakeRefused } from './session-texts.js'
 import { truncate, type ExternalConversations } from './external-conversations.js'
-import type { HandoffChildren } from './handoff/handoff-children.js'
-import type { HandoffNotes } from './handoff/handoff-notes.js'
+import type { SessionHandoff } from './handoff/index.js'
 import type { HostCardsHost } from './host-cards.js'
 import type { LaunchRecords, LaunchRecordsHost } from './launch-records.js'
 import type { ProjectRegistry } from './project-registry.js'
@@ -84,8 +82,10 @@ export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | '
     readonly externals: ExternalConversations
     /** The event sink handed to an adapter, carrying which handle sent each event (#157) */
     handleSink: () => { sink: EventSink; own: (h: SessionHandle) => void }
-    readonly handoffChildren: HandoffChildren
-    readonly handoffNotes: HandoffNotes
+    readonly handoffChildren: SessionHandoff['handoffChildren']
+    readonly handoffNotes: SessionHandoff['handoffNotes']
+    /** `SessionHandoff.writeNote` */
+    writeHandoffNote: SessionHandoff['writeNote']
     readonly launches: LaunchRecords
     /** Session waiting for a wake to finish so it can be deleted or switched -> the reason (#163) */
     readonly leaving: Map<string, WakeRefused>
@@ -487,7 +487,7 @@ export class SessionStarts {
         // The record's table of parts names lines; they move down by the block put above them (#1481)
         note = movedBlock + this.host.sessionTexts.shiftPartLines(note, movedBlock.split('\n').length - 1)
         try {
-          if (fromSessionId && params.projectId) writeHandoffNoteSync(params.projectId, fromSessionId, note)
+          if (fromSessionId && params.projectId) this.host.writeHandoffNote(params.projectId, fromSessionId, note)
         } catch (e) {
           console.error(`[agent-host] handoff note not rewritten with the moved children: ${errorMessage(e)}`)
         }

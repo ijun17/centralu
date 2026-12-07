@@ -6,7 +6,7 @@ import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { appMessageFrame } from './app-messages.js'
 import { buildHandoffRecord, shiftPartLines } from './handoff-record.js'
 import { scriptMessageFrame } from './script-messages.js'
-import { heirTold, movedWork, originalTold, staleId } from './handoff-texts.js'
+import { handoffRefused, heirTold, movedWork, originalTold, staleId } from './handoff-texts.js'
 import { quittingNow } from '../kernel/tool-answers.js'
 
 /*
@@ -82,6 +82,7 @@ function wakeRefused(f: WakeRefused): string {
 }
 
 export const SESSION_TEXTS: SessionTexts = {
+  handoffRefused,
   lineShown: (start, end, total) => `characters ${start}-${end} of ${total}`,
   readStopped: ({ budget, count, side, seq, viaHub }: ReadStopped) => {
     const on = side === 'older'

@@ -9,7 +9,7 @@ import { sessionNamed } from '../context.js'
 import { sessionLabel, shortId } from '../../kernel/session-ref.js'
 import { housekeepingFlow, command } from './command.js'
 import { acrossRefused } from '../remote-texts.js'
-import { handoffRefusal } from '../../sessions/handoff/handoff-flow.js'
+import { handoffRefused } from '../handoff-texts.js'
 import { NO_WINDOW, notListed, notPlain, unreachableNow } from './words.js'
 
 /*
@@ -83,7 +83,7 @@ export const SESSIONS = [
       const { tool } = args
       const instructions = args.instructions?.trim() ? args.instructions : undefined
       const r = await ctx.ops.handoffSession({ sessionId: args.sessionId, ...(tool ? { tool } : {}), ...(instructions ? { instructions } : {}) }, ctx.signal)
-      if (!r.ok) return { text: handoffRefusal(r.refused), isError: true }
+      if (!r.ok) return { text: handoffRefused(r.refused), isError: true }
       return {
         text:
           `Handed off ${sessionLabel({ id: r.from, name: r.sessionName })} to a fresh ${r.tool} session ${shortId(r.sessionId)} of the same name, ` +

@@ -5,16 +5,13 @@ import type { HandedOffBy, SessionTexts } from '../session-texts.js'
 import { trustedJsonText } from '../../kernel/json-value.js'
 import { isOrdinary } from '../session-facts.js'
 import { rpcError } from '../../kernel/rpc-error.js'
-import { call } from '../../kernel/call-shape.js'
-import { shortId } from '../../kernel/session-ref.js'
-import { cardDenied, cardWithdrawn } from '../../kernel/tool-answers.js'
 
 /**
  * What the handoff flow reaches of the session manager (#428), each member read when used: the manager builds it with
  * getters for its fields, never a copy of them.
  */
 export type HandoffFlowHost = {
-  readonly sessionTexts: Pick<SessionTexts, 'assistantFrom'>
+  readonly sessionTexts: Pick<SessionTexts, 'assistantFrom' | 'handoffRefused'>
   readonly meta: ReadonlyMap<string, SessionInfo>
   askHost(sessionId: string, detail: HostAsk['detail'], signal?: AbortSignal): Promise<HostAskAnswer>
   /** Why this tool cannot start a session here (unknown, not installed, signed out), or null */
@@ -49,38 +46,6 @@ export type HandoffFlowHost = {
   }): Promise<SessionInfo>
   rename(sessionId: string, name: string): void
   exportHandoffRecord(sessionId: string, toTool?: string): Promise<{ text: string; path: string }>
-}
-
-/** Why a handoff was refused, as the Assistant's handoff_session answers it and the window's handoff shows it */
-export function handoffRefusal(r: HandoffRefused): string {
-  switch (r.why) {
-    case 'self':
-      return 'An Assistant does not hand itself off; the person does that.'
-    case 'remote':
-      return 'That session runs on a linked machine; hand it off there.'
-    case 'unknown':
-      return `No such session: ${r.id}${r.hint ? `.${r.hint}` : ''}`
-    case 'withdrawn':
-      return cardWithdrawn('nothing was handed off')
-    case 'running':
-      return `${trustedJsonText(r.name)} is already being handed off.`
-    case 'notOrdinary':
-      return `${trustedJsonText(r.name)} is not a project's ordinary session (an app's agents are not), so it cannot be handed off.`
-    case 'worktree':
-      return `${trustedJsonText(r.name)} works in a worktree, and worktree sessions cannot hand off yet: merge or delete it first.`
-    case 'background':
-      return `${trustedJsonText(r.name)} has background work still running, so nothing was handed off. Wait for it to end, or ask the person to stop it.`
-    case 'midTurn':
-      return `${trustedJsonText(r.name)} is mid-turn (${r.busy === 'question' ? 'waiting on a question' : r.busy === 'approval' ? 'waiting for an approval' : r.busy}), so nothing was handed off. Wait for the turn to end (${call('sessions', 'read', { sessionId: shortId(r.sessionId) })} shows it), or ask the person.`
-    case 'denied':
-      return cardDenied(`${trustedJsonText(r.name)} was not handed off`)
-    case 'gone':
-      return `${trustedJsonText(r.name)} is gone.`
-    case 'presetChanged':
-      return `The preset of ${trustedJsonText(r.name)} or of the Assistant changed before the successor started; nothing was handed off. Call again to be asked.`
-    case 'failed':
-      return `Nothing was handed off: ${r.error}`
-  }
 }
 
 /** A handoff's refusal, logged with who asked and for which session */
@@ -250,7 +215,7 @@ export class HandoffFlow {
     const projectId = target.projectId
     if (!projectId) throw rpcError(HANDOFF_FROM_ELSEWHERE)
     const refused = this.refusal(target)
-    if (refused) throw rpcError(handoffRefusal(refused))
+    if (refused) throw rpcError(this.host.sessionTexts.handoffRefused(refused))
     const { tool, deleteOld } = opts
     // Claimed before anything is awaited, and held until the whole handoff ends
     this.running.add(sessionId)

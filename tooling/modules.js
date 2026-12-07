@@ -46,7 +46,7 @@ export const MODULES = [
 ]
 
 /** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */
-export const STRICT = ['sessions/context', 'sessions/archive']
+export const STRICT = ['sessions/context', 'sessions/archive', 'sessions/handoff']
 
 /**
  * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; one with `to`, its
