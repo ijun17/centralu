@@ -92,14 +92,14 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | apps | 2 |
 | mail | assembly | 1 |
 | mail | base/agents | 2 |
-| mail | base/kernel | 28 |
+| mail | base/kernel | 29 |
 | mail | base/link | 5 |
-| mail | base/store | 18 |
+| mail | base/store | 19 |
 | mail | base/transport | 1 |
 | mail | sessions | 6 |
 | mail | sessions/children | 1 |
 | mail | sessions/context | 1 |
-| mail | sessions/handoff | 3 |
+| mail | sessions/handoff | 1 |
 | mail | window | 2 |
 | mcp | apps | 15 |
 | mcp | base/agents | 24 |
@@ -178,12 +178,13 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/archive | base/link | 1 |
 | sessions/archive | base/os | 1 |
 | sessions/archive | base/store | 3 |
+| sessions/archive | mail | 1 |
 | sessions/archive | projects/workspace | 3 |
 | sessions/archive | sessions | 8 |
 | sessions/archive | sessions/assistant | 1 |
 | sessions/archive | sessions/cards | 4 |
 | sessions/archive | sessions/children | 2 |
-| sessions/archive | sessions/handoff | 2 |
+| sessions/archive | sessions/handoff | 1 |
 | sessions/archive | sessions/worktree | 4 |
 | sessions/archive | window | 3 |
 | sessions/assistant | apps | 4 |
@@ -223,11 +224,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/context | base/store | 1 |
 | sessions/context | window | 1 |
 | sessions/handoff | base/agents | 2 |
-| sessions/handoff | base/kernel | 9 |
+| sessions/handoff | base/kernel | 8 |
 | sessions/handoff | base/lifecycle | 2 |
 | sessions/handoff | base/link | 1 |
-| sessions/handoff | base/store | 3 |
-| sessions/handoff | mail | 2 |
+| sessions/handoff | base/store | 2 |
+| sessions/handoff | mail | 1 |
 | sessions/handoff | sessions | 6 |
 | sessions/handoff | sessions/cards | 2 |
 | sessions/handoff | sessions/children | 3 |
@@ -377,7 +378,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | mail | mcp | 2 |
 | module-front-door | mail | sessions | 8 |
 | module-front-door | mail | sessions/children | 1 |
-| module-front-door | mail | sessions/handoff | 3 |
+| module-front-door | mail | sessions/handoff | 1 |
 | module-front-door | mail | window | 2 |
 | module-front-door | mcp | apps | 16 |
 | module-front-door | mcp | machines | 2 |
@@ -426,11 +427,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions | usage | 4 |
 | module-front-door | sessions | window | 49 |
 | module-front-door | sessions/archive | apps | 2 |
+| module-front-door | sessions/archive | mail | 1 |
 | module-front-door | sessions/archive | projects/workspace | 3 |
 | module-front-door | sessions/archive | sessions/assistant | 1 |
 | module-front-door | sessions/archive | sessions/cards | 4 |
 | module-front-door | sessions/archive | sessions/children | 2 |
-| module-front-door | sessions/archive | sessions/handoff | 2 |
+| module-front-door | sessions/archive | sessions/handoff | 1 |
 | module-front-door | sessions/archive | sessions/worktree | 5 |
 | module-front-door | sessions/archive | window | 3 |
 | module-front-door | sessions/assistant | apps | 5 |
@@ -453,7 +455,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions/context | assembly | 5 |
 | module-front-door | sessions/context | mcp | 2 |
 | module-front-door | sessions/context | window | 2 |
-| module-front-door | sessions/handoff | mail | 2 |
+| module-front-door | sessions/handoff | mail | 1 |
 | module-front-door | sessions/handoff | mcp | 1 |
 | module-front-door | sessions/handoff | sessions/cards | 3 |
 | module-front-door | sessions/handoff | sessions/children | 3 |
@@ -503,7 +505,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sub-module-siblings | sessions/archive | sessions/assistant | 1 |
 | sub-module-siblings | sessions/archive | sessions/cards | 4 |
 | sub-module-siblings | sessions/archive | sessions/children | 2 |
-| sub-module-siblings | sessions/archive | sessions/handoff | 2 |
+| sub-module-siblings | sessions/archive | sessions/handoff | 1 |
 | sub-module-siblings | sessions/archive | sessions/worktree | 5 |
 | sub-module-siblings | sessions/assistant | sessions/children | 4 |
 | sub-module-siblings | sessions/assistant | sessions/handoff | 1 |
@@ -571,7 +573,7 @@ other's port is no cycle.
 | mail | apps | 2 |
 | mail | assembly | 1 |
 | mail | base/link | 5 |
-| mail | sessions | 10 |
+| mail | sessions | 8 |
 | mail | sessions/context port | 1 |
 | mail | window | 2 |
 | mcp | apps | 15 |

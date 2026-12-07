@@ -4,7 +4,7 @@ import type { HostCards } from '../host-cards.js'
 import { busyWith, errorMessage } from '@cc/protocol'
 import type { DelegationHost } from '../delegation-host.js'
 import type { HandOverScope } from '../../dev-services/store/mailbox.js'
-import type { HandedOverMessage } from './handoff.js'
+import type { HandedOverMessage } from '../../mail/handoff.js'
 import type { SessionAppWiring } from '../session-app-wiring.js'
 import type { HandedOffBy, MovedCan, MovedChild, MovedState } from '../session-texts.js'
 
