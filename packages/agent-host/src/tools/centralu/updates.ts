@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { shown } from '../../kernel/place-labels.js'
 import type { UsageWindow } from '@cc/protocol'
-import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
+import type { HousekeepingTexts } from '../../sessions/archive/housekeeping-flow.js'
 import { plainQuoted, withoutStop } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
 import { housekeepingFlow, preferencesFlow, command } from './command.js'

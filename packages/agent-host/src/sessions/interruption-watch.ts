@@ -1,7 +1,7 @@
 import { SHUTDOWN_WORDS, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import type { DelegationHost } from './delegation-host.js'
 import { RECONNECTING_FLAG_MS, interruptionAfter } from './interruptions.js'
-import type { SessionTrashHost } from './session-trash.js'
+import type { SessionTrashHost } from './archive/session-trash.js'
 
 /**
  * What the interruption watch reaches of the session manager (#428), typed as the manager declares each member. The

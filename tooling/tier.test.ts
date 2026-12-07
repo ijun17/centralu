@@ -85,7 +85,7 @@ const CASES: { name: string; paths: string[]; tier: string; rule: string | null;
   { name: 'the keeper', paths: ['apps/desktop/src-tauri/keeper/src/keeper/front_door.rs'], tier: 'deep', rule: 'processes' },
   { name: 'the host\'s start', paths: ['packages/agent-host/src/lifecycle/start.ts'], tier: 'deep', rule: 'processes' },
   { name: 'removing a worktree (#1875)', paths: ['packages/agent-host/src/dev-services/git-worktree.ts'], tier: 'deep', rule: 'deletion' },
-  { name: 'emptying the trash (#1875)', paths: ['packages/agent-host/src/sessions/session-trash.ts'], tier: 'deep', rule: 'deletion' },
+  { name: 'emptying the trash (#1875)', paths: ['packages/agent-host/src/sessions/archive/session-trash.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'restoring an app version', paths: ['packages/agent-host/src/apps/external/versions.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'the delete most removals go through', paths: ['packages/agent-host/src/dev-services/data-folder.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'an app project a failed start leaves', paths: ['packages/agent-host/src/sessions/app-sessions.ts'], tier: 'deep', rule: 'deletion' },

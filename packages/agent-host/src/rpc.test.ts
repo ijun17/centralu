@@ -54,7 +54,7 @@ const WHOLE_HOST_CONTEXT = [
   'agent-host/src/rpc/preferences/rpc.ts',
   'agent-host/src/rpc/projects/rpc.ts',
   'agent-host/src/rpc/projects/workspace/rpc.ts',
-  'agent-host/src/rpc/sessions/archive/rpc.ts',
+  'agent-host/src/sessions/archive/rpc.ts',
   'agent-host/src/rpc/sessions/assistant/rpc.ts',
   'agent-host/src/rpc/sessions/cards/rpc.ts',
   'agent-host/src/rpc/sessions/handoff/rpc.ts',

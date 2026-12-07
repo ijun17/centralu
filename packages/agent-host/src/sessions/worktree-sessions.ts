@@ -55,7 +55,7 @@ import { rpcError } from '../kernel/rpc-error.js'
 import { durationText } from '../timing.js'
 import { realOs } from '../os/real.js'
 import { isUuid } from '../kernel/uuid.js'
-import { Starred } from './starred.js'
+import { Starred } from './archive/starred.js'
 
 /** How long a project's setup command may run in a new worktree, within what its provisioning has left */
 const SETUP_TIMEOUT_MS = 90_000

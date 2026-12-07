@@ -1,6 +1,6 @@
 import { taskMailOf } from './start-facts.js'
 import type { ChildRunResult, SessionReads, StartAgentOpts } from '../adapters/contract.js'
-import type { TrashFlow } from './trash-flow.js'
+import type { TrashFlow } from './archive/trash-flow.js'
 import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import { listedSession, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
 import { labelOf } from './transcript-view.js'

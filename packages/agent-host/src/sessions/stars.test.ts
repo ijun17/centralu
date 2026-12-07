@@ -7,7 +7,7 @@ import { createRpcHandler } from '../rpc.js'
 import { shortId } from '../kernel/session-ref.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { HousekeepingFlow } from './housekeeping-flow.js'
+import { HousekeepingFlow } from './archive/housekeeping-flow.js'
 import { HOUSEKEEPING_TEXTS } from '../tools/centralu/texts.js'
 
 /**

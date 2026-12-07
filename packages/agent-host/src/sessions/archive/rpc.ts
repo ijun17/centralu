@@ -1,6 +1,6 @@
-import { declare, ack, type Declaration } from '../../declare.js'
-import type { WholeHostContext } from '../../whole-host.js'
-import { session, MERGE, fields, messages } from '../../../links/routes.js'
+import { declare, ack, type Declaration } from '../../rpc/declare.js'
+import type { WholeHostContext } from '../../rpc/whole-host.js'
+import { session, MERGE, fields, messages } from '../../links/routes.js'
 
 /** The RPC methods of sessions/archive (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 

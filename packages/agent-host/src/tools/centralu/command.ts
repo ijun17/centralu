@@ -6,10 +6,10 @@ import type { ToolContext } from '../context.js'
 import type { CentraluTools, ProposalAnswer } from '../../adapters/contract.js'
 import { proposalAnswer } from './words.js'
 import type { AppUpkeepRequest } from '../../sessions/app-upkeep-flow.js'
-import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
+import type { HousekeepingRequest } from '../../sessions/archive/housekeeping-flow.js'
 import type { MachineRequest } from '../../sessions/machine-flow.js'
 import type { PreferencesRequest } from '../../sessions/preferences-flow.js'
-import type { TrashRequest } from '../../sessions/trash-flow.js'
+import type { TrashRequest } from '../../sessions/archive/trash-flow.js'
 import type { TrustRequest } from '../../sessions/trust-flow.js'
 
 /*

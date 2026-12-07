@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { HostRequest, HostRequestOutcome, NormalizedEvent } from '@cc/protocol'
-import type { TrashFlow } from './sessions/trash-flow.js'
+import type { TrashFlow } from './sessions/archive/trash-flow.js'
 import type { HostAskAnswer, HostCards } from './sessions/host-cards.js'
 import type { WindowRpc } from './sessions/window-rpc.js'
 import { cardWithdrawn, plainQuoted } from './kernel/tool-answers.js'

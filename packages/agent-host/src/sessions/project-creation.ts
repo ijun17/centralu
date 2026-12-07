@@ -14,7 +14,7 @@ import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'
-import type { SessionTrashHost } from './session-trash.js'
+import type { SessionTrashHost } from './archive/session-trash.js'
 import { realOs } from '../os/real.js'
 
 /** Why add_project stops before the card: where, and what is there */

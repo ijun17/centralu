@@ -1,6 +1,6 @@
 import { assistantHome } from './assistant-home.js'
 import type { SessionAppsHub } from './session-apps.js'
-import type { TrashFlow } from './trash-flow.js'
+import type { TrashFlow } from './archive/trash-flow.js'
 import { sessionLabel } from '../kernel/session-ref.js'
 import { labelOf } from './transcript-view.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'

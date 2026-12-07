@@ -1,14 +1,14 @@
 import { ASSISTANT_CHANGE, errorMessage, SessionId, type TrashedRun, type TrashedSession, type TrashedSubagentSteps, type SessionInfo } from '@cc/protocol'
-import type { TrashRequest } from '../adapters/contract.js'
-import { askChange, type HostCards } from './host-cards.js'
-import { bytesText } from '../kernel/bytes-text.js'
-import { counted } from '../kernel/tool-answers.js'
-import { shown, shownPath } from '../kernel/place-labels.js'
-import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
+import type { TrashRequest } from '../../adapters/contract.js'
+import { askChange, type HostCards } from '../host-cards.js'
+import { bytesText } from '../../kernel/bytes-text.js'
+import { counted } from '../../kernel/tool-answers.js'
+import { shown, shownPath } from '../../kernel/place-labels.js'
+import { callWindow, issuesOf, type WindowRpc } from '../window-rpc.js'
 import { isStarred } from './starred.js'
-import { refusedReason } from '../kernel/rpc-error.js'
+import { refusedReason } from '../../kernel/rpc-error.js'
 import type { SessionTrash } from './session-trash.js'
-import type { ArchiveHere } from './ports.js'
+import type { ArchiveHere } from '../ports.js'
 
 export type { TrashRequest }
 

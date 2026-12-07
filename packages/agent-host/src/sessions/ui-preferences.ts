@@ -5,7 +5,7 @@ import { isObj } from '../kernel/json-value.js'
 import { hubSelfId } from '../links/self-id.js'
 import { rpcError, type RpcError } from '../kernel/rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'
-import type { SessionTrashHost } from './session-trash.js'
+import type { SessionTrashHost } from './archive/session-trash.js'
 import type { TurnContinue } from './turn-continue.js'
 
 /**

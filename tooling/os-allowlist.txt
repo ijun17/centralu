@@ -238,6 +238,8 @@ packages/agent-host/src/sessions/app-access.test.ts
 packages/agent-host/src/sessions/app-broker.test-helpers.ts
 packages/agent-host/src/sessions/app-host-data.test.ts
 packages/agent-host/src/sessions/app-upkeep-commands.test.ts
+packages/agent-host/src/sessions/archive/session-trash.test.ts
+packages/agent-host/src/sessions/archive/session-trash.ts
 packages/agent-host/src/sessions/assistant-home.ts
 packages/agent-host/src/sessions/assistant-seat.test.ts
 packages/agent-host/src/sessions/background-tasks-swap.test.ts
@@ -290,8 +292,6 @@ packages/agent-host/src/sessions/session-folder-files.test.ts
 packages/agent-host/src/sessions/session-lifecycle.test.ts
 packages/agent-host/src/sessions/session-record.test.ts
 packages/agent-host/src/sessions/session-record.ts
-packages/agent-host/src/sessions/session-trash.test.ts
-packages/agent-host/src/sessions/session-trash.ts
 packages/agent-host/src/sessions/setting-files.test.ts
 packages/agent-host/src/sessions/sleep.test.ts
 packages/agent-host/src/sessions/start-agent.test.ts

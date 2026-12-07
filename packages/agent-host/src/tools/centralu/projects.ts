@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
-import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
+import type { HousekeepingTexts } from '../../sessions/archive/housekeeping-flow.js'
 import { counted } from '../../kernel/tool-answers.js'
 import type { TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine, notPlain } from './words.js'

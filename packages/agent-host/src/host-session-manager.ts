@@ -1,5 +1,5 @@
 import { SessionManager, type ManagerWiring } from './sessions/manager.js'
-import { TrashFlow } from './sessions/trash-flow.js'
+import { TrashFlow } from './sessions/archive/trash-flow.js'
 import type { HostCards } from './sessions/host-cards.js'
 import { SessionTools } from './tools/session-tools.js'
 import { START_TEXTS } from './tools/start-texts.js'

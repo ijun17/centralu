@@ -7,7 +7,7 @@ import type { RestartHost } from './restart-policy.js'
 import type { SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { SessionStartsHost } from './session-start.js'
-import type { SessionTrashHost } from './session-trash.js'
+import type { SessionTrashHost } from './archive/session-trash.js'
 import type { WorktreeHost } from './worktree-sessions.js'
 import type { SessionProcesses } from './session-processes.js'
 

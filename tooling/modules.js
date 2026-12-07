@@ -23,7 +23,7 @@ export const MODULES = [
   { id: 'base/link', base: true, open: true, home: 'src/links/' },
   { id: 'sessions', home: 'src/sessions/', files: ['src/dev-services/message-image.ts', 'src/rpc/sessions/rpc.ts'] },
   { id: 'sessions/context', home: 'src/sessions/context/' },
-  { id: 'sessions/archive', home: 'src/sessions/archive/', files: ['src/rpc/sessions/archive/rpc.ts','src/sessions/housekeeping-flow.ts', 'src/sessions/session-purge.ts', 'src/sessions/session-trash.ts', 'src/sessions/starred.ts', 'src/sessions/trash-flow.ts'] },
+  { id: 'sessions/archive', home: 'src/sessions/archive/' },
   { id: 'sessions/handoff', home: 'src/sessions/handoff/', files: ['src/dev-services/handoff-notes.ts', 'src/mail/handoff.ts', 'src/rpc/sessions/handoff/rpc.ts', 'src/sessions/handoff-children.ts', 'src/sessions/handoff-flow.ts', 'src/sessions/handoff-heirs.ts', 'src/sessions/handoff-notes.ts'] },
   { id: 'sessions/children', home: 'src/sessions/children/', files: ['src/sessions/child-ownership.ts', 'src/sessions/delegation-flow.ts', 'src/sessions/delegation-host.ts', 'src/sessions/levels.ts', 'src/sessions/start-agent-flow.ts', 'src/sessions/start-agent-terms.ts', 'src/sessions/start-agent.ts', 'src/sessions/start-facts.ts'] },
   { id: 'sessions/cards', home: 'src/sessions/cards/', files: ['src/rpc/sessions/cards/rpc.ts','src/sessions/api-answers.ts', 'src/sessions/approval-rules.ts', 'src/sessions/card-rest.ts', 'src/sessions/host-cards.ts', 'src/sessions/turn-answer.ts'] },

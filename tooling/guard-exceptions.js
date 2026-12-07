@@ -51,25 +51,25 @@ export const EXCEPTIONS = {
     },
   },
   'purge-callers': {
-    'packages/agent-host/src/rpc/sessions/archive/rpc.ts': {
+    'packages/agent-host/src/sessions/archive/rpc.ts': {
       counts: { 'mgr.trash.emptyTrash': 1, 'mgr.trash.purgeSession': 1 },
       reason: 'The RPC handlers: only the person deletes for good, and only through the RPC (#204)',
     },
-    'packages/agent-host/src/sessions/session-trash.ts': {
+    'packages/agent-host/src/sessions/archive/session-trash.ts': {
       counts: { 'this.purge.purgeSession': 1, 'this.purge.emptyTrash': 1 },
       reason: "The session archive's own methods hand deleting for good to SessionPurge (session-purge.ts), whose callers are counted here",
     },
-    'packages/agent-host/src/sessions/session-purge.ts': {
+    'packages/agent-host/src/sessions/archive/session-purge.ts': {
       counts: { 'this.host.store.trash.purgeSession': 1, 'this.purgeSession': 1 },
       reason: 'emptyTrash purges one by one; purgeSession removes the rows through the store',
     },
   },
   'subagent-purge-callers': {
-    'packages/agent-host/src/rpc/sessions/archive/rpc.ts': {
+    'packages/agent-host/src/sessions/archive/rpc.ts': {
       counts: { 'mgr.trash.purgeSubagentSteps': 1 },
       reason: 'The RPC handler: only the person deletes subagent steps for good, and only through the RPC (#204)',
     },
-    'packages/agent-host/src/sessions/session-trash.ts': {
+    'packages/agent-host/src/sessions/archive/session-trash.ts': {
       counts: { 'this.host.store.subagentSteps.purge': 1 },
       reason: 'The session archive removes the steps through the store',
     },

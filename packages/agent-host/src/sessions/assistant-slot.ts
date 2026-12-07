@@ -8,7 +8,7 @@ import { assistantHome } from './assistant-home.js'
 import { AssistantProposals, type ProposalOutcome } from './assistant-proposals.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionStartsHost } from './session-start.js'
-import type { SessionTrashHost } from './session-trash.js'
+import type { SessionTrashHost } from './archive/session-trash.js'
 import { unfitError } from './tool-fit.js'
 
 /**

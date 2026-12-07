@@ -3,7 +3,7 @@ import { isAssistantOrCoordinator } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import { budgetOf } from './session-lines.js'
 import type { LinkedEvent } from './remote-agents.js'
-import type { SessionTrashHost } from './session-trash.js'
+import type { SessionTrashHost } from './archive/session-trash.js'
 import { localDirectory, type LocalPortsHost } from './local-ports.js'
 import { resolve, type SessionRow } from '../kernel/session-ref.js'
 

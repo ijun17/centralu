@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
-import type { AgentAdapter } from '../adapters/contract.js'
-import { codeIntelligenceKey } from './session-facts.js'
-import { branchWasThereKey } from './worktree-sessions.js'
-import type { Store } from '../dev-services/store.js'
+import type { AgentAdapter } from '../../adapters/contract.js'
+import { codeIntelligenceKey } from '../session-facts.js'
+import { branchWasThereKey } from '../worktree-sessions.js'
+import type { Store } from '../../dev-services/store.js'
 import { SessionTrash, type SessionTrashHost } from './session-trash.js'
-import type { WorktreeSessions } from './worktree-sessions.js'
+import type { WorktreeSessions } from '../worktree-sessions.js'
 
 /*
  * The session archive's own rules (#428): a session is deleted once however often it is asked, a cleanup never rides on a plain

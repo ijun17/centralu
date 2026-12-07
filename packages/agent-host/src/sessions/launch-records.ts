@@ -7,7 +7,7 @@ import type { DelegationHost } from './delegation-host.js'
 import type { AgentTools } from './ports.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionRoleHost } from './delegation-host.js'
-import type { SessionTrashHost } from './session-trash.js'
+import type { SessionTrashHost } from './archive/session-trash.js'
 import { codeIntelligenceKey } from './session-facts.js'
 
 /**

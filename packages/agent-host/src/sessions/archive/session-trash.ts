@@ -1,9 +1,9 @@
-import { worktreeRecoveryBytes } from '../dev-services/worktree-recovery.js'
-import type { WorktreeRecovery } from '../dev-services/store/trash.js'
-import type { ChildOwnership } from './child-ownership.js'
-import type { SessionAppsHub } from './session-apps.js'
-import type { TurnWait } from './turn-wait.js'
-import { plainQuoted } from '../kernel/tool-answers.js'
+import { worktreeRecoveryBytes } from '../../dev-services/worktree-recovery.js'
+import type { WorktreeRecovery } from '../../dev-services/store/trash.js'
+import type { ChildOwnership } from '../child-ownership.js'
+import type { SessionAppsHub } from '../session-apps.js'
+import type { TurnWait } from '../turn-wait.js'
+import { plainQuoted } from '../../kernel/tool-answers.js'
 import { existsSync } from 'node:fs'
 import {
   atRest,
@@ -16,20 +16,20 @@ import {
   type TrashedSubagentSteps,
   type ToolName,
 } from '@cc/protocol'
-import type { SessionHandle } from '../adapters/contract.js'
+import type { SessionHandle } from '../../adapters/contract.js'
 import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from './session-purge.js'
 import { Starred } from './starred.js'
-import { attachmentBytes } from '../dev-services/attachments.js'
-import { handoffNoteBytes } from '../dev-services/handoff-notes.js'
-import type { DelegationFlow } from './delegation-flow.js'
-import type { WorktreeSessions } from './worktree-sessions.js'
-import type { HostCards } from './host-cards.js'
-import { rpcError } from '../kernel/rpc-error.js'
-import type { SubagentStepsRow } from '../dev-services/store/subagent-steps.js'
-import type { HandedOverMessage } from '../mail/handoff.js'
-import type { CardRests } from './card-rest.js'
-import type { TurnContinue } from './turn-continue.js'
-import type { WakeRefused } from './session-texts.js'
+import { attachmentBytes } from '../../dev-services/attachments.js'
+import { handoffNoteBytes } from '../../dev-services/handoff-notes.js'
+import type { DelegationFlow } from '../delegation-flow.js'
+import type { WorktreeSessions } from '../worktree-sessions.js'
+import type { HostCards } from '../host-cards.js'
+import { rpcError } from '../../kernel/rpc-error.js'
+import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.js'
+import type { HandedOverMessage } from '../../mail/handoff.js'
+import type { CardRests } from '../card-rest.js'
+import type { TurnContinue } from '../turn-continue.js'
+import type { WakeRefused } from '../session-texts.js'
 
 /**
  * What the session archive reaches of the session manager (#428), typed as the manager declares each member. The manager builds
