@@ -2,14 +2,14 @@ import { unfitError } from './tool-fit.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
 import { autoCompactPlan } from './auto-compact.js'
-import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage } from '@cc/protocol'
+import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { leftText, startFailedOf, type StartFailed } from './start-facts.js'
 import { levelAtStart } from './levels.js'
-import { presetFromHub, recordStartingHub, startedFromHubKey, type StartingHub } from './hub-preset.js'
+import { recordStartingHub, startedFromHubKey } from './hub-preset.js'
 import { adoptOpenedSettings } from './opened-settings.js'
 import type { CardRests } from './card-rest.js'
 import type { DelegationHost } from './delegation-host.js'
@@ -174,7 +174,7 @@ export class SessionStarts {
        * The hub whose connection asked for this session with `fromHub` (#2067): the session's mail to `parent` goes to that hub
        * and no other. Not in the RPC contract: the host sets it from the connection the call came in on (`LinkedHubs.on`)
        */
-      startedByHub?: StartingHub
+      startedByHub?: Parameters<typeof recordStartingHub>[2]
     },
   ): Promise<SessionInfo> {
     /*

@@ -1,18 +1,4 @@
-import { HOST_DEFAULT_PRESET, hubAutoOf, type CreateSessionParams, type PermissionPreset, type UiPreferences } from '@cc/protocol'
-
-/**
- * The preset a session a hub starts here runs under (#1273, `CreateSessionParams.fromHub`): `auto` only for an `auto` caller
- * while this computer's "Allow auto from a linked computer" is on (`UiPreferences.hubAuto`), else `ask` (#838, #1038). The hub
- * holds this computer's token, so the switch is the person's say over what Centralu's start_agent carries here, not a wall
- */
-export function presetFromHub(
-  params: Pick<CreateSessionParams, 'permissionPreset' | 'fromHub'>,
-  prefs: Pick<UiPreferences, 'hubAuto'>,
-): PermissionPreset {
-  const given = params.permissionPreset ?? HOST_DEFAULT_PRESET
-  if (!params.fromHub) return given
-  return params.fromHub.callerPreset === 'auto' && hubAutoOf(prefs) ? 'auto' : 'ask'
-}
+import type { StartingHub } from '../links/linked-hubs.js'
 
 /**
  * Where a session started from a linked computer is marked (#1273, `SessionInfo.startedFromHub`): an app setting per session,
@@ -27,9 +13,6 @@ export const startedFromHubKey = (sessionId: string) => `started_from_hub:${sess
  * one, and the purge deletes both with the session. A session started by a build from before it has none
  */
 export const startedByHubKey = (sessionId: string) => `started_from_hub_by:${sessionId}`
-
-/** A hub that started a session here: `apps`, whether it offered its apps then (#1938); absent in a record from before it */
-export type StartingHub = { id: string; name: string; apps?: boolean }
 
 /** Records the hub that started a session here (`startedByHubKey`): at its creation, or when that hub offers after it (`LinkedHubs.awaitOffer`) */
 export function recordStartingHub(settings: { setAppSetting(key: string, value: string): void }, sessionId: string, hub: StartingHub): void {
@@ -52,10 +35,7 @@ export function startingHub(settings: { appSetting(key: string): string | null }
   }
 }
 
-/**
- * A session read back from the store (at startup, out of the session archive) with its mark put back (#1273): the row has
- * no column for it, so every place that builds a session from its row reads the mark beside it
- */
+/** A session read back from the store (at startup, out of the archive) with its mark put back (#1273): its row has no column for it */
 export function withHubMark<T extends { id: string; startedFromHub?: boolean }>(settings: { appSetting(key: string): string | null }, info: T): T {
   return settings.appSetting(startedFromHubKey(info.id)) === 'true' ? { ...info, startedFromHub: true } : info
 }

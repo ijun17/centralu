@@ -79,7 +79,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/link | mail | 1 |
 | base/link | preferences | 1 |
 | base/link | projects | 1 |
-| base/link | sessions | 1 |
 | base/os | base/agents | 1 |
 | base/os | base/kernel | 1 |
 | base/os | base/lifecycle | 2 |
@@ -167,7 +166,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | base/agents | 25 |
 | sessions | base/kernel | 21 |
 | sessions | base/lifecycle | 15 |
-| sessions | base/link | 2 |
+| sessions | base/link | 3 |
 | sessions | base/os | 4 |
 | sessions | base/store | 12 |
 | sessions | base/transport | 2 |
@@ -331,7 +330,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base-blind-to-modules | base/link | mail | 1 |
 | base-blind-to-modules | base/link | preferences | 1 |
 | base-blind-to-modules | base/link | projects | 1 |
-| base-blind-to-modules | base/link | sessions | 1 |
 | module-front-door | (none) | apps | 21 |
 | module-front-door | (none) | machines | 1 |
 | module-front-door | (none) | mcp | 9 |
@@ -394,7 +392,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | base/link | mcp | 1 |
 | module-front-door | base/link | preferences | 2 |
 | module-front-door | base/link | projects | 2 |
-| module-front-door | base/link | sessions | 16 |
+| module-front-door | base/link | sessions | 15 |
 | module-front-door | base/link | sessions/remote | 2 |
 | module-front-door | base/link | updates | 3 |
 | module-front-door | base/link | window | 7 |
@@ -644,7 +642,6 @@ other's port is no cycle.
 | base/link | mail | 1 |
 | base/link | preferences | 1 |
 | base/link | projects | 1 |
-| base/link | sessions | 1 |
 | base/os | base/agents | 1 |
 | base/os | base/kernel | 1 |
 | base/os | base/lifecycle | 2 |
@@ -711,7 +708,7 @@ other's port is no cycle.
 | sessions | base/agents | 43 |
 | sessions | base/kernel | 52 |
 | sessions | base/lifecycle | 28 |
-| sessions | base/link | 12 |
+| sessions | base/link | 13 |
 | sessions | base/os | 12 |
 | sessions | base/store | 28 |
 | sessions | base/transport | 2 |

@@ -33,7 +33,7 @@ export const presetAbove = (params: unknown): boolean => {
 
 /**
  * Creating asks as `presetAbove` does, and for `fromHub`: a hub's `auto` session starts this one under `auto` while the hub-auto
- * switch is on (`presetFromHub`, sessions/hub-preset.ts). Only a hub sends it, and a hub holds the token
+ * switch is on (`presetFromHub`, protocol entities/presets.ts). Only a hub sends it, and a hub holds the token
  */
 export const createAbove = (params: unknown): boolean => 'fromHub' in asObj(params) || presetAbove(params)
 

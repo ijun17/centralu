@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asksAbout, lowestPreset, PermissionPreset, PRESET_ASKS, presetWithin, readPreset, type PresetAction } from './entities/presets.js'
+import { asksAbout, lowestPreset, PermissionPreset, PRESET_ASKS, presetFromHub, presetWithin, readPreset, type PresetAction } from './entities/presets.js'
 
 /**
  * The two presets and the one table of which of Centralu's own actions raise a card under each (entities/presets.ts,
@@ -41,5 +41,18 @@ describe('the preset order', () => {
     expect(lowestPreset('auto', 'ask', 'auto')).toBe('ask')
     expect(lowestPreset('auto', 'auto')).toBe('auto')
     expect(lowestPreset()).toBe('auto')
+  })
+})
+
+/*
+ * An `auto` caller's preset carried from a hub (#1273) runs `auto` here only while this computer's switch is on. No
+ * session starts in an untrusted project (#2643), so trust is not read here.
+ */
+describe('a start carried from a hub', () => {
+  const carried = { permissionPreset: 'ask' as const, fromHub: { callerPreset: 'auto' as const } }
+
+  it("takes an auto caller's preset in a trusted project while the switch is on", () => {
+    expect(presetFromHub(carried, { hubAuto: true })).toBe('auto')
+    expect(presetFromHub(carried, { hubAuto: false })).toBe('ask')
   })
 })

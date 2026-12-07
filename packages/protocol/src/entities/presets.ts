@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { hubAutoOf, type UiPreferences } from './preferences.js'
 
 /** A session's preset (owner 12-06, docs/security-boundaries/presets.md): `ask` starts the CLI with the person's own settings, `auto` rarely asks (the cards `PRESET_ASKS` does not decide, and a risky machine start) */
 export const PermissionPreset = z.enum(['ask', 'auto'])
@@ -24,6 +25,20 @@ export function lowestPreset(...presets: readonly PermissionPreset[]): Permissio
 /** Whether a session under `child` may act for a session under `parent`: never with more than the parent's own permissions */
 export function presetWithin(child: PermissionPreset, parent: PermissionPreset): boolean {
   return child === 'ask' || parent === 'auto'
+}
+
+/**
+ * The preset a session a hub starts here runs under (#1273, `CreateSessionParams.fromHub`): `auto` only for an `auto` caller
+ * while this computer's "Allow auto from a linked computer" is on (`UiPreferences.hubAuto`), else `ask` (#838, #1038). The hub
+ * holds this computer's token, so the switch is the person's say over what Centralu's start_agent carries here, not a wall
+ */
+export function presetFromHub(
+  params: { permissionPreset?: PermissionPreset; fromHub?: { callerPreset: PermissionPreset } },
+  prefs: Pick<UiPreferences, 'hubAuto'>,
+): PermissionPreset {
+  const given = params.permissionPreset ?? HOST_DEFAULT_PRESET
+  if (!params.fromHub) return given
+  return params.fromHub.callerPreset === 'auto' && hubAutoOf(prefs) ? 'auto' : 'ask'
 }
 
 /** How the session settings and the app guide name each preset */

@@ -4,7 +4,6 @@ import type { SettingAccess } from '../dev-services/store/settings.js'
 import { NOT_REACHABLE } from '../adapters/contract.js'
 import { labelHere } from './machine-ids.js'
 import type { AppsPeer } from './linked-apps.js'
-import type { StartingHub } from '../sessions/hub-preset.js'
 
 /**
  * The hubs linked to this host (#550, docs/plans/remote-hub.md §12.7). Each hub offers itself (`host.hubOffer`) on the connection
@@ -21,6 +20,9 @@ type Hub = { id: string; name: string; label: string | null; client: number | nu
 
 /** How long a message to a hub may take before the send is refused as not known to have arrived */
 const MAIL_MS = 30_000
+
+/** A hub that started a session here: `apps`, whether it offered its apps then (#1938); absent in a record from before it */
+export type StartingHub = { id: string; name: string; apps?: boolean }
 
 export type LinkedHubsDeps = {
   /** A call to a connected client (`HostServer.call`) */

@@ -425,7 +425,6 @@
     "packages/agent-host/src/sessions/host-cards.test.ts": 0.3,
     "packages/agent-host/src/sessions/host-leaving.test.ts": 0.7,
     "packages/agent-host/src/sessions/housekeeping-commands.test.ts": 2,
-    "packages/agent-host/src/sessions/hub-preset.test.ts": 0,
     "packages/agent-host/src/sessions/hub-sender.test.ts": 0,
     "packages/agent-host/src/sessions/human-origin.test.ts": 1.5,
     "packages/agent-host/src/sessions/interruptions.test.ts": 14.5,
