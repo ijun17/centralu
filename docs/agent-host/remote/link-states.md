@@ -46,7 +46,7 @@ Nothing connects a machine on a need any more (`machines.need`, `NEED_HOLD_MS`, 
 it, or its switch is off and the attempt at the hub's start is over: `LinkedMachineConnection.waitsForPerson`) is answered
 at once: `sessions start` with the machine, `sessions stop` or `archive`, a `mail send` to or a
 `sessions read` of one of its sessions say "is not connected, and nothing here connects it by itself; ask the person to connect it (Settings,
-Machines, Connect)" (`NOT_CONNECTED` / `awayPhrase`, `adapters/contract/centralu-tools.ts`), and its projects are listed as
+Machines, Connect)" (`NOT_CONNECTED` in `links/machine-reach.ts`, `awayPhrase` in `tools/remote-texts.ts`), and its projects are listed as
 away with that reason. A machine with the switch on that is away between attempts is not waited out either (#1532): a call that
 needs it starts one attempt at once, `LinkedMachineConnection.reachForCall` through the same `connect` that the row's Connect,
 the badge's menu, the project menu's Reconnect and the Assistant's `reconnect_machine` use (`keepBackoff`: the backoff goes on

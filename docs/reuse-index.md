@@ -165,7 +165,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `arrangeGrid` | `(spans: readonly GridSpan[], width: number, height: number): GridArrangement` | `columnsFor`'s rule with spans counted in. | grid/span.ts |
 | `arrangePanels` | `(present: readonly string[], saved: ProjectArrangement \| undefined): string[]` | Unavailable ids are skipped, not erased: an app catalog can be temporarily incomplete. | grid/project.ts |
 | `autostartRow` | `(m: Pick<MachineInfo, 'autostart' \| 'name'>): AutostartRow \| null` | docs/plans/remote-hub.md §10.4 (per machine, off by default). | machines/machines.ts |
-| `awayNote` | `(m: Pick<MachineInfo, 'lastConnectedAt' \| 'nextAttemptAt'>, now: number): { lastConnected: string \| null; next: string \| null }` | Under an away row's headline (#1398); the raw ssh line is `error`, shown as details | machines/machines.ts |
+| `awayNote` | `(m: Reached & Pick<MachineInfo, 'lastConnectedAt' \| 'nextAttemptAt'>, now: number): { lastConnected: string \| null; next: string \| null }` | Under an away row's headline (#1398); the raw ssh line is `error`, shown as details. | machines/machines.ts |
 | `backgroundCount` | `(all: readonly BackgroundTask[]): number` | The number the header and the sidebar show — running tasks that are activity (ambient excluded). | session/background.ts |
 | `badgeCount` | `(counts: { approval: number; error: number }): number` | Awaiting response is not urgent, so it is not on the badge | notify/notify.ts |
 | `buildInbox` | `(sessions: readonly InboxCandidate[], now: number): InboxItem[]` |  | inbox/inbox.ts |
@@ -204,8 +204,9 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `layoutCommits` | `(commits: GitCommit[]): GraphRow[]` |  | git/graph.ts |
 | `listedState` | `(s: { state: SessionState; pendingQuestions: { readonly length: number }; pendingApproval?: unknown }): SessionState` | A card the person answers (approval or open question) is listed as an approval until answered; an error outranks it | session/state-machine.ts |
 | `logonNote` | `(m: Pick<MachineInfo, 'logon' \| 'name'> & Partial<Pick<MachineInfo, 'handover'>>): { title: string; fix: string } \| null` | Windows OpenSSH's key login is a network logon with no password: the Credential Manager vault stays locked, so Git cannot use (or save) a sign-in saved in Wi… | machines/machines.ts |
-| `machineAway` | `(machine: Pick<MachineInfo, 'status'> \| undefined): boolean` | The one place that decides it, by the machine's own `machine_status` row (#1611); a machine with no row yet is not away. | machines/machines.ts |
-| `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect'>>): MachineProblem \| null` | ssh's last line (`links/tunnel.ts`) turned into the one step that fixes it (#82); anything else shown as said | machines/machines.ts |
+| `machineAway` | `(machine: Reached \| undefined): boolean` | The one place that decides it, by the machine's fact (`machineReach`); a machine with no row yet is not away. | machines/machines.ts |
+| `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect' \| 'reach'>>): MachineProblem \| null` | ssh's last line (`links/tunnel.ts`) turned into the one step that fixes it (#82); anything else shown as said | machines/machines.ts |
+| `machineReach` | `(m: Reached): MachineReach` | Whether the machine can be asked now (R5): the fact its hub says (`MachineInfo.reach`), the one an agent's answer reads too. | machines/machines.ts |
 | `mailNotification` | `(arrived: { from: MailParty; needsReply: boolean; preview: string }, ctx: NotifyContext): NotifyRequest \| null` | Every message of any kind (#1630), under the common switches and none of an approval's: a question holds no tool call. | notify/notify.ts |
 | `markRead` | `(s: SessionSummary, seq: number): SessionSummary` |  | session/reducer.ts |
 | `matchesRule` | `(command: string, matcher: string): boolean` |  | approval/approval.ts |

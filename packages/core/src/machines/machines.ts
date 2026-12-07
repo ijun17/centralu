@@ -1,4 +1,4 @@
-import { MIN_SUPPORTED_VERSION, releaseOf, turnsRunning, type HostActivity, type MachineInfo, type MachineStatus } from '@cc/protocol/client'
+import { MIN_SUPPORTED_VERSION, releaseOf, turnsRunning, type HostActivity, type MachineInfo, type MachineReach, type MachineStatus } from '@cc/protocol/client'
 
 /**
  * Linked machines on the screen (#82, docs/plans/remote-hub.md): which rows are away, what a link's state and last
@@ -7,12 +7,30 @@ import { MIN_SUPPORTED_VERSION, releaseOf, turnsRunning, type HostActivity, type
 
 type Placed = { machine?: string | null; unreachable?: boolean }
 
+/** What a machine's fact is read from: its `machine_status` row (#1611) */
+type Reached = Pick<MachineInfo, 'status'> & Partial<Pick<MachineInfo, 'reach' | 'autoReconnect'>>
+
 /**
- * The one place that decides it, by the machine's own `machine_status` row (#1611); a machine with no row yet is not
- * away. Row dimming, tooltips and the machine badge all read it.
+ * Whether the machine can be asked now (R5): the fact its hub says (`MachineInfo.reach`), the one an agent's answer reads
+ * too. An older hub says none, and its status decides, with Auto reconnect off as nothing connecting it
  */
-export function machineAway(machine: Pick<MachineInfo, 'status'> | undefined): boolean {
-  return machine !== undefined && machine.status !== 'connected'
+export function machineReach(m: Reached): MachineReach {
+  if (m.reach) return m.reach
+  return m.status === 'connected' ? { reachable: true } : { reachable: false, ...(m.autoReconnect === false ? { waitsForPerson: true as const } : {}) }
+}
+
+/** Nothing here connects it until the person does (`MachineReach.waitsForPerson`) */
+const waitsForPerson = (m: Reached): boolean => {
+  const r = machineReach(m)
+  return !r.reachable && r.waitsForPerson === true
+}
+
+/**
+ * The one place that decides it, by the machine's fact (`machineReach`); a machine with no row yet is not away. Row
+ * dimming, tooltips and the machine badge all read it.
+ */
+export function machineAway(machine: Reached | undefined): boolean {
+  return machine !== undefined && !machineReach(machine).reachable
 }
 
 /**
@@ -49,14 +67,14 @@ export type MachineProblem = {
 }
 
 /** ssh's last line (`links/tunnel.ts`) turned into the one step that fixes it (#82); anything else shown as said */
-export function machineProblem(m: Pick<MachineInfo, 'status' | 'error' | 'name' | 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' | 'autoReconnect'>>): MachineProblem | null {
+export function machineProblem(m: Pick<MachineInfo, 'status' | 'error' | 'name' | 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' | 'autoReconnect' | 'reach'>>): MachineProblem | null {
   // Disconnected on purpose (#1134)
   if (m.status === 'connected' || m.status === 'disconnected') return null
   const e = m.error ?? ''
   if ((m.status === 'connecting' || m.status === 'starting') && !e) return null
   if (m.status === 'versions_differ') return { title: e || `${m.name} runs another version of Centralu`, fix: null }
   // A state, not an error (#1398); `awayNote` says when it tries again, so trying is not said twice
-  if (m.status === 'away') return { title: `${m.name} is not reachable: asleep, off or off the network`, fix: m.autoReconnect === false ? tries(m) : null }
+  if (m.status === 'away') return { title: `${m.name} is not reachable: asleep, off or off the network`, fix: waitsForPerson(m) ? tries(m) : null }
   // By the person or after its hosts kept stopping (#1143)
   if (m.status === 'stopped') return { title: e || `Centralu is stopped on ${m.name}`, fix: 'Press Start to start it there' }
   if (m.status === 'not_running') {
@@ -114,15 +132,15 @@ export function formatAgo(when: number, now: number): string {
   return day < 30 ? `${day}d ago` : `${Math.floor(day / 30)}mo ago`
 }
 
-/** Under an away row's headline (#1398); the raw ssh line is `error`, shown as details */
-export function awayNote(m: Pick<MachineInfo, 'lastConnectedAt' | 'nextAttemptAt'>, now: number): { lastConnected: string | null; next: string | null } {
+/** Under an away row's headline (#1398); the raw ssh line is `error`, shown as details. No next attempt where nothing connects it */
+export function awayNote(m: Reached & Pick<MachineInfo, 'lastConnectedAt' | 'nextAttemptAt'>, now: number): { lastConnected: string | null; next: string | null } {
   const inMin = (ms: number) => {
     const min = Math.ceil(ms / 60_000)
     return min <= 1 ? 'in under a minute' : `in ${min} min`
   }
   return {
     lastConnected: m.lastConnectedAt ? formatAgo(m.lastConnectedAt, now) : null,
-    next: m.nextAttemptAt && m.nextAttemptAt > now ? inMin(m.nextAttemptAt - now) : null,
+    next: m.nextAttemptAt && m.nextAttemptAt > now && !waitsForPerson(m) ? inMin(m.nextAttemptAt - now) : null,
   }
 }
 

@@ -1,6 +1,6 @@
 import { BackgroundTask } from '@cc/protocol'
 import { z } from 'zod'
-import { NOT_REACHABLE } from '../adapters/contract.js'
+import { NOT_REACHABLE } from './machine-reach.js'
 import { isObj } from '../kernel/json-value.js'
 import { sessionAddress } from '../kernel/address.js'
 import type { AcrossPeers } from '../mail/across-core.js'

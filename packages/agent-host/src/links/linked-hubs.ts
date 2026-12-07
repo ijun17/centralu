@@ -1,7 +1,7 @@
 import { errorMessage, oneLineText, type HubOffer } from '@cc/protocol'
 import { z } from 'zod'
 import type { SettingAccess } from '../dev-services/store/settings.js'
-import { NOT_REACHABLE } from '../adapters/contract.js'
+import { NOT_REACHABLE } from './machine-reach.js'
 import { labelHere } from './machine-ids.js'
 import type { AppsPeer } from './linked-apps.js'
 

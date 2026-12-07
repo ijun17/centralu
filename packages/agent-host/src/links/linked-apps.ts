@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import { errorMessage, LinkedAppCallResult, LinkedAppsResult, oneLineText, type ExternalAppInfo, type LinkedApp } from '@cc/protocol'
-import { NOT_REACHABLE } from '../adapters/contract.js'
+import { NOT_REACHABLE } from './machine-reach.js'
 import type { AppCallOutcome, AppRef } from '../apps/external/runtime.js'
 import { LOOKUP_MS, awayRefusal } from './machine-reach.js'
 import { qualify, splitQualified } from './machine-ids.js'

@@ -8,7 +8,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 
 | From | To | Imports |
 |---|---|---|
-| apps | base/agents | 7 |
+| apps | base/agents | 6 |
 | apps | base/kernel | 23 |
 | apps | base/lifecycle | 12 |
 | apps | base/link | 8 |
@@ -69,7 +69,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/lifecycle | base/transport | 1 |
 | base/lifecycle | updates | 1 |
 | base/link | apps | 2 |
-| base/link | base/agents | 2 |
 | base/link | base/kernel | 18 |
 | base/link | base/lifecycle | 5 |
 | base/link | base/os | 6 |
@@ -101,7 +100,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | window | 2 |
 | mail | apps | 2 |
 | mail | assembly | 1 |
-| mail | base/agents | 3 |
+| mail | base/agents | 2 |
 | mail | base/kernel | 28 |
 | mail | base/link | 4 |
 | mail | base/store | 18 |
@@ -112,7 +111,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | sessions/handoff | 3 |
 | mail | window | 1 |
 | mcp | apps | 31 |
-| mcp | base/agents | 9 |
+| mcp | base/agents | 8 |
 | mcp | base/kernel | 90 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 1 |
@@ -582,7 +581,7 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
-| apps | base/agents | 7 |
+| apps | base/agents | 6 |
 | apps | base/kernel | 23 |
 | apps | base/lifecycle | 12 |
 | apps | base/link | 8 |
@@ -632,7 +631,6 @@ other's port is no cycle.
 | base/lifecycle | base/transport | 1 |
 | base/lifecycle | updates | 1 |
 | base/link | apps | 2 |
-| base/link | base/agents | 2 |
 | base/link | base/kernel | 18 |
 | base/link | base/lifecycle | 5 |
 | base/link | base/os | 6 |
@@ -663,7 +661,7 @@ other's port is no cycle.
 | machines | window | 2 |
 | mail | apps | 2 |
 | mail | assembly | 1 |
-| mail | base/agents | 3 |
+| mail | base/agents | 2 |
 | mail | base/kernel | 27 |
 | mail | base/link | 4 |
 | mail | base/store | 17 |
@@ -674,7 +672,7 @@ other's port is no cycle.
 | mail port | base/kernel | 1 |
 | mail port | base/store | 1 |
 | mcp | apps | 31 |
-| mcp | base/agents | 9 |
+| mcp | base/agents | 8 |
 | mcp | base/kernel | 90 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 1 |

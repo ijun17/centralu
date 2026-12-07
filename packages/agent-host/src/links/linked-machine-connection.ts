@@ -32,6 +32,7 @@ import { credentialCheck, verifierOf } from '../lifecycle/serve-credentials.js'
 import { credentialsOf, dataDirError, HostWorksOnStore, shimNames, StartedNotServing, SwitchUnderWay, thisHubName, type ConnectionLine, type RemoteCredential, type Endpoint, type HostStart, type RemoteAutostart, type RemoteInstall, type Tunnel } from './tunnel.js'
 import { acceptanceKey, compareVersions, mayConnect } from './versions.js'
 import { isNoAnswer } from './away.js'
+import { reachOf } from './machine-reach.js'
 import { readSwitchStatus, switchResult, type SwitchState } from './update.js'
 
 /**
@@ -495,6 +496,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
       logon: this.logon,
       handover: this.handover,
       autoReconnect: this.autoReconnect,
+      reach: reachOf(this),
       switchNote: this.switchNote,
       ...this.otherCredentials(),
     }
@@ -1444,7 +1446,8 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
       if (!mayConnect(v)) return
     }
     await this.readLists(client)
-    if (this.client !== client) return
+    // A link that dropped while the lists were read is not said connected: its close redials and says so
+    if (this.client !== client || !client.connected) return
     /*
      * The backoff starts over once this host has stayed up a while (#1143), not at its hello: a host that answers and
      * stops again at once reset it every time, and was started again every 10 s for good

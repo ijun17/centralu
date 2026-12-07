@@ -560,7 +560,11 @@ own. The UI still talks to one host; linking added to the protocol and raised no
   needs the machine is answered at once as not connected. `connect` (#1134) is the same switch in the older words, kept for one
   release: `at_start` when `autoReconnect` is true, `when_needed` when it is false. `status` `disconnected` (#1134, additive;
   an older window reads it as `unreachable`) is a link closed on purpose and not tried: by `machines.disconnect`.
-  `machines.reconnect` connects such a machine. `versions` is
+  `machines.reconnect` connects such a machine. `reach` (R5, additive, optional) is whether the machine can be asked now,
+  as one fact (`MachineReach`: `{ reachable: true }`, or `{ reachable: false, waitsForPerson?, attempt? }`), filled from
+  the getters an agent's answer about the machine reads (`reachOf`, `awayFact`), so the window's dimming, its Connect line
+  and its next-attempt time follow what the agents are told; absent from an older hub, and the window reads `status`
+  (`machineReach`). `versions` is
   `{ hub, remote, older, compatible, sameChannel, accepted }`, each side
   `{ version, protocolVersion, dev }`: the link does not connect while the two run different
   versions, until they are aligned or the person declines (`machines.acceptVersions`, refused

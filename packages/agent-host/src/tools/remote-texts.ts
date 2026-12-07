@@ -1,6 +1,6 @@
 import { gitRemoteKey } from '@cc/protocol'
 import { withoutStop, quittingNow } from '../kernel/tool-answers.js'
-import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../adapters/contract.js'
+import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../links/machine-reach.js'
 import { call, FILL } from '../kernel/call-shape.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { shortId } from '../kernel/session-ref.js'

@@ -154,18 +154,6 @@ export type RecallHit = {
   predecessor?: true
 }
 
-/** Why a machine that is not connected cannot be asked, in the words every tool uses for it */
-export const NOT_REACHABLE = 'not reachable right now'
-
-/**
- * Why a machine nothing here will connect cannot be asked (#1341): the person disconnected it, or its Auto reconnect is
- * off and the attempt at the hub's start is over. No call connects it; only the person's Connect does
- */
-export const NOT_CONNECTED = 'not connected until the person connects it'
-
-/** The verb phrase after a machine's name for `NOT_CONNECTED`: the model is told to ask the person, who is the one who can */
-export const NOT_CONNECTED_PHRASE = 'is not connected, and nothing here connects it by itself; ask the person to connect it (Settings, Machines, Connect)'
-
 /** What an act that looks projects up needs: the project it names (`ref`, as `matchProjects` reads it), or the machine it is about */
 export type ProjectNeed = {
   ref?: string
