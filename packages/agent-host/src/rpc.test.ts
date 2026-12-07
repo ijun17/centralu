@@ -42,7 +42,7 @@ describe('agents.updateSettings — no field leaks', () => {
 })
 
 /**
- * The declaration files whose handlers still take the whole bag (rpc/declare.ts `WholeHostContext`): each module's step
+ * The declaration files whose handlers still take the whole bag (rpc/whole-host.ts `WholeHostContext`): each module's step
  * narrows its own and takes it off this list, which only shrinks, to none at the plan's W3. Written as full paths, which a module
  * move rewrites when it takes a declaration file home
  */
@@ -57,7 +57,6 @@ const WHOLE_HOST_CONTEXT = [
   'agent-host/src/rpc/sessions/archive/rpc.ts',
   'agent-host/src/rpc/sessions/assistant/rpc.ts',
   'agent-host/src/rpc/sessions/cards/rpc.ts',
-  'agent-host/src/sessions/context/rpc.ts',
   'agent-host/src/rpc/sessions/handoff/rpc.ts',
   'agent-host/src/rpc/sessions/remote/rpc.ts',
   'agent-host/src/rpc/sessions/rpc.ts',

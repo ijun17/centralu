@@ -16,7 +16,7 @@ import { withHubMark } from './hub-preset.js'
 import type { MailSessionsHost, MailSessionsView } from './mail-sessions.js'
 import type { MergeChecks } from './merge-checks.js'
 import type { RestartPolicy } from './restart-policy.js'
-import type { SelfCompaction } from './context/self-compaction.js'
+import type { SessionContext } from './context/port.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SessionEventsHost } from './session-events.js'
 import type { SessionProcesses } from './session-processes.js'
@@ -47,7 +47,7 @@ export type HostTenureHost = Pick<DelegationHost, 'adapters' | 'children' | 'emi
     readonly processes: SessionProcesses
     readonly record: SessionRecord
     readonly restartPolicy: RestartPolicy
-    readonly selfCompaction: SelfCompaction
+    readonly selfCompaction: SessionContext['selfCompaction']
     readonly usageRecorder: UsageRecorder
     listSessions: () => SessionInfo[]
     stopSelfCompaction: () => void

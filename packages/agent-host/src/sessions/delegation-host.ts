@@ -22,7 +22,6 @@ import type { Store } from '../dev-services/store.js'
 import type { HostCards } from './host-cards.js'
 import type { RestartPolicy } from './restart-policy.js'
 import type { ProjectFiles } from '../dev-services/project-files.js'
-import type { SelfCompaction } from './context/self-compaction.js'
 
 
 
@@ -81,7 +80,7 @@ export type DelegationHost = {
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
   ownTasksRunning: (sessionId: string) => BackgroundTask[]
   /** Whether the session's work goes on in a turn Centralu starts for it after a compaction (#2164): its turn's end is not the work's */
-  readonly selfCompaction: Pick<SelfCompaction, 'goesOn'>
+  readonly selfCompaction: { goesOn(sessionId: string): boolean }
   rename: (sessionId: string, name: string) => void
   readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>
   sleepSession: (sessionId: string) => Promise<boolean>

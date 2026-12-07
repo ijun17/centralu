@@ -1,4 +1,3 @@
-import { ModelWindows, autoCompactPlan } from './context/auto-compact.js'
 import { repairWorktreeRecoveryRemovals } from '../dev-services/worktree-recovery.js'
 import { windowAround } from './snippet.js'
 import { centraluToolsFor, type AssistantSeatHost, type SeatTexts } from './assistant-seat.js'
@@ -16,7 +15,6 @@ import { TrashFlow, type TrashFlowHost } from './trash-flow.js'
 import { TrustFlow, type TrustFlowHost } from './trust-flow.js'
 import { AppUpkeepFlow, type AppUpkeepFlowHost } from './app-upkeep-flow.js'
 import { HousekeepingFlow, type HousekeepingTexts } from './housekeeping-flow.js'
-import type { CompactTexts } from './context/self-compaction.js'
 import type { WindowRpc } from './window-rpc.js'
 import { ProjectCreation, type ProjectCreationHost } from './project-creation.js'
 import { UpdatesAsked, type UpdatesAskedHost } from './updates-asked.js'
@@ -34,9 +32,7 @@ import { MailSessionsView, type MailSessionsHost } from './mail-sessions.js'
 import { TurnInputs, type TurnInputsHost } from './turn-inputs.js'
 import { SessionProcesses, type SessionProcessesHost } from './session-processes.js'
 import { HostTenure, type HostTenureHost } from './host-tenure.js'
-import { SelfCompaction } from './context/self-compaction.js'
-import { settingThenKeep } from './context/then-keep.js'
-import { ContextNudges } from './context/context-nudges.js'
+import { wire as wireContext, type AutoCompactPlan, type CompactTexts, type SessionContext } from './context/index.js'
 import { ToolRegistry, type ToolRegistryHost } from './tool-registry.js'
 import { ApprovalRules } from './approval-rules.js'
 import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js'
@@ -129,8 +125,8 @@ export class SessionManager {
   private readonly cacheLedger = new CacheLedger(Date.now(), (tool) => this.adapters.get(tool)?.cacheBilling ?? 'anthropic')
   /** The same requests summed per hour and kept, with the limit windows' readings (docs/agent-host/usage.md "Usage over time") */
   private readonly usageRecorder: UsageRecorder
-  /** Each model's context window as the tools reported it, for where agents compact (#1376, auto-compact.ts) */
-  private readonly modelWindows: ModelWindows
+  /** The compaction and the context meter (sessions/context): where agents compact, a session's own request, the context notices */
+  private readonly context: SessionContext
   /** A project's git panel, file tree and file operations (dev-services/project-files.ts); the RPC router calls it directly */
   readonly files: ProjectFiles
   /** The agent tools this host runs: the default one, labels, accounts, whether one can start now (tool-registry.ts) */
@@ -178,10 +174,6 @@ export class SessionManager {
   private readonly housekeepingFlow: HousekeepingFlow
   /** An agent's update_centralu: check, install and apply, behind its preset and the person's card (updates-asked.ts) */
   private readonly updatesAsked: UpdatesAsked
-  /** Compacting at a turn's end: the agent's `sessions` compact and a session at rest over the lower share (#1451, self-compaction.ts) */
-  private readonly selfCompaction: SelfCompaction
-  /** The quiet notices that tell a growing session to call `sessions` compact (#1492, context-nudges.ts) */
-  private readonly contextNudges: ContextNudges
   /** The screen's preferences and workspace layout (ui-preferences.ts) */
   readonly prefs: UiPreferenceStore
   /** The external app runtime as the sessions meet it: attached apps, on-demand access, the broker (session-app-wiring.ts) */
@@ -295,7 +287,43 @@ export class SessionManager {
     this.interruptions = new InterruptionWatch(this.parts())
     this.handoffChildren = new HandoffChildren(this.parts())
     this.cardRests = new CardRests(appSettingRests(store.settings))
-    this.modelWindows = new ModelWindows(store.settings)
+    // Centralu's own housekeeping, which asks nothing of the person: placed for Centralu, so the line starts closed and its capsule says what happened (#2338)
+    const compactNotice = (id: string, text: string, label: string) => this.events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
+    this.context = wireContext({
+      settings: store.settings,
+      texts: this.wiring.texts.compact,
+      setting: () => autoCompactOf(this.prefs.uiPreferences()),
+      compaction: {
+        sessions: () => this.listSessions(),
+        session: (id) => this.meta.get(id),
+        idle: (id) => this.processes.sessionIdle(id),
+        running: (id) => this.handles.has(id),
+        ready: (id) => this.mail.takesTurn(id),
+        command: (id, tool, focus) => {
+          const handle = this.handles.get(id)
+          if (handle?.compactCommand) return handle.compactCommand(focus)
+          return this.adapters.get(tool)?.compactCommand?.(focus) ?? '/compact'
+        },
+        send: (id, text) => this.events.sendCompact(id, text),
+        // An ordinary turn of the session's own, in Centralu's channel with no user row; a session with no process is woken for it
+        sendThen: (id, text, line, label) =>
+          this.events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => this.tenure.disposing, atRest: () => this.mail.takesTurn(id) }),
+        // What waits to start a turn behind the compact turn: what the tool holds (a tool that cannot say answers null) and mail waiting for the session
+        queued: (id) => {
+          const held = this.handles.get(id)?.queuedInputs?.()
+          const mail = this.mail.hooks?.waiting?.(id) ?? false
+          return mail || (held === undefined ? null : held > 0)
+        },
+        warnCycles: (id, count) => this.mail.hooks?.compactCycles?.(id, count),
+        nudge: (id, text) => this.handles.get(id)?.nudge?.(text) ?? false,
+        notice: compactNotice,
+      },
+      nudges: {
+        session: (id) => this.meta.get(id),
+        // Every session has the sessions tool, whose compact action this nudges toward
+        hasCompactTool: (id) => this.mail.canReadMail(id),
+      },
+    })
     this.delegationFlow = new DelegationFlow(this.parts())
     this.handoffFlow = new HandoffFlow(this.parts())
     this.externals = new ExternalConversations(this.parts())
@@ -315,7 +343,7 @@ export class SessionManager {
       texts: this.wiring.texts.parts.sessionTexts,
       meta: this.meta,
       leaving: () => this.tenure.disposing,
-      compactTurn: (id) => this.selfCompaction.compactTurn(id),
+      compactTurn: (id) => this.context.selfCompaction.compactTurn(id),
       running: (id) => this.handles.has(id),
       settings: () => autoContinueOf(this.prefs.uiPreferences()),
       reachable: async (tool) => {
@@ -347,48 +375,6 @@ export class SessionManager {
             if (!(err instanceof MailNotAtRest)) throw err
           })
       },
-    })
-    const compactSetting = () => autoCompactOf(this.prefs.uiPreferences())
-    // Centralu's own housekeeping, which asks nothing of the person: placed for Centralu, so the line starts closed and its capsule says what happened (#2338)
-    const compactNotice = (id: string, text: string, label: string) => this.events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
-    this.selfCompaction = new SelfCompaction({
-      texts: this.wiring.texts.compact,
-      sessions: () => this.listSessions(),
-      session: (id) => this.meta.get(id),
-      idle: (id) => this.processes.sessionIdle(id),
-      running: (id) => this.handles.has(id),
-      ready: (id) => this.mail.takesTurn(id),
-      window: (m) => this.modelWindows.of(m),
-      setting: compactSetting,
-      command: (id, tool, focus) => {
-        const handle = this.handles.get(id)
-        if (handle?.compactCommand) return handle.compactCommand(focus)
-        return this.adapters.get(tool)?.compactCommand?.(focus) ?? '/compact'
-      },
-      send: (id, text) => this.events.sendCompact(id, text),
-      // An ordinary turn of the session's own, in Centralu's channel with no user row; a session with no process is woken for it
-      sendThen: (id, text, line, label) =>
-        this.events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => this.tenure.disposing, atRest: () => this.mail.takesTurn(id) }),
-      // What waits to start a turn behind the compact turn: what the tool holds (a tool that cannot say answers null) and mail waiting for the session
-      queued: (id) => {
-        const held = this.handles.get(id)?.queuedInputs?.()
-        const mail = this.mail.hooks?.waiting?.(id) ?? false
-        return mail || (held === undefined ? null : held > 0)
-      },
-      keep: settingThenKeep(this.store.settings),
-      warnCycles: (id, count) => this.mail.hooks?.compactCycles?.(id, count),
-      nudge: (id, text) => this.handles.get(id)?.nudge?.(text) ?? false,
-      notice: compactNotice,
-    })
-    this.contextNudges = new ContextNudges({
-      texts: this.wiring.texts.compact,
-      session: (id) => this.meta.get(id),
-      window: (m) => this.modelWindows.of(m),
-      setting: compactSetting,
-      // Every session has the sessions tool, whose compact action this nudges toward
-      hasCompactTool: (id) => this.mail.canReadMail(id),
-      nudge: (id, text) => this.handles.get(id)?.nudge?.(text) ?? false,
-      notice: compactNotice,
     })
     this.assistantSlot = new AssistantSlot(this.parts())
     const rawEmit = this.emit
@@ -552,15 +538,15 @@ export class SessionManager {
   }
 
   stopSelfCompaction(): void {
-    this.selfCompaction.stop()
-    this.contextNudges.stop()
+    this.context.selfCompaction.stop()
+    this.context.contextNudges.stop()
   }
 
   /** Starts compacting the sessions at rest over the lower share (#1451); the shutdown plan stops it before the sessions are let go of */
   startSelfCompaction(): void {
-    this.selfCompaction.start()
+    this.context.selfCompaction.start()
     // What the last host left of a `sessions` compact (#2024)
-    this.selfCompaction.recover()
+    this.context.selfCompaction.recover()
   }
 
 
@@ -675,8 +661,8 @@ export class SessionManager {
   }
 
   /** Where a session's agent compacts the next time its process starts, as the launch decides it (`agents.autoCompact`, #1376) */
-  autoCompactFor(sessionId: string): { controlled: boolean; share: number; tokens: number | null } {
-    return autoCompactPlan(autoCompactOf(this.prefs.uiPreferences()), this.modelWindows, this.sessionOf(sessionId))
+  autoCompactFor(sessionId: string): AutoCompactPlan {
+    return this.context.autoCompactPlan(this.sessionOf(sessionId))
   }
 
   /** The material needed to decide whether a worktree can be deleted. null if this is not a worktree session
@@ -728,12 +714,12 @@ export class SessionManager {
       roleMoved: (toId) => self.mail.hooks?.roleMoved?.(toId),
       compactEvent: (e, ended) => {
         try {
-          self.selfCompaction.observe(e, ended)
+          self.context.selfCompaction.observe(e, ended)
         } catch (err) {
           console.error(`[compact] ${e.sessionId?.slice(0, 8) ?? '?'}: ${errorMessage(err)}`)
         }
         try {
-          self.contextNudges.observe(e)
+          self.context.contextNudges.observe(e)
         } catch (err) {
           console.error(`[compact] ${e.sessionId?.slice(0, 8) ?? '?'}: ${errorMessage(err)}`)
         }
@@ -773,7 +759,10 @@ export class SessionManager {
       },
       usageFor: (...a) => self.toolQueries.usageFor(...a),
       get modelWindows() {
-        return self.modelWindows
+        return self.context.modelWindows
+      },
+      get context() {
+        return self.context
       },
       get approvalRules() {
         return self.approvalRules
@@ -885,7 +874,7 @@ export class SessionManager {
         return self.files
       },
       get selfCompaction() {
-        return self.selfCompaction
+        return self.context.selfCompaction
       },
       stopSelfCompaction: () => self.stopSelfCompaction(),
       get handles() {

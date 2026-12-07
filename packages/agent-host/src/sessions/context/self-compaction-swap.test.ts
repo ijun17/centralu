@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
-import type { AgentAdapter } from '../adapters/contract.js'
-import { Store } from '../dev-services/store.js'
-import { createRpcHandler } from '../rpc.js'
-import { tempRoot } from '../temp-dir.test-helpers.js'
-import { FakeAdapter, FakeHandle, projectDirs } from './manager.test-helpers.js'
-import { trustedProject } from './trusted-project.test-helpers.js'
-import { HostSessionManager } from '../host-session-manager.js'
-import { THEN_SETTLE_MS } from './context/self-compaction.js'
+import type { AgentAdapter } from '../../adapters/contract.js'
+import { Store } from '../../dev-services/store.js'
+import { createRpcHandler } from '../../rpc.js'
+import { tempRoot } from '../../temp-dir.test-helpers.js'
+import { FakeAdapter, FakeHandle, projectDirs } from '../manager.test-helpers.js'
+import { trustedProject } from '../trusted-project.test-helpers.js'
+import { HostSessionManager } from '../../host-session-manager.js'
+import { THEN_SETTLE_MS } from './self-compaction.js'
 
 /**
  * A `sessions compact` with a `then` across a restart (#2024). Two session managers over one store: the leaving host ends its processes

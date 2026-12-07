@@ -1,8 +1,8 @@
 import { unfitError } from './tool-fit.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
-import { autoCompactPlan } from './context/auto-compact.js'
-import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
+import type { SessionContext } from './context/port.js'
+import { launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
@@ -75,6 +75,7 @@ export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | '
   Pick<HostCardsHost, 'settleState'> &
   Pick<LaunchRecordsHost, 'settingFilesFor'> &
   Pick<ProjectRegistry, 'projectRow' | 'trustGate'> & {
+    readonly context: Pick<SessionContext, 'ceilingOf'>
     readonly apps: SessionAppWiring
     readonly cardRests: CardRests
     /** The host's address and one session's bridge credential, once the host listens */
@@ -530,7 +531,7 @@ export class SessionStarts {
    * model's window; another tool's readings always count.
    */
   private autoCompactFor(m: SessionInfo): Pick<CreateSessionOpts, 'autoCompactTokens'> {
-    const { tokens } = autoCompactPlan(autoCompactOf(this.host.uiPreferences()), this.host.modelWindows, m)
+    const tokens = this.host.context.ceilingOf(m)
     this.host.modelWindows.started(m.id, tokens === null ? null : (this.host.adapters.get(m.tool)?.windowCeilingFor?.(tokens) ?? null), false)
     // The point of the process before this one is not this one's: its first reading says the new (#1553)
     if (m.context?.compactAt !== undefined) {

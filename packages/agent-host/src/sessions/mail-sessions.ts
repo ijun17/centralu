@@ -9,7 +9,7 @@ import type { AppRef } from '../apps/external/runtime.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { DelegationHost, LinkedMail } from './delegation-host.js'
 import type { StopWhy } from './interruptions.js'
-import type { SelfCompaction } from './context/self-compaction.js'
+import type { SessionContext } from './context/port.js'
 import type { SessionEvents } from './session-events.js'
 import type { AgentTools } from './ports.js'
 
@@ -72,7 +72,7 @@ export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'closing' | 'ha
   /** Whether the session's tool takes a message into the turn it is running, rather than holding it for the next (`midTurnInput`) */
   joinsRunningTurn(sessionId: string): boolean
   /** A compact Centralu sent and that is not over, during which no mail joins a turn */
-  readonly selfCompaction: Pick<SelfCompaction, 'compacts'>
+  readonly selfCompaction: Pick<SessionContext['selfCompaction'], 'compacts'>
 }
 
 /**

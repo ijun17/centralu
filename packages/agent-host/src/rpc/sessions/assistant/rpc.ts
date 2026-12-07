@@ -1,4 +1,5 @@
-import { declare, ack, type Declaration, type WholeHostContext } from '../../declare.js'
+import { declare, ack, type Declaration } from '../../declare.js'
+import type { WholeHostContext } from '../../whole-host.js'
 import { HUB, INTERNAL } from '../../../links/routes.js'
 import { rpcError } from '../../../kernel/rpc-error.js'
 import { servedTools } from '../../../tools/runner.js'

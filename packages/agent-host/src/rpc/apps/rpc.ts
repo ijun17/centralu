@@ -1,4 +1,5 @@
-import { declare, ack, type Declaration, type WholeHostContext } from '../declare.js'
+import { declare, ack, type Declaration } from '../declare.js'
+import type { WholeHostContext } from '../whole-host.js'
 import { notSwitchedOn } from '../../transport/method-rights.js'
 import { session, project, view, app, HUB, MERGE, each, appInfo } from '../../links/routes.js'
 import { RpcMethods, noSuchAppText, sameApp, type LinkedAppNoticeParams } from '@cc/protocol'

@@ -26,6 +26,8 @@ export type CompactAsked = {
   aside: boolean
   /** An earlier request was there, and what of it this one replaced; null when there was none */
   replaced: { focus: boolean; then: boolean } | null
+  /** The size under which the turn's end compacts nothing (`COMPACT_FLOOR_TOKENS`), which the answer names */
+  floor: number
 }
 
 /** A request that did not compact: the size its turn ended at, under `floor` (`COMPACT_FLOOR_TOKENS`); null when none was read since the last compaction */
@@ -268,7 +270,7 @@ export class SelfCompaction {
     else if (earlierThen) this.erase(sessionId)
     const aside = line !== null && !this.takesFocus(sessionId, m.tool)
     const replaced = before || heldThen ? { focus: line !== null, then: Boolean(next || earlierThen) } : null
-    return { state: 'asked', then: next !== null, aside, replaced }
+    return { state: 'asked', then: next !== null, aside, replaced, floor: COMPACT_FLOOR_TOKENS }
   }
 
   /**

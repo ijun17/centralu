@@ -39,14 +39,14 @@ export const MODULES = [
   { id: 'updates', home: 'src/updates/', files: ['src/agent-versions.ts', 'src/keeper-control.ts', 'src/keeper-link.ts', 'src/lifecycle/update-ended.ts', 'src/lifecycle/update-resume.ts', 'src/lifecycle/update-stopped.ts', 'src/rpc/updates/rpc.ts', 'src/sessions/updates-asked.ts', 'src/update-apply.ts', 'src/update-switches.ts', 'src/updates-machine.ts', 'src/updates.ts'] },
   { id: 'usage', home: 'src/usage/', files: ['src/rpc/usage/rpc.ts','src/sessions/cache-cost.ts', 'src/sessions/cache-ledger.ts', 'src/sessions/usage-history.ts', 'src/sessions/usage-recorder.ts'] },
   { id: 'terminal', home: 'src/terminal/', files: ['src/dev-services/broker-pty.ts', 'src/dev-services/commands.ts', 'src/dev-services/pty-broker.mjs', 'src/dev-services/pty-slot.ts', 'src/dev-services/strays.ts', 'src/dev-services/terminal.ts', 'src/rpc/terminal/rpc.ts'] },
-  { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/declare.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/routes-doc.ts', 'src/rpc/tools.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
+  { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/declare.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/routes-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
   { id: 'mcp', home: 'src/tools/' },
   // The tests that start the whole host take the assembly through its test builder only, so no coupling hides in a test
   { id: 'assembly', testDoor: ['src/host-session-manager.ts'], files: ['src/host-session-manager.ts', 'src/main.ts', 'src/sessions/manager.ts'] },
 ]
 
 /** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */
-export const STRICT = []
+export const STRICT = ['sessions/context']
 
 /**
  * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; one with `to`, its

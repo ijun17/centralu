@@ -13,7 +13,6 @@ import { MailNotAtRest, type MailInput } from '../mail/delivery.js'
 import { mailLine } from '../mail/frame.js'
 import { takeInput } from './mail-accept.js'
 import { stopOf, type StopWhy } from './interruptions.js'
-import { ContextMeter } from './context/context-meter.js'
 import type { AppMessageSource, AppViewPlace } from './session-texts.js'
 import type { DelegationHost } from './delegation-host.js'
 import { isHubSender } from './hub-sender.js'
@@ -25,7 +24,7 @@ import type { SessionRecordHost } from './session-record.js'
 import type { SessionStartsHost } from './session-start.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { WorktreeHost } from './worktree-sessions.js'
-import type { SelfCompaction } from './context/self-compaction.js'
+import type { SessionContext } from './context/port.js'
 import { notice as noticeHead } from '../kernel/notice.js'
 
 /**
@@ -59,7 +58,8 @@ export type SessionEventsHost = Pick<DelegationHost, 'children' | 'cwdFor' | 'em
     /** An event of a session, and whether it ended its turn: what compaction at a break reads (#1451, self-compaction.ts). Never throws */
     compactEvent: (e: NormalizedEvent, endedTurn: boolean) => void
     /** Whether the session's running turn is one Centralu started to compact it (#1451) */
-    readonly selfCompaction: Pick<SelfCompaction, 'compactTurn' | 'stepOpens'>
+    readonly selfCompaction: Pick<SessionContext['selfCompaction'], 'compactTurn' | 'stepOpens'>
+    readonly context: Pick<SessionContext, 'contextMeter'>
     resumeSession: (sessionId: string) => Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }>
   }
 
@@ -88,9 +88,6 @@ const processGone = (e: NormalizedEvent): boolean => e.type === 'error' && (e.er
  * manager is `SessionEventsHost`.
  */
 export class SessionEvents {
-  /** The context figure during a turn, from each request's size (#1492, context-meter.ts) */
-  private readonly meter = new ContextMeter()
-
   constructor(private readonly host: SessionEventsHost) {}
 
   /** Receive event -> update metadata -> persist message -> broadcast */
@@ -134,7 +131,7 @@ export class SessionEvents {
       return null
     }
     // The tool's reading of the turn before, landing after this turn's own requests moved the figure, would put an older size over a newer one (#1492)
-    if (e.type === 'context_update' && this.meter.stale(e)) {
+    if (e.type === 'context_update' && this.host.context.contextMeter.stale(e)) {
       // The compaction rule still hears it: it decides a request on the size the turn ended at
       this.host.compactEvent(e, false)
       return null
@@ -286,7 +283,7 @@ export class SessionEvents {
     this.host.compactEvent(e, endedTurn)
     // A request of the turn moves the context figure before the turn's end brings the tool's reading (#1492)
     const meta = this.host.meta.get(id)
-    const estimate = meta ? this.meter.observe(e, meta, this.host.contextAtRequest(meta.id)) : null
+    const estimate = meta ? this.host.context.contextMeter.observe(e, meta, this.host.contextAtRequest(meta.id)) : null
     if (estimate) this.onEvent(estimate)
     if (endedTurn || cardClosed || e.type === 'state_change') this.host.mailPoke(id)
     if (e.type === 'background_tasks') {

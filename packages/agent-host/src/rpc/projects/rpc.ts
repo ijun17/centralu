@@ -1,4 +1,5 @@
-import { declare, ack, type Declaration, type WholeHostContext } from '../declare.js'
+import { declare, ack, type Declaration } from '../declare.js'
+import type { WholeHostContext } from '../whole-host.js'
 import { project, MERGE, fields, projectInfo } from '../../links/routes.js'
 import { isObj } from '../../kernel/json-value.js'
 import { RpcMethods } from '@cc/protocol'

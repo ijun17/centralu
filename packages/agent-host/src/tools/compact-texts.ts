@@ -1,7 +1,6 @@
 import { notice } from '../kernel/notice.js'
 import { call, FILL } from '../kernel/call-shape.js'
-import type { CompactOutcome, CompactTexts } from '../sessions/context/self-compaction.js'
-import { COMPACT_FLOOR_TOKENS } from '../sessions/context/self-compaction.js'
+import type { CompactOutcome, CompactTexts } from '../sessions/context/port.js'
 
 /*
  * What the compaction module tells a session about its context (design §13 W25), worded here from the facts it passes
@@ -62,7 +61,7 @@ export function compactAnswer(o: CompactOutcome): { text: string; isError?: true
       const after = o.then
         ? `The next turn starts from the summary with your \`then\`${o.aside ? " (the focus line at its head: this tool's compact takes none)" : ''}. If nothing is compacted, \`then\` still comes as your next turn, with a line saying why. End your turn now.`
         : `The next turn starts from the summary.${o.aside ? " This tool's compact takes no focus, so the focus line is not applied." : ''} Finish and answer as usual.`
-      const text = `Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over ${COMPACT_FLOOR_TOKENS / 1000}k tokens. ${after}`
+      const text = `Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over ${o.floor / 1000}k tokens. ${after}`
       if (!o.replaced) return { text }
       const parts = [o.replaced.focus ? 'the focus line' : null, o.replaced.then ? '`then`' : null].filter(Boolean)
       return { text: `Already asked${parts.length ? ` (${parts.join(' and ')} ${parts.length > 1 ? 'are' : 'is'} replaced)` : ''}. ${text}` }

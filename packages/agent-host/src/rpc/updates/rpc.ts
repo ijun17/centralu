@@ -1,4 +1,5 @@
-import { declare, type Declaration, type WholeHostContext } from '../declare.js'
+import { declare, type Declaration } from '../declare.js'
+import type { WholeHostContext } from '../whole-host.js'
 import { switchedOn, applyAsks } from '../../transport/method-rights.js'
 import { HUB, fields, each, id } from '../../links/routes.js'
 import { RpcMethods } from '@cc/protocol'

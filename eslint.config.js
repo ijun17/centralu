@@ -223,8 +223,9 @@ export default tseslint.config(
     },
   },
   /*
-   * A host module's index.ts is its front door (docs/architecture.md §2): it names its port's types and wire(), nothing else.
-   * `export *` would pass every inner file through the door, and the module rules with it.
+   * A host module's index.ts is its front door (docs/architecture.md §2): it names its port's types, wire() and the RPC methods it
+   * declares (`DECLARATIONS`, which rpc.ts gathers), nothing else. `export *` would pass every inner file through the door, and
+   * the module rules with it.
    */
   {
     files: MODULES.filter((m) => m.home && !m.open).map((m) => `${HOST}${m.home}index.ts`),
@@ -234,7 +235,7 @@ export default tseslint.config(
         { selector: 'ExportAllDeclaration', message: "A module's index.ts names what it exports: its port's types and wire()" },
         { selector: 'ExportDefaultDeclaration', message: "A module's index.ts exports its port's types and wire() only" },
         { selector: "ExportNamedDeclaration > *.declaration:not(FunctionDeclaration[id.name='wire'])", message: "A module's index.ts exports its port's types and wire() only: a type goes in port.ts" },
-        { selector: "ExportNamedDeclaration[exportKind='value'] > ExportSpecifier[exportKind='value'][exported.name!='wire']", message: "A module's index.ts exports its port's types and wire() only" },
+        { selector: "ExportNamedDeclaration[exportKind='value'] > ExportSpecifier[exportKind='value']:not([exported.name='wire']):not([exported.name='DECLARATIONS'])", message: "A module's index.ts exports its port's types, wire() and DECLARATIONS only" },
         { selector: "ExportNamedDeclaration[source.value!='./port.js'] > ExportSpecifier[exportKind='type']", message: "A module's index.ts passes on its port's types (from './port.js') only" },
         { selector: "ExportNamedDeclaration[exportKind='type'][source.value!='./port.js']", message: "A module's index.ts passes on its port's types (from './port.js') only" },
       ],

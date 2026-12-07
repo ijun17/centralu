@@ -1,4 +1,3 @@
-import type { ModelWindows } from './context/auto-compact.js'
 import { worktreeRecoveryBytes } from '../dev-services/worktree-recovery.js'
 import type { WorktreeRecovery } from '../dev-services/store/trash.js'
 import type { ChildOwnership } from './child-ownership.js'
@@ -56,7 +55,7 @@ export type SessionTrashHost = SessionPurgeHost & {
   readonly hostCards: HostCards
   moveChildren: (from: string, to: string, scope: 'kept' | 'goes' | 'removed') => unknown
   readonly prCheckedAt: Map<string, number>
-  readonly modelWindows: Pick<ModelWindows, "forget">
+  readonly modelWindows: { forget(sessionId: string): void }
   /** A wake or a resume under way (`SessionManager.resuming`): the session is about to take a turn */
   readonly resuming: ReadonlyMap<string, unknown>
   readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>

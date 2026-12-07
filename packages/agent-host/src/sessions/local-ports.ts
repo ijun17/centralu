@@ -7,7 +7,7 @@ import { labelOf } from './transcript-view.js'
 import type { AppAccess } from './app-access.js'
 import type { AppSessions } from './app-sessions.js'
 import type { DelegationHost } from './delegation-host.js'
-import type { SelfCompaction } from './context/self-compaction.js'
+import type { SessionContext } from './context/port.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { ActOutcome, AppsPort, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
 import { readArgsOf } from './session-lines.js'
@@ -26,7 +26,7 @@ export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'linkedRead
   sessionReads: (callerId: string, hubView?: boolean) => SessionReads
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
   readonly appSessions: Pick<AppSessions, 'editableApp' | 'checkApp'>
-  readonly selfCompaction: Pick<SelfCompaction, 'request'>
+  readonly context: Pick<SessionContext, 'compact'>
   /** Stops a session's turn, as the person's Stop does */
   interrupt: (sessionId: string) => void
 }
@@ -54,7 +54,7 @@ export function localSessions(host: LocalPortsHost): LocalSessions {
     },
     stop: (caller, sessionId) => act(host, caller, sessionId, 'stop'),
     archive: (caller, sessionId) => act(host, caller, sessionId, 'delete'),
-    compact: (caller, focus, then) => host.selfCompaction.request(caller, focus, then),
+    compact: (caller, focus, then) => host.context.compact(caller, focus, then),
   }
 }
 

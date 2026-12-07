@@ -1,4 +1,5 @@
-import { declare, ack, type Declaration, type WholeHostContext } from '../declare.js'
+import { declare, ack, type Declaration } from '../declare.js'
+import type { WholeHostContext } from '../whole-host.js'
 import { project, fields, each, terminal, run } from '../../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'

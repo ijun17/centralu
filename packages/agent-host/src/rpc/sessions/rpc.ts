@@ -1,4 +1,5 @@
-import { declare, ack, type Declaration, type WholeHostContext } from '../declare.js'
+import { declare, ack, type Declaration } from '../declare.js'
+import type { WholeHostContext } from '../whole-host.js'
 import { presetAbove, createAbove } from '../../transport/method-rights.js'
 import { session, project, MERGE, sessionInfo, sessionResult, messages, type ScriptTextCall } from '../../links/routes.js'
 import { isObj } from '../../kernel/json-value.js'

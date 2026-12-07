@@ -1,4 +1,5 @@
-import { declare, type Declaration, type WholeHostContext } from '../declare.js'
+import { declare, type Declaration } from '../declare.js'
+import type { WholeHostContext } from '../whole-host.js'
 import { historyResult, usageResult } from '../../links/routes.js'
 
 /** The RPC methods of usage (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */

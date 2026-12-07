@@ -1,4 +1,5 @@
-import { declare, ack, type Declaration, type WholeHostContext } from './declare.js'
+import { declare, ack, type Declaration } from './declare.js'
+import type { WholeHostContext } from './whole-host.js'
 import { HUB } from '../links/routes.js'
 
 /** The RPC methods of window (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */

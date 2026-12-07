@@ -1,4 +1,5 @@
-import { declare, type Declaration, type WholeHostContext } from './declare.js'
+import { declare, type Declaration } from './declare.js'
+import type { WholeHostContext } from './whole-host.js'
 import { session, HUB } from '../links/routes.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { setupOf } from '../tool-sign-ins.js'
