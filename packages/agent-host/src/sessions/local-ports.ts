@@ -1,8 +1,8 @@
 import { taskMailOf } from './start-facts.js'
 import type { ChildRunResult, SessionReads, StartAgentOpts } from '../adapters/contract.js'
 import type { TrashFlow } from './trash-flow.js'
-import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
-import type { SessionDirectory, SessionRow } from '../kernel/session-ref.js'
+import { isAssistantKind, type SessionInfo } from '@cc/protocol'
+import { listedSession, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
 import { labelOf } from './transcript-view.js'
 import type { AppAccess } from './app-access.js'
 import type { AppSessions } from './app-sessions.js'
@@ -89,7 +89,7 @@ export function localDirectory(host: Pick<LocalPortsHost, 'meta' | 'store'>): Lo
       const inProjectOf = (s: SessionInfo) => (id: string) => host.meta.get(id)?.projectId === s.projectId
       return {
         projects: host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name, machine: null, machineId: null, trusted: p.trusted })),
-        sessions: [...host.meta.values()].map((s) => ({ ...liveRow(s), parent: sidebarParentOf(s, inProjectOf(s)), lastActive: lastActive(s.id), starred: s.starred === true })),
+        sessions: [...host.meta.values()].map((s) => listedSession(liveRow(s), s.parentSessionId, inProjectOf(s), lastActive(s.id))),
       }
     },
   }

@@ -1,10 +1,11 @@
 import type { AcrossRefusal, LinkedSessions, RecallHit } from '../adapters/contract.js'
-import { shortId, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
+import { listedSession, shortId, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
 import { startOutcome } from './local-ports.js'
 import type { RemoteAgents } from './remote-agents.js'
 import type { ActOutcome, SessionsImpl } from './ports.js'
 import type { SessionTexts } from './session-texts.js'
 import { readArgsOf } from './session-lines.js'
+import { qualify, splitQualified } from '../links/machine-ids.js'
 
 /** What the linked machines' sessions are reached through: the links, the hub's record of the children it started there, and the words a read marks with */
 export type RemoteSessionsHost = {
@@ -28,7 +29,7 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
     return facts && { untrusted: !facts.trusted }
   }
   // The hub names the parent of a child it started there (`LinkDeps.ownerOf`), which the machine's own row does not know
-  const rows = (): SessionRow[] => (host.reader()?.mirrored() ?? []).map((r) => ({ ...r, startedBy: host.remote().of(r.id)?.callerId ?? r.startedBy }))
+  const rows = (): ReturnType<LinkedSessions['mirrored']> => (host.reader()?.mirrored() ?? []).map((r) => ({ ...r, startedBy: host.remote().of(r.id)?.callerId ?? r.startedBy }))
   const named = (id: string) => ({ id, name: host.reader()?.mirrored().find((r) => r.id === id)?.name ?? id })
   const refused = (r: AcrossRefusal): ActOutcome => ({ state: 'refused', said: r.said })
   return {
@@ -44,13 +45,20 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
       return [{ id: prefix, name: shortId(prefix), project: null, state: 'unknown', machine, isAssistant: false, startedBy: host.remote().of(prefix)?.callerId ?? null }]
     },
     sidebar: async () => {
-      const reader = host.reader()
-      const linked = await reader?.projects()
-      // The star as the machine has it, and the last activity the mirror keeps (owner 12-05, option B), so its sessions order as this computer's do (W24)
-      const active = new Map((reader?.mirrored() ?? []).map((r) => [r.id, r.lastActive ?? 0]))
+      const linked = await host.reader()?.projects()
+      const all = rows()
+      const byId = new Map(all.map((r) => [r.id, r]))
+      // The window's tree, among the sessions of the same project on the same machine
+      const inProjectOf = (r: SessionRow) => (id: string) => byId.get(id)?.machine === r.machine && byId.get(id)?.project === r.project
+      // Its project as the hub names it (`<machine>.<id>`), as the projects above are listed and the window has it
+      const hubProject = (r: SessionRow) => {
+        const at = r.project === null ? null : splitQualified(r.id)
+        return at && r.project !== null ? qualify(at.machine, r.project) : r.project
+      }
       return {
         projects: (linked?.projects ?? []).map((p) => ({ id: p.id, name: p.name, machine: p.machine, machineId: p.machineId, trusted: p.trusted ?? null, ...(p.away ? { away: p.away } : {}) })),
-        sessions: rows().map((r) => ({ ...r, parent: r.startedBy, lastActive: active.get(r.id) ?? 0, starred: r.starred === true })),
+        // The star as the machine has it, and the last activity the mirror keeps (owner 12-05, option B), so its sessions order as this computer's do (W24)
+        sessions: all.map(({ parentSessionId, lastActive, ...r }) => listedSession({ ...r, project: hubProject(r) }, parentSessionId, inProjectOf(r), lastActive ?? 0)),
       }
     },
     recall: async (_caller, text, limit) => {

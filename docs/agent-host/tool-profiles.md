@@ -250,6 +250,10 @@ short id, machine and trust; `no sessions` when it has none). A project is shown
 `"name" (short id) · working|resting`, the caller's own marked `· you`. The caller's project comes first, then the others
 by their latest activity; within a project starred sessions, then working ones, then the most recent, each tree kept whole.
 A session in no project, or in one its machine has not listed, keeps a heading of its own rather than leaving the list.
+A session's parent is the window's own rule (`sidebarParentOf`, through `listedSession`), on this computer and for a linked
+machine's sessions alike: a worktree session under the one that holds it, else under the session that started it, among the
+sessions of its project on its machine. A linked machine's session the hub's session started, or whose parent is gone, stands
+at the top of its project, under the heading that names its machine.
 
 The list keeps to 40 lines (about 1,000 tokens), and one project to 8 when several are listed. What does not fit is never
 cut silently: a project's rest folds into `+N more [state]: sessions(action="find", args={project: "…"})`, a single

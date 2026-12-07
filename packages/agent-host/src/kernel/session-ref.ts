@@ -1,4 +1,4 @@
-import { oneLineText } from '@cc/protocol'
+import { oneLineText, sidebarParentOf } from '@cc/protocol'
 import { trustedJsonText } from './json-value.js'
 import { find } from './find.js'
 import type { AcrossFact } from './across-fact.js'
@@ -44,6 +44,15 @@ export type ListedSession = SessionRow & {
   /** When it last said or did something, in ms; 0 when unknown */
   lastActive: number
   starred: boolean
+}
+
+/**
+ * A session as `sessions find` lists it, here or on a linked machine: its parent by the window's own rule (`sidebarParentOf`),
+ * a worktree session's holder before the session that started it, among the sessions of its project on its machine (`inList`),
+ * so the window and the agents draw one tree
+ */
+export function listedSession(row: SessionRow, parentSessionId: string | null, inList: (id: string) => boolean, lastActive: number): ListedSession {
+  return { ...row, parent: sidebarParentOf({ id: row.id, parentSessionId, askedBy: row.startedBy }, inList), lastActive, starred: row.starred === true }
 }
 
 /** What resolving reads: the sessions here, the archive, the linked machines' mirror and the handoff record */

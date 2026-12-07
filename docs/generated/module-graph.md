@@ -254,7 +254,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/remote | base/agents | 5 |
 | sessions/remote | base/kernel | 6 |
 | sessions/remote | base/lifecycle | 1 |
-| sessions/remote | base/link | 4 |
+| sessions/remote | base/link | 5 |
 | sessions/remote | base/store | 1 |
 | sessions/remote | machines | 1 |
 | sessions/remote | projects | 3 |
@@ -708,7 +708,7 @@ other's port is no cycle.
 | sessions | base/agents | 43 |
 | sessions | base/kernel | 56 |
 | sessions | base/lifecycle | 28 |
-| sessions | base/link | 13 |
+| sessions | base/link | 14 |
 | sessions | base/os | 12 |
 | sessions | base/store | 28 |
 | sessions | base/transport | 2 |

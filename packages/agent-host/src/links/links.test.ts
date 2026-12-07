@@ -2300,7 +2300,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const text = (await tool('sessions', 'find')).text
     // Each under its project's heading, the machine's with the machine's name
     expect(text).toContain(`hub-project (p_p-hub) · this machine · not trusted\n  ${here('h1', H1)} · resting\n`)
-    expect(text).toContain(`· Remote box\n  ${there('w1', W1)} · resting\n  ${there('coord', COORD)} · resting\n`)
+    expect(text).toContain(`· Remote box · trusted\n  ${there('w1', W1)} · resting\n  ${there('coord', COORD)} · resting\n`)
     expect(text).not.toContain(ORCH.slice(0, 8))
   })
 
@@ -2563,7 +2563,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     await eventually(() => status(hub) !== 'connected')
     const list = (await tool('sessions', 'find')).text
     // From the headers mirror, which names a project as the window does (its folder's name; the seed's folder is a temporary one)
-    expect(list).toMatch(/· Remote box\n {2}"w1" \(m1\.a1000001\) · resting$/m)
+    expect(list).toMatch(/· Remote box · trusted · away: not reachable right now\n {2}"w1" \(m1\.a1000001\) · resting$/m)
     const found = await tool('sessions', 'find', { words: 'zebracrossing' })
     expect(found.text).toContain(`- ${here('h1', H1)}`)
     expect(found.text).toContain('Not searched: Remote box (not reachable right now).')

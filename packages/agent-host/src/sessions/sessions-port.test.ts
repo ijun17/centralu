@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
+import { sessionLiveDefaults, sidebarParentOf, type SessionInfo } from '@cc/protocol'
 import type { LinkedSessions, RecallHit } from '../adapters/contract.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { Store } from '../dev-services/store.js'
 import { localSessions, type LocalPortsHost } from './local-ports.js'
 import type { ActOutcome, SessionsImpl } from './ports.js'
 import { remoteSessions } from './remote-sessions.js'
+import { Qualifier } from '../links/qualifier.js'
 
 /**
  * One suite for the sessions port's two implementations (design §10 "포트마다 시험 묶음 하나를 로컬·원격 구현에 두 번"): this computer's over
@@ -61,9 +62,9 @@ function remoteWorld(): World {
   const stopped: string[] = []
   const archived: string[] = []
   const mirrored = [
-    { id: 'm1.w', name: 'worker', project: 'p1', state: 'working', machine: 'Box', isAssistant: false, startedBy: null },
-    { id: 'm1.a', name: 'Assistant', project: null, state: 'idle', machine: 'Box', isAssistant: true, startedBy: null },
-    { id: 'm1.k', name: 'kept', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null },
+    { id: 'm1.w', name: 'worker', project: 'p1', state: 'working', machine: 'Box', isAssistant: false, startedBy: null, parentSessionId: null },
+    { id: 'm1.a', name: 'Assistant', project: null, state: 'idle', machine: 'Box', isAssistant: true, startedBy: null, parentSessionId: null },
+    { id: 'm1.k', name: 'kept', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null, parentSessionId: null },
   ]
   // Typed by the members it fakes, so a change of their answers fails here rather than passing an old shape through
   const reader: Pick<LinkedSessions, 'mirrored' | 'readerFacts' | 'read' | 'recall' | 'interrupt' | 'deleteSession' | 'projects'> = {
@@ -128,7 +129,7 @@ describe("the linked machines' sessions, past what the port holds in common", ()
     const forgotten: string[] = []
     // Typed by the members it fakes, so a change to one of them breaks the build here
     const reader: Pick<LinkedSessions, 'mirrored' | 'readerFacts' | 'read' | 'recall' | 'deleteSession' | 'projects'> = {
-      mirrored: () => [{ id: 'm1.c', name: 'child', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null, starred: true, lastActive: 42 }],
+      mirrored: () => [{ id: 'm1.c', name: 'child', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null, parentSessionId: null, starred: true, lastActive: 42 }],
       projects: async () => ({ projects: [], away: [], machines: [] }),
       // The hub holds reader facts only for what the machine's mirror shows
       readerFacts: (id) => (id === 'm1.c' ? { trusted: o.trusted ?? true } : null),
@@ -173,5 +174,58 @@ describe("the linked machines' sessions, past what the port holds in common", ()
     const impl = remoteSessions({ reader: () => null, remote: () => ({ start: vi.fn(), archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: (id) => id, notTrusted: '' }, noLinks: 'no links', address: () => undefined })
     expect(await impl.stop('h1', 'm1.c')).toEqual({ state: 'refused', text: 'no links' })
     expect(await impl.archive('h1', 'm1.c')).toEqual({ state: 'refused', text: 'no links' })
+  })
+})
+
+/*
+ * F4 (R8, B12): the window and `sessions find` draw a linked machine's sessions as one tree, by the window's own parent rule
+ * (`sidebarParentOf`): a worktree session under the one that holds it, ahead of the session that started it; a child the
+ * hub's session started, and one whose starter was archived there, at the top of their project (the heading that names their
+ * machine: sidebar-list.test.ts)
+ */
+describe("a linked machine's sessions, one tree for the window and the agents", () => {
+  // As the machine lists them, in its own ids
+  const raw = [
+    { id: 'lead', askedBy: null, parentSessionId: null },
+    { id: 'other', askedBy: null, parentSessionId: null },
+    { id: 'wt', askedBy: 'other', parentSessionId: 'lead' },
+    { id: 'kid', askedBy: null, parentSessionId: null },
+    { id: 'orphan', askedBy: 'gone', parentSessionId: null },
+    // Under its lead by the one who asked it alone, as a child an agent there started
+    { id: 'kid2', askedBy: 'lead', parentSessionId: null },
+  ]
+  // The hub's record of the child its own session h1 started there (`LinkDeps.ownerOf`)
+  const startedHere = (id: string) => (id === 'm1.kid' ? 'h1' : undefined)
+  const q = new Qualifier('m1', 1, startedHere)
+  const reader: Pick<LinkedSessions, 'mirrored' | 'projects'> = {
+    // As linked-sessions.ts mirrors them: every id qualified by the machine
+    mirrored: () =>
+      raw.map((s) => ({
+        id: q.id(s.id), name: s.id, project: 'p1', state: 'idle', machine: 'Box', isAssistant: false,
+        startedBy: s.askedBy ? q.id(s.askedBy) : null, parentSessionId: s.parentSessionId ? q.id(s.parentSessionId) : null,
+      })),
+    projects: async () => ({ projects: [], away: [], machines: [] }),
+  }
+  const impl = remoteSessions({
+    reader: () => reader as LinkedSessions,
+    remote: () => ({ start: vi.fn(), archived: vi.fn(), of: (id) => { const callerId = startedHere(id); return callerId ? { callerId, sessionId: id, machineId: 'm1', machine: 'Box', name: 'kid', tool: 'claude', project: 'p1', startedAt: 1 } : undefined } }),
+    sessionTexts: { notReadable: (id) => id, notTrusted: '' },
+    noLinks: 'no links',
+    address: () => undefined,
+  })
+
+  it('gives each the parent the window gives it from the same list', async () => {
+    const window = raw.map((s) => q.session({ ...s, projectId: 'p1' }) as { id: string; parentSessionId: string | null; askedBy?: string | null })
+    const listed = new Set(window.map((s) => s.id))
+    const theWindows = Object.fromEntries(window.map((s) => [s.id, sidebarParentOf(s, (id) => listed.has(id))]))
+    const agents = Object.fromEntries((await impl.sidebar()).sessions.map((s) => [s.id, s.parent]))
+    expect(agents).toEqual(theWindows)
+    expect(agents).toEqual({ 'm1.lead': null, 'm1.other': null, 'm1.wt': 'm1.lead', 'm1.kid': null, 'm1.orphan': null, 'm1.kid2': 'm1.lead' })
+  })
+
+  it("lists each under its project as the hub names it, the window's project id", async () => {
+    const window = raw.map((s) => q.session({ ...s, projectId: 'p1' }) as { projectId: string })
+    expect(new Set((await impl.sidebar()).sessions.map((s) => s.project))).toEqual(new Set(window.map((s) => s.projectId)))
+    expect(window[0]!.projectId).toBe('m1.p1')
   })
 })

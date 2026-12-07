@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ListedSession, ProjectRow } from '../kernel/session-ref.js'
+import { listedSession, sessionLabel, type ListedSession, type ProjectRow } from '../kernel/session-ref.js'
 import { LINES_PER_PROJECT, LIST_LINES, sidebarList } from './sidebar-list.js'
 import { sinceOf } from './since.js'
 
@@ -62,5 +62,37 @@ describe('sidebarList', () => {
     expect(sinceOf('2026-12-01', 0)).toBe(Date.parse('2026-12-01'))
     expect(sinceOf('soon', 0)).toBeNull()
     expect(sinceOf('  ', 0)).toBeUndefined()
+  })
+})
+
+/*
+ * B12 (owner's condition): every session of a linked machine is listed under the heading that names its machine, wherever the
+ * window's parent rule places it: a parent of its own project there, or none, never a session of this computer that started it
+ */
+describe("a linked machine's sessions", () => {
+  it('stand under the heading that names their machine, a worktree session under its holder, a child this computer started at the top', () => {
+    const home: ProjectRow = { id: 'hp', name: 'home', machine: null, machineId: null, trusted: true }
+    const starter = listedSession({ id: 'h1', name: 'starter', project: 'hp', state: 'idle', isAssistant: false, startedBy: null }, null, () => false, 0)
+    const there = [
+      { id: 'm1.lead', startedBy: null, parentSessionId: null },
+      { id: 'm1.wt', startedBy: 'm1.other', parentSessionId: 'm1.lead' },
+      { id: 'm1.other', startedBy: null, parentSessionId: null },
+      { id: 'm1.kid', startedBy: 'h1', parentSessionId: null },
+    ]
+    const ids = new Set(there.map((s) => s.id))
+    const listed = there.map((s) =>
+      listedSession({ id: s.id, name: s.id.slice(3), project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: s.startedBy }, s.parentSessionId, (id) => ids.has(id), 0),
+    )
+    const lines = sidebarList([home], [starter, ...listed], {}, 'hp')
+    const label = (id: string) => sessionLabel({ id, name: id.slice(3) })
+    expect(lines).toEqual([
+      'home (p_hp) · this machine · trusted',
+      `  ${sessionLabel(starter)} · idle`,
+      'p1 · Box',
+      `  ${label('m1.lead')} · idle`,
+      `    ${label('m1.wt')} · idle`,
+      `  ${label('m1.other')} · idle`,
+      `  ${label('m1.kid')} · idle`,
+    ])
   })
 })
