@@ -1,4 +1,4 @@
-import { isObj } from '../../json-value.js'
+import { isObj } from '../../kernel/json-value.js'
 import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
 import type { StoredMessage } from '@cc/protocol'

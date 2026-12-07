@@ -1,5 +1,5 @@
 import type { ExternalSessionSummary, HistoryMessage } from '../contract.js'
-import { finite, trimmed } from '../../json-value.js'
+import { finite, trimmed } from '../../kernel/json-value.js'
 import { countsAsLine, HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
 import { cleanTitle, stripInjectedBlocks } from '../history-text.js'
 import { isCentraluNote } from '../input-receipts.js'

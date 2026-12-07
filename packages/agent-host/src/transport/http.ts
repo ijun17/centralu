@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders, RequestListener } from 'node:http'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * The host's HTTP door, on the same port as the WebSocket and reachable by anything on loopback (another program, any web page in a

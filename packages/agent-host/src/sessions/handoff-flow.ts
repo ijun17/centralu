@@ -2,7 +2,7 @@ import { busyWith, errorMessage, handoffOpening, presetWithin, SESSION_HANDOFF, 
 import type { HandoffRefused, HandoffResult } from '../adapters/contract.js'
 import type { HostAsk, HostAskAnswer } from './host-cards.js'
 import type { HandedOffBy, SessionTexts } from './session-texts.js'
-import { trustedJsonText } from '../json-value.js'
+import { trustedJsonText } from '../kernel/json-value.js'
 import { isOrdinary } from './session-facts.js'
 
 /**

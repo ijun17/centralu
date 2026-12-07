@@ -5,7 +5,7 @@ import { serverNameProblem } from '@cc/protocol'
 import { assertExistingPathSync, isMissingPathError } from '../../dev-services/path-guard.js'
 import { MANIFEST_FILE, MAX_MANIFEST_BYTES, parseManifest, type AppManifest } from './manifest.js'
 import { outsideAppCode } from './folder-walk.js'
-import { asObj, tryParseJson } from '../../json-value.js'
+import { asObj, tryParseJson } from '../../kernel/json-value.js'
 import { dataRoot } from '../../data-dir.js'
 import { shippedPath } from '../../os.js'
 

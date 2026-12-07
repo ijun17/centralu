@@ -1,6 +1,6 @@
 import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer, SessionInfo } from '@cc/protocol'
 import { alwaysAllowKey, sessionOnlyAlways } from '@cc/protocol'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { inTurn } from '../idle.js'
 import type { TurnWait } from './turn-wait.js'
 import type { AppMessageSource, AppViewPlace } from './session-texts.js'

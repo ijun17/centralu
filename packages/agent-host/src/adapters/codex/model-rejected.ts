@@ -1,5 +1,5 @@
 import type { ProtocolError } from '@cc/protocol'
-import { asObj, str } from '../../json-value.js'
+import { asObj, str } from '../../kernel/json-value.js'
 import { retryLaterReason } from '../overloaded.js'
 
 /**

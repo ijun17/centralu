@@ -1,5 +1,5 @@
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
-import { asObj, filled, jsonObject } from '../../json-value.js'
+import { asObj, filled, jsonObject } from '../../kernel/json-value.js'
 import type { RequestPermission, ToolCallFields } from '../acp/wire.js'
 
 /**

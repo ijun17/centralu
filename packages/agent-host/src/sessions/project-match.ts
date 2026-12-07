@@ -1,4 +1,4 @@
-import { projectShortId } from '../session-ref.js'
+import { projectShortId } from '../kernel/session-ref.js'
 
 /** A project a name may point at: this computer's (`machine` null) or a linked machine's (#700), its `id` then `<machine id>.<project id>` */
 export type ProjectCandidate = { id: string; name: string; machine: string | null; machineId: string | null; label?: string }

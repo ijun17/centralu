@@ -6,7 +6,7 @@ import type { AdapterCapabilities, NormalizedEvent, ToolDescriptor, UsageSnapsho
 import { dataRoot } from '../../data-dir.js'
 import { whichTool } from '../../env-path.js'
 import { toolExecutable, toolLaunch, type ToolLaunch } from '../../tool-launch.js'
-import { installedCliVersion } from '../../cli-version.js'
+import { installedCliVersion } from '../../kernel/cli-version.js'
 import { claudeAutoCompactWindow } from './sdk-query.js'
 import { claudeApiUrl } from './api-url.js'
 import { ClaudeLinks, ClaudePlaceholderError, windowsStart, type ExeFs } from './exe-link.js'

@@ -1,6 +1,6 @@
 import { errorMessage } from '@cc/protocol'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
-import { CENTRALU, PERSON, isPerson, parseAddress, senderKind } from './address.js'
+import { CENTRALU, PERSON, isPerson, parseAddress, senderKind } from '../kernel/address.js'
 import { mailLine, type ListedMail } from './frame.js'
 import type { Mailbox } from './mailbox.js'
 import { WARNING_TEXT, WARN_HOST_TURNS_PER_HOUR, WARN_PAIR_TURNS_PER_HOUR, hourlyKey } from './rules.js'

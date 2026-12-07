@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { approvalDetailFrom, toCodexDecision } from './approvals.js'
-import { asObj } from '../../json-value.js'
+import { asObj } from '../../kernel/json-value.js'
 import { CodexChildTracker } from './child-tracker.js'
 import { fileChangesOf } from './items.js'
 import { CompactionMarks, normalizeNotification } from './normalize.js'

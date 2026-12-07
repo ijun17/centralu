@@ -1,4 +1,4 @@
-import { find } from '../find.js'
+import { find } from '../kernel/find.js'
 import { APP_SERVER_PREFIX, appKeyOf, type ExternalAppInfo, isAssistantKind, sameApp } from '@cc/protocol'
 import { unusableAs, type AppRef } from '../apps/external/runtime.js'
 import { TOOL_LIST_WAIT_MS } from './app-call-bounds.js'

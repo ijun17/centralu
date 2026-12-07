@@ -13,7 +13,7 @@ import {
 import { notLoggedInHere, ownLimits, type AgentAdapter, type LimitsAnswer, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { withTimeout } from '../timing.js'
-import { isFromTheFuture } from '../usage-clock.js'
+import { isFromTheFuture } from '../kernel/usage-clock.js'
 
 /** How long one read of a tool's model list may run, whoever waits on it (#660) */
 const MODEL_LIST_READ_MS = 60_000

@@ -1,9 +1,9 @@
 import { readFileSync, realpathSync } from 'node:fs'
 import { parseCliVersion } from '@cc/protocol'
-import { whichTool } from './env-path.js'
-import { HOST_PLATFORM, pathsOf, traitsFor } from './os.js'
-import { launchFor, type ToolLaunch } from './tool-launch.js'
-import { execText } from './os/exec.js'
+import { whichTool } from '../env-path.js'
+import { HOST_PLATFORM, pathsOf, traitsFor } from '../os.js'
+import { launchFor, type ToolLaunch } from '../tool-launch.js'
+import { execText } from '../os/exec.js'
 
 
 /**

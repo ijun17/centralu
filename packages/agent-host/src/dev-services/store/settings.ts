@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import { isObj, type Obj } from '../../json-value.js'
+import { isObj, type Obj } from '../../kernel/json-value.js'
 import { parseJson } from './json.js'
 
 /**

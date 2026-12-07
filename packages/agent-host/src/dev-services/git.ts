@@ -5,7 +5,7 @@ import type { GitBranch, GitCommit, GitFileStatus } from '@cc/protocol'
 import { runGit, streamGit, type GitTrust } from './git-exec.js'
 import { duSizes, walkedSizes } from './entry-sizes.js'
 import { traitsFor } from '../os.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * Reads git (B-1). The writes the person asks for are in git-write.ts, worktrees and their branches in git-worktree.ts,

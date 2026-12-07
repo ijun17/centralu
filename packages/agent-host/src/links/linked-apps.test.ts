@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as kit from '../apps/external/test-helpers.js'
 import { insideProjectRefusal } from '../apps/external/runtime.js'
-import { sessionAddress } from '../mail/address.js'
+import { sessionAddress } from '../kernel/address.js'
 import { LINK_HOLD_MS, LinkedApps, type LinkedTool } from './linked-apps.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, H1 } from './reverse-link.test-helpers.js'

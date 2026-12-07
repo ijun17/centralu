@@ -1,6 +1,6 @@
 import { BackgroundTaskKind, liveBackgroundTasks, type SessionInfo } from '@cc/protocol'
 import { UPDATE_CONTINUE_TEXT, UPDATE_NOTE_HEAD } from '../adapters/input-receipts.js'
-import { isObj } from '../json-value.js'
+import { isObj } from '../kernel/json-value.js'
 
 /**
  * What an update's stop ends in a session besides its turn, told to the agent when the next host starts

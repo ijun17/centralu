@@ -1,8 +1,8 @@
 import type { MailRow, MailboxRecords } from '../dev-services/store/mailbox.js'
-import { isPerson, parseAddress } from './address.js'
+import { isPerson, parseAddress } from '../kernel/address.js'
 import type { MailReach } from './reach.js'
-import { shortId } from '../session-ref.js'
-import { find } from '../find.js'
+import { shortId } from '../kernel/session-ref.js'
+import { find } from '../kernel/find.js'
 import { MailRefused, type ReaderMail, type MailRead, type MailView } from './port.js'
 import type { AppRef } from '../apps/external/runtime.js'
 

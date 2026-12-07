@@ -1,5 +1,5 @@
 import type { FsResolvePurpose, NormalizedEvent, SessionInfo } from '@cc/protocol'
-import { rpcError, sessionNotFound } from '../rpc-error.js'
+import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
 import {
   gitStatusFiles,
   gitOriginUrl,

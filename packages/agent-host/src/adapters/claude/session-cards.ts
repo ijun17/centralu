@@ -8,7 +8,7 @@ import { CardIds, PendingCards } from '../session-kit.js'
 import { newFile } from './new-file.js'
 import { approvalDetail } from './normalize.js'
 import { isCentraluToolName, parseQuestions } from './permissions.js'
-import { asObj } from '../../json-value.js'
+import { asObj } from '../../kernel/json-value.js'
 
 type PendingApproval = { resolve: (r: { behavior: 'allow'; updatedInput: unknown } | { behavior: 'deny'; message: string }) => void; input: unknown }
 

@@ -1,5 +1,5 @@
 import { errorMessage } from '@cc/protocol'
-import { isObj } from '../json-value.js'
+import { isObj } from '../kernel/json-value.js'
 import type { HeadersMirror, PendingProjectDelete, PendingProjectDeleteList } from './link-deps.js'
 
 /**

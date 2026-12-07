@@ -2,8 +2,8 @@ import WebSocket from 'ws'
 import { CANCEL_CALL_METHOD, HANDSHAKE_TIMEOUT_MS, errorMessage, HostBuild, PROTOCOL_VERSION, ProtocolError, ProtocolErrorCode, parseServerFrame, type HostHandover, type HostLogon } from '@cc/protocol'
 import { proofNonce, provesCredential, provesToken } from '../transport/host-proof.js'
 import { verifierOf } from '../lifecycle/serve-credentials.js'
-import { rpcError } from '../rpc-error.js'
-import { asObj, str, tryParseJson } from '../json-value.js'
+import { rpcError } from '../kernel/rpc-error.js'
+import { asObj, str, tryParseJson } from '../kernel/json-value.js'
 import { EventCursor, PendingRequests } from '@cc/common'
 
 /**

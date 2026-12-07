@@ -1,5 +1,5 @@
 import { HOST_DEFAULT_PRESET } from '@cc/protocol'
-import { asObj } from '../json-value.js'
+import { asObj } from '../kernel/json-value.js'
 
 /**
  * What a connection holding the limited credential may call (#1405): the classes and their rule are

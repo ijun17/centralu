@@ -1,6 +1,6 @@
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
 import { ROLE_VIA } from '../dev-services/store/mailbox.js'
-import { PERSON } from './address.js'
+import { PERSON } from '../kernel/address.js'
 import type { MailAcross } from './across.js'
 import type { LocalMail } from './local-mail.js'
 import { MailRefused } from './port.js'

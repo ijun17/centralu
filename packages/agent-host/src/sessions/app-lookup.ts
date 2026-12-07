@@ -1,6 +1,6 @@
 import type { ExternalAppInfo, MachineInfo, ProjectInfo } from '@cc/protocol'
-import { projectShortId } from '../session-ref.js'
-import { appPlaceLabel, projectPlace } from '../place-labels.js'
+import { projectShortId } from '../kernel/session-ref.js'
+import { appPlaceLabel, projectPlace } from '../kernel/place-labels.js'
 import { callWindow, type WindowRpc } from './window-rpc.js'
 
 /**

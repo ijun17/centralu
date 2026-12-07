@@ -1,9 +1,9 @@
 import type { ProposalRefused } from '../../adapters/contract.js'
 import type { ToolOutput } from '../../apps/contract.js'
 import type { LookupTexts, Projects } from '../../sessions/app-lookup.js'
-import { shown } from '../../place-labels.js'
-import { call } from '../../call-shape.js'
-import { shortId } from '../../session-ref.js'
+import { shown } from '../../kernel/place-labels.js'
+import { call } from '../../kernel/call-shape.js'
+import { shortId } from '../../kernel/session-ref.js'
 
 /** What a command answers on a host with no window to call */
 export const NO_WINDOW = 'This host has no window calls to make.'

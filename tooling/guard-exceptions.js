@@ -33,7 +33,7 @@ export const EXCEPTIONS = {
     },
   },
   'no-hand-coded-error': {
-    'packages/agent-host/src/rpc-error.ts': {
+    'packages/agent-host/src/kernel/rpc-error.ts': {
       reason: 'rpcError builds the host\'s coded errors: the one place that assembles one (#850)',
     },
     'packages/platform/src/mock/mock-error.ts': {
@@ -390,7 +390,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/links/machine-reach.ts': 46,
     'packages/agent-host/src/links/node-floor.ts': 40,
     'packages/agent-host/src/links/tunnel.ts': 39,
-    'packages/agent-host/src/mail/address.ts': 36,
+    'packages/agent-host/src/kernel/address.ts': 36,
     'packages/agent-host/src/os/kill-tree.ts': 36,
     'packages/agent-host/src/os/port.ts': 37,
     'packages/agent-host/src/sessions/assistant-slot.ts': 36,

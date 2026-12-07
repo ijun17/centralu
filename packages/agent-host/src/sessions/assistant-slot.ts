@@ -1,6 +1,6 @@
 import type { LaunchDemands, SessionInfo, ToolName } from '@cc/protocol'
 import { ASSISTANT_DEMANDS, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { BRIDGE_ANSWER_MS } from '../adapters/contract.js'
 import { ASSISTANT_TOOL_KEY } from '../dev-services/store/settings.js'
 import type { DelegationHost } from './delegation-host.js'

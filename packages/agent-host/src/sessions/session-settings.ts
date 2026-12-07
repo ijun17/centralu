@@ -1,7 +1,7 @@
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
 import { applyBackgroundTasks, isAssistantKind, oneLineText } from '@cc/protocol'
 import { inTurn } from '../idle.js'
-import { refusedWith, rpcError } from '../rpc-error.js'
+import { refusedWith, rpcError } from '../kernel/rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionEventsHost } from './session-events.js'

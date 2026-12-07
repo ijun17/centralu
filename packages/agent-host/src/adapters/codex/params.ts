@@ -1,4 +1,4 @@
-import { asObj } from '../../json-value.js'
+import { asObj } from '../../kernel/json-value.js'
 import type { AccountRateLimitsUpdatedNotification } from './generated/v2/AccountRateLimitsUpdatedNotification.js'
 import type { AgentMessageDeltaNotification } from './generated/v2/AgentMessageDeltaNotification.js'
 import type { CommandExecutionOutputDeltaNotification } from './generated/v2/CommandExecutionOutputDeltaNotification.js'

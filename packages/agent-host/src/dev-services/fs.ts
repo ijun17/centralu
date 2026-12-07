@@ -1,5 +1,5 @@
-import { bytesText } from '../bytes-text.js'
-import { isObj } from '../json-value.js'
+import { bytesText } from '../kernel/bytes-text.js'
+import { isObj } from '../kernel/json-value.js'
 import { errnoCode, isMissing } from '../os/errors.js'
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
@@ -11,7 +11,7 @@ import { runGit, type GitTrust } from './git-exec.js'
 import { clonesFiles, familyOf, HOST_PLATFORM, traitsFor, type Platform } from '../os.js'
 import { realOs } from '../os/real.js'
 import { retarget } from '../os/rules.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * The file tree and viewer service (C-1).

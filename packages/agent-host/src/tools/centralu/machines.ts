@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { UNLINK_EFFECT, type MachineInfo } from '@cc/protocol'
 import { osOf, type MachineTexts } from '../../sessions/machine-flow.js'
-import { cardWithdrawn, plainQuoted, cardDenied, withoutStop } from '../../tool-answers.js'
-import { trimmed, trustedJsonText } from '../../json-value.js'
+import { cardWithdrawn, plainQuoted, cardDenied, withoutStop } from '../../kernel/tool-answers.js'
+import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
 import { machineFlow, command } from './command.js'
 import { NO_MACHINE_LINKED, noMachineCalled, notPlain } from './words.js'
 

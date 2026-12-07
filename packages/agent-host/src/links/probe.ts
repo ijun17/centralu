@@ -1,7 +1,7 @@
 import type { MachineProbe } from '@cc/protocol'
 import { runSsh, SshRunFailure } from './ssh-run.js'
 import { lastLine, powershell, WSL_DISTRO_RE } from './tunnel.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * What runs at the other end of an ssh target, asked once before it is linked (#514), so the Add machine dialog offers "Windows",

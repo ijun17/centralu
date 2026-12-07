@@ -1,6 +1,6 @@
 import { declare, type Declaration, type WholeHostContext } from './declare.js'
 import { session, HUB } from '../links/routes.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { setupOf } from '../tool-sign-ins.js'
 import type { ToolSetupControl } from '../adapters/contract.js'
 

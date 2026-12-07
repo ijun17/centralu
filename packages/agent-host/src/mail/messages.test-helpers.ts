@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { Store } from '../dev-services/store.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
-import { sessionAddress } from './address.js'
+import { sessionAddress } from '../kernel/address.js'
 import { Mailbox } from './mailbox.js'
 import { FAKE_MAIL_TEXTS } from './mail-texts.test-helpers.js'
 import { mailReach, type ReachHost } from './reach.js'

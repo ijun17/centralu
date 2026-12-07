@@ -2,7 +2,7 @@ import { declare, type Declaration, type WholeHostContext } from '../declare.js'
 import { switchedOn, applyAsks } from '../../transport/method-rights.js'
 import { HUB, fields, each, id } from '../../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
-import { rpcError } from '../../rpc-error.js'
+import { rpcError } from '../../kernel/rpc-error.js'
 import type { AgentVersionService } from '../../agent-versions.js'
 import type { UpdateService } from '../../updates.js'
 

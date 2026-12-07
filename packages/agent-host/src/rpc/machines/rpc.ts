@@ -2,7 +2,7 @@ import { declare, type Declaration, type WholeHostContext } from '../declare.js'
 import { updateAsks } from '../../transport/method-rights.js'
 import { HUB } from '../../links/routes.js'
 import { RpcMethods, hubAutoOf } from '@cc/protocol'
-import { rpcError } from '../../rpc-error.js'
+import { rpcError } from '../../kernel/rpc-error.js'
 import type { MachinesPort } from '../declare.js'
 
 /** The RPC methods of machines (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */

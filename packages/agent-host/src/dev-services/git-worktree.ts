@@ -1,6 +1,6 @@
 import { existsSync, lstatSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { execFailure } from './exec-error.js'
 import { runGit } from './git-exec.js'
 import { git, gitHeadSha, gitRevParse, gitSummary, isRepo, type GitTrust, type SummaryLimits } from './git.js'

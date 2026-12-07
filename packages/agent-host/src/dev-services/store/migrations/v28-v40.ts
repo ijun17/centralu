@@ -1,6 +1,6 @@
 import { oneRow, pragmaNumber } from '../rows.js'
 import { INDEXED_KINDS, indexedText } from '../search-index.js'
-import { bytesText } from '../../../bytes-text.js'
+import { bytesText } from '../../../kernel/bytes-text.js'
 import { VACUUM_FREE_BYTES } from '../vacuum.js'
 import { MigrationRange, type MigrationStep } from './context.js'
 

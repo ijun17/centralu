@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { ProjectInfo, SavedCommand, ToolDefaults } from '@cc/protocol'
-import { asObj, isObj } from '../../json-value.js'
+import { asObj, isObj } from '../../kernel/json-value.js'
 import { parseJson, readJsonList } from './json.js'
 import { z } from 'zod'
 

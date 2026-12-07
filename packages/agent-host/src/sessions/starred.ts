@@ -1,5 +1,5 @@
 import { STARRED_REFUSAL } from '@cc/protocol'
-import { refusedReason } from '../rpc-error.js'
+import { refusedReason } from '../kernel/rpc-error.js'
 
 /**
  * The person's star keeps a session out of the archive until it is taken off (design §6 "별"): what every archive that meets one throws. A refusal

@@ -1,7 +1,7 @@
 import type { InlineViews } from './inline-views.js'
 import type { OpenView, ViewHost } from './views/view-host.js'
 import { parseJson } from './dev-services/store/json.js'
-import { asObj } from './json-value.js'
+import { asObj } from './kernel/json-value.js'
 
 /**
  * Open app views across a stop for an update (#280). View instances live only in the host's memory, so an open view went blank

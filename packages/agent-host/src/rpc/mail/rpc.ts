@@ -1,6 +1,6 @@
 import { declare, type Declaration, type WholeHostContext } from '../declare.js'
 import { HUB } from '../../links/routes.js'
-import { rpcError } from '../../rpc-error.js'
+import { rpcError } from '../../kernel/rpc-error.js'
 import type { MailPerson } from '../../mail/person.js'
 import type { CallContext } from '../../transport/server.js'
 

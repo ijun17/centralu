@@ -1,13 +1,13 @@
 import { offersChoices, offersNoChoices, oneLineText } from '@cc/protocol'
-import { CENTRALU, isPerson } from '../mail/address.js'
+import { CENTRALU, isPerson } from '../kernel/address.js'
 import type { MailTexts, StopReason } from '../mail/mail-texts.js'
 import type { ReaderMail, MailView, Refusal } from '../mail/port.js'
 import type { ToolOutput } from '../apps/contract.js'
 import { toolRefusal } from './answer.js'
-import { call, FILL } from '../call-shape.js'
+import { call, FILL } from '../kernel/call-shape.js'
 import { choicesText, mailText, partyText, quotedFirstLine, settledWords } from './mail-reading.js'
-import { sessionLabel, shortId, unresolvedText } from '../session-ref.js'
-import { notice } from '../notice.js'
+import { sessionLabel, shortId, unresolvedText } from '../kernel/session-ref.js'
+import { notice } from '../kernel/notice.js'
 import { acrossRefused } from './remote-texts.js'
 
 /*

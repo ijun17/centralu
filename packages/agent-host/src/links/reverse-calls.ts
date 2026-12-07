@@ -1,7 +1,7 @@
 import { HubMethods, type LinkedAppNoticeParams, type LinkedApproveParams } from '@cc/protocol'
 import type { MailAcross } from '../mail/across.js'
 import type { LinkedAppCalls } from './linked-app-calls.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import type { ReverseCalls } from './link-deps.js'
 
 /**

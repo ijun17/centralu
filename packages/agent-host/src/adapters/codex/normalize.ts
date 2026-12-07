@@ -1,4 +1,4 @@
-import { asObj, finite, str } from '../../json-value.js'
+import { asObj, finite, str } from '../../kernel/json-value.js'
 import { type NormalizedEvent, type SessionGoal } from '@cc/protocol'
 import { mcpImageEvents } from '../images.js'
 import { planUpdate } from '../plan.js'

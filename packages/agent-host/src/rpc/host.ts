@@ -1,7 +1,7 @@
 import { declare, ack, type Declaration, type WholeHostContext } from './declare.js'
 import { HUB } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * The RPC methods of the host itself, its lifecycle and transport (docs/architecture.md §2): declared in the window layer, as a

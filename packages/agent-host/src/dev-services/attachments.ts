@@ -3,7 +3,7 @@ import { extname, join } from 'node:path'
 import { isSessionId, type Attachment } from '@cc/protocol'
 import { dataRoot } from '../data-dir.js'
 import { dataBytes, removeData } from './data-folder.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { realOs } from '../os/real.js'
 
 /**

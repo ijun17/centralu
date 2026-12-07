@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { Store } from '../dev-services/store.js'
-import { PERSON } from './address.js'
+import { PERSON } from '../kernel/address.js'
 import { hostWorld } from './host-mail.test-helpers.js'
 
 const worlds: ReturnType<typeof hostWorld>[] = []

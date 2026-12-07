@@ -21,7 +21,7 @@ import { UserAppAdoption, adoptedProjectOf, adoptedUserApp } from './user-app-ad
 import { HostSessionManager } from './host-session-manager.js'
 import { MailPerson, personSessions } from './mail/person.js'
 import { hostMail, mailSessionsOf } from './mail/host-mail.js'
-import { PERSON } from './mail/address.js'
+import { PERSON } from './kernel/address.js'
 import { mailPeers } from './links/mail-peers.js'
 import { recordStartingHub } from './sessions/hub-preset.js'
 import { readAppOff } from './sessions/app-access.js'

@@ -4,7 +4,7 @@ import { PassThrough, Readable, type Writable } from 'node:stream'
 import { KILL_GRACE_MS, hasProcessGroups, killTree, noteGroups, stopGroup, stopTree, type KillOs } from '../os/kill-tree.js'
 import { killHandle, spawnGrouped, sweepLeftovers, tracked, type GroupedChild } from '../dev-services/grouped-child.js'
 import { ExitAfterDrain } from '../exit-after-drain.js'
-import { Tail } from '../stream-text.js'
+import { Tail } from '../kernel/stream-text.js'
 import type { AgentProcess, AgentSpawnSpec } from './contract.js'
 
 /**

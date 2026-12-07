@@ -1,5 +1,5 @@
 import type { ExternalAppInfo } from '@cc/protocol'
-import { call, FILL } from '../../call-shape.js'
+import { call, FILL } from '../../kernel/call-shape.js'
 
 /*
  * What keeps an app from being given or run, read from its listing (`ExternalApps.list`) by every path that decides it:

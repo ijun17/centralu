@@ -1,7 +1,7 @@
 import { ApprovalDetail, isUnknownCard } from '@cc/protocol'
 import { qualify } from './machine-ids.js'
-import { isObj, type Obj } from '../json-value.js'
-import { PERSON, appAddress, inHubTerms, parseAddress } from '../mail/address.js'
+import { isObj, type Obj } from '../kernel/json-value.js'
+import { PERSON, appAddress, inHubTerms, parseAddress } from '../kernel/address.js'
 
 /**
  * Rewrites what one linked machine says into the hub's terms, and back (docs/plans/remote-hub.md §3.3). Outbound (`out`): every

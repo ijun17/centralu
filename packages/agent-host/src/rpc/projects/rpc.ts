@@ -1,6 +1,6 @@
 import { declare, ack, type Declaration, type WholeHostContext } from '../declare.js'
 import { project, MERGE, fields, projectInfo } from '../../links/routes.js'
-import { isObj } from '../../json-value.js'
+import { isObj } from '../../kernel/json-value.js'
 import { RpcMethods } from '@cc/protocol'
 
 /** The RPC methods of projects (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */

@@ -1,6 +1,6 @@
 import { PROTOCOL_VERSION, type HostBuild } from '@cc/protocol'
 import { hostBusy, type ActivitySnapshot } from './idle.js'
-import { tryParseJson } from './json-value.js'
+import { tryParseJson } from './kernel/json-value.js'
 
 /**
  * What the host tells the keeper, and what it says about its own build (#280, option C step 1).

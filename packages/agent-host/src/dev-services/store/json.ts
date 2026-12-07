@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isObj, tryParseJson, type Obj } from '../../json-value.js'
+import { isObj, tryParseJson, type Obj } from '../../kernel/json-value.js'
 
 /**
  * Reading JSON the store (or a setting in it) holds (#850): **a value that cannot be read fails only itself.**

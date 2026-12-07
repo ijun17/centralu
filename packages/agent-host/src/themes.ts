@@ -15,7 +15,7 @@ import {
 } from '@cc/protocol'
 import { realOs } from './os/real.js'
 import { writeFileWhole } from './os/write-file-whole.js'
-import { rpcError } from './rpc-error.js'
+import { rpcError } from './kernel/rpc-error.js'
 
 /** A theme file bigger than this is not a theme (the full token set written out is about 4KB) */
 const MAX_FILE_BYTES = 256 * 1024

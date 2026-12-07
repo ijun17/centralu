@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isObj } from '../../json-value.js'
+import { isObj } from '../../kernel/json-value.js'
 import { centraluInputId } from '../input-receipts.js'
 import { realOs } from '../../os/real.js'
 import { namedFolder, removeTree, tempRoot } from '../../temp-dir.test-helpers.js'

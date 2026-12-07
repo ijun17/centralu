@@ -1,6 +1,6 @@
 import type { ToolOutput } from '../apps/contract.js'
-import { trustedJsonText } from '../json-value.js'
-import { WORDS_CHARS } from '../find.js'
+import { trustedJsonText } from '../kernel/json-value.js'
+import { WORDS_CHARS } from '../kernel/find.js'
 
 /*
  * Every answer a tool gives has one of four shapes (docs/agent-host/tool-profiles.md "Answers"): done, refused, someone

@@ -8,7 +8,7 @@ import { allowAttribute, approvedPermissions, buildProxyCsp, buildViewCsp, type 
 import type { OriginPorts } from './origin-ports.js'
 import { PROXY_SCRIPT_HASH, proxyPageHtml } from './proxy-page.js'
 import { viewDocumentFromResource, type ViewDocument } from './view-document.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * App view hosting. A view is an instance created by one tool call (a view has no state of its own, per the spec): when the app

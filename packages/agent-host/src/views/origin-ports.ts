@@ -1,6 +1,6 @@
 import { createServer, type RequestListener, type Server } from 'node:http'
 import { randomInt } from 'node:crypto'
-import { tryParseJson } from '../json-value.js'
+import { tryParseJson } from '../kernel/json-value.js'
 
 /**
  * Per-app origin ports (spike S-1). An app that breaks under an opaque origin (5 of 86 public apps, S-8) gets its own origin,

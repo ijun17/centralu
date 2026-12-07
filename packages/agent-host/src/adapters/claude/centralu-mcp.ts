@@ -3,7 +3,7 @@ import type { SessionToolCalls } from '../contract.js'
 import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
 import { servedTools } from '../../tools/runner.js'
 import { DrainCut, drainToolResult, hostDrain } from '../../drain.js'
-import { isObj } from '../../json-value.js'
+import { isObj } from '../../kernel/json-value.js'
 
 /**
  * Centralu's tools for Claude as an in-process MCP: every call goes through the session's one door (`SessionToolCalls.run`),

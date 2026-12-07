@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { A, B, C, ORC, W, addr, world } from './messages.test-helpers.js'
-import { PERSON, sessionAddress } from './address.js'
+import { PERSON, sessionAddress } from '../kernel/address.js'
 
 afterEach(() => {
   vi.doUnmock('./rules.js')

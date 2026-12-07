@@ -2,11 +2,11 @@ import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type Exte
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import { askChange, type HostCards } from './host-cards.js'
 import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
-import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../place-labels.js'
-import { plainQuoted } from '../tool-answers.js'
+import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
+import { plainQuoted } from '../kernel/tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc, withWindow } from './window-rpc.js'
 import { levelsAllowed } from './levels.js'
-import { refusedReason } from '../rpc-error.js'
+import { refusedReason } from '../kernel/rpc-error.js'
 
 export type { TrustRequest }
 

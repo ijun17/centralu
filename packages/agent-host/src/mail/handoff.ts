@@ -4,7 +4,7 @@
  * the service's transaction (`run`), since what it writes is told to the listeners only once that commits
  */
 import type { HandOverScope, MailFacts, MailKind, MailboxRecords } from '../dev-services/store/mailbox.js'
-import { parseAddress } from './address.js'
+import { parseAddress } from '../kernel/address.js'
 import type { MailReach } from './reach.js'
 import { firstLineOf, hash16 } from './rules.js'
 

@@ -1,5 +1,5 @@
 import type { ToolOutput } from '../apps/contract.js'
-import { trustedJsonText } from '../json-value.js'
+import { trustedJsonText } from '../kernel/json-value.js'
 import { toolRefusal } from './answer.js'
 
 /** The forms `since` takes, as the refusal and help name them */

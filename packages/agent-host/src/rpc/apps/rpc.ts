@@ -2,7 +2,7 @@ import { declare, ack, type Declaration, type WholeHostContext } from '../declar
 import { notSwitchedOn } from '../../transport/method-rights.js'
 import { session, project, view, app, HUB, MERGE, each, appInfo } from '../../links/routes.js'
 import { RpcMethods, noSuchAppText, sameApp, type LinkedAppNoticeParams } from '@cc/protocol'
-import { rpcError } from '../../rpc-error.js'
+import { rpcError } from '../../kernel/rpc-error.js'
 import { gitLogFolder } from '../../dev-services/git.js'
 import { resultText } from '../../apps/external/runtime.js'
 import { openHomeView } from '../../app-home-view.js'

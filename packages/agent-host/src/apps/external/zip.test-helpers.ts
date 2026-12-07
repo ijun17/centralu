@@ -1,5 +1,5 @@
 import { deflateRawSync } from 'node:zlib'
-import { crc32 } from '../../zip.js'
+import { crc32 } from '../../kernel/zip.js'
 
 /**
  * A zip writer for tests — **it has to be able to build bad archives.** Names with `..`, absolute

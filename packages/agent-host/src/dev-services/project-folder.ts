@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { PROJECTS_DIR, folderNameError } from '@cc/protocol'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * Making a project's folder (#515): an **empty** folder, named by the person or the Assistant, by default in the

@@ -1,4 +1,4 @@
-import { appOf, isPerson, parseAddress, sessionAddress } from './address.js'
+import { appOf, isPerson, parseAddress, sessionAddress } from '../kernel/address.js'
 import type { MailRefusal } from './rules.js'
 
 /*

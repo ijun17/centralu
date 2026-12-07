@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { oneLineText } from '@cc/protocol'
-import { asObj } from '../json-value.js'
-import { rpcError, type RpcError } from '../rpc-error.js'
+import { asObj } from '../kernel/json-value.js'
+import { rpcError, type RpcError } from '../kernel/rpc-error.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { MailRefused, type Refusal } from './port.js'
 

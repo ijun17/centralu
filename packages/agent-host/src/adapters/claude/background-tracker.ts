@@ -1,5 +1,5 @@
 import type { BackgroundTask, NormalizedEvent } from '@cc/protocol'
-import { isObj } from '../../json-value.js'
+import { isObj } from '../../kernel/json-value.js'
 import { str, type Json } from './json.js'
 import { ClaudeSchedules } from './schedules.js'
 import { BackgroundEvents, endedSummary } from '../background-events.js'

@@ -1,5 +1,5 @@
 import { pathsOf } from '../../os.js'
-import { isObj } from '../../json-value.js'
+import { isObj } from '../../kernel/json-value.js'
 import { readSettingsText, type ReadText } from '../settings-text.js'
 import { claudeConfigDir } from './lsp-plugins.js'
 

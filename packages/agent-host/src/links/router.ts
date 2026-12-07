@@ -4,9 +4,9 @@ import { decodeNumber, encodeNumber, findMachine, qualifiedMachine } from './mac
 import { awaySentence, windowAwaySentence } from './machine-reach.js'
 import type { Qualifier } from './qualifier.js'
 import { SCRIPT_TEXT, type Route } from './routes.js'
-import { isObj, type Obj } from '../json-value.js'
-import { refusedWith, rpcError } from '../rpc-error.js'
-import { parseMailId } from '../mail/ids.js'
+import { isObj, type Obj } from '../kernel/json-value.js'
+import { refusedWith, rpcError } from '../kernel/rpc-error.js'
+import { parseMailId } from '../kernel/ids.js'
 
 /**
  * The hub's request router (docs/plans/remote-hub.md §5): one function in front of

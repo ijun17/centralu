@@ -8,7 +8,7 @@ import { gitHeadSha } from '../dev-services/git.js'
 import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { inTurn } from '../idle.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { MailNotAtRest, type MailInput } from '../mail/delivery.js'
 import { mailLine } from '../mail/frame.js'
 import { takeInput } from './mail-accept.js'
@@ -26,7 +26,7 @@ import type { SessionStartsHost } from './session-start.js'
 import type { SessionTrashHost } from './session-trash.js'
 import type { WorktreeHost } from './worktree-sessions.js'
 import type { SelfCompaction } from './self-compaction.js'
-import { notice as noticeHead } from '../notice.js'
+import { notice as noticeHead } from '../kernel/notice.js'
 
 /**
  * What a session's events and inputs reach of the session manager (#428), typed as the manager declares each member.

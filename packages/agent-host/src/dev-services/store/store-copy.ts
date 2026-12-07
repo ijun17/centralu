@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { errorMessage } from '@cc/protocol'
-import { bytesText } from '../../bytes-text.js'
-import { isObj } from '../../json-value.js'
+import { bytesText } from '../../kernel/bytes-text.js'
+import { isObj } from '../../kernel/json-value.js'
 import type { Os } from '../../os/port.js'
 
 /**

@@ -185,7 +185,6 @@ packages/agent-host/src/apps/external/stream-transport.ts @typescript-eslint/no-
 packages/agent-host/src/apps/external/versions.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/apps/external/versions.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/apps/external/visibility.ts @typescript-eslint/no-unsafe-type-assertion 1
-packages/agent-host/src/cli-version.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/dev-services/store-subagent-trash.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/drain.ts @typescript-eslint/prefer-promise-reject-errors 1
 packages/agent-host/src/inline-views.ts @typescript-eslint/no-base-to-string 1
@@ -194,6 +193,7 @@ packages/agent-host/src/inline-views.ts @typescript-eslint/no-unnecessary-type-a
 packages/agent-host/src/inline-views.ts @typescript-eslint/no-unsafe-argument 1
 packages/agent-host/src/inline-views.ts @typescript-eslint/no-unsafe-type-assertion 4
 packages/agent-host/src/keeper-link.ts @typescript-eslint/no-unsafe-type-assertion 1
+packages/agent-host/src/kernel/cli-version.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/lifecycle/endings.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/agent-host/src/lifecycle/endings.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/lifecycle/handed-token.ts @typescript-eslint/no-non-null-assertion 1

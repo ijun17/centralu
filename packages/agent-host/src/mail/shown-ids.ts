@@ -1,5 +1,5 @@
 import { MACHINE_ID_RE } from '@cc/protocol'
-import { PERSON, inHubTerms, isPerson, isSessionId, parseAddress } from './address.js'
+import { PERSON, inHubTerms, isPerson, isSessionId, parseAddress } from '../kernel/address.js'
 
 // How a session's id is printed for a reader here or across a link (remote-hub.md §3.3); resolving a word is session-ref.ts's
 

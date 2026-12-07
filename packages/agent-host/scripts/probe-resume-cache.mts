@@ -26,7 +26,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { asObj, isObj, str } from '../src/json-value.js'
+import { asObj, isObj, str } from '../src/kernel/json-value.js'
 import { MeasuredHost, type Json } from './measure-tools/host.mjs'
 
 const { values: opt } = parseArgs({

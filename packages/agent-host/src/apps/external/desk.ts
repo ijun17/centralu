@@ -15,7 +15,7 @@ import type { AppManifest } from './manifest.js'
 import type { AppRef } from './ref.js'
 import { RunRow, type RunLedger } from './runs.js'
 import { sameApp } from '@cc/protocol'
-import { NO_AGENT_ADAPTER } from '../../tool-answers.js'
+import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
 
 /**
  * The broker desk (M4 D) — the **one place** that resolves what an app requests over fd 3.

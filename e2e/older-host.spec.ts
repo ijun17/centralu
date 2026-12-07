@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { HelloServer, NormalizedEvent, RpcMethods, type RpcMethodName } from '@cc/protocol'
 import { withoutDefaultedFields } from '../packages/protocol/src/test-helpers.js'
-import { sessionAddress } from '../packages/agent-host/src/mail/address.js'
+import { sessionAddress } from '../packages/agent-host/src/kernel/address.js'
 import { RECOVERY_RELAY_PORT, Relay, freePort, hostCall, seedSession, startHost, withStore, workspace, type RealHost } from './fixtures/real-host.js'
 
 /**

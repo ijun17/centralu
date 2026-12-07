@@ -1,6 +1,6 @@
 import type { LinkedProject, LinkedSessions } from '../adapters/contract.js'
-import type { AcrossFact } from '../mail/across-fact.js'
-import { find } from '../find.js'
+import type { AcrossFact } from '../kernel/across-fact.js'
+import { find } from '../kernel/find.js'
 import { awayFor, matchProjects } from './project-match.js'
 
 /** A project of a lookup's answer, with the machine it is on (null: this computer) and why that machine cannot be asked */

@@ -1,4 +1,4 @@
-import { isObj, tryParseJson } from '../json-value.js'
+import { isObj, tryParseJson } from '../kernel/json-value.js'
 import type { Readable, Writable } from 'node:stream'
 import { spawn as startProcess, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'

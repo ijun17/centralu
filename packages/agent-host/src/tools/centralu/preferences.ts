@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { trimmed } from '../../json-value.js'
-import { call, FILL } from '../../call-shape.js'
+import { trimmed } from '../../kernel/json-value.js'
+import { call, FILL } from '../../kernel/call-shape.js'
 import { preferencesFlow, command, proposal } from './command.js'
 
 /*

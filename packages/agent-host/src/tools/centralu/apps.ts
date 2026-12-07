@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { trimmed, trustedJsonText } from '../../json-value.js'
+import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
 import { trustFlow, upkeepFlow, command, proposal } from './command.js'
 
 /*

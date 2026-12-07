@@ -3,7 +3,7 @@ import { removeDataQuietly } from '../../dev-services/data-folder.js'
 import { errnoCode } from '../../os/errors.js'
 import { folderFingerprint } from './fingerprint.js'
 import { AppVersions, VERSIONS_REL, type Snapshot } from './versions.js'
-import { rpcError } from '../../rpc-error.js'
+import { rpcError } from '../../kernel/rpc-error.js'
 
 /** The host side of handover (M4 E-1): the versions of an app outside git */
 

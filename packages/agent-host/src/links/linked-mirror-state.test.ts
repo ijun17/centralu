@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1 } from './reverse-link.test-helpers.js'
-import { sessionAddress } from '../mail/address.js'
-import { isObj } from '../json-value.js'
+import { sessionAddress } from '../kernel/address.js'
+import { isObj } from '../kernel/json-value.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**

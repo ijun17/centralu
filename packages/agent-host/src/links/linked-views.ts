@@ -1,7 +1,7 @@
 import { RpcMethods, parseTolerant } from '@cc/protocol'
 import type { RemoteViews } from '../views/view-host.js'
 import { MachineUnreachableError, type RpcHandler } from './router.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * The views of linked machines, as the hub's ViewHost reads them (docs/plans/remote-hub.md §11). `call` is the router:

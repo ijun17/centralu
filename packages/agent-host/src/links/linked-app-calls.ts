@@ -1,7 +1,7 @@
 import { appKeyOf, sameApp, type ExternalAppInfo, type LinkedApp, type LinkedAppCallParams, type LinkedAppCallResult } from '@cc/protocol'
 import { unusableAs, type AppCallOutcome, type AppRef, type ExternalApps } from '../apps/external/runtime.js'
 import { DETACHED_KEEP_MS, RUN_NEEDS_ID, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS, unknownRun } from '../sessions/app-call-bounds.js'
-import { isObj } from '../json-value.js'
+import { isObj } from '../kernel/json-value.js'
 import { raceTimeout } from '../timing.js'
 import { qualify } from './machine-ids.js'
 

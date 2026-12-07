@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ListedSession, ProjectRow } from '../session-ref.js'
+import type { ListedSession, ProjectRow } from '../kernel/session-ref.js'
 import { LINES_PER_PROJECT, LIST_LINES, sidebarList } from './sidebar-list.js'
 import { sinceOf } from './since.js'
 

@@ -112,7 +112,6 @@ packages/agent-host/src/apps/external/test-helpers.ts
 packages/agent-host/src/apps/external/untrusted-rescan.test.ts
 packages/agent-host/src/apps/external/versions.test.ts
 packages/agent-host/src/apps/external/versions.ts
-packages/agent-host/src/cli-version.ts
 packages/agent-host/src/data-dir.test.ts
 packages/agent-host/src/data-dir.ts
 packages/agent-host/src/dev-services/attachments.test.ts
@@ -185,6 +184,7 @@ packages/agent-host/src/fake-exe.test.ts
 packages/agent-host/src/fs-containment.test.ts
 packages/agent-host/src/inline-views.test.ts
 packages/agent-host/src/keeper/children-client.ts
+packages/agent-host/src/kernel/cli-version.ts
 packages/agent-host/src/lifecycle/endings.test.ts
 packages/agent-host/src/lifecycle/endings.ts
 packages/agent-host/src/lifecycle/host-process.test.ts

@@ -1,5 +1,5 @@
-import { notice } from '../notice.js'
-import { call, FILL } from '../call-shape.js'
+import { notice } from '../kernel/notice.js'
+import { call, FILL } from '../kernel/call-shape.js'
 import type { CompactTexts } from '../sessions/self-compaction.js'
 import { COMPACT_FLOOR_TOKENS } from '../sessions/self-compaction.js'
 

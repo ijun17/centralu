@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { UsageSnapshot, type ToolName } from '@cc/protocol'
-import { isFromTheFuture } from '../../usage-clock.js'
-import { tryParseJson } from '../../json-value.js'
+import { isFromTheFuture } from '../../kernel/usage-clock.js'
+import { tryParseJson } from '../../kernel/json-value.js'
 
 /** One window of a limit reading, as `agents.usage` names it */
 export type StoredWindow = { id: string; scope: string | null; label: string; percent: number; resetsAt: number | null }

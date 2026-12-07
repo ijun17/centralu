@@ -1,5 +1,5 @@
 import { errorMessage } from '@cc/protocol'
-import { isObj } from '../json-value.js'
+import { isObj } from '../kernel/json-value.js'
 import { ensureToolPath } from '../env-path.js'
 import { usesShippedConpty } from '../os.js'
 import { KILL_GRACE_MS, killTree, stopTree } from '../os/kill-tree.js'

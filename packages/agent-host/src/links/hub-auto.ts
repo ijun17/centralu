@@ -1,4 +1,4 @@
-import { asObj } from '../json-value.js'
+import { asObj } from '../kernel/json-value.js'
 
 /**
  * What a machine says of its "Allow auto from a linked computer" (#1273): the one reading of `host.hubAuto` (and of

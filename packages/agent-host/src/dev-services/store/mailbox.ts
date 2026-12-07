@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { z } from 'zod'
 import { MailChoices } from '@cc/protocol'
-import { isObj } from '../../json-value.js'
+import { isObj } from '../../kernel/json-value.js'
 import { parseJson } from './json.js'
 import { MailFacts, RELEASE_WHY, type HandledWhy, type ReleaseWhy } from './mail-facts.js'
 import { oneRow } from './rows.js'

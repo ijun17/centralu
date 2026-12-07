@@ -3,7 +3,7 @@ import { removeAutostart } from './autostart.js'
 import { DATA_PS, DATA_SH, STEP, installRemote, readStep, type InstallOptions, type InstallResult, type InstalledVersion } from './install.js'
 import { VERSION_WORD } from './registry.js'
 import { lastLine, thisHubName, NOT_FOUND, remoteScript, stopCommand, type RemoteCommand, type RemoteRun, type RemoteSpec } from './tunnel.js'
-import { tryParseJson } from '../json-value.js'
+import { tryParseJson } from '../kernel/json-value.js'
 import { timeOfDay, sleep } from '../timing.js'
 
 /**

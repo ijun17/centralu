@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { UsageSnapshot, UsageWindow } from '@cc/protocol'
 import { withTimeout } from '../../timing.js'
-import { filled, finite, isObj } from '../../json-value.js'
+import { filled, finite, isObj } from '../../kernel/json-value.js'
 import { usedPercent } from '../usage-percent.js'
 
 /**

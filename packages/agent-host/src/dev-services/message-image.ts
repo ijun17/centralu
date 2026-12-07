@@ -1,4 +1,4 @@
-import { bytesText } from '../bytes-text.js'
+import { bytesText } from '../kernel/bytes-text.js'
 import { errnoCode } from '../os/errors.js'
 import { expandHome } from '../os/rules.js'
 import { constants } from 'node:fs'

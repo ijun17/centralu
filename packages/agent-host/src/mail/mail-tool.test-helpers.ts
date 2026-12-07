@@ -2,7 +2,7 @@ import type { CentraluTools } from '../adapters/contract.js'
 import type { ToolOutput } from '../apps/contract.js'
 import { roleOf } from '../tools/roles.js'
 import { runTool } from '../tools/runner.js'
-import type { SessionDirectory, SessionRow } from '../session-ref.js'
+import type { SessionDirectory, SessionRow } from '../kernel/session-ref.js'
 import type { MailPort } from './port.js'
 import type { SessionsPort } from '../sessions/ports.js'
 

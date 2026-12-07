@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { asObj } from '../json-value.js'
+import { asObj } from '../kernel/json-value.js'
 import { errnoCode } from '../os/errors.js'
 import { sleepSync } from '../timing.js'
 import { parseLinkPublicKey } from '../transport/link-keys.js'

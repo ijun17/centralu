@@ -3,7 +3,7 @@ import type { MailPort } from '../mail/port.js'
 import type { AppsPort, SessionsPort } from '../sessions/ports.js'
 import type { GuideSeats } from './app-guide.js'
 import { ROLES, type Role, type RoleName, type Seat } from './roles.js'
-import { resolve, unresolvedText, type SessionRow } from '../session-ref.js'
+import { resolve, unresolvedText, type SessionRow } from '../kernel/session-ref.js'
 
 /**
  * What one call of a tool runs with: who calls, under which role, and the ports its actions call (design §10). The role's

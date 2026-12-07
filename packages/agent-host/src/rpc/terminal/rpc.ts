@@ -1,7 +1,7 @@
 import { declare, ack, type Declaration, type WholeHostContext } from '../declare.js'
 import { project, fields, each, terminal, run } from '../../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
-import { rpcError } from '../../rpc-error.js'
+import { rpcError } from '../../kernel/rpc-error.js'
 import { findStrays, stopStrays } from '../../dev-services/strays.js'
 import type { TerminalHandle, TerminalService } from '../../dev-services/terminal.js'
 import type { CommandRunner } from '../../dev-services/commands.js'

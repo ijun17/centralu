@@ -1,7 +1,7 @@
 import { oneLineText } from '@cc/protocol'
 import { trustedJsonText } from './json-value.js'
 import { find } from './find.js'
-import type { AcrossFact } from './mail/across-fact.js'
+import type { AcrossFact } from './across-fact.js'
 
 /*
  * How every tool names a session (docs/agent-host/tool-profiles.md "Naming a session"): by its id, whole or as its short

@@ -9,13 +9,13 @@ import {
   type NewRecipient,
   type StoredMail,
 } from '../dev-services/store/mailbox.js'
-import { CENTRALU, PERSON, isPerson, parseAddress, senderKind, sessionAddress } from './address.js'
+import { CENTRALU, PERSON, isPerson, parseAddress, senderKind, sessionAddress } from '../kernel/address.js'
 import { Handoffs } from './handoff.js'
 import { OwedReplies } from './owed-replies.js'
 import type { MailTexts } from './mail-texts.js'
 import { MailReads } from './mail-reads.js'
 import { MailRefused, type Handled, type ReaderMail, type Refusal } from './port.js'
-import { UlidMaker, messageIdOf } from './ids.js'
+import { UlidMaker, messageIdOf } from '../kernel/ids.js'
 import { MailChanges, type MailChange } from './mail-changes.js'
 import type { MailReach } from './reach.js'
 import { checkedBody, pickedChoice, refuse } from './rules.js'

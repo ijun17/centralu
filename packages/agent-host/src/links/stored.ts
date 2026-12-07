@@ -1,5 +1,5 @@
 import type { Store } from '../dev-services/store.js'
-import { isObj } from '../json-value.js'
+import { isObj } from '../kernel/json-value.js'
 import type { HeadersMirror, MachineRecord, MachineRegistry } from './links.js'
 import type { ProjectOrder } from './router.js'
 import type { LinkDeps, PendingProjectDelete, PendingProjectDeleteList } from './link-deps.js'

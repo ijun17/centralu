@@ -13,7 +13,7 @@ import { hiddenKind } from './linked-machine-connection.js'
 import { linkedReader } from './linked-reader.test-helpers.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
 import { linkedSessions } from './linked-sessions.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { Qualifier } from './qualifier.js'
 import type { RoutedMachine } from './router.js'
 

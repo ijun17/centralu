@@ -19,7 +19,7 @@ import {
   errorMessage,
 } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
-import { asObj } from '../json-value.js'
+import { asObj } from '../kernel/json-value.js'
 import type { Store } from '../dev-services/store.js'
 import { gitSummary, gitRevParse } from '../dev-services/git.js'
 import { gitWrite } from '../dev-services/git-write.js'
@@ -50,10 +50,10 @@ import {
 import { canonicalKey, canonicalPath, isInside, isMissingPathError } from '../dev-services/path-guard.js'
 import { prepareWorktreeDependencies } from '../dev-services/worktree-dependencies.js'
 import { RestartPolicy } from './restart-policy.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { durationText } from '../timing.js'
 import { realOs } from '../os/real.js'
-import { isUuid } from '../uuid.js'
+import { isUuid } from '../kernel/uuid.js'
 import { Starred } from './starred.js'
 
 /** How long a project's setup command may run in a new worktree, within what its provisioning has left */

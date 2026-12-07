@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { MailRow } from '../dev-services/store/mailbox.js'
-import { sessionAddress } from './address.js'
+import { sessionAddress } from '../kernel/address.js'
 import { HOST, at, hostWorld } from './host-mail.test-helpers.js'
 
 const HUB = 'hub-bbbbbbbb'

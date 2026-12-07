@@ -1,7 +1,7 @@
 import { durationText } from '../timing.js'
 import { execFailure } from './exec-error.js'
 import { runGit } from './git-exec.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * Cloning a repository (#515) into a new project's folder `makeProjectFolder` made empty, from an address that passed

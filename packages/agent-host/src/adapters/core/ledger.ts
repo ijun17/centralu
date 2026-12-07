@@ -1,5 +1,5 @@
 import type { Attachment, NormalizedEvent } from '@cc/protocol'
-import { withStderrTail } from '../../stream-text.js'
+import { withStderrTail } from '../../kernel/stream-text.js'
 import { INTERRUPTED_BY_TOOL, type AgentProcess, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
 import { InputReceipts } from '../input-receipts.js'
 import { stopNotEnded, undeliveredError } from '../session-kit.js'

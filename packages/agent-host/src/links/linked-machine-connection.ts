@@ -1,7 +1,7 @@
 import { timeOfDay, durationText } from '../timing.js'
 import { randomBytes } from 'node:crypto'
-import { asObj, isObj } from '../json-value.js'
-import { rpcError } from '../rpc-error.js'
+import { asObj, isObj } from '../kernel/json-value.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import {
   HostHandover,
   NormalizedEvent,

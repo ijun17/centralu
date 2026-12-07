@@ -8,7 +8,7 @@ import { TRIES } from './pending-project-deletes.js'
 import { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { isObj } from '../json-value.js'
+import { isObj } from '../kernel/json-value.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**

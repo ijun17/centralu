@@ -1,5 +1,5 @@
 import type { AcrossRefusal, LinkedSessions, RecallHit } from '../adapters/contract.js'
-import { shortId, type SessionDirectory, type SessionRow } from '../session-ref.js'
+import { shortId, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
 import { startOutcome } from './local-ports.js'
 import type { RemoteAgents } from './remote-agents.js'
 import type { ActOutcome, SessionsImpl } from './ports.js'

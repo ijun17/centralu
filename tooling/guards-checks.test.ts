@@ -354,13 +354,13 @@ describe('guard/no-hand-coded-error', () => {
     const code = "Object.assign(new Error('x'), { code: 'internal' })"
     const found = Object.fromEntries(
       await Promise.all(
-        ['packages/agent-host/src/rpc-error.ts', 'packages/agent-host/src/sessions/x.ts', 'packages/platform/src/mock/mock-error.ts', 'packages/platform/src/mock/x.ts', 'packages/platform/src/web/x.ts', 'packages/agent-host/src/x.test.ts'].map(
+        ['packages/agent-host/src/kernel/rpc-error.ts', 'packages/agent-host/src/sessions/x.ts', 'packages/platform/src/mock/mock-error.ts', 'packages/platform/src/mock/x.ts', 'packages/platform/src/web/x.ts', 'packages/agent-host/src/x.test.ts'].map(
           async (f) => [f, await lines(f, code, 'no-hand-coded-error')] as const,
         ),
       ),
     )
     expect(found).toEqual({
-      'packages/agent-host/src/rpc-error.ts': [],
+      'packages/agent-host/src/kernel/rpc-error.ts': [],
       'packages/agent-host/src/sessions/x.ts': [1],
       'packages/platform/src/mock/mock-error.ts': [],
       'packages/platform/src/mock/x.ts': [1],

@@ -1,7 +1,7 @@
 import type { SessionInfo, SessionKind } from '@cc/protocol'
 import { appKeyOf, RESERVED_APP_IDS } from '@cc/protocol'
 import { parseJson } from '../dev-services/store/json.js'
-import { asObj } from '../json-value.js'
+import { asObj } from '../kernel/json-value.js'
 
 /** What tells a session apart from an ordinary one: its kind, project, creating app (#81) and whether it builds that app */
 export type SessionFacts = {

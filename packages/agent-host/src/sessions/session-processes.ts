@@ -2,7 +2,7 @@ import type { PermissionPreset, RebuildCause, SessionInfo, ToolName } from '@cc/
 import { errorMessage } from '@cc/protocol'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
-import { rpcError, sessionNotFound } from '../rpc-error.js'
+import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { LaunchRecordsHost } from './launch-records.js'
 import type { MailSessionsHost } from './mail-sessions.js'

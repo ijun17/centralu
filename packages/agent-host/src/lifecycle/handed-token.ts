@@ -1,5 +1,5 @@
 import type { Readable } from 'node:stream'
-import { asObj, tryParseJson } from '../json-value.js'
+import { asObj, tryParseJson } from '../kernel/json-value.js'
 
 /**
  * The host token handed over on stdin: the first line a keeper or `centralu serve` writes, `{"token":"…"}`, when it set

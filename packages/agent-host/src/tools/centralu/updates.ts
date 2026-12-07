@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { shown } from '../../place-labels.js'
+import { shown } from '../../kernel/place-labels.js'
 import type { UsageWindow } from '@cc/protocol'
 import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
-import { plainQuoted, withoutStop } from '../../tool-answers.js'
-import { call } from '../../call-shape.js'
+import { plainQuoted, withoutStop } from '../../kernel/tool-answers.js'
+import { call } from '../../kernel/call-shape.js'
 import { housekeepingFlow, preferencesFlow, command } from './command.js'
 
 /*

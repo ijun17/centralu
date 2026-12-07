@@ -1,7 +1,7 @@
 import type { BackgroundTask, RebuildCause, SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts, LaunchSettings } from '../adapters/contract.js'
 import { parseJson } from '../dev-services/store/json.js'
-import { isObj } from '../json-value.js'
+import { isObj } from '../kernel/json-value.js'
 import { inTurn } from '../idle.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { AgentTools } from './ports.js'

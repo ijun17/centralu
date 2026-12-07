@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../apps/contract.js'
-import { call, type CallArgs } from '../call-shape.js'
+import { call, type CallArgs } from '../kernel/call-shape.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
 
 /*

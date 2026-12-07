@@ -3,7 +3,7 @@ import { worktreeRecoveryBytes, type WorktreeRecovery } from '../dev-services/wo
 import type { ChildOwnership } from './child-ownership.js'
 import type { SessionAppsHub } from './session-apps.js'
 import type { TurnWait } from './turn-wait.js'
-import { plainQuoted } from '../tool-answers.js'
+import { plainQuoted } from '../kernel/tool-answers.js'
 import { existsSync } from 'node:fs'
 import {
   atRest,
@@ -24,7 +24,7 @@ import { handoffNoteBytes } from '../dev-services/handoff-notes.js'
 import type { DelegationFlow } from './delegation-flow.js'
 import type { WorktreeSessions } from './worktree-sessions.js'
 import type { HostCards } from './host-cards.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import type { SubagentStepsRow } from '../dev-services/store/subagent-steps.js'
 import type { HandedOverMessage } from '../mail/handoff.js'
 import type { CardRests } from './card-rest.js'

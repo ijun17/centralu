@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { isObj } from '../json-value.js'
+import { isObj } from '../kernel/json-value.js'
 import { pragmaNumber } from './store/rows.js'
 import { readFileSync } from 'node:fs'
 import { shippedPath } from '../os.js'

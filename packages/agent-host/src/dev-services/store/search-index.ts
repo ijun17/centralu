@@ -1,4 +1,4 @@
-import { asObj } from '../../json-value.js'
+import { asObj } from '../../kernel/json-value.js'
 import { parseJson } from './json.js'
 
 /**

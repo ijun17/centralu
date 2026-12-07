@@ -1,5 +1,5 @@
 import type { UsageSnapshot, UsageWindow } from '@cc/protocol'
-import { filled, finite } from '../../json-value.js'
+import { filled, finite } from '../../kernel/json-value.js'
 import { usedPercent } from '../usage-percent.js'
 
 /**

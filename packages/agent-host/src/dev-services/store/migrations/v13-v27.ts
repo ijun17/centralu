@@ -1,4 +1,4 @@
-import { isObj } from '../../../json-value.js'
+import { isObj } from '../../../kernel/json-value.js'
 import { oneRow } from '../rows.js'
 import { indexedText } from '../search-index.js'
 import { APP_SETTINGS_DDL, MigrationRange, type MigrationStep } from './context.js'

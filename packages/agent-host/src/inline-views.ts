@@ -3,7 +3,7 @@ import { APP_VIEWS_LIVE_PER_SESSION, appLabel, type NormalizedEvent, sameApp } f
 import { resourceUriOf, type AppRef, type ExternalApps } from './apps/external/runtime.js'
 import type { SessionAppCall, SessionAppsHub } from './sessions/session-apps.js'
 import type { ViewHost } from './views/view-host.js'
-import { rpcError } from './rpc-error.js'
+import { rpcError } from './kernel/rpc-error.js'
 
 /**
  * An app view inside a conversation: when a session's agent calls an app tool that has a view, the view attaches under that

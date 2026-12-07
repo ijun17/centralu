@@ -1,6 +1,6 @@
 import type { NormalizedEvent } from '@cc/protocol'
 import { planUpdate } from '../plan.js'
-import { asObj, isObj } from '../../json-value.js'
+import { asObj, isObj } from '../../kernel/json-value.js'
 import { str, type Json } from './json.js'
 
 /**

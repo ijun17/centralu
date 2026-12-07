@@ -1,13 +1,13 @@
-import { call, FILL } from '../call-shape.js'
-import { notice } from '../notice.js'
-import { sessionLabel, shortId } from '../session-ref.js'
+import { call, FILL } from '../kernel/call-shape.js'
+import { notice } from '../kernel/notice.js'
+import { sessionLabel, shortId } from '../kernel/session-ref.js'
 import type { ForkNote, ForkRefused, ReadStopped, RetryEnded, SessionTexts, WakeRefused } from '../sessions/session-texts.js'
 import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { appMessageFrame } from './app-messages.js'
 import { buildHandoffRecord, shiftPartLines } from './handoff-record.js'
 import { scriptMessageFrame } from './script-messages.js'
 import { heirTold, movedWork, originalTold, staleId } from './handoff-texts.js'
-import { quittingNow } from '../tool-answers.js'
+import { quittingNow } from '../kernel/tool-answers.js'
 
 /*
  * The sessions module's notes and notices that are no tool's answer, worded here from the facts it passes

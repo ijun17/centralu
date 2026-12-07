@@ -11,7 +11,7 @@ import { mailSwitchRollbackText, rollbackCrossesMailSwitch } from './mail-switch
 import { RemoteClient } from './remote-client.js'
 import { lastLine, npmInstall, sshFailure, parseRevoke, revokeCommand, type RemoteCommand, type RemoteRun } from './tunnel.js'
 import { rollbackRemote, uninstallRemote, updateRemote, type HostControl, type UpdateStep } from './update.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { durationText, sleep, withTimeout } from '../timing.js'
 
 /**

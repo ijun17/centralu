@@ -1,4 +1,4 @@
-import { shortId } from '../session-ref.js'
+import { shortId } from '../kernel/session-ref.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'

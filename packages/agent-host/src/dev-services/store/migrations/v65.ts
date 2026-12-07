@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import { sessionAddress } from '../../../mail/address.js'
-import { messageIdOf, UlidMaker } from '../../../mail/ids.js'
+import { sessionAddress } from '../../../kernel/address.js'
+import { messageIdOf, UlidMaker } from '../../../kernel/ids.js'
 import { MigrationRange, type MigrationStep } from './context.js'
 
 /** The migration steps v65 to v74. The rule it follows is written above `migrationSteps` in `index.ts` */

@@ -2,7 +2,7 @@ import type { SeatTexts } from '../sessions/assistant-seat.js'
 import type { LocalPortsTexts } from '../sessions/local-ports.js'
 import type { MailSessionTexts } from '../sessions/mail-sessions.js'
 import type { UpdatesAskedTexts } from '../sessions/updates-asked.js'
-import { questionWithdrawn } from '../tool-answers.js'
+import { questionWithdrawn } from '../kernel/tool-answers.js'
 import { NO_MACHINE_LINKED, noMachineCalled } from './centralu/words.js'
 import { CALLER_GONE, nothingWas } from './project-texts.js'
 

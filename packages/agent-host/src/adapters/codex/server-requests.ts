@@ -12,7 +12,7 @@ import { alwaysAllowKey } from '../always-allow.js'
 import { Grants, type GrantAnswer } from '../core/grants.js'
 import type { FileChange } from '../file-changes.js'
 import { turnIdOf } from './turn-reads.js'
-import { str } from '../../json-value.js'
+import { str } from '../../kernel/json-value.js'
 
 /** What the requests read of the session they belong to */
 export type RequestsHost = {

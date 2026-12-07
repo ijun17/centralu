@@ -35,7 +35,7 @@ import { recordStartingHub } from '../sessions/hub-preset.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import type { HostMail } from '../mail/host-mail.js'
 import type { HubMailParams } from '@cc/protocol'
-import { sessionAddress } from '../mail/address.js'
+import { sessionAddress } from '../kernel/address.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 
 /** The version the hub and its hosts are in these tests: a source tree carries the placeholder 0.0.0-dev (#1501), older than every release */

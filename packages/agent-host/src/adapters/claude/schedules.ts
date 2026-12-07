@@ -1,5 +1,5 @@
 import type { BackgroundTask } from '@cc/protocol'
-import { isObj } from '../../json-value.js'
+import { isObj } from '../../kernel/json-value.js'
 import { contentBlocks, str, type Json } from './json.js'
 
 /** Claude Code's scheduling tools (sdk-tools.d.ts, SDK 0.3.263): the timers they set live in the CLI's process */

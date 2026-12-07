@@ -6,7 +6,7 @@ import { execText } from '../os/exec.js'
 import { realOs } from '../os/real.js'
 import type { OsChild, RunOptions } from '../os/port.js'
 import { RUN_STOP_GRACE_MS } from '../os/run.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * The one place the host starts git (#407). Every git call goes through `runGit` (or `streamGit`, for an answer read

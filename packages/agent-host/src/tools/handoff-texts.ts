@@ -1,8 +1,8 @@
 import { oneLineText } from '@cc/protocol'
-import { call } from '../call-shape.js'
-import { shortId } from '../session-ref.js'
+import { call } from '../kernel/call-shape.js'
+import { shortId } from '../kernel/session-ref.js'
 import type { HandedOffBy, MovedChild, MovedState, SessionTexts, StaleId } from '../sessions/session-texts.js'
-import { plainQuoted } from '../tool-answers.js'
+import { plainQuoted } from '../kernel/tool-answers.js'
 
 /*
  * A handoff's words (#693, #2360): what moved to the new session and what it can do with each, what the original and the

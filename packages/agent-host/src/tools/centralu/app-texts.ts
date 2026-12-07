@@ -2,10 +2,10 @@ import type { AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
 import { durationText, minuteText } from '../../timing.js'
 import type { TrustTexts } from '../../sessions/trust-flow.js'
 import { awayLine } from './words.js'
-import { appPlaceLabel, shown } from '../../place-labels.js'
+import { appPlaceLabel, shown } from '../../kernel/place-labels.js'
 import type { LookupTexts } from '../../sessions/app-lookup.js'
-import { cardWithdrawn, plainQuoted, counted, cardDenied } from '../../tool-answers.js'
-import { call } from '../../call-shape.js'
+import { cardWithdrawn, plainQuoted, counted, cardDenied } from '../../kernel/tool-answers.js'
+import { call } from '../../kernel/call-shape.js'
 
 /** The apps area's words (apps.ts): the trust answers about apps, and the app upkeep answers */
 

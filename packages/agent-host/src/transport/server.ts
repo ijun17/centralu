@@ -1,5 +1,5 @@
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
-import { isObj } from '../json-value.js'
+import { isObj } from '../kernel/json-value.js'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import {
   CANCEL_CALL_METHOD,
@@ -26,7 +26,7 @@ import { isFullCredential, isHandoverCredential, type CredentialsRead, type Full
 import { LINK_AUTH_MARKER } from './link-keys.js'
 import { answerKeyProve, HostSigningKey, linkAddressOf, verifyKeyHello, type KeyProve } from './link-proof.js'
 import { DrainCut, type Drain } from '../drain.js'
-import { peerAnswer, rpcError } from '../rpc-error.js'
+import { peerAnswer, rpcError } from '../kernel/rpc-error.js'
 import { isDevTabOrigin, type DevTabs } from './dev-tabs.js'
 
 /** The WS server (docs/protocol.md §1), identical in dev and prod; loopback binding plus a token handshake generated at startup */

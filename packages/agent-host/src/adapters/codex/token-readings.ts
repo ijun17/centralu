@@ -1,4 +1,4 @@
-import { asObj, finite } from '../../json-value.js'
+import { asObj, finite } from '../../kernel/json-value.js'
 import { type NormalizedEvent, type RequestInput } from '@cc/protocol'
 
 /**

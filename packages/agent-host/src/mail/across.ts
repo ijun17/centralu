@@ -1,9 +1,9 @@
 import { HostMailParams, HubMailResult, errorMessage, oneLineText, type HubMailParams } from '@cc/protocol'
-import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } from './address.js'
+import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } from '../kernel/address.js'
 import { refusalReason } from './rules.js'
 import { MailRefused, type Refusal } from './port.js'
 import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
-import type { AcrossFact } from './across-fact.js'
+import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
 
 /**

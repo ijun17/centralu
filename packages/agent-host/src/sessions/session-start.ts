@@ -6,7 +6,7 @@ import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind, err
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { leftText, startFailedOf, type StartFailed } from './start-facts.js'
 import { levelAtStart } from './levels.js'
 import { presetFromHub, recordStartingHub, startedFromHubKey, type StartingHub } from './hub-preset.js'
@@ -30,7 +30,7 @@ import { codeIntelligenceKey, codeIntelligenceOff } from './session-facts.js'
 import { withTimeout } from '../timing.js'
 import { worktreeSetupNotice, type ForkBase, type WorktreeSessions } from './worktree-sessions.js'
 import type { ApprovalRules } from './approval-rules.js'
-import { NO_AGENT_ADAPTER, quittingNow } from '../tool-answers.js'
+import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
 
 /**
  * Where the marker "conversation up to here belongs to the old tool" is stored.

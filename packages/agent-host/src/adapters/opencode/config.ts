@@ -1,5 +1,5 @@
 import type { PermissionPreset } from '@cc/protocol'
-import { asObj, isObj, jsonObject, type Obj } from '../../json-value.js'
+import { asObj, isObj, jsonObject, type Obj } from '../../kernel/json-value.js'
 import { HOST_PLATFORM, openCodeMatchesAnyCase, type Platform } from '../../os.js'
 
 /**

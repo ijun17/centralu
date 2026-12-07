@@ -121,7 +121,7 @@ something checks them:
 - a JSON column read back from the store.
 
 The check is one of two kinds. A zod schema (`schema.safeParse`, with a path for when it fails) checks a shape with
-several fields. A narrowing guard (`typeof`, `Array.isArray`, `isObj`/`asObj`/`str` in `agent-host/src/json-value.ts`,
+several fields. A narrowing guard (`typeof`, `Array.isArray`, `isObj`/`asObj`/`str` in `agent-host/src/kernel/json-value.ts`,
 or a `v is T` function that checks all it claims) checks a value read field by field. `x as T` on such a value is a
 claim nothing checks, and the type-aware lint refuses it (`no-unsafe-type-assertion`, the `no-unsafe-*` rules for
 the `any` that `JSON.parse` returns; [CONTRIBUTING.md](../CONTRIBUTING.md)). The same goes for a caught value: `errorMessage(e)`

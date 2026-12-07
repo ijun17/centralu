@@ -1,6 +1,6 @@
 import type { MailRow, MailboxRecords, RecipientRow } from '../dev-services/store/mailbox.js'
 import type { HandledWhy, ReleaseWhy } from '../dev-services/store/mail-facts.js'
-import { isPerson, parseAddress, senderKind } from './address.js'
+import { isPerson, parseAddress, senderKind } from '../kernel/address.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
 import type { ReaderMail, MailView } from './port.js'
 

@@ -4,7 +4,7 @@
  * stripped**, since a real message often follows it; a line is dropped only if nothing is left after stripping.
  */
 
-import { stripMailWakes } from '../mail/wake-text.js'
+import { stripMailWakes } from '../kernel/wake-text.js'
 
 /** The wrappers a machine injects into a user turn. Identified by the name of the opening tag */
 const INJECTED_TAGS = [

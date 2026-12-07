@@ -5,7 +5,7 @@
 import type { Store } from '../dev-services/store.js'
 import { MAIL_TEXTS } from '../tools/mail-texts.js'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
-import { sessionAddress } from '../mail/address.js'
+import { sessionAddress } from '../kernel/address.js'
 import type { MailDeliveryOptions } from '../mail/delivery.js'
 import { hostMail, mailSessionsOf, type HostMail } from '../mail/host-mail.js'
 import type { SessionManager } from './manager.js'

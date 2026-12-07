@@ -9,7 +9,7 @@ import { AgentChoices } from './agent-choices.js'
 import { ASSISTANT_PLACE, assistantPlace } from './start-agent-terms.js'
 import { realOs } from '../os/real.js'
 import { startFailedOf } from './start-facts.js'
-import { NO_AGENT_ADAPTER } from '../tool-answers.js'
+import { NO_AGENT_ADAPTER } from '../kernel/tool-answers.js'
 
 /** A child made and given its task: it works, and its reply comes to its starter by mail (design §5.3) */
 type AgentChildMade = { child: { id: string; name: string; tool: string }; notice: string | undefined; taskMail: string }

@@ -1,7 +1,7 @@
 import type { HomeView } from './views/home-view.js'
 import type { AppRef, ExternalApps } from './apps/external/runtime.js'
 import type { ViewHost } from './views/view-host.js'
-import { rpcError } from './rpc-error.js'
+import { rpcError } from './kernel/rpc-error.js'
 
 /**
  * Opens the one fixed view, the body of `apps.openView`: the host calls the manifest's `home` tool through the one call path

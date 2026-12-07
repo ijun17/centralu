@@ -1,9 +1,9 @@
 import type { SDKActiveGoalMessage, SDKAssistantMessage, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import { isObj } from '../../json-value.js'
+import { isObj } from '../../kernel/json-value.js'
 
 /** The loose shape the adapter reads SDK messages in, and the string reader it uses on them (one meaning, json-value.ts, #850) */
 export type Json = Record<string, unknown>
-export { str } from '../../json-value.js'
+export { str } from '../../kernel/json-value.js'
 
 /**
  * One message of the stream as the SDK types it (#1339): its `SDKMessage` union, and `active_goal`, which the CLI

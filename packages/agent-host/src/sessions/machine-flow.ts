@@ -3,7 +3,7 @@ import type { MachineRequest } from '../adapters/contract.js'
 import { raceTimeout } from '../timing.js'
 import type { DelegationHost } from './delegation-host.js'
 import { askChange, type HostCards } from './host-cards.js'
-import { plainQuoted, withoutStop } from '../tool-answers.js'
+import { plainQuoted, withoutStop } from '../kernel/tool-answers.js'
 
 /**
  * What the Assistant's machine commands reach of the hub's links (#1219), the same calls the window's `machines.*`

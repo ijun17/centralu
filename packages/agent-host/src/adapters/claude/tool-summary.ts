@@ -1,7 +1,7 @@
 import { launchesSubagent, mcpNameParts, type ApprovalDetail, type ToolSummary } from '@cc/protocol'
 import { diffLines, fileEditDetail, type FileChange } from '../file-changes.js'
 import { centraluMark, centraluRunCommand, isCentraluTool } from '../tool-titles.js'
-import { asObj } from '../../json-value.js'
+import { asObj } from '../../kernel/json-value.js'
 import { str, type Json } from './json.js'
 
 const FILE_EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit'])

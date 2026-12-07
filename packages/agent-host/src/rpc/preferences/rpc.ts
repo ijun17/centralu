@@ -2,7 +2,7 @@ import { declare, type Declaration, type WholeHostContext } from '../declare.js'
 import { prefsWiden } from '../../transport/method-rights.js'
 import { HUB } from '../../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
-import { rpcError } from '../../rpc-error.js'
+import { rpcError } from '../../kernel/rpc-error.js'
 import { setPreferences } from '../../links/hub-settings.js'
 import type { ThemeFiles } from '../../themes.js'
 

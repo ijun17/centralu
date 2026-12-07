@@ -1,6 +1,6 @@
 import { errorMessage, oneLineText, type HostMailParams, type HubMailParams, type MailMoveParams, type MailRowState } from '@cc/protocol'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
-import { CENTRALU, PERSON_ID, parseAddress, sessionAddress } from './address.js'
+import { CENTRALU, PERSON_ID, parseAddress, sessionAddress } from '../kernel/address.js'
 import { AcrossCore, type AcrossPeers, type Route } from './across-core.js'
 
 /**

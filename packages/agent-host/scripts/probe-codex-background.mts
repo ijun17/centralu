@@ -39,7 +39,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import type { CodexClient, ServerNotification } from '../src/adapters/codex/client.js'
-import { asObj, str } from '../src/json-value.js'
+import { asObj, str } from '../src/kernel/json-value.js'
 import { probeDir, openProbe } from './codex-probe-kit.mjs'
 
 const arg = (name: string) =>

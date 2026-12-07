@@ -1,6 +1,6 @@
 import { errorMessage, launchesSubagent, type NormalizedEvent } from '@cc/protocol'
 import type { ExternalSessionSummary, HistoryMessage } from '../contract.js'
-import { asObj, finite, isObj, trimmed } from '../../json-value.js'
+import { asObj, finite, isObj, trimmed } from '../../kernel/json-value.js'
 import { HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
 import { cleanTitle, stripInjectedBlocks } from '../history-text.js'
 import { blocksOf, type AssistantBody } from './json.js'

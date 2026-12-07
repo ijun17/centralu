@@ -1,13 +1,13 @@
 import { HubMailResult, errorMessage, oneLineText } from '@cc/protocol'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
-import { isPeerAnswer, reasonWord } from '../rpc-error.js'
-import { withoutStop } from '../tool-answers.js'
-import { PERSON, PERSON_ID, inHubTerms, parseAddress, sessionAddress } from './address.js'
+import { isPeerAnswer, reasonWord } from '../kernel/rpc-error.js'
+import { withoutStop } from '../kernel/tool-answers.js'
+import { PERSON, PERSON_ID, inHubTerms, parseAddress, sessionAddress } from '../kernel/address.js'
 import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
 import type { RefComputers } from './shown-ids.js'
-import type { AcrossFact } from './across-fact.js'
+import type { AcrossFact } from '../kernel/across-fact.js'
 
 /**
  * What mail across a link (`MailAcross`, across.ts) is built on: where an address is and how the other side names it, the one call to the other side and

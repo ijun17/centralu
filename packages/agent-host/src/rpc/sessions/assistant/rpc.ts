@@ -1,6 +1,6 @@
 import { declare, ack, type Declaration, type WholeHostContext } from '../../declare.js'
 import { HUB, INTERNAL } from '../../../links/routes.js'
-import { rpcError } from '../../../rpc-error.js'
+import { rpcError } from '../../../kernel/rpc-error.js'
 import { servedTools } from '../../../tools/runner.js'
 
 /** The RPC methods of sessions/assistant (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */

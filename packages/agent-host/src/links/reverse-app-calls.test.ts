@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { LinkedAppCallParams } from '@cc/protocol'
 import * as kit from '../apps/external/test-helpers.js'
-import { appAddress, sessionAddress } from '../mail/address.js'
+import { appAddress, sessionAddress } from '../kernel/address.js'
 import { qualify } from './machine-ids.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1, W2, W3, H1, remoteChild } from './reverse-link.test-helpers.js'

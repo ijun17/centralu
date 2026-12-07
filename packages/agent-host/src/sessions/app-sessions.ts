@@ -15,7 +15,7 @@ import {
   type GitSummary,
 } from '../dev-services/git.js'
 import { isInside } from '../dev-services/path-guard.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { bodyRefusal } from '../mail/rules.js'
 import { MailRefused } from '../mail/port.js'
 

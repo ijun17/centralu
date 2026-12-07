@@ -1,4 +1,4 @@
-import { asObj, str } from '../../json-value.js'
+import { asObj, str } from '../../kernel/json-value.js'
 import { type NormalizedEvent } from '@cc/protocol'
 import { noticeWords } from './notices.js'
 import { paramsOf, type Loose } from './params.js'

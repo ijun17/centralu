@@ -1,5 +1,5 @@
 import { autostartCommand, lastLine, NOT_FOUND, parseAutostart, type RemoteAutostart, type RemoteRun, type RemoteSpec } from './tunnel.js'
-import { tryParseJson } from '../json-value.js'
+import { tryParseJson } from '../kernel/json-value.js'
 
 /**
  * Starting a linked machine's host at boot (docs/plans/remote-hub.md §10.4, owner decision 4: offered

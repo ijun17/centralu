@@ -1,4 +1,4 @@
-import { isObj } from '../json-value.js'
+import { isObj } from '../kernel/json-value.js'
 import { createHash, randomBytes } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { userInfo } from 'node:os'

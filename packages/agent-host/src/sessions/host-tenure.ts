@@ -6,7 +6,7 @@ import { crashedInSystemEnd, cutBySystemEnd, type SystemEnd } from '../lifecycle
 import type { Ended } from '../lifecycle/update-ended.js'
 import { recordUpdateCut, UpdateResumeLists, type UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import { stoppedAtUpdate, type Stopped } from '../lifecycle/update-stopped.js'
-import { refusedWith } from '../rpc-error.js'
+import { refusedWith } from '../kernel/rpc-error.js'
 import type { CardRests } from './card-rest.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { DelegationFlow } from './delegation-flow.js'
@@ -24,7 +24,7 @@ import type { SessionRecord } from './session-record.js'
 import type { UpdateCut, UpdateStep } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
 import type { UsageRecorder } from './usage-recorder.js'
-import { quittingNow } from '../tool-answers.js'
+import { quittingNow } from '../kernel/tool-answers.js'
 
 /**
  * What the host's tenure reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it with

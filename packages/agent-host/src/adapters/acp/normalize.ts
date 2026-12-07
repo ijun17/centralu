@@ -1,5 +1,5 @@
 import type { NormalizedEvent, RequestInput, TokenUsage, ToolSummary } from '@cc/protocol'
-import { asObj } from '../../json-value.js'
+import { asObj } from '../../kernel/json-value.js'
 import { TouchedFiles } from '../file-changes.js'
 import { inlineImageEvent } from '../images.js'
 import { planUpdate } from '../plan.js'

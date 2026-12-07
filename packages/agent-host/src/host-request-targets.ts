@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { RpcMethods, errorMessage, sameApp } from '@cc/protocol'
 import type { WindowRpc } from './sessions/window-rpc.js'
-import { plainQuoted } from './tool-answers.js'
-import { asObj, str } from './json-value.js'
+import { plainQuoted } from './kernel/tool-answers.js'
+import { asObj, str } from './kernel/json-value.js'
 
 /**
  * What a host request's generic card shows (#1405 slice 3, host-requests.ts): the call as it will run, and what it acts

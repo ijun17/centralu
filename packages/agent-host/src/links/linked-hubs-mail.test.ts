@@ -4,7 +4,7 @@ import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost } from './reverse-link.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { startingHub } from '../sessions/hub-preset.js'
-import { peerAnswer, rpcError } from '../rpc-error.js'
+import { peerAnswer, rpcError } from '../kernel/rpc-error.js'
 import { MailAcross } from '../mail/across.js'
 import { mailPeers } from './mail-peers.js'
 

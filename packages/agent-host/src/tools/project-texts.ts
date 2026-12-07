@@ -1,10 +1,10 @@
-import { trustedJsonText } from '../json-value.js'
+import { trustedJsonText } from '../kernel/json-value.js'
 import { awayPhrase, machineAwayRefusal, notAsked, tryAgainAfter } from './remote-texts.js'
 import type { FolderRefused, ProjectCreationTexts } from '../sessions/project-creation.js'
 import type { ProjectChoice, ProjectLookupTexts } from '../sessions/project-lookup.js'
 import type { ProjectRegistryTexts } from '../sessions/project-registry.js'
 import { ASK_THE_PERSON } from './start-texts.js'
-import { cardDenied, cardWithdrawn, withoutStop } from '../tool-answers.js'
+import { cardDenied, cardWithdrawn, withoutStop } from '../kernel/tool-answers.js'
 
 /* What a project lookup, project creation, the cross-project gate and the trust gate tell an agent, worded from the facts they pass */
 
