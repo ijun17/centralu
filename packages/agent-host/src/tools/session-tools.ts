@@ -23,7 +23,7 @@ export type SessionToolsHost = Pick<SessionCore, 'meta'> & Pick<UiPreferenceStor
   readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
   /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
   mailPort: () => MailPort | null
-  /** The Assistant's centralu commands (sessions/assistant-seat.ts) */
+  /** The Assistant's centralu commands (sessions/assistant/assistant-seat.ts) */
   centraluToolsFor: (sessionId: string) => CentraluTools
 }
 

@@ -3,7 +3,7 @@ import type { SessionCore } from './session-core.js'
 import { isAssistantOrCoordinator } from '@cc/protocol'
 import type { SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts } from '../adapters/contract.js'
-import type { AssistantProposals } from './assistant/assistant-proposals.js'
+import type { SessionAssistant } from './assistant/index.js'
 import { assistantMemory } from './transcript-view.js'
 import type { WorktreeHost } from './worktree/index.js'
 
@@ -15,7 +15,7 @@ export type LaunchInputsHost = Pick<SessionCore, 'store'> &
   { readonly apps: Pick<SessionAppWiring, 'isAppAgentSession'> } &
   Pick<WorktreeHost, 'projectTrusted'> & {
     /** The Assistant's approved skills (#71), read for its prompt */
-    readonly proposals: Pick<AssistantProposals, 'assistantSkills'>
+    readonly proposals: Pick<SessionAssistant['proposals'], 'assistantSkills'>
   }
 
 /** What a session's process is launched with beyond its own settings: the setting files it may read, and the Assistant's memory and skills */

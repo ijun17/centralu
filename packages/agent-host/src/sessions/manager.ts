@@ -1,5 +1,4 @@
 import { windowAround } from './snippet.js'
-import { centraluToolsFor, type AssistantSeatHost, type SeatTexts } from './assistant/assistant-seat.js'
 import { sessionReads } from './session-reads.js'
 import { MailNotAtRest } from '../mail/delivery.js'
 import { InterruptionWatch, type InterruptionWatchHost } from './interruption-watch.js'
@@ -32,7 +31,7 @@ import { ToolRegistry, type ToolRegistryHost } from './tool-registry.js'
 import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js'
 import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
-import { AssistantSlot, type AssistantSlotHost } from './assistant/assistant-slot.js'
+import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, type SeatTexts, type SessionAssistant } from './assistant/index.js'
 import { LinkedHost, type LinkedHostHost } from './linked-host.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
 import { CacheLedger } from './cache-ledger.js'
@@ -194,7 +193,7 @@ export class SessionManager {
   /** What this host takes over at its start and how it lets the sessions go: a quit, a handover, an update's stop (host-tenure.ts) */
   readonly tenure: HostTenure
   /** The Assistant: its making, its proposals and skills, the bridge's door to its tools (assistant-slot.ts) */
-  readonly assistantSlot: AssistantSlot
+  readonly assistantSlot: SessionAssistant
   /**
    * The installed version of a tool as last read (#297, agent-versions.ts), or null. A process started now runs it,
    * so a session carries it as its `agentVersion` until the process reports its own; it is also what the keeper's
@@ -352,7 +351,7 @@ export class SessionManager {
           })
       },
     })
-    this.assistantSlot = new AssistantSlot(this.parts())
+    this.assistantSlot = wireAssistant({ host: this.parts() })
     const rawEmit = this.emit
     this.emit = (full) => {
       /*
@@ -902,6 +901,7 @@ export class SessionManager {
       openSession: (...a) => self.openSession(...a),
       assistantMemory: (...a) => self.launchInputs.assistantMemory(...a),
       centraluToolsFor: (...a) => self.centraluToolsFor(...a),
+      seat: () => self.seat(),
       sessionReads: (...a) => self.sessionReads(...a),
       archive: (_callerId, sessionId) => self.archive.archive(sessionId),
       startAgent: (...a) => self.startAgent(...a),
@@ -1056,7 +1056,7 @@ export class SessionManager {
 
   /** The tools given to an Assistant (FR-11), built over this manager (`assistant-seat.ts`) */
   centraluToolsFor(sessionId: string): CentraluTools {
-    return centraluToolsFor(this.seat(), sessionId)
+    return this.assistantSlot.centraluToolsFor(sessionId)
   }
 
   /** The sessions port (design §10): this computer's sessions and the linked machines', one port over both */
@@ -1103,7 +1103,7 @@ export class SessionManager {
   }
 
   /** `AssistantSlot.runCentraluTool` (assistant-slot.ts), kept on the manager for its callers */
-  runCentraluTool(...a: Parameters<AssistantSlot['runCentraluTool']>): ReturnType<AssistantSlot['runCentraluTool']> {
+  runCentraluTool(...a: Parameters<SessionAssistant['runCentraluTool']>): ReturnType<SessionAssistant['runCentraluTool']> {
     return this.assistantSlot.runCentraluTool(...a)
   }
 
@@ -1136,7 +1136,7 @@ export class SessionManager {
   prPollMs = 120_000
 
   /** `AssistantSlot.assistant` (assistant-slot.ts), kept on the manager for its callers */
-  assistant(...a: Parameters<AssistantSlot['assistant']>): ReturnType<AssistantSlot['assistant']> {
+  assistant(...a: Parameters<SessionAssistant['assistant']>): ReturnType<SessionAssistant['assistant']> {
     return this.assistantSlot.assistant(...a)
   }
 

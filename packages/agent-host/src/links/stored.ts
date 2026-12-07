@@ -5,7 +5,6 @@ import type { ProjectOrder } from './router.js'
 import type { LinkDeps, PendingProjectDelete, PendingProjectDeleteList } from './link-deps.js'
 import { z } from 'zod'
 import { readJsonList } from '../kernel/json.js'
-import { listSetting } from '../dev-services/store/settings.js'
 import { hubSelfId } from './self-id.js'
 import { hubKeyOf, SshTunnel } from './tunnel.js'
 
@@ -88,8 +87,7 @@ export function storeProjectOrder(store: Store): ProjectOrder {
 const PENDING_PROJECT_DELETES_KEY = 'hub.pendingProjectDeletes'
 
 export function storeProjectDeletes(store: Store): PendingProjectDeleteList {
-  return listSetting<PendingProjectDelete>(
-    store.settings,
+  return store.settings.list<PendingProjectDelete>(
     PENDING_PROJECT_DELETES_KEY,
     (x) => typeof x.machine === 'string' && typeof x.projectId === 'string' && typeof x.name === 'string' && typeof x.at === 'number',
   )

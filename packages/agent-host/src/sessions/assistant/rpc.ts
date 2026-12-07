@@ -1,19 +1,36 @@
 import { declare, ack, type Declaration } from '../../rpc/declare.js'
-import type { WholeHostContext } from '../../rpc/whole-host.js'
+import type { SessionInfo } from '@cc/protocol'
+import type { SessionTools } from '../../tools/session-tools.js'
+import type { SessionAssistant } from './port.js'
 import { HUB, INTERNAL } from '../../links/routes.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { servedTools } from '../../tools/runner.js'
 
 /** The RPC methods of sessions/assistant (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
+/** What the handlers reach: the Assistant, the bridge's tool calls, and a session's role and row for the tools it is offered */
+type AssistantContext = {
+  mgr: {
+    readonly assistantSlot: Pick<
+      SessionAssistant,
+      'mcpProposals' | 'resolveMcpProposal' | 'skillProposals' | 'resolveSkillProposal' | 'assistantSkills' | 'deleteAssistantSkill' | 'assistantPeek' | 'configureAssistant'
+    >
+    assistant: SessionAssistant['assistant']
+    runCentraluTool: SessionAssistant['runCentraluTool']
+    readonly tools: Pick<SessionTools, 'roleOf' | 'standingOf'>
+    /** `SessionManager.listSessions`, typed here: manager.ts imports back into this module */
+    listSessions(): SessionInfo[]
+  }
+}
+
 /** The Centralu tools the bridge offers a session (`assistant.tools`): its role's, nothing for a session that is not here */
-const sessionToolSchemas = (mgr: WholeHostContext['mgr'], sessionId: string | undefined) => {
+const sessionToolSchemas = (mgr: AssistantContext['mgr'], sessionId: string | undefined) => {
   const role = sessionId ? mgr.tools.roleOf(sessionId) : null
   const m = sessionId ? mgr.listSessions().find((s) => s.id === sessionId) : undefined
   return role ? servedTools(role, mgr.tools.standingOf(m ?? {})).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) : []
 }
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+export const DECLARATIONS: readonly Declaration<AssistantContext>[] = [
   declare('agents.mcpProposals', {
     rights: 'everyday',
     route: HUB,

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import * as kit from '../apps/external/test-helpers.js'
 import { MANIFEST_FILE } from '../apps/external/manifest.js'
 import { AppAccess, type AppAccessStore, readAppOff } from './app-access.js'
+import type { Obj } from '../kernel/json-value.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
 import { attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
 import { APP_CALL_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
@@ -38,6 +39,7 @@ function newAccess(boundaryOpen?: () => boolean): AppAccess {
       appSetting: (k) => w.store.settings.appSetting(k),
       setAppSetting: (k, v) => w.store.settings.setAppSetting(k, v),
       deleteAppSetting: (k) => w.store.settings.deleteAppSetting(k),
+      list: <T extends object>(key: string, has: (x: Obj) => boolean) => w.store.settings.list<T>(key, has),
     },
   }
   return new AppAccess({

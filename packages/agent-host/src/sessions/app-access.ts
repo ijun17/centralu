@@ -4,7 +4,7 @@ import { unusableAs, type AppRef } from '../apps/external/runtime.js'
 import { TOOL_LIST_WAIT_MS } from './app-call-bounds.js'
 import type { AppSessionKey, OnDemandApps, SessionAppsHub } from './session-apps.js'
 import { withTimeout } from '../timing.js'
-import { listSetting } from '../dev-services/store/settings.js'
+import type { SettingsRecords } from '../dev-services/store/settings.js'
 import { LinkedApps } from '../links/linked-apps.js'
 import { matchProjects } from './project-match.js'
 import type { ProjectChoice } from './project-lookup.js'
@@ -35,11 +35,7 @@ type Record_ = {
 
 /** The part of the store this module uses: the generic settings table */
 export type AppAccessStore = {
-  settings: {
-    appSetting(key: string): string | null
-    setAppSetting(key: string, value: string): void
-    deleteAppSetting(key: string): void
-  }
+  settings: Pick<SettingsRecords, 'appSetting' | 'setAppSetting' | 'deleteAppSetting' | 'list'>
 }
 
 /** Why an app is not attached, as an agent reads it; the MCP module words it (`ATTACH_TEXTS`, tools/app-call-texts.ts) */
@@ -369,7 +365,7 @@ export class AppAccess implements OnDemandApps {
    * when the list is written back
    */
   private stored(sessionId: string) {
-    return listSetting<Record_>(this.deps.store.settings, KEY(sessionId), isUsableRecord)
+    return this.deps.store.settings.list<Record_>(KEY(sessionId), isUsableRecord)
   }
 
   private forget(sessionId: string): void {

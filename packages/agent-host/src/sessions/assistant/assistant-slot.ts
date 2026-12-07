@@ -4,13 +4,14 @@ import type { ToolRegistry } from '../tool-registry.js'
 import type { SessionAppsHub } from '../session-apps.js'
 import { ASSISTANT_DEMANDS, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
-import { BRIDGE_ANSWER_MS } from '../../adapters/contract.js'
-import { ASSISTANT_TOOL_KEY } from '../../dev-services/store/settings.js'
+import { BRIDGE_ANSWER_MS, type CentraluTools } from '../../adapters/contract.js'
 import { assistantHome } from '../../data-dir.js'
 import { AssistantProposals, type ProposalOutcome } from './assistant-proposals.js'
 import type { RestartHost } from '../restart-policy.js'
 import type { SessionStartsHost, SessionStarts } from '../session-start.js'
 import { unfitError } from '../tool-fit.js'
+import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
+import type { SessionSettings } from '../session-settings.js'
 
 /**
  * What the Assistant's slot reaches of the session manager (#1143), typed as the manager declares each member. The
@@ -19,10 +20,7 @@ import { unfitError } from '../tool-fit.js'
 export type AssistantSlotHost = Pick<SessionCore, 'meta' | 'store' | 'emit'> &
   Pick<ToolRegistry, 'firstTool'> &
   Pick<SessionStarts, 'createSession'> &
-  {
-    /** `SessionSettings.rename`, typed here: session-settings.ts imports back into this file */
-    rename: (sessionId: string, name: string) => void
-  } &
+  Pick<SessionSettings, 'rename'> &
   { readonly appsHub: SessionAppsHub | null } &
   Pick<RestartHost, 'restartSession'> &
   Pick<SessionStartsHost, 'tools'> & {
@@ -30,6 +28,8 @@ export type AssistantSlotHost = Pick<SessionCore, 'meta' | 'store' | 'emit'> &
     refusal: (tool: ToolName, demands: LaunchDemands) => string | null
     /** The role is the Assistant made now's: unsettled mail sent to the role follows it (mailbox §7.7, D15). Never throws */
     roleMoved?: (toSessionId: string) => void
+    /** What the Centralu tools reach of the manager (`AssistantSeatHost`), made once and read when a tool runs */
+    seat: () => AssistantSeatHost
   }
 
 /**
@@ -95,6 +95,11 @@ export class AssistantSlot {
     return result
   }
 
+  /** The tools given to an Assistant (FR-11), built over the manager (`assistant-seat.ts`) */
+  centraluToolsFor(sessionId: string): CentraluTools {
+    return centraluToolsFor(this.host.seat(), sessionId)
+  }
+
   /**
    * A tool call through the bridge (Codex, the ACP tools): the session the bridge's token was issued for, through the same door
    * as an in-process call, so its role decides what runs. The bridge cuts a call it waits on too long, so an app's call answers
@@ -125,7 +130,7 @@ export class AssistantSlot {
     // Refused as its launch would be (#1562): a choice saved here is the Assistant every window opens
     const refused = this.host.refusal(tool, ASSISTANT_DEMANDS)
     if (refused) throw unfitError(refused)
-    this.host.store.settings.setAppSetting(ASSISTANT_TOOL_KEY, tool)
+    this.host.store.settings.setAssistantTool(tool)
   }
 
   /** The Assistant being created (#839): a second ask while it is made waits on this one, never makes another */
@@ -177,7 +182,7 @@ export class AssistantSlot {
      * The tool follows the choice made on the onboarding screen (configureAssistant): hardcoding 'claude' let someone with only
      * Codex installed pass onboarding ("Codex is ready") and still be unable to open the Assistant (#63).
      */
-    const configured = this.host.store.settings.appSetting(ASSISTANT_TOOL_KEY)
+    const configured = this.host.store.settings.assistantTool()
     const info = await this.host.createSession({
       projectId: null,
       // The marker is born together with the session — stamping it separately would leave a window with no

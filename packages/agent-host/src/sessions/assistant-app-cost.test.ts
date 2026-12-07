@@ -4,6 +4,8 @@ import type { AttachedApp } from '../adapters/contract.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
 import type { AppRef, ExternalApps } from '../apps/external/runtime.js'
 import { AppAccess } from './app-access.js'
+import { listSetting } from '../dev-services/store/settings.js'
+import type { Obj } from '../kernel/json-value.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
 import { servedDefinitions } from '../tools/tool-cost.js'
 import { APP_CALL_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
@@ -68,6 +70,7 @@ function world(rootApps: number, extra: FakeApp[] = []): World {
   const apps = [...Array.from({ length: rootApps }, (_, i) => rootApp(i + 1)), ...extra]
   const projects = apps.filter((a) => a.projectId !== null).map((a) => ({ id: a.projectId!, name: `Project ${a.projectId}`, trusted: a.status !== 'untrusted' }))
   const settings = new Map<string, string>()
+  const rows = { appSetting: (k: string) => settings.get(k) ?? null, setAppSetting: (k: string, v: string) => void settings.set(k, v), deleteAppSetting: (k: string) => void settings.delete(k) }
   const holder: { access?: AppAccess } = {}
   const hub = new SessionAppsHub(fakeRuntime(apps), { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
     onDemand: { attached: (id) => holder.access?.attached(id) ?? [], allowed: (s, a) => holder.access?.allowed(s, a) ?? false },
@@ -76,7 +79,7 @@ function world(rootApps: number, extra: FakeApp[] = []): World {
     hub,
     texts: ATTACH_TEXTS,
     store: {
-      settings: { appSetting: (k) => settings.get(k) ?? null, setAppSetting: (k, v) => void settings.set(k, v), deleteAppSetting: (k) => void settings.delete(k) },
+      settings: { ...rows, list: <T extends object>(key: string, has: (x: Obj) => boolean) => listSetting<T>(rows, key, has) },
     },
     session: (id) => (id === ORCH.id ? ORCH : null),
     // The Assistant has no project for the trust gate to read (#1205)

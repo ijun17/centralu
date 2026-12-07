@@ -1,7 +1,7 @@
 import { errorMessage } from '@cc/protocol'
 import type { CentraluTools, ProposalAnswer } from '../../adapters/contract.js'
 import type { ExternalApps } from '../../apps/external/runtime.js'
-import { listSetting, type SettingsRecords } from '../../dev-services/store/settings.js'
+import type { SettingsRecords } from '../../dev-services/store/settings.js'
 import { proposedMcpServerNameError } from '../../apps/contract.js'
 import { readJsonObjects } from '../../kernel/json.js'
 
@@ -55,7 +55,7 @@ export type ProposalOutcome = ProposalResult & { restart: boolean }
  */
 export class AssistantProposals {
   constructor(
-    private readonly store: Pick<SettingsRecords, 'appSetting' | 'setAppSetting' | 'deleteAppSetting'>,
+    private readonly store: Pick<SettingsRecords, 'appSetting' | 'setAppSetting' | 'deleteAppSetting' | 'list'>,
     /** The external app runtime, or undefined on a host without one */
     private readonly apps: () => ExternalApps | undefined,
     /**
@@ -71,7 +71,7 @@ export class AssistantProposals {
    * cannot read is kept when the list is written back, and a row that is not a list is set aside before it is replaced
    */
   private list<T extends object>(key: string, has: (x: Record<string, unknown>) => boolean) {
-    return listSetting<T>(this.store, key, has)
+    return this.store.list<T>(key, has)
   }
 
   /** MCP server proposals waiting on the person's approval */

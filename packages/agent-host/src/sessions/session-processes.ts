@@ -7,7 +7,7 @@ import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
 import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
 import type { LaunchRecordsHost } from './launch-records.js'
 import type { MailSessionsHost } from './mail-sessions.js'
-import type { AssistantSlotHost } from './assistant/assistant-slot.js'
+import type { ToolRegistry } from './tool-registry.js'
 import type { SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'
 import { freshStartKey, type SessionStarts, type SessionStartsHost } from './session-start.js'
@@ -27,7 +27,7 @@ export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'emit' | 'hand
   Pick<SessionEventsHost, 'notBeingRemoved'> &
   Pick<MailSessionsHost, 'events'> &
   Pick<LaunchRecordsHost, 'settingFilesFor'> &
-  Pick<AssistantSlotHost, 'refusal'> &
+  Pick<ToolRegistry, 'refusal'> &
   Pick<WorktreeHost, 'projectTrusted'> & {
     /** A session's process brought up, for a new session or a wake (session-start.ts) */
     readonly starts: Pick<SessionStarts, 'doResumeSession' | 'untrusted'>

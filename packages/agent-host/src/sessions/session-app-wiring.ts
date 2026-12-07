@@ -16,7 +16,6 @@ import type { AppCallTexts } from './app-results.js'
 import type { AppSessions } from './app-sessions.js'
 import type { AppMail } from '../mail/mail-reads.js'
 import type { SessionCards } from './cards/index.js'
-import type { AssistantProposals } from './assistant/assistant-proposals.js'
 import type { RestartHost } from './restart-policy.js'
 import { APP_NAMES_PREFIX, SessionAppsHub, type LinkedApprove } from './session-apps.js'
 import type { ToolQueriesHost } from './tool-queries.js'
@@ -45,7 +44,8 @@ export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEv
     /** Mail from an app to a session, and what an app reads of its mail (design §7, §12): `MailSessionsView` */
     readonly mail: AppMail
     readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
-    migrateApprovedMcpServers: AssistantProposals['migrateApprovedMcpServers']
+    /** `AssistantProposals.migrateApprovedMcpServers`, typed here: sessions/assistant/rpc.ts imports back into this file through the MCP tools */
+    migrateApprovedMcpServers: (rt: ExternalApps) => void
     /** The MCP module's words for an app call and an attach, and the `run_status` tool it adds to every app (tools/app-call-texts.ts) */
     readonly appCallTexts: AppCallTexts
     readonly attachTexts: AttachTexts
