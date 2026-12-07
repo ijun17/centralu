@@ -318,7 +318,7 @@ describe('delete_all_archived', () => {
     const orc = await mgr.assistant()
     let late = ''
     const { r } = await answered(orc.id, 'delete_all_archived', {}, 'allow', async () => {
-      await mgr.trash.purgeSession(meanwhile.id)
+      await mgr.archive.purgeSession(meanwhile.id)
       late = (await trashed('Late arrival')).id
     })
     expect(r.isError).toBeFalsy()

@@ -342,7 +342,7 @@ const callersOf = (name, methods, what, rule) => {
     }
   })
 }
-const purgeCallers = callersOf('purge-callers', ['purgeSession', 'emptyTrash'], 'sessions', 'only the person deletes for good, and only through the RPC (#204)')
+const purgeCallers = callersOf('purge-callers', ['purgeSession', 'emptyTrash', 'purgeTrashedRuns', 'purgeKeptRuns'], 'sessions or app runs', 'only the person deletes for good, and only through the RPC (#204)')
 const subagentPurgeCallers = callersOf('subagent-purge-callers', ['purgeSubagentSteps', 'subagentSteps.purge'], 'subagent steps', 'only the RPC handler and deleting all archived sessions do (#204)')
 
 /** A layer's imports: `forbidden` patterns, minus what `unless` lets back in. Static, re-exported, dynamic and required alike. */

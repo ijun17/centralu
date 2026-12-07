@@ -1,4 +1,6 @@
 import type { PermissionPreset, RebuildCause, SessionInfo, ToolName } from '@cc/protocol'
+import type { RestartPolicy } from './restart-policy.js'
+import type { SessionRecord } from './session-record.js'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
 import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
@@ -9,7 +11,6 @@ import type { AssistantSlotHost } from './assistant-slot.js'
 import type { SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'
 import { freshStartKey, type SessionStarts, type SessionStartsHost } from './session-start.js'
-import type { SessionTrashHost } from './archive/session-trash.js'
 import type { WakeRefused } from './session-texts.js'
 import { sessionDemands, unfitError } from './tool-fit.js'
 import type { WorktreeHost } from './worktree-sessions.js'
@@ -20,7 +21,7 @@ import type { WorktreeHost } from './worktree-sessions.js'
  */
 export type SessionProcessesHost = Pick<DelegationHost, 'adapters' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'sessionTexts' | 'store'> &
   Pick<SessionStartsHost, 'externals' | 'openSession' | 'worktrees'> &
-  Pick<SessionTrashHost, 'record' | 'restartPolicy'> &
+  { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
   Pick<SessionRecordHost, 'modelWindows' | 'sessionOf'> &
   Pick<SessionEventsHost, 'notBeingRemoved'> &
   Pick<MailSessionsHost, 'events'> &

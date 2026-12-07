@@ -1,4 +1,5 @@
 import type { LaunchDemands, SessionInfo, ToolName } from '@cc/protocol'
+import type { SessionAppsHub } from './session-apps.js'
 import { ASSISTANT_DEMANDS, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import { BRIDGE_ANSWER_MS } from '../adapters/contract.js'
@@ -8,7 +9,6 @@ import { assistantHome } from './assistant-home.js'
 import { AssistantProposals, type ProposalOutcome } from './assistant-proposals.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionStartsHost } from './session-start.js'
-import type { SessionTrashHost } from './archive/session-trash.js'
 import { unfitError } from './tool-fit.js'
 
 /**
@@ -16,7 +16,7 @@ import { unfitError } from './tool-fit.js'
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type AssistantSlotHost = Pick<DelegationHost, 'meta' | 'store' | 'emit' | 'firstTool' | 'createSession' | 'rename'> &
-  Pick<SessionTrashHost, 'appsHub'> &
+  { readonly appsHub: SessionAppsHub | null } &
   Pick<RestartHost, 'restartSession'> &
   Pick<SessionStartsHost, 'tools'> & {
     /** Why a tool cannot run a session that demands this, or null (`ToolRegistry.refusal`) */

@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { HostRequest as HostRequestSchema, type HostRequest, type NormalizedEvent, type TrashedSession } from '@cc/protocol'
 import { HostRequests, quotedName, type HostRequestsDeps } from './host-requests.js'
 import { DevTabs } from './transport/dev-tabs.js'
-import { trashFlowAsking } from './host-session-manager.js'
+import { wire as wireArchive, type ArchiveDeps } from './sessions/archive/index.js'
+import { ARCHIVE_TEXTS } from './tools/centralu/archive.js'
+import { HOUSEKEEPING_TEXTS } from './tools/centralu/texts.js'
+
+/** The window's purge commands as the host builds them (`SessionArchive.asking`): they reach no session, only the card and the calls */
+const ARCHIVE = wireArchive({ host: { archiveTexts: ARCHIVE_TEXTS } as unknown as ArchiveDeps['host'], housekeepingTexts: HOUSEKEEPING_TEXTS })
 
 const row = (id: string, name: string, extra: Partial<TrashedSession> = {}): TrashedSession =>
   ({ id, name, tool: 'claude', project: null, deletedAt: 1000, messages: 4, bytes: 2048, conversationFile: 'keep', worktree: null, ...extra })
@@ -35,7 +40,7 @@ function harness(opts: { trash?: TrashedSession[]; canShow?: boolean; limits?: H
   const trustedDevs = new Map<string, true | undefined>()
   const requests = new HostRequests({
     emit: (e) => events.push(e),
-    trashFlow: trashFlowAsking,
+    trashFlow: (ask) => ARCHIVE.asking(ask),
     canShow: () => canShow,
     // The host's sessions by name: "named" has one, "unnamed" has none, "long" is all format characters
     sessionName: (id) => ({ named: 'Assistant', long: String.fromCharCode(0x202e).repeat(200) })[id] ?? null,

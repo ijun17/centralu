@@ -38,7 +38,7 @@ it('lists and runs the tools of a session the host holds', async () => {
 it('lists no tool and runs none for a session purged since its bridge started', async () => {
   const bridge = bridgeCalls(orc.id)
   await w.mgr.trash.trashSession(orc.id)
-  await w.mgr.trash.purgeSession(orc.id)
+  await w.mgr.archive.purgeSession(orc.id)
   expect(await bridge.tools()).toEqual([])
   await expect(bridge.run()).rejects.toThrow('This session is not here')
 })

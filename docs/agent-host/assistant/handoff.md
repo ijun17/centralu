@@ -19,7 +19,7 @@ session takes the original's children over as it is created, before its first tu
   `goes`), and all its unsettled mail moves in the same transaction; the window's handoff (`agents.handoff`) removes the original as a separate,
   last step, so if that fails both sessions stand and the children are with the session the person works in. **An
   original removed later** (a handoff that kept it, then an archive or delete) gives what it still has to the session
-  that inherited its handoff, in `trashSessionOnce` (`sessions/session-trash.ts`, scope `removed`): the children it
+  that inherited its handoff, in `trashSessionOnce` (`sessions/archive/session-trash.ts`, scope `removed`): the children it
   started after the handoff and its mail. The heir is the newest live session whose handoff marker names it
   (`Store.handoffHeirs`); successors being removed pass on to their own. The heir is told in its conversation (a
   `notice`), and poked when unread mail moved to it. A removed session that never handed over leaves its children on

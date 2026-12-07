@@ -11,10 +11,8 @@ import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
 import { MachineFlow, type MachineFlowHost, type MachineOps } from './machine-flow.js'
 import { PreferencesFlow, type PreferencesFlowHost } from './preferences-flow.js'
-import { TrashFlow, type TrashFlowHost } from './archive/trash-flow.js'
 import { TrustFlow, type TrustFlowHost } from './trust-flow.js'
 import { AppUpkeepFlow, type AppUpkeepFlowHost } from './app-upkeep-flow.js'
-import { HousekeepingFlow, type HousekeepingTexts } from './archive/housekeeping-flow.js'
 import type { WindowRpc } from './window-rpc.js'
 import { ProjectCreation, type ProjectCreationHost } from './project-creation.js'
 import { UpdatesAsked, type UpdatesAskedHost } from './updates-asked.js'
@@ -39,7 +37,6 @@ import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js
 import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
 import { ChildOwnership } from './child-ownership.js'
-import { star } from './archive/starred.js'
 import { AssistantSlot, type AssistantSlotHost } from './assistant-slot.js'
 import { LinkedHost, type LinkedHostHost } from './linked-host.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
@@ -93,7 +90,7 @@ import { ExternalConversations, type ExternalConversationsHost } from './externa
 import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 import { AppSessions, type AppSessionsHost } from './app-sessions.js'
-import { SessionTrash, type SessionTrashHost } from './archive/session-trash.js'
+import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type SessionArchive } from './archive/index.js'
 
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
@@ -109,8 +106,8 @@ export type ManagerWiring = {
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & SessionTrashHost & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & DelegationHost & SessionRoleHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrashFlowHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
+export type ManagerParts = ToolsParts & HandoffFlowHost & HostCardsHost & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+  SessionRecordHost & ExternalConversationsHost & DelegationHost & SessionRoleHost & HandoffChildrenHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & HandoffNotesHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -165,14 +162,10 @@ export class SessionManager {
   private readonly machineFlow: MachineFlow
   /** The Assistant's get_preferences and set_preferences (preferences-flow.ts) */
   private readonly preferencesFlow: PreferencesFlow
-  /** The Assistant's session archive commands (trash-flow.ts) */
-  private readonly trashFlow: TrashFlow
   /** The Assistant's trust commands (trust-flow.ts) */
   private readonly trustFlow: TrustFlow
   /** The Assistant's app upkeep commands (app-upkeep-flow.ts) */
   private readonly appUpkeepFlow: AppUpkeepFlow
-  /** The Assistant's housekeeping and read commands (housekeeping-flow.ts) */
-  private readonly housekeepingFlow: HousekeepingFlow
   /** An agent's update_centralu: check, install and apply, behind its preset and the person's card (updates-asked.ts) */
   private readonly updatesAsked: UpdatesAsked
   /** The screen's preferences and workspace layout (ui-preferences.ts) */
@@ -191,8 +184,8 @@ export class SessionManager {
   readonly toolQueries: ToolQueries
   /** The sessions an external app owns: the agents it asks for (app-sessions.ts) */
   readonly appSessions: AppSessions
-  /** A session's way to the session archive: delete, list, purge (session-trash.ts) */
-  readonly trash: SessionTrash
+  /** The session archive, the purge and the person's star, and the Assistant's archive and housekeeping commands (sessions/archive) */
+  readonly archive: SessionArchive
   /** When a session's process is replaced, and the background work a restart waits for (restart-policy.ts) */
   private readonly restartPolicy: RestartPolicy
   /** A worktree session's worktree: made for a new session, taken apart on cleanup (worktree-sessions.ts) */
@@ -250,7 +243,6 @@ export class SessionManager {
       systemEnd?: SystemEnd | null
     } = {},
   ) {
-    this.housekeepingFlow = new HousekeepingFlow(wiring.texts.housekeeping)
     this.worktreeRoot = keeperOpts.worktreeRoot ?? worktreesFolder()
     this.tenure = new HostTenure(this.parts())
     this.files = new ProjectFiles({
@@ -280,7 +272,6 @@ export class SessionManager {
     this.projectCreation = new ProjectCreation(this.parts())
     this.machineFlow = new MachineFlow(this.parts())
     this.preferencesFlow = new PreferencesFlow(this.parts())
-    this.trashFlow = new TrashFlow(this.parts())
     this.trustFlow = new TrustFlow(this.parts())
     this.appUpkeepFlow = new AppUpkeepFlow(this.parts())
     this.merges = new MergeChecks(this.parts())
@@ -331,7 +322,7 @@ export class SessionManager {
     this.record = new SessionRecord(this.parts())
     this.toolQueries = new ToolQueries(this.parts())
     this.appSessions = new AppSessions(this.parts())
-    this.trash = new SessionTrash(this.parts())
+    this.archive = wireArchive({ host: this.parts(), housekeepingTexts: wiring.texts.housekeeping })
     this.restartPolicy = new RestartPolicy(this.parts())
     this.worktrees = new WorktreeSessions(this.parts())
     this.hostCards = new HostCards(this.parts())
@@ -428,10 +419,10 @@ export class SessionManager {
   /** The window's RPC as the router answers it, for the Assistant's settings commands (#1219); main.ts wires it */
   useWindowRpc(rpc: WindowRpc): void {
     this.preferencesFlow.useRpc(rpc)
-    this.trashFlow.useRpc(rpc)
+    this.archive.trashFlow.useRpc(rpc)
     this.trustFlow.useRpc(rpc)
     this.appUpkeepFlow.useRpc(rpc)
-    this.housekeepingFlow.useRpc(rpc)
+    this.archive.housekeepingFlow.useRpc(rpc)
   }
 
   /**
@@ -927,7 +918,7 @@ export class SessionManager {
       assistantMemory: (...a) => self.launchInputs.assistantMemory(...a),
       centraluToolsFor: (...a) => self.centraluToolsFor(...a),
       sessionReads: (...a) => self.sessionReads(...a),
-      archive: (_callerId, sessionId) => self.trashFlow.archive(sessionId),
+      archive: (_callerId, sessionId) => self.archive.archive(sessionId),
       startAgent: (...a) => self.startAgent(...a),
       onEvent: (e: NormalizedEvent, from?: SessionHandle | null) => self.events.onEvent(e, from),
       // The background work the session's tool lists as running, which a turn ending now does not end (#721); a timer it holds is not work
@@ -1069,10 +1060,10 @@ export class SessionManager {
       machineList: () => this.machineList(),
       machineRequest: (sessionId, req, signal) => this.machineFlow.run(sessionId, req, signal),
       preferencesRequest: (sessionId, req, signal) => this.preferencesFlow.run(sessionId, req, signal),
-      trashRequest: (sessionId, req, signal) => this.trashFlow.run(sessionId, req, signal),
+      trashRequest: (sessionId, req, signal) => this.archive.trashFlow.run(sessionId, req, signal),
       trustRequest: (sessionId, req, signal) => this.trustFlow.run(sessionId, req, signal),
       appUpkeepRequest: (sessionId, req, signal) => this.appUpkeepFlow.run(sessionId, req, signal),
-      housekeepingRequest: (sessionId, req) => this.housekeepingFlow.run(sessionId, req),
+      housekeepingRequest: (sessionId, req) => this.archive.housekeepingFlow.run(sessionId, req),
       handoff: (callerId, target, opts, signal) => this.handoffFlow.handoff(callerId, target, opts, signal),
       usageHistory: (p) => this.usageHistory(p),
     })
@@ -1174,9 +1165,14 @@ export class SessionManager {
     return this.sessionSettings.rename(...a)
   }
 
-  /** `star` (starred.ts): the person's star, set where the archive reads it */
+  /** `SessionArchive.star`: the person's star, under which the archive refuses a session (`SessionTrash.keptByStar`) */
   setStarred(sessionId: string, starred: boolean): void {
-    star(this.parts(), sessionId, starred)
+    this.archive.star(sessionId, starred)
+  }
+
+  /** `SessionArchive.trash`: a session's way to the session archive, kept on the manager for its callers */
+  get trash(): SessionArchive['trash'] {
+    return this.archive.trash
   }
 
   /** `HandoffFlow.forWindow` (handoff-flow.ts): the window's handoff in one call */

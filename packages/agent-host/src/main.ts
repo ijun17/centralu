@@ -18,7 +18,7 @@ import { ViewHost } from './views/view-host.js'
 import { attachInlineViews } from './inline-views.js'
 import { OriginPorts, parsePortBook, type PortBook } from './views/origin-ports.js'
 import { UserAppAdoption, adoptedProjectOf, adoptedUserApp } from './user-app-adoption.js'
-import { HostSessionManager, trashFlowAsking } from './host-session-manager.js'
+import { HostSessionManager } from './host-session-manager.js'
 import { MailPerson, personSessions } from './mail/person.js'
 import { hostMail, mailReverse, mailSessionsOf } from './mail/host-mail.js'
 import { PERSON } from './kernel/address.js'
@@ -787,7 +787,7 @@ const devTabs = launch.startedByServe || launch.serveState ? undefined : new Dev
  */
 const requests: HostRequests = new HostRequests({
   emit: (e) => events.push(e),
-  trashFlow: trashFlowAsking,
+  trashFlow: (askHost) => mgr.archive.asking(askHost),
   rpc: (method, params, ctx) => hostDrain.track(`request ${method}`, () => router.handle(method, params, ctx)),
   canShow: (): boolean => server.showsHostRequests(),
   // Which session a session credential's card says asked (#1405)

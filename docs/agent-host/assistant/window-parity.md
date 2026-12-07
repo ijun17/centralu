@@ -54,7 +54,7 @@ the params with the method's schema and reads the answer with its result schema,
   line, and says which half is on when they differ.
 
 **The session archive** (#1219; "archive", not "trash", since an Assistant read "empty the trash" as the operating system's bin, #1404). The `centralu` commands `list_archive`, `restore_subagent_steps { sessionId }`, `archive_subagent_steps { sessionId }`,
-`delete_archived { sessionId, what? }` and `delete_all_archived` (`TrashFlow`, `sessions/trash-flow.ts`, through the same window RPC as the
+`delete_archived { sessionId, what? }` and `delete_all_archived` (`TrashFlow`, `sessions/archive/trash-flow.ts`, through the same window RPC as the
 preferences) are the Settings → Archive screen's calls. `what` is `session` (the default) or `steps`.
 
 - `list_archive` reads `trash.list` (linked machines merged; a machine not reached is named) and `subagents.usage`: the

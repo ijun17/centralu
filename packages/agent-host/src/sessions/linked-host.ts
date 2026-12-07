@@ -1,9 +1,9 @@
 import type { OrchestratedSession, RecallHit } from '../adapters/contract.js'
+import type { DelegationFlow } from './delegation-flow.js'
 import { isAssistantOrCoordinator } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import { budgetOf } from './session-lines.js'
 import type { LinkedEvent } from './remote-agents.js'
-import type { SessionTrashHost } from './archive/session-trash.js'
 import { localDirectory, type LocalPortsHost } from './local-ports.js'
 import { resolve, type SessionRow } from '../kernel/session-ref.js'
 
@@ -12,7 +12,7 @@ const HOST_READ_MAX_LINES = 200
 const HOST_RECALL_MAX_HITS = 50
 
 /** What the linked-machine side reaches of the session manager (#1143), read through the manager's getters when used */
-export type LinkedHostHost = Pick<SessionTrashHost, 'delegationFlow'> &
+export type LinkedHostHost = { readonly delegationFlow: DelegationFlow } &
   Pick<LocalPortsHost, 'sessionReads' | 'meta' | 'store'> & { readonly layout: { handedOff(from: string, to: string): void } }
 
 /** This host as a linked machine's hub and as a hub's linked machine (#82, #1038): what a hub's Assistant reads of this host's sessions */

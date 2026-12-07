@@ -1,4 +1,5 @@
 import { parseJson } from '../kernel/json.js'
+import type { RestartPolicy } from './restart-policy.js'
 import { isObj } from '../kernel/json-value.js'
 import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, type ToolName, isAssistantKind, sameApp } from '@cc/protocol'
 import { LINKED_FRESH_MS } from '../links/linked-apps.js'
@@ -17,7 +18,6 @@ import type { AssistantProposals } from './assistant-proposals.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionRoleHost } from './delegation-host.js'
 import { APP_NAMES_PREFIX, SessionAppsHub, type LinkedApprove } from './session-apps.js'
-import type { SessionTrashHost } from './archive/session-trash.js'
 import type { ToolQueriesHost } from './tool-queries.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
 import { APP_BUILDERS_KEY } from '../dev-services/store/user-app-adoption.js'
@@ -30,7 +30,7 @@ export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'trustGate' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'store'> &
-  Pick<SessionTrashHost, 'restartPolicy'> &
+  { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
   Pick<ToolQueriesHost, 'cacheLedger'> &
   Pick<SessionRoleHost, 'roleOf'> & {

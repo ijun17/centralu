@@ -1,6 +1,5 @@
 import { taskMailOf } from './start-facts.js'
 import type { ChildRunResult, SessionReads, StartAgentOpts } from '../adapters/contract.js'
-import type { TrashFlow } from './archive/trash-flow.js'
 import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import { listedSession, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
 import { labelOf } from './transcript-view.js'
@@ -9,7 +8,7 @@ import type { AppSessions } from './app-sessions.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { SessionContext } from './context/port.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
-import type { ActOutcome, AppsPort, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
+import type { ActOutcome, AppsPort, ArchiveHere, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
 import { readArgsOf } from './session-lines.js'
 
 /*
@@ -21,7 +20,7 @@ export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'linkedRead
   /** The one start entry (`AgentStartFlow.startAgent`) */
   startAgent: (callerId: string, opts: StartAgentOpts) => Promise<ChildRunResult>
   /** The one archive (`TrashFlow.archive`) */
-  archive: (callerId: string, sessionId: string) => ReturnType<TrashFlow['archive']>
+  archive: (callerId: string, sessionId: string) => Promise<ArchiveHere>
   /** What a session reads of the others (session-reads.ts); `hubView`: a hub's window, with no calling session */
   sessionReads: (callerId: string, hubView?: boolean) => SessionReads
   readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>

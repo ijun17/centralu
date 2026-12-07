@@ -7,8 +7,6 @@ import { createRpcHandler } from '../rpc.js'
 import { shortId } from '../kernel/session-ref.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { HousekeepingFlow } from './archive/housekeeping-flow.js'
-import { HOUSEKEEPING_TEXTS } from '../tools/centralu/texts.js'
 
 /**
  * The person's star (#2633, docs/agent-host/tool-profiles.md "Stars"): a session the person makes in their window has it, the
@@ -69,7 +67,7 @@ describe('the star', () => {
 
   // Another computer's Assistant reached through a link (a hub's star on it) is refused there by the fact, worded here (design §10)
   it("answers a star on an Assistant by its fact, in the tools' words", async () => {
-    const flow = new HousekeepingFlow(HOUSEKEEPING_TEXTS)
+    const flow = mgr.archive.housekeepingFlow
     flow.useRpc((method, params) => rpc(method, params, true))
     const worker = await create(false)
     expect(await flow.run(worker.id, { action: 'star_session', sessionId: (await mgr.assistant()).id, starred: true })).toEqual({

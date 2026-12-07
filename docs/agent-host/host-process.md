@@ -22,7 +22,7 @@ agent-host/src/
 │  ├─ registry.ts       # the tool → adapter map
 │  ├─ claude/           # based on the Claude Agent SDK (incl. centralu-mcp.ts)
 │  └─ codex/            # app-server JSON-RPC client (written here, incl. the stdio bridge)
-├─ sessions/            # SessionManager and the parts moved out of it: starts, levels, handoff, the session archive (`session-trash.ts`),
+├─ sessions/            # SessionManager and the parts moved out of it: starts, levels, handoff, the session archive (`archive/session-trash.ts`),
 │                       #   session apps (folder-structure.md §1); Centralu's tools are tools/
 ├─ apps/external/       # external apps: manifest, discovery, runs, broker, capabilities (apps/README.md)
 ├─ views/               # app views: the view host, its CSP, the proxy page, drag relay

@@ -58,7 +58,7 @@ describe("a session's tool files", () => {
     await vi.waitFor(() => expect(adapter.files.has('gone')).toBe(false))
     expect([...adapter.files].sort()).toEqual([live.id, archived.id, purged.id].sort())
 
-    await mgr.trash.purgeSession(purged.id)
+    await mgr.archive.purgeSession(purged.id)
     expect([...adapter.files].sort()).toEqual([live.id, archived.id].sort())
   })
 

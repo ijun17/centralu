@@ -51,11 +51,10 @@ import {
 import { canonicalKey, canonicalPath, isInside, isMissingPathError } from '../dev-services/path-guard.js'
 import { prepareWorktreeDependencies } from '../dev-services/worktree-dependencies.js'
 import { RestartPolicy } from './restart-policy.js'
-import { rpcError } from '../kernel/rpc-error.js'
+import { rpcError, Starred } from '../kernel/rpc-error.js'
 import { durationText } from '../timing.js'
 import { realOs } from '../os/real.js'
 import { isUuid } from '../kernel/uuid.js'
-import { Starred } from './archive/starred.js'
 
 /** How long a project's setup command may run in a new worktree, within what its provisioning has left */
 const SETUP_TIMEOUT_MS = 90_000

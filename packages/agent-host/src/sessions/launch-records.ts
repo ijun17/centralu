@@ -1,4 +1,5 @@
 import type { BackgroundTask, RebuildCause, SessionInfo } from '@cc/protocol'
+import type { RestartPolicy } from './restart-policy.js'
 import type { CreateSessionOpts, LaunchSettings } from '../adapters/contract.js'
 import { parseJson } from '../kernel/json.js'
 import { isObj } from '../kernel/json-value.js'
@@ -7,7 +8,6 @@ import type { DelegationHost } from './delegation-host.js'
 import type { AgentTools } from './ports.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionRoleHost } from './delegation-host.js'
-import type { SessionTrashHost } from './archive/session-trash.js'
 import { codeIntelligenceKey } from './session-facts.js'
 
 /**
@@ -15,7 +15,7 @@ import { codeIntelligenceKey } from './session-facts.js'
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type LaunchRecordsHost = Pick<DelegationHost, 'adapters' | 'handles' | 'meta' | 'store' | 'projectTrusted'> &
-  Pick<SessionTrashHost, 'restartPolicy'> &
+  { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
   Pick<SessionRoleHost, 'roleOf'> & {
     readonly tools: Pick<AgentTools, 'prefixHash'>

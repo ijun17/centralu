@@ -1,4 +1,6 @@
 import { unfitError } from './tool-fit.js'
+import type { RestartPolicy } from './restart-policy.js'
+import type { SessionRecord } from './session-record.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
 import type { SessionContext } from './context/port.js'
@@ -24,7 +26,6 @@ import type { RestartHost } from './restart-policy.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { AgentTools } from './ports.js'
-import type { SessionTrashHost } from './archive/session-trash.js'
 import type { ToolQueries } from './tool-queries.js'
 import { codeIntelligenceKey, codeIntelligenceOff } from './session-facts.js'
 import { withTimeout } from '../timing.js'
@@ -70,7 +71,7 @@ function externalMissingReason(label: string, cwd: string): string {
  */
 export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'running' | 'sessionTexts' | 'store' | 'roleOf' | 'uiPreferences'> &
   Pick<SessionRecordHost, 'cacheLedger' | 'modelWindows'> &
-  Pick<SessionTrashHost, 'record' | 'restartPolicy'> &
+  { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'lettingGo'> &
   Pick<HostCardsHost, 'settleState'> &
   Pick<LaunchRecordsHost, 'settingFilesFor'> &

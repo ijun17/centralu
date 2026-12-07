@@ -1,6 +1,6 @@
 import { assistantHome } from './assistant-home.js'
 import type { SessionAppsHub } from './session-apps.js'
-import type { TrashFlow } from './archive/trash-flow.js'
+import type { ArchiveHere } from './ports.js'
 import { sessionLabel } from '../kernel/session-ref.js'
 import { labelOf } from './transcript-view.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
@@ -45,7 +45,7 @@ export type AppSessionsHost = {
   /** The person's star keeps it, for a caller that cannot take the star off (`ARCHIVE_TEXTS`) */
   readonly archiveTexts: { starredByPerson(label: string): string }
   /** The one archive (`TrashFlow.archive`), as the sessions port's archive reaches it */
-  archive: (callerId: string, sessionId: string) => ReturnType<TrashFlow['archive']>
+  archive: (callerId: string, sessionId: string) => Promise<ArchiveHere>
   readonly meta: Map<string, SessionInfo>
   rename: (sessionId: string, name: string) => void
   readonly store: Store

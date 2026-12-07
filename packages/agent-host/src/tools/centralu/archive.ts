@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { shown } from '../../kernel/place-labels.js'
+import { shown, shownPath } from '../../kernel/place-labels.js'
 import { trustedJsonText } from '../../kernel/json-value.js'
 import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/protocol'
 import { bytesText } from '../../kernel/bytes-text.js'
-import { archivesUnreached, goesWith, where, type ArchiveTexts, type EmptyFailure } from '../../sessions/archive/trash-flow.js'
+import type { ArchiveTexts, EmptyFailure } from '../../sessions/archive/index.js'
 import { cardWithdrawn, counted, cardDenied, withoutStop } from '../../kernel/tool-answers.js'
 import { trashFlow, command } from './command.js'
 import { rows } from './projects.js'
@@ -54,6 +54,20 @@ export const ARCHIVE = [
   }),
 ]
 
+/** What deleting an archived session for good takes with it besides its conversation, as the window's row says it */
+function goesWith(s: TrashedSession): string[] {
+  const parts: string[] = []
+  if (s.conversationFile === 'remove') parts.push("the tool's own conversation file")
+  if (s.worktree?.remove) parts.push(`the worktree at ${shownPath(s.worktree.path)}`)
+  return parts
+}
+
+/** Where a row is kept, when it is not on this computer */
+const where = (m: { machine?: string | null }) => (m.machine ? ` on the linked machine ${shown(m.machine)}` : '')
+
+/** Machines whose session archive a call could not reach, as the card and the answer both begin it */
+const archivesUnreached = (names: readonly string[]): string => `The session archive on ${names.join(', ')} could not be reached`
+
 /** How many rows of a list name their items; the rest are counted */
 const ROWS = 25
 
@@ -85,7 +99,7 @@ function failureText(f: EmptyFailure): string {
 }
 
 /**
- * The archive commands' answers (design §10), from the facts the flow passes (sessions/trash-flow.ts). `starredByPerson`: the
+ * The archive commands' answers (design §10), from the facts the flow passes (sessions/archive/trash-flow.ts). `starredByPerson`: the
  * person's star keeps it, for a caller that cannot take the star off (an app, a session other than the Assistant)
  */
 export const ARCHIVE_TEXTS: ArchiveTexts & { starredByPerson(label: string): string } = {
@@ -128,4 +142,7 @@ export const ARCHIVE_TEXTS: ArchiveTexts & { starredByPerson(label: string): str
   },
   denied: (notDone) => cardDenied(`nothing was ${notDone}`),
   withdrawn: (notDone) => cardWithdrawn(notDone),
+  goesWith,
+  where,
+  archivesUnreached,
 }

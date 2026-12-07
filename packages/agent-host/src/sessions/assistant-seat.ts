@@ -1,7 +1,7 @@
 import { errorMessage } from '@cc/protocol'
 import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName, UpdateStatus, UsageHistory, UsageHistoryBy } from '@cc/protocol'
 import type { ProjectLookupTexts } from './project-lookup.js'
-import type { HandoffRefused, HandoffResult, LinkedSessions, CentraluTools } from '../adapters/contract.js'
+import type { HandoffRefused, HandoffResult, HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { AssistantProposals } from './assistant-proposals.js'
@@ -9,15 +9,16 @@ import type { DelegationHost } from './delegation-host.js'
 import type { ProjectCreation } from './project-creation.js'
 import type { MachineAnswer, MachineRequest } from './machine-flow.js'
 import type { PreferencesAnswer, PreferencesRequest } from './preferences-flow.js'
-import type { TrashAnswer, TrashRequest } from './archive/trash-flow.js'
 import type { TrustAnswer, TrustRequest } from './trust-flow.js'
 import type { AppUpkeepAnswer, AppUpkeepRequest } from './app-upkeep-flow.js'
-import type { HousekeepingAnswer, HousekeepingRequest } from './archive/housekeeping-flow.js'
 import { staleSessionHint } from './stale-session-id.js'
 import { loggedHandoffRefusal } from './handoff-flow.js'
 import { hinted, readable } from './session-reads.js'
 
 /** The seat's refusals an agent reads, which the MCP module words (`SEAT_TEXTS`, tools/seat-texts.ts) */
+/** What the session archive's and the housekeeping commands answer: the text the agent reads, or its error */
+type ArchiveAnswer = { ok: true; text: string } | { ok: false; error: string }
+
 export type SeatTexts = {
   /** create_project's or add_project's machine refusal, whole: `nothing` is what was not done */
   noMachineLinked(nothing: 'added' | 'made'): string
@@ -58,13 +59,13 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'cr
   /** The preference commands (#1219): `PreferencesFlow.run`, with the Assistant as the session its card stands in */
   preferencesRequest(sessionId: string, req: PreferencesRequest, signal?: AbortSignal): Promise<PreferencesAnswer>
   /** The session archive commands (#1219): `TrashFlow.run`, with the Assistant as the session its cards stand in */
-  trashRequest(sessionId: string, req: TrashRequest, signal?: AbortSignal): Promise<TrashAnswer>
+  trashRequest(sessionId: string, req: TrashRequest, signal?: AbortSignal): Promise<ArchiveAnswer>
   /** The trust commands (#1219): `TrustFlow.run`, with the Assistant as the session its cards stand in */
   trustRequest(sessionId: string, req: TrustRequest, signal?: AbortSignal): Promise<TrustAnswer>
   /** The app upkeep commands (#1219): `AppUpkeepFlow.run`, with the Assistant as the session its card stands in */
   appUpkeepRequest(sessionId: string, req: AppUpkeepRequest, signal?: AbortSignal): Promise<AppUpkeepAnswer>
   /** The housekeeping and read commands (#1219): `HousekeepingFlow.run`, with the Assistant as the caller */
-  housekeepingRequest(sessionId: string, req: HousekeepingRequest): Promise<HousekeepingAnswer>
+  housekeepingRequest(sessionId: string, req: HousekeepingRequest): Promise<ArchiveAnswer>
   /** handoff_session (#694): `HandoffFlow.handoff`, after this seat's own scope checks */
   handoff(
     callerId: string,

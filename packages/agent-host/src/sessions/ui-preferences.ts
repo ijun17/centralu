@@ -1,11 +1,11 @@
 import type { AutoCompact, UiPreferences, UiPreferencesPatch } from '@cc/protocol'
+import type { SessionAppsHub } from './session-apps.js'
 import { HubSettingsStamp, MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, parseUiPreferences, readAutoCompact, readAutoCompactChosen, readNotifyPolicy } from '@cc/protocol'
 import { parseJson } from '../kernel/json.js'
 import { isObj } from '../kernel/json-value.js'
 import { hubSelfId } from '../links/self-id.js'
 import { rpcError, type RpcError } from '../kernel/rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'
-import type { SessionTrashHost } from './archive/session-trash.js'
 import type { TurnContinue } from './turn-continue.js'
 
 /**
@@ -35,7 +35,7 @@ const COMPACT_BESIDE_FIELDS = ['idleShare', 'nudge', 'nudgeFirst', 'nudgeSecond'
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type UiPreferenceStoreHost = Pick<DelegationHost, 'emit' | 'meta' | 'store'> &
-  Pick<SessionTrashHost, 'appsHub'> & { readonly turnContinue: Pick<TurnContinue, 'settingsChanged'> }
+  { readonly appsHub: SessionAppsHub | null } & { readonly turnContinue: Pick<TurnContinue, 'settingsChanged'> }
 
 /**
  * The screen's preferences (UiPreferences) and its workspace layout, kept in the store for every window: read as one

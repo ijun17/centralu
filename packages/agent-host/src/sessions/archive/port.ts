@@ -1,0 +1,55 @@
+import type { HostCards } from '../host-cards.js'
+import type { ArchiveHere } from '../ports.js'
+import type { HousekeepingAnswer, HousekeepingFlow, HousekeepingTexts } from './housekeeping-flow.js'
+import type { SessionTrash, SessionTrashHost } from './session-trash.js'
+import type { StarHost } from './starred.js'
+import type { ArchiveTexts, EmptyFailure, TrashAnswer, TrashFlow, TrashFlowHost } from './trash-flow.js'
+
+export type { ArchiveTexts, EmptyFailure, HousekeepingAnswer, HousekeepingTexts, TrashAnswer }
+
+/** The session archive's commands with their answers worded: the Assistant's, and the purge-only flow of a host request */
+export type ArchiveCommands = Pick<TrashFlow, 'useRpc' | 'run'>
+
+/** The session archive, the purge and the person's star (docs/architecture.md §2), as the other modules take them from `wire()` */
+export type SessionArchive = {
+  /** The one archive of a session, for every caller that words the outcome itself (the sessions port's archive) */
+  archive(sessionId: string): Promise<ArchiveHere>
+  /** Deletes an archived session for good (`SessionTrash.purgeSession`, whose name guard/purge-callers follows) */
+  purgeSession(sessionId: string): Promise<void>
+  /** What the session archive holds */
+  archived(): ReturnType<SessionTrash['listTrash']>
+  /** The person's star on a session; the same twice changes nothing */
+  star(sessionId: string, on: boolean): void
+  /** The archive commands asking through `askHost`: a host request's card, for the window's own purge commands, which name no calling session */
+  asking(askHost: HostCards['askHost']): ArchiveCommands
+  readonly trash: Pick<
+    SessionTrash,
+    | 'archiveBusy'
+    | 'archiveIfAtRest'
+    | 'archiveLosses'
+    | 'emptyTrash'
+    | 'keptByStar'
+    | 'purgeSubagentSteps'
+    | 'purgeTrashedRuns'
+    | 'readTrashed'
+    | 'readTrashedRun'
+    | 'restoreSubagentSteps'
+    | 'subagentTrashed'
+    | 'subagentUsage'
+    | 'sweepSessionFiles'
+    | 'trashSession'
+    | 'trashSubagentSteps'
+    | 'trashWithProject'
+    | 'trashing'
+  >
+  /** The Assistant's session archive commands */
+  readonly trashFlow: ArchiveCommands
+  /** The Assistant's housekeeping and read commands */
+  readonly housekeepingFlow: Pick<HousekeepingFlow, 'useRpc' | 'run'>
+}
+
+/** What the module is built from: the session manager's members it reaches, read when used, and the words of the housekeeping answers */
+export type ArchiveDeps = {
+  readonly host: SessionTrashHost & TrashFlowHost & StarHost
+  readonly housekeepingTexts: HousekeepingTexts
+}

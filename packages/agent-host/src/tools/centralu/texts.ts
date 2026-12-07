@@ -1,4 +1,4 @@
-import type { HousekeepingTexts } from '../../sessions/archive/housekeeping-flow.js'
+import type { HousekeepingTexts } from '../../sessions/archive/index.js'
 import type { TrustTexts } from '../../sessions/trust-flow.js'
 import { cardDenied, cardWithdrawn } from '../../kernel/tool-answers.js'
 import type { AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'

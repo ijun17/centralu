@@ -1,4 +1,5 @@
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
+import type { RestartPolicy } from './restart-policy.js'
 import { applyBackgroundTasks, oneLineText } from '@cc/protocol'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -7,7 +8,6 @@ import type { RestartHost } from './restart-policy.js'
 import type { SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { SessionStartsHost } from './session-start.js'
-import type { SessionTrashHost } from './archive/session-trash.js'
 import type { WorktreeHost } from './worktree-sessions.js'
 import type { SessionProcesses } from './session-processes.js'
 
@@ -17,7 +17,7 @@ import type { SessionProcesses } from './session-processes.js'
  */
 export type SessionSettingsHost = Pick<DelegationHost, 'meta' | 'store' | 'emit' | 'handles' | 'onEvent'> &
   Pick<SessionStartsHost, 'openSession' | 'toolLabel'> &
-  Pick<SessionTrashHost, 'restartPolicy'> &
+  { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
   Pick<SessionRecordHost, 'cacheLedger' | 'sessionOf'> &
   Pick<SessionEventsHost, 'requireHandle'> &

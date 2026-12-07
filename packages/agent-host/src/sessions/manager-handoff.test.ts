@@ -193,7 +193,7 @@ describe("a handoff note does not race its reader (#106)", () => {
     })
 
     await mgr.trash.trashSession(dying.id)
-    await mgr.trash.purgeSession(dying.id)
+    await mgr.archive.purgeSession(dying.id)
     expect(existsSync(note(dying.id))).toBe(true)
   })
 
@@ -213,7 +213,7 @@ describe("a handoff note does not race its reader (#106)", () => {
       return claimed()
     })
     try {
-      await mgr.trash.purgeSession(other.id)
+      await mgr.archive.purgeSession(other.id)
       // A sweep that asks per note may never need the claims for this one (it is still live when judged);
       // the session archive then lands after the sweep, which must keep the note just the same
       await (trashing ??= mgr.trash.trashSession(handing.id))
@@ -238,9 +238,9 @@ describe("a handoff note does not race its reader (#106)", () => {
     await mgr.trash.trashSession(heir.id)
     // Both in the session archive: either could be restored and ask for the note, so it stays (#204)
     expect(existsSync(note(dying.id))).toBe(true)
-    await mgr.trash.purgeSession(dying.id)
+    await mgr.archive.purgeSession(dying.id)
     expect(existsSync(note(dying.id))).toBe(true)
-    await mgr.trash.purgeSession(heir.id)
+    await mgr.archive.purgeSession(heir.id)
     expect(existsSync(note(dying.id))).toBe(false)
   })
 
@@ -256,7 +256,7 @@ describe("a handoff note does not race its reader (#106)", () => {
     await vi.waitFor(() => expect(existsSync(note('gone-session'))).toBe(false))
     expect(existsSync(note(s.id))).toBe(true)
 
-    await mgr.trash.purgeSession(s.id)
+    await mgr.archive.purgeSession(s.id)
     expect(existsSync(note(s.id))).toBe(false)
   })
 
@@ -340,7 +340,7 @@ describe('a handoff note lives in the data folder (#142)', () => {
     rmSync(join(repo, '.centralu', 'handoff'))
     linkDir(outside, join(repo, '.centralu', 'handoff'))
     await mgr.trash.trashSession(s.id)
-    await mgr.trash.purgeSession(s.id)
+    await mgr.archive.purgeSession(s.id)
     expect(repoFiles()).toEqual([true, true])
     expect(readdirSync(outside)).toEqual(['NOTES.md'])
   })

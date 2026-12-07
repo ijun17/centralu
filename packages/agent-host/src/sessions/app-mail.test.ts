@@ -11,7 +11,6 @@ import { MAIL_HOST } from './host-mail.test-helpers.js'
 import type { SessionManager } from './manager.js'
 import { assistantHome } from './assistant-home.js'
 import { HostRequests } from '../host-requests.js'
-import { trashFlowAsking } from '../host-session-manager.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
 import { labelOf } from './transcript-view.js'
 
@@ -307,7 +306,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     // The app's words are the tools' reason for a caller that cannot take the star off (B8)
     expect(app.result!.structuredContent).toMatchObject({ isError: true, text: `archive refused: ${sessionLabel(mgr.listSessions().find((s) => s.id === sessionId)!)} is starred by the person.` })
     const cards: NormalizedEvent[] = []
-    const requests = new HostRequests({ emit: (e) => cards.push(e), trashFlow: trashFlowAsking, canShow: () => true, rpc: (m, p, ctx) => rpc(m, p, ctx) })
+    const requests = new HostRequests({ emit: (e) => cards.push(e), trashFlow: (ask) => mgr.archive.asking(ask), canShow: () => true, rpc: (m, p, ctx) => rpc(m, p, ctx) })
     const asked = requests.ask('agents.deleteSession', { sessionId }, { client: 'ci runner' }, new AbortController().signal)
     await until(() => requests.list(), (l) => l.length === 1)
     requests.answer(requests.list()[0]!.requestId, 'allow')

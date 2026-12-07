@@ -10,8 +10,7 @@ import { LOOKUP_MS, awayFact, settleForCall } from './machine-reach.js'
 import type { RoutedMachine, RpcHandler } from './router.js'
 import { asObj, isObj, tryParseJson, trustedJsonText } from '../kernel/json-value.js'
 import { durationText, withTimeout } from '../timing.js'
-import { reasonWord, refusedReason, rpcError } from '../kernel/rpc-error.js'
-import { isStarred } from '../sessions/archive/starred.js'
+import { isStarred, reasonWord, refusedReason, rpcError } from '../kernel/rpc-error.js'
 
 /** A machine's last-known session row's project id, which arrives unchecked */
 const projectIdOf = (s: Record<string, unknown>): string | null => (typeof s.projectId === 'string' ? s.projectId : null)

@@ -403,12 +403,17 @@ describe('guard/no-hand-coded-error', () => {
 })
 
 describe('guard/purge-callers and guard/subagent-purge-callers', () => {
+  /** What archive/rpc.ts may reach, as tooling/guard-exceptions.js lists it */
+  const RPC_LISTED = ['mgr.archive.trash.emptyTrash()', 'mgr.archive.purgeSession(id)', 'mgr.archive.trash.purgeTrashedRuns(ids)']
   it.each([
     ['guard purge', 'packages/agent-host/src/sessions/x.ts', 'mgr.purgeSession(id)', 'purge-callers'],
     ['guard empty', 'packages/agent-host/src/x.ts', 'this.store.emptyTrash()', 'purge-callers'],
     ['subagent steps', 'packages/agent-host/src/sessions/x.ts', 'mgr.purgeSubagentSteps(id, 0)', 'subagent-purge-callers'],
     ['store steps', 'packages/agent-host/src/sessions/x.ts', 'this.host.store.subagentSteps.purge(id)', 'subagent-purge-callers'],
     ['a call on a call', 'packages/agent-host/src/sessions/x.ts', 'getManager().purgeSession(id)', 'purge-callers'],
+    ["the archive port's purge", 'packages/agent-host/src/sessions/x.ts', 'mgr.archive.purgeSession(id)', 'purge-callers'],
+    ["the purge of an app's kept runs", 'packages/agent-host/src/x.ts', 'mgr.archive.trash.purgeTrashedRuns(ids)', 'purge-callers'],
+    ["the store's purge of kept runs", 'packages/agent-host/src/sessions/x.ts', 'this.host.store.keptRuns.purgeKeptRuns(ids)', 'purge-callers'],
   ])('reports %s in a file that is not listed', async (_what, file, code, rule) => {
     expect(await lines(file, code, rule)).toEqual([1])
   })
@@ -428,6 +433,8 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
     ['a destructuring assignment', 'let purge; ({ purgeSession: purge } = mgr)'],
     ['a destructured parameter', 'const f = ({ purgeSession }: M) => purgeSession(id)'],
     ['a nested destructuring', 'const { trash: { purgeSession } } = mgr'],
+    ["the archive port kept in a variable first", 'const a = mgr.archive; a.purgeSession(id)'],
+    ["the archive port's purge by Reflect.get", "Reflect.get(mgr.archive, 'purgeSession')"],
     ['Reflect.get', "Reflect.get(mgr, 'purgeSession')"],
     ['a name kept in a variable', "const key = 'purgeSession'; mgr[key](id)"],
     ['the emptying', "mgr['emptyTrash']()"],
@@ -468,21 +475,21 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
   })
   it('counts a reference of any spelling against the listed ones of the file (#204)', async () => {
     const rpc = 'packages/agent-host/src/sessions/archive/rpc.ts'
-    const listed = 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(id)'
+    const listed = RPC_LISTED.join(NL)
     expect(await lines(rpc, listed, 'purge-callers')).toEqual([])
     // The same receiver spelled another way is the same listed reference; a second one of that receiver is a finding, and so is a kind the file does not list
-    expect(await lines(rpc, "mgr.trash.emptyTrash()" + NL + "mgr.trash['purgeSession'](id)", 'purge-callers')).toEqual([])
-    expect(await lines(rpc, listed + NL + 'mgr.trash.purgeSession.bind(mgr.trash)(id)', 'purge-callers')).toEqual([2, 3])
-    expect(await lines(rpc, listed + NL + 'const { purgeSession } = mgr.trash', 'purge-callers')).toEqual([3])
-    expect(await lines(rpc, listed + NL + "const k = 'purgeSession'", 'purge-callers')).toEqual([3])
+    expect(await lines(rpc, [RPC_LISTED[0], "mgr.archive['purgeSession'](id)", RPC_LISTED[2]].join(NL), 'purge-callers')).toEqual([])
+    expect(await lines(rpc, listed + NL + 'mgr.archive.purgeSession.bind(mgr.archive)(id)', 'purge-callers')).toEqual([2, 4])
+    expect(await lines(rpc, listed + NL + 'const { purgeSession } = mgr.archive', 'purge-callers')).toEqual([4])
+    expect(await lines(rpc, listed + NL + "const k = 'purgeSession'", 'purge-callers')).toEqual([4])
   })
   it('lets a listed file make the calls listed for it, and no others', async () => {
     const rpc = 'packages/agent-host/src/sessions/archive/rpc.ts'
-    expect(await lines(rpc, 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(id)', 'purge-callers')).toEqual([])
+    expect(await lines(rpc, RPC_LISTED.join(NL), 'purge-callers')).toEqual([])
     // Another receiver in the same file is a finding
-    expect(await lines(rpc, 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(id)' + NL + 'other.purgeSession(id)', 'purge-callers')).toEqual([3])
+    expect(await lines(rpc, [...RPC_LISTED, 'other.purgeSession(id)'].join(NL), 'purge-callers')).toEqual([4])
     // A listed call that is no longer made says so
-    expect(await lines(rpc, 'mgr.trash.emptyTrash()', 'purge-callers')).toEqual([1])
+    expect(await lines(rpc, [RPC_LISTED[0], RPC_LISTED[2]].join(NL), 'purge-callers')).toEqual([1])
   })
   it('lets a listed call be made as many times as listed: a second identical call is a finding (#204)', async () => {
     const trash = 'packages/agent-host/src/sessions/archive/session-purge.ts'
@@ -490,8 +497,8 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
     expect(await lines(trash, once, 'purge-callers')).toEqual([])
     // The listed line did not make it free: the second call is reported, with the first (the finding is a count, not a place)
     expect(await lines(trash, once + NL + 'this.purgeSession(other)', 'purge-callers')).toEqual([2, 3])
-    expect(await lines('packages/agent-host/src/sessions/archive/rpc.ts', 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(a)' + NL + 'mgr.trash.purgeSession(b)', 'purge-callers')).toEqual([2, 3])
-    expect(await lines('packages/agent-host/src/sessions/archive/rpc.ts', 'mgr.trash.purgeSubagentSteps(a)' + NL + 'mgr.trash.purgeSubagentSteps(b)', 'subagent-purge-callers')).toEqual([1, 2])
+    expect(await lines('packages/agent-host/src/sessions/archive/rpc.ts', [RPC_LISTED[0], 'mgr.archive.purgeSession(a)', 'mgr.archive.purgeSession(b)', RPC_LISTED[2]].join(NL), 'purge-callers')).toEqual([2, 3])
+    expect(await lines('packages/agent-host/src/sessions/archive/rpc.ts', 'mgr.archive.trash.purgeSubagentSteps(a)' + NL + 'mgr.archive.trash.purgeSubagentSteps(b)', 'subagent-purge-callers')).toEqual([1, 2])
   })
   it('reads the host sources, not its tests', async () => {
     expect(await lines('packages/agent-host/src/sessions/x.test.ts', 'mgr.purgeSession(id)', 'purge-callers')).toEqual([])

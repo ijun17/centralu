@@ -3,10 +3,9 @@ import type { TrashRequest } from '../../adapters/contract.js'
 import { askChange, type HostCards } from '../host-cards.js'
 import { bytesText } from '../../kernel/bytes-text.js'
 import { counted } from '../../kernel/tool-answers.js'
-import { shown, shownPath } from '../../kernel/place-labels.js'
+import { shown } from '../../kernel/place-labels.js'
 import { callWindow, issuesOf, type WindowRpc } from '../window-rpc.js'
-import { isStarred } from './starred.js'
-import { refusedReason } from '../../kernel/rpc-error.js'
+import { isStarred, refusedReason } from '../../kernel/rpc-error.js'
 import type { SessionTrash } from './session-trash.js'
 import type { ArchiveHere } from '../ports.js'
 
@@ -42,32 +41,21 @@ export type ArchiveTexts = {
   emptied(f: { sessions: number; runs: number; steps: number; gone: readonly string[]; failed: readonly EmptyFailure[]; left: Trash | null }): string
   denied(notDone: string): string
   withdrawn(notDone: string): string
+  /** What deleting an archived session for good takes with it besides its conversation, as the window's row says it */
+  goesWith(s: TrashedSession): string[]
+  /** Where a row is kept, when it is not on this computer */
+  where(m: { machine?: string | null }): string
+  /** Machines whose session archive a call could not reach, as the card and the answer both begin it */
+  archivesUnreached(names: readonly string[]): string
 }
 
 /** What the session archive commands reach of the session manager: its cards */
-export type TrashFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly archiveTexts: ArchiveTexts } & { readonly meta: ReadonlyMap<string, Pick<SessionInfo, 'name'>> } & {
-  /** The move to the session archive, which refuses a starred session (`Starred`): the one star check. None in the window's purge-only flow */
-  readonly trash?: Pick<SessionTrash, 'trashSession'>
-}
-
-/** What deleting an archived session for good takes with it besides its conversation, as the window's row says it */
-export function goesWith(s: TrashedSession): string[] {
-  const parts: string[] = []
-  if (s.conversationFile === 'remove') parts.push("the tool's own conversation file")
-  if (s.worktree?.remove) parts.push(`the worktree at ${shownPath(s.worktree.path)}`)
-  return parts
-}
-
-/** Where a row is kept, when it is not on this computer */
-export const where = (m: { machine?: string | null }) => (m.machine ? ` on the linked machine ${shown(m.machine)}` : '')
+export type TrashFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly archiveTexts: ArchiveTexts } & { readonly meta: ReadonlyMap<string, Pick<SessionInfo, 'name'>> }
 
 /** Whether a trashed row is still what a card named: unchanged in what goes with it */
 function sameRow(a: TrashedSession, b: TrashedSession): boolean {
   return a.deletedAt === b.deletedAt && a.messages === b.messages && a.conversationFile === b.conversationFile && a.worktree?.path === b.worktree?.path && a.worktree?.remove === b.worktree?.remove
 }
-
-/** Machines whose session archive a call could not reach, as the card and the answer both begin it */
-export const archivesUnreached = (names: readonly string[]): string => `The session archive on ${names.join(', ')} could not be reached`
 
 /**
  * The Assistant's session archive commands (#1219): `list_archive`, `restore_subagent_steps` and `archive_subagent_steps` act at once, as
@@ -83,7 +71,11 @@ export const archivesUnreached = (names: readonly string[]): string => `The sess
 export class TrashFlow {
   private rpc: WindowRpc | null = null
 
-  constructor(private readonly host: TrashFlowHost) {}
+  constructor(
+    private readonly host: TrashFlowHost,
+    /** The move to the session archive, which refuses a starred session (`Starred`): the one star check. None in the window's purge-only flow */
+    private readonly trash?: Pick<SessionTrash, 'trashSession'>,
+  ) {}
 
   useRpc(rpc: WindowRpc): void {
     this.rpc = rpc
@@ -142,7 +134,7 @@ export class TrashFlow {
   async archive(id: string): Promise<ArchiveHere> {
     const here = this.host.meta.get(id)
     if (!here) return { state: 'refused', text: this.texts.notListed(id) }
-    const trash = this.host.trash
+    const trash = this.trash
     if (!trash) return { state: 'refused', text: this.texts.cannotArchive }
     try {
       await trash.trashSession(id)
@@ -163,7 +155,7 @@ export class TrashFlow {
       if (!t) return { ok: false, error: this.texts.noStepsToDelete(id) }
       const refused = await this.ask(
         caller,
-        `Delete the archived subagent steps of ${shown(t.name)}${where(t)} for good? ${counted(t.steps, 'step')} in ${counted(t.runs, 'run')} (${bytesText(t.bytes)}) leave this computer. ` +
+        `Delete the archived subagent steps of ${shown(t.name)}${this.texts.where(t)} for good? ${counted(t.steps, 'step')} in ${counted(t.runs, 'run')} (${bytesText(t.bytes)}) leave this computer. ` +
           'The session, its conversation and the steps not in the session archive stay. This cannot be undone.',
         signal,
       )
@@ -174,10 +166,10 @@ export class TrashFlow {
     }
     const s = trash.sessions.find((x) => x.id === id)
     if (!s) return { ok: false, error: this.texts.notToDelete(id) }
-    const goes = goesWith(s)
+    const goes = this.texts.goesWith(s)
     const refused = await this.ask(
       caller,
-      `Delete the archived session ${shown(s.name)}${where(s)} for good? Its ${counted(s.messages, 'message')} (${bytesText(s.bytes)}), attachments and handoff note leave this computer${goes.length ? `, and so do ${goes.join(' and ')}` : ''}. ` +
+      `Delete the archived session ${shown(s.name)}${this.texts.where(s)} for good? Its ${counted(s.messages, 'message')} (${bytesText(s.bytes)}), attachments and handoff note leave this computer${goes.length ? `, and so do ${goes.join(' and ')}` : ''}. ` +
         `${s.conversationFile === 'keep' ? "The tool's own conversation file stays. " : ''}This cannot be undone.`,
       signal,
     )
@@ -193,13 +185,13 @@ export class TrashFlow {
     }
     const files = named.sessions.filter((s) => s.conversationFile === 'remove').length
     const trees = named.sessions.filter((s) => s.worktree?.remove).length
-    const listed = named.sessions.map((s) => `${shown(s.name)}${where(s)}`)
+    const listed = named.sessions.map((s) => `${shown(s.name)}${this.texts.where(s)}`)
     const refused = await this.ask(
       caller,
       `Delete everything in the session archive: delete ${counted(named.sessions.length, 'session')}${named.runs.length ? `, ${counted(named.runs.length, 'kept app run')}` : ''}${named.steps.length ? ` and the archived subagent steps of ${counted(named.steps.length, 'session')}` : ''} ` +
         `for good (${bytesText(named.bytes)})? ${listed.length ? `Sessions: ${listed.join(', ')}. ` : ''}Their conversations, attachments and handoff notes leave this computer` +
         `${files ? `, with ${counted(files, 'tool conversation file')}` : ''}${trees ? `${files ? ' and' : ', with'} ${counted(trees, 'worktree')}` : ''}. ` +
-        `${named.unreached.length ? `${archivesUnreached(named.unreached.map((m) => shown(m.name)))} and is left alone. ` : ''}` +
+        `${named.unreached.length ? `${this.texts.archivesUnreached(named.unreached.map((m) => shown(m.name)))} and is left alone. ` : ''}` +
         'What reaches the session archive after this card is not deleted. This cannot be undone.',
       signal,
     )

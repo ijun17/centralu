@@ -636,7 +636,7 @@ describe('starting another agent in the same project', () => {
       writeFileSync(join(a!, 'notes.md'), 'what it found')
       await w.mgr.trash.trashSession(first)
       expect(existsSync(a!)).toBe(true)
-      await w.mgr.trash.purgeSession(first)
+      await w.mgr.archive.purgeSession(first)
       expect(existsSync(a!)).toBe(false)
       expect(existsSync(b!)).toBe(true)
     })

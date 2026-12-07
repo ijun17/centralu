@@ -1007,7 +1007,7 @@ describe('worktree sessions', () => {
       expect((await wtMgr.trash.readTrashed(s.id, 100)).some((m) => typeof (m.payload as { text?: unknown }).text === 'string' && (m.payload as { text: string }).text.includes(worktreeRecoveryDir(s.id)))).toBe(true)
       expect(readFileSync(join(dir, '0.patch'), 'utf8')).not.toContain('not kept')
       expect(readFileSync(join(dir, '0.staged.patch'), 'utf8')).toContain('staged version')
-      expect((await wtMgr.trash.listTrash()).sessions.find((t) => t.id === s.id)!.bytes).toBeGreaterThan(100)
+      expect((await wtMgr.archive.archived()).sessions.find((t) => t.id === s.id)!.bytes).toBeGreaterThan(100)
 
       expect(recovery.changedFiles).toBe(4)
       // The recovery files stay until the final purge
@@ -1130,11 +1130,11 @@ describe('worktree sessions', () => {
       expect((await remove(s, managerId)).isError).not.toBe(true)
       const { dir } = saved(s)
       const purge = vi.spyOn(store.trash, 'purgeSession').mockRejectedValueOnce(new Error('database locked'))
-      await expect(wtMgr.trash.purgeSession(s.id)).rejects.toThrow('database locked')
+      await expect(wtMgr.archive.purgeSession(s.id)).rejects.toThrow('database locked')
       purge.mockRestore()
       expect(store.trash.isTrashed(s.id)).toBe(true)
       expect(existsSync(dir)).toBe(true)
-      expect((await wtMgr.trash.listTrash()).sessions.find((t) => t.id === s.id)!.bytes).toBeGreaterThan(100)
+      expect((await wtMgr.archive.archived()).sessions.find((t) => t.id === s.id)!.bytes).toBeGreaterThan(100)
       expect(await wtMgr.trash.emptyTrash()).toEqual({ purged: 1, failed: [] })
       expect(existsSync(worktreeRecoveryDir(s.id))).toBe(false)
     })
@@ -1259,7 +1259,7 @@ describe('worktree sessions', () => {
       vi.spyOn(store.trash, 'purgeSession').mockRejectedValueOnce(new Error('database locked'))
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
       try {
-        await expect(wtMgr.trash.purgeSession(s.id)).rejects.toThrow('database locked')
+        await expect(wtMgr.archive.purgeSession(s.id)).rejects.toThrow('database locked')
         expect(log).toHaveBeenCalledWith(expect.stringContaining('could not be put back after a failed purge'))
       } finally {
         log.mockRestore()

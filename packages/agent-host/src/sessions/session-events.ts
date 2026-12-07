@@ -1,4 +1,7 @@
 import { relative, resolve, sep } from 'node:path'
+import type { RestartPolicy } from './restart-policy.js'
+import type { SessionRecord } from './session-record.js'
+import type { HostCards } from './host-cards.js'
 import type { Attachment, Interruption, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor } from '@cc/protocol'
 import type { ToolQueriesHost } from './tool-queries.js'
@@ -22,7 +25,6 @@ import type { InterruptionWatch } from './interruption-watch.js'
 import type { TurnContinue } from './turn-continue.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { SessionStartsHost } from './session-start.js'
-import type { SessionTrashHost } from './archive/session-trash.js'
 import type { WorktreeHost } from './worktree-sessions.js'
 import type { SessionContext } from './context/port.js'
 import { notice as noticeHead } from '../kernel/notice.js'
@@ -34,7 +36,7 @@ import { notice as noticeHead } from '../kernel/notice.js'
 export type SessionEventsHost = Pick<DelegationHost, 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'running' | 'sessionTexts' | 'store' | 'turnObservers'> &
   Pick<SessionRecordHost, 'cacheLedger' | 'modelWindows'> &
   Pick<ToolQueriesHost, 'usageRecorder'> & { usageFor: (tool: ToolName) => Promise<unknown> } &
-  Pick<SessionTrashHost, 'hostCards' | 'record' | 'restartPolicy'> &
+  { readonly hostCards: HostCards; readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
   Pick<WorktreeHost, 'cwdOf' | 'resuming'> &
   Pick<SessionStartsHost, 'apps' | 'cardRests' | 'launches' | 'openSession' | 'tools'> & {
     /** Whether the session's tool reads the context size with every request, so a turn needs no estimate of it (`contextAtRequest`) */
