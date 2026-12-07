@@ -111,8 +111,8 @@ async function act(host: LocalPortsHost, caller: string, sessionId: string, acti
   const named = { id: sessionId, name: target?.name ?? sessionId }
   if (action === 'delete') {
     const r = await host.archive(caller, sessionId)
-    if (r.ok) return { state: 'done', session: named }
-    return 'starred' in r ? { state: 'starred' } : { state: 'refused', text: r.error }
+    if (r.state === 'done') return { state: 'done', session: named }
+    return r
   }
   if (!target) return { state: 'refused', text: host.localPortsTexts.notRunningHere }
   host.stoppedBy(sessionId, caller)

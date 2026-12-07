@@ -1,4 +1,6 @@
 import { SessionManager, type ManagerWiring } from './sessions/manager.js'
+import { TrashFlow } from './sessions/trash-flow.js'
+import type { HostCards } from './sessions/host-cards.js'
 import { SessionTools } from './tools/session-tools.js'
 import { START_TEXTS } from './tools/start-texts.js'
 import { REMOTE_START_TEXTS } from './tools/remote-texts.js'
@@ -39,6 +41,14 @@ const AGENT_WIRING: ManagerWiring = {
     compact: COMPACT_TEXTS,
   },
   tools: (parts, ports) => new SessionTools(parts, ports),
+}
+
+/**
+ * The session archive's commands with their answers worded, asking through `askHost`: a host request's card (host-requests.ts) for
+ * the window's own purge commands, which name no calling session, so the card is always raised
+ */
+export function trashFlowAsking(askHost: HostCards['askHost']): TrashFlow {
+  return new TrashFlow({ archiveTexts: ARCHIVE_TEXTS, meta: new Map(), hostCards: { askHost } })
 }
 
 /** The manager's arguments but the wiring */

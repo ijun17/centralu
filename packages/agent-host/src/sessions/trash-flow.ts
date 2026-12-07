@@ -8,6 +8,7 @@ import { callWindow, issuesOf, type WindowRpc } from './window-rpc.js'
 import { isStarred } from './starred.js'
 import { refusedReason } from '../kernel/rpc-error.js'
 import type { SessionTrash } from './session-trash.js'
+import type { ArchiveHere } from './ports.js'
 
 export type { TrashRequest }
 
@@ -138,21 +139,21 @@ export class TrashFlow {
    * stops, and W19 tells the senders of the mail it owed (§5.7). Who may archive whom is the role table's, checked before (tools/roles.ts);
    * the person's star is checked once, where every archive passes (`SessionTrash`, `Starred`)
    */
-  async archive(id: string): Promise<{ ok: true } | { ok: false; error: string } | { ok: false; starred: true }> {
+  async archive(id: string): Promise<ArchiveHere> {
     const here = this.host.meta.get(id)
-    if (!here) return { ok: false, error: this.texts.notListed(id) }
+    if (!here) return { state: 'refused', text: this.texts.notListed(id) }
     const trash = this.host.trash
-    if (!trash) return { ok: false, error: this.texts.cannotArchive }
+    if (!trash) return { state: 'refused', text: this.texts.cannotArchive }
     try {
       await trash.trashSession(id)
     } catch (e) {
       // The facts, never the archive's own sentence (design §10): the tools word them
-      if (isStarred(e)) return { ok: false, starred: true }
+      if (isStarred(e)) return { state: 'starred' }
       const reason = refusedReason(e)
       if (!reason) throw e
-      return { ok: false, error: this.texts.notArchived({ id, name: here.name }, reason) }
+      return { state: 'refused', text: this.texts.notArchived({ id, name: here.name }, reason) }
     }
-    return { ok: true }
+    return { state: 'done' }
   }
 
   private async delete(rpc: WindowRpc, caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<TrashAnswer> {

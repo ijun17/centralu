@@ -8,6 +8,7 @@ import { LAST_READ_KEPT_MS, readCredentialFile, UsedCredentials, usedEvent, veri
 import { isLimitedToken, limitedToken } from './limited-token.js'
 import { bridgeToken } from './bridge-token.js'
 import { HostRequests } from '../host-requests.js'
+import { trashFlowAsking } from '../host-session-manager.js'
 import { sessionToken } from './session-token.js'
 import { METHOD_RIGHTS } from '../rpc.js'
 
@@ -248,6 +249,7 @@ describe('a limited call that asks the person, over the sockets (#1405 slice 3)'
     const purged: string[] = []
     const requests: HostRequests = new HostRequests({
       emit: (e) => srv.broadcast(e),
+      trashFlow: trashFlowAsking,
       canShow: () => srv.showsHostRequests(),
       rpc: async (method, params) => {
         if (method === 'trash.list') return { sessions: [{ id: 's1', name: 'Fix the parser', tool: 'claude', project: null, deletedAt: 1, messages: 2, bytes: 10, conversationFile: 'keep' }], runs: [], bytes: 10 }

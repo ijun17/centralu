@@ -84,8 +84,11 @@ function failureText(f: EmptyFailure): string {
   return `${what}: ${withoutStop(f.error)}`
 }
 
-/** The archive commands' answers (design §10), from the facts the flow passes (sessions/trash-flow.ts) */
-export const ARCHIVE_TEXTS: ArchiveTexts = {
+/**
+ * The archive commands' answers (design §10), from the facts the flow passes (sessions/trash-flow.ts). `starredByPerson`: the
+ * person's star keeps it, for a caller that cannot take the star off (an app, a session other than the Assistant)
+ */
+export const ARCHIVE_TEXTS: ArchiveTexts & { starredByPerson(label: string): string } = {
   noWindow: NO_WINDOW,
   listed: (trash, held) => {
     const out = [`The session archive: ${counted(trash.sessions.length, 'session')}, ${counted(trash.runs.length, 'app run')}, subagent steps of ${counted(trash.steps.length, 'session')}; ${bytesText(trash.bytes)} in all.`]
@@ -108,6 +111,7 @@ export const ARCHIVE_TEXTS: ArchiveTexts = {
       : `${sessionId} holds no subagent steps to move.`,
   notListed: (id) => `${notListed(id)} Nothing was archived.`,
   cannotArchive: 'This host cannot archive a session from here.',
+  starredByPerson: (label) => `${label} is starred by the person.`,
   notArchived: ({ id, name }, reason) => `${shown(name)} [${id}] was not archived: ${NOT_ARCHIVED[reason] ?? `it was refused (${reason})`}.`,
   stepsRestored: (id) => `Put the archived subagent steps of ${id} back under their launch cards.`,
   noStepsToDelete: (id) => `${id} has no subagent steps in the session archive; list_archive shows what is there. Nothing was deleted.`,

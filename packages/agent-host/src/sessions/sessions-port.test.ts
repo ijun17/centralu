@@ -47,7 +47,7 @@ function localWorld(): World {
       readSession: async (id: string) => (id === 'w' ? { ok: true, state: 'working', lines: LINES } : { ok: false, error: `Not a session you can read: ${id}` }),
       recall: async () => ({ hits: [HIT('w')] }),
     }),
-    archive: async (_caller: string, id: string) => (id === 'k' ? { ok: false, error: 'kept: refused where it lives' } : (archived.push(id), { ok: true, text: '' })),
+    archive: async (_caller: string, id: string) => (id === 'k' ? { state: 'refused', text: 'kept: refused where it lives' } : (archived.push(id), { state: 'done' })),
     stoppedBy: () => {},
     interrupt: (id: string) => void stopped.push(id),
   } as unknown as LocalPortsHost

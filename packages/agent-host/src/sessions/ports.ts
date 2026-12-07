@@ -25,14 +25,15 @@ export type StartOutcome =
   /** `like`: the projects named like the word given, when none was named by it */
   | { state: 'refused'; text: string; like?: string[] }
 
-/** What a stop or an archive did */
-export type ActOutcome =
-  | { state: 'done'; session: { id: string; name: string }; note?: string }
-  | { state: 'refused'; text: string }
+/** What an archive came to, the one fact each caller words (`ArchiveHere`: this host's, `TrashFlow.archive`); `starred`: the person's star keeps it (design §6 "별") */
+export type ArchiveHere = { state: 'done' } | { state: 'refused'; text: string } | { state: 'starred' }
+export type ArchiveOutcome =
+  | ArchiveHere
   /** Why a call on a linked machine's session did not go (`AcrossRefusal`): the facts, which the tools word */
   | { state: 'refused'; said: AcrossFact }
-  /** The person's star keeps it out of the archive (design §6 "별") */
-  | { state: 'starred' }
+
+/** What a stop or an archive did */
+export type ActOutcome = Exclude<ArchiveOutcome, { state: 'done' }> | { state: 'done'; session: { id: string; name: string }; note?: string }
 
 /**
  * Where a start goes, looked up once (sessions-across.ts): a project here (null: none) or a linked machine's. `anywhere`: the caller's role

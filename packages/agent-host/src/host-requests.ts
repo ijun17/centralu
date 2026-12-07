@@ -1,8 +1,7 @@
-import { ARCHIVE_TEXTS } from './tools/centralu/archive.js'
 import { randomUUID } from 'node:crypto'
 import type { HostRequest, HostRequestOutcome, NormalizedEvent } from '@cc/protocol'
-import { TrashFlow } from './sessions/trash-flow.js'
-import type { HostAskAnswer } from './sessions/host-cards.js'
+import type { TrashFlow } from './sessions/trash-flow.js'
+import type { HostAskAnswer, HostCards } from './sessions/host-cards.js'
 import type { WindowRpc } from './sessions/window-rpc.js'
 import { cardWithdrawn, plainQuoted } from './kernel/tool-answers.js'
 import { rpcError } from './kernel/rpc-error.js'
@@ -46,6 +45,8 @@ export type HostRequestsDeps = {
   emit: (event: NormalizedEvent) => void
   /** The window's RPC as the router answers it: what an allowed call runs through, with the token's rights */
   rpc: WindowRpc
+  /** The session archive's purge commands, asking through this request's card (`trashFlowAsking`, host-session-manager.ts) */
+  trashFlow: (askHost: HostCards['askHost']) => Pick<TrashFlow, 'useRpc' | 'run'>
   /** Whether a window that shows host requests is attached with the token (`HostServer.showsHostRequests`) */
   canShow: () => boolean
   /** A session's name, to say on a card which session's process asked (#1405); null when there is none */
@@ -215,17 +216,10 @@ export class HostRequests {
   ): Promise<unknown> {
     /** How the card ended, once one was raised: the flow says only that it did not run */
     const asked: Ended[] = []
-    const flow = new TrashFlow({
-      archiveTexts: ARCHIVE_TEXTS,
-      // The window's own purge commands name no calling session: the card is always raised for them
-      meta: new Map(),
-      hostCards: {
-        askHost: async (_caller, detail, cardSignal): Promise<HostAskAnswer> => {
-          const answer = await this.card(method, 'raw' in detail ? detail.raw : '', from, cardSignal ?? signal)
-          asked.push(answer)
-          return answer.decision
-        },
-      },
+    const flow = this.deps.trashFlow(async (_caller, detail, cardSignal): Promise<HostAskAnswer> => {
+      const answer = await this.card(method, 'raw' in detail ? detail.raw : '', from, cardSignal ?? signal)
+      asked.push(answer)
+      return answer.decision
     })
     let purged = 0
     /** The sessions whose purge failed, by the names the trash gave them, as `trash.empty` answers them */

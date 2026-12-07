@@ -1,6 +1,8 @@
 import { assistantHome } from './assistant-home.js'
 import type { SessionAppsHub } from './session-apps.js'
 import type { TrashFlow } from './trash-flow.js'
+import { sessionLabel } from '../kernel/session-ref.js'
+import { labelOf } from './transcript-view.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
 import { APP_BUILDERS_KEY } from '../dev-services/store/user-app-adoption.js'
 import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapability } from '../apps/external/runtime.js'
@@ -39,6 +41,8 @@ export type AppSessionsHost = {
   /** Mail from an app to a session, its task (`MailSessionsView.appMail`): the mail's id */
   appMail: (app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }) => string
   listSessions: () => SessionInfo[]
+  /** The person's star keeps it, for a caller that cannot take the star off (`ARCHIVE_TEXTS`) */
+  readonly archiveTexts: { starredByPerson(label: string): string }
   /** The one archive (`TrashFlow.archive`), as the sessions port's archive reaches it */
   archive: (callerId: string, sessionId: string) => ReturnType<TrashFlow['archive']>
   readonly meta: Map<string, SessionInfo>
@@ -199,8 +203,8 @@ export class AppSessions {
     }
     if (!startedByApp(live)) return notOurs
     const r = await this.host.archive(`app:${ref.appId}`, sessionId)
-    if (r.ok) return { archived: 'archived; it stays readable in the session archive' }
-    return { refused: 'starred' in r ? 'archive refused: the person starred this session, which keeps it out of the archive' : `archive refused: ${r.error}` }
+    if (r.state === 'done') return { archived: 'archived; it stays readable in the session archive' }
+    return { refused: `archive refused: ${r.state === 'starred' ? this.host.archiveTexts.starredByPerson(sessionLabel({ id: live.id, name: labelOf(this.host.store.messages, live) })) : r.text}` }
   }
 
 }
