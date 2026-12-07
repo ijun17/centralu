@@ -30,7 +30,7 @@ export type ArchiveTexts = {
   stepsArchived(f: { sessionId: string; steps: number; bytes: number }): string
   notListed(id: string): string
   cannotArchive: string
-  /** A session the archive refused to take, by the reason word it named (`busy`: a delete under way; `worktree_removing`; another) */
+  /** A session the archive refused to take, by the reason word it named (`busy`: a delete under way; another) */
   notArchived(f: { id: string; name: string }, reason: string): string
   stepsRestored(id: string): string
   noStepsToDelete(id: string): string

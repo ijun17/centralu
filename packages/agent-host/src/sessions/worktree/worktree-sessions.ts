@@ -1,27 +1,16 @@
 import { branchWasThereKey } from '../session-facts.js'
-import { saveWorktreeRecovery, clearRecoveredBranchMark, worktreeRecoveryDir } from './worktree-recovery.js'
-import type { WorktreeRecovery } from '../../dev-services/store/trash.js'
 import { basename, dirname, join } from 'node:path'
 import { lstatSync, statSync } from 'node:fs'
 import type { ForkNote, SessionTexts } from '../session-texts.js'
 import { leftText, type LeftBehind, type StartFailed } from '../start-facts.js'
-import type {
-  BackgroundTask,
-  NormalizedEvent,
-  PermissionPreset,
-  SessionInfo,
-} from '@cc/protocol'
+import type { SessionInfo } from '@cc/protocol'
 import {
   APP_SLUG,
-  frameField,
   isProjectId,
   isSessionId,
-  atRest,
-  workTasks,
   errorMessage,
   GIT_WRITE_TIMEOUT_MS,
 } from '@cc/protocol'
-import type { SessionHandle } from '../../adapters/contract.js'
 import { asObj } from '../../kernel/json-value.js'
 import type { Store } from '../../dev-services/store.js'
 import { gitSummary, gitRevParse, type GitIn } from '../../dev-services/git.js'
@@ -34,9 +23,7 @@ import {
   gitValidBranchName,
   type Worktree,
   gitWorktreeRemove,
-  gitWorktreePrune,
   gitWorktreeList,
-  gitBranchAhead,
   gitUnpublishedCommits,
   gitWorktreeDirty,
   gitBranchRemote,
@@ -51,8 +38,7 @@ import {
 } from '../../dev-services/fs.js'
 import { canonicalKey, canonicalPath, isInside, isMissingPathError } from '../../dev-services/path-guard.js'
 import { prepareWorktreeDependencies } from './worktree-dependencies.js'
-import { RestartPolicy } from '../restart-policy.js'
-import { rpcError, Starred } from '../../kernel/rpc-error.js'
+import { rpcError } from '../../kernel/rpc-error.js'
 import { durationText } from '../../timing.js'
 import { realOs } from '../../os/real.js'
 import { isUuid } from '../../kernel/uuid.js'
@@ -120,29 +106,20 @@ export type WorktreeHost = {
   archiveBusy: (sessionId: string) => boolean
   cwdOf: (projectId: string | null) => string
   workspace: ProjectFiles['workspace']
-  readonly handles: Map<string, SessionHandle>
   readonly meta: Map<string, SessionInfo>
-  onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
   projectTrusted: (projectId: string | null) => boolean
   trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null
-  readonly restartPolicy: RestartPolicy
-  readonly sessionTexts: Pick<SessionTexts, 'workRunning' | 'forkNote'>
+  readonly sessionTexts: Pick<SessionTexts, 'forkNote'>
   readonly resuming: Map<string, Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean; }>>
-  readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>
   sessionsInside: (target: SessionInfo) => SessionInfo[]
   readonly store: Store
-  trashSession: (sessionId: string, removeWorktree?: boolean, removeExternal?: boolean, recovery?: WorktreeRecovery, fromCleanup?: boolean) => Promise<void>
-  /** `SessionTrash.keptByStar`: read before anything of a starred session's worktree is touched */
-  keptByStar: (sessionId: string) => boolean
-  readonly trashing: Map<string, Promise<void>>
   trunkOf: (projectId: string) => string | null
   readonly worktreeRoot: string
 }
 
 /**
- * A worktree session's worktree (#428): checked out and set up for a new session (FR-2 option, #69, #407), and taken
- * apart when a started agent's session is cleaned up (#608, #647), its local work kept in the session archive. Moved out of the
- * session manager as it was; what it reaches of the manager is `WorktreeHost`.
+ * A worktree session's worktree (#428): checked out and set up for a new session (FR-2 option, #69, #407). Moved out of
+ * the session manager as it was; what it reaches of the manager is `WorktreeHost`.
  */
 export class WorktreeSessions {
   constructor(private readonly host: WorktreeHost) {}
@@ -280,16 +257,6 @@ export class WorktreeSessions {
     if (onRemote === local) return { sha: local, ref: branch, existing: true, fact: { how: 'asRemote', branch, there, sha: local } }
     await repo.run(['branch', '--force', branch, onRemote], { timeout: GIT_WRITE_TIMEOUT_MS })
     return { sha: onRemote, ref: there, existing: true, fact: { how: 'fetched', there, sha: onRemote, moved: { branch, was: local } } }
-  }
-
-  /** A cleaned-up session's branch goes, with the mark a recovery left on it */
-  private async deleteBranch(projectId: string | null, cwd: string, branch: string): Promise<void> {
-    await gitBranchDelete(this.host.workspace(projectId, cwd).git, branch)
-    await clearRecoveredBranchMark(cwd, branch).catch(() => {})
-  }
-
-  private branchWasThere(sessionId: string, branch: string): boolean {
-    return this.host.store.settings.appSetting(branchWasThereKey(sessionId)) === branch
   }
 
   /** Frees `branch` from the worktree that has it checked out, when that is an archived session's and nothing is lost by it (`takeBranch`) */
@@ -560,140 +527,5 @@ export class WorktreeSessions {
     const path = canonicalPath(cwd)
     for (const folder of this.worktreeCleanup.values()) if (isInside(folder, path)) return true
     return false
-  }
-
-  /** #608: the parent decides; local work follows the session into the session archive in every preset. */
-  async cleanUpWorktreeChild(target: SessionInfo): Promise<{ ok: true; branch: string; setAside: { changedFiles: number; commits: number }; warning?: string; note?: string } | { ok: false; error: string }> {
-    if (this.host.keptByStar(target.id)) throw new Starred()
-    if (!target.worktree?.base || !target.projectId) {
-      return { ok: false, error: `"${target.name}" works in no worktree of its own, so there is nothing to clean up — the person deletes a session` }
-    }
-    /*
-     * Background work left after the turn (#718) is named, and it is what agent_session's stop stops. A timer the tool
-     * holds (`/loop`, a scheduled prompt) is not work: stop cannot reach it, so it does not hold the cleanup either
-     */
-    const work = this.host.handles.has(target.id) ? workTasks(target.backgroundTasks) : []
-    if (!atRest({ ...target, backgroundTasks: work })) {
-      if (atRest({ ...target, backgroundTasks: [] })) {
-        const names = (tasks: readonly BackgroundTask[]) => (tasks.length ? tasks.map((t) => frameField(t.description)).join(', ') : null)
-        return {
-          ok: false,
-          error: this.host.sessionTexts.workRunning({
-            name: target.name,
-            sessionId: target.id,
-            all: names(work) ?? '',
-            stoppable: names(work.filter((t) => t.stoppable)),
-            other: names(work.filter((t) => !t.stoppable)),
-          }),
-        }
-      }
-      return { ok: false, error: `"${target.name}" is still working — stop it or wait first` }
-    }
-    // A folder that is already gone holds no work to lose (#715): cleanup goes on without a snapshot
-    const folder = worktreeFolderState(target.worktree.path)
-    if (typeof folder === 'object') {
-      return { ok: false, error: `Cannot reach the worktree folder for "${target.name}" (${target.worktree.path}): ${folder.unreachable}. Nothing was removed; try again once the folder can be read.` }
-    }
-    const folderGone = folder === 'gone'
-    if (this.host.resuming.has(target.id) || this.host.restartPolicy.deferredRestarts.has(target.id)) return { ok: false, error: `"${target.name}" is waking or restarting — wait for it first` }
-    if (this.worktreeCleanup.has(target.id)) return { ok: false, error: 'This worktree is already being removed' }
-    // A sidebar delete already under way keeps the worktree in place; it is not taken away behind it (#647)
-    if (this.host.trashing.has(target.id)) return { ok: false, error: `"${target.name}" is already being deleted; its worktree stays in place` }
-    const occupied = (): { ok: false; error: string } | null => {
-      const occupants = this.host.sessionsInside(target)
-      if (!occupants.length) return null
-      return { ok: false, error: `${sessionNames(occupants)} ${occupants.length === 1 ? 'is' : 'are'} still in the worktree of "${target.name}" — delete ${occupants.length === 1 ? 'it' : 'them'} first` }
-    }
-    const taken = occupied()
-    if (taken) return taken
-    const { branch, path } = target.worktree
-    this.worktreeCleanup.set(target.id, canonicalPath(path))
-    try {
-      const cwd = this.host.cwdOf(target.projectId)
-      // Disposal must succeed before reading a snapshot or removing any files. An idle CLI is still a process.
-      const handle = this.host.handles.get(target.id)
-      if (handle) {
-        await handle.dispose()
-        this.host.handles.delete(target.id)
-        this.host.running.delete(target.id)
-      }
-      if (folderGone) return await this.cleanUpGoneWorktree(target, cwd, branch, path)
-      const trunk = await gitRevParse(cwd, this.host.trunkOf(target.projectId) ?? 'HEAD')
-      const setAside = await saveWorktreeRecovery(target.id, path, trunk ?? 'missing-trunk', branch)
-      if (setAside.changedFiles || setAside.commits) {
-        this.host.onEvent({ type: 'notice', sessionId: target.id, level: 'info', from: 'Centralu', label: 'worktree recovery',
-          text: `Local work saved before worktree deletion: ${setAside.changedFiles} uncommitted files, ${setAside.commits} commits not on the trunk. Recovery patches and bundles are at ${worktreeRecoveryDir(target.id)}. Recover these files manually before deleting this session for good.` })
-      }
-      // The snapshot took a while (bundles may take up to two minutes): a session may have come into the folder meanwhile
-      // (one opened there). It stays in place, and so does the worktree; the snapshot is kept.
-      const appeared = occupied()
-      if (appeared) return appeared
-      await this.host.trashSession(target.id, false, false, setAside)
-      const appearedSince = occupied()
-      if (appearedSince) return { ok: true, branch, setAside, warning: `The session is in the session archive, but worktree ${path} and branch ${branch} were left: ${appearedSince.error}. Recovery files are at ${worktreeRecoveryDir(target.id)}.` }
-      try {
-        await gitWorktreeRemove(cwd, path, { unlocked: true, worktreeRoot: this.host.worktreeRoot })
-      } catch (e) {
-        return { ok: true, branch, setAside, warning: `The session is in the session archive, but worktree ${path} and branch ${branch} were left: ${errorMessage(e)}. Recovery files are at ${worktreeRecoveryDir(target.id)}.` }
-      }
-      if (this.branchWasThere(target.id, branch)) return { ok: true, branch, setAside, note: `Branch ${branch} was kept: it was there before this session started on it.` }
-      try {
-        await this.deleteBranch(target.projectId, cwd, branch)
-      } catch (e) {
-        return { ok: true, branch, setAside, warning: `The session is in the session archive and its worktree was removed, but branch ${branch} was left: ${errorMessage(e)}. Recovery files are at ${worktreeRecoveryDir(target.id)}.` }
-      }
-      return { ok: true, branch, setAside }
-    } catch (e) {
-      return { ok: false, error: `Could not finish removing "${branch}": ${errorMessage(e)}. Any saved recovery files are at ${worktreeRecoveryDir(target.id)}.` }
-    } finally {
-      this.worktreeCleanup.delete(target.id)
-    }
-  }
-
-  /**
-   * Cleanup of a child whose worktree folder is already gone (#715): `gh pr merge --delete-branch` run beside it, or a
-   * person, removed it. Nothing is left to save. The session goes to the session archive, git's stale entry is pruned, and the
-   * branch stays when it holds commits the trunk lacks (or when that cannot be told), so no work is lost with it.
-   * Runs inside cleanUpWorktreeChild, which holds the cleanup mark.
-   */
-  private async cleanUpGoneWorktree(
-    target: SessionInfo,
-    cwd: string,
-    branch: string,
-    path: string,
-  ): Promise<{ ok: true; branch: string; setAside: { changedFiles: number; commits: number }; note: string }> {
-    const setAside = { changedFiles: 0, commits: 0 }
-    const gone = `The worktree folder was already gone (${path})`
-    await this.host.trashSession(target.id, false, false, undefined, true)
-    const key = canonicalKey(path)
-    const listedNow = async () => (await gitWorktreeList(cwd)).some((w) => canonicalKey(w.path) === key)
-    const had = await listedNow().catch(() => false)
-    let entry: string
-    try {
-      await gitWorktreePrune(cwd)
-      // Said only when git no longer lists it afterwards (a locked entry stays)
-      entry = !had ? "git had no entry for it" : (await listedNow().catch(() => true)) ? "git's entry for it is still listed" : "git's entry was pruned"
-    } catch (e) {
-      return { ok: true, branch, setAside, note: `${gone}, but git's entry for it could not be pruned (${errorMessage(e)}); branch ${branch} was left.` }
-    }
-    const head = `${gone}; the session is in the session archive and ${entry}.`
-    if ((await gitRevParse(cwd, `refs/heads/${branch}`)) === null) {
-      return { ok: true, branch, setAside, note: `${head} Branch ${branch} was already gone.` }
-    }
-    const elsewhere = (await gitWorktreeList(cwd).catch(() => [])).find((w) => w.branch === branch)
-    if (elsewhere) {
-      return { ok: true, branch, setAside, note: `${head} Branch ${branch} was kept: it is checked out at ${elsewhere.path}.` }
-    }
-    if (this.branchWasThere(target.id, branch)) return { ok: true, branch, setAside, note: `${head} Branch ${branch} was kept: it was there before this session started on it.` }
-    const ahead = await gitBranchAhead(cwd, branch, this.host.trunkOf(target.projectId!) ?? 'HEAD')
-    if (ahead === null || ahead > 0) {
-      return { ok: true, branch, setAside, note: `${head} Branch ${branch} was kept${ahead ? ` because it has ${ahead} commit${ahead === 1 ? '' : 's'} the trunk lacks` : ''}.` }
-    }
-    try {
-      await this.deleteBranch(target.projectId, cwd, branch)
-    } catch (e) {
-      return { ok: true, branch, setAside, note: `${head} Branch ${branch} was left: ${errorMessage(e)}.` }
-    }
-    return { ok: true, branch, setAside, note: `${head} The merged branch ${branch} was removed.` }
   }
 }

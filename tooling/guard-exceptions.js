@@ -388,7 +388,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/apps/external/visibility.ts': 50,
     'packages/agent-host/src/dev-services/data-folder.ts': 50,
     'packages/agent-host/src/dev-services/git-attrib.ts': 39,
-    'packages/agent-host/src/dev-services/git-exec.ts': 40,
+    'packages/agent-host/src/dev-services/git-exec.ts': 39,
     'packages/agent-host/src/dev-services/grouped-child.ts': 45,
     'packages/agent-host/src/sessions/handoff/handoff-note-files.ts': 39,
     'packages/agent-host/src/kernel/json.ts': 52,

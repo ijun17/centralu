@@ -27,9 +27,6 @@ export type MovedCan = 'read' | 'stop' | 'none' | 'callApp' | 'reachApp' | 'answ
 /** `count` lines of one side a read did not show; `seq`: where the read that goes on starts */
 export type ReadStopped = { budget: number; count: number; side: 'older' | 'newer'; seq: number; viaHub: boolean }
 
-/** A worktree child whose background work still runs, by the work's names */
-export type WorkRunning = { name: string; sessionId: string; all: string; stoppable: string | null; other: string | null }
-
 /** Where a worktree started (W20 Note): the trunk as found (`ForkFact`), or a branch asked for; `why` null: the repository has no remote */
 export type ForkNote =
   | ForkFact
@@ -106,7 +103,6 @@ export type SessionTexts = {
   /** What the Assistant reads in place of another session's message */
   sessionMessage(from: { sessionId: string; name: string }): string
   rootApps: string
-  workRunning(fact: WorkRunning): string
   forkNote(fact: ForkNote): string
   /** Added to a "not a session" refusal, with its leading space */
   staleId(fact: StaleId): string

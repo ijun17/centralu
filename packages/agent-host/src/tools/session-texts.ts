@@ -112,12 +112,6 @@ export const SESSION_TEXTS: SessionTexts = {
         `Read them with ${call('sessions', 'read', { sessionId: shortId(from.sessionId) })} if you need them.`,
     ),
   rootApps: `Project apps are no longer attached by default: ${call('app', 'find')} finds them, and calling one reaches it.`,
-  workRunning: ({ name, sessionId, all, stoppable, other }) =>
-    [
-      `"${name}" has finished its turn, but its background work is still running: ${all}.`,
-      stoppable ? `${call('sessions', 'stop', { sessionId: shortId(sessionId) })} stops ${stoppable}.` : '',
-      other ? `${other} cannot be stopped from here: wait for it, or ask the child or the person to stop it.` : '',
-    ].filter(Boolean).join(' '),
   forkNote,
   staleId,
   notReadable: (id) => `Not a session you can read: ${id}`,

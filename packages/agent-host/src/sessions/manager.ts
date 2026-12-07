@@ -374,7 +374,7 @@ export class SessionManager {
     // Worktree folders a removal left part way (#2344); listed now, before this host can make one of its own
     this.worktreeSweep = this.worktree.worktrees.sweepLeftoverWorktrees().catch((e: Error) => console.error(`[worktree] the sweep of leftover worktrees stopped: ${e.message}`))
     // Recovery folders a purge moved aside and never finished with (#647): back for an entry still in the session archive, gone otherwise
-    // Not awaited here; a purge or restore waits for it, so neither reads the folder while it is still aside
+    // Not awaited here; a purge waits for it, so it never reads the folder while it is still aside
     this.recoveryRepair = this.worktree.repairWorktreeRecoveryRemovals((id) => store.trash.isTrashed(id)).catch((e) => console.error(`[archive] recovery folders left by an interrupted purge were not repaired: ${errorMessage(e)}`))
     /*
      * Merge detection also runs once at startup (#69) — a merge could have happened in a terminal
@@ -687,7 +687,6 @@ export class SessionManager {
         return self.adapters
       },
       interrupt: (id) => self.inputs.interrupt(id),
-      keptByStar: (id) => self.trash.keptByStar(id),
       mailPort: () => self.mail.hooks?.mail ?? null,
       roleMoved: (toId) => self.mail.hooks?.roleMoved?.(toId),
       compactEvent: (e, ended) => {
@@ -969,7 +968,6 @@ export class SessionManager {
       },
       toolProblem: (...a) => self.toolRegistry.toolProblem(...a),
       refusal: (...a) => self.toolRegistry.refusal(...a),
-      trashSession: (...a) => self.trash.trashSession(...a),
       archiveBusy: (...a) => self.trash.archiveBusy(...a),
       get trashing() {
         return self.trash.trashing

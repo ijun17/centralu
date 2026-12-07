@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 import type { SessionInfo } from '@cc/protocol'
 import { type SessionRecords } from './sessions.js'
 import type { MailboxRecords } from './mailbox.js'
-import { asObj, filled, isObj } from '../../kernel/json-value.js'
+import { asObj, filled } from '../../kernel/json-value.js'
 import { parseJson } from '../../kernel/json.js'
 import { SESSION_SETTING_OF } from './settings.js'
 import { HUB_SELF_KEY } from './store-keys.js'
@@ -19,16 +19,12 @@ import { STAMP_AHEAD_WINDOW_MS, stampAfter } from './archive-stamp.js'
  *   removeExternal   delete the tool's own conversation file (Claude JSONL, Codex rollout) when deleted for good
  *   removeWorktree   remove the session's worktree when deleted for good
  */
-/** A worktree's work saved before its folder went (dev-services/worktree-recovery.ts), as the trash keeps it */
-export type WorktreeRecovery = { snapshot: string; tip: string; changedFiles: number; commits: number }
-
 export type TrashRecord = {
   projectId: string | null
   projectName: string | null
   projectPath: string | null
   removeExternal: boolean
   removeWorktree: boolean
-  recovery?: WorktreeRecovery
 }
 
 /** One row of `listTrash` */
@@ -45,9 +41,6 @@ export type TrashedRow = {
   worktree: { path: string; branch: string } | null
 }
 
-const isWorktreeRecovery = (x: unknown): x is WorktreeRecovery =>
-  isObj(x) && typeof x.snapshot === 'string' && typeof x.tip === 'string' && typeof x.changedFiles === 'number' && typeof x.commits === 'number'
-
 /** A record written by an older or broken build reads as "keep everything" — deleting for good must be asked for */
 function parseTrashRecord(json: string | null): TrashRecord {
   // Unreadable, or JSON that is not an object (#850): the defaults below keep the files
@@ -58,7 +51,6 @@ function parseTrashRecord(json: string | null): TrashRecord {
     projectPath: filled(r.projectPath),
     removeExternal: r.removeExternal === true,
     removeWorktree: r.removeWorktree === true,
-    ...(isWorktreeRecovery(r.recovery) ? { recovery: r.recovery } : {}),
   }
 }
 

@@ -90,7 +90,6 @@ function runLine(r: TrashedRun): string {
 /** Why the archive did not take a session, from the reason word it named */
 const NOT_ARCHIVED: Record<string, string> = {
   busy: 'it is being deleted right now. Try again once that is done',
-  worktree_removing: 'its worktree is being removed right now. Try again once that is done',
 }
 
 function failureText(f: EmptyFailure): string {

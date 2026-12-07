@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { gitSummary } from './git.js'
-import { gitFetchBranch, gitWorktreeAdd, gitWorktreeDirty, gitWorktreeList, gitWorktreePrune, gitWorktreeRemove, resolveForkBase } from './git-worktree.js'
+import { gitFetchBranch, gitWorktreeAdd, gitWorktreeDirty, gitWorktreeList, gitWorktreeRemove, resolveForkBase } from './git-worktree.js'
 import { canonicalKey } from './path-guard.js'
 import { boundGit } from './git-exec.js'
 
@@ -132,7 +132,7 @@ describe('removing a worktree (#1655, #1560)', () => {
     install(path, join(root, 'outside'))
     // What git leaves when its delete stops: the entry and the `.git` file gone, the rest still there
     rmSync(join(path, '.git'))
-    await gitWorktreePrune(repo)
+    fixtureGit(repo, ['worktree', 'prune'])
     expect(await listed(path)).toBe(false)
 
     // Only inside Centralu's worktree folder: anywhere else an unlisted folder is not taken for a leftover

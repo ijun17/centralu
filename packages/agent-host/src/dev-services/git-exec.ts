@@ -27,7 +27,7 @@ export type GitIn = {
   readonly cwd: string
   readonly trusted: boolean
   run(args: string[], opts?: Omit<RunGitOptions, 'allowRepoPrograms'>): Promise<string>
-  stream(args: string[], onEntry: (entry: Buffer) => boolean, opts?: Pick<RunGitOptions, 'timeout' | 'filters'>): Promise<StreamGitEnd>
+  stream(args: string[], onEntry: (entry: Buffer) => boolean, opts?: Pick<RunGitOptions, 'timeout'>): Promise<StreamGitEnd>
 }
 
 /** Where a git read runs: a workspace's folder, or a folder named by its path alone, read as before trust */
@@ -59,44 +59,11 @@ export type RunGitOptions = {
   /** Added to the host's environment for this call (a clone's non-interactive settings, #515) */
   env?: Record<string, string>
   /**
-   * Shares one listing of each folder's filter drivers among the calls of one operation (`gitFilterListings`). The
-   * listing is keyed by folder alone and made without this call's `env`: calls that change which configuration git
-   * reads (`GIT_DIR`, `GIT_CONFIG_*`, `GIT_CONFIG_GLOBAL`, `HOME`) must not share one. `GIT_INDEX_FILE` does not.
-   */
-  filters?: GitFilterListings
-  /**
    * Ends git as a timeout does (SIGTERM so git takes its `index.lock` away, SIGKILL after a grace) when it
    * fires, and rejects with `aborted` (code `ABORT_ERR`): the person cancelling a commit or push still running (#1007).
    * Already fired, git is not started.
    */
   signal?: AbortSignal
-}
-
-/**
- * **One listing of the filter drivers per folder for one operation** (#368): without it every read before trust is
- * two git processes, and on windows-2022 each costs 100 ms or more.
- *
- * Sharing widens the window between listing and read to the calls that share it, so only calls that run no filter
- * share one; a call that reads the working tree through the filters (`add`, a working-tree `diff`, a checkout) takes a
- * listing made right before it (docs/security-boundaries/project-trust.md "Git before trust (#407)"). A listing that
- * fails is not kept: the next call lists again.
- */
-export type GitFilterListings = Map<string, Promise<string[]>>
-
-export function gitFilterListings(): GitFilterListings {
-  return new Map()
-}
-
-function listedFilterOverrides(cwd: string, listings: GitFilterListings): Promise<string[]> {
-  let listed = listings.get(cwd)
-  if (!listed) {
-    listed = filterOverrides(cwd)
-    listings.set(cwd, listed)
-    listed.catch(() => {
-      if (listings.get(cwd) === listed) listings.delete(cwd)
-    })
-  }
-  return listed
 }
 
 const DEFAULTS = { timeout: 10_000, maxBuffer: 32 * 1024 * 1024 }
@@ -162,10 +129,10 @@ async function filterOverrides(cwd: string): Promise<string[]> {
 }
 
 /** The full argument list for one call — exported for tests that check what git received */
-export async function gitArgv(cwd: string, args: string[], allowRepoPrograms = false, filters?: GitFilterListings): Promise<string[]> {
+export async function gitArgv(cwd: string, args: string[], allowRepoPrograms = false): Promise<string[]> {
   if (allowRepoPrograms) return [...BASE, ...args]
   const [sub = '', ...rest] = args
-  const overrides = await (filters ? listedFilterOverrides(cwd, filters) : filterOverrides(cwd))
+  const overrides = await filterOverrides(cwd)
   return [...BASE, ...LOCKED, ...overrides, sub, ...(LOCKED_SUBCOMMAND[sub] ?? []), ...rest]
 }
 
@@ -243,7 +210,7 @@ export async function stopGitChildren(graceMs = GIT_STOP_GRACE_MS): Promise<void
  * for as long as it runs.
  */
 export async function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): Promise<string> {
-  const argv = await gitArgv(cwd, args, opts.allowRepoPrograms, opts.filters)
+  const argv = await gitArgv(cwd, args, opts.allowRepoPrograms)
   if (opts.signal?.aborted) throw gitCancelled()
   const timeout = opts.timeout ?? DEFAULTS.timeout
   // An open standard input, closed at once when there is nothing to give: git reads its end as it always did
@@ -300,9 +267,9 @@ export async function streamGit(
   cwd: string,
   args: string[],
   onEntry: (entry: Buffer) => boolean,
-  opts: Pick<RunGitOptions, 'allowRepoPrograms' | 'timeout' | 'filters'> = {},
+  opts: Pick<RunGitOptions, 'allowRepoPrograms' | 'timeout'> = {},
 ): Promise<StreamGitEnd> {
-  const argv = await gitArgv(cwd, args, opts.allowRepoPrograms, opts.filters)
+  const argv = await gitArgv(cwd, args, opts.allowRepoPrograms)
   let rest: Buffer = Buffer.alloc(0)
   let stopped = false
   const r = await realOs().processes.run(programPath('git'), argv, {

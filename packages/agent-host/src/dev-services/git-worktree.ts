@@ -330,19 +330,6 @@ export async function gitWorktreeRemove(
 }
 
 /**
- * How many commits `branch` holds that `trunk` does not (#715): what deleting the branch would lose. null when it
- * cannot be told (the branch or the trunk is not there), which a caller must read as "keep the branch".
- */
-export async function gitBranchAhead(repoCwd: string, branch: string, trunk: string): Promise<number | null> {
-  try {
-    const n = Number((await git(repoCwd, ['rev-list', '--count', `${trunk}..refs/heads/${branch}`])).trim())
-    return Number.isFinite(n) ? n : null
-  } catch {
-    return null
-  }
-}
-
-/**
  * How many commits of a worktree's own neither a remote nor the trunk has (#1161 item 3): what removing the worktree and
  * its branch would lose for good. Its own: those its checkout is on now (`head`, a commit id) and those of the branch
  * made for it, which the agent may have moved off. Read in the repository, against every remote-tracking ref as last
@@ -407,7 +394,3 @@ export async function gitWorktreeList(repoCwd: string): Promise<WorktreeEntry[]>
   })
 }
 
-/** Cleans up only the registration of a worktree that is gone (does not delete the directory) */
-export async function gitWorktreePrune(repoCwd: string): Promise<void> {
-  await git(repoCwd, ['worktree', 'prune'])
-}

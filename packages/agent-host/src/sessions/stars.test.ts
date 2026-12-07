@@ -5,6 +5,7 @@ import { Store } from '../dev-services/store.js'
 import { namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { shortId } from '../kernel/session-ref.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
@@ -130,11 +131,10 @@ describe('a starred session is not archived until its star is off', () => {
 describe('an archive refused while the session is busy in the archive', () => {
   it("answers the agent in the tools' words, never the archive's sentence, and moves nothing", async () => {
     const s = await create(false)
-    mgr.worktrees.worktreeCleanup.set(s.id, dir)
+    vi.spyOn(mgr.archive.trash, 'trashSession').mockRejectedValueOnce(rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } }))
     const r = await mgr.runCentraluTool((await mgr.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(s.id) } })
-    expect(r).toMatchObject({ isError: true, text: expect.stringMatching(/was not archived: its worktree is being removed right now\. Try again once that is done\.$/) })
-    expect(r).not.toMatchObject({ text: expect.stringContaining('The session worktree is being removed') })
+    expect(r).toMatchObject({ isError: true, text: expect.stringMatching(/was not archived: it is being deleted right now\. Try again once that is done\.$/) })
+    expect(r).not.toMatchObject({ text: expect.stringContaining('That session is already being deleted') })
     expect(store.trash.isTrashed(s.id)).toBe(false)
-    mgr.worktrees.worktreeCleanup.delete(s.id)
   })
 })

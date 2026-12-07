@@ -19,7 +19,6 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
-  truncateSync,
   writeFileSync,
   renameSync,
 } from 'node:fs'
@@ -28,13 +27,10 @@ import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import type { NormalizedEvent, SessionInfo, ToolName, TrashedSession } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
-import { WORKTREE_RECOVERY_MAX_BYTES, worktreeRecoveryDir } from './worktree-recovery.js'
-// The manager hands out the module's port; a child's cleanup, which no caller outside the module has, is the class's
-import type { WorktreeSessions } from './worktree-sessions.js'
+import { worktreeRecoveryDir } from './worktree-recovery.js'
 import { Store } from '../../dev-services/store.js'
 import { HostSessionManager } from '../../host-session-manager.js'
 import { createRpcHandler } from '../../rpc.js'
-import { SLOW } from '../../../../../tooling/test-timing.js'
 import { CwdFiledAdapter, FakeAdapter, managerWorld, wtRow } from '../manager.test-helpers.js'
 import { trustedProject } from '../trusted-project.test-helpers.js'
 import { itSymlink, linkDir } from '../../link.test-helpers.js'
@@ -557,20 +553,6 @@ describe('worktree sessions', () => {
       expect(git(repo, 'worktree', 'list', '--porcelain')).not.toMatch(/branch refs\/heads\/mine/)
     })
 
-    it("a session's cleanup keeps a branch that was there before it, the trunk included, and removes only its worktree", async () => {
-      git(repo, 'checkout', '-q', '-b', 'elsewhere')
-      for (const branch of ['main', 'pr/kept']) {
-        if (branch !== 'main') git(repo, 'branch', branch, 'main')
-        const tip = git(repo, 'rev-parse', `refs/heads/${branch}`)
-        const s = await start(branch)
-        const r = await (wtMgr.worktrees as WorktreeSessions).cleanUpWorktreeChild(wtMgr.listSessions().find((x) => x.id === s.id)!)
-
-        expect(r).toMatchObject({ ok: true, note: expect.stringMatching(/was kept: it was there before/) })
-        expect(git(repo, 'rev-parse', `refs/heads/${branch}`)).toBe(tip)
-        expect(existsSync(s.worktree!.path)).toBe(false)
-      }
-    })
-
     it("keeps an archived session's worktree with local commits when there is no remote to compare with", async () => {
       git(repo, 'remote', 'remove', 'origin')
       const old = await start('local/only')
@@ -951,185 +933,87 @@ describe('worktree sessions', () => {
     expect(checked()).not.toContain(landed.id)
   })
 
-  describe("cleaning up a started agent's worktree keeps local work in the session archive (#608)", () => {
-    const g = (dir: string, args: string[]) =>
-      execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'maintenance.auto=false', ...args], { cwd: dir, encoding: 'utf8' })
-
-    const makeChild = async (branch: string, preset: 'ask' | 'auto' = 'ask') => {
+  describe('a recovery snapshot an earlier build kept goes with its entry, and a crashed purge is repaired (#608, #647)', () => {
+    const makeChild = async (branch: string) => {
       const parent = await create(false)
-      await wtMgr.updateSettings(parent.id, { permissionPreset: preset })
       const s = await wtMgr.createSession({
-        projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: preset, worktree: true, worktreeBranch: branch, askedBy: parent.id,
+        projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', worktree: true, worktreeBranch: branch, askedBy: parent.id,
       })
-      return { s, managerId: parent.id }
-    }
-    /** A worktree child's cleanup, its work saved as a recovery first (#608): an archive keeps the worktree, so the cleanup is called itself */
-    const remove = async (s: SessionInfo, _parent: string, m: HostSessionManager = wtMgr): Promise<{ isError?: true; text: string; setAside?: { commits: number; changedFiles: number } }> => {
-      const now = m.listSessions().find((x) => x.id === s.id) ?? s
-      const r = await (m.worktrees as WorktreeSessions).cleanUpWorktreeChild(now)
-      return r.ok ? { text: [r.warning, r.note].filter(Boolean).join(' '), setAside: r.setAside } : { isError: true, text: r.error }
+      return { s }
     }
     /** `sessions archive` as the agent calls it: the role table decides who may */
     const archiveBy = (s: SessionInfo, by: string) => wtMgr.runCentraluTool(by, 'sessions', { action: 'archive', args: { sessionId: s.id } })
-    const saved = (s: SessionInfo) => {
-      const recovery = store.trash.trashedSession(s.id)!.record.recovery!
-      return { recovery, dir: join(worktreeRecoveryDir(s.id), recovery.snapshot) }
+    /**
+     * A recovery snapshot an earlier build kept for an archived child (#608): capture ended with the agent's removal of its
+     * worktree child (#2682), so the test archives the child and plants the folder that build left
+     */
+    const archivedWithSnapshot = async (s: SessionInfo) => {
+      await wtMgr.trash.trashSession(s.id)
+      const dir = join(worktreeRecoveryDir(s.id), randomUUID())
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'snapshot.json'), '{}')
+      writeFileSync(join(dir, '0.patch'), Buffer.alloc(200))
+      return dir
     }
+    /** What the recovery folder holds under a session's id: its own folder, or one a purge moved aside (`<id>.purging-…`) */
+    const recoveryLeft = (id: string) => readdirSync(join(worktreeRecoveryDir(id), '..')).filter((name) => name.startsWith(id))
 
-    const inRecoveryFolder = async (run: () => Promise<void>) => {
-      const previous = process.env.CC_DATA_DIR
-      // Backslashes reproduce Windows JSON escaping on every OS, without a fake filesystem.
-      vi.stubEnv('CC_DATA_DIR', join(root, 'recovery\\files'))
-      try {
-        await run()
-      } finally {
-        vi.stubEnv('CC_DATA_DIR', previous)
-      }
-    }
-
-    it.each(['ask', 'auto'] as const)('keeps tracked, untracked, binary and staged work under %s until the session is deleted for good', async (preset) => inRecoveryFolder(async () => {
-      const { s, managerId } = await makeChild(`feat/dirty-${preset}`, preset)
-      writeFileSync(join(s.worktree!.path, 'a.txt'), 'staged version\n')
-      g(s.worktree!.path, ['add', 'a.txt'])
-      writeFileSync(join(s.worktree!.path, 'a.txt'), 'working version\n')
-      writeFileSync(join(s.worktree!.path, 'new file.txt'), 'untracked\n')
-      writeFileSync(join(s.worktree!.path, 'binary.dat'), Buffer.from([0, 255, 1, 128]))
-      writeFileSync(join(s.worktree!.path, '.gitignore'), 'ignored.txt\n')
-      writeFileSync(join(s.worktree!.path, 'ignored.txt'), 'not kept\n')
-
-      const dispose = vi.spyOn(adapter.handleOf(s.id)!, 'dispose')
-      const r = await remove(s, managerId)
-      expect(r.isError).not.toBe(true)
-      expect(r.setAside).toMatchObject({ commits: 0, changedFiles: 4 })
-      expect(dispose).toHaveBeenCalledOnce()
-      expect(existsSync(s.worktree!.path)).toBe(false)
-      expect(() => g(repo, ['rev-parse', '--verify', `refs/heads/${s.worktree!.branch}`])).toThrow()
-      const { recovery, dir } = saved(s)
-      expect((await wtMgr.trash.readTrashed(s.id, 100)).some((m) => typeof (m.payload as { text?: unknown }).text === 'string' && (m.payload as { text: string }).text.includes(worktreeRecoveryDir(s.id)))).toBe(true)
-      expect(readFileSync(join(dir, '0.patch'), 'utf8')).not.toContain('not kept')
-      expect(readFileSync(join(dir, '0.staged.patch'), 'utf8')).toContain('staged version')
-      expect((await wtMgr.archive.archived()).sessions.find((t) => t.id === s.id)!.bytes).toBeGreaterThan(100)
-
-      expect(recovery.changedFiles).toBe(4)
-      // The recovery files stay until the final purge
-      expect(existsSync(dir)).toBe(true)
-      expect(await wtMgr.trash.emptyTrash()).toEqual({ purged: 1, failed: [] })
-      expect(existsSync(worktreeRecoveryDir(s.id))).toBe(false)
-    }), 15_000 * SLOW)
-
-    it('keeps unmerged commits in a self-contained bundle', async () => {
-      const { s, managerId } = await makeChild('feat/unmerged')
-      writeFileSync(join(s.worktree!.path, 'work.txt'), 'done\n')
-      g(s.worktree!.path, ['add', '.'])
-      g(s.worktree!.path, ['commit', '-qm', 'work'])
-      const tip = g(s.worktree!.path, ['rev-parse', 'HEAD']).trim()
-      const r = await remove(s, managerId)
-      expect(r.isError).not.toBe(true)
-      expect(r.setAside).toMatchObject({ commits: 1, changedFiles: 0 })
-      const { dir } = saved(s)
-      expect(existsSync(join(dir, '0.bundle'))).toBe(true)
-      const clone = join(root, 'from-bundle')
-      g(root, ['clone', '-q', '-c', 'core.autocrlf=false', join(dir, '0.bundle'), clone])
-      expect(g(clone, ['rev-parse', 'HEAD']).trim()).toBe(tip)
-    })
-
-    it('sets nothing aside for clean, merged work', async () => {
-      const { s, managerId } = await makeChild('feat/merged')
-      writeFileSync(join(s.worktree!.path, 'work.txt'), 'done\n')
-      g(s.worktree!.path, ['add', '.'])
-      g(s.worktree!.path, ['commit', '-qm', 'work'])
-      g(repo, ['merge', '-q', '--no-ff', 'feat/merged'])
-      const r = await remove(s, managerId)
-      expect(r.isError).not.toBe(true)
-      expect(r.text).not.toContain('kept')
-      const { recovery, dir } = saved(s)
-      expect(recovery).toMatchObject({ changedFiles: 0, commits: 0 })
-      expect(readdirSync(dir)).toEqual(['snapshot.json'])
-    })
-
-    it('preserves commits conservatively when the trunk cannot be read, including commits after a squash merge', async () => {
-      const { s, managerId } = await makeChild('feat/squash')
-      writeFileSync(join(s.worktree!.path, 'work.txt'), 'done\n')
-      g(s.worktree!.path, ['add', '.'])
-      g(s.worktree!.path, ['commit', '-qm', 'work'])
-      wtMgr.prLookup = async () => ({ number: 9, state: 'merged', url: 'https://github.com/x/y/pull/9', headOid: 'earlier-tip' })
-      store.projects.setWorktreeTrunk(project.id, 'missing-trunk')
-      expect((await remove(s, managerId)).isError).not.toBe(true)
-      expect(saved(s).recovery.commits).toBe(2)
-      expect(existsSync(join(saved(s).dir, '0.bundle'))).toBe(true)
-    })
-
-    it('keeps submodule files and commits as separate patches and bundles', async () => {
-      const source = join(root, 'module-source')
-      g(root, ['init', '-q', '-b', 'main', source])
-      writeFileSync(join(source, 'module.txt'), 'committed\n')
-      g(source, ['add', '.'])
-      g(source, ['commit', '-qm', 'module init'])
-      g(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', source, 'nested'])
-      g(repo, ['commit', '-qm', 'add submodule'])
-      const { s, managerId } = await makeChild('feat/submodule')
-      const nested = join(s.worktree!.path, 'nested')
-      g(s.worktree!.path, ['-c', 'protocol.file.allow=always', 'submodule', 'update', '--init'])
-      writeFileSync(join(nested, 'module.txt'), 'local commit\n')
-      g(nested, ['add', '.'])
-      g(nested, ['commit', '-qm', 'module work'])
-      writeFileSync(join(nested, 'untracked.txt'), 'local files\n')
-      expect((await remove(s, managerId)).isError).not.toBe(true)
-      expect(existsSync(s.worktree!.path)).toBe(false)
-      const { dir } = saved(s)
-      expect(readFileSync(join(dir, '1.patch'), 'utf8')).toContain('local files')
-      expect(existsSync(join(dir, '1.bundle'))).toBe(true)
-    }, 15_000 * SLOW)
-
-    it('refuses a working child, and refuses removal when its process cannot be disposed', async () => {
-      const { s, managerId } = await makeChild('feat/still-working')
-      adapter.handleOf(s.id)!.emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
-      expect((await remove(s, managerId)).text).toContain('still working')
-      adapter.handleOf(s.id)!.emitEvent({ type: 'state_change', sessionId: s.id, state: 'idle' })
-      vi.spyOn(adapter.handleOf(s.id)!, 'dispose').mockRejectedValueOnce(new Error('process did not stop'))
-      expect((await remove(s, managerId)).text).toContain('process did not stop')
-      expect(existsSync(s.worktree!.path)).toBe(true)
+    it('a purge removes the recovery folder once the rows are gone, and leaves nothing aside (#647)', async () => {
+      const { s } = await makeChild('feat/purge-done')
+      await archivedWithSnapshot(s)
+      await wtMgr.archive.purgeSession(s.id)
       expect(store.trash.isTrashed(s.id)).toBe(false)
+      expect(recoveryLeft(s.id)).toEqual([])
     })
 
-    it('blocks concurrent input until disposal and cleanup finish', async () => {
-      const { s, managerId } = await makeChild('feat/race')
-      let release!: () => void
-      let entered!: () => void
-      const waiting = new Promise<void>((r) => { entered = r })
-      vi.spyOn(adapter.handleOf(s.id)!, 'dispose').mockImplementationOnce(async () => {
-        entered()
-        await new Promise<void>((r) => { release = r })
+    it("a purge waits for the start's repair of a folder a crashed purge left aside, so the folder never outlives its entry (#647)", async () => {
+      const { s } = await makeChild('feat/purge-after-repair')
+      await archivedWithSnapshot(s)
+      renameSync(worktreeRecoveryDir(s.id), `${worktreeRecoveryDir(s.id)}.purging-1`)
+      await wtMgr.tenure.disposeAll()
+      // The next start's repair, held until the test lets it go
+      const recoveryModule = await import('./worktree-recovery.js')
+      const repair = recoveryModule.repairWorktreeRecoveryRemovals
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      vi.spyOn(recoveryModule, 'repairWorktreeRecoveryRemovals').mockImplementationOnce(async (trashed) => {
+        await held
+        await repair(trashed)
       })
-      const deletion = remove(s, managerId)
-      await waiting
-      expect(existsSync(s.worktree!.path)).toBe(true)
-      await expect(wtMgr.inputs.send(s.id, 'keep working')).rejects.toThrow('being removed')
-      await expect(wtMgr.processes.resumeSession(s.id)).rejects.toThrow('being removed')
-      release()
-      expect((await deletion).isError).not.toBe(true)
+      const rows = vi.spyOn(store.trash, 'purgeSession')
+      const next = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
+      try {
+        const purge = next.archive.purgeSession(s.id)
+        // Every step a purge takes without the repair is done within this turn; the rows are still there
+        await new Promise((resolve) => setImmediate(resolve))
+        expect(rows).not.toHaveBeenCalled()
+        release()
+        await purge
+        expect(store.trash.isTrashed(s.id)).toBe(false)
+        expect(recoveryLeft(s.id)).toEqual([])
+      } finally {
+        rows.mockRestore()
+        await next.tenure.disposeAll()
+      }
     })
 
     it('keeps the recovery entry retryable if its files cannot be removed', async () => {
-      const { s, managerId } = await makeChild('feat/purge-error')
-      writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
-      expect((await remove(s, managerId)).isError).not.toBe(true)
+      const { s } = await makeChild('feat/purge-error')
+      const dir = await archivedWithSnapshot(s)
       const recoveryModule = await import('./worktree-recovery.js')
       const cleanup = vi.spyOn(recoveryModule, 'stageWorktreeRecoveryRemoval').mockRejectedValueOnce(new Error('cannot remove recovery files'))
       const result = await wtMgr.trash.emptyTrash()
       expect(result.purged).toBe(0)
       expect(result.failed[0]!.error).toContain('cannot remove recovery files')
       expect(store.trash.isTrashed(s.id)).toBe(true)
-      expect(existsSync(saved(s).dir)).toBe(true)
+      expect(existsSync(dir)).toBe(true)
       cleanup.mockRestore()
       expect(await wtMgr.trash.emptyTrash()).toEqual({ purged: 1, failed: [] })
     })
 
     it('keeps the recovery files and the session archive entry when the database step of a purge fails (#647)', async () => {
-      const { s, managerId } = await makeChild('feat/purge-db-error')
-      writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
-      expect((await remove(s, managerId)).isError).not.toBe(true)
-      const { dir } = saved(s)
+      const { s } = await makeChild('feat/purge-db-error')
+      const dir = await archivedWithSnapshot(s)
       const purge = vi.spyOn(store.trash, 'purgeSession').mockRejectedValueOnce(new Error('database locked'))
       await expect(wtMgr.archive.purgeSession(s.id)).rejects.toThrow('database locked')
       purge.mockRestore()
@@ -1140,98 +1024,11 @@ describe('worktree sessions', () => {
       expect(existsSync(worktreeRecoveryDir(s.id))).toBe(false)
     })
 
-    it('refuses to remove a worktree while another live session works inside it (#647)', async () => {
-      const { s, managerId } = await makeChild('feat/occupied-worktree')
-      // The child's own helper, started without a worktree: it works in the child's folder
-      const helper = await wtMgr.createSession({ projectId: project.id, cwd: join(s.worktree!.path, 'packages'), tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
-      wtMgr.rename(helper.id, 'helper')
-      // A session in a sibling folder whose name merely starts the same way is not inside
-      const sibling = await wtMgr.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask' })
-      wtMgr.rename(sibling.id, 'sibling')
-      store.sessions.setSessionCwd(sibling.id, `${s.worktree!.path}-old`)
-      const r = await remove(s, managerId)
-      expect(r.isError).toBe(true)
-      expect(r.text).toContain(`"helper" is still in the worktree of "${s.name}"`)
-      expect(r.text).not.toContain('sibling')
-      expect(existsSync(s.worktree!.path)).toBe(true)
-      expect(store.trash.isTrashed(s.id)).toBe(false)
-      expect(wtMgr.listSessions().find((x) => x.id === s.id)!.live).toBe(true)
-      await wtMgr.trash.trashSession(helper.id)
-      expect((await remove(s, managerId)).isError).not.toBe(true)
-      expect(existsSync(s.worktree!.path)).toBe(false)
-    })
-
-    it('counts a session asleep in the worktree after a host restart (#647)', async () => {
-      const { s, managerId } = await makeChild('feat/asleep-occupant')
-      const helper = await wtMgr.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
-      wtMgr.rename(helper.id, 'helper')
-      await wtMgr.tenure.disposeAll()
-      const next = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
-      try {
-        expect(next.listSessions().find((x) => x.id === helper.id)!.live).toBe(false)
-        const r = await remove(s, managerId, next)
-        expect(r.isError).toBe(true)
-        expect(r.text).toContain('"helper" is still in the worktree')
-        expect(existsSync(s.worktree!.path)).toBe(true)
-        expect(store.trash.isTrashed(s.id)).toBe(false)
-        await next.trash.trashSession(helper.id)
-        expect((await remove(s, managerId, next)).isError).not.toBe(true)
-        expect(existsSync(s.worktree!.path)).toBe(false)
-      } finally {
-        await next.tenure.disposeAll()
-      }
-    })
-
-    it('keeps the worktree when a session comes into it during the snapshot (#647)', async () => {
-      const { s, managerId } = await makeChild('feat/late-occupant')
-      writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
-      const helper = await wtMgr.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
-      wtMgr.rename(helper.id, 'helper')
-      const recoveryModule = await import('./worktree-recovery.js')
-      const save = recoveryModule.saveWorktreeRecovery
-      let release!: () => void
-      const gate = new Promise<void>((resolve) => { release = resolve })
-      const snapshot = vi.spyOn(recoveryModule, 'saveWorktreeRecovery').mockImplementationOnce(async (...args) => {
-        await gate
-        return save(...args)
-      })
-      const agent = remove(s, managerId)
-      await vi.waitFor(() => expect(snapshot).toHaveBeenCalledOnce())
-      store.sessions.setSessionCwd(helper.id, s.worktree!.path)
-      release()
-      const r = await agent
-      snapshot.mockRestore()
-      expect(r.isError).toBe(true)
-      expect(r.text).toContain('"helper" is still in the worktree')
-      expect(existsSync(s.worktree!.path)).toBe(true)
-      expect(store.trash.isTrashed(s.id)).toBe(false)
-      expect(readFileSync(join(s.worktree!.path, 'wip'), 'utf8')).toBe('local\n')
-    })
-
-    it('keeps the worktree when a session comes into it while the child is trashed (#647)', async () => {
-      const { s, managerId } = await makeChild('feat/occupant-after-trash')
-      const helper = await wtMgr.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
-      wtMgr.rename(helper.id, 'helper')
-      const trash = wtMgr.trash.trashSession.bind(wtMgr.trash)
-      vi.spyOn(wtMgr.trash, 'trashSession').mockImplementationOnce(async (...args) => {
-        await trash(...args)
-        store.sessions.setSessionCwd(helper.id, s.worktree!.path)
-      })
-      const r = await remove(s, managerId)
-      expect(r.isError).not.toBe(true)
-      expect(r.text).toContain('"helper" is still in the worktree')
-      expect(store.trash.isTrashed(s.id)).toBe(true)
-      expect(existsSync(s.worktree!.path)).toBe(true)
-      expect(g(repo, ['rev-parse', '--verify', 'refs/heads/feat/occupant-after-trash']).trim()).toBeTruthy()
-    })
-
     it('puts recovery folders a crashed purge left aside back at the next start, and removes those of purged entries (#647)', async () => {
       const kept = await makeChild('feat/purge-crash-kept')
-      writeFileSync(join(kept.s.worktree!.path, 'wip'), 'kept\n')
-      expect((await remove(kept.s, kept.managerId)).isError).not.toBe(true)
+      const keptDir = await archivedWithSnapshot(kept.s)
       const gone = await makeChild('feat/purge-crash-gone')
-      writeFileSync(join(gone.s.worktree!.path, 'wip'), 'gone\n')
-      expect((await remove(gone.s, gone.managerId)).isError).not.toBe(true)
+      await archivedWithSnapshot(gone.s)
       // A crash between the move aside and the database step, and one after it
       renameSync(worktreeRecoveryDir(kept.s.id), `${worktreeRecoveryDir(kept.s.id)}.purging-1`)
       renameSync(worktreeRecoveryDir(gone.s.id), `${worktreeRecoveryDir(gone.s.id)}.purging-2`)
@@ -1240,7 +1037,7 @@ describe('worktree sessions', () => {
       const next = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
       try {
         await vi.waitFor(() => expect(existsSync(`${worktreeRecoveryDir(gone.s.id)}.purging-2`)).toBe(false))
-        await vi.waitFor(() => expect(existsSync(saved(kept.s).dir)).toBe(true))
+        await vi.waitFor(() => expect(existsSync(keptDir)).toBe(true))
         expect(existsSync(`${worktreeRecoveryDir(kept.s.id)}.purging-1`)).toBe(false)
       } finally {
         await next.tenure.disposeAll()
@@ -1248,9 +1045,8 @@ describe('worktree sessions', () => {
     })
 
     it('says so when the recovery folder cannot be put back after a failed purge, and repairs it at the next start (#647)', async () => {
-      const { s, managerId } = await makeChild('feat/purge-abort-error')
-      writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
-      expect((await remove(s, managerId)).isError).not.toBe(true)
+      const { s } = await makeChild('feat/purge-abort-error')
+      const dir = await archivedWithSnapshot(s)
       const recoveryModule = await import('./worktree-recovery.js')
       const stage = recoveryModule.stageWorktreeRecoveryRemoval
       vi.spyOn(recoveryModule, 'stageWorktreeRecoveryRemoval').mockImplementationOnce(async (id) => {
@@ -1270,154 +1066,9 @@ describe('worktree sessions', () => {
       await wtMgr.tenure.disposeAll()
       const next = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
       try {
-        await vi.waitFor(() => expect(existsSync(saved(s).dir)).toBe(true))
+        await vi.waitFor(() => expect(existsSync(dir)).toBe(true))
       } finally {
         await next.tenure.disposeAll()
-      }
-    })
-
-    it('refuses worktree cleanup while a sidebar delete is under way, keeping the worktree (#647)', async () => {
-      const { s, managerId } = await makeChild('feat/sidebar-race')
-      writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
-      let release!: () => void
-      const gate = new Promise<void>((resolve) => { release = resolve })
-      const dispose = vi.spyOn(adapter.handleOf(s.id)!, 'dispose').mockImplementation(() => gate)
-      const sidebar = wtMgr.trash.trashSession(s.id)
-      await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
-      const agent = remove(s, managerId)
-      release()
-      const [r] = await Promise.all([agent, sidebar])
-      expect(r.isError).toBe(true)
-      expect(r.text).toContain('already being deleted')
-      expect(store.trash.isTrashed(s.id)).toBe(true)
-      expect(store.trash.trashedSession(s.id)!.record.recovery).toBeUndefined()
-      expect(existsSync(s.worktree!.path)).toBe(true)
-      expect(readFileSync(join(s.worktree!.path, 'wip'), 'utf8')).toBe('local\n')
-      expect(g(repo, ['rev-parse', '--verify', 'refs/heads/feat/sidebar-race']).trim()).toBeTruthy()
-      expect(existsSync(worktreeRecoveryDir(s.id))).toBe(false)
-    })
-
-    it('leaves the worktree and branch intact when recovery capture fails', async () => {
-      const { s, managerId } = await makeChild('feat/capture-error')
-      writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
-      const recoveryModule = await import('./worktree-recovery.js')
-      const snapshot = vi.spyOn(recoveryModule, 'saveWorktreeRecovery').mockRejectedValueOnce(new Error('disk full'))
-      expect((await remove(s, managerId)).text).toContain('disk full')
-      expect(readFileSync(join(s.worktree!.path, 'wip'), 'utf8')).toBe('local\n')
-      expect(g(repo, ['rev-parse', '--verify', 'feat/capture-error']).trim()).toBeTruthy()
-      expect(store.trash.isTrashed(s.id)).toBe(false)
-      expect(wtMgr.listSessions().find((x) => x.id === s.id)!.live).toBe(false)
-      snapshot.mockRestore()
-    })
-
-    it('review: saves a text patch larger than the old stdout buffer limit', async () => {
-      const { s, managerId } = await makeChild('feat/large-text-patch')
-      const bytes = Buffer.alloc(33 * 1024 * 1024, 0x61)
-      const path = join(s.worktree!.path, 'text.txt')
-      writeFileSync(path, bytes)
-      expect((await remove(s, managerId)).isError).not.toBe(true)
-      expect(lstatSync(join(saved(s).dir, '0.patch')).size).toBeGreaterThan(32 * 1024 * 1024)
-    }, 30_000 * SLOW)
-
-    it.each([-1, 0, 1])('review: enforces the input cap at the limit plus %i bytes before any git add', async (delta) => {
-      const { s, managerId } = await makeChild('feat/too-large')
-      const path = join(s.worktree!.path, 'large.bin')
-      writeFileSync(path, '')
-      truncateSync(path, WORKTREE_RECOVERY_MAX_BYTES - readFileSync(join(s.worktree!.path, 'a.txt')).length + delta)
-      const index = g(s.worktree!.path, ['ls-files', '--stage'])
-      const gitModule = await import('../../dev-services/git-exec.js')
-      const git = vi.spyOn(gitModule, 'runGit')
-      try {
-        const r = await remove(s, managerId)
-        if (delta > 0) {
-          expect(r.isError).toBe(true)
-          expect(r.text).toContain('256 MiB input limit')
-          expect(git.mock.calls.some(([, args]) => args[0] === 'add')).toBe(false)
-          expect(existsSync(path)).toBe(true)
-          expect(g(s.worktree!.path, ['ls-files', '--stage'])).toBe(index)
-          expect(store.trash.isTrashed(s.id)).toBe(false)
-        } else {
-          expect(r.isError).not.toBe(true)
-          expect(git.mock.calls.some(([, args]) => args[0] === 'add')).toBe(true)
-          expect(saved(s).recovery.changedFiles).toBe(1)
-        }
-      } finally {
-        git.mockRestore()
-      }
-    }, 30_000 * SLOW)
-
-    it.each(['switched', 'detached'] as const)('review: bundles both HEAD and the stored branch when the child is %s', async (mode) => {
-      const { s, managerId } = await makeChild(`feat/stored-${mode}`)
-      writeFileSync(join(s.worktree!.path, 'stored.txt'), 'stored branch work\n')
-      g(s.worktree!.path, ['add', '.'])
-      g(s.worktree!.path, ['commit', '-qm', 'stored branch work'])
-      const storedTip = g(s.worktree!.path, ['rev-parse', 'HEAD']).trim()
-      g(s.worktree!.path, ['checkout', '-q', '-b', 'different', 'main'])
-      writeFileSync(join(s.worktree!.path, 'head.txt'), 'HEAD work\n')
-      g(s.worktree!.path, ['add', '.'])
-      g(s.worktree!.path, ['commit', '-qm', 'different HEAD work'])
-      const head = g(s.worktree!.path, ['rev-parse', 'HEAD']).trim()
-      if (mode === 'detached') {
-        g(s.worktree!.path, ['checkout', '-q', '--detach'])
-        g(repo, ['branch', '-D', 'different'])
-      }
-      expect((await remove(s, managerId)).isError).not.toBe(true)
-      const { recovery, dir } = saved(s)
-      expect(recovery.commits).toBe(2)
-      expect(g(repo, ['branch', '--list', s.worktree!.branch])).toBe('')
-      const recovered = join(root, 'recover-both')
-      g(root, ['init', '-q', recovered])
-      g(recovered, ['fetch', join(dir, '0.bundle'), 'HEAD:refs/heads/saved-head', `refs/heads/${s.worktree!.branch}:refs/heads/saved-branch`])
-      expect(g(recovered, ['rev-parse', 'saved-head']).trim()).toBe(head)
-      expect(g(recovered, ['rev-parse', 'saved-branch']).trim()).toBe(storedTip)
-      expect(g(recovered, ['show', 'saved-branch:stored.txt'])).toBe('stored branch work\n')
-    })
-
-    it('review: bundles a local submodule commit already recorded by the child superproject commit', async () => {
-      const source = join(root, 'module-source')
-      g(root, ['init', '-q', '-b', 'main', source])
-      writeFileSync(join(source, 'module.txt'), 'initial\n')
-      g(source, ['add', '.'])
-      g(source, ['commit', '-qm', 'initial module'])
-      g(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', source, 'nested'])
-      g(repo, ['commit', '-qm', 'initial submodule'])
-      const { s, managerId } = await makeChild('feat/recorded-module')
-      g(s.worktree!.path, ['-c', 'protocol.file.allow=always', 'submodule', 'update', '--init'])
-      const nested = join(s.worktree!.path, 'nested')
-      writeFileSync(join(nested, 'module.txt'), 'local S\n')
-      g(nested, ['add', '.'])
-      g(nested, ['commit', '-qm', 'local S'])
-      const tip = g(nested, ['rev-parse', 'HEAD']).trim()
-      const moduleDir = g(nested, ['rev-parse', '--absolute-git-dir']).trim()
-      g(s.worktree!.path, ['add', 'nested'])
-      g(s.worktree!.path, ['commit', '-qm', 'record local S in superproject'])
-      expect((await remove(s, managerId)).isError).not.toBe(true)
-      const { recovery, dir } = saved(s)
-      expect(recovery.commits).toBe(2)
-      expect(existsSync(moduleDir)).toBe(false)
-      const recovered = join(root, 'recover-module')
-      g(root, ['clone', '-q', '-c', 'core.autocrlf=false', join(dir, '1.bundle'), recovered])
-      expect(g(recovered, ['rev-parse', 'HEAD']).trim()).toBe(tip)
-      expect(readFileSync(join(recovered, 'module.txt'), 'utf8')).toBe('local S\n')
-    }, 15_000 * SLOW)
-
-    it.each(['worktree', 'branch'] as const)('review: reports deleted with a warning when %s removal fails after trashing', async (failure) => {
-      const { s, managerId } = await makeChild(`feat/leftover-${failure}`)
-      writeFileSync(join(s.worktree!.path, 'wip.txt'), 'saved\n')
-      const gitModule = await import('../../dev-services/git-worktree.js')
-      const removal = vi.spyOn(gitModule, failure === 'worktree' ? 'gitWorktreeRemove' : 'gitBranchDelete').mockRejectedValueOnce(new Error('removal denied'))
-      try {
-        const r = await remove(s, managerId)
-        expect(r.isError).not.toBe(true)
-        expect(r.text).toContain('removal denied')
-        expect(r.text).toContain(failure === 'worktree' ? s.worktree!.path : s.worktree!.branch)
-        expect(r.text).not.toContain('its worktree and branch')
-        expect(store.trash.isTrashed(s.id)).toBe(true)
-        expect(existsSync(s.worktree!.path)).toBe(failure === 'worktree')
-        expect(g(repo, ['branch', '--list', '--format=%(refname:short)', s.worktree!.branch]).trim()).toBe(s.worktree!.branch)
-        expect(readFileSync(join(saved(s).dir, '0.patch'), 'utf8')).toContain('saved')
-      } finally {
-        removal.mockRestore()
       }
     })
 

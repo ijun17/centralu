@@ -1,4 +1,3 @@
-import type { WorktreeRecovery } from '../../dev-services/store/trash.js'
 import type { SessionAppsHub } from '../session-apps.js'
 import type { TurnWait } from '../turn-wait.js'
 import { plainQuoted } from '../../kernel/tool-answers.js'
@@ -92,8 +91,8 @@ export class SessionTrash {
    * archived: only the tool's own delete knows its layout (the Claude SDK's `deleteSession`), and left in place it is a second
    * way back (the tool, and **+ → Past conversations**, still have it).
    */
-  async trashSession(sessionId: string, removeWorktree = false, removeExternal = false, recovery?: WorktreeRecovery, fromCleanup = false): Promise<void> {
-    await this.trashShared(sessionId, removeWorktree, removeExternal, recovery, fromCleanup)
+  async trashSession(sessionId: string, removeWorktree = false, removeExternal = false): Promise<void> {
+    await this.trashShared(sessionId, removeWorktree, removeExternal)
   }
 
   /** Whether the person's star keeps this session out of the archive: the one rule every archive reads (design §6 "별") */
@@ -103,15 +102,13 @@ export class SessionTrash {
 
   /** A session removed with its project: no star keeps it, as removing a project is not an archive (provisional, owner question Q1) */
   async trashWithProject(sessionId: string): Promise<void> {
-    await this.trashShared(sessionId, false, false, undefined, false, undefined, 'ignore', true)
+    await this.trashShared(sessionId, false, false, undefined, 'ignore', true)
   }
 
   private async trashShared(
     sessionId: string,
     removeWorktree: boolean,
     removeExternal: boolean,
-    recovery: WorktreeRecovery | undefined,
-    fromCleanup: boolean,
     onlyIf?: () => boolean,
     /** A star refuses an archive the person or a session asked for (provisional, owner question Q1) */
     star: 'refuse' | 'ignore' = 'refuse',
@@ -124,11 +121,6 @@ export class SessionTrash {
     if (this.trashBusy.has(sessionId)) throw rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } })
     const pending = this.trashing.get(sessionId)
     if (pending) {
-      /*
-       * A worktree cleanup cannot ride on a delete that started first (#647): that one writes a trash record without
-       * the recovery snapshot, and removing the worktree after it would leave its work nowhere.
-       */
-      if (recovery || fromCleanup) throw rpcError('The session is already being deleted without its recovery snapshot', 'refused', { data: { reason: 'busy' } })
       // A delete already under way is the one that stands (`trashIfQuiet`)
       if (onlyIf) return false
       await pending
@@ -137,7 +129,7 @@ export class SessionTrash {
     if (star !== 'ignore' && this.keptByStar(sessionId)) throw new Starred()
     // The first request owns the options; concurrent sidebar/agent deletes share its result.
     let moved = false
-    const deleting = this.trashSessionOnce(sessionId, removeWorktree, removeExternal, recovery, fromCleanup, onlyIf, deleted).then((m) => {
+    const deleting = this.trashSessionOnce(sessionId, removeWorktree, removeExternal, onlyIf, deleted).then((m) => {
       moved = m
     })
     this.trashing.set(sessionId, deleting)
@@ -167,7 +159,7 @@ export class SessionTrash {
    * and a delete already under way is the one that stands. False: it stayed where it was
    */
   trashIfQuiet(sessionId: string, also: () => boolean = () => true, removeExternal = false): Promise<boolean> {
-    return this.trashShared(sessionId, false, removeExternal, undefined, false, () => this.isQuiet(sessionId) && also())
+    return this.trashShared(sessionId, false, removeExternal, () => this.isQuiet(sessionId) && also())
   }
 
   /**
@@ -227,12 +219,9 @@ export class SessionTrash {
     sessionId: string,
     removeWorktree: boolean,
     removeExternal: boolean,
-    recovery?: WorktreeRecovery,
-    fromCleanup = false,
     onlyIf?: () => boolean,
     deleted = false,
   ): Promise<boolean> {
-    if (this.host.worktrees.worktreeCleanup.has(sessionId) && !recovery && !fromCleanup) throw rpcError('The session worktree is being removed', 'refused', { data: { reason: 'worktree_removing' } })
     const m = this.host.meta.get(sessionId)
     if (!m) {
       // Already in the session archive, or never here: nothing to move. Say it is gone anyway, so a screen holding a stale row lets go
@@ -316,7 +305,6 @@ export class SessionTrash {
       projectPath: project?.path ?? null,
       removeExternal: removeExternal && !!externalId,
       removeWorktree: removeWorktree && !!m.worktree,
-      ...(recovery ? { recovery } : {}),
     })
     // Tears down this session's inline app views (M4 B-1) — releases whatever app it was holding onto
     this.host.appsHub?.sessionGone(sessionId)

@@ -10,8 +10,8 @@ import type { Store } from '../../dev-services/store.js'
 import { SessionTrash, type SessionTrashHost } from './session-trash.js'
 
 /*
- * The session archive's own rules (#428): a session is deleted once however often it is asked, a cleanup never rides on a plain
- * delete (#647), one trash operation at a time, and emptying goes on past a failure. The deletion itself and purge run
+ * The session archive's own rules (#428): a session is deleted once however often it is asked, one trash operation at a
+ * time, and emptying goes on past a failure. The deletion itself and purge run
  * over the real manager and store (trash.test.ts, manager.test.ts).
  */
 
@@ -26,7 +26,7 @@ function trashWith(host: Partial<SessionTrashHost>): SessionTrash {
 }
 
 describe('deleting', () => {
-  it('two deletes at once share one deletion, and a cleanup cannot join one already running', async () => {
+  it('two deletes at once share one deletion', async () => {
     const trash = trashWith({})
     let runs = 0
     let finish!: () => void
@@ -36,7 +36,6 @@ describe('deleting', () => {
     }
     const a = trash.trashSession('s')
     const b = trash.trashSession('s')
-    await expect(trash.trashSession('s', true, false, undefined, true)).rejects.toThrow('The session is already being deleted without its recovery snapshot')
     finish()
     await Promise.all([a, b])
     expect(runs).toBe(1)

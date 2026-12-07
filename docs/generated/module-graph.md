@@ -171,7 +171,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/archive | base/kernel | 10 |
 | sessions/archive | base/link | 1 |
 | sessions/archive | base/os | 1 |
-| sessions/archive | base/store | 3 |
+| sessions/archive | base/store | 2 |
 | sessions/archive | mail | 1 |
 | sessions/archive | projects/workspace | 3 |
 | sessions/archive | sessions | 12 |
@@ -227,15 +227,14 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/remote | projects | 4 |
 | sessions/remote | sessions | 18 |
 | sessions/remote | window | 2 |
-| sessions/worktree | base/agents | 1 |
 | sessions/worktree | base/kernel | 3 |
 | sessions/worktree | base/lifecycle | 5 |
 | sessions/worktree | base/link | 1 |
-| sessions/worktree | base/os | 6 |
-| sessions/worktree | base/store | 3 |
+| sessions/worktree | base/os | 5 |
+| sessions/worktree | base/store | 1 |
 | sessions/worktree | projects | 1 |
-| sessions/worktree | projects/workspace | 5 |
-| sessions/worktree | sessions | 6 |
+| sessions/worktree | projects/workspace | 4 |
+| sessions/worktree | sessions | 5 |
 | sessions/worktree | window | 1 |
 | terminal | base/kernel | 4 |
 | terminal | base/lifecycle | 2 |
@@ -420,7 +419,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions/worktree | assembly | 1 |
 | module-front-door | sessions/worktree | mcp | 3 |
 | module-front-door | sessions/worktree | projects | 2 |
-| module-front-door | sessions/worktree | projects/workspace | 9 |
+| module-front-door | sessions/worktree | projects/workspace | 5 |
 | module-front-door | sessions/worktree | window | 2 |
 | module-front-door | terminal | updates | 2 |
 | module-front-door | terminal | window | 3 |
@@ -535,7 +534,7 @@ other's port is no cycle.
 | sessions | mail | 13 |
 | sessions | mcp | 1 |
 | sessions | preferences | 6 |
-| sessions | projects | 35 |
+| sessions | projects | 34 |
 | sessions | sessions/archive port | 2 |
 | sessions | sessions/cards port | 2 |
 | sessions | sessions/children port | 1 |
