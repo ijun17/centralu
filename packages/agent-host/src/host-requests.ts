@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { HostRequest, HostRequestOutcome, NormalizedEvent } from '@cc/protocol'
 import type { ArchiveCommands } from './sessions/archive/index.js'
-import type { HostAskAnswer, HostCards } from './sessions/host-cards.js'
+import type { HostAskAnswer, HostCards } from './sessions/cards/host-cards.js'
 import type { WindowRpc } from './sessions/window-rpc.js'
 import { cardWithdrawn, plainQuoted } from './kernel/tool-answers.js'
 import { rpcError } from './kernel/rpc-error.js'

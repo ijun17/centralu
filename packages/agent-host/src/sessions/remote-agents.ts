@@ -5,7 +5,7 @@ import type { ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession
 import { readJsonObjects } from '../kernel/json.js'
 import { agentStartGateError, type AgentStartGateHost } from './agent-start-gates.js'
 import type { ProjectFiles } from '../dev-services/project-files.js'
-import type { HostCards, HostCardsHost } from './host-cards.js'
+import type { HostCards, HostCardsHost } from './cards/host-cards.js'
 import type { SessionCore } from './session-core.js'
 import type { UiPreferenceStore } from './ui-preferences.js'
 import type { StartOpts, StartPlace } from './ports.js'

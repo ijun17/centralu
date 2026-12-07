@@ -1,4 +1,4 @@
-import type { SessionCore } from './session-core.js'
+import type { SessionCore } from '../session-core.js'
 import type { ApprovalScope } from '@cc/protocol'
 
 /**

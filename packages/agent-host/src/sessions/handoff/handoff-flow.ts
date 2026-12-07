@@ -1,6 +1,6 @@
 import { busyWith, errorMessage, HANDOFF_FROM_ELSEWHERE, handoffOpening, heirSettings, presetWithin, SESSION_HANDOFF, usableDefaults, type ModelOption, type NormalizedEvent, type PresetAction, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
 import type { HandoffRefused, HandoffResult } from '../../adapters/contract.js'
-import type { HostAsk, HostAskAnswer } from '../host-cards.js'
+import type { HostAsk, HostAskAnswer } from '../cards/host-cards.js'
 import type { HandedOffBy, SessionTexts } from '../session-texts.js'
 import { trustedJsonText } from '../../kernel/json-value.js'
 import { isOrdinary } from '../session-facts.js'

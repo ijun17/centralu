@@ -12,7 +12,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { Store } from '../dev-services/store.js'
 import { hostBusy } from '../idle.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { ASK_WINDOW_MS, CARD_RESTS_KEY } from './card-rest.js'
+import { ASK_WINDOW_MS, CARD_RESTS_KEY } from './cards/card-rest.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 const QUESTION: Question[] = [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }]

@@ -10,9 +10,9 @@ import type {
 import {
   isCentraluApply,
 } from '@cc/protocol'
-import type { SessionHandle } from '../adapters/contract.js'
-import type { Store } from '../dev-services/store.js'
-import { inTurn } from '../idle.js'
+import type { SessionHandle } from '../../adapters/contract.js'
+import type { Store } from '../../dev-services/store.js'
+import { inTurn } from '../../idle.js'
 
 /** A card the host raised in a session's approval slot (M4 D-4, #371) — see `HostCards.hostAsks` */
 export type HostAsk = {

@@ -1,6 +1,6 @@
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SessionCore } from './session-core.js'
-import type { HostCards } from './host-cards.js'
+import type { HostCards } from './cards/host-cards.js'
 import { CENTRALU_APPLY, CENTRALU_APPLY_QUESTION } from '@cc/protocol'
 import type { UpdateApplyBroker } from '../update-apply.js'
 import type { UpdateService } from '../updates.js'

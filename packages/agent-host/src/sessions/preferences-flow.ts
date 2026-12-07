@@ -1,6 +1,6 @@
 import { HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { PreferenceChanges, PreferencesRequest } from '../adapters/contract.js'
-import { askChange, type HostCards } from './host-cards.js'
+import { askChange, type HostCards } from './cards/host-cards.js'
 import { callWindow, issuesOf, type WindowRpc, withWindow } from './window-rpc.js'
 
 export type { PreferencesRequest }

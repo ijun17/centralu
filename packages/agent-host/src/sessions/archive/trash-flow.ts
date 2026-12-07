@@ -1,6 +1,6 @@
 import { ASSISTANT_CHANGE, errorMessage, SessionId, type TrashedRun, type TrashedSession, type TrashedSubagentSteps, type SessionInfo } from '@cc/protocol'
 import type { TrashRequest } from '../../adapters/contract.js'
-import { askChange, type HostCards } from '../host-cards.js'
+import { askChange, type HostCards } from '../cards/host-cards.js'
 import { bytesText } from '../../kernel/bytes-text.js'
 import { counted } from '../../kernel/tool-answers.js'
 import { shown } from '../../kernel/place-labels.js'

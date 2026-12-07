@@ -1,6 +1,6 @@
 import { isInTurn, needsAnswer, nextStateFor, SessionState, type NormalizedEvent } from '@cc/protocol'
-import { parseJson } from '../kernel/json.js'
-import { asObj } from '../kernel/json-value.js'
+import { parseJson } from '../../kernel/json.js'
+import { asObj } from '../../kernel/json-value.js'
 
 /**
  * The rest an adapter's card was raised in, so answering it goes back there (#428). A card blocks the session wherever it comes

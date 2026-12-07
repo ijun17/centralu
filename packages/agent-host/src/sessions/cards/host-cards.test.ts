@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
-import { Store } from '../dev-services/store.js'
+import { Store } from '../../dev-services/store.js'
 import { HostCards, type HostAsk, type HostCardsHost } from './host-cards.js'
 
 /*

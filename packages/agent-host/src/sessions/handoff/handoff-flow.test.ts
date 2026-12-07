@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PRESET_ASKS, asksAbout, sessionLiveDefaults, type ModelOption, type PresetAction, type SessionInfo, type ToolDefaults } from '@cc/protocol'
-import type { HostAskAnswer } from '../host-cards.js'
+import type { HostAskAnswer } from '../cards/host-cards.js'
 import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
 

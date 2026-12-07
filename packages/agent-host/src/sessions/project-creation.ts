@@ -1,5 +1,5 @@
 import type { SessionCore } from './session-core.js'
-import type { HostCards } from './host-cards.js'
+import type { HostCards } from './cards/host-cards.js'
 import { randomUUID } from 'node:crypto'
 import type { SessionAppsHub } from './session-apps.js'
 import { existsSync, realpathSync, statSync } from 'node:fs'

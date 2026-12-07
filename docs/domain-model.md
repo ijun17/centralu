@@ -452,7 +452,7 @@ except `error` itself, and every state but `idle` may go to `idle` when the proc
   (`restAfterCard`, #673), and `limited` is one of them. Only that statement takes the edge: a `limit_reached` (Codex
   reports its limits at any time) records the limit but leaves a session on its card.
 - A card an adapter raised while no turn ran closes back into the rest it was raised in too (`CardRests`,
-  `agent-host/src/sessions/card-rest.ts`); inside a turn, answering the last card means working again. The rest is
+  `agent-host/src/sessions/cards/card-rest.ts`); inside a turn, answering the last card means working again. The rest is
   written to the `card_rests` app setting, so a card that stands through a host swap (the keeper keeps the process,
   the next host adopts it) still closes into it; a start that adopts nothing drops it. Input the host delivers counts
   as a turn asked for until the tool next moves the state, at most `ASK_WINDOW_MS`, so a tool that raises a card

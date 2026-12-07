@@ -1,6 +1,6 @@
 import type { SessionCore } from '../session-core.js'
 import type { SessionInfo } from '@cc/protocol'
-import type { HostCards } from '../host-cards.js'
+import type { HostCards } from '../cards/host-cards.js'
 import { busyWith, errorMessage } from '@cc/protocol'
 import type { HandOverScope } from '../../dev-services/store/mailbox.js'
 import type { HandedOverMessage } from '../../mail/handoff.js'

@@ -26,7 +26,7 @@ const raisesAlways = (l: string) => l.includes('askHost(') && !l.includes('actio
 
 /** The shared change card a flow's `ask` goes through (sessions/host-cards.ts), read for raising its card under every preset */
 function changeCardRaisesAlways(): boolean {
-  const lines = readFileSync(repo('packages/agent-host/src/sessions/host-cards.ts'), 'utf8').split('\n')
+  const lines = readFileSync(repo('packages/agent-host/src/sessions/cards/host-cards.ts'), 'utf8').split('\n')
   const at = lines.findIndex((l) => l.startsWith('export const askChange ='))
   return at >= 0 && lines.slice(at, at + 2).some(raisesAlways)
 }

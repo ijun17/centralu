@@ -1,4 +1,4 @@
-import type { HostCards } from '../host-cards.js'
+import type { HostCards } from '../cards/host-cards.js'
 import type { ArchiveHere } from '../ports.js'
 import type { HousekeepingAnswer, HousekeepingFlow, HousekeepingTexts } from './housekeeping-flow.js'
 import type { SessionTrash, SessionTrashHost } from './session-trash.js'

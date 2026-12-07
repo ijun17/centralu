@@ -262,7 +262,6 @@ packages/agent-host/src/sessions/app-access.ts @typescript-eslint/no-non-null-as
 packages/agent-host/src/sessions/app-capabilities.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/app-sessions.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/app-sessions.ts @typescript-eslint/no-unsafe-type-assertion 2
-packages/agent-host/src/sessions/approval-rules.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/archive/session-trash.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/archive/session-trash.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/sessions/archive/session-trash.ts @typescript-eslint/no-unnecessary-type-assertion 1
@@ -274,6 +273,9 @@ packages/agent-host/src/sessions/assistant-seat.ts @typescript-eslint/no-non-nul
 packages/agent-host/src/sessions/assistant-seat.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/sessions/assistant-slot.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/cache-ledger.ts @typescript-eslint/no-non-null-assertion 6
+packages/agent-host/src/sessions/cards/approval-rules.ts @typescript-eslint/no-unsafe-type-assertion 1
+packages/agent-host/src/sessions/cards/host-cards.test.ts @typescript-eslint/no-unnecessary-type-assertion 4
+packages/agent-host/src/sessions/cards/host-cards.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/child-reports.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/children/start-agent-flow.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/children/start-agent-flow.ts @typescript-eslint/no-unsafe-type-assertion 2
@@ -290,8 +292,6 @@ packages/agent-host/src/sessions/handoff/handoff-flow.test.ts @typescript-eslint
 packages/agent-host/src/sessions/handoff/handoff-flow.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/handoff/handoff-flow.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/sessions/handoff/handoff-notes.ts @typescript-eslint/no-unsafe-type-assertion 3
-packages/agent-host/src/sessions/host-cards.test.ts @typescript-eslint/no-unnecessary-type-assertion 4
-packages/agent-host/src/sessions/host-cards.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/host-leaving.test.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/agent-host/src/sessions/interruption-watch.ts @typescript-eslint/consistent-type-assertions 1
 packages/agent-host/src/sessions/interruption-watch.ts @typescript-eslint/no-unnecessary-type-assertion 1
