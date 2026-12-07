@@ -2,20 +2,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type AdapterCapabilities, type SessionInfo, type ToolName } from '@cc/protocol'
-import type { AgentAdapter, CreateSessionOpts, EventSink, LinkedSessions, SessionHandle } from '../adapters/contract.js'
-import { Store } from '../dev-services/store.js'
-import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import type { AgentAdapter, CreateSessionOpts, EventSink, LinkedSessions, SessionHandle } from '../../adapters/contract.js'
+import { Store } from '../../dev-services/store.js'
+import { createRpcHandler } from '../../rpc.js'
+import { HostSessionManager } from '../../host-session-manager.js'
 import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
-import { sessionReads } from './session-reads.js'
+import { sessionReads } from '../session-reads.js'
 
 /** A seat's commands and its reads, as one session's calls reach both */
 const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => ({ ...centraluToolsFor(host, id), ...sessionReads(host, id, hubView) })
 type Seat = ReturnType<typeof seatTools>
-import { trustedProject } from './trusted-project.test-helpers.js'
-import { SESSION_TEXTS } from '../tools/session-texts.js'
-import { SEAT_TEXTS } from '../tools/seat-texts.js'
-import { PROJECT_LOOKUP_TEXTS } from '../tools/project-texts.js'
+import { trustedProject } from '../trusted-project.test-helpers.js'
+import { SESSION_TEXTS } from '../../tools/session-texts.js'
+import { SEAT_TEXTS } from '../../tools/seat-texts.js'
+import { PROJECT_LOOKUP_TEXTS } from '../../tools/project-texts.js'
 
 /*
  * The Centralu tools over a host of fakes (#428): the scope each seat sees, and the ownership a send leaves. The

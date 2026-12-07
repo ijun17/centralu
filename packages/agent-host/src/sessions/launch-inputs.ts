@@ -3,7 +3,7 @@ import type { SessionCore } from './session-core.js'
 import { isAssistantOrCoordinator } from '@cc/protocol'
 import type { SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts } from '../adapters/contract.js'
-import type { AssistantProposals } from './assistant-proposals.js'
+import type { AssistantProposals } from './assistant/assistant-proposals.js'
 import { assistantMemory } from './transcript-view.js'
 import type { WorktreeHost } from './worktree/index.js'
 

@@ -234,7 +234,7 @@ packages/agent-host/src/sessions/app-host-data.test.ts
 packages/agent-host/src/sessions/app-upkeep-commands.test.ts
 packages/agent-host/src/sessions/archive/session-trash.test.ts
 packages/agent-host/src/sessions/archive/session-trash.ts
-packages/agent-host/src/sessions/assistant-seat.test.ts
+packages/agent-host/src/sessions/assistant/assistant-seat.test.ts
 packages/agent-host/src/sessions/background-tasks-swap.test.ts
 packages/agent-host/src/sessions/background-tasks.test.ts
 packages/agent-host/src/sessions/clone-project.test.ts
@@ -268,7 +268,6 @@ packages/agent-host/src/sessions/manager-messages.test.ts
 packages/agent-host/src/sessions/manager-projects.test.ts
 packages/agent-host/src/sessions/manager-resume.test.ts
 packages/agent-host/src/sessions/manager-updates.test.ts
-packages/agent-host/src/sessions/worktree/manager-worktree.test.ts
 packages/agent-host/src/sessions/manager.test.ts
 packages/agent-host/src/sessions/mcp-apps.test.ts
 packages/agent-host/src/sessions/message-image.test.ts
@@ -297,6 +296,7 @@ packages/agent-host/src/sessions/tool-profiles.test.ts
 packages/agent-host/src/sessions/trash-commands.test.ts
 packages/agent-host/src/sessions/trash.test.ts
 packages/agent-host/src/sessions/trust-commands.test.ts
+packages/agent-host/src/sessions/worktree/manager-worktree.test.ts
 packages/agent-host/src/sessions/worktree/worktree-dependencies.test.ts
 packages/agent-host/src/sessions/worktree/worktree-dependencies.ts
 packages/agent-host/src/sessions/worktree/worktree-recovery.test.ts

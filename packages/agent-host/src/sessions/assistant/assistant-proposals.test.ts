@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ExternalApps } from '../apps/external/runtime.js'
+import type { ExternalApps } from '../../apps/external/runtime.js'
 import { AssistantProposals } from './assistant-proposals.js'
 
 /** The three lists in app_settings, as another build or a hand edit may have left them (#384) */

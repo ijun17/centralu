@@ -1,9 +1,9 @@
 import { errorMessage } from '@cc/protocol'
-import type { CentraluTools, ProposalAnswer } from '../adapters/contract.js'
-import type { ExternalApps } from '../apps/external/runtime.js'
-import { listSetting, type SettingsRecords } from '../dev-services/store/settings.js'
-import { proposedMcpServerNameError } from '../apps/contract.js'
-import { readJsonObjects } from '../kernel/json.js'
+import type { CentraluTools, ProposalAnswer } from '../../adapters/contract.js'
+import type { ExternalApps } from '../../apps/external/runtime.js'
+import { listSetting, type SettingsRecords } from '../../dev-services/store/settings.js'
+import { proposedMcpServerNameError } from '../../apps/contract.js'
+import { readJsonObjects } from '../../kernel/json.js'
 
 /** One line of app description — within the manifest's cap (2000 characters), so a long command
  * does not turn into the wrong app */

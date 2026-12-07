@@ -1,4 +1,4 @@
-import type { SeatTexts } from '../sessions/assistant-seat.js'
+import type { SeatTexts } from '../sessions/assistant/assistant-seat.js'
 import type { LocalPortsTexts } from '../sessions/local-ports.js'
 import type { MailSessionTexts } from '../sessions/mail-sessions.js'
 import type { UpdatesAskedTexts } from '../sessions/updates-asked.js'

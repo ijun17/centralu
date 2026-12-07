@@ -325,7 +325,7 @@ export const COMMENTS_LEFT = [
   'packages/agent-host/src/main.ts',
   'packages/agent-host/src/os/kill-tree.test.ts',
   'packages/agent-host/src/os/real.test.ts',
-  'packages/agent-host/src/sessions/assistant-seat.ts',
+  'packages/agent-host/src/sessions/assistant/assistant-seat.ts',
   'packages/agent-host/src/sessions/manager.ts',
   'packages/agent-host/src/sessions/session-start.ts',
   'packages/agent-host/src/transport/limited-token.test.ts',
