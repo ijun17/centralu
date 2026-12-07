@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { SessionInfo, type ToolName } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
-import { assistantHome } from './assistant-home.js'
+import { assistantHome } from '../data-dir.js'
 
 /**
  * Puts a coordinator in the store the way a build from before #372 left one (the control app's task foremen):

@@ -200,7 +200,7 @@ export function previewOf(reader: MessageReader, sessionId: string, maxChars = 1
  * and its own answers go in.** Not a message another session or an app sent (#838), and each message's own line breaks are
  * indented, so its text cannot start a line that reads as the person's. Tool results (the body of another session pulled in
  * through `sessions` read or recall) are excluded: opening a path where text a worker wrote gets promoted into a system prompt
- * would recreate exactly the channel from lower privilege to higher privilege (the same reason assistant-home.ts turns off
+ * would recreate exactly the channel from lower privilege to higher privilege (the same reason `assistantHome` (data-dir.ts) turns off
  * folder documents).
  */
 export function assistantMemory(reader: MessageReader, sessionId: string): string {

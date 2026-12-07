@@ -5,7 +5,7 @@ import type { BusyAnswer, ChildRunResult, StartAgentOpts } from '../../adapters/
 import type { SessionCore } from '../session-core.js'
 import type { ToolRegistry } from '../tool-registry.js'
 import type { UiPreferenceStore } from '../ui-preferences.js'
-import { newAssistantAgentFolder } from '../assistant-home.js'
+import { newAssistantAgentFolder } from '../../data-dir.js'
 import { agentStartGateError, type AgentStartGateHost } from '../agent-start-gates.js'
 import { AgentChoices, type AgentChoicesHost } from './agent-choices.js'
 import { ASSISTANT_PLACE, assistantPlace } from '../start-agent-terms.js'

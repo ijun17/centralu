@@ -6,7 +6,7 @@ import { ASSISTANT_DEMANDS, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol
 import { rpcError } from '../kernel/rpc-error.js'
 import { BRIDGE_ANSWER_MS } from '../adapters/contract.js'
 import { ASSISTANT_TOOL_KEY } from '../dev-services/store/settings.js'
-import { assistantHome } from './assistant-home.js'
+import { assistantHome } from '../data-dir.js'
 import { AssistantProposals, type ProposalOutcome } from './assistant-proposals.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionStartsHost, SessionStarts } from './session-start.js'

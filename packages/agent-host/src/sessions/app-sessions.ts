@@ -1,4 +1,4 @@
-import { assistantHome } from './assistant-home.js'
+import { assistantHome } from '../data-dir.js'
 import type { SessionAppsHub } from './session-apps.js'
 import type { ArchiveHere } from './ports.js'
 import { sessionLabel } from '../kernel/session-ref.js'

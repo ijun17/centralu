@@ -15,7 +15,7 @@ import { createRpcHandler } from '../rpc.js'
 import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
 import type { ModelOption } from '@cc/protocol'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { assistantAgentsRoot, assistantHome, isAssistantAgentFolder } from './assistant-home.js'
+import { assistantAgentsRoot, assistantHome, isAssistantAgentFolder } from '../data-dir.js'
 import { addressOf as addr } from './host-mail.test-helpers.js'
 import { fakeTool } from '../fake-exe.test-helpers.js'
 

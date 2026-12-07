@@ -7,7 +7,7 @@ import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import type { Store } from '../dev-services/store.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { atAdoptedFolder } from '../user-app-adoption.js'
-import { assistantHome } from './assistant-home.js'
+import { assistantHome } from '../data-dir.js'
 import type { MergeChecks } from './merge-checks.js'
 
 /** The project-trust gate's refusal, which the MCP module words (`REGISTRY_TEXTS`, tools/project-texts.ts) */

@@ -2,7 +2,7 @@
 /**
  * The app guide given to the Assistant (#30). **It is code, not a file:** a guide read from docs/ at runtime could be edited by any
  * session with write access to that folder, one step from the attack that succeeded before by planting an AGENTS.md (confirmed
- * by measurement, which is why assistant-home.ts stopped reading folder documents). A change goes through a pull request here.
+ * by measurement, which is why `assistantHome` (data-dir.ts) stopped reading folder documents). A change goes through a pull request here.
  */
 
 /**
