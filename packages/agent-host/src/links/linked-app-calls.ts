@@ -98,7 +98,7 @@ export class LinkedAppCalls {
       open = this.start(key, from, p, ref)
     }
     const first = await raceTimeout(open.outcome.then((o) => ({ o })), p.waitMs, null)
-    if (first) return wire(first.o)
+    if (first) return asCallResult(first.o)
     return { status: 'running', runId: open.runId, result: null, error: null, durationMs: Date.now() - open.started }
   }
 
@@ -145,7 +145,7 @@ export class LinkedAppCalls {
     const runId = typeof args.run_id === 'string' ? args.run_id.trim() : ''
     if (!runId) return rejected(RUN_NEEDS_ID)
     const kept = [...this.calls.values()].find((c) => c.from === from.id && c.session === session && c.runId === runId)
-    if (kept?.done) return wire(kept.done)
+    if (kept?.done) return asCallResult(kept.done)
     if (kept) return { status: 'running', runId, result: null, error: null, durationMs: Date.now() - kept.started }
     const caller = qualify(from.id, session)
     const row = this.deps.rt.runs(ref, 500).find((r) => r.id === runId && r.callerKind === 'session' && r.callerSessionId === caller)
@@ -165,7 +165,7 @@ export class LinkedAppCalls {
 }
 
 /** An outcome as it crosses the link */
-function wire(o: AppCallOutcome): LinkedAppCallResult {
+function asCallResult(o: AppCallOutcome): LinkedAppCallResult {
   const r = o.result
   return {
     status: o.status,

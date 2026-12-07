@@ -98,7 +98,8 @@ export function codeUnits(ts, file, text) {
 export const comparable = (f) => f.tokens >= FUNCTION_MIN_TOKENS
 
 /** A top-level helper under a name one file defines for itself, which another file defining it too would duplicate */
-export const helperName = (f) => (f.top && f.name && f.tokens >= HELPER_MIN_TOKENS && !COMMON_NAMES.test(f.name) ? f.name : null)
+export const helperName = (f) => (f.top && f.name && f.tokens >= HELPER_MIN_TOKENS && !COMMON_NAMES.test(f.name) && !f.frontDoor ? f.name : null)
+
 
 /**
  * Groups of functions in different files whose shingles are `threshold` alike or more, found by MinHash with locality-sensitive

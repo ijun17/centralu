@@ -62,6 +62,23 @@ export function addedLines(diff) {
 /** The typescript module of the checkout at `dir` */
 export const typescriptOf = (dir) => createRequire(join(dir, 'package.json'))('typescript')
 
+/**
+ * The sealed front doors of the host's modules in the checkout at `dir`: the index.ts of each module its tooling/modules.js
+ * names STRICT, by that file's own `doorOf`. Their `wire` is the name the module rules ask of every module (eslint.config.js,
+ * docs/architecture.md §2), not one helper written twice. Required from the checkout, as this folder imports nothing outside
+ * it (pre-pr.mjs runs main's copy); none where the file is not there
+ */
+export function sealedFrontDoors(dir) {
+  let map
+  try {
+    ;({ MAP: map } = createRequire(import.meta.url)(join(dir, 'tooling', 'modules.js')))
+  } catch (e) {
+    if (e.code === 'MODULE_NOT_FOUND') return new Set()
+    throw e
+  }
+  return new Set(map.strict.flatMap((id) => map.doorOf(id)).filter((path) => path.endsWith('/index.ts')))
+}
+
 /** Writes `files` ({ path: text }) under a new temporary folder; answers it */
 function stage(files) {
   const dir = mkdtempSync(join(tmpdir(), 'cc-quality-'))
@@ -106,14 +123,15 @@ export function fans(cruise) {
 /** The `HUBS` modules with the most of `key`, as { source: count }, most first */
 const topBy = (rows, key) => Object.fromEntries([...rows].sort((a, b) => b[key] - a[key] || a.source.localeCompare(b.source)).slice(0, HUBS).map((r) => [r.source, r[key]]))
 
-/** Every unit of the source files, from `read(path)` */
-function unitsOf(ts, paths, read) {
+/** Every unit of the source files, from `read(path)`; the `wire` of a sealed front door (`doors`, `sealedFrontDoors`) is marked */
+function unitsOf(ts, paths, read, doors) {
   const functions = []
   const literals = []
   for (const path of paths) {
     const text = read(path)
     if (text === null) continue
     const u = codeUnits(ts, path, text)
+    for (const f of u.functions) if (f.name === 'wire' && doors.has(f.file)) f.frontDoor = true
     functions.push(...u.functions)
     literals.push(...u.literals)
   }
@@ -173,12 +191,12 @@ export const likenessCounts = (units) => countsOf(likenessGroups(units))
  * The whole repository's numbers, as the baseline keeps them: `paths` its files, `read(path)` a file's text, `cruise`
  * dependency-cruiser's JSON of the checkout.
  */
-export function measure({ paths, read, ts, cruise, tools = realTools }) {
+export function measure({ paths, read, ts, cruise, tools = realTools, doors = new Set() }) {
   const sources = paths.filter(isQualitySource)
   const files = Object.fromEntries(sources.map((p) => [p, read(p)]).filter(([, t]) => t !== null))
   const scores = tools.fta(files)
   const copies = tools.jscpd(files)
-  const counts = { ...likenessCounts(unitsOf(ts, sources, read)), clones: perPackage(copies.clones.map((c) => [c.a.file, c.b.file])) }
+  const counts = { ...likenessCounts(unitsOf(ts, sources, read, doors)), clones: perPackage(copies.clones.map((c) => [c.a.file, c.b.file])) }
   const sizes = {}
   for (const path of Object.keys(files)) {
     const s = (sizes[packageOf(path)] ??= { files: 0, ftaOver60: 0, duplicatedLines: 0, lines: 0 })
@@ -297,18 +315,18 @@ function sameProse({ units, isTouched, added }) {
  * `readBase(path)` the same at the base. `changed` is what the change touches ([{ status, path }]), `diff` its `git diff -U0`
  * from the base, `cruise` dependency-cruiser's JSON of the head.
  */
-export function check({ ts, paths, read, readBase, changed, diff, cruise, tools = realTools }) {
+export function check({ ts, paths, read, readBase, changed, diff, cruise, tools = realTools, doors = new Set() }) {
   const touched = changed.filter((x) => isQualitySource(x.path))
   const textsOf = (list, readOne) => Object.fromEntries(list.map((x) => [x.path, readOne(x.path)]).filter(([, t]) => t !== null))
   const headFiles = textsOf(touched.filter((x) => x.status !== 'D'), read)
-  const units = unitsOf(ts, paths.filter(isQualitySource), read)
+  const units = unitsOf(ts, paths.filter(isQualitySource), read, doors)
   const ctx = { ts, tools, units, headFiles, baseFiles: textsOf(touched.filter((x) => x.status !== 'A'), readBase), added: addedLines(diff), isTouched: (x) => Object.hasOwn(headFiles, x.file) }
   const fta = complexity(ctx)
   const functions = likeFunctions(ctx)
   const groups = likenessGroups(units)
   // A deleted or rewritten file leaves the groups it was in at the base: the packages those reached move too
   const was = new Set(Object.keys(ctx.baseFiles))
-  const baseOwn = unitsOf(ts, [...was], (path) => ctx.baseFiles[path])
+  const baseOwn = unitsOf(ts, [...was], (path) => ctx.baseFiles[path], doors)
   const baseUnits = Object.fromEntries(['functions', 'literals'].map((k) => [k, [...units[k].filter((u) => !touched.some((x) => x.path === u.file)), ...baseOwn[k]]]))
   return {
     findings: [...fta.findings, ...copies(ctx), ...functions.findings, ...sameNames(ctx), ...sameProse(ctx)],
@@ -407,7 +425,7 @@ export function readText(dir) {
 
 /** The checkout's files: tracked ones, and new ones not ignored */
 const checkoutFiles = (dir) => git(dir, ['ls-files', '--cached', '--others', '--exclude-standard']).split('\n').filter(Boolean)
-const measureCheckout = (dir) => measure({ paths: checkoutFiles(dir), read: readText(dir), ts: typescriptOf(dir), cruise: depcruise(dir) })
+const measureCheckout = (dir) => measure({ paths: checkoutFiles(dir), read: readText(dir), ts: typescriptOf(dir), cruise: depcruise(dir), doors: sealedFrontDoors(dir) })
 
 /** What each argument does; none compares the repository with the baseline, and fails when a number differs */
 const MODES = {
