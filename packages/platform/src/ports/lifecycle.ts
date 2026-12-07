@@ -1,6 +1,4 @@
-import type {
-  UpdateStatus,
-} from '@cc/protocol/client'
+import type { RelaunchCheck, RpcParams, UpdateStatus } from '@cc/protocol/client'
 import type { Unsubscribe } from './common.js'
 
 /**
@@ -10,7 +8,6 @@ import type { Unsubscribe } from './common.js'
 export interface UpdatePort {
   /** `force` asks the registry again (Settings' "Check now") */
   status(force?: boolean): Promise<UpdateStatus>
-  /** Periodic checking */
   setAuto(enabled: boolean): Promise<UpdateStatus>
   /** "Apply updates automatically when idle" (#352): the host installs, the window applies */
   setAutoApply(enabled: boolean): Promise<UpdateStatus>
@@ -19,11 +16,8 @@ export interface UpdatePort {
    * a good install as failed. The rest comes as events.
    */
   apply(): Promise<UpdateStatus>
-  /**
-   * An agent's "Apply now" (#665): this window's answer to `update_apply_request`, whether it could relaunch now. The
-   * one window the host picks gets a ticket and relaunches on the `update_apply_go` naming it.
-   */
-  answerApply(a: { requestId: string; ready: boolean; reason?: string; version?: string }): Promise<{ ticket: string | null }>
+  /** An agent's "Apply now" (#665): the answer to `update_apply_request`; the window the host picks gets a ticket for its go */
+  answerApply(a: RpcParams<'updates.answerApply'>): Promise<{ ticket: string | null }>
   /** The picked window's outcome (#665): `started` before relaunching, then `error`, or neither once the shell accepted */
   reportApply(r: { requestId: string; ticket: string; started?: boolean; error?: string }): Promise<void>
 }
@@ -53,21 +47,7 @@ export interface BackgroundPort {
   set(on: boolean): Promise<boolean>
 }
 
-export type RelaunchCheck = {
-  ready: boolean
-  /** For the update line's tooltip */
-  reason?: string
-  /** When the bundle says */
-  version?: string
-  /**
-   * Applying stops the host and the next one continues from it (#1895): turns go on, terminals and Run commands
-   * start again. Without a keeper the window stops it before relaunching; a keeper stops it and exits. Absent where
-   * the window cannot tell (Windows, Linux, a browser)
-   */
-  restartsHost?: boolean
-  /** The keeper reports busy (`watchBusy`), so automatic updates wait for idle; absent without it: a press applies */
-  idleReported?: boolean
-}
+export type { RelaunchCheck }
 
 /**
  * "Apply now" (#352): relaunches into the version the host installed, the host stopped first

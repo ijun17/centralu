@@ -424,7 +424,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/update-switches.ts': 41,
     'packages/core/src/grid/layout.ts': 44,
     'packages/platform/src/ports/fs.ts': 49,
-    'packages/platform/src/ports/lifecycle.ts': 56,
+    'packages/platform/src/ports/lifecycle.ts': 55,
     'packages/platform/src/ports/preferences.ts': 43,
     'packages/platform/src/ports/projects.ts': 56,
     'packages/platform/src/ports/system.ts': 62,

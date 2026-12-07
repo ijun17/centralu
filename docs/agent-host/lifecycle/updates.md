@@ -103,9 +103,10 @@ performs its own safe relaunch step.
 
 **Applying for an agent (#665).** `update_centralu` with `action: "apply"` is the window's "Apply now" asked for by an agent.
 Only a window can relaunch, so the host asks over the event stream (`update-apply.ts`, `UpdateApplyBroker`): an
-`update_apply_request` that every window answers with the checks its button makes (`agentApplyVerdict`: a relaunch
-port, an installed build newer than the window, and a bundle on disk whose own version, read by the shell from its
-`Info.plist`, is newer than the window and the same as the installed one), through `updates.answerApply`. The
+`update_apply_request` that every window answers through `updates.answerApply` with what its shell says and its own
+version, which the host judges by the checks the window's button makes (`applyVerdict`, `protocol/src/entities/updates.ts`:
+a relaunch port, an installed build newer than the window, and a bundle on disk whose own version, read by the shell from
+its `Info.plist`, is newer than the window and the same as the installed one); an older window sends its own verdict. The
 shell's `ready` alone says only "another build": an older app restored over the installed one is one too.
 The first window that is ready gets a ticket. With none ready, the call ends with the windows' reasons ("nothing is
 installed", "already runs it", a browser window that cannot relaunch) or, with no window open or none answering

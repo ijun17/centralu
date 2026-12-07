@@ -185,6 +185,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
     const asked: NormalizedEvent[] = []
     const tickets = new Map<string, string>()
     const broker: UpdateApplyBroker = new UpdateApplyBroker({
+      status: () => ({ current: '0.1.0', latest: '0.2.0', newer: true, auto: true, autoApply: false, phase: 'restart_required', error: null, checkedAt: 1 }),
       windows: () => 1,
       answerMs: 2_000,
       push: (e) => {

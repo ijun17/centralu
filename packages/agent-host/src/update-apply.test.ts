@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { NormalizedEvent } from '@cc/protocol'
+import type { NormalizedEvent, RpcParams, UpdateStatus } from '@cc/protocol'
 import { NO_ANSWER, NO_WINDOW, UpdateApplyBroker, WINDOW_GONE } from './update-apply.js'
+
+/** The host's update: one installed and waiting for a relaunch */
+const installed: UpdateStatus = { current: '0.1.0', latest: '0.2.0', newer: true, auto: true, autoApply: false, phase: 'restart_required', error: null, checkedAt: 1 }
 
 type Verdict = { ready: true; version?: string } | { ready: false; reason: string } | 'silent'
 
@@ -23,6 +26,7 @@ function host(verdicts: Verdict[], opts: { onGo?: OnGo; reportError?: string; an
     broker.clientGone(client)
   }
   const broker: UpdateApplyBroker = new UpdateApplyBroker({
+    status: () => installed,
     windows: () => open,
     answerMs: opts.answerMs ?? 1_000,
     outcomeMs: 1_000,
@@ -190,7 +194,7 @@ describe('UpdateApplyBroker (#665)', () => {
 
   it('a host swap mid-apply: the next host knows no request, so a window answering it gets no ticket', () => {
     // The next host is a new broker with nothing waiting; the window's answer to the old host's request lands there
-    const next = new UpdateApplyBroker({ windows: () => 1, push: () => {} })
+    const next = new UpdateApplyBroker({ windows: () => 1, push: () => {}, status: () => installed })
     expect(next.answer(1, { requestId: 'from-the-old-host', ready: true })).toEqual({ ticket: null })
   })
 
@@ -224,5 +228,32 @@ describe('an apply with no card (#1509)', () => {
     const g = host([{ ready: true }])
     expect(await g.broker.apply(allow)).toMatchObject({ ok: true })
     expect(g.lastGo()).not.toHaveProperty('unasked')
+  })
+})
+
+/** The host judges what a window's shell said by the update line's own rules (`applyVerdict`), not the window's verdict */
+describe("a window's facts, judged by the button's rules (#665)", () => {
+  async function judged(answer: Omit<RpcParams<'updates.answerApply'>, 'requestId'>) {
+    const asked: string[] = []
+    const broker = new UpdateApplyBroker({ windows: () => 1, push: (e) => void (e.type === 'update_apply_request' && asked.push(e.requestId)), status: () => installed })
+    const probe = broker.probe()
+    const ticket = broker.answer(1, { requestId: asked[0]!, ...answer }).ticket
+    return { ticket, probe: await probe }
+  }
+
+  it('takes a window as ready only where its shell has the installed build on disk', async () => {
+    expect(await judged({ ready: false, reason: 'stale', relaunch: { ready: true, version: '0.2.0' }, windowVersion: '0.1.0' })).toMatchObject({
+      ticket: expect.any(String),
+      probe: { ready: true, version: '0.2.0' },
+    })
+    const older = await judged({ ready: true, relaunch: { ready: true, version: '0.0.5' }, windowVersion: '0.1.0' })
+    expect(older).toMatchObject({ ticket: null, probe: { ready: false } })
+    expect(older.probe.ready === false && older.probe.error).toContain('The app on disk is 0.0.5, not newer than this window (0.1.0)')
+    const none = await judged({ ready: true, relaunch: null, windowVersion: '0.1.0' })
+    expect(none.probe.ready === false && none.probe.error).toContain('A window that cannot relaunch itself answered')
+  })
+
+  it("takes an older window's verdict, which sends no facts, as it is", async () => {
+    expect(await judged({ ready: true, version: '0.1.5' })).toMatchObject({ ticket: expect.any(String), probe: { ready: true, version: '0.1.5' } })
   })
 })

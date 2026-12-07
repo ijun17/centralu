@@ -137,10 +137,10 @@ These are:
   window. Reloading rebuilds the screen from the host." (`app/ErrorBoundary.tsx`), "The host kept
   disconnecting while opening this screen" (`store/viewReconnect.ts`), "Not connected to the host"
   (`store/apps.ts`), "The agent host switches to it from the bar above." (`settings/apply-update.ts`).
-- "keeper": "…a desktop app whose agent host is not held by the background keeper" (`settings/apply-offer.ts`).
+- "keeper": "…a desktop app whose agent host is not held by the background keeper" (`protocol/src/entities/updates.ts`).
 - "manifest", "bridge": "the app's manifest is not valid", "the app's bridge did not start in this session"
   (`session/appReachNotice.ts`). "MCP": "Dismissed MCP proposal: <name>" (`store/assistant.ts`). A tool
-  name, "(update_centralu with action install)" (`settings/apply-offer.ts`).
+  name, "(update_centralu with action install)" (`protocol/src/entities/updates.ts`).
 - "<session id>" in a hint (`project/NewSessionDialog.tsx`). "host" also means an ssh host
   (`settings/AddMachineForm.tsx`), which is the person's own word there.
 

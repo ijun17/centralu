@@ -534,7 +534,7 @@ mgr.useUpdates(updates)
  * An agent's "Apply now" (#665): the windows are asked over the event stream and answer by RPC (update-apply.ts). The
  * server is made further down; it is only read once a call runs, after listen.
  */
-const updateApply = new UpdateApplyBroker({ push: (e) => events.push(e), windows: () => server.clientCount })
+const updateApply = new UpdateApplyBroker({ push: (e) => events.push(e), windows: () => server.clientCount, status: () => updates.current() })
 mgr.useUpdateApply(updateApply)
 /*
  * The installed agent CLIs, and moving idle sessions onto them (#297). "Move idle sessions to a newly installed agent

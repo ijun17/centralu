@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import type { NormalizedEvent } from '@cc/protocol'
+import { applyVerdict, type NormalizedEvent, type RpcParams, type UpdateStatus } from '@cc/protocol'
 
 /**
  * An agent's "Apply now" (#665): `update_centralu` action "apply" asks the windows to relaunch into the installed build as the
  * window's own button does (#352), answering once a relaunch started or saying why not. Only a window can relaunch (its checks:
  * installed build newer, bundle verified, a relaunch port the keeper holds the host for), so the host asks in two steps over
- * the event stream. `update_apply_request`: every window makes the button's checks and answers (`updates.answerApply`); the
+ * the event stream. `update_apply_request`: every window answers with its shell's facts, judged by the button's rules; the
  * first ready gets a ticket and nothing relaunches yet; with none ready the call ends with their reasons before the person is
  * asked. After the caller's consent the windows are asked again (a minute on a card can change what is installed) and
  * `update_apply_go` names the first ready window's ticket; that window alone runs "Apply now" and reports
@@ -62,6 +62,8 @@ export class UpdateApplyBroker {
       push: (e: NormalizedEvent) => void
       /** The windows connected now (bridges are not counted); a hub linked to this host is counted and never answers */
       windows: () => number
+      /** The host's update, which a window's facts are judged against; an older window's own verdict is taken as it is */
+      status: () => UpdateStatus
       answerMs?: number
       outcomeMs?: number
       goneGraceMs?: number
@@ -109,10 +111,12 @@ export class UpdateApplyBroker {
   }
 
   /** `updates.answerApply`: a ticket for the first ready window of a request still waiting, null for every other */
-  answer(client: number, a: { requestId: string; ready: boolean; reason?: string; version?: string }): { ticket: string | null } {
-    const p = this.probes.get(a.requestId)
+  answer(client: number, answered: RpcParams<'updates.answerApply'>): { ticket: string | null } {
+    const p = this.probes.get(answered.requestId)
     if (!p || p.answered.has(client)) return { ticket: null }
     p.answered.add(client)
+    const { relaunch, windowVersion } = answered
+    const a = relaunch !== undefined && windowVersion ? { requestId: answered.requestId, ...applyVerdict(this.opts.status(), windowVersion, relaunch) } : answered
     if (a.ready) {
       const ticket = randomUUID()
       p.finish({ ready: true, requestId: a.requestId, ticket, client, ...(a.version ? { version: a.version } : {}) })

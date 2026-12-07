@@ -110,7 +110,7 @@ type NormalizedEvent =
   // app-scoped (sessionId optional — not every fact belongs to a conversation)
   | { type: 'update_status';    status: UpdateStatus }          // #43; autoApply (#352) defaults to false
   | { type: 'mail_changed';     toPerson?, arrived? }   // #1347: mail changed; the Inbox reads again (`mail.inbox`, `mail.read`). App-wide, never forwarded from a linked machine. `arrived` (#1630): a new mail the person can read, not their own ({ messageId, from: MailParty, needsReply, preview }); one window of the machine raises one OS notification for it, by `messageId` (#2168)
-  | { type: 'update_apply_request'; requestId }                 // #665: an agent's "Apply now"; each window answers with updates.answerApply
+  | { type: 'update_apply_request'; requestId }                 // #665: an agent's "Apply now"; each window answers with updates.answerApply: its verdict, and (additive) its shell's `relaunch` answer and `windowVersion`, which a host that knows them judges by `applyVerdict`; an older window's verdict is taken as it is
   | { type: 'update_apply_go';  requestId, ticket }             // #665: only the window holding ticket relaunches: updates.reportApply started, then the outcome
   | { type: 'agent_versions';   status: AgentVersions }         // #297: { installed: {tool: version|null}, autoApply (defaults to true), checkedAt }
   | { type: 'tool_setup';       tool, setup: ToolSetup }         // #59: an install's progress and end, a sign-in's start and end, a session that found the tool signed out; never the sign-in address
