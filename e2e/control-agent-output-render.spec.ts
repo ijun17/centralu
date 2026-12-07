@@ -323,9 +323,10 @@ test('Retrying looks different from waiting for a response, and leaves no failur
 
 /*
  * A lock found after a slow background resume had already handed the session back (#168, item 5).
- * It arrives as an event, not as the wake result — the fork offer has to appear all the same.
+ * It arrives as an event, not as the wake result: the note says all the same that it cannot be opened, and offers nothing,
+ * as retrying never opens a conversation another app holds (owner, 12-07)
  */
-test('A lock error that arrives after the session was handed back offers Continue in a fork', async ({ page }) => {
+test('A lock error that arrives after the session was handed back says only that it could not resume', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'Start')
   await expect(page.getByTestId('dormant-note')).toBeHidden()
@@ -336,8 +337,8 @@ test('A lock error that arrives after the session was handed back offers Continu
   })
   // The line in the conversation gives the tool's words; the note says only what it offers (#2360)
   await expect(page.getByText('Could not open this conversation — This conversation is already open elsewhere')).toBeVisible()
-  await expect(page.getByTestId('dormant-note')).toHaveText(/^Could not resume\s*Continue in a fork\s*Retry$/)
-  await expect(page.getByTestId('dormant-fork')).toBeVisible()
+  await expect(page.getByTestId('dormant-note')).toHaveText(/^Could not resume$/)
+  await expect(page.getByTestId('dormant-retry')).toHaveCount(0)
 })
 
 /**

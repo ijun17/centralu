@@ -5,12 +5,11 @@ import { realOs } from '../../os/real.js'
 import { ReplayedHistory } from './history.js'
 import type { AcpLookup } from './lookup.js'
 import type { AcpToolShape } from './profile.js'
-import { ForkedSession, LIST_PAGES, offers, SessionList } from './wire.js'
+import { LIST_PAGES, offers, SessionList } from './wire.js'
 
 /**
  * The conversations an ACP tool keeps (#2479), each asked of a lookup's process (`withAcpLookup`), and each only of a tool
- * whose `initialize` offers it: a list (`session/list`), one read back (`session/load`, whose replay is the record), and a
- * fork (`session/fork`, #2575).
+ * whose `initialize` offers it: a list (`session/list`) and one read back (`session/load`, whose replay is the record).
  */
 
 /**
@@ -69,11 +68,4 @@ export async function readConversation(
   // Every update of the replay comes before the answer (measured on all three tools): the answer itself is not read
   await lookup.request('session/load', { cwd, mcpServers: [], sessionId: id }, z.unknown())
   return history.read(limit)
-}
-
-/** A copy of conversation `id` the tool keeps as a new one, the original left as it is: the copy's id */
-export async function forkConversation(lookup: AcpLookup, label: string, id: string, cwd: string): Promise<string> {
-  if (!offers(lookup.init.agentCapabilities?.sessionCapabilities?.fork)) throw new Error(`${label} cannot fork a conversation`)
-  const forked = await lookup.request('session/fork', { sessionId: id, cwd, mcpServers: [] }, ForkedSession)
-  return forked.sessionId
 }

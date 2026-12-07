@@ -100,7 +100,7 @@ export function conversationEvent(
   // The host marks a sent message read; the screen follows
   if (e.type === 'user_message') withSeq = markReadPure(withSeq, e.seq)
   // A lock a slow background resume found (#168 item 5): the host dropped the handle, so the session is dormant
-  // and offers "Continue in a fork" as a lock found while waking does
+  // and says it is open elsewhere, with no Retry, as a lock found while waking does
   const lockedLate = e.type === 'error' && e.error.code === 'conversation_locked' ? e.error.message : null
   if (lockedLate !== null) withSeq = { ...withSeq, live: false }
 

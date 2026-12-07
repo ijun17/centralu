@@ -87,13 +87,8 @@ export const sessionsResults = {
     session: SessionInfo,
     resumed: z.boolean(),
     reason: z.string().optional(),
-    /** Someone else holds the conversation. The screen offers the fork on this alone, never by parsing `reason` */
+    /** Someone else holds the conversation. The screen says only that, on this alone, never by parsing `reason` */
     lockedElsewhere: z.boolean().optional(),
-  }),
-  'agents.forkConversation': z.object({
-    session: SessionInfo,
-    resumed: z.boolean(),
-    reason: z.string().optional(),
   }),
   'agents.switchTool': SessionInfo,
   'agents.updateSettings': UpdateSettingsResult,

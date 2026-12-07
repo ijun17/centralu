@@ -62,6 +62,7 @@ export class SessionRecords {
         roleAppend: s.roleAppend ?? null,
         appId: s.appId ?? null,
         askedBy: s.askedBy ?? null,
+        // Unread: sessions are no longer forked; a later contract step drops the column
         forkedFrom: s.forkedFrom ?? null,
         /*
          * Context rides the ordinary upsert (issue #48), run after every event, so a reading is on disk when it arrives.

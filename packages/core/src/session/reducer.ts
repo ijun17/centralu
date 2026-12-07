@@ -76,8 +76,6 @@ export type SessionSummary = {
   appId: string | null
   /** The session on another computer that started this one (#1038) */
   askedBy?: string | null
-  /** Forked from a busy session asked for work (#677); the sidebar hangs it there, ahead of who asked */
-  forkedFrom?: string | null
   /** Null/absent: this computer (#82). The id then reads `<machine>.<id>`; nothing parses it, everything reads this field */
   machine?: string | null
   /**

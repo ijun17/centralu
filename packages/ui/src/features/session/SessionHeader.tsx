@@ -41,7 +41,7 @@ export function SessionHeader({
   stop: TurnStop | null
 }) {
   const restart = useStore((s) => s.restartSession)
-  // Whether the process is being swapped out (the same lock as wake/fork) — the basis for the
+  // Whether the process is being swapped out (the same lock as wake) — the basis for the
   // button spinning and locking
   const restarting = useStore((s) => !!s.resuming[session.id])
   // The note says a time (a limit's continue or reset): the limit badge leaves it there and keeps its gauge

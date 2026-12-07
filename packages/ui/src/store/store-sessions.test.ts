@@ -383,9 +383,9 @@ describe('an app-agent session on screen', () => {
 })
 
 // A lock found after a slow background resume handed the session back (#168 item 5): taken as adapter_crashed, the
-// session stays "live" on screen and the fork offer, drawn only from the wake result, never appears.
-describe('a late lock error offers the fork (#168)', () => {
-  it('the session turns dormant with the reason and the fork offer, and the marker does not speak of a turn', () => {
+// session stays "live" on screen and the note that it is open elsewhere, drawn only from the wake result, never appears.
+describe('a late lock error says the conversation is locked (#168)', () => {
+  it('the session turns dormant with the reason and the lock, and the marker does not speak of a turn', () => {
     const id = 'late-lock-168'
     useStore.setState({ sessions: { [id]: { ...sessionInfo(id), live: true } as never }, chat: {}, wakeError: {}, wakeLocked: {} })
     useStore.getState().dispatchEvent({
@@ -424,7 +424,7 @@ describe('a late lock error offers the fork (#168)', () => {
     expect(error?.saidByLine).toBeUndefined()
   })
 
-  it('any other error leaves the session live and offers no fork', () => {
+  it('any other error leaves the session live and marks no lock', () => {
     const id = 'other-error-168'
     useStore.setState({ sessions: { [id]: { ...sessionInfo(id), live: true } as never }, chat: {}, wakeError: {}, wakeLocked: {} })
     useStore.getState().dispatchEvent({
@@ -740,9 +740,9 @@ describe('registering a session from the host\'s answer (#2171)', () => {
 
   it('shows every fact the host answered with, not the defaults of a new row', async () => {
     const row = await createdFrom((id) =>
-      sessionInfo(id, { projectId: 'p1', kind: 'coordinator', name: 'Named', autoNamed: false, goal: { objective: 'Ship it', status: 'active' }, state: 'working', waitingSince: 5, askedBy: 'asker-1', forkedFrom: 'fork-1' }),
+      sessionInfo(id, { projectId: 'p1', kind: 'coordinator', name: 'Named', autoNamed: false, goal: { objective: 'Ship it', status: 'active' }, state: 'working', waitingSince: 5, askedBy: 'asker-1' }),
     )
-    expect(row).toMatchObject({ kind: 'coordinator', autoNamed: false, goal: { objective: 'Ship it', status: 'active' }, state: 'working', waitingSince: 5, askedBy: 'asker-1', forkedFrom: 'fork-1' })
+    expect(row).toMatchObject({ kind: 'coordinator', autoNamed: false, goal: { objective: 'Ship it', status: 'active' }, state: 'working', waitingSince: 5, askedBy: 'asker-1' })
   })
 
   it('keeps the row session_created registered first: the lastSeq and the preview events built since', async () => {

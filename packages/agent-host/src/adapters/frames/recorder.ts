@@ -19,7 +19,7 @@ export type FrameRecorder = {
 const processes = new Map<string, number>()
 
 /**
- * The session a lookup's process (no session of its own: a list of past conversations, a history read, a fork) is recorded
+ * The session a lookup's process (no session of its own: a list of past conversations, a history read) is recorded
  * under, `CC_RECORD_LOOKUPS_AS=<session id>`, so a scenario's recording holds its lookups in the order they started among its
  * session's processes; undefined when not recording
  */

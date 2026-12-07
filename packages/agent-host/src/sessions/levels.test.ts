@@ -9,7 +9,7 @@ const meta = new Map([
   ['unknown', { projectId: 'p', level: null }],
   ['elsewhere', { projectId: 'q', level: 2 }],
 ])
-const made = (o: { askedBy?: string; forkedFrom?: string; parentSessionId?: string; appId?: string | null; projectId?: string | null } = {}) => ({
+const made = (o: { askedBy?: string; parentSessionId?: string; appId?: string | null; projectId?: string | null } = {}) => ({
   id: 'new',
   projectId: 'p',
   appId: null,

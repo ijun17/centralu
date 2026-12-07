@@ -19,7 +19,6 @@ With the limited credential: runs.
 - `agents.commands`
 - `agents.detect`
 - `agents.exportHandoffRecord`
-- `agents.forkConversation`
 - `agents.interrupt`
 - `agents.listExternalSessions`
 - `agents.mcpProposals`

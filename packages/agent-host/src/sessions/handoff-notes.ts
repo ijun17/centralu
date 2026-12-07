@@ -123,7 +123,7 @@ export class HandoffNotes {
         previousNote = null
       }
     }
-    // The sessions it started (or forked) and its running background work, for the contents section (#1481)
+    // The sessions it started or holds and its running background work, for the contents section (#1481)
     const children: RecordChild[] = [...this.host.meta.values()]
       .filter((s) => s.id !== sessionId && (s.askedBy === sessionId || s.parentSessionId === sessionId))
       .map((s) => {

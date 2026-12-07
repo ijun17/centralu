@@ -106,7 +106,7 @@ export type CreateSessionOpts = {
   noSettingFiles?: boolean
   /**
    * Start without code intelligence (#686): the language servers the CLI would start for this session are turned off,
-   * for this session only. The manager sets it for child sessions (start_agent's, a fork, an app's agent) unless their
+   * for this session only. The manager sets it for child sessions (start_agent's, an app's agent) unless their
    * caller asked for it (`codeIntelligenceOff`); sessions the person starts never get it. What it means is the adapter's:
    * Claude disables, in this session's flag settings, every enabled plugin that declares `lspServers`; the person's
    * settings files are not touched. An adapter whose CLI starts no language server (Codex) ignores it.
@@ -128,7 +128,7 @@ export type CreateSessionOpts = {
   /**
    * The running cost of the conversation, for a tool that reports only its total (an ACP tool's `usage_update.cost`, OpenCode's):
    * `last` is the total the session's previous process read last, null when none is known (a new conversation starts from 0, an
-   * import or a fork from nothing); `keep` saves each new one, so a turn after a restart or a host swap still has its cost
+   * import from nothing); `keep` saves each new one, so a turn after a restart or a host swap still has its cost
    */
   runningCost?: { last: number | null; keep(total: number): void }
   /**
@@ -577,23 +577,6 @@ export interface AgentAdapter {
    * facing an older tool version — the manager degrades with a reason.
    */
   listModels?(): Promise<ModelOption[]>
-
-  /**
-   * **Splits off** a new thread from a locked conversation — returns a new externalId.
-   *
-   * Depending on the tool, only one writer can hold a conversation at a time: codex blocks this with a lock ("already has an
-   * active writer"), leaving no way to continue it from this app short of the person closing the other app.
-   *
-   * But **only writing is blocked.** What we confirmed by measurement:
-   *   thread/resume  blocked
-   *   thread/read    works even while locked
-   *   thread/fork    works even while locked
-   *
-   * So we leave the original untouched and continue from the copy. Claude never locks (a concurrent resume works, measured)
-   * but implements it for a fork a requester chose for a busy session (#677, `ifBusy: "fork"`). Unimplemented: a fork is
-   * not offered.
-   */
-  forkConversation?(externalId: string, cwd: string): Promise<string>
 
   /**
    * Called once by the host on its way out, after every session was disposed: waits a moment for

@@ -11,7 +11,7 @@ import type {
   LocalUsage,
   SessionHandle,
 } from '../contract.js'
-import { forkConversation, listConversations, readConversation } from './conversations.js'
+import { listConversations, readConversation } from './conversations.js'
 import { withAcpLookup, type AcpLookup } from './lookup.js'
 import { lastLines } from '../history-events.js'
 import { spawnLocalAgent } from '../local-process.js'
@@ -43,14 +43,10 @@ export abstract class AcpAdapter implements AgentAdapter {
     if (sweep) this.sweepSessionFiles = (kept) => sweep((id) => this.lookupsRunning.has(id) || kept(id))
     const listModels = profile.listModels?.bind(profile)
     if (listModels) this.listModels = listModels
-    if (profile.forks) this.forkConversation = (externalId, cwd) => this.lookup(cwd, (l) => forkConversation(l, profile.descriptor.label, externalId, cwd))
   }
 
   /** Every list and read below is a lookup, a process of the tool's own */
   readonly readCostsAProcess = true
-
-  /** A copy of a conversation, through the tool's `session/fork` (the profile's `forks`), when it has one */
-  readonly forkConversation?: (externalId: string, cwd: string) => Promise<string>
 
   /** The tool's past conversations in `cwd` (`session/list`), for a tool that offers the list */
   listExternalSessions(cwd: string, limit: number): Promise<ExternalSessionList> {

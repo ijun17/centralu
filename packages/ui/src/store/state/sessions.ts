@@ -121,8 +121,6 @@ export type SessionsSlice = {
    */
   switchTool(sessionId: string, tool: ToolName): Promise<boolean>
   wake(sessionId: string): Promise<void>
-  /** Branches off a locked conversation and continues it; the original is left as is. */
-  forkConversation(sessionId: string): Promise<void>
   reorderSessions(projectId: string, orderedIds: string[]): Promise<void>
   rename(sessionId: string, name: string): Promise<void>
   /** The person's star (#2633): on top of its project's list, and not archived until it is taken off */

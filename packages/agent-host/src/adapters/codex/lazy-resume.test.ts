@@ -9,7 +9,7 @@ import { SLOW } from '../../../../../tooling/test-timing.js'
  *
  * Three contracts guarded here:
  *  1. For a large thread, the handle comes out first after 3 seconds — a message waits in the ready queue until delivered
- *  2. A lock error is thrown as-is within the 3-second window — this keeps the "split off and continue" fork-in-the-road UI alive
+ *  2. A lock error is thrown as-is within the 3-second window — this keeps the screen's "open elsewhere" note
  *  3. When a background resume fails, it does not go quietly to sleep — the manager retires it via adapter_crashed
  *     (or conversation_locked, when the failure is the lock)
  */
@@ -110,7 +110,7 @@ describe('codex lazy resume — like Claude', () => {
     expect(turns).toEqual([[{ type: 'text', text: 'message sent after it stopped' }]])
   })
 
-  it('a lock error is thrown as-is within the 3-second window — the fork-in-the-road UI stays alive', async () => {
+  it('a lock error is thrown as-is within the 3-second window — the screen says the conversation is open elsewhere', async () => {
     state.fail.set('thread/resume', 'thread abc already has an active writer')
     const adapter = new CodexAdapter()
     await expect(

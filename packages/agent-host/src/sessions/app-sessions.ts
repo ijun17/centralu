@@ -35,7 +35,7 @@ export type AppSessionsHost = {
   readonly appCheckTexts: AppCheckTexts
   readonly adapters: Map<string, AgentAdapter>
   readonly appsHub: SessionAppsHub | null
-  createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; askedBy?: string; forkedFrom?: string; lsp?: boolean; }) => Promise<SessionInfo>
+  createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; askedBy?: string; lsp?: boolean; }) => Promise<SessionInfo>
   /** The project's trust as a git read needs it (`ProjectRegistry.gitTrust`) */
   gitTrust: (projectId: string | null) => { trusted: boolean }
   /** Mail from an app to a session, its task (`MailSessionsView.appMail`): the mail's id */

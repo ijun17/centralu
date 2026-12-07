@@ -112,11 +112,6 @@ export const sessionsParams = {
   'agents.restartSession': z.object({ sessionId: SessionId }),
   'agents.resumeSession': z.object({ sessionId: SessionId }),
   /**
-   * Continues a locked conversation on a copy (codex lets one place write a conversation), without closing the other
-   * app. The original is untouched.
-   */
-  'agents.forkConversation': z.object({ sessionId: SessionId }),
-  /**
    * Not part of `agents.updateSettings`: a settings change keeps the conversation, a tool switch cuts it (externalId is
    * per tool).
    */

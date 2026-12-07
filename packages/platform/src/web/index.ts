@@ -178,9 +178,6 @@ class WebAgentPort implements AgentPort {
       sessionId,
     })
   }
-  forkConversation(sessionId: string) {
-    return this.rpc.call('agents.forkConversation', { sessionId })
-  }
   rename(sessionId: string, name: string) {
     return done(this.rpc.call('sessions.rename', { sessionId, name }))
   }

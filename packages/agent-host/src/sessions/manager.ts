@@ -215,7 +215,7 @@ export class SessionManager {
   readonly mail: MailSessionsView
   /** What goes into a session's turn from outside its tool: messages, approvals, answers, a Stop, and the waits on a turn (turn-inputs.ts) */
   readonly inputs: TurnInputs
-  /** A session's process: woken, forked, switched, put to sleep, restarted, and whether it is idle (session-processes.ts) */
+  /** A session's process: woken, switched, put to sleep, restarted, and whether it is idle (session-processes.ts) */
   readonly processes: SessionProcesses
   /** What this host takes over at its start and how it lets the sessions go: a quit, a handover, an update's stop (host-tenure.ts) */
   readonly tenure: HostTenure

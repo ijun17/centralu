@@ -162,8 +162,6 @@ export class SessionStarts {
       appId?: string | null
       /** The same-project session that started this agent (#561). */
       askedBy?: string
-      /** The session whose conversation this one is a copy of (#677, a fork of a busy session) */
-      forkedFrom?: string
       /** start_agent's choice of code intelligence for its child (#686); absent: a child starts without it */
       lsp?: boolean
       /** What the new worktree's setup could not do (#841 item 3), for a caller that tells the agent; the person gets a notice */
@@ -263,7 +261,6 @@ export class SessionStarts {
        * was none (#69); that role was folded into ordinary sessions (#561 part 3).
        */
       parentSessionId: worktree && params.askedBy ? params.askedBy : null,
-      ...(params.forkedFrom ? { forkedFrom: params.forkedFrom } : {}),
       ...(params.fromHub ? { startedFromHub: true } : {}),
       ...sessionLiveDefaults(),
       // Started from what is installed now, until the process says (#297)
@@ -308,7 +305,6 @@ export class SessionStarts {
         kind: info.kind,
         appId: info.appId ?? null,
         askedBy: info.askedBy ?? null,
-        forkedFrom: info.forkedFrom ?? null,
         ...(params.lsp !== undefined ? { lsp: params.lsp } : {}),
       })
       const from = this.host.handleSink()
@@ -916,7 +912,7 @@ export class SessionStarts {
       /*
        * The adapter tells us with a code that "another side is holding this conversation" (codex's
        * lock). Only that code is read, never a message re-parsed — this is the basis on which the
-       * screen offers a fork.
+       * screen says the conversation is open elsewhere.
        */
       const locked = (err as { code?: string }).code === 'conversation_locked'
       return { session: m, resumed: false, reason: errorMessage(err), lockedElsewhere: locked || undefined }
@@ -927,7 +923,7 @@ export class SessionStarts {
 /**
  * The tool's session, unless its project is not trusted (`untrusted`, #2643) or the launch asks what the tool declared it
  * cannot keep (`launchRefusal`): then it is refused before any process starts. Every start and wake passes here, so the
- * host is the gate whatever path asked (a picker, start_agent, an app's agent, a fork, a handoff, a restart).
+ * host is the gate whatever path asked (a picker, start_agent, an app's agent, a handoff, a restart).
  */
 function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSink, untrusted: string | null): Promise<SessionHandle> {
   if (untrusted) return Promise.reject(rpcError(untrusted, 'refused', { retryable: false }))

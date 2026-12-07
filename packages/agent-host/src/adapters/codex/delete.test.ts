@@ -24,7 +24,6 @@ vi.mock('./client.js', () => ({
     request(method: string): Promise<unknown> {
       state.requests.push(method)
       if (method === 'thread/delete' && state.fail) return Promise.reject(new Error(state.fail))
-      if (method === 'thread/fork') return Promise.resolve({ thread: { id: 't2' } })
       return Promise.resolve({})
     }
     notify(): void {}
@@ -68,14 +67,8 @@ describe('codex deleteExternalConversation', () => {
   })
 })
 
-/** The fork and the delete closed their client with a bare `await client.dispose()`, whose failure replaced the outcome (#428) */
+/** The delete closed its client with a bare `await client.dispose()`, whose failure replaced the outcome (#428) */
 describe('a short-lived codex client that fails to close', () => {
-  it('still answers the fork it made', async () => {
-    state.disposeFails = true
-    await expect(new CodexAdapter().forkConversation('t1', '/tmp')).resolves.toBe('t2')
-    expect(state.disposed).toBe(1)
-  })
-
   it('still reports the delete as done', async () => {
     state.disposeFails = true
     await expect(new CodexAdapter().deleteExternalConversation('t1', '/tmp')).resolves.toBeUndefined()

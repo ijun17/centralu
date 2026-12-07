@@ -98,11 +98,6 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     route: session(sessionResult),
     handler: async (p, { mgr }) => mgr.processes.resumeSession(p.sessionId),
   }),
-  declare('agents.forkConversation', {
-    rights: 'everyday',
-    route: session(sessionResult),
-    handler: async (p, { mgr }) => mgr.processes.forkConversation(p.sessionId),
-  }),
   declare('agents.switchTool', {
     rights: 'everyday',
     route: session(sessionInfo),

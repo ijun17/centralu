@@ -33,7 +33,7 @@ export type LookupStart = {
 }
 
 /**
- * A lookup outside any session (#2479: the past conversations of a folder, one conversation's history, a fork): a process
+ * A lookup outside any session (#2479: the past conversations of a folder, one conversation's history): a process
  * started as a session's is (the profile's launch, under a lookup id of its own, so a per-session folder the launch makes is
  * the lookup's alone), `initialize`, then `fn`. The process is ended however the lookup ends (answered, refused, timed out,
  * or failed to start), and the whole is bounded by `timeoutMs`.

@@ -11,7 +11,6 @@ export const ACP_METHODS = [
   'session/load',
   'session/resume',
   'session/list',
-  'session/fork',
   'session/prompt',
   'session/cancel',
   'session/close',
@@ -28,9 +27,7 @@ export const ACP_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ListSessionsRequest: ['cwd', 'cursor'],
   ListSessionsResponse: ['sessions', 'nextCursor'],
   SessionInfo: ['sessionId', 'cwd', 'title', 'updatedAt'],
-  SessionCapabilities: ['list', 'fork'],
-  ForkSessionRequest: ['sessionId', 'cwd', 'mcpServers'],
-  ForkSessionResponse: ['sessionId'],
+  SessionCapabilities: ['list'],
 }
 
 /** The fields of `ACP_FIELDS` the schema's definitions (`$defs`) do not have, as `<frame>.<field>` */

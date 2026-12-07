@@ -4,7 +4,6 @@ import { centraluInputId, isCentraluInputId, RETRY_NOTE, UPDATE_CONTINUE_TEXT } 
 import {
   __setSessionApiForTest,
   AGENT_REPORT_NOT_RECORDED,
-  forkClaudeSession,
   listClaudeSessions,
   readClaudeHistory,
   UNSUPPORTED as CLAUDE_UNSUPPORTED,
@@ -31,30 +30,6 @@ import { sdk } from './claude/sdk-message.test-helpers.js'
  */
 
 afterEach(() => __setSessionApiForTest(undefined))
-
-describe('claude — SDK forkSession (#677)', () => {
-  // Hand-written: forkSession is a call into the SDK, which answers from the disk, not a frame
-  it('copies the conversation under a new id, from the folder the original ran in', async () => {
-    const calls: unknown[] = []
-    __setSessionApiForTest({
-      listSessions: async () => [],
-      forkSession: async (id, o) => {
-        calls.push([id, o])
-        return { sessionId: 'new-id' }
-      },
-    })
-    expect(await forkClaudeSession('old-id', '/work/app')).toBe('new-id')
-    expect(calls).toEqual([['old-id', { dir: '/work/app' }]])
-  })
-
-  // Hand-written: an SDK without forkSession, or one that answers without an id, which no installed SDK is
-  it('says so when the SDK cannot fork, or forks without a new id, rather than continuing the original', async () => {
-    __setSessionApiForTest({ listSessions: async () => [] })
-    await expect(forkClaudeSession('old-id', '/work/app')).rejects.toThrow('cannot fork')
-    __setSessionApiForTest({ listSessions: async () => [], forkSession: async () => ({}) })
-    await expect(forkClaudeSession('old-id', '/work/app')).rejects.toThrow('no session id')
-  })
-})
 
 describe('claude — SDK listSessions/getSessionMessages', () => {
   // Hand-written: the SDK reads a conversation from its transcript on disk (listSessions, getSessionMessages), which no frame recording holds

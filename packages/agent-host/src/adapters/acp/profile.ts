@@ -58,8 +58,6 @@ export type AcpProfile = {
   listModels?(): Promise<ModelOption[]>
   /** The parts of a tool's ACP that differ from the common shape the core reads (`AcpToolShape`) */
   readonly shape?: AcpToolShape
-  /** Forks through `session/fork` (#2575); absent, a fork is a new conversation with the handoff */
-  readonly forks?: boolean
 }
 
 /**

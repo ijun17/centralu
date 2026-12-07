@@ -36,13 +36,12 @@ export function isOrdinary(f: { kind: unknown; builder?: boolean } & Pick<Sessio
 /** What decides a session's code intelligence (#686): whether it is a child, and the caller's choice for it */
 export type CodeIntelligenceFacts = Pick<SessionFacts, 'kind' | 'appId'> & {
   askedBy: string | null
-  forkedFrom: string | null
   lsp?: boolean
 }
 
 function isChildSession(f: CodeIntelligenceFacts): boolean {
   // Decided at creation, and no session is made a builder now
-  return !!f.askedBy || !!f.forkedFrom || isAppAgent({ ...f, builder: false })
+  return !!f.askedBy || isAppAgent({ ...f, builder: false })
 }
 
 /**

@@ -104,13 +104,10 @@ describe('through the manager: the same role under either tool and any preset', 
 })
 
 describe('codeIntelligenceOff — which sessions start without a language server (#686)', () => {
-  const ci = (over: Partial<CodeIntelligenceFacts> = {}): CodeIntelligenceFacts => ({ kind: 'worker', appId: null, askedBy: null, forkedFrom: null, ...over })
+  const ci = (over: Partial<CodeIntelligenceFacts> = {}): CodeIntelligenceFacts => ({ kind: 'worker', appId: null, askedBy: null, ...over })
 
-  it('a child starts without it: one sessions start started, a fork, an agent an app asked for', () => {
+  it('a child starts without it: one sessions start started, an agent an app asked for', () => {
     expect(codeIntelligenceOff(ci({ askedBy: 'parent' }))).toBe(true)
-    expect(codeIntelligenceOff(ci({ forkedFrom: 'busy', askedBy: 'requester' }))).toBe(true)
-    // The Assistant's fork has no askedBy (no project of its own): the copy alone makes it a child
-    expect(codeIntelligenceOff(ci({ forkedFrom: 'busy' }))).toBe(true)
     expect(codeIntelligenceOff(ci({ appId: 'app-notes' }))).toBe(true)
   })
 

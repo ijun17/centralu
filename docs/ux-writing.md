@@ -42,7 +42,7 @@ is not the obvious one.
 
 - Follows: "Archive" (`sidebar/dialogs/ConfirmDelete.tsx`), "Hand off"
   (`sidebar/dialogs/ConfirmHandoff.tsx`), "Allow once" / "Always for this session" / "Deny"
-  (`approval/ApprovalCard.tsx`), "Continue in a fork" (`session/SessionNotes.tsx`), "Switch anyway"
+  (`approval/ApprovalCard.tsx`), "Switch anyway"
   (`git/GitPanel.tsx`), "Not now" / "Trust" (`sidebar/project/TrustAsk.tsx`).
 - An icon button's label is its tooltip and its accessible name (`components/IconButton.tsx`). The
   shortcut goes in parentheses, and so does a consequence that is not obvious:

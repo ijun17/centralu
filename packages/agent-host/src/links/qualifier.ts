@@ -114,7 +114,7 @@ export class Qualifier {
     return Array.isArray(list) ? list.map((s) => this.session(s)) : list
   }
 
-  /** `{ session, resumed, reason?, ... }` from restart, resume and fork */
+  /** `{ session, resumed, reason?, ... }` from restart and resume */
   sessionResult(r: unknown): unknown {
     return isObj(r) ? { ...r, session: this.session(r.session) } : r
   }

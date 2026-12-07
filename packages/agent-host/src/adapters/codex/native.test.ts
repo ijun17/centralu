@@ -116,7 +116,7 @@ describe('which program a Codex app-server starts from', () => {
 
 /*
  * The real thing, off Windows: an npm layout on disk whose wrapper and binary each leave a mark, started the way every
- * Codex client starts (`CodexClient`, which the session, usage, models, history, fork and delete all use).
+ * Codex client starts (`CodexClient`, which the session, usage, models, history and delete all use).
  */
 const TRIPLE: Record<string, string> = { 'darwin-arm64': 'aarch64-apple-darwin', 'darwin-x64': 'x86_64-apple-darwin', 'linux-x64': 'x86_64-unknown-linux-musl', 'linux-arm64': 'aarch64-unknown-linux-musl' }
 const triple = TRIPLE[`${process.platform}-${process.arch}`]

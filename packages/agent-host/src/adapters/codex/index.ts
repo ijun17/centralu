@@ -15,7 +15,6 @@ import { listCodexThreads, readCodexHistory } from './history.js'
 import { readCodexUsage } from './usage-client.js'
 import { listCodexModels } from './models.js'
 import { raceTimeout } from '../../timing.js'
-import { threadIdOf } from './turn-reads.js'
 import { CodexSession, LAZY_RESUME_WAIT_MS } from './session.js'
 import { CODEX_SURFACE } from './surface.js'
 import { CODEX_SUBAGENT_TOOL } from './thread-open.js'
@@ -132,27 +131,8 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   /**
-   * Splits off a new thread from a locked conversation (`thread/fork`).
-   *
-   * Uses a **short-lived client**, for the same reason as the usage lookup — this happens
-   * **before** a session is created, not as part of one, so there is no thread yet to hold onto.
-   *
-   * The original is left untouched. Codex leaves the provenance on the new thread as `forkedFromId`.
-   */
-  async forkConversation(externalId: string, cwd: string): Promise<string> {
-    return withCodexClient({ cwd, command: toolCommand('codex') }, async (client) => {
-      // Only the new id is read: the forked history stays with Codex (#342, the same deprecation as resume's)
-      const res = await client.request<Record<string, unknown>>('thread/fork', { threadId: externalId, excludeTurns: true })
-      const forked = threadIdOf(res)
-      // Claiming a fork happened without giving a new id leaves nothing to continue from — falling back to the original silently would just be locked again
-      if (!forked) throw new Error('codex forked the conversation but returned no thread id')
-      return forked
-    })
-  }
-
-  /**
-   * Deletes the original thread (the thread/delete RPC). A short-lived client, for the same reason
-   * as fork — the session has already been disposed of, so there is no process left to hold onto.
+   * Deletes the original thread (the thread/delete RPC). A short-lived client: the session has already
+   * been disposed of, so there is no process left to hold onto.
    * This call is what makes the tool itself reclaim the rollout file (measured: a 550MB one
    * disappears here).
    */
@@ -204,7 +184,7 @@ export class CodexAdapter implements AgentAdapter {
      * (`excludeTurns`, #342), but what Codex spends loading a long rollout is not measured, so the early handle stays.
      *
      * We do wait synchronously for 3 seconds, though: a lock error ("already has an active writer") arrives in ~0.3s
-     * (measured), and it has to be thrown within this window for the "open elsewhere -> continue in a fork" choice.
+     * (measured), and it has to be thrown within this window, so the session says at once that it is open elsewhere.
      * A brand-new thread (thread/start) waits to completion: resume is only possible once an id exists (M1.5 defect 5).
      */
     if (opts.resumeExternalId) {

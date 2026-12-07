@@ -56,7 +56,7 @@ export class SessionsMock {
     s.live = true
     this.emit({ type: 'session_live', sessionId, live: true })
   }
-  readonly agents: Pick<AgentPort, 'createSession' | 'saveAttachment' | 'send' | 'reorderSessions' | 'switchTool' | 'worktreeStatus' | 'autoCompact' | 'deleteSession' | 'archiveIfAtRest' | 'archiveLosses' | 'updateSettings' | 'restartSession' | 'resumeSession' | 'forkConversation' | 'rename' | 'setStarred' | 'markRead' | 'clearError' | 'stopContinue' | 'listSessions' | 'loadMessages' | 'messageImage' | 'loadSubagentMessages' | 'subagentTrashed'> = {
+  readonly agents: Pick<AgentPort, 'createSession' | 'saveAttachment' | 'send' | 'reorderSessions' | 'switchTool' | 'worktreeStatus' | 'autoCompact' | 'deleteSession' | 'archiveIfAtRest' | 'archiveLosses' | 'updateSettings' | 'restartSession' | 'resumeSession' | 'rename' | 'setStarred' | 'markRead' | 'clearError' | 'stopContinue' | 'listSessions' | 'loadMessages' | 'messageImage' | 'loadSubagentMessages' | 'subagentTrashed'> = {
     createSession: async (params: CreateSessionParams) => {
       this.lastCreateParams = params
       this.createParamsLog.push(params)
@@ -324,15 +324,6 @@ export class SessionsMock {
         return { session: { ...s }, resumed: false, reason: 'This session cannot be resumed' }
       }
       if (!s.live) await this.wakeUp(sessionId)
-      this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'resumed' })
-      return { session: { ...s }, resumed: true }
-    },
-    /** Forks off a locked conversation — pointing at a copy makes it the same as if the lock had come off */
-    forkConversation: async (sessionId: string) => {
-      const s = this.store.sessions.get(sessionId)
-      if (!s) throw mockError('Session not found', 'session_not_found')
-      this.unresumable.delete(sessionId)
-      s.live = true
       this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'resumed' })
       return { session: { ...s }, resumed: true }
     },

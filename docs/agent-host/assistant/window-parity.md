@@ -134,7 +134,7 @@ window's channel), grouped, and for each group one of three states.
 
 | Group (methods) | State | Notes |
 |---|---|---|
-| Sessions: start, message, stop. `agents.createSession`, `agents.send`, `agents.interrupt`, `agents.forkConversation`, `agents.switchTool`, `agents.exportHandoff*`, `agents.updateSettings` | Has it | `sessions` (`start`, `stop`), `mail` (`send`), the `centralu` commands `handoff_session` and `update_session_settings`, each behind the target's preset |
+| Sessions: start, message, stop. `agents.createSession`, `agents.send`, `agents.interrupt`, `agents.switchTool`, `agents.exportHandoff*`, `agents.updateSettings` | Has it | `sessions` (`start`, `stop`), `mail` (`send`), the `centralu` commands `handoff_session` and `update_session_settings`, each behind the target's preset |
 | Reading sessions. `sessions.list`, `messages.load`, `messages.subagent`, `messages.search`, `agents.worktreeStatus`, `agents.autoCompact` | Has it | `sessions` (`find`, `read`) |
 | Answering a waiting session. `agents.respondApproval`, `agents.answerQuestion` | **Person** | A card is the person's to answer (#2633): the Assistant is told a session it gave work waits on the person and reads the card with `sessions` read; a session that needs its decision asks it by mail ([delegated-turns.md](../delegation/delegated-turns.md)) |
 | Deleting a session. `agents.deleteSession` | Has it: `sessions` archive, for any session, with no card (design §6); a starred one after `unstar` | An archived session stays readable; deleting for good is `delete_archived`'s card. A busy session is archived too: its process stops, and the senders of the mail it owed are told (W19, `TrashFlow.archive`) |

@@ -364,16 +364,6 @@ describe('when the tool cannot find the conversation', () => {
       if (this.failList) throw new Error('could not fetch the list')
       return this.present.map((externalId) => ({ externalId, title: externalId, updatedAt: 1 }))
     }
-    /** The forked-from original id — the test checks the original was not touched. */
-    forkedFrom: string | null = null
-    /** Turning it off means "this tool cannot fork" (an optional method is itself the capability). */
-    canFork = true
-    forkConversation = async (externalId: string) => {
-      if (!this.canFork) throw new Error('unreachable — if canFork=false there should be no such method')
-      this.forkedFrom = externalId
-      this.present = [...this.present, 'forked-1']
-      return 'forked-1'
-    }
   }
 
   const setup = () => {
@@ -437,7 +427,7 @@ describe('when the tool cannot find the conversation', () => {
   /*
    * codex limits a conversation to one writer ("already has an active writer"). Papered over as "codex app-server exited" by
    * the time it reached the screen, this failure would tell the person a process had died when it had not, with no way out. The
-   * reason has to arrive as a **signal**, not a sentence, for the UI to be able to offer a fork.
+   * reason has to arrive as a **signal**, not a sentence, for the UI to say the conversation is open elsewhere.
    */
   it('gives a locked signal along with the failure when another side holds the conversation', async () => {
     const { a, m, call } = setup()
@@ -551,50 +541,23 @@ describe('when the tool cannot find the conversation', () => {
     })
   })
 
-  it('forking to continue leaves the original alone and points at the copy', async () => {
-    const { a, m, call } = setup()
+  // Sessions are no longer forked (owner 12-07, docs/protocol.md §3.2): an older window's "Continue in a fork" is refused as unknown
+  it("answers an older window's agents.forkConversation as an unknown method, and the session stays as it was", async () => {
+    const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     const before = m.listSessions().find((x) => x.id === s.id)!.externalId
-    // Bring down only the process (the same state as a host restart)
-    await m.tenure.disposeAll()
-
-    const r = await m.processes.forkConversation(s.id)
-
-    expect(r.resumed).toBe(true)
-    expect(a.forkedFrom).toBe(before)
-    // This session now points at the copy — going back for the original would lock again.
-    expect(m.listSessions().find((x) => x.id === s.id)!.externalId).toBe('forked-1')
-  })
-
-  it('says so instead of silently ignoring it, when the tool cannot fork', async () => {
-    const { a, m, call } = setup()
-    const p = (await trustedProject(call, tmpdir())) as { id: string }
-    const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    // Capability is expressed by **whether the method exists**, not a flag (the rule in contract.ts).
-    delete (a as { forkConversation?: unknown }).forkConversation
-
-    const r = await m.processes.forkConversation(s.id)
-
-    expect(r.resumed).toBe(false)
-    expect(r.reason).toMatch(/cannot fork/)
-  })
-
-  // The tool's fork runs before any start, so the start's own gate would come too late (#2643)
-  it('starts no fork in a project no longer trusted, whatever the tool (#2643)', async () => {
-    const { a, m, call } = setup()
-    const p = (await trustedProject(call, tmpdir())) as { id: string }
-    const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    const before = m.listSessions().find((x) => x.id === s.id)!.externalId
-    await m.tenure.disposeAll()
-    await m.setProjectTrusted(p.id, false)
-
-    const r = await m.processes.forkConversation(s.id)
-
-    expect(r).toMatchObject({ resumed: false, reason: expect.stringContaining('is not trusted') })
-    expect(a.forkedFrom).toBeNull()
+    await expect(call('agents.forkConversation', { sessionId: s.id })).rejects.toThrow(
+      'Unknown method: agents.forkConversation. This Centralu host does not have it; the window may be from another build.',
+    )
     expect(m.listSessions().find((x) => x.id === s.id)!.externalId).toBe(before)
-    // The other tools' list is not read either: listing starts the tool too
+  })
+
+  // Listing starts the tool, before any start, so the start's own gate would come too late (#2643)
+  it("reads no tool's list of past conversations in a project no longer trusted (#2643)", async () => {
+    const { m, call } = setup()
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
+    await m.setProjectTrusted(p.id, false)
     expect(await call('agents.listExternalSessions', { projectId: p.id, tool: 'claude' })).toMatchObject({ supported: false })
   })
 

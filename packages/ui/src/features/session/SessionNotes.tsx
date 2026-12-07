@@ -153,7 +153,6 @@ export function DormantNote({ sessionId }: { sessionId: string }) {
   // The conversation's line already gives the reason: the note says only what it offers (#2360)
   const said = useStore((s) => !!s.wakeError[sessionId]?.saidByLine)
   const wake = useStore((s) => s.wake)
-  const fork = useStore((s) => s.forkConversation)
 
   // If there is a reason it could not be resumed, that is said first — "sending resumes it"
   // would no longer be true
@@ -165,32 +164,20 @@ export function DormantNote({ sessionId }: { sessionId: string }) {
       >
         <span className="min-w-0 flex-1 break-words">{said ? 'Could not resume' : `Could not resume — ${error}`}</span>
         {/*
-         * When something else is holding the lock, **retrying alone never opens it** — the
-         * only other way forward is closing the other app. A way to fork and
-         * continue is placed right there alongside it. The fact that it leaves the original
-         * untouched has to be spelled out too, or pressing it feels risky.
+         * When something else holds the conversation, **retrying never opens it**: the only way forward is closing the
+         * other app, so the note says only that it is open elsewhere (owner, 12-07). Sending still tries to resume
          */}
-        {locked && (
+        {!locked && (
           <Button
             variant="secondary"
             size="sm"
             className="shrink-0"
-            onClick={() => void fork(sessionId)}
-            title="Continue in a copy of this conversation. The original stays untouched."
-            data-testid="dormant-fork"
+            onClick={() => void wake(sessionId)}
+            data-testid="dormant-retry"
           >
-            Continue in a fork
+            Retry
           </Button>
         )}
-        <Button
-          variant="secondary"
-          size="sm"
-          className="shrink-0"
-          onClick={() => void wake(sessionId)}
-          data-testid="dormant-retry"
-        >
-          Retry
-        </Button>
       </p>
     )
   }

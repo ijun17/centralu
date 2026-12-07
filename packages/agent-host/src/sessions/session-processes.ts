@@ -1,5 +1,4 @@
 import type { PermissionPreset, RebuildCause, SessionInfo, ToolName } from '@cc/protocol'
-import { errorMessage } from '@cc/protocol'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
 import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
@@ -35,7 +34,7 @@ export type SessionProcessesHost = Pick<DelegationHost, 'adapters' | 'children' 
   }
 
 /**
- * A session's process: woken (one wake at a time), forked, switched to another tool, put to sleep, restarted, and whether it is idle enough
+ * A session's process: woken (one wake at a time), switched to another tool, put to sleep, restarted, and whether it is idle enough
  * for that. Moved out of the session manager as it was (#1143); what it reaches of the manager is `SessionProcessesHost`.
  */
 export class SessionProcesses {
@@ -84,12 +83,8 @@ export class SessionProcesses {
    * session".
    */
   /**
-   * `lockedElsewhere` is **a signal, not a sentence.**
-   *
-   * If the reason were only given as a sentence, the UI would have to pattern-match that sentence
-   * back with a regex — a contract that silently breaks the moment the wording changes. The fact
-   * that another side holds this conversation is raised as its own flag, so the screen can decide
-   * whether to offer "fork and continue" independent of the exact wording.
+   * `lockedElsewhere` is **a signal, not a sentence**: the screen says only that the conversation is open elsewhere, with no
+   * Retry, on this flag, never by matching the reason's wording, a contract that would break when the wording changes.
    */
   async resumeSession(
     sessionId: string,
@@ -115,48 +110,6 @@ export class SessionProcesses {
       ? "Restarted the agent to apply this project's new trust: it now reads the project's own settings and instruction files (CLAUDE.md, AGENTS.md)."
       : "Stopped the agent: this project is no longer trusted. Its sessions can't start and its apps don't run until you trust it."
     this.host.events.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'restart', text })
-  }
-
-  /**
-   * **Forks off** from a locked conversation and continues in this session instead.
-   *
-   * The original is left untouched — a conversation another app was using is never taken away. Only
-   * this session's externalId is changed to point at the new copy, and then it is resumed. Someone
-   * reaching this point has already seen "already open elsewhere" and chosen this themselves, so it
-   * is never asked again.
-   *
-   * Our store's conversation record is not touched at all. What the person sees on screen stays
-   * exactly as it was, and only what happens from here on piles up in the copy.
-   */
-  async forkConversation(sessionId: string): Promise<{ session: SessionInfo; resumed: boolean; reason?: string }> {
-    const m = this.host.openSession(sessionId)
-
-    const source = m.externalId ?? m.importedFrom
-    if (!source) {
-      return { session: m, resumed: false, reason: this.host.sessionTexts.forkRefused({ why: 'noConversation' }) }
-    }
-
-    const adapter = this.host.adapters.get(m.tool)
-    if (!adapter?.forkConversation) {
-      // If it cannot do this, say so — quietly doing nothing is far worse
-      return { session: m, resumed: false, reason: this.host.sessionTexts.forkRefused({ why: 'cannotFork', tool: m.tool }) }
-    }
-    // A fork starts the tool: never where its session would be refused
-    const refused = this.startRefusal(m)
-    if (refused) return { session: m, resumed: false, reason: refused }
-
-    const tool = m.tool
-    try {
-      const forked = await adapter.forkConversation(source, this.host.cwdFor(m))
-      // Deleted or switched while the tool forked (#839): the copy read before is not written back
-      if (this.host.meta.get(sessionId) !== m || m.tool !== tool) return { session: m, resumed: false, reason: this.host.sessionTexts.forkRefused({ why: 'changed' }) }
-      m.externalId = forked
-      this.host.store.sessions.upsertSession(m)
-    } catch (err) {
-      return { session: m, resumed: false, reason: errorMessage(err) }
-    }
-
-    return this.resumeSession(sessionId)
   }
 
   /** Withdraws an in-progress wake and waits for it to finish (leaving) — called first by delete and
@@ -197,7 +150,7 @@ export class SessionProcesses {
 
   /**
    * Why running `m`'s tool now is refused: its project's trust (#2643), then what the tool cannot keep. For a path that
-   * runs the tool before the session's start (a fork, a tool switch, the tool's own list or history)
+   * runs the tool before the session's start (a tool switch, the tool's own list or history)
    */
   startRefusal(m: SessionInfo, tool: ToolName = m.tool): string | null {
     return this.host.starts.untrusted(m.projectId) ?? this.toolRefusal(m, tool)

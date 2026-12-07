@@ -164,7 +164,7 @@ export class FakeAdapter implements AgentAdapter {
      * **Report the id of the resumed conversation exactly as given** — this is what real adapters do
      * (codex uses the threadId returned by thread/resume, claude uses the SDK's session_id). If this
      * were left to always answer with the same value, the test would fail to catch the manager
-     * silently reverting to the original even when it was made to point at a forked copy.
+     * silently reverting to the original even when it was made to point at another conversation.
      */
     if (opts.resumeExternalId) this.last.externalId = opts.resumeExternalId
     this.handles.set(opts.sessionId, this.last)

@@ -1,7 +1,7 @@
 import { call, FILL } from '../kernel/call-shape.js'
 import { notice } from '../kernel/notice.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
-import type { ForkNote, ForkRefused, ReadStopped, RetryEnded, SessionTexts, WakeRefused } from '../sessions/session-texts.js'
+import type { ForkNote, ReadStopped, RetryEnded, SessionTexts, WakeRefused } from '../sessions/session-texts.js'
 import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { appMessageFrame } from './app-messages.js'
 import { buildHandoffRecord, shiftPartLines } from './handoff-record.js'
@@ -81,11 +81,6 @@ function wakeRefused(f: WakeRefused): string {
   }
 }
 
-function forkRefused(f: ForkRefused): string {
-  if (f.why === 'cannotFork') return `${f.tool} cannot fork a conversation`
-  return f.why === 'noConversation' ? 'This session has no conversation to fork from' : 'The session was deleted or switched tools while its conversation was forked'
-}
-
 export const SESSION_TEXTS: SessionTexts = {
   lineShown: (start, end, total) => `characters ${start}-${end} of ${total}`,
   readStopped: ({ budget, count, side, seq, viaHub }: ReadStopped) => {
@@ -127,7 +122,6 @@ export const SESSION_TEXTS: SessionTexts = {
   predecessor: (label, archived) => `${label} (your predecessor${archived ? ', archived' : ''})`,
   retryEnded,
   wakeRefused,
-  forkRefused,
   handoffRecord: buildHandoffRecord,
   shiftPartLines,
   assistantFrom: (name) => `The Assistant (${JSON.stringify(name)})`,

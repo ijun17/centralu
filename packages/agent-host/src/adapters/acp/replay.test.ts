@@ -199,16 +199,6 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
-    if (names.includes('fork')) {
-      it('fork: the copy is a new conversation by session/fork, read back in a process of its own with the original’s words', async () => {
-        const { sent } = await replay(dir, 'fork')
-        const fork = sent.find((m) => m.method === 'session/fork')
-        expect(fork?.params).toEqual({ sessionId: 'ses-1', cwd: '/work', mcpServers: [] })
-        const load = sent.find((m) => m.method === 'session/load')?.params as { sessionId?: string } | undefined
-        expect(load?.sessionId).not.toBe('ses-1')
-      })
-    }
-
     if (names.includes('resume') && dir.startsWith('opencode-')) {
       it('resume, priced: the turn after the restart reports what it added to the total kept beside the session', async () => {
         // The recording as it is, but for its two running totals: OpenCode's free model costs 0 every turn, so the

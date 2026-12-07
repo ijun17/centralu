@@ -11,7 +11,7 @@ import type { LevelHeld } from './start-facts.js'
  * read is held at the limit.
  */
 
-type Placed = Pick<SessionInfo, 'id' | 'projectId' | 'appId' | 'forkedFrom' | 'parentSessionId' | 'askedBy'>
+type Placed = Pick<SessionInfo, 'id' | 'projectId' | 'appId' | 'parentSessionId' | 'askedBy'>
 
 /** The level a session being made gets: one under its sidebar parent's, else 1, or 2 for an app's. null when its parent's is unknown */
 export function levelAtStart(s: Placed, meta: ReadonlyMap<string, Pick<SessionInfo, 'projectId' | 'level'>>): number | null {

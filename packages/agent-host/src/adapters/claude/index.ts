@@ -11,7 +11,7 @@ import { claudeAutoCompactWindow } from './sdk-query.js'
 import { claudeApiUrl } from './api-url.js'
 import { ClaudeLinks, ClaudePlaceholderError, windowsStart, type ExeFs } from './exe-link.js'
 import { StartGate } from './start-gate.js'
-import { deleteClaudeSession, forkClaudeSession, listClaudeSessions, readClaudeHistory } from './history.js'
+import { deleteClaudeSession, listClaudeSessions, readClaudeHistory } from './history.js'
 import { accountFingerprint, readUsageFromAny, UNSUPPORTED, type UsageQuery } from './usage.js'
 import { readClaudeModels, type ModelQuery } from './models.js'
 import { NO_SESSION_FOR_MODELS, notLoggedInHere, type AgentAdapter, type CreateSessionOpts, type DetectResult, type EventSink, type SessionHandle } from '../contract.js'
@@ -300,14 +300,6 @@ export class ClaudeAdapter implements AgentAdapter {
 
   listExternalSessions(cwd: string, limit: number) {
     return listClaudeSessions(cwd, limit)
-  }
-
-  /**
-   * A copy of the conversation to continue apart from the original (#677, a fork of a busy session). Claude never
-   * locks a conversation, so this is not the way around a lock it is for Codex: it is the fork a requester chose.
-   */
-  forkConversation(externalId: string, cwd: string) {
-    return forkClaudeSession(externalId, cwd)
   }
 
   /** Deletes the original conversation ("actually delete") — the SDK's deleteSession knows its own file layout. */

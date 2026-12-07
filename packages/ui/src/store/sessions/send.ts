@@ -254,7 +254,7 @@ export const sendActions = (set: StoreSet, get: StoreGet): SendActions => ({
         ifSessionStill(sessionId, (s, cur) => ({
           sessions: cur.live ? s.sessions : { ...s.sessions, [sessionId]: { ...cur, live: true } },
           wakeError: omitKey(s.wakeError, sessionId),
-          // Sent, so no lock: the fork offer goes
+          // Sent, so no lock: the note's Retry comes back
           wakeLocked: omitKey(s.wakeLocked, sessionId),
         })),
       )

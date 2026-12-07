@@ -42,7 +42,6 @@ export function sessionFromInfo(f: SessionInfo, cur?: SessionSummary): SessionSu
     kind: f.kind,
     appId: f.appId,
     askedBy: f.askedBy ?? null,
-    forkedFrom: f.forkedFrom ?? null,
     // An older host sends none: no star
     starred: f.starred ?? false,
     goal: f.goal,

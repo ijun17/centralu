@@ -48,9 +48,6 @@ export type WakeRefused =
   | { why: 'lostId' | 'noProject' | 'deleted' | 'switched' | 'quitting' }
   | { why: 'held'; by: string }
 
-/** Why a session's conversation was not forked (session-processes.ts) */
-export type ForkRefused = { why: 'noConversation' | 'changed' } | { why: 'cannotFork'; tool: string }
-
 /** The source of a message an app sent (M4 B-1, B-4, D-1) — the name comes from its manifest */
 export type AppMessageSource = { appId: string; projectId: string | null; name: string }
 
@@ -115,7 +112,6 @@ export type SessionTexts = {
   /** The line added to the turn's error */
   retryEnded(fact: RetryEnded): string
   wakeRefused(fact: WakeRefused): string
-  forkRefused(fact: ForkRefused): string
   /** The handoff record (#78), with no model */
   handoffRecord(fact: HandoffRecordFacts): string
   /** The record's table of parts after `by` lines were put above it */

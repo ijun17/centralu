@@ -178,7 +178,6 @@ const SKIP: Record<string, string> = {
   'machines.revokeCredential': 'needs a linked machine with another full credential (links.test.ts)',
   'requests.answer': 'needs a host request, which only a limited call raises while a window shows them (host-requests.test.ts)',
   'agents.answerQuestion': 'needs a pending question request (same reason as the approval one)',
-  'agents.forkConversation': 'needs a locked codex conversation — cannot be created headlessly',
   'agents.restartSession': 'actually swaps out the process — would shake up the checks that follow',
   'agents.deleteSession': 'destructive — called separately at the very end',
   // The trash (#204) needs a session in it — the end of the script puts one there and walks the ways out

@@ -104,12 +104,10 @@ export interface AgentPort {
     tool: ToolName,
     limit?: number,
   ): Promise<{ supported: boolean; reason?: string; sessions: ExternalSession[] }>
-  /** Revives a dead session (FR-10). `lockedElsewhere`: offer "fork and continue" without reading the reason */
+  /** Revives a dead session (FR-10). `lockedElsewhere`: it is open elsewhere, said without reading the reason */
   resumeSession(
     sessionId: string,
   ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }>
-  /** Continues a locked conversation as a fork; the original, which another app may use, is left as is */
-  forkConversation(sessionId: string): Promise<{ session: SessionInfo; resumed: boolean; reason?: string }>
   /** The conversation does not carry over to the new tool; the record stays in the store */
   switchTool(sessionId: string, tool: ToolName): Promise<SessionInfo>
   /** FR-7. The fields come from the protocol, so a field added there cannot drop out here */
