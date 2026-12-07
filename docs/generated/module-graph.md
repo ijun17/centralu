@@ -170,7 +170,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | sessions/assistant | 3 |
 | sessions | sessions/cards | 9 |
 | sessions | sessions/children | 25 |
-| sessions | sessions/context | 6 |
+| sessions | sessions/context | 7 |
 | sessions | sessions/handoff | 4 |
 | sessions | sessions/worktree | 6 |
 | sessions | updates | 4 |
@@ -437,7 +437,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions | sessions/assistant | 5 |
 | module-front-door | sessions | sessions/cards | 10 |
 | module-front-door | sessions | sessions/children | 26 |
-| module-front-door | sessions | sessions/context | 7 |
+| module-front-door | sessions | sessions/context | 8 |
 | module-front-door | sessions | sessions/handoff | 6 |
 | module-front-door | sessions | sessions/remote | 2 |
 | module-front-door | sessions | sessions/worktree | 7 |

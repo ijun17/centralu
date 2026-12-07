@@ -28,22 +28,30 @@ export type CompactAsked = {
   replaced: { focus: boolean; then: boolean } | null
 }
 
+/** A request that did not compact: the size its turn ended at, under `floor` (`COMPACT_FLOOR_TOKENS`); null when none was read since the last compaction */
+export type CompactRefusal = { used: number | null; floor: number }
+
 /** A request that joins a compaction already on its way: whether it came with a focus line, and what became of the `then`s */
 export type CompactJoined = { focus: boolean; then: 'new' | 'replaces' | 'dropped' | 'none' }
+
+/** What a request to compact came to (`request`), the fact the sessions tool words (`compactAnswer`, tools/compact-texts.ts) */
+export type CompactOutcome =
+  | { state: 'not_known' }
+  | { state: 'no_command' }
+  | { state: 'then_too_long'; length: number; max: number }
+  /** Refused a moment ago at this size */
+  | ({ state: 'refused_again' } & CompactRefusal)
+  | ({ state: 'joined' } & CompactJoined)
+  | ({ state: 'asked' } & CompactAsked)
 
 /** The words of the compaction module's facts, which the MCP module writes (design §10: `COMPACT_TEXTS`, tools/compact-texts.ts) */
 export type CompactTexts = {
   /** W25: the note the session is given */
   contextFilling(fact: ContextFilling): string
+  /** Why a request did not compact, as the step's turn and the request asked again say it */
+  notCompacted(r: CompactRefusal): string
   /** The person's line that the note was taken */
   toldLine(percent: number): string
-  notKnown: string
-  noCommand: string
-  thenTooLong(length: number, max: number): string
-  /** Refused a moment ago at this size, for `why` */
-  refusedAgain(why: string): string
-  joined(j: CompactJoined): string
-  asked(a: CompactAsked): string
   /** The turn that carries the step set with `then`: after the compaction, or after a request that did not compact for `why` */
   stepTurn(s: { why: string | null; ahead: boolean; focusAside: string | null; then: string }): string
   /** The step was not sent, for `why`; `done`: the compaction happened */
@@ -186,8 +194,8 @@ export class SelfCompaction {
   private readonly late = new Set<string>()
   /** The timers that decide a request whose turn ended without a size (`READING_WAIT_MS`) */
   private readonly waits = new Map<string, ReturnType<typeof setTimeout>>()
-  /** The size and the reason of a session's last refused request, so one asked again at the same size is answered in the tool result (`REFUSED_AGAIN_TOKENS`); `used` is null when none had been read since a compaction */
-  private readonly refusedAt = new Map<string, { used: number | null; why: string }>()
+  /** The size of a session's last refused request, so one asked again at the same size is answered in the tool result (`REFUSED_AGAIN_TOKENS`); null when none had been read since a compaction */
+  private readonly refusedAt = new Map<string, number | null>()
   /** The timers that hold a `then` back for what waits behind the compact (`THEN_SETTLE_MS` for a tool that cannot say, else `THEN_QUEUE_MAX_MS`) */
   private readonly settling = new Map<string, ReturnType<typeof setTimeout>>()
   /** The size of the last model request of the session's own conversation in the running turn: the size the turn grew to, in both tools */
@@ -218,23 +226,23 @@ export class SelfCompaction {
   }
 
   /** The answer to `sessions` compact. Says what will happen */
-  request(sessionId: string, focus?: string, then?: string): { text: string; isError?: boolean } {
+  request(sessionId: string, focus?: string, then?: string): CompactOutcome {
     const m = this.host.session(sessionId)
-    if (!m) return { text: this.texts.notKnown, isError: true }
-    if (this.host.command(sessionId, m.tool, null) === null) return { text: this.texts.noCommand, isError: true }
+    if (!m) return { state: 'not_known' }
+    if (this.host.command(sessionId, m.tool, null) === null) return { state: 'no_command' }
     const next = then?.trim() || null
     if (next && next.length > THEN_MAX_CHARS) {
-      return { text: this.texts.thenTooLong(next.length, THEN_MAX_CHARS), isError: true }
+      return { state: 'then_too_long', length: next.length, max: THEN_MAX_CHARS }
     }
     const line = focus?.replace(/\s+/g, ' ').trim().slice(0, FOCUS_MAX_CHARS) || null
     // Refused at this size a moment ago and asked again with the context where it was: the answer is this one, in the tool result. No turn is made for it, so an
     // agent that asks again at once costs a tool call and not a turn, and the session is never blocked: it goes on in the turn it is in
     const again = next ? this.refusedAt.get(sessionId) : undefined
-    if (again) {
+    if (again !== undefined) {
       const size = this.lastRequest.get(sessionId) ?? this.reading(sessionId, m)
       // Under the floor the answer is true only while the size is: a refusal at 99k and a request at 100.5k is not the same request
-      const same = size === null ? again.used === null : again.used !== null && Math.abs(size - again.used) < REFUSED_AGAIN_TOKENS && (again.used >= COMPACT_FLOOR_TOKENS || size < COMPACT_FLOOR_TOKENS)
-      if (same) return { text: this.texts.refusedAgain(again.why) }
+      const same = size === null ? again === null : again !== null && Math.abs(size - again) < REFUSED_AGAIN_TOKENS && (again >= COMPACT_FLOOR_TOKENS || size < COMPACT_FLOOR_TOKENS)
+      if (same) return { state: 'refused_again', used: again, floor: COMPACT_FLOOR_TOKENS }
     }
     // One compaction per session at a time. One on its way (its command sent, in the tool's queue or running) is not asked for again: the request joins it
     // and only its `then` is its own, so two compact commands are never queued
@@ -244,7 +252,7 @@ export class SelfCompaction {
       flight.then = next
       if (next) this.stage(sessionId, flight, flight.compacted ? 'compacted' : 'sent')
       else if (earlier) this.erase(sessionId)
-      return { text: this.texts.joined({ focus: line !== null, then: next ? (earlier ? 'replaces' : 'new') : earlier ? 'dropped' : 'none' }) }
+      return { state: 'joined', focus: line !== null, then: next ? (earlier ? 'replaces' : 'new') : earlier ? 'dropped' : 'none' }
     }
     // A step held for the turn of someone else's that goes first is replaced by this request, whose own `then` it may be
     const heldThen = flight?.ended ? flight.then : null
@@ -260,7 +268,7 @@ export class SelfCompaction {
     else if (earlierThen) this.erase(sessionId)
     const aside = line !== null && !this.takesFocus(sessionId, m.tool)
     const replaced = before || heldThen ? { focus: line !== null, then: Boolean(next || earlierThen) } : null
-    return { text: this.texts.asked({ then: next !== null, aside, replaced }) }
+    return { state: 'asked', then: next !== null, aside, replaced }
   }
 
   /**
@@ -523,16 +531,15 @@ export class SelfCompaction {
   private decide(id: string, used: number | null, tool: ToolName): void {
     const req = this.pending.get(id)
     if (!req) return
-    if (used === null) return this.refused(id, null, 'no size of the context was read since the last compaction, so it could not be told to be over the floor')
-    if (used < COMPACT_FLOOR_TOKENS) return this.refused(id, used, `the context was ${Math.round(used / 1000)}k tokens, under the ${COMPACT_FLOOR_TOKENS / 1000}k floor`)
+    if (used === null || used < COMPACT_FLOOR_TOKENS) return this.refused(id, used)
     this.settle(id)
     this.fire(id, req.focus, tool, req.then)
   }
 
   /** The request is refused at this size: remembered, so the same request asked again is answered in the tool result; its `then` still comes once */
-  private refused(id: string, used: number | null, why: string): void {
-    this.refusedAt.set(id, { used, why })
-    this.drop(id, why)
+  private refused(id: string, used: number | null): void {
+    this.refusedAt.set(id, used)
+    this.drop(id, this.texts.notCompacted({ used, floor: COMPACT_FLOOR_TOKENS }))
   }
 
   /** The `then` of a compact the person stopped is not sent: the session is told with its text, quietly */

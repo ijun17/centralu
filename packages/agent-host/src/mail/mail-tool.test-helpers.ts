@@ -25,7 +25,7 @@ export function mailToolOver(sessions: () => readonly ToolSession[], mail: MailP
   return (sessionId: string, action: string, args: Record<string, unknown> = {}): Promise<ToolOutput> => {
     const me = sessions().find((s) => s.id === sessionId)
     const none = () => Promise.reject(new Error('the mail tool reaches no session'))
-    const sessionsPort: SessionsPort = { directory: dir, recall: none, read: none, start: none, stop: none, archive: none, compact: () => ({ text: '' }) }
+    const sessionsPort: SessionsPort = { directory: dir, recall: none, read: none, start: none, stop: none, archive: none, compact: () => ({ state: 'no_command' }) }
     const ctx = { sessionId, role: roleOf(me?.assistant === true), me: { id: sessionId, projectId: me?.projectId ?? null }, mail, sessions: sessionsPort, apps: {} as never, ops: {} as CentraluTools, guide: () => ({ assistant: [], session: [] }), building: () => null }
     return runTool(ctx, 'mail', { action, args })
   }

@@ -1,0 +1,66 @@
+{"state":"not_known"}
+  {"text":"This session is not known to Centralu.","isError":true}
+{"state":"no_command"}
+  {"text":"This tool has no compact command, so Centralu cannot compact this conversation. Nothing was asked; carry on as usual.","isError":true}
+{"state":"then_too_long","length":4321,"max":4000}
+  {"text":"`then` is 4321 characters, over the 4000 a request takes. Nothing was asked: put the plan in a file and name it in a shorter `then`.","isError":true}
+{"state":"refused_again","used":42000,"floor":100000}
+  {"text":"Not compacted (the context was 42k tokens, under the 100k floor); nothing has changed since your last request, so no new turn is made for it. Continue in this turn."}
+{"state":"refused_again","used":null,"floor":100000}
+  {"text":"Not compacted (no size of the context was read since the last compaction, so it could not be told to be over the floor); nothing has changed since your last request, so no new turn is made for it. Continue in this turn."}
+{"state":"joined","focus":false,"then":"new"}
+  {"text":"A compaction is already on its way, asked for earlier, so none is asked for again. Your `then` goes after it. End your turn now."}
+{"state":"joined","focus":false,"then":"replaces"}
+  {"text":"A compaction is already on its way, asked for earlier, so none is asked for again. Your `then` replaces the earlier one and goes after it. End your turn now."}
+{"state":"joined","focus":false,"then":"dropped"}
+  {"text":"A compaction is already on its way, asked for earlier, so none is asked for again. The earlier `then` is dropped: this call has none."}
+{"state":"joined","focus":false,"then":"none"}
+  {"text":"A compaction is already on its way, asked for earlier, so none is asked for again. Nothing more is asked."}
+{"state":"joined","focus":true,"then":"new"}
+  {"text":"A compaction is already on its way, asked for earlier, so none is asked for again and the focus line comes too late for it. Your `then` goes after it. End your turn now."}
+{"state":"joined","focus":true,"then":"replaces"}
+  {"text":"A compaction is already on its way, asked for earlier, so none is asked for again and the focus line comes too late for it. Your `then` replaces the earlier one and goes after it. End your turn now."}
+{"state":"joined","focus":true,"then":"dropped"}
+  {"text":"A compaction is already on its way, asked for earlier, so none is asked for again and the focus line comes too late for it. The earlier `then` is dropped: this call has none."}
+{"state":"joined","focus":true,"then":"none"}
+  {"text":"A compaction is already on its way, asked for earlier, so none is asked for again and the focus line comes too late for it. Nothing more is asked."}
+{"state":"asked","then":false,"aside":false,"replaced":null}
+  {"text":"Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary. Finish and answer as usual."}
+{"state":"asked","then":false,"aside":false,"replaced":{"focus":false,"then":false}}
+  {"text":"Already asked. Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary. Finish and answer as usual."}
+{"state":"asked","then":false,"aside":false,"replaced":{"focus":true,"then":false}}
+  {"text":"Already asked (the focus line is replaced). Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary. Finish and answer as usual."}
+{"state":"asked","then":false,"aside":false,"replaced":{"focus":false,"then":true}}
+  {"text":"Already asked (`then` is replaced). Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary. Finish and answer as usual."}
+{"state":"asked","then":false,"aside":false,"replaced":{"focus":true,"then":true}}
+  {"text":"Already asked (the focus line and `then` are replaced). Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary. Finish and answer as usual."}
+{"state":"asked","then":false,"aside":true,"replaced":null}
+  {"text":"Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary. This tool's compact takes no focus, so the focus line is not applied. Finish and answer as usual."}
+{"state":"asked","then":false,"aside":true,"replaced":{"focus":false,"then":false}}
+  {"text":"Already asked. Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary. This tool's compact takes no focus, so the focus line is not applied. Finish and answer as usual."}
+{"state":"asked","then":false,"aside":true,"replaced":{"focus":true,"then":false}}
+  {"text":"Already asked (the focus line is replaced). Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary. This tool's compact takes no focus, so the focus line is not applied. Finish and answer as usual."}
+{"state":"asked","then":false,"aside":true,"replaced":{"focus":false,"then":true}}
+  {"text":"Already asked (`then` is replaced). Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary. This tool's compact takes no focus, so the focus line is not applied. Finish and answer as usual."}
+{"state":"asked","then":false,"aside":true,"replaced":{"focus":true,"then":true}}
+  {"text":"Already asked (the focus line and `then` are replaced). Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary. This tool's compact takes no focus, so the focus line is not applied. Finish and answer as usual."}
+{"state":"asked","then":true,"aside":false,"replaced":null}
+  {"text":"Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary with your `then`. If nothing is compacted, `then` still comes as your next turn, with a line saying why. End your turn now."}
+{"state":"asked","then":true,"aside":false,"replaced":{"focus":false,"then":false}}
+  {"text":"Already asked. Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary with your `then`. If nothing is compacted, `then` still comes as your next turn, with a line saying why. End your turn now."}
+{"state":"asked","then":true,"aside":false,"replaced":{"focus":true,"then":false}}
+  {"text":"Already asked (the focus line is replaced). Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary with your `then`. If nothing is compacted, `then` still comes as your next turn, with a line saying why. End your turn now."}
+{"state":"asked","then":true,"aside":false,"replaced":{"focus":false,"then":true}}
+  {"text":"Already asked (`then` is replaced). Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary with your `then`. If nothing is compacted, `then` still comes as your next turn, with a line saying why. End your turn now."}
+{"state":"asked","then":true,"aside":false,"replaced":{"focus":true,"then":true}}
+  {"text":"Already asked (the focus line and `then` are replaced). Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary with your `then`. If nothing is compacted, `then` still comes as your next turn, with a line saying why. End your turn now."}
+{"state":"asked","then":true,"aside":true,"replaced":null}
+  {"text":"Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary with your `then` (the focus line at its head: this tool's compact takes none). If nothing is compacted, `then` still comes as your next turn, with a line saying why. End your turn now."}
+{"state":"asked","then":true,"aside":true,"replaced":{"focus":false,"then":false}}
+  {"text":"Already asked. Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary with your `then` (the focus line at its head: this tool's compact takes none). If nothing is compacted, `then` still comes as your next turn, with a line saying why. End your turn now."}
+{"state":"asked","then":true,"aside":true,"replaced":{"focus":true,"then":false}}
+  {"text":"Already asked (the focus line is replaced). Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary with your `then` (the focus line at its head: this tool's compact takes none). If nothing is compacted, `then` still comes as your next turn, with a line saying why. End your turn now."}
+{"state":"asked","then":true,"aside":true,"replaced":{"focus":false,"then":true}}
+  {"text":"Already asked (`then` is replaced). Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary with your `then` (the focus line at its head: this tool's compact takes none). If nothing is compacted, `then` still comes as your next turn, with a line saying why. End your turn now."}
+{"state":"asked","then":true,"aside":true,"replaced":{"focus":true,"then":true}}
+  {"text":"Already asked (the focus line and `then` are replaced). Centralu compacts this conversation when the current turn ends, never in the middle of one, if the context is then over 100k tokens. The next turn starts from the summary with your `then` (the focus line at its head: this tool's compact takes none). If nothing is compacted, `then` still comes as your next turn, with a line saying why. End your turn now."}

@@ -43,7 +43,7 @@ function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
         lines: ['[1] person: Rename the helper to parseFlags.', '[2] agent: Renamed it in two files and ran the tests; all pass.'],
       }),
       start: async () => ({ state: 'started', session: { id: SESSION.sessionId, name: SESSION.sessionName }, taskMail: 'h.m_01JTASK', project: null, machine: null, worktree: false }),
-      compact: (_c, focus) => ({ text: `Compacting after this turn${focus ? `, keeping: ${focus}` : ''}.` }),
+      compact: () => ({ state: 'asked', then: false, aside: false, replaced: null }),
     },
     apps: {
       live: () => apps ?? null,
