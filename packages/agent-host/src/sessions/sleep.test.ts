@@ -372,7 +372,7 @@ describe('a session put to sleep, on the manager', () => {
     const { resumeExternalId: _b, runningCost: _d, ...b } = plain(woken)
     expect(b).toEqual(a)
     expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort())
-    expect(a).toMatchObject({ sessionId: s.id, model: 'm1', effort: 'high', permissionPreset: 'ask', centraluTools: ['role', 'run', 'standing'] })
+    expect(a).toMatchObject({ sessionId: s.id, model: 'm1', effort: 'high', permissionPreset: 'ask', centraluTools: ['role', 'run', 'served'] })
   })
 })
 

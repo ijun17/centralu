@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * Response verbosity (#54) is only ever passed through **thread config.**
@@ -41,7 +42,7 @@ beforeEach(() => {
 
 describe('carrying codex response verbosity through', () => {
   it("is loaded into thread/start's config.model_verbosity", async () => {
-    const adapter = new CodexAdapter()
+    const adapter = new CodexAdapter({ git: NO_GIT })
     await adapter.createSession(
       { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', verbosity: 'low' },
       () => {},
@@ -50,7 +51,7 @@ describe('carrying codex response verbosity through', () => {
   })
 
   it('carries through on resume (thread/resume) too — settings must not reset after waking up', async () => {
-    const adapter = new CodexAdapter()
+    const adapter = new CodexAdapter({ git: NO_GIT })
     await adapter.createSession(
       { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', verbosity: 'high', resumeExternalId: 'ext-1' },
       () => {},
@@ -60,12 +61,12 @@ describe('carrying codex response verbosity through', () => {
 
   /** Response speed (service_tier) uses the same plumbing — both start and resume */
   it("a speed tier is loaded into thread/start's and thread/resume's config.service_tier", async () => {
-    const a1 = new CodexAdapter()
+    const a1 = new CodexAdapter({ git: NO_GIT })
     await a1.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', serviceTier: 'priority' }, () => {})
     expect(paramsOf('thread/start')?.config).toMatchObject({ service_tier: 'priority' })
 
     state.requests.length = 0
-    const a2 = new CodexAdapter()
+    const a2 = new CodexAdapter({ git: NO_GIT })
     await a2.createSession(
       { sessionId: 's2', cwd: '/tmp', permissionPreset: 'ask', serviceTier: 'priority', resumeExternalId: 'ext-1' },
       () => {},
@@ -74,7 +75,7 @@ describe('carrying codex response verbosity through', () => {
   })
 
   it('with nothing selected, the service_tier key does not exist at all — the default speed also belongs to codex', async () => {
-    const adapter = new CodexAdapter()
+    const adapter = new CodexAdapter({ git: NO_GIT })
     await adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
     const config = paramsOf('thread/start')?.config as Record<string, unknown>
     expect(config.service_tier).toBeUndefined()
@@ -87,7 +88,7 @@ describe('carrying codex response verbosity through', () => {
    * Every other default still belongs to codex: if verbosity was not selected, that key must be absent.
    */
   it('sends no verbosity key when nothing is selected — only the reasoning-summary switch is ours to turn on', async () => {
-    const adapter = new CodexAdapter()
+    const adapter = new CodexAdapter({ git: NO_GIT })
     await adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
     const config = paramsOf('thread/start')?.config as Record<string, unknown>
     expect(config.model_reasoning_summary).toBe('auto')
@@ -101,7 +102,7 @@ describe('carrying codex response verbosity through', () => {
    * able to read that fact from the code.
    */
   it("merges into one block with the Assistant's config — neither overwrites the other", async () => {
-    const adapter = new CodexAdapter()
+    const adapter = new CodexAdapter({ git: NO_GIT })
     await adapter.createSession(
       {
         sessionId: 's1',

@@ -56,7 +56,7 @@ import { UsedCredentialsFile, usedCredentialsPath } from './lifecycle/used-crede
 import { realOs } from './os/real.js'
 import { assistantFolderMove, moveAssistantFolders, stoppedNotice, withdrawFolderMoveNotices, type MoveOutcome } from './lifecycle/folder-move.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
-import { stopGitChildren } from './dev-services/git-exec.js'
+import { runGit, stopGitChildren } from './dev-services/git-exec.js'
 import { stopsSettled, warmProcessTable } from './os/kill-tree.js'
 import { Gate } from './lifecycle/gate.js'
 import { Shutdown, stopPlan } from './lifecycle/shutdown.js'
@@ -346,7 +346,7 @@ try {
  * which is outside the job, starts it (Antigravity's sign-in page, review of #1685). Without a broker there is no job of
  * the host's either (or terminals start in the host too, and so does this)
  */
-const adapters = createAdapters({ ...personOpener(ptyBroker), claudeUserSettings: !values['without-user-settings'] })
+const adapters = createAdapters({ ...personOpener(ptyBroker), claudeUserSettings: !values['without-user-settings'], git: runGit })
 
 /*
  * The Assistant's folders take their new names, with each tool's records of them, before any session is restored (#2532,

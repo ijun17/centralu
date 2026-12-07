@@ -1,4 +1,4 @@
-import { CENTRALU_MCP_NAME } from '../apps/contract.js'
+import { CENTRALU_MCP_NAME } from './tool-contract.js'
 
 /*
  * What every session's agent is told about Centralu (docs/agent-host/tool-profiles.md "One system prompt"): this text,

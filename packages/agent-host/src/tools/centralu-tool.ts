@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { errorMessage } from '@cc/protocol'
-import type { ToolOutput } from '../apps/contract.js'
+import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { action, argsObject, findWords, actionLine, runAction, usage, type ToolSpec } from './action-tool.js'
 import { asked, toolRefusal, wordsRefused } from './answer.js'

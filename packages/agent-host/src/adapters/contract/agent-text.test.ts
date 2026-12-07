@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { ASSISTANT_KIND, type ToolName } from '@cc/protocol'
-import type { CreateSessionOpts, SessionToolCalls } from '../adapters/contract.js'
-import { cursorProfile } from '../adapters/cursor-agent/index.js'
-import { openCodeProfile } from '../adapters/opencode/index.js'
-import { antigravityProfile } from '../adapters/antigravity/index.js'
-import { claudeQueryOptions } from '../adapters/claude/sdk-query.js'
-import { startThreadParams } from '../adapters/codex/thread-open.js'
-import { createAdapters } from '../adapters/registry.js'
+import type { CreateSessionOpts, SessionToolCalls } from '../contract.js'
+import { cursorProfile } from '../cursor-agent/index.js'
+import { openCodeProfile } from '../opencode/index.js'
+import { antigravityProfile } from '../antigravity/index.js'
+import { claudeQueryOptions } from '../claude/sdk-query.js'
+import { startThreadParams } from '../codex/thread-open.js'
+import { createAdapters } from '../registry.js'
 import { ASSISTANT_PROMPT, SHARED_PROMPT } from './system-prompt.js'
 import { agentTextOf, sessionRole } from './agent-text.js'
+import { servedTools } from '../../tools/runner.js'
+import { NO_GIT } from '../codex/no-git.test-helpers.js'
 
 /**
  * Every tool is told the same text for the same session (`agentTextOf`, docs/agent-host/tool-profiles.md "One system
@@ -45,7 +47,7 @@ const TOOLS: { name: ToolName; told: (opts: CreateSessionOpts) => string | undef
   },
 ]
 
-const tools = { role: 'session', run: async () => ({ text: '' }) } satisfies SessionToolCalls
+const tools = { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) } satisfies SessionToolCalls
 const bare: CreateSessionOpts = { sessionId: 's1', cwd: '/work', permissionPreset: 'ask' }
 const served: CreateSessionOpts = { ...bare, centraluTools: tools, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
 
@@ -70,7 +72,7 @@ describe('the text a session is told', () => {
 
 describe('every tool is told the same text', () => {
   it('covers every tool there is', () => {
-    expect([...TOOLS.map((t) => t.name), ...FIRST_PROMPT].sort()).toEqual([...createAdapters().keys()].sort())
+    expect([...TOOLS.map((t) => t.name), ...FIRST_PROMPT].sort()).toEqual([...createAdapters({ git: NO_GIT }).keys()].sort())
     for (const p of [cursorProfile(), openCodeProfile()]) expect(p.capabilities.instructionChannel, p.descriptor.name).not.toBe('developer')
   })
 

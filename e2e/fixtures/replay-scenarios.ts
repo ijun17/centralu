@@ -3,7 +3,7 @@ import { PermissionPreset, type ToolName } from '@cc/protocol'
 import { recordedScenarios, recordingFile, REPLAYED } from '../../packages/agent-host/src/adapters/frames/replay-agent.test-helpers.js'
 import { inFolder, loadRecording, type Recording } from '../../packages/agent-host/src/adapters/frames/replay.test-helpers.js'
 import { scenariosFor } from '../../packages/agent-host/src/adapters/frames/scenarios.test-helpers.js'
-import { CENTRALU_MCP_NAME } from '../../packages/agent-host/src/apps/contract.js'
+import { CENTRALU_MCP_NAME } from '../../packages/agent-host/src/adapters/contract/tool-contract.js'
 import { openFolds } from './folds.js'
 import { openSession, type ReplayHost, type ReplayRun, startReplayHost } from './replay-host.js'
 

@@ -31,6 +31,7 @@ vi.mock('../packages/agent-host/src/adapters/codex/client.js', () => ({
 }))
 
 const { CodexAdapter } = await import('../packages/agent-host/src/adapters/codex/index.js')
+const { NO_GIT } = await import('../packages/agent-host/src/adapters/codex/no-git.test-helpers.js')
 
 const CHILD = '01a0fefe-fb63-7651-8db6-90b34dc90f00'
 const SPAWN = 'exec-91551a68-2713-4d0f-b31c-91da3ce6a2f1'
@@ -61,7 +62,7 @@ describe("a codex child agent's steps on its launch card, as the window draws th
   it('the card shows the child at work while it runs, and closes when the child ends', async () => {
     let chat: ChatItem[] = []
     const events: NormalizedEvent[] = []
-    await new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => {
+    await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => {
       events.push(e)
       chat = appendChat(chat, e)
     })

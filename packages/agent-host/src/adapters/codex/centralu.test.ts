@@ -6,6 +6,8 @@ import { drive, type Driver, type Scenario } from '../frames/scenarios.test-help
 import { CENTRALU_SCENARIOS, type CentraluScenario } from './centralu-scenarios.test-helpers.js'
 import { CodexAdapter } from './index.js'
 import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, recordedAnswers, recordedFrames, recordedVersion } from './recorded.test-helpers.js'
+import { servedTools } from '../../tools/runner.js'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * Codex calling Centralu's own tools, as a real host served them behind the real bridge (`scripts/frames-record-host.mts`, #1498):
@@ -79,12 +81,12 @@ async function replay(name: string) {
   const folder = temporaryFolder('codex-centralu-')
   const cwd = folder.path
   const { spawn, state, peers } = replaySpawner(recording, codexCodec(cwd, { ignoreParams: ['config', 'developerInstructions'] }))
-  const events: NormalizedEvent[] = await drive(new CodexAdapter(), scenario, cwd, `replay-${name}`, 3_000, () => peers.at(-1)?.kill('SIGKILL'), {
+  const events: NormalizedEvent[] = await drive(new CodexAdapter({ git: NO_GIT }), scenario, cwd, `replay-${name}`, 3_000, () => peers.at(-1)?.kill('SIGKILL'), {
     tool: 'codex',
     session: {
       ...CODEX_REPLAY_SESSION,
       spawn,
-      centraluTools: { role: 'session', run: async () => ({ text: '' }) },
+      centraluTools: { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) },
       centraluBridge: { url: 'ws://127.0.0.1:1', token: 'replay' },
     },
     replay: state,

@@ -215,7 +215,7 @@ Over the scripted session Claude's request grew from 16,467 to 19,094 tokens, Co
 
 - `tools/runner.test.ts`: each role's generated definitions plus its prompt lines (`residentCost` in
   `tools/tool-cost.ts`) stay within `RESIDENT_BUDGET_CHARS` (§17), and no definition carries a `$schema` line.
-- `tools/agent-text.test.ts`: on every tool, with the capabilities its adapter declares, the text the measure counts
+- `adapters/contract/agent-text.test.ts`: on every tool, with the capabilities its adapter declares, the text the measure counts
   is the one that tool's transport sends.
 - `adapters/claude/tool-prefix.test.ts`: the resident tool prefix of a Claude session, read the way the
   CLI reads it (`tools/list` on every server, the tools marked `anthropic/alwaysLoad`), is byte-identical

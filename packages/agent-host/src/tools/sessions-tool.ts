@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentDifficulty, isInTurn } from '@cc/protocol'
 import type { ActOutcome, StartOpts, StartOutcome } from '../sessions/ports.js'
-import type { ToolOutput } from '../apps/contract.js'
+import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { bodyRefusal } from '../mail/rules.js'
 import { mailTooLong } from './mail-texts.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'

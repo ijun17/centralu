@@ -117,7 +117,7 @@ const INSTRUCTIONS_HEAD = '# MCP Server Instructions'
 const INSTRUCTIONS_FRAME_RE = /\s*# MCP Server Instructions\n\nThe following MCP servers have provided instructions for how to use their tools and resources:\n(?!\n## )/
 
 /**
- * The Centralu lines a session's system prompt can carry, set by the driver (tools/system-prompt.ts): taken out of the
+ * The Centralu lines a session's system prompt can carry, set by the driver (adapters/contract/system-prompt.ts): taken out of the
  * system prompt by their exact text, since the session's own text sits in the same block.
  */
 let ourPrompt: string[] = []

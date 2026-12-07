@@ -1,6 +1,5 @@
 import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
-import type { WorktreeRecovery } from '../worktree-recovery.js'
 import type { SessionInfo } from '@cc/protocol'
 import { type SessionRecords } from './sessions.js'
 import type { MailboxRecords } from './mailbox.js'
@@ -20,6 +19,9 @@ import { STAMP_AHEAD_WINDOW_MS, stampAfter } from './archive-stamp.js'
  *   removeExternal   delete the tool's own conversation file (Claude JSONL, Codex rollout) when deleted for good
  *   removeWorktree   remove the session's worktree when deleted for good
  */
+/** A worktree's work saved before its folder went (dev-services/worktree-recovery.ts), as the trash keeps it */
+export type WorktreeRecovery = { snapshot: string; tip: string; changedFiles: number; commits: number }
+
 export type TrashRecord = {
   projectId: string | null
   projectName: string | null

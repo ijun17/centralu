@@ -4,7 +4,7 @@ import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedApp
 import { LINKED_FRESH_MS } from '../links/linked-apps.js'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
-import type { RoleName } from '../apps/contract.js'
+import type { RoleName } from '../adapters/contract/tool-contract.js'
 import type { AppRef, BrokerHost, ExternalApps } from '../apps/external/runtime.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { AppAccess, writeAppOff, type AttachTexts } from './app-access.js'

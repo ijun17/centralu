@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * The codex CLI itself honors `CODEX_HOME`, but our own detect() was hard-coding the home path —
@@ -33,13 +34,13 @@ describe('the settings folder codex detect() looks at', () => {
     writeFileSync(join(home, 'auth.json'), '{}')
     vi.stubEnv('CODEX_HOME', home)
 
-    expect(await new CodexAdapter().detect()).toMatchObject({ installed: true, loggedIn: true })
+    expect(await new CodexAdapter({ git: NO_GIT }).detect()).toMatchObject({ installed: true, loggedIn: true })
   })
 
   it('when CODEX_HOME is empty, not logged in even if the real home has an auth.json (must look at the same place as the CLI)', async () => {
     vi.stubEnv('CODEX_HOME', temp('codex-home-empty-'))
 
-    const d = await new CodexAdapter().detect()
+    const d = await new CodexAdapter({ git: NO_GIT }).detect()
 
     expect(d).toMatchObject({ installed: true, loggedIn: false })
     expect(d.detail).toContain('login required')
@@ -59,6 +60,6 @@ describe('the settings folder codex detect() looks at', () => {
     expect(homedir()).toBe(home)
     vi.stubEnv('CODEX_HOME', '   ')
 
-    expect(await new CodexAdapter().detect()).toMatchObject({ tool: 'codex', installed: true, loggedIn: true })
+    expect(await new CodexAdapter({ git: NO_GIT }).detect()).toMatchObject({ tool: 'codex', installed: true, loggedIn: true })
   })
 })

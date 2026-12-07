@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { ToolOutput } from '../apps/contract.js'
+import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { isPerson, senderKind } from '../kernel/address.js'
 import { MailRefused, type ReaderMail, type MailView } from '../mail/port.js'
 import type { MailFindQuery, MailTo, MailPort } from '../mail/port.js'

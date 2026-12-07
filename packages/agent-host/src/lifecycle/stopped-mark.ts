@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_END_FILE, parseSystemEnd, systemEndText, type SystemEnd } from './system-end.js'
-import { UPDATE_RESUME_PREFIX, type UpdateResumeFolder } from './update-resume.js'
 import { realOs } from '../os/real.js'
 import { writeFileWhole } from '../os/write-file-whole.js'
 
@@ -63,6 +62,20 @@ export function takeSystemEnd(dataDir: string): SystemEnd | null {
     // one left behind is read again by the next start, which removes it then
   }
   return parseSystemEnd(text)
+}
+
+/** The first part of an update-resume list's name (update-resume.ts) */
+export const UPDATE_RESUME_PREFIX = 'update-resume.'
+
+/** The data folder, as the hosts reach the lists in it: their names, each one's text (null once gone), a new one, a removal */
+export type UpdateResumeFolder = {
+  names(): string[]
+  read(name: string): string | null
+  /** Writes a new list under a name no other list has */
+  add(text: string): void
+  /** Writes a list again under its own name in one step: a host killed meanwhile leaves the old text or the new, never neither. Throws when it could not, the old text left */
+  replace(name: string, text: string): void
+  remove(name: string): void
 }
 
 /**

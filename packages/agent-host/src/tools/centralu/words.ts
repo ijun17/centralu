@@ -1,5 +1,5 @@
 import type { ProposalRefused } from '../../adapters/contract.js'
-import type { ToolOutput } from '../../apps/contract.js'
+import type { ToolOutput } from '../../adapters/contract/tool-contract.js'
 import type { LookupTexts, Projects } from '../../sessions/app-lookup.js'
 import { shown } from '../../kernel/place-labels.js'
 import { call } from '../../kernel/call-shape.js'

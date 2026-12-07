@@ -373,7 +373,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/adapters/plan.ts': 41,
     'packages/agent-host/src/adapters/session-kit.ts': 48,
     'packages/agent-host/src/adapters/usage-read.ts': 37,
-    'packages/agent-host/src/apps/contract.ts': 66,
+    'packages/agent-host/src/apps/contract.ts': 51,
     'packages/agent-host/src/apps/external/app-entry.ts': 43,
     'packages/agent-host/src/apps/external/app-process.ts': 37,
     'packages/agent-host/src/apps/external/error-log.ts': 40,

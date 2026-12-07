@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { normalizeNotification } from './normalize.js'
 import { threadSettingsChanged, threadSettingsOf } from './thread-settings.js'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * What Codex tells the person (#304): warnings, a model it answered with instead, an MCP server that did not start, a
@@ -55,7 +56,7 @@ const CONFIG_WORDS = {
 
 async function session(opts: { model?: string; effort?: string } = {}) {
   const events: NormalizedEvent[] = []
-  await new CodexAdapter().createSession({ sessionId: S, cwd: '/tmp', permissionPreset: 'ask', ...opts }, (e) => events.push(e))
+  await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: S, cwd: '/tmp', permissionPreset: 'ask', ...opts }, (e) => events.push(e))
   return { events, notify: state.handlers.at(-1)!.onNotification }
 }
 

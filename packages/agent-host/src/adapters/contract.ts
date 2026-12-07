@@ -13,7 +13,7 @@ import type {
   ToolDescriptor,
   ToolSetup,
 } from '@cc/protocol'
-import type { RoleName, Standing, ToolOutput } from '../apps/contract.js'
+import type { RoleName, ServedTool, ToolOutput } from './contract/tool-contract.js'
 import type { AgentProcess, AgentSpawnSpec } from './contract/process.js'
 import type { SessionApps } from './contract/session-apps.js'
 import type { AdapterSurface } from './contract/surface.js'
@@ -39,6 +39,7 @@ export * from './contract/centralu-tools.js'
 export * from './contract/session-apps.js'
 export * from './contract/process.js'
 export * from './contract/surface.js'
+export * from './contract/tool-contract.js'
 
 /**
  * The `state_change` reason an adapter gives a turn the tool interrupted when nobody here asked it to (#698): Codex's
@@ -192,8 +193,8 @@ export function readsRepoFiles(opts: Pick<CreateSessionOpts, 'projectTrusted' | 
 /** A session's Centralu tools as an adapter serves them: its role (which tools it is served) and the one door every call goes through */
 export type SessionToolCalls = {
   role: RoleName
-  /** Where the session stands (its level), which its sessions tool's description says; a session the person started when absent */
-  standing?: Standing
+  /** The tools it is served, each with the actions its role is shown, described for where it stands (tools/runner.ts) */
+  served(): ServedTool[]
   run(name: string, input: Record<string, unknown>, call?: { signal?: AbortSignal; callId?: string; waitMs?: number }): Promise<ToolOutput>
 }
 

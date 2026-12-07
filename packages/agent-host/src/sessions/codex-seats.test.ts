@@ -10,8 +10,9 @@ import { ExternalApps } from '../apps/external/runtime.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../adapters/contract/system-prompt.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
 
 /**
  * A Codex session through the real manager and the real adapter, with only the app-server faked, and faked the way
@@ -80,7 +81,7 @@ beforeEach(async () => {
   mkdirSync(dataRoot)
   execFileSync('git', ['init', '-q', '-b', 'main', repo], { cwd: root })
   store = new Store()
-  const codex: AgentAdapter = new CodexAdapter()
+  const codex: AgentAdapter = new CodexAdapter({ git: NO_GIT })
   // The conversation list is Codex's own store; without it the manager does not block a wake (externalIndexOf)
   codex.listExternalSessions = undefined
   codex.readExternalHistory = undefined

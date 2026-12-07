@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url'
 import { AcpAdapter } from '../packages/agent-host/src/adapters/acp/adapter.js'
 import { ClaudeAdapter } from '../packages/agent-host/src/adapters/claude/index.js'
 import { CodexAdapter } from '../packages/agent-host/src/adapters/codex/index.js'
+import { runGit } from '../packages/agent-host/src/dev-services/git-exec.js'
 import { drive, scenariosFor, type Scenario } from '../packages/agent-host/src/adapters/frames/scenarios.test-helpers.js'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts } from '../packages/agent-host/src/adapters/contract.js'
 import { cursorProfile } from '../packages/agent-host/src/adapters/cursor-agent/index.js'
@@ -265,7 +266,7 @@ function foldersLeft(cwd: string, seeded: string[]): string[] {
 
 function adapterFor(tool: string, spawn: (spec: AgentSpawnSpec) => AgentProcess): AgentAdapter {
   if (tool === 'claude') return new ClaudeAdapter()
-  if (tool === 'codex') return new CodexAdapter()
+  if (tool === 'codex') return new CodexAdapter({ git: runGit })
   return new RecordingAdapter(tool === 'cursor-agent' ? cursorProfile() : openCodeProfile(), spawn)
 }
 

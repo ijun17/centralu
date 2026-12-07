@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * Deleting the original conversation (dogfooding 2026-09-07: "created a worktree session by
@@ -46,23 +47,23 @@ beforeEach(() => {
 
 describe('codex deleteExternalConversation', () => {
   it('calls thread/delete when there is something to delete', async () => {
-    await new CodexAdapter().deleteExternalConversation('t1', '/tmp')
+    await new CodexAdapter({ git: NO_GIT }).deleteExternalConversation('t1', '/tmp')
     expect(state.requests).toContain('thread/delete')
   })
 
   it('a rejection saying no rollout exists is treated as success — this is what a session that was never used looks like', async () => {
     state.fail = '{"code":-32600,"message":"no rollout found for thread id 01a0"}'
-    await expect(new CodexAdapter().deleteExternalConversation('t1', '/tmp')).resolves.toBeUndefined()
+    await expect(new CodexAdapter({ git: NO_GIT }).deleteExternalConversation('t1', '/tmp')).resolves.toBeUndefined()
   })
 
   it('does not swallow other failures — must not report success while the original still exists', async () => {
     state.fail = 'permission denied'
-    await expect(new CodexAdapter().deleteExternalConversation('t1', '/tmp')).rejects.toThrow(/permission denied/)
+    await expect(new CodexAdapter({ git: NO_GIT }).deleteExternalConversation('t1', '/tmp')).rejects.toThrow(/permission denied/)
   })
 
   it('closes the short-lived client either way', async () => {
     state.fail = '{"code":-32600,"message":"no rollout found for thread id x"}'
-    await new CodexAdapter().deleteExternalConversation('t1', '/tmp')
+    await new CodexAdapter({ git: NO_GIT }).deleteExternalConversation('t1', '/tmp')
     expect(state.disposed).toBe(1)
   })
 })
@@ -71,6 +72,6 @@ describe('codex deleteExternalConversation', () => {
 describe('a short-lived codex client that fails to close', () => {
   it('still reports the delete as done', async () => {
     state.disposeFails = true
-    await expect(new CodexAdapter().deleteExternalConversation('t1', '/tmp')).resolves.toBeUndefined()
+    await expect(new CodexAdapter({ git: NO_GIT }).deleteExternalConversation('t1', '/tmp')).resolves.toBeUndefined()
   })
 })

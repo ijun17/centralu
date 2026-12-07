@@ -49,7 +49,7 @@ per-account usage lives in `adapters/<tool>/usage.ts` (it is a per-tool question
 Centralu tools (`mail`, `sessions`, `app`, and the Assistant's `centralu`) are defined in `tools/*.ts` and
 served and run through one door, `tools/runner.ts`, exposed per adapter — in-process for claude, over a stdio
 bridge for codex. Which role is shown and may run which tool and action is one table, `tools/roles.ts`; the
-answers are built in `tools/answer.ts`, the one system prompt in `tools/system-prompt.ts`
+answers are built in `tools/answer.ts`, the one system prompt in `adapters/contract/system-prompt.ts`
 ([tool-profiles.md "One system prompt"](tool-profiles.md)).
 
 **stdout is reserved.** `main.ts` prints exactly one line to it: the handshake the Tauri

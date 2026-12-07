@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ROLE_NAMES, TOOL_NAMES, type RoleName } from '../tools/roles.js'
 import { servedTools } from '../tools/runner.js'
-import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../adapters/contract/system-prompt.js'
 import { appGuide, BUILD_RULES, type GuideSeats } from '../tools/app-guide.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 

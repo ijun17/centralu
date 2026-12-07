@@ -120,12 +120,9 @@ module.exports = {
       name: 'host-app-guest-pass',
       comment: 'The host app contract does not lean on the layers that call it (#81, #97).',
       severity: 'error',
-      // The exception where contract.ts borrowed types from the Assistant disappeared in
-      // #97 — those types are now defined by contract.ts, and the Assistant takes them from
-      // there instead. The built-in apps this rule was written for (control) are gone too; the
-      // contract it still guards is the one the adapters and the runtime share.
+      // Except the tool contract, which the adapters own and the app contract names (adapters/contract/tool-contract.ts)
       from: { path: '^packages/agent-host/src/apps/', pathNot: ['^packages/agent-host/src/apps/external/'] },
-      to: { path: '^packages/agent-host/src/(sessions|dev-services|adapters)/' },
+      to: { path: '^packages/agent-host/src/(sessions|dev-services|adapters)/', pathNot: '^packages/agent-host/src/adapters/contract/tool-contract\\.ts$' },
     },
     /*
      * The external app runtime (M4 A) is not a guest but **the layer that carries guests**, so

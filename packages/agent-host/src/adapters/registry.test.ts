@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { NO_GIT } from './codex/no-git.test-helpers.js'
 
 /*
  * The host's opener (`personOpener`, `main.ts`) reaches Antigravity's sign-in only
@@ -22,9 +23,9 @@ const { createAdapters } = await import('./registry.js')
 describe("the registry's Antigravity", () => {
   it("hands the host's opener to the sign-in, and none when the host has none", () => {
     const openUrl = (_url: string) => {}
-    createAdapters({ openUrl })
+    createAdapters({ openUrl, git: NO_GIT })
     expect(profiles.at(-1)).toEqual({ signIn: { openUrl } })
-    createAdapters()
+    createAdapters({ git: NO_GIT })
     expect(profiles.at(-1)).toEqual({})
   })
 })

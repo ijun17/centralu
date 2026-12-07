@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { sessionLiveDefaults, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import type { SessionRecordHost } from '../../sessions/session-record.js'
 import { recordedNotifications } from './recorded.test-helpers.js'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * compact is a function, not a message (a dogfooding observation).
@@ -73,7 +74,7 @@ beforeEach(() => {
 })
 
 async function session(emit: (e: unknown) => void = () => {}) {
-  const adapter = new CodexAdapter()
+  const adapter = new CodexAdapter({ git: NO_GIT })
   const handle = await adapter.createSession(
     { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' },
     emit as Parameters<typeof adapter.createSession>[1],
@@ -180,7 +181,7 @@ describe('codex /compact — runs as a function', () => {
 
   it('mid-turn input uses the same turn/start steering path as the person\'s messages, without interrupting or completing the turn', async () => {
     const events: unknown[] = []
-    expect(new CodexAdapter().capabilities.midTurnInput).toBe(true)
+    expect(new CodexAdapter({ git: NO_GIT }).capabilities.midTurnInput).toBe(true)
     const h = await session((e) => events.push(e))
     h.send('long job')
     await tick()

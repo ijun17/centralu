@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ClaudeAdapter } from '../src/adapters/claude/index.js'
 import { CodexAdapter } from '../src/adapters/codex/index.js'
+import { runGit } from '../src/dev-services/git-exec.js'
 import type { NormalizedEvent } from '@cc/protocol'
 
 const cwd = mkdtempSync(join(tmpdir(), 'switch-probe-'))
@@ -54,7 +55,7 @@ await a.dispose()
 // ── 2. Reproduces switchTool as it was before the fix: only the tool changes, and model is carried
 //    over. (This is the spot this probe originally caught. If it regresses, a 400 shows up here again.)
 console.log('\n── [reproducing pre-fix] switching to codex while carrying model="sonnet" ──')
-const codex = new CodexAdapter()
+const codex = new CodexAdapter({ git: runGit })
 const bEvents: NormalizedEvent[] = []
 try {
   const b = await codex.createSession(

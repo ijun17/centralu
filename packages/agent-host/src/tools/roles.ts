@@ -4,7 +4,7 @@
  * anywhere is keyed on a tool's name. A future role is one more row.
  */
 
-import type { Standing } from '../apps/contract.js'
+import type { Standing } from '../adapters/contract/tool-contract.js'
 
 export type { Standing }
 

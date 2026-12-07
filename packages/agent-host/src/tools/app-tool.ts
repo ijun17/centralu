@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { ToolOutput } from '../apps/contract.js'
+import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { appGuide } from './app-guide.js'
 import { namedApp } from '../sessions/session-apps.js'
 import { RUN_STATUS_TOOL } from '../sessions/app-call-bounds.js'

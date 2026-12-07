@@ -1,5 +1,5 @@
 import { appServerName, centraluServer, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
-import { CENTRALU_MCP_NAME } from '../apps/contract.js'
+import { CENTRALU_MCP_NAME } from './contract/tool-contract.js'
 import { jsonObject, str, trimmed, type Obj } from '../kernel/json-value.js'
 
 /**

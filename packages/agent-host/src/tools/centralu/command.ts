@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { ToolOutput } from '../../apps/contract.js'
+import type { ToolOutput } from '../../adapters/contract/tool-contract.js'
 import { action, type ActionSpec } from '../action-tool.js'
 import type { CallArgs } from '../../kernel/call-shape.js'
 import type { ToolContext } from '../context.js'

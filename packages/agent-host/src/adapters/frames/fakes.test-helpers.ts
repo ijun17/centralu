@@ -1,5 +1,5 @@
 import type { CentraluTools, SessionApps, SessionAppTools, SessionToolCalls } from '../contract.js'
-import { runTool } from '../../tools/runner.js'
+import { runTool, servedTools } from '../../tools/runner.js'
 import type { SessionDirectory } from '../../kernel/session-ref.js'
 import type { MailPort } from '../../mail/port.js'
 import type { AppsPort, SessionsPort } from '../../sessions/ports.js'
@@ -95,6 +95,7 @@ export function toolCallsOver(ports: Ports, o: { sessionId?: string; dir?: Sessi
   const apps: AppsPort = { live: a.live ?? (() => null), find: a.find ?? missing('find'), reach: a.reach ?? missing('reach'), check: a.check ?? missing('check') }
   return {
     role: 'session',
+    served: () => servedTools('session'),
     run: (name, input, call) =>
       runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, mail: ports.mail ?? null, sessions, apps, ops: (ports.ops ?? {}) as CentraluTools, guide: () => ({ assistant: [], session: [] }), ...call }, name, input),
   }
@@ -115,7 +116,7 @@ export type Handed = { tool: string; args: unknown }
  */
 export function notingCentraluTools(handed: Handed[]): SessionToolCalls {
   const base = fakeCentraluTools()
-  return { role: base.role, run: (name, input, call) => (handed.push({ tool: name, args: input }), base.run(name, input, call)) }
+  return { role: base.role, served: base.served, run: (name, input, call) => (handed.push({ tool: name, args: input }), base.run(name, input, call)) }
 }
 
 /**

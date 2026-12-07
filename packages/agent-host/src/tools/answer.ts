@@ -1,4 +1,4 @@
-import type { ToolOutput } from '../apps/contract.js'
+import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { WORDS_CHARS } from '../kernel/find.js'
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SHARED_PROMPT } from '../packages/agent-host/src/tools/system-prompt.js'
+import { SHARED_PROMPT } from '../packages/agent-host/src/adapters/contract/system-prompt.js'
 
 vi.mock('../e2e/browser-sandbox.js', async (load) => {
   const actual = await load<typeof import('../e2e/browser-sandbox.js')>()

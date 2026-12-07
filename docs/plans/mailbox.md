@@ -2560,7 +2560,7 @@ state), `thread`, `kind`, `subject`, `state`, `outcome`, `next`, `blocker`, `unb
 ### 11.2 The orchestrator
 
 The orchestrator (the Assistant) has `mail` as a tool, as every session does, and the calls it is told of take the one form
-every session is told. S10 was its instruction line; the Assistant's lines are now `ASSISTANT_PROMPT` (`tools/system-prompt.ts`,
+every session is told. S10 was its instruction line; the Assistant's lines are now `ASSISTANT_PROMPT` (`adapters/contract/system-prompt.ts`,
 [tool-profiles.md](../agent-host/tool-profiles.md) "One system prompt").
 
 ### 11.3 Sessions started before the switch (until M7)

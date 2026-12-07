@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import type { PermissionPreset } from '@cc/protocol'
 import type { CentraluTools } from '../contract.js'
 import { removeTree } from '../../temp-dir.test-helpers.js'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * Files in an untrusted project do not reach a Codex thread (M4 decision 3, #92).
@@ -45,7 +46,7 @@ beforeEach(() => {
 afterEach(() => removeTree(cwd))
 
 const start = (permissionPreset: PermissionPreset, projectTrusted: boolean | undefined, extra: Record<string, unknown> = {}) =>
-  new CodexAdapter().createSession({ sessionId: 's1', cwd, permissionPreset, projectTrusted, ...extra }, () => {})
+  new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd, permissionPreset, projectTrusted, ...extra }, () => {})
 
 const PRESET: Record<PermissionPreset, Record<string, unknown>> = {
   ask: {},

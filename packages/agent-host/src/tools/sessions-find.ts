@@ -1,6 +1,6 @@
 import { isInTurn } from '@cc/protocol'
 import type { RecallHit } from '../adapters/contract.js'
-import type { ToolOutput } from '../apps/contract.js'
+import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { quote, toolRefusal, wordsRefused } from './answer.js'
 import { givenWords, wordsTooLong } from '../kernel/find.js'
 import { call } from '../kernel/call-shape.js'

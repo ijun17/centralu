@@ -6,6 +6,7 @@ import { callOrder, codexCodec, loadRecording, newestVersion, of, recordedFolder
 import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { CodexAdapter } from './index.js'
 import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, recordedVersion } from './recorded.test-helpers.js'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * The Codex adapter against recordings of the real app-server (#1498): its JSON-RPC lines, recorded at the process by
@@ -27,7 +28,7 @@ async function replay(dir: string, name: string): Promise<Replayed> {
   const { spawn: replayed, state, peers } = replaySpawner(recording, codexCodec(cwd, { since: { 'thread/resume': ['cwd'] } }))
   const started: AgentSpawnSpec[] = []
   const spawn = (spec: AgentSpawnSpec) => (started.push(spec), replayed(spec))
-  const events = await drive(new CodexAdapter(), scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
+  const events = await drive(new CodexAdapter({ git: NO_GIT }), scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
     tool: 'codex',
     session: { ...CODEX_REPLAY_SESSION, spawn },
     replay: state,

@@ -14,6 +14,7 @@ import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
 
 /**
  * The setting files a tool receives per session (M4 decision 3, #92/#152) — kind × project trust × preset, both when created
@@ -116,7 +117,7 @@ beforeEach(async () => {
     // No gap between Claude starts: on Windows the adapter spaces them 1.5 s apart (#353), and each case here starts
     // seven sessions, which went past the test's 5 s on the Windows CI job (#14)
     ['claude', offline(new ClaudeAdapter({ startGapMs: 0 }))],
-    ['codex', offline(new CodexAdapter())],
+    ['codex', offline(new CodexAdapter({ git: NO_GIT }))],
   ])
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   rt.refresh()

@@ -19,6 +19,7 @@ import { CodexSession, LAZY_RESUME_WAIT_MS } from './session.js'
 import { CODEX_SURFACE } from './surface.js'
 import { CODEX_SUBAGENT_TOOL } from './thread-open.js'
 import { CODEX_TOOL_TIMEOUT_SEC, permissionOptionsFor, repoFilesConfig } from './launch-config.js'
+import type { SandboxGit } from './sandbox.js'
 
 export { CODEX_TOOL_TIMEOUT_SEC, LAZY_RESUME_WAIT_MS, repoFilesConfig }
 
@@ -44,6 +45,7 @@ void _allVerbositiesListed
 
 export class CodexAdapter implements AgentAdapter {
   readonly tool = 'codex' as const
+  constructor(private readonly deps: { git: SandboxGit }) {}
   /** The API a ChatGPT sign-in talks to, or the one a key's base URL names (`AgentAdapter.apiUrl`, `codexApiUrl`) */
   apiUrl(): Promise<string> {
     return codexApiUrl()
@@ -176,7 +178,7 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   async createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle> {
-    const session = new CodexSession(opts, emit)
+    const session = new CodexSession(opts, emit, this.deps.git)
     /*
      * **Resume works like Claude's — we do not make the person wait for it** (dogfooding: the same thread took 3 seconds
      * in the CLI, 13+ seconds on our path, thread/resume re-reading the whole file). Resume already knows the thread id,

@@ -1,5 +1,6 @@
 import type { ModelWindows } from './auto-compact.js'
-import { worktreeRecoveryBytes, type WorktreeRecovery } from '../dev-services/worktree-recovery.js'
+import { worktreeRecoveryBytes } from '../dev-services/worktree-recovery.js'
+import type { WorktreeRecovery } from '../dev-services/store/trash.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { SessionAppsHub } from './session-apps.js'
 import type { TurnWait } from './turn-wait.js'

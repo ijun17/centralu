@@ -264,8 +264,8 @@ conversations; `since` ("30m", "2h", "3d" or a date) keeps the sessions active s
 
 ## One system prompt
 
-What a session's agent is told about Centralu is one text (`tools/system-prompt.ts`), assembled by `agentTextOf` in
-`tools/agent-text.ts`. Every session with Centralu's tools gets `SHARED_PROMPT`:
+What a session's agent is told about Centralu is one text (`adapters/contract/system-prompt.ts`), assembled by `agentTextOf` in
+`adapters/contract/agent-text.ts`. Every session with Centralu's tools gets `SHARED_PROMPT`:
 
 > You are running inside Centralu, an app that runs and connects the person's agent sessions. Centralu's tools come from
 > the MCP server named "centralu". Unless the person says otherwise, use them before any other way of doing the same thing.

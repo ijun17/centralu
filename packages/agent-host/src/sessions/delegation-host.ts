@@ -1,8 +1,8 @@
 import type { AcrossSent } from '../mail/across-core.js'
 import type { SessionTexts } from './session-texts.js'
-import type { WorktreeRecovery } from '../dev-services/worktree-recovery.js'
+import type { WorktreeRecovery } from '../dev-services/store/trash.js'
 import type { ChildOwnership } from './child-ownership.js'
-import type { RoleName } from '../apps/contract.js'
+import type { RoleName } from '../adapters/contract/tool-contract.js'
 import type { TurnWait } from './turn-wait.js'
 import type {
   BackgroundTask,

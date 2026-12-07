@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
 import type { SessionToolCalls } from '../contract.js'
+import { servedTools } from '../../tools/runner.js'
+import { NO_GIT } from '../codex/no-git.test-helpers.js'
 
 /** A role's tools; they are never called here */
-const tools = (role: SessionToolCalls['role']): SessionToolCalls => ({ role, run: async () => ({ text: '' }) })
+const tools = (role: SessionToolCalls['role']): SessionToolCalls => ({ role, served: () => servedTools(role), run: async () => ({ text: '' }) })
 
 /**
  * Files from an untrusted project must not be able to decide approvals (M4 decision 3, #92).
@@ -268,10 +270,10 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
   it('the adapters a script host makes (createAdapters) carry it, and the default host reads user settings', async () => {
     const { createAdapters } = await import('../registry.js')
     for (const claudeUserSettings of [false, true]) {
-      const claude = createAdapters({ claudeUserSettings }).get('claude')!
+      const claude = createAdapters({ claudeUserSettings, git: NO_GIT }).get('claude')!
       await (await claude.createSession({ sessionId: 'r', cwd: root, permissionPreset: 'ask', projectTrusted: false }, () => {})).dispose()
     }
-    await (await createAdapters().get('claude')!.createSession({ sessionId: 'r', cwd: root, permissionPreset: 'ask', projectTrusted: false }, () => {})).dispose()
+    await (await createAdapters({ git: NO_GIT }).get('claude')!.createSession({ sessionId: 'r', cwd: root, permissionPreset: 'ask', projectTrusted: false }, () => {})).dispose()
     expect(state.options.map((o) => o.settingSources)).toEqual([[], ['user'], ['user']])
   })
 

@@ -1,7 +1,7 @@
 import type { ExternalAppInfo } from '@cc/protocol'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AttachedApp } from '../adapters/contract.js'
-import type { RoleName } from '../apps/contract.js'
+import type { RoleName } from '../adapters/contract/tool-contract.js'
 import type { AppRef, ExternalApps } from '../apps/external/runtime.js'
 import { AppAccess } from './app-access.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'

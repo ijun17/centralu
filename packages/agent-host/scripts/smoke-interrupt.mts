@@ -23,9 +23,10 @@ ensureToolPath()
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 const { CodexAdapter } = await import('../src/adapters/codex/index.js')
+const { runGit } = await import('../src/dev-services/git-exec.js')
 const cwd = mkdtempSync(join(tmpdir(), 'cc-interrupt-'))
 const events: NormalizedEvent[] = []
-const adapter = new CodexAdapter()
+const adapter = new CodexAdapter({ git: runGit })
 const h = await adapter.createSession({ sessionId: 'int-x', cwd, permissionPreset: 'auto' }, (e) => {
   events.push(e)
   if (e.type === 'error') console.log('[codex] error:', e.error.message)

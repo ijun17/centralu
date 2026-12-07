@@ -1,7 +1,6 @@
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
 import type { SessionToolCalls } from '../contract.js'
-import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
-import { servedTools } from '../../tools/runner.js'
+import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { DrainCut, drainToolResult, hostDrain } from '../../drain.js'
 import { isObj } from '../../kernel/json-value.js'
 
@@ -36,7 +35,7 @@ export function centraluMcp(tools: SessionToolCalls) {
   const server = createSdkMcpServer({
     name: CENTRALU_MCP_NAME,
     version: '1',
-    tools: servedTools(tools.role, tools.standing).map((t) =>
+    tools: tools.served().map((t) =>
       tool(t.name, t.description, t.shape, async (args: Record<string, unknown>, extra: unknown) =>
         // Served by the host itself, so a stop that drains first waits for it, within a bound (drain.ts)
         hostDrain

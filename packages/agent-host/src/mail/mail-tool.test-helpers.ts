@@ -1,5 +1,5 @@
 import type { CentraluTools } from '../adapters/contract.js'
-import type { ToolOutput } from '../apps/contract.js'
+import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { roleOf } from '../tools/roles.js'
 import { runTool } from '../tools/runner.js'
 import type { SessionDirectory, SessionRow } from '../kernel/session-ref.js'

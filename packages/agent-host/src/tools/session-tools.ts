@@ -1,6 +1,6 @@
 import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { CentraluTools, SessionToolCalls } from '../adapters/contract.js'
-import type { RoleName, Standing } from '../apps/contract.js'
+import type { RoleName, Standing } from '../adapters/contract/tool-contract.js'
 import type { MailPort } from '../mail/port.js'
 import type { GuideSeats } from './app-guide.js'
 import type { DelegationHost } from '../sessions/delegation-host.js'
@@ -8,7 +8,7 @@ import type { HostCards } from '../sessions/host-cards.js'
 import type { AgentTools, AppsPort, SessionsPort } from '../sessions/ports.js'
 import { levelsAllowed } from '../sessions/levels.js'
 import type { ToolContext } from './context.js'
-import { sessionRole } from './agent-text.js'
+import { sessionRole } from '../adapters/contract/agent-text.js'
 import { roleOf } from './roles.js'
 import { residentCost } from './tool-cost.js'
 import { runTool, servedTools } from './runner.js'
@@ -50,9 +50,11 @@ export class SessionTools implements AgentTools {
 
   /** A session's tools as an adapter serves them: its role, and the one door its calls go through, read at each call */
   calls(m: Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): SessionToolCalls {
+    const role = this.roleOfRow(m)
+    const standing = this.standingOf(m)
     return {
-      role: this.roleOfRow(m),
-      standing: this.standingOf(m),
+      role,
+      served: () => servedTools(role, standing),
       run: async (name, input, call) => {
         const ctx = this.context(m.id, call)
         return ctx ? runTool(ctx, name, input) : { text: 'This session is gone.', isError: true }

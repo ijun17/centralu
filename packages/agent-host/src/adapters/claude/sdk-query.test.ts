@@ -4,7 +4,7 @@ import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPo
 import type { CreateSessionOpts } from '../contract.js'
 import { ROLE_NAMES } from '../../tools/roles.js'
 import { servedTools } from '../../tools/runner.js'
-import { SHARED_PROMPT } from '../../tools/system-prompt.js'
+import { SHARED_PROMPT } from '../contract/system-prompt.js'
 
 /**
  * What Claude Code is told in the flag layer (#1376): where it compacts by itself, per session and without touching a file,
@@ -38,7 +38,7 @@ describe('flagSettings', () => {
 })
 
 /** A role's tools; they are never called here */
-const tools = (role: (typeof ROLE_NAMES)[number]): NonNullable<CreateSessionOpts['centraluTools']> => ({ role, run: async () => ({ text: '' }) })
+const tools = (role: (typeof ROLE_NAMES)[number]): NonNullable<CreateSessionOpts['centraluTools']> => ({ role, served: () => servedTools(role), run: async () => ({ text: '' }) })
 
 describe('the options of a session\'s query', () => {
   const options = (autoCompactTokens?: number, more: Partial<CreateSessionOpts> = {}) =>

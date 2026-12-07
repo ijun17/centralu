@@ -16,7 +16,7 @@ import { CodexRequestInputs } from './token-readings.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { RetryActivity } from '../retry-activity.js'
 import { undeliveredText } from '../session-kit.js'
-import { sandboxConfig } from './sandbox.js'
+import { sandboxConfig, type SandboxGit } from './sandbox.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { CodexRequests } from './server-requests.js'
 import { CodexServers } from './thread-servers.js'
@@ -94,6 +94,7 @@ export class CodexSession implements SessionHandle {
   constructor(
     private opts: CreateSessionOpts,
     private emit: EventSink,
+    private readonly git: SandboxGit,
   ) {
     this.sessionId = opts.sessionId
     // An app's mark only for an app attached here (#730): a repository's own server may be named `app-<x>`
@@ -206,7 +207,7 @@ export class CodexSession implements SessionHandle {
   private async start(): Promise<void> {
     await initializeAppServer(this.client, this.sessionId, (e) => this.emit(e))
 
-    const workspaceConfig = await sandboxConfig(this.opts.cwd, () => this.threadServers.personsConfig())
+    const workspaceConfig = await sandboxConfig(this.opts.cwd, () => this.threadServers.personsConfig(), this.git)
     if (this.opts.resumeExternalId) {
       // Resume (FR-10). If it fails, the session manager guides the person through the fallback
       let res: Record<string, unknown>

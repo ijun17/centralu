@@ -6,6 +6,7 @@ import * as kit from '../../apps/external/test-helpers.js'
 import { SessionAppsHub, type AppSessionKey } from '../../sessions/session-apps.js'
 import { attachWorld, type AttachWorld } from '../../sessions/session-apps.test-helpers.js'
 import type { SessionHandle } from '../contract.js'
+import { servedTools } from '../../tools/runner.js'
 
 /**
  * The tool prefix of a Claude session does not move while the session lives (#513).
@@ -66,7 +67,7 @@ async function start(): Promise<void> {
       permissionPreset: 'ask',
       projectTrusted: true,
       apps: hub.attach(READER),
-      centraluTools: { role: 'session', run: async () => ({ text: '' }) },
+      centraluTools: { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) },
     },
     () => {},
   )

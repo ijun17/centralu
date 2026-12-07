@@ -3,6 +3,7 @@ import { sleepSync } from '../timing.js'
 import { held } from '../os/real.js'
 import { ENDED_MAX_AGE_MS, readEnded, type Ended } from './update-ended.js'
 import { readStopped, type Stopped } from './update-stopped.js'
+import type { UpdateResumeFolder } from './stopped-mark.js'
 
 /**
  * The turns an update of this machine cut (docs/agent-host/lifecycle/continue-after-update.md "Continuing the turns an update
@@ -16,7 +17,7 @@ import { readStopped, type Stopped } from './update-stopped.js'
  * `stopped` rides under the same mark; an older host reads `turns` only. **Each stop writes its own list** under a name no
  * other has (`add`), so no rename goes over a file another process may hold and no list can be taken away by a second stop.
  */
-export const UPDATE_RESUME_PREFIX = 'update-resume.'
+export type { UpdateResumeFolder } from './stopped-mark.js'
 
 /** At most this many turns are kept from one list: more sessions than this in a turn at once is no machine this was built for */
 const MAX_TURNS = 1000
@@ -31,17 +32,6 @@ export type CutTurn = { id: string; seq: number; woken?: true }
 
 /** What one stop lists: the turns it cut, and what else it ended in sessions (#1902) */
 export type UpdateStop = { turns: CutTurn[]; stopped: Stopped[]; ended: Ended; /** When the stop wrote it (ms), 0 when the list does not say */ at: number }
-
-/** The data folder, as the hosts reach the lists in it: their names, each one's text (null once gone), a new one, a removal */
-export type UpdateResumeFolder = {
-  names(): string[]
-  read(name: string): string | null
-  /** Writes a new list under a name no other list has */
-  add(text: string): void
-  /** Writes a list again under its own name in one step: a host killed meanwhile leaves the old text or the new, never neither. Throws when it could not, the old text left */
-  replace(name: string, text: string): void
-  remove(name: string): void
-}
 
 /** The turns a list's text names; `torn` when it is not JSON (a host killed while it wrote), `other` for another format */
 export function parseUpdateResume(text: string): UpdateStop | 'torn' | 'other' {

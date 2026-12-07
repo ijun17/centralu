@@ -1,4 +1,5 @@
-import { saveWorktreeRecovery, clearRecoveredBranchMark, worktreeRecoveryDir, type WorktreeRecovery } from '../dev-services/worktree-recovery.js'
+import { saveWorktreeRecovery, clearRecoveredBranchMark, worktreeRecoveryDir } from '../dev-services/worktree-recovery.js'
+import type { WorktreeRecovery } from '../dev-services/store/trash.js'
 import { basename, dirname, join } from 'node:path'
 import { lstatSync, statSync } from 'node:fs'
 import type { ForkNote, SessionTexts } from './session-texts.js'

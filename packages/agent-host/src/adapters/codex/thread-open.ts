@@ -1,5 +1,5 @@
 import { CLIENT_INFO, parseCliVersion } from '@cc/protocol'
-import { agentTextOf } from '../../tools/agent-text.js'
+import { agentTextOf } from '../contract/agent-text.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import type { CreateSessionOpts, EventSink } from '../contract.js'
 import type { CodexClient } from './client.js'

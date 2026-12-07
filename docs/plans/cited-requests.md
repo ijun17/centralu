@@ -39,7 +39,7 @@ not take itself; only the orchestrator's judgement stands in the way.
    and the asking session's own project and purpose; take only the steps that fit and refuse the rest in the thread, saying why; ask the
    person by mail (kind `question`) when unsure or before a step that cannot be undone; nothing else checks the steps it takes for the
    request. It is shown only where the words are (the request's own turn), so it costs one tool result per request read, not every model call;
-   the Assistant's prompt lines (`ASSISTANT_PROMPT`, `tools/system-prompt.ts`) add nothing about requests.
+   the Assistant's prompt lines (`ASSISTANT_PROMPT`, `adapters/contract/system-prompt.ts`) add nothing about requests.
    The owner's 11-04 rule, that the person steps in where intent is unclear or a step cannot be undone, is this instruction's.
 4. **No floor of the request's own.** In a request's turn the orchestrator's steps run as in the person's own turn, whatever tool it runs on:
    its preset decides the CLI's own steps (a command, a file written, a page fetched), and each Centralu command's own card asks as it does

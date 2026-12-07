@@ -1,6 +1,6 @@
 
 /** Name of our MCP server attached via the bridge — elicitation acceptance judges by this name (defined in one place, #93) */
-import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
+import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import type { ApprovalDecision, ApprovalDetail, ApprovalScope } from '@cc/protocol'
 import type { EventSink } from '../contract.js'
 import type { ServerRequest } from './client.js'
