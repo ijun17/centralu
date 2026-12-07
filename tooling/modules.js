@@ -14,7 +14,7 @@ export const HOST = 'packages/agent-host/'
  * uses its parent freely; its siblings reach it only through the parent.
  */
 export const MODULES = [
-  { id: 'base/kernel', base: true, home: 'src/kernel/' },
+  { id: 'base/kernel', base: true, open: true, home: 'src/kernel/' },
   { id: 'base/agents', base: true, open: true, home: 'src/adapters/', files: ['src/tool-launch.ts', 'src/tool-run.ts', 'src/tool-sign-ins.ts'] },
   { id: 'base/store', base: true, open: true, home: 'src/dev-services/store/', files: ['src/dev-services/schema-doc.ts', 'src/dev-services/store.ts'] },
   { id: 'base/os', base: true, open: true, home: 'src/os/', files: ['src/dev-services/entry-sizes.ts', 'src/dev-services/exec-error.ts', 'src/dev-services/grouped-child.ts', 'src/dev-services/link-walk.ts', 'src/dev-services/path-guard.ts', 'src/dev-services/proc-table.ts', 'src/os.ts'] },
