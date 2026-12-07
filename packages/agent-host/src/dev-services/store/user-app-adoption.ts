@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { APP_SERVER_PREFIX, appKeyOf, sameApp } from '@cc/protocol'
 import { isObj } from '../../kernel/json-value.js'
-import { parseJson } from './json.js'
+import { parseJson } from '../../kernel/json.js'
 import type { SettingsRecords } from './settings.js'
 
 /**

@@ -1,4 +1,4 @@
-import { parseJson } from '../dev-services/store/json.js'
+import { parseJson } from '../kernel/json.js'
 import { isObj } from '../kernel/json-value.js'
 import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, type ToolName, isAssistantKind, sameApp } from '@cc/protocol'
 import { LINKED_FRESH_MS } from '../links/linked-apps.js'

@@ -42,6 +42,12 @@
       "why": "the store and its migrations: a step runs once on every person's data, and must not break the build still serving during a swap"
     },
     {
+      "id": "stored-values",
+      "tier": "deep",
+      "paths": ["packages/agent-host/src/kernel/json.ts", "packages/agent-host/src/kernel/json.test.ts"],
+      "why": "what a stored value reads as and when its fallback replaces it (#850): a change here can lose stored data, wherever the reader lives"
+    },
+    {
       "id": "security-doc",
       "tier": "deep",
       "paths": ["docs/security-boundaries/**", "SECURITY.md"],

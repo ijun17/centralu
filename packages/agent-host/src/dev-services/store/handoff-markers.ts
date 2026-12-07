@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import { asObj } from '../../kernel/json-value.js'
-import { parseJson } from './json.js'
+import { parseJson } from '../../kernel/json.js'
 
 /** The predecessor a stored handoff marker names; null for any other row, or one that cannot be read */
 function handoffFrom(payload: string): string | null {

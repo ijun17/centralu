@@ -1,6 +1,6 @@
 import type { InlineViews } from './inline-views.js'
 import type { OpenView, ViewHost } from './views/view-host.js'
-import { parseJson } from './dev-services/store/json.js'
+import { parseJson } from './kernel/json.js'
 import { asObj } from './kernel/json-value.js'
 
 /**

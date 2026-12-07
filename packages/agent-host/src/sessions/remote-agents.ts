@@ -2,7 +2,7 @@ import { taskMailOf, type AutoThere, type RemoteStartTexts } from './start-facts
 import { randomUUID } from 'node:crypto'
 import { gitRemoteKey, presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PermissionPreset, oneLineText } from '@cc/protocol'
 import type { ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
-import { readJsonObjects } from '../dev-services/store/json.js'
+import { readJsonObjects } from '../kernel/json.js'
 import { agentStartGateError } from './agent-start-gates.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { StartOpts, StartPlace } from './ports.js'

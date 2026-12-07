@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { ProjectInfo, SavedCommand, ToolDefaults } from '@cc/protocol'
 import { asObj, isObj } from '../../kernel/json-value.js'
-import { parseJson, readJsonList } from './json.js'
+import { parseJson, readJsonList } from '../../kernel/json.js'
 import { z } from 'zod'
 
 /** The projects table: what a project remembers (its commands, worktree setup, tool defaults, trust) and where it sits in the sidebar */

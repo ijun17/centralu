@@ -1,5 +1,5 @@
 import { asObj } from '../../kernel/json-value.js'
-import { parseJson } from './json.js'
+import { parseJson } from '../../kernel/json.js'
 
 /**
  * The kinds of message the search index holds (#221): what the person and the agent said, and the agent's reasoning.

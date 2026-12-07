@@ -1,5 +1,5 @@
 import { isInTurn, needsAnswer, nextStateFor, SessionState, type NormalizedEvent } from '@cc/protocol'
-import { parseJson } from '../dev-services/store/json.js'
+import { parseJson } from '../kernel/json.js'
 import { asObj } from '../kernel/json-value.js'
 
 /**

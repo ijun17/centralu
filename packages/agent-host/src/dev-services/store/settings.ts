@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import { isObj, type Obj } from '../../kernel/json-value.js'
-import { parseJson } from './json.js'
+import { parseJson } from '../../kernel/json.js'
 
 /**
  * The settings one session keeps, as a condition on `app_settings` with `@sessionId` bound: every key of the shape

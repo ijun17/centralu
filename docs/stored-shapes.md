@@ -27,7 +27,7 @@ A row of `app_settings` kept for one session is keyed `<name>:<sessionId>` (`age
 `turn_span:`, …). Deleting the session for good deletes every key of that shape (`SESSION_SETTING_OF`,
 `purgeSession`), so a new per-session key needs no line in the purge.
 
-The helpers for JSON the store holds are in `packages/agent-host/src/dev-services/store/json.ts`: `parseJson`
+The helpers for JSON the store holds are in `packages/agent-host/src/kernel/json.ts`: `parseJson`
 (undefined for text that is not JSON), `readJson` (a schema with a fallback), `readJsonList` (an element that does not
 read is skipped) and `readJsonObjects` (a list of objects, every field kept). None of them throws. None of them says
 anything either, so a reader whose fallback would be written back has to say it itself (rule 4). A list of objects

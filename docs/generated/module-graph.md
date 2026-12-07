@@ -9,11 +9,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | From | To | Imports |
 |---|---|---|
 | apps | base/agents | 7 |
-| apps | base/kernel | 23 |
+| apps | base/kernel | 24 |
 | apps | base/lifecycle | 12 |
 | apps | base/link | 10 |
 | apps | base/os | 16 |
-| apps | base/store | 8 |
+| apps | base/store | 7 |
 | apps | base/transport | 3 |
 | apps | machines | 1 |
 | apps | mail | 3 |
@@ -63,10 +63,10 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/lifecycle | base/os | 28 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
-| base/link | base/kernel | 18 |
+| base/link | base/kernel | 19 |
 | base/link | base/lifecycle | 5 |
 | base/link | base/os | 6 |
-| base/link | base/store | 6 |
+| base/link | base/store | 5 |
 | base/link | base/transport | 2 |
 | base/link | machines | 4 |
 | base/link | preferences | 1 |
@@ -74,7 +74,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/os | base/agents | 1 |
 | base/os | base/kernel | 1 |
 | base/os | base/lifecycle | 2 |
-| base/store | base/kernel | 21 |
+| base/store | base/kernel | 31 |
 | base/store | base/os | 5 |
 | base/transport | base/kernel | 5 |
 | base/transport | base/lifecycle | 4 |
@@ -123,10 +123,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | updates | 1 |
 | mcp | usage | 1 |
 | preferences | base/agents | 2 |
-| preferences | base/kernel | 4 |
+| preferences | base/kernel | 5 |
 | preferences | base/link | 2 |
 | preferences | base/os | 2 |
-| preferences | base/store | 1 |
 | preferences | base/transport | 1 |
 | preferences | sessions | 1 |
 | preferences | sessions/archive | 1 |
@@ -156,11 +155,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | window | 1 |
 | sessions | apps | 9 |
 | sessions | base/agents | 27 |
-| sessions | base/kernel | 21 |
+| sessions | base/kernel | 24 |
 | sessions | base/lifecycle | 15 |
 | sessions | base/link | 3 |
 | sessions | base/os | 4 |
-| sessions | base/store | 12 |
+| sessions | base/store | 9 |
 | sessions | base/transport | 2 |
 | sessions | mail | 10 |
 | sessions | preferences | 1 |
@@ -193,10 +192,10 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/archive | window | 3 |
 | sessions/assistant | apps | 3 |
 | sessions/assistant | base/agents | 3 |
-| sessions/assistant | base/kernel | 2 |
+| sessions/assistant | base/kernel | 3 |
 | sessions/assistant | base/lifecycle | 1 |
 | sessions/assistant | base/link | 1 |
-| sessions/assistant | base/store | 4 |
+| sessions/assistant | base/store | 3 |
 | sessions/assistant | machines | 1 |
 | sessions/assistant | mcp | 1 |
 | sessions/assistant | preferences | 1 |
@@ -207,10 +206,10 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/assistant | sessions/handoff | 1 |
 | sessions/assistant | window | 1 |
 | sessions/cards | base/agents | 1 |
-| sessions/cards | base/kernel | 2 |
+| sessions/cards | base/kernel | 3 |
 | sessions/cards | base/lifecycle | 1 |
 | sessions/cards | base/link | 1 |
-| sessions/cards | base/store | 2 |
+| sessions/cards | base/store | 1 |
 | sessions/cards | sessions/children | 1 |
 | sessions/cards | window | 1 |
 | sessions/children | base/agents | 3 |
@@ -224,10 +223,10 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/children | sessions/cards | 1 |
 | sessions/children | sessions/context | 1 |
 | sessions/children | sessions/remote | 1 |
-| sessions/context | base/kernel | 1 |
+| sessions/context | base/kernel | 2 |
 | sessions/context | base/lifecycle | 3 |
 | sessions/context | base/link | 1 |
-| sessions/context | base/store | 2 |
+| sessions/context | base/store | 1 |
 | sessions/context | window | 1 |
 | sessions/handoff | base/agents | 2 |
 | sessions/handoff | base/kernel | 9 |
@@ -241,10 +240,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/handoff | sessions/children | 2 |
 | sessions/handoff | window | 1 |
 | sessions/remote | base/agents | 5 |
-| sessions/remote | base/kernel | 6 |
+| sessions/remote | base/kernel | 7 |
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 5 |
-| sessions/remote | base/store | 1 |
 | sessions/remote | machines | 1 |
 | sessions/remote | projects | 3 |
 | sessions/remote | sessions | 13 |
@@ -519,15 +517,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | window | terminal | 3 |
 | module-front-door | window | updates | 4 |
 | module-front-door | window | usage | 1 |
-| store-through-repositories | apps | base/store | 3 |
+| store-through-repositories | apps | base/store | 2 |
 | store-through-repositories | machines | base/store | 2 |
 | store-through-repositories | mail | base/store | 2 |
-| store-through-repositories | preferences | base/store | 1 |
-| store-through-repositories | sessions | base/store | 5 |
-| store-through-repositories | sessions/assistant | base/store | 3 |
-| store-through-repositories | sessions/cards | base/store | 1 |
-| store-through-repositories | sessions/context | base/store | 1 |
-| store-through-repositories | sessions/remote | base/store | 1 |
+| store-through-repositories | sessions | base/store | 2 |
+| store-through-repositories | sessions/assistant | base/store | 2 |
 | store-through-repositories | updates | base/store | 1 |
 | store-through-repositories | usage | base/store | 2 |
 | sub-module-siblings | sessions/archive | sessions/assistant | 1 |
@@ -595,7 +589,7 @@ other's port is no cycle.
 | base/os | base/agents | 1 |
 | base/os | base/kernel | 1 |
 | base/os | base/lifecycle | 2 |
-| base/store | base/kernel | 21 |
+| base/store | base/kernel | 31 |
 | base/store | base/os | 5 |
 | base/transport | base/kernel | 5 |
 | base/transport | base/lifecycle | 4 |

@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import type { SessionInfo } from '@cc/protocol'
 import { Interruption as InterruptionSchema, readPreset, sessionLiveDefaults, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
 import { z } from 'zod'
-import { readJson, readJsonList } from './json.js'
+import { readJson, readJsonList } from '../../kernel/json.js'
 
 /** The sessions table: one row per session, how a row becomes a `SessionInfo`, and what the host keeps on a session besides it (its directory, touched paths, read mark, commit links) */
 export class SessionRecords {

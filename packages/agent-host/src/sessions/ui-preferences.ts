@@ -1,6 +1,6 @@
 import type { AutoCompact, UiPreferences, UiPreferencesPatch } from '@cc/protocol'
 import { HubSettingsStamp, MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, parseUiPreferences, readAutoCompact, readAutoCompactChosen, readNotifyPolicy } from '@cc/protocol'
-import { parseJson } from '../dev-services/store/json.js'
+import { parseJson } from '../kernel/json.js'
 import { isObj } from '../kernel/json-value.js'
 import { hubSelfId } from '../links/self-id.js'
 import { rpcError, type RpcError } from '../kernel/rpc-error.js'

@@ -2,7 +2,7 @@ import { isObj } from '../../kernel/json-value.js'
 import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
 import type { StoredMessage } from '@cc/protocol'
-import { parseJson } from './json.js'
+import { parseJson } from '../../kernel/json.js'
 import { INDEXED_KINDS, indexedText } from './search-index.js'
 
 /**
