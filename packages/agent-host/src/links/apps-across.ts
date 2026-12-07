@@ -1,9 +1,10 @@
-import { LinkedApproveResult, type LinkedAppNoticeParams } from '@cc/protocol'
+import { HubMethods, LinkedApproveResult, type LinkedAppNoticeParams, type LinkedApproveParams } from '@cc/protocol'
 import { insideProjectRefusal, type ExternalApps } from '../apps/external/runtime.js'
 import { sessionAddress } from '../kernel/address.js'
 import type { Mailbox } from '../mail/mailbox.js'
 import { startingHub } from '../sessions/hub-preset.js'
 import { LinkedAppCalls } from './linked-app-calls.js'
+import { readCall, type ReverseCallTable } from './reverse-calls.js'
 import type { AppsPeers, LinkedApps, TellSession } from './linked-apps.js'
 import type { LinkedHubs } from './linked-hubs.js'
 import { qualify, splitQualified } from './machine-ids.js'
@@ -129,4 +130,34 @@ export function appsBackOn(
 /** How a session here hears that a linked host which refused its app call is back (`LinkedApps.back`): Centralu's notice in its mail */
 export function appsBackNotice(service: Pick<Mailbox, 'notice'>, hostId: string): TellSession {
   return (sessionId, body, dedupeKey) => void service.notice(sessionAddress(hostId, sessionId), { body, facts: {}, dedupeKey })
+}
+
+/**
+ * This computer's apps used from a linked machine (#1938, docs/plans/remote-hub.md §13.5), for the link's table
+ * (`ReverseCallTable`): answered with no switch, as `LinkedAppCalls` decides who may reach what; a machine's app's notice to a
+ * session here that called it; and the machine's ask about a chain hop for a session here, taken only while that session has
+ * an app call into the machine (`approveForLinked`)
+ */
+export function appsReverse(reverse: Pick<ReverseCallTable, 'onReverse'>, apps: {
+  calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>
+  notice(machine: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void>
+  /** A machine's ask about a hop of a chain made for a session here, decided as its own (`hub.approveAppCall`) */
+  approve(machine: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }>
+}): void {
+  reverse.onReverse('its apps', {
+    'hub.apps': async (machine, params) => {
+      const p = readCall(HubMethods['hub.apps'].params.safeParse(params))
+      return { apps: await apps.calls.list(machine, p.session, p.start) }
+    },
+    'hub.appCall': (machine, params) => apps.calls.call(machine, readCall(HubMethods['hub.appCall'].params.safeParse(params))),
+    'hub.appCancel': async (machine, params) => {
+      apps.calls.cancel(machine, readCall(HubMethods['hub.appCancel'].params.safeParse(params)).call)
+      return { ok: true }
+    },
+    'hub.appNotice': async (machine, params) => {
+      await apps.notice(machine, readCall(HubMethods['hub.appNotice'].params.safeParse(params)))
+      return { ok: true }
+    },
+    'hub.approveAppCall': (machine, params, signal) => apps.approve(machine, readCall(HubMethods['hub.approveAppCall'].params.safeParse(params)), signal),
+  })
 }

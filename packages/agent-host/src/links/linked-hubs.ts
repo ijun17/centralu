@@ -3,7 +3,19 @@ import { z } from 'zod'
 import type { SettingAccess } from '../dev-services/store/settings.js'
 import { NOT_REACHABLE } from './machine-reach.js'
 import { labelHere } from './machine-ids.js'
-import type { AppsPeer } from './linked-apps.js'
+
+/** A linked host whose apps a session here may use */
+export type AppsPeer = {
+  id: string
+  name: string
+  reachable: boolean
+  /** It said it answers app calls on this connection (`apps` on the offer or its answer); false until it did: not reachable yet */
+  answers: boolean
+  /** Its apps are the session's own, with no attach step: a hub's, for a session it started here (§13.5) */
+  gives: boolean
+  /** `apps`, `appCall`, `appCancel`, `appNotice` or `approveAppCall` on the link: `host.*` from a hub, `hub.*` from a machine. `signal` withdraws it there */
+  call(method: 'apps' | 'appCall' | 'appCancel' | 'appNotice' | 'approveAppCall', params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown>
+}
 
 /**
  * The hubs linked to this host (#550, docs/plans/remote-hub.md §12.7). Each hub offers itself (`host.hubOffer`) on the connection

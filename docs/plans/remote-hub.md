@@ -1511,7 +1511,7 @@ name, `<hub>/<name>` or a qualified id, which the hub answers as `hub.askProject
   `rpc` frame from the host, answered with `res`; `call.cancel` withdraws one; protocol.md §1), never on another and
   never at an address of the hub's choosing.
 - **The allowlist** (question 1, option (a)). The hub's `RemoteClient` answers a call from the machine only through the
-  handler its link gives it (`reverseCalls`, links/reverse-calls.ts): `hub.projects` and `hub.askProject`, and anything
+  handler its link gives it (`ReverseCallTable`, links/reverse-calls.ts): `hub.projects` and `hub.askProject`, and anything
   else is "Unknown method" (but mail, #2067: `hub.mail`, `hub.mailRows` and `hub.find`, whatever the switch says;
   [linked-mail.md](linked-mail.md)). Each call is refused unless the machine's switch is on, read when the call comes. The
   machine is the link's own, never what the call says. At most 16 calls run at once; a withdrawn call or a dropped
@@ -1607,7 +1607,7 @@ second call path exists.
   [linked-mail.md](linked-mail.md)):
   - hub to machine: `host.appCall`, withdrawn with `host.appCancel {call}` (a run outlives the call that started it, so
     `call.cancel`, which every hub-to-machine call carries since #2633, does not withdraw it);
-  - machine to hub: `hub.appCall` through `reverseCalls` (links/reverse-calls.ts), withdrawn with the existing
+  - machine to hub: `hub.appCall` through `ReverseCallTable` (links/reverse-calls.ts), withdrawn with the existing
     `call.cancel`;
   - machine to machine: to the hub, which passes it on as `host.appCall` with the caller qualified by the link it came
     on, keeping nothing, as mail does (mail/across.ts `fromMachine` l.347). This goes past §3 rule 1 the way mail

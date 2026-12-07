@@ -46,7 +46,7 @@ machine as the less trusted side: a compromised server must not reach the person
 
 - **A machine asks this computer for nothing but mail and apps.** It has no ask into this computer's projects (`hub.projects`
   and `hub.askProject` are methods a hub does not have, [protocol.md](../protocol.md) §3.2), and no switch or card per
-  machine for one: a machine's session reaches a session here by mail, like any session. What it may call is an allowlist (`reverseCalls`, links/reverse-calls.ts),
+  machine for one: a machine's session reaches a session here by mail, like any session. What it may call is an allowlist (`ReverseCallTable`, links/reverse-calls.ts),
   answered only through the handler the hub's link to that machine was given: `hub.mail` and `hub.mailRows`,
   and its apps' `hub.apps`, `hub.appCall`, `hub.appCancel`, `hub.appNotice` and `hub.approveAppCall`. That last asks the person here
   about a hop of an app chain on the machine, only for a session here with an app call into that machine open or ended within

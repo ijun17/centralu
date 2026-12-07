@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import { cruise, type ICruiseResult, type IForbiddenRuleType } from 'dependency-cruiser'
 import { afterEach, describe, expect, it } from 'vitest'
 import config from './dependency-cruiser.cjs'
-import { HOST, moduleMap, type Module } from './modules.js'
+import { HOST, moduleMap, type Blind, type Module } from './modules.js'
 import { moduleCycles, readCruise } from './module-graph.js'
 import { virtualFileLinter } from './eslint-virtual.test-helpers.js'
 
@@ -59,7 +59,7 @@ const h = (path: string) => `${HOST}${path}`
 const leaf = 'export const v = 1\n'
 
 /** The module rules' findings for one importing file, `rule severity from -> to` */
-async function findings(importer: string, imports: string[], { strict = [] as string[], blind = [] as string[], typeOnly = false } = {}): Promise<string[]> {
+async function findings(importer: string, imports: string[], { strict = [] as string[], blind = [] as Blind[], typeOnly = false } = {}): Promise<string[]> {
   const targets = ['src/a/inner.ts', 'src/a/port.ts', 'src/a/index.ts', 'src/a/x/f.ts', 'src/a/y/g.ts', 'src/a/y/port.ts', 'src/b/inner.ts', 'src/store/s.ts', 'src/os/o.ts', 'src/builder.ts', 'src/main.ts']
   const files: Record<string, string> = Object.fromEntries(targets.map((t) => [h(t), leaf]))
   const rel = (to: string) => {
@@ -128,6 +128,16 @@ describe('store-blind-to-modules and base-blind-to-modules', () => {
     expect(await findings('src/os/p.ts', ['src/a/port.ts'])).toEqual(['base-blind-to-modules warn src/os/p.ts -> src/a/port.ts'])
     expect(await findings('src/os/p.ts', ['src/a/port.ts'], { blind: ['base/os'] })).toEqual(['base-blind-to-modules error src/os/p.ts -> src/a/port.ts'])
     expect(await findings('src/os/p.ts', ['src/store/s.ts'], { blind: ['base/os'] })).toEqual([])
+  })
+
+  it('refuses a base layer the modules its entry names, sub-modules too, and warns of the rest', async () => {
+    const blind = [{ id: 'base/os', to: ['a'] }]
+    const found = await findings('src/os/p.ts', ['src/a/port.ts', 'src/a/x/f.ts', 'src/b/inner.ts'], { blind })
+    expect(found.filter((f) => f.startsWith('base-blind-to-modules'))).toEqual([
+      'base-blind-to-modules error src/os/p.ts -> src/a/port.ts',
+      'base-blind-to-modules error src/os/p.ts -> src/a/x/f.ts',
+      'base-blind-to-modules warn src/os/p.ts -> src/b/inner.ts',
+    ])
   })
 })
 

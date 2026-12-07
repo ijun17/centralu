@@ -48,8 +48,11 @@ export const MODULES = [
 /** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */
 export const STRICT = []
 
-/** The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error */
-export const BLIND = ['base/agents', 'base/kernel', 'base/store', 'base/lifecycle']
+/**
+ * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; one with `to`, its
+ * reach into those modules (and their sub-modules) only, the rest a warning until its step
+ */
+export const BLIND = ['base/agents', 'base/kernel', 'base/store', 'base/lifecycle', { id: 'base/link', to: ['mail', 'apps'] }]
 
 const CODE = /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/
 const TEST = /\.test(?:-helpers)?\.[cm]?tsx?$/

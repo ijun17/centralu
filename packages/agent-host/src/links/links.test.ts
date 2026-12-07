@@ -30,7 +30,7 @@ import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { LinkedHubs } from './linked-hubs.js'
 import { hubSelfId } from './self-id.js'
 import { mailPeers } from './mail-peers.js'
-import { reverseCalls } from './reverse-calls.js'
+import { reverseTable } from './reverse-link.test-helpers.js'
 import { recordStartingHub } from '../sessions/hub-preset.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import type { HostMail } from '../mail/host-mail.js'
@@ -181,7 +181,7 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
   const reverse: Partial<LinkDeps> = across
     ? {
         hubSelf: () => ({ id: hubSelfId(store), name: 'Hub mac' }),
-        reverse: reverseCalls({
+        reverse: reverseTable({
           across: { fromMachine: (machine: { id: string; name: string }, p: HubMailParams) => across.fromMachine(machine, p), rows: across.rows.bind(across) },
         }),
         hubMail: true,

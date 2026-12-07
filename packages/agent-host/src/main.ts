@@ -20,7 +20,7 @@ import { OriginPorts, parsePortBook, type PortBook } from './views/origin-ports.
 import { UserAppAdoption, adoptedProjectOf, adoptedUserApp } from './user-app-adoption.js'
 import { HostSessionManager, trashFlowAsking } from './host-session-manager.js'
 import { MailPerson, personSessions } from './mail/person.js'
-import { hostMail, mailSessionsOf } from './mail/host-mail.js'
+import { hostMail, mailReverse, mailSessionsOf } from './mail/host-mail.js'
 import { PERSON } from './kernel/address.js'
 import { mailPeers } from './links/mail-peers.js'
 import { recordStartingHub } from './sessions/hub-preset.js'
@@ -77,9 +77,9 @@ import { Router } from './links/router.js'
 import { hubSelfId } from './links/self-id.js'
 import { linkDepsFor, storeProjectOrder } from './links/stored.js'
 import { LinkedHubs } from './links/linked-hubs.js'
-import { reverseCalls } from './links/reverse-calls.js'
+import { ReverseCallTable } from './links/reverse-calls.js'
 import { LinkedApps } from './links/linked-apps.js'
-import { appsBackNotice, appsBackOn, appsPeers, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from './links/apps-across.js'
+import { appsBackNotice, appsBackOn, appsPeers, appsReverse, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from './links/apps-across.js'
 import { projectsHome } from './dev-services/project-folder.js'
 import { flagSetting } from './dev-services/store/settings.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
@@ -696,6 +696,23 @@ const hubs: LinkedHubs = new LinkedHubs({
   settings: store.settings,
   machines: () => store.machines.listLinkedMachines().map((m) => m.id),
 })
+// What a linked machine may call on this hub (#550): mail and apps put theirs in the link's table
+const reverseCalls = new ReverseCallTable()
+// Every session on a machine mails every session this hub reaches, and finds them (#2067, docs/plans/linked-mail.md §5 to §8)
+mailReverse(reverseCalls, hostMailbox.across)
+appsReverse(reverseCalls, {
+  calls: hubAppCalls(externalApps, {
+    selfName: hubName,
+    // The project a started agent works for: its parent's, from this hub's own record of it
+    parentProject: (id) => {
+      const parent = mgr.linkedHost.remoteAgentParent(id)
+      return parent ? mgr.sessionProject(parent) : null
+    },
+    projectName: projectNameHere,
+  }),
+  notice: (machine, p) => mgr.apps.linkedNoticeIn(machine.id, p),
+  approve: (machine, p, signal) => mgr.apps.linkedApproveIn(machine, p, signal),
+})
 const links = new Links(linkDepsFor(store, {
   hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: BUILD === 'dev' },
   // The Assistant also hears a machine's events: a report it asked for waits on a turn there (#82 phase 4)
@@ -721,23 +738,7 @@ const links = new Links(linkDepsFor(store, {
   hubSettings: () => hubOffer(mgr.prefs),
   // Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop
   autoUpdate: () => hubUpdatesMachines({ build: BUILD, current: APP_VERSION, autoApply: autoApplyUpdates.read(), draining: hostDrain.draining }),
-  reverse: reverseCalls({
-    // Every session on a machine mails every session this hub reaches, and finds them (#2067, docs/plans/linked-mail.md §5 to §8)
-    across: hostMailbox.across,
-    apps: {
-      calls: hubAppCalls(externalApps, {
-        selfName: hubName,
-        // The project a started agent works for: its parent's, from this hub's own record of it
-        parentProject: (id) => {
-          const parent = mgr.linkedHost.remoteAgentParent(id)
-          return parent ? mgr.sessionProject(parent) : null
-        },
-        projectName: projectNameHere,
-      }),
-      notice: (machine, p) => mgr.apps.linkedNoticeIn(machine.id, p),
-      approve: (machine, p, signal) => mgr.apps.linkedApproveIn(machine, p, signal),
-    },
-  }),
+  reverse: reverseCalls.answer,
 }))
 // Mail across linked machines (#2067 items 2 and 3): the machines this host links, and the hubs that link it
 hostMailbox.across.usePeers(

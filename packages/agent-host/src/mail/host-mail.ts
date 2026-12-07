@@ -1,4 +1,4 @@
-import { errorMessage, sameApp, type SessionInfo } from '@cc/protocol'
+import { HubMethods, errorMessage, sameApp, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
 import { labelOf } from '../sessions/transcript-view.js'
 import { liveHeirOf } from '../sessions/handoff-heirs.js'
@@ -18,6 +18,7 @@ import { mailPorts } from './mail-ports.js'
 import { remoteMail } from './remote-mail.js'
 import type { MailPort } from './port.js'
 import { ShownIds } from './shown-ids.js'
+import { readCall, type ReverseCallTable } from '../links/reverse-calls.js'
 import { MailAcross } from './across.js'
 import { entryOf } from './find.js'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
@@ -296,6 +297,21 @@ function watched(records: MailboxRecords, changed: () => void): MailboxRecords {
         changed()
         return out
       }
+    },
+  })
+}
+
+/**
+ * Mail's calls from a linked machine (#2067, docs/plans/linked-mail.md §5 and §6), for the link's table (`ReverseCallTable`):
+ * every agent may mail every other, whichever machine each runs on (owner decision 2026-11-09). The machine's sessions are
+ * named by the link's machine, never by what the call says (`MailAcross.fromMachine`)
+ */
+export function mailReverse(reverse: Pick<ReverseCallTable, 'onReverse'>, across: Pick<MailAcross, 'fromMachine' | 'rows'>): void {
+  reverse.onReverse('mail', {
+    'hub.mail': (machine, params) => across.fromMachine(machine, readCall(HubMethods['hub.mail'].params.safeParse(params))),
+    'hub.mailRows': async (machine, params) => {
+      await across.rows(readCall(HubMethods['hub.mailRows'].params.safeParse(params)).rows, { machine: machine.id })
+      return { ok: true }
     },
   })
 }

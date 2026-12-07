@@ -7,7 +7,10 @@ import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
 import { LinkedHubs } from './linked-hubs.js'
 import { linkedReader } from './linked-reader.test-helpers.js'
-import { reverseCalls } from './reverse-calls.js'
+import { ReverseCallTable } from './reverse-calls.js'
+import type { ReverseCalls } from './link-deps.js'
+import { appsReverse } from './apps-across.js'
+import { mailReverse } from '../mail/host-mail.js'
 import { Router } from './router.js'
 import { DirectTunnel } from './tunnel.js'
 import { hubSelfId } from './self-id.js'
@@ -241,7 +244,7 @@ export async function hubHost(
       ? {}
       : {
           hubSelf: () => ({ id: hubSelfId(store), name }),
-          reverse: reverseCalls({
+          reverse: reverseTable({
             ...(across
               ? {
                   across: {
@@ -337,4 +340,12 @@ export async function rig(o: { sessions?: readonly string[]; preset?: SessionInf
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.mailHubs().length > 0)
   return { machine, hub }
+}
+
+/** The link's table as main.ts fills it: mail's calls, then the apps' (`mailReverse`, `appsReverse`) */
+export function reverseTable(o: { across?: Parameters<typeof mailReverse>[1]; apps?: Parameters<typeof appsReverse>[1] }): ReverseCalls {
+  const table = new ReverseCallTable()
+  if (o.across) mailReverse(table, o.across)
+  if (o.apps) appsReverse(table, o.apps)
+  return table.answer
 }

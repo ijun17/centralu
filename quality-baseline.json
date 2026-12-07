@@ -20,8 +20,8 @@
       "clones": 16,
       "duplicatedPercent": 0.29,
       "similarFunctions": 4,
-      "sameNameHelpers": 60,
-      "prosePairs": 70,
+      "sameNameHelpers": 59,
+      "prosePairs": 67,
       "classListPairs": 0
     },
     "packages/common": {
@@ -51,7 +51,7 @@
       "duplicatedPercent": 0.27,
       "similarFunctions": 0,
       "sameNameHelpers": 7,
-      "prosePairs": 19,
+      "prosePairs": 17,
       "classListPairs": 0
     },
     "packages/protocol": {
@@ -71,7 +71,7 @@
       "duplicatedPercent": 0.35,
       "similarFunctions": 2,
       "sameNameHelpers": 20,
-      "prosePairs": 27,
+      "prosePairs": 26,
       "classListPairs": 236
     }
   },

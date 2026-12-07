@@ -157,7 +157,7 @@ listed by name until the module's step moves it with `pnpm module-move <id>`, wh
 | Base | `base/agents` (the CLI adapters), `base/store`, `base/os`, `base/transport` (with the judging of the limited credential's rights, `transport/method-rights.ts`), `base/lifecycle`, `base/link` (connection, mirror and reach: `links/`), `base/kernel` (small files every layer uses) |
 
 The module rules are made from that map in `tooling/dependency-cruiser.cjs`. Each is a warning until its module's step puts it
-on the map's `STRICT` list (a base layer's reach up: the `BLIND` list), and then an error:
+on the map's `STRICT` list (a base layer's reach up: the `BLIND` list, whole or into the modules its entry names), and then an error:
 - `module-front-door`: another module takes a module through its front door only, its home's `port.ts` (the types two
   modules pass each other) and `index.ts` (those types and `wire()`; lint refuses `export *` and anything else there). A test
   outside the module keeps to it too; a test that starts the whole host takes the assembly's test builder,

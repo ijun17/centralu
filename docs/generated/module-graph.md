@@ -11,7 +11,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | apps | base/agents | 7 |
 | apps | base/kernel | 23 |
 | apps | base/lifecycle | 12 |
-| apps | base/link | 8 |
+| apps | base/link | 10 |
 | apps | base/os | 16 |
 | apps | base/store | 8 |
 | apps | base/transport | 3 |
@@ -63,14 +63,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/lifecycle | base/os | 28 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
-| base/link | apps | 2 |
 | base/link | base/kernel | 18 |
 | base/link | base/lifecycle | 5 |
 | base/link | base/os | 6 |
 | base/link | base/store | 6 |
 | base/link | base/transport | 2 |
 | base/link | machines | 4 |
-| base/link | mail | 1 |
 | base/link | preferences | 1 |
 | base/link | projects | 1 |
 | base/os | base/agents | 1 |
@@ -96,7 +94,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | assembly | 1 |
 | mail | base/agents | 2 |
 | mail | base/kernel | 28 |
-| mail | base/link | 4 |
+| mail | base/link | 5 |
 | mail | base/store | 18 |
 | mail | base/transport | 1 |
 | mail | sessions | 6 |
@@ -312,9 +310,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 
 | Rule | From | To | Imports |
 |---|---|---|---|
-| base-blind-to-modules | base/link | apps | 2 |
 | base-blind-to-modules | base/link | machines | 4 |
-| base-blind-to-modules | base/link | mail | 1 |
 | base-blind-to-modules | base/link | preferences | 1 |
 | base-blind-to-modules | base/link | projects | 1 |
 | module-front-door | (none) | apps | 21 |
@@ -372,9 +368,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | base/lifecycle | sessions/worktree | 1 |
 | module-front-door | base/lifecycle | terminal | 3 |
 | module-front-door | base/lifecycle | updates | 3 |
-| module-front-door | base/link | apps | 11 |
+| module-front-door | base/link | apps | 8 |
 | module-front-door | base/link | machines | 14 |
-| module-front-door | base/link | mail | 16 |
+| module-front-door | base/link | mail | 15 |
 | module-front-door | base/link | mcp | 1 |
 | module-front-door | base/link | preferences | 2 |
 | module-front-door | base/link | projects | 2 |
@@ -563,7 +559,7 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
-| apps | base/link | 8 |
+| apps | base/link | 10 |
 | apps | machines | 1 |
 | apps | mail | 2 |
 | apps | projects | 6 |
@@ -593,9 +589,7 @@ other's port is no cycle.
 | base/lifecycle | base/os | 28 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
-| base/link | apps | 2 |
 | base/link | machines | 4 |
-| base/link | mail | 1 |
 | base/link | preferences | 1 |
 | base/link | projects | 1 |
 | base/os | base/agents | 1 |
@@ -612,7 +606,7 @@ other's port is no cycle.
 | machines | window | 2 |
 | mail | apps | 2 |
 | mail | assembly | 1 |
-| mail | base/link | 4 |
+| mail | base/link | 5 |
 | mail | sessions | 11 |
 | mail | window | 1 |
 | mcp | apps | 15 |

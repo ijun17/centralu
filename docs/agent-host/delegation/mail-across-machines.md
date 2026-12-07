@@ -3,7 +3,7 @@
 A session here starts work in another project of this computer ([start-in-another-project.md](start-in-another-project.md)), or in its own
 project on a linked machine ([start-agent-linked-machine.md](start-agent-linked-machine.md)); it reaches an existing
 session on another computer by mail (below). A linked machine may ask this computer for mail only, and for apps where
-the hub offers them (`reverseCalls`, links/reverse-calls.ts). It has no ask into this computer's projects: `hub.projects` and
+the hub offers them (`ReverseCallTable`, links/reverse-calls.ts). It has no ask into this computer's projects: `hub.projects` and
 `hub.askProject` are methods a hub does not have ([protocol.md](../../protocol.md) §3.2).
 
 **Mail across linked machines** (#2067, [plans/linked-mail.md](../../plans/linked-mail.md)). Every session mails every

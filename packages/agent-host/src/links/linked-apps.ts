@@ -5,6 +5,7 @@ import { NOT_REACHABLE } from './machine-reach.js'
 import type { AppCallOutcome, AppRef } from '../apps/external/runtime.js'
 import { LOOKUP_MS, awayRefusal } from './machine-reach.js'
 import { qualify, splitQualified } from './machine-ids.js'
+import type { AppsPeer } from './linked-hubs.js'
 import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from '../sessions/app-call-bounds.js'
 
 /** How long an app call refused while its host was away is still named to its session once the host is back (docs/plans/remote-hub.md §13.6): older, the session has moved on */
@@ -23,18 +24,6 @@ export const LINK_HOLD_MS = 10 * 60_000
  *   - **Never a local copy.** An unreachable host answers that it cannot, naming it, and nothing ran. For a session a hub started here, `givingHub` (§13.5) is the one rule for the copy its checkout carries.
  */
 
-/** A linked host whose apps a session here may use */
-export type AppsPeer = {
-  id: string
-  name: string
-  reachable: boolean
-  /** It said it answers app calls on this connection (`apps` on the offer or its answer); false until it did: not reachable yet */
-  answers: boolean
-  /** Its apps are the session's own, with no attach step: a hub's, for a session it started here (§13.5) */
-  gives: boolean
-  /** `apps`, `appCall`, `appCancel`, `appNotice` or `approveAppCall` on the link: `host.*` from a hub, `hub.*` from a machine. `signal` withdraws it there */
-  call(method: 'apps' | 'appCall' | 'appCancel' | 'appNotice' | 'approveAppCall', params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown>
-}
 
 export type LinkedAppsDeps = {
   /** How long a list may take before that host counts as away for it (`LOOKUP_MS`). For tests */
