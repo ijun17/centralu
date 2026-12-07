@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { ContextMeter, ESTIMATE_GAP_MS } from './context-meter.js'
-import { managerWorld, projectDirs } from './manager.test-helpers.js'
-import { trustedProject } from './trusted-project.test-helpers.js'
+import { managerWorld, projectDirs } from '../manager.test-helpers.js'
+import { trustedProject } from '../trusted-project.test-helpers.js'
 
 /**
  * The context figure during a turn (#1492): each request of the session's own conversation moves it, as an estimate; the tool's

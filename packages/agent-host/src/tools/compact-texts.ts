@@ -1,7 +1,7 @@
 import { notice } from '../kernel/notice.js'
 import { call, FILL } from '../kernel/call-shape.js'
-import type { CompactOutcome, CompactTexts } from '../sessions/self-compaction.js'
-import { COMPACT_FLOOR_TOKENS } from '../sessions/self-compaction.js'
+import type { CompactOutcome, CompactTexts } from '../sessions/context/self-compaction.js'
+import { COMPACT_FLOOR_TOKENS } from '../sessions/context/self-compaction.js'
 
 /*
  * What the compaction module tells a session about its context (design §13 W25), worded here from the facts it passes

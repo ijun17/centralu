@@ -404,7 +404,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/os/kill-tree.ts': 36,
     'packages/agent-host/src/os/port.ts': 37,
     'packages/agent-host/src/sessions/assistant-slot.ts': 36,
-    'packages/agent-host/src/sessions/auto-compact.ts': 39,
+    'packages/agent-host/src/sessions/context/auto-compact.ts': 39,
     'packages/agent-host/src/sessions/cache-cost.ts': 43,
     'packages/agent-host/src/sessions/external-conversations.ts': 39,
     'packages/agent-host/src/sessions/handoff-notes.ts': 40,

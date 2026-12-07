@@ -1,9 +1,9 @@
 import { tmpdir } from 'node:os'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_AUTO_COMPACT, autoCompactOf, nudgeShares, readAutoCompact } from '@cc/protocol'
-import type { SessionHandle } from '../adapters/contract.js'
-import { FakeHandle, managerWorld } from './manager.test-helpers.js'
-import { trustedProject } from './trusted-project.test-helpers.js'
+import type { SessionHandle } from '../../adapters/contract.js'
+import { FakeHandle, managerWorld } from '../manager.test-helpers.js'
+import { trustedProject } from '../trusted-project.test-helpers.js'
 import { ModelWindows, autoCompactTokens } from './auto-compact.js'
 
 /**

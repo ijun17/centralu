@@ -22,7 +22,7 @@ import type { Store } from '../dev-services/store.js'
 import type { HostCards } from './host-cards.js'
 import type { RestartPolicy } from './restart-policy.js'
 import type { ProjectFiles } from '../dev-services/project-files.js'
-import type { SelfCompaction } from './self-compaction.js'
+import type { SelfCompaction } from './context/self-compaction.js'
 
 
 

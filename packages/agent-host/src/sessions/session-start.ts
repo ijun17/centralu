@@ -1,7 +1,7 @@
 import { unfitError } from './tool-fit.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
-import { autoCompactPlan } from './auto-compact.js'
+import { autoCompactPlan } from './context/auto-compact.js'
 import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { Worktree } from '../dev-services/git-worktree.js'

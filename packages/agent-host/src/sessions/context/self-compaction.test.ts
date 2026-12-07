@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { DEFAULT_AUTO_COMPACT } from '@cc/protocol'
-import { inTurn, type SessionIdle } from '../idle.js'
-import type { SessionToolCalls } from '../adapters/contract.js'
-import { managerWorld, projectDirs } from './manager.test-helpers.js'
-import { trustedProject } from './trusted-project.test-helpers.js'
+import { inTurn, type SessionIdle } from '../../idle.js'
+import type { SessionToolCalls } from '../../adapters/contract.js'
+import { managerWorld, projectDirs } from '../manager.test-helpers.js'
+import { trustedProject } from '../trusted-project.test-helpers.js'
 import { settingThenKeep } from './then-keep.js'
-import { COMPACT_TEXTS, compactAnswer } from '../tools/compact-texts.js'
+import { COMPACT_TEXTS, compactAnswer } from '../../tools/compact-texts.js'
 import { COMPACT_FLOOR_TOKENS, COMPACT_LABELS, IDLE_COMPACT_MINUTES, SelfCompaction, THEN_KEEP_MS, THEN_QUEUE_MAX_MS, THEN_SETTLE_MS, WARN_COMPACT_CYCLES_PER_HOUR, type SelfCompactionHost } from './self-compaction.js'
 
 /**

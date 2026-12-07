@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
-import type { AgentAdapter } from '../adapters/contract.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import type { AgentAdapter } from '../../adapters/contract.js'
+import { HostSessionManager } from '../../host-session-manager.js'
 import { DEFAULT_AUTO_COMPACT, nudgeShares, readAutoCompact } from '@cc/protocol'
-import { managerWorld, projectDirs } from './manager.test-helpers.js'
-import { trustedProject } from './trusted-project.test-helpers.js'
+import { managerWorld, projectDirs } from '../manager.test-helpers.js'
+import { trustedProject } from '../trusted-project.test-helpers.js'
 import { ContextNudges, type ContextNudgesHost } from './context-nudges.js'
-import { COMPACT_TEXTS } from '../tools/compact-texts.js'
+import { COMPACT_TEXTS } from '../../tools/compact-texts.js'
 
 /**
  * Telling a growing session to compact itself (#1492). The first part reads the rule on a fake host; the second runs it

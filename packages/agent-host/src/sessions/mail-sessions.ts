@@ -9,7 +9,7 @@ import type { AppRef } from '../apps/external/runtime.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { DelegationHost, LinkedMail } from './delegation-host.js'
 import type { StopWhy } from './interruptions.js'
-import type { SelfCompaction } from './self-compaction.js'
+import type { SelfCompaction } from './context/self-compaction.js'
 import type { SessionEvents } from './session-events.js'
 import type { AgentTools } from './ports.js'
 

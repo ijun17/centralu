@@ -4,7 +4,7 @@ import type { LinkedProject, RecallHit, SessionAppTools, SessionReads, SessionTo
 import type { RoleName } from '../adapters/contract/tool-contract.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import type { ListedSession, ProjectRow, SessionDirectory } from '../kernel/session-ref.js'
-import type { CompactOutcome } from './self-compaction.js'
+import type { CompactOutcome } from './context/self-compaction.js'
 
 /*
  * The sessions and the apps as the MCP module calls them (design §10): interfaces only. The local implementations are

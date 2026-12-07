@@ -7,7 +7,7 @@ import { tempRoot } from '../temp-dir.test-helpers.js'
 import { FakeAdapter, FakeHandle, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { THEN_SETTLE_MS } from './self-compaction.js'
+import { THEN_SETTLE_MS } from './context/self-compaction.js'
 
 /**
  * A `sessions compact` with a `then` across a restart (#2024). Two session managers over one store: the leaving host ends its processes

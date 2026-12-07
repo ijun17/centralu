@@ -1,6 +1,6 @@
 import type { AutoCompact, SessionInfo } from '@cc/protocol'
-import type { SettingAccess } from '../dev-services/store/settings.js'
-import { tryParseJson } from '../kernel/json-value.js'
+import type { SettingAccess } from '../../dev-services/store/settings.js'
+import { tryParseJson } from '../../kernel/json-value.js'
 
 /** What `ModelWindows` reaches of the store */
 export type WindowSettings = SettingAccess & { deleteAppSetting(key: string): void }

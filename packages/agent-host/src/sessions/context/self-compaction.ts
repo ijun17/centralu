@@ -1,6 +1,6 @@
-import { durationText } from '../timing.js'
+import { durationText } from '../../timing.js'
 import type { AutoCompact, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
-import { inTurn, type SessionIdle } from '../idle.js'
+import { inTurn, type SessionIdle } from '../../idle.js'
 import type { StoredThen, ThenKeep, ThenStage } from './then-keep.js'
 
 /**

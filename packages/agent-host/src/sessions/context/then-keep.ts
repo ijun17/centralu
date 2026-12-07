@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { readJson } from '../dev-services/store/json.js'
+import { readJson } from '../../dev-services/store/json.js'
 
 /** How far a request with a `then` has come; the next host reads it to know what it can still do */
 export type ThenStage = 'asked' | 'sent' | 'compacted' | 'refused' | 'sending'

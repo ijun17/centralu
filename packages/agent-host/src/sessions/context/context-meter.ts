@@ -1,5 +1,5 @@
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
-import { inTurn } from '../idle.js'
+import { inTurn } from '../../idle.js'
 
 /**
  * The context figure during a turn (#1492, docs/agent-host/context-compaction.md). The tool's own reading comes at a turn's end

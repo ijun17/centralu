@@ -1,4 +1,4 @@
-import type { ModelWindows } from './auto-compact.js'
+import type { ModelWindows } from './context/auto-compact.js'
 import { worktreeRecoveryBytes } from '../dev-services/worktree-recovery.js'
 import type { WorktreeRecovery } from '../dev-services/store/trash.js'
 import type { ChildOwnership } from './child-ownership.js'

@@ -1,5 +1,5 @@
 import { sep } from 'node:path'
-import type { ModelWindows } from './auto-compact.js'
+import type { ModelWindows } from './context/auto-compact.js'
 import type { CacheLedger } from './cache-ledger.js'
 import {
   appViewRecord,
