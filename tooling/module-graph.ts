@@ -109,6 +109,7 @@ export function renderModuleGraph(map: ModuleMap, { imports, findings }: { impor
     '',
     'Generated from `tooling/modules.js` by `pnpm docs:modules`; do not edit by hand. The module rules are in',
     '[architecture.md](../architecture.md) §2. A test fails while this file is stale, and when a row has grown past main\'s.',
+    'The window layer owns each method\'s declared rights; the judging is the transport\'s.',
     '',
     '## Imports',
     '',

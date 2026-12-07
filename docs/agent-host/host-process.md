@@ -9,7 +9,8 @@ agent-host/src/
 │                       #   the final refusal), gate (nothing to a screen before the server),
 │                       #   steps + shutdown (the ordered, run-once, bounded stop plan),
 │                       #   endings (signals, the parent's pipe, crashes, host-errors.log)
-├─ rpc.ts               # RPC method dispatch
+├─ rpc.ts               # RPC method dispatch, and the rights and routes tables gathered from the declarations
+├─ rpc/                 # each method's declaration (declare.ts): its rights, route and handler, a file per owning module
 ├─ transport/
 │  ├─ server.ts         # ws server, handshake, RPC routing
 │  ├─ event-log.ts      # assigns seq, ring buffer, afterSeq replay (protocol §1)

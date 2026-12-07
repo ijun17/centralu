@@ -2,7 +2,7 @@ import { APP_VERSION, PROTOCOL_VERSION, type HubMailParams, type LinkedAppNotice
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { createRpcHandler } from '../rpc.js'
+import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
 import { LinkedHubs } from './linked-hubs.js'
@@ -140,6 +140,7 @@ export async function machineHost(
   const heldMethods = new Map<string, Promise<void>>()
   const serve = (port: number) =>
     new HostServer({
+      rights: METHOD_RIGHTS,
       port,
       token: TOKEN,
       onRpc: (method, ...rest) => {
@@ -292,7 +293,7 @@ export async function hubHost(
     ...reverse,
     ...o.deps,
   })
-  const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links, ...(mail ? { mail: personOf(mgr, mail) } : {}) }), machines: () => links.all() })
+  const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links, ...(mail ? { mail: personOf(mgr, mail) } : {}) }), machines: () => links.all() })
   apps?.linked.usePeers(appsPeers({ machines: links }), mail ? appsBackNotice(mail.mailbox, hubSelfId(store)) : undefined)
   if (apps) mgr.apps.useLinkedNotices(linkedNotices({ machines: links }))
   if (apps) mgr.apps.useLinkedApprovals(linkedApprovals({ machines: links }))
@@ -301,7 +302,7 @@ export async function hubHost(
   // The machines' sessions, as main.ts wires them: what its sessions read, mail by id and start children on
   mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
   mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
-  const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
+  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()
   links.start()
   let stopped = false

@@ -27,7 +27,7 @@ import { recordStartingHub } from './sessions/hub-preset.js'
 import { readAppOff } from './sessions/app-access.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
-import { createRpcHandler } from './rpc.js'
+import { METHOD_RIGHTS, ROUTES, createRpcHandler } from './rpc.js'
 import { ExternalApps } from './apps/external/runtime.js'
 import { storeRunLedger } from './app-run-ledger.js'
 import { storePermissionBook } from './app-permission-book.js'
@@ -798,6 +798,7 @@ const usedCredentials = new UsedCredentials()
 const usedCredentialsFile = launch.serveState ? new UsedCredentialsFile(usedCredentialsPath(launch.serveState, realOs()), usedCredentials, realOs()) : null
 usedCredentialsFile?.load()
 const router: Router = new Router({
+  routes: ROUTES,
   local: createRpcHandler(mgr, adapters, {
     signIns,
     // A deleted project gives back the user-folder app it had become, once no archived session names it (#1204)
@@ -898,6 +899,7 @@ const server = new HostServer({
   onAsk: (method, params, from, signal): Promise<unknown> => requests.ask(method, params, from, signal),
   ...(devTabs ? { devTabs } : {}),
   // What a conditional right reads of this host (method-rights.ts): an idle update of a machine that follows this hub (#1508), and whether applying an update is what Automatic updates would do now (#1509)
+  rights: METHOD_RIGHTS,
   rightsHost: { followsHub: (machineId) => links.followsHub(machineId), updateAtRest: () => updateAtRest() },
   // A card nobody can see is withdrawn once no window shows them for a while (host-requests.ts)
   onShowing: (count) => requests.showingChanged(count),

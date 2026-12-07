@@ -19,7 +19,7 @@ import { EventLog } from './event-log.js'
 import { createHttpHandler, sameSecret, type HttpGate } from './http.js'
 import { bridgeRefusal, bridgeSessionOf } from './bridge-token.js'
 import { isLimitedToken } from './limited-token.js'
-import { conditionalRight, limitedRefusal, type RightsHost } from './method-rights.js'
+import { conditionalRight, limitedRefusal, type MethodRights, type RightsHost } from './method-rights.js'
 import { sessionOfToken } from './session-token.js'
 import { credentialProof, hostProof } from './host-proof.js'
 import { isFullCredential, isHandoverCredential, type CredentialsRead, type FullCredential, type KeyCredential } from '../lifecycle/serve-credentials.js'
@@ -199,6 +199,8 @@ export type HostServerOptions = {
    * presents its key. Absent on a `centralu serve` host
    */
   devTabs?: DevTabs
+  /** What the limited credential may do with each method (rpc.ts `METHOD_RIGHTS`); a method it lacks, nothing */
+  rights: MethodRights
   /** The host's state a conditional right reads (method-rights.ts `RightsHost`); without it every such call asks */
   rightsHost?: RightsHost
   /**
@@ -783,7 +785,7 @@ export class HostServer {
        * a linked machine's session is judged on this host, where it started, and never relayed
        */
       if (limited) {
-        const refusal = limitedRefusal(method, params, this.opts.rightsHost ?? null)
+        const refusal = limitedRefusal(this.opts.rights, method, params, this.opts.rightsHost ?? null)
         if (refusal?.rights === 'asks' && this.opts.onAsk) {
           try {
             const result = await this.opts.onAsk(
@@ -820,7 +822,7 @@ export class HostServer {
       if (!calls) this.incoming.set(ws, (calls = new Map<string, AbortController>()))
       calls.set(id, withdrawn)
       try {
-        const covered = limited && conditionalRight(method)
+        const covered = limited && conditionalRight(this.opts.rights, method)
         const run = () =>
           this.opts.onRpc(method, params, {
             client,

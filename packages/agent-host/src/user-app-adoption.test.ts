@@ -413,8 +413,8 @@ describe('what deleting a project may do to its folder', () => {
   })
 
   it('is routed to the machine of a project, as the delete is', async () => {
-    const { ROUTES } = await import('./links/routes.js')
-    expect(ROUTES['projects.deleteOutlook']).toEqual(ROUTES['projects.delete'])
+    const { ROUTES } = await import('./rpc.js')
+    expect(ROUTES.get('projects.deleteOutlook')).toEqual(ROUTES.get('projects.delete'))
   })
 })
 

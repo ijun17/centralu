@@ -6,7 +6,7 @@ import { APP_VERSION, PROTOCOL_VERSION, SHOWS_HOST_REQUESTS, type NormalizedEven
 import { Store } from './dev-services/store.js'
 import { HostSessionManager } from './host-session-manager.js'
 import { scriptedAdapters } from './links/scripted-agent.test-helpers.js'
-import { createRpcHandler } from './rpc.js'
+import { METHOD_RIGHTS, createRpcHandler } from './rpc.js'
 import { HostServer } from './transport/server.js'
 import { eventually } from '../../../tooling/test-timing.js'
 
@@ -27,6 +27,7 @@ async function host() {
   const adapters = scriptedAdapters()
   const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
   const server: HostServer = new HostServer({
+    rights: METHOD_RIGHTS,
     port: 0,
     token: TOKEN,
     onRpc: createRpcHandler(mgr, adapters, {}),

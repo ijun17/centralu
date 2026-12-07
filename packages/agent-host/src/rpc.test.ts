@@ -1,6 +1,11 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { RpcMethods } from '@cc/protocol'
-import { createRpcHandler } from './rpc.js'
+import { ROUTES, createRpcHandler } from './rpc.js'
+import { renderRoutesDoc } from './rpc/routes-doc.js'
+import { HUB, app, project, view } from './links/routes.js'
 import { ToolSignIns } from './tool-sign-ins.js'
 import { Drain, DrainCut } from './drain.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
@@ -25,14 +30,84 @@ describe('agents.updateSettings — no field leaks', () => {
 
   it('the handler strips only sessionId and passes the rest through whole', async () => {
     const src = await import('node:fs').then((fs) =>
-      fs.readFileSync(new URL('./rpc.ts', import.meta.url), 'utf8'),
+      fs.readFileSync(new URL('./rpc/sessions/rpc.ts', import.meta.url), 'utf8'),
     )
-    const handler = /'agents\.updateSettings':[\s\S]*?\n {4}\},/.exec(src)?.[0] ?? ''
+    const handler = /declare\('agents\.updateSettings'[\s\S]*?\n {2}\}\),/.exec(src)?.[0] ?? ''
     expect(handler, 'could not find the updateSettings handler').toBeTruthy()
 
     // Listing fields one by one would let this spot silently drop each new setting as it is added
     expect(handler).toMatch(/\.\.\.settings/)
     expect(handler).not.toMatch(/\{\s*sessionId,\s*model,/)
+  })
+})
+
+/**
+ * The declaration files whose handlers still take the whole bag (rpc/declare.ts `WholeHostContext`): each module's step
+ * narrows its own and takes it off this list, which only shrinks, to none at the plan's W3
+ */
+const WHOLE_HOST_CONTEXT = [
+  'rpc/apps/rpc.ts',
+  'rpc/host.ts',
+  'rpc/machines/rpc.ts',
+  'rpc/mail/rpc.ts',
+  'rpc/preferences/rpc.ts',
+  'rpc/projects/rpc.ts',
+  'rpc/projects/workspace/rpc.ts',
+  'rpc/sessions/archive/rpc.ts',
+  'rpc/sessions/assistant/rpc.ts',
+  'rpc/sessions/cards/rpc.ts',
+  'rpc/sessions/context/rpc.ts',
+  'rpc/sessions/handoff/rpc.ts',
+  'rpc/sessions/remote/rpc.ts',
+  'rpc/sessions/rpc.ts',
+  'rpc/sessions/worktree/rpc.ts',
+  'rpc/terminal/rpc.ts',
+  'rpc/tools.ts',
+  'rpc/updates/rpc.ts',
+  'rpc/usage/rpc.ts',
+  'rpc/window.ts',
+]
+
+describe('the declarations', () => {
+  it('lists every declaration file whose handlers take the whole bag, and no other', () => {
+    const src = fileURLToPath(new URL('.', import.meta.url))
+    const declaring = readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .map((f) => f.replaceAll('\\', '/'))
+      .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+      .filter((f) => readFileSync(join(src, f), 'utf8').includes('  declare('))
+    expect(declaring.length).toBeGreaterThan(0)
+    expect(declaring.filter((f) => readFileSync(join(src, f), 'utf8').includes('WholeHostContext')).sort()).toEqual(WHOLE_HOST_CONTEXT)
+  })
+})
+
+describe('how each method reaches a linked machine, written down', () => {
+  it('docs/generated/routes.md is what the declarations say (run `pnpm docs:routes` after changing a route)', () => {
+    expect(readFileSync(fileURLToPath(new URL('../../../docs/generated/routes.md', import.meta.url)), 'utf8')).toBe(renderRoutesDoc(ROUTES))
+  })
+
+  it('names what a route adds to its kind, and only that', () => {
+    const doc = renderRoutesDoc(
+      new Map([
+        ['a.hub', HUB],
+        ['a.app', app((r) => r)],
+        ['a.view', view(['projectId', 'instanceId'])],
+        ['a.plain', project()],
+        ['a.fixed', project(undefined, (p) => p)],
+        ['a.away', { kind: 'noRemote', key: 'sessionId', refuse: () => null }],
+        ['a.usage', { kind: 'machine', sharesAccount: true }],
+      ]),
+    )
+    const line = (m: string) => doc.split('\n').find((l) => l.startsWith(`- \`${m}\``))
+    expect(line('a.hub')).toBe('- `a.hub`')
+    expect(line('a.plain')).toBe('- `a.plain`')
+    expect(line('a.app')).toBe('- `a.app`: by `machine` when there is no project; answer rewritten')
+    expect(line('a.fixed')).toBe('- `a.fixed`: parameters rewritten')
+    expect(line('a.view')).toBe('- `a.view`: by `projectId`, `instanceId`')
+    expect(line('a.away')).toBe('- `a.away`: by `sessionId`; answered here for a remote one')
+    expect(line('a.usage')).toBe("- `a.usage`: a tool on the hub's account reads its limits on the hub")
+    // A kind no method has gets no heading
+    expect(doc).not.toContain('## chain')
+    expect(doc).toContain('## hub')
   })
 })
 

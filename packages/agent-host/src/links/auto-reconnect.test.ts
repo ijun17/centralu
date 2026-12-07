@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { APP_VERSION, MachineInfo, PROTOCOL_VERSION, type NormalizedEvent } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { createRpcHandler } from '../rpc.js'
+import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
 import { linkedReader } from './linked-reader.test-helpers.js'
@@ -34,6 +34,7 @@ async function remoteHost(store = new Store()) {
   const adapters = scriptedAdapters()
   const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
   const server: HostServer = new HostServer({
+    rights: METHOD_RIGHTS,
     port: 0,
     token: TOKEN,
     onRpc: createRpcHandler(mgr, adapters, {}),
@@ -51,6 +52,7 @@ async function remoteHost(store = new Store()) {
 async function bounce(remote: Awaited<ReturnType<typeof remoteHost>>) {
   await remote.server.close()
   const server: HostServer = new HostServer({
+    rights: METHOD_RIGHTS,
     port: remote.port,
     token: TOKEN,
     onRpc: createRpcHandler(remote.mgr, remote.adapters, {}),
@@ -128,8 +130,8 @@ async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
   const links = new Links(deps)
   mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
   mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
-  const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
-  const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
+  const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
+  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()
   links.start()
   cleanups.push(async () => {

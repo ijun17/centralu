@@ -41,8 +41,8 @@ its resident budget has no room, and `keeper.sock` hands out only the limited cr
 linked machine's session is refused on the hub and never relayed; the machine does not judge again, since it cannot tell
 a relayed call's origin.
 
-**What it may call** (`transport/method-rights.ts`, keyed by every RPC method with no default, so a method added to the
-protocol does not compile until someone classifies it, and a test compares its keys with the protocol's):
+**What it may call** (each method's declaration, `rpc/declare.ts`, with no default, judged by `transport/method-rights.ts`;
+a test holds the declarations to the protocol's methods, so a method added to the protocol fails it until someone classifies it):
 
 | Class | With the limited credential | Which methods |
 |---|---|---|
@@ -52,7 +52,7 @@ protocol does not compile until someone classifies it, and a test compares its k
 | link | refused | a hub's `host.*` calls (`host.stop` and `host.activity` are everyday: stopping is what `kill` does) |
 | bridge | refused | `assistant.tool(s)` (`orchestrator.tool(s)` until #2532, `apps.sessionTools`, `apps.sessionCall` until #2231): through them a caller would act as an `auto` session, whose own cards are skipped |
 
-The full list, method by method, is [generated/method-rights.md](../generated/method-rights.md), written from the table by
+The full list, method by method, is [generated/method-rights.md](../generated/method-rights.md), written from the declarations by
 `pnpm docs:rights` and checked by a test. A method whose answer depends on its parameters reads them as sent, before they
 are parsed, and asks when it cannot read them. One reads the host's state too, through `RightsHost`, which main.ts
 gives the server (a server given none asks): `machines.update` runs without a card when the hub's automatic updates are

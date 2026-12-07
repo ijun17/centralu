@@ -309,7 +309,7 @@ describe('what --pair-key reports for the host on the port', () => {
 
   /** A host of this build on the folder's port: its key from the file, its credentials those the file names */
   async function newHost(d: string, port: number, key = String(readServeState(d).key)) {
-    const server = new HostServer({ port, token: key, fullCredentials: () => readCredentialFile(join(d, SERVE_STATE_FILE), (f) => readFileSync(f, 'utf8'), () => {}), onRpc: async () => ({ ok: true }) })
+    const server = new HostServer({ rights: new Map(), port, token: key, fullCredentials: () => readCredentialFile(join(d, SERVE_STATE_FILE), (f) => readFileSync(f, 'utf8'), () => {}), onRpc: async () => ({ ok: true }) })
     await server.listen()
     closers.push(() => server.close())
     return server

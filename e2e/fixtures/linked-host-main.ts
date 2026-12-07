@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util'
 import { APP_VERSION, PROTOCOL_VERSION } from '@cc/protocol'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
 import { HostSessionManager } from '../../packages/agent-host/src/host-session-manager.js'
-import { createRpcHandler } from '../../packages/agent-host/src/rpc.js'
+import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../../packages/agent-host/src/rpc.js'
 import { TerminalService } from '../../packages/agent-host/src/dev-services/terminal.js'
 import { CommandRunner } from '../../packages/agent-host/src/dev-services/commands.js'
 import { HostServer } from '../../packages/agent-host/src/transport/server.js'
@@ -151,13 +151,14 @@ const views: ViewHost = new ViewHost({
   hostPort: () => port || null,
   remote: linkedViews((method, params) => router.handle(method, params)),
 })
-const router: Router = new Router({
+const router: Router = new Router({ routes: ROUTES,
   local: createRpcHandler(mgr, adapters, { terminals, commands, machines: links, externalApps, views }),
   machines: () => links.all(),
   // The project order across machines, kept in this host's store as main.ts keeps it (#734)
   order: storeProjectOrder(store),
 })
 const server: HostServer = new HostServer({
+  rights: METHOD_RIGHTS,
   port: Number(values.port),
   token,
   allowedOrigins,

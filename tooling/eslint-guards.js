@@ -13,6 +13,7 @@
  * Known gaps, shared: a name rebound through a `let`, a function that is handed what the rule looks for, and a
  * spelling that needs types (a `Reflect` call, an alias of an imported function).
  */
+import { readFileSync } from 'node:fs'
 import { Linter } from 'eslint'
 import tseslint from 'typescript-eslint'
 import { guard, keyOf, nameOf, plain, relativeFile, stringNodes, unwrap } from './eslint-guard-kit.js'
@@ -632,6 +633,67 @@ const assistantKind = guard('assistant-kind', { hand: "a session's kind is compa
   }
 })
 
+const RIGHTS_CLASSES = new Set(['everyday', 'asks', 'window', 'link', 'bridge'])
+/** Every RPC method's name, from the generated list of their rights (kept whole by its test) */
+const RPC_METHODS = new Set([...readFileSync(new URL('../docs/generated/method-rights.md', import.meta.url), 'utf8').matchAll(/^- `([\w.]+)`/gm)].map((m) => m[1]))
+const isFunction = (node) => node?.type === 'ArrowFunctionExpression' || node?.type === 'FunctionExpression'
+/** `x` of `'x'`, `` `x` `` or `['x']` as a property's key */
+const keyText = (property) => (property.computed ? plain(unwrap(property.key)) : keyOf(property))
+
+/**
+ * A method's rights and its handler are written in its declaration only (rpc/declare.ts, docs/architecture.md §2): a rights
+ * value outside a `declare(…)` call, a conditional right whose `asks` is written in place rather than named from
+ * transport/method-rights.ts, and a rights value or a function kept under a method's name (a property, `map.set`,
+ * `[name, value]`, `x[name] =`)
+ */
+const rpcDeclarations = guard(
+  'rpc-declarations',
+  {
+    rights: "a method's rights are set in its declaration only: `declare(method, { rights, … })` (rpc/declare.ts)",
+    judge: 'a conditional right names its judging function, written in transport/method-rights.ts',
+    handler: "{{method}} is handled in its declaration only: `declare('{{method}}', { handler })` (rpc/declare.ts)",
+  },
+  (_context, add) => {
+    const inDeclare = (node) => {
+      for (let n = node.parent; n; n = n.parent) if (n.type === 'CallExpression' && nameOf(n.callee) === 'declare') return true
+      return false
+    }
+    /** `{ asks }` of a conditional right; null for a class; undefined for no rights value */
+    const rightsValue = (node) => {
+      const value = unwrap(node)
+      if (RIGHTS_CLASSES.has(plain(value) ?? '')) return null
+      return value?.type === 'ObjectExpression' ? value.properties.find((p) => p.type === 'Property' && keyText(p) === 'asks') : undefined
+    }
+    /** What is kept under a method's name: a function is its handler, a rights value its rights */
+    const handler = (node, name, value) => {
+      if (name === null || !RPC_METHODS.has(name)) return
+      if (isFunction(unwrap(value))) add(node, 'handler', { method: name })
+      else if (rightsValue(value) !== undefined) add(node, 'rights')
+    }
+    return {
+      Property(node) {
+        const key = keyText(node)
+        handler(node, key, node.value)
+        if (key !== 'rights') return
+        const asks = rightsValue(node.value)
+        if (asks === undefined) return
+        if (!inDeclare(node)) add(node, 'rights')
+        else if (asks && isFunction(unwrap(asks.value))) add(asks, 'judge')
+      },
+      CallExpression(node) {
+        if (unwrap(node.callee)?.type === 'MemberExpression' && nameOf(node.callee) === 'set') handler(node, plain(unwrap(node.arguments[0])), node.arguments[1])
+      },
+      ArrayExpression(node) {
+        if (node.elements.length === 2) handler(node, plain(unwrap(node.elements[0])), node.elements[1])
+      },
+      AssignmentExpression(node) {
+        const left = unwrap(node.left)
+        if (left?.type === 'MemberExpression' && left.computed) handler(node, plain(unwrap(left.property)), node.right)
+      },
+    }
+  },
+)
+
 /** The plugin eslint.config.js registers as `guard` */
 export const guards = {
   rules: {
@@ -652,6 +714,7 @@ export const guards = {
     'assistant-kind': assistantKind,
     'held-files': heldFiles,
     'one-path-rule': onePathRule,
+    'rpc-declarations': rpcDeclarations,
     comments,
     ...tsRules,
   },
@@ -665,7 +728,7 @@ const HOST_SRC = 'packages/agent-host/src'
  * The folders of the host's source that guard/comments reads, and those it does not yet (#2355): a folder moves from the second
  * list to the first when its comments have been swept. The unit test requires every folder on disk to be in one of them.
  */
-export const COMMENTS_SWEPT_HOST_FOLDERS = ['adapters', 'apps', 'dev-services', 'keeper', 'lifecycle', 'links', 'mail', 'os', 'sessions', 'tools', 'transport', 'views']
+export const COMMENTS_SWEPT_HOST_FOLDERS = ['adapters', 'apps', 'dev-services', 'keeper', 'lifecycle', 'links', 'mail', 'os', 'rpc', 'sessions', 'tools', 'transport', 'views']
 export const COMMENTS_UNSWEPT_HOST_FOLDERS = []
 /** Where guard/comments reads: a folder joins when its comments have been swept (#2355) */
 const COMMENTS_SWEPT = [
@@ -711,7 +774,7 @@ export const guardConfigs = [
   { files: [`${HOST_SRC}/**/*.{ts,mts}`], ignores: [...TESTS, `${HOST_SRC}/os/rules.ts`], rules: { 'guard/one-path-rule': 'error' } },
   // The real Os is where Node's `rename` and `rm` are made to wait out a hold (os/held.ts); `rmdir` and `unlink` are not
   { files: [`${HOST_SRC}/**/*.{ts,mts}`], ignores: [...TESTS, `${HOST_SRC}/os/real.ts`], rules: { 'guard/held-files': 'error' } },
-  { files: [`${HOST_SRC}/**/*.ts`], ignores: TESTS, rules: { 'guard/no-hand-coded-error': 'error', 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error' } },
+  { files: [`${HOST_SRC}/**/*.ts`], ignores: TESTS, rules: { 'guard/no-hand-coded-error': 'error', 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error', 'guard/rpc-declarations': 'error' } },
   { files: [`${HOST_SRC}/**/*.tsx`], ignores: ['**/*.test.tsx', '**/*.test-helpers.tsx'], rules: { 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error' } },
   { files: ['packages/platform/src/mock/*.ts'], ignores: ['**/*.test.ts'], rules: { 'guard/no-hand-coded-error': 'error' } },
   // The app runtime does not lean on what carries it; the external app runtime borrows only the named physics modules

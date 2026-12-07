@@ -435,7 +435,7 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
     await quiet(file, 'subagent-purge-callers', 'other.purge(id)' + NL + 'const { purge } = other' + NL + 'type S = Pick<M, "purgeSubagentSteps">', 'store.subagentSteps.purge(id, 0)')
   })
   it('counts a reference of any spelling against the listed ones of the file (#204)', async () => {
-    const rpc = 'packages/agent-host/src/rpc.ts'
+    const rpc = 'packages/agent-host/src/rpc/sessions/archive/rpc.ts'
     const listed = 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(id)'
     expect(await lines(rpc, listed, 'purge-callers')).toEqual([])
     // The same receiver spelled another way is the same listed reference; a second one of that receiver is a finding, and so is a kind the file does not list
@@ -445,7 +445,7 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
     expect(await lines(rpc, listed + NL + "const k = 'purgeSession'", 'purge-callers')).toEqual([3])
   })
   it('lets a listed file make the calls listed for it, and no others', async () => {
-    const rpc = 'packages/agent-host/src/rpc.ts'
+    const rpc = 'packages/agent-host/src/rpc/sessions/archive/rpc.ts'
     expect(await lines(rpc, 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(id)', 'purge-callers')).toEqual([])
     // Another receiver in the same file is a finding
     expect(await lines(rpc, 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(id)' + NL + 'other.purgeSession(id)', 'purge-callers')).toEqual([3])
@@ -458,12 +458,58 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
     expect(await lines(trash, once, 'purge-callers')).toEqual([])
     // The listed line did not make it free: the second call is reported, with the first (the finding is a count, not a place)
     expect(await lines(trash, once + NL + 'this.purgeSession(other)', 'purge-callers')).toEqual([2, 3])
-    expect(await lines('packages/agent-host/src/rpc.ts', 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(a)' + NL + 'mgr.trash.purgeSession(b)', 'purge-callers')).toEqual([2, 3])
-    expect(await lines('packages/agent-host/src/rpc.ts', 'mgr.trash.purgeSubagentSteps(a)' + NL + 'mgr.trash.purgeSubagentSteps(b)', 'subagent-purge-callers')).toEqual([1, 2])
+    expect(await lines('packages/agent-host/src/rpc/sessions/archive/rpc.ts', 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(a)' + NL + 'mgr.trash.purgeSession(b)', 'purge-callers')).toEqual([2, 3])
+    expect(await lines('packages/agent-host/src/rpc/sessions/archive/rpc.ts', 'mgr.trash.purgeSubagentSteps(a)' + NL + 'mgr.trash.purgeSubagentSteps(b)', 'subagent-purge-callers')).toEqual([1, 2])
   })
   it('reads the host sources, not its tests', async () => {
     expect(await lines('packages/agent-host/src/sessions/x.test.ts', 'mgr.purgeSession(id)', 'purge-callers')).toEqual([])
     expect(await lines('packages/agent-host/src/x.tsx', 'mgr.purgeSession(id)', 'purge-callers')).toEqual([1])
+  })
+})
+
+describe('guard/rpc-declarations', () => {
+  const file = 'packages/agent-host/src/rpc/x.ts'
+  const HANDLER = "const h = { 'sessions.list': async () => [] }"
+  it.each([
+    ['a rights class outside a declaration', "const t = { rights: 'everyday' }", 'rights'],
+    ['every class', "const t = [{ rights: 'asks' }, { rights: 'window' }, { rights: 'link' }, { rights: 'bridge' }]", 'rights'],
+    ['a conditional right outside a declaration', "const t = { rights: { asks: presetAbove, when: 'x' } }", 'rights'],
+    ['a judging function written in a declaration', "declare('prefs.set', { rights: { asks: (p) => true, when: 'x' }, route: HUB, handler })", 'judge'],
+    ['a handler under a method name', HANDLER, 'handler'],
+    ['a method shorthand', "const h = { async 'sessions.list'() { return [] } }", 'handler'],
+    ['a computed name', "const h = { ['sessions.list']: async () => [] }", 'handler'],
+    ['a function expression', "const h = { 'sessions.list': async function () { return [] } }", 'handler'],
+    ['map.set', "handlers.set('sessions.list', async () => [])", 'handler'],
+    ['an entry', "const m = new Map([['sessions.list', async () => []]])", 'handler'],
+    ['an assignment', "handlers['sessions.list'] = async () => []", 'handler'],
+    ['a rights table keyed by method', "const t = { 'agents.usage': 'everyday', 'agents.account': 'asks' }", 'rights'],
+    ['a conditional right under a method name', "const t = { 'updates.setAuto': { asks: switchedOn('enabled'), when: 'x' } }", 'rights'],
+    ['a rights entry', "const m = new Map([['agents.usage', 'everyday']])", 'rights'],
+    ['rights by map.set', "table.set('agents.usage', 'window')", 'rights'],
+    ['rights by an assignment', "table['agents.usage'] = 'link'", 'rights'],
+  ])('reports %s', async (_what, code, id) => {
+    const [result] = await eslint.lintText(code, { filePath: join(ROOT, file), warnIgnored: false })
+    const found = (result?.messages ?? []).filter((m) => m.ruleId === 'guard/rpc-declarations')
+    expect(found.length).toBeGreaterThan(0)
+    expect(found.every((m) => m.message.includes(id === 'rights' ? 'set in its declaration' : id === 'judge' ? 'judging function' : 'handled in its declaration'))).toBe(true)
+  })
+  it.each([
+    ['a declaration', "declare('sessions.list', { rights: 'everyday', route: MERGE, handler: async () => [] })"],
+    ['a named judging function', "declare('prefs.set', { rights: { asks: prefsWiden, when: 'x' }, route: HUB, handler })"],
+    ['a judging function made by a call', "declare('updates.setAuto', { rights: { asks: switchedOn('enabled'), when: 'x' }, route: HUB, handler })"],
+    ["the transport's own rights of a call", "send({ rights: 'limited' }); const r = { rights, message }"],
+    ['a call of a method by its name', "callWindow(w, 'trash.list', {})"],
+    ['a method name kept with a value', "const t = { 'sessions.list': 1 }; m.set('sessions.list', 2)"],
+    ['a function under a name that is no method', "const h = { 'turn.started': () => 1 }"],
+    ['a rights word under a name that is no method', "const t = { 'turn.started': 'everyday' }; m.set('turn.started', 'asks')"],
+    ['an object without asks under a method name', "const t = { 'sessions.list': { when: 'x' } }"],
+    ['a word that is no rights class under a method name', "const t = { 'sessions.list': 'listed' }"],
+  ])('does not report %s', async (_what, code) => {
+    await quiet(file, 'rpc-declarations', code, HANDLER)
+  })
+  it('reads the host sources, not its tests', async () => {
+    expect(await lines('packages/agent-host/src/x.test.ts', HANDLER, 'rpc-declarations')).toEqual([])
+    expect(await lines('packages/agent-host/src/sessions/x.ts', HANDLER, 'rpc-declarations')).toEqual([1])
   })
 })
 
@@ -731,7 +777,7 @@ describe('the guard rules as a set', () => {
       }
     }
     // A ceiling: lowered when a line goes, raised only by a new look's guard for the sites it starts with (#1606, #1607)
-    expect(count).toBeLessThanOrEqual(37)
+    expect(count).toBeLessThanOrEqual(38)
     expect(ARCHIVE_ALLOWED.length).toBeLessThanOrEqual(11)
     for (const a of ARCHIVE_ALLOWED) expect(a.why.length, a.text).toBeGreaterThan(10)
   })

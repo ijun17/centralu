@@ -152,9 +152,9 @@ listed by name until the module's step moves it with `pnpm module-move <id>`, wh
 
 | Layer | Modules |
 |---|---|
-| Outer | `window` (the window's RPC and its rights), `mcp` (the agents' tools), `assembly` (`main.ts`, the manager's wiring) |
+| Outer | `window` (the window's RPC and the rights each method declares), `mcp` (the agents' tools), `assembly` (`main.ts`, the manager's wiring) |
 | Domain | `sessions` with its sub-modules `context`, `archive`, `handoff`, `children`, `cards`, `worktree`, `assistant`, `remote`; `projects` with `workspace`; `mail`; `apps`; `machines`; `preferences`; `updates`; `usage`; `terminal` |
-| Base | `base/agents` (the CLI adapters), `base/store`, `base/os`, `base/transport`, `base/lifecycle`, `base/link` (connection, mirror and reach: `links/`), `base/kernel` (small files every layer uses) |
+| Base | `base/agents` (the CLI adapters), `base/store`, `base/os`, `base/transport` (with the judging of the limited credential's rights, `transport/method-rights.ts`), `base/lifecycle`, `base/link` (connection, mirror and reach: `links/`), `base/kernel` (small files every layer uses) |
 
 The module rules are made from that map in `tooling/dependency-cruiser.cjs`. Each is a warning until its module's step puts it
 on the map's `STRICT` list (a base layer's reach up: the `BLIND` list), and then an error:
@@ -171,6 +171,16 @@ A cycle between modules counts each module's `port.ts` as a node of its own, so 
 session sends mail, mail wakes a session) is no cycle; a sub-module counts as its parent. `docs/generated/module-graph.md`
 (`pnpm docs:modules`) lists the imports between modules, the rules' findings and the cycles: a test fails while it is stale
 or when a row grows past main's.
+
+**Each RPC method is declared once, by the module that owns it** (`declare(method, { rights, route, handler })`,
+`agent-host/src/rpc/declare.ts`): what the limited credential may do with it (judged by `transport/method-rights.ts`), how it
+reaches a linked machine (the kinds in `links/routes.ts`), and its handler. `rpc.ts` gathers the declarations into the rights
+and routes tables, which main.ts gives the transport and the router, so neither base layer takes a module. A test holds the
+declarations to the protocol's methods, one each, and `guard/rpc-declarations` refuses rights, or a function kept under a
+method's name, anywhere else. A handler takes, for now, the whole bag of the host's services (`WholeHostContext`); each
+module's step narrows its own, and `rpc.test.ts` lists the files that still take it. The two tables are written out in
+`docs/generated/method-rights.md` and `docs/generated/routes.md`, so a changed right or route shows in a review as a change
+of those documents.
 
 ## 3. The design patterns used — where, and why
 

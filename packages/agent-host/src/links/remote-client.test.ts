@@ -16,7 +16,7 @@ afterEach(async () => {
 })
 
 async function host(port = 0, build = { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: '0.1.0-beta.11' }) {
-  const server = new HostServer({ port, token: TOKEN, onRpc: async (method, params) => ({ method, params }), build })
+  const server = new HostServer({ rights: new Map(), port, token: TOKEN, onRpc: async (method, params) => ({ method, params }), build })
   const p = await server.listen()
   cleanups.push(() => server.close())
   return { server, port: p }
@@ -225,7 +225,7 @@ describe('the link client (#82)', () => {
   })
 
   it('waits for a call as long as the caller says, and 200 s for one that says nothing (#2170)', async () => {
-    const server = new HostServer({ port: 0, token: TOKEN, onRpc: () => new Promise(() => {}) })
+    const server = new HostServer({ rights: new Map(), port: 0, token: TOKEN, onRpc: () => new Promise(() => {}) })
     const port = await server.listen()
     cleanups.push(() => server.close())
     const { c } = client(port)
@@ -256,6 +256,7 @@ describe('the link client (#82)', () => {
 
   it('forwards a call and its answer, and a remote failure keeps its code, retry flag and data', async () => {
     const server = new HostServer({
+      rights: new Map(),
       port: 0,
       token: TOKEN,
       onRpc: async (method) => {
@@ -348,6 +349,7 @@ describe('calls from the remote host: the reverse direction (#550)', () => {
   async function linked(handler: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>) {
     let hubClient = 0
     const server = new HostServer({
+      rights: new Map(),
       port: 0,
       token: TOKEN,
       onRpc: async (_m, _p, ctx) => {

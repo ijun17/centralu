@@ -229,7 +229,7 @@ packages/agent-host/src/process.test.ts
 packages/agent-host/src/project-delete-processes.test.ts
 packages/agent-host/src/project-settings-events.test.ts
 packages/agent-host/src/rpc.test.ts
-packages/agent-host/src/rpc.ts
+packages/agent-host/src/rpc/method-rights-doc.test.ts
 packages/agent-host/src/sessions/add-project.test.ts
 packages/agent-host/src/sessions/agent-versions-direct.test.ts
 packages/agent-host/src/sessions/agent-versions-restart.test.ts
@@ -310,7 +310,6 @@ packages/agent-host/src/themes.test.ts
 packages/agent-host/src/themes.ts
 packages/agent-host/src/this-machine.ts
 packages/agent-host/src/transport/limited-token.test.ts
-packages/agent-host/src/transport/method-rights-doc.test.ts
 packages/agent-host/src/transport/server.test.ts
 packages/agent-host/src/transport/server.ts
 packages/agent-host/src/updates.test.ts

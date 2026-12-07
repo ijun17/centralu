@@ -3,7 +3,7 @@ import { APP_VERSION, HUB_PATH_MAX, HubSettingsStamp, PROTOCOL_VERSION, type UiP
 import { hubOffer, hubSettingsOf, setPreferences } from './hub-settings.js'
 import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { createRpcHandler } from '../rpc.js'
+import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links } from './links.js'
 import { Router } from './router.js'
@@ -34,7 +34,7 @@ async function machineHost(o: { older?: boolean } = {}) {
         ? Promise.resolve(mgr.prefs.uiPreferences())
         : Promise.reject(new Error(`Unknown method: ${method}. This Centralu host does not have it; the window may be from another build.`))
       : handler(method, ...rest)
-  const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc, build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: APP_VERSION } })
+  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc, build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: APP_VERSION } })
   const port = await server.listen()
   cleanups.push(async () => {
     await mgr.tenure.disposeAll()
@@ -65,8 +65,8 @@ async function hubHost(machinePort: number, prefs: UiPreferencesPatch = {}) {
     client: { maxBackoffMs: 100 },
     hubSettings: () => hubOffer(mgr.prefs),
   })
-  const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
-  const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
+  const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
+  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()
   mgr.prefs.setUiPreferences({ autoCompact: { share: 0.5 }, ...prefs })
   links.start()
@@ -201,13 +201,13 @@ async function meshHost() {
     client: { maxBackoffMs: 100 },
     hubSettings: () => hubOffer(mgr.prefs),
   })
-  const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
+  const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
   const handed = { sets: 0 }
   const onRpc: typeof router.handle = (method, ...rest) => {
     if (method === 'prefs.set') handed.sets++
     return router.handle(method, ...rest)
   }
-  const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc, build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: APP_VERSION } })
+  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc, build: { commit: 'abc1234', protocolVersion: PROTOCOL_VERSION, version: APP_VERSION } })
   const port = await server.listen()
   mgr.prefs.setUiPreferences({ autoCompact: { share: 0.5 } })
   cleanups.push(async () => {

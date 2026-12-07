@@ -11,7 +11,7 @@ import { PROTOCOL_VERSION, type HostActivity, type HostLogon, type MachineInfo, 
 import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import type { StartOpts } from '../sessions/ports.js'
-import { createRpcHandler } from '../rpc.js'
+import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
 import { linkedReader } from './linked-reader.test-helpers.js'
@@ -109,7 +109,7 @@ async function remoteHost(
     : null
   const mail = hubs ? withMail(mgr, store) : null
   mail?.across.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Remote box', hubs: hubs!, settings: store.settings }))
-  const server: HostServer = new HostServer({
+  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS,
     port,
     token: TOKEN,
     onRpc: without(createRpcHandler(mgr, adapters, { ...(o.activity ? { activity: o.activity } : {}), ...(o.credentials ? { serveCredentials: (nonce?: string) => reportOf(() => o.credentials!(nonce))() } : {}), ...(hubs && mail ? { hubs, mailAcross: mail.across } : {}) }), o.without ?? [], o.onCall),
@@ -214,8 +214,8 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
   // As main.ts wires it: the Assistant's list_machines reads what machines.list answers (#1220)
   mgr.useMachineList(() => links.list())
   mgr.useMachineOps(links)
-  const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
-  const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
+  const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
+  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })
   const port = await server.listen()
   links.start()
   cleanups.push(async () => {

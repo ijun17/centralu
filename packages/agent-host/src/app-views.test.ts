@@ -12,7 +12,7 @@ import { ExternalApps, type RuntimeTiming } from './apps/external/runtime.js'
 import { MANIFEST_FILE } from './apps/external/manifest.js'
 import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
-import { createRpcHandler } from './rpc.js'
+import { METHOD_RIGHTS, createRpcHandler } from './rpc.js'
 import { HostSessionManager } from './host-session-manager.js'
 import { HostServer } from './transport/server.js'
 import { OriginPorts, type PortBook } from './views/origin-ports.js'
@@ -72,7 +72,7 @@ async function start(timing: Partial<RuntimeTiming> = {}) {
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
   rpc = createRpcHandler(new HostSessionManager(store, adapters, () => {}), adapters, { externalApps: rt, views })
-  server = new HostServer({ port: 0, token: 'tok', onRpc: rpc, http: { secret: SECRET, routes: views.routes } })
+  server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'tok', onRpc: rpc, http: { secret: SECRET, routes: views.routes } })
   port = await server.listen()
 }
 

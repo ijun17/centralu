@@ -16,7 +16,7 @@
     },
     "packages/agent-host": {
       "files": 563,
-      "ftaOver60": 71,
+      "ftaOver60": 69,
       "clones": 16,
       "duplicatedPercent": 0.29,
       "similarFunctions": 4,
@@ -83,7 +83,7 @@
       "packages/ui/src/features/settings/Settings.tsx": 39,
       "packages/platform/src/mock/index.ts": 39,
       "packages/ui/src/features/files/fileIcon.ts": 38,
-      "packages/agent-host/src/rpc.ts": 32,
+      "packages/agent-host/src/rpc.ts": 29,
       "packages/agent-host/src/sessions/session-start.ts": 31,
       "packages/protocol/src/client.ts": 34,
       "packages/protocol/src/index.ts": 34,

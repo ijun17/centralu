@@ -105,6 +105,7 @@ import { pwsh7ModulePath } from '../packages/agent-host/src/links/windows-remote
 import { removeTree } from '../packages/agent-host/src/temp-dir.test-helpers.js'
 import { TEST_HOST_ENV } from '../packages/agent-host/src/updates.test-helpers.js'
 import { OFFLINE_UPDATES_ENV } from '../packages/agent-host/src/updates-machine.js'
+import { METHOD_RIGHTS } from '../packages/agent-host/src/rpc.js'
 
 /**
  * `centralu serve` (#82): the host without the app, on a machine the app reaches over SSH. The
@@ -1464,7 +1465,7 @@ describe('starting through WMI', () => {
           // What the task's serve does: a host on this folder's port, with its token
           const { dataDir } = a[0] as { dataDir: string }
           const state = readServeState(dataDir)!
-          const server = new HostServer({ port: state.port!, ...serveHostCredentials(dataDir), onRpc: async () => ({}), build: { commit: 'c', protocolVersion: PROTOCOL_VERSION, version: '1.0.0' } })
+          const server = new HostServer({ rights: METHOD_RIGHTS, port: state.port!, ...serveHostCredentials(dataDir), onRpc: async () => ({}), build: { commit: 'c', protocolVersion: PROTOCOL_VERSION, version: '1.0.0' } })
           servers.push(server)
           await server.listen()
           return { started: true, name: 'Centralu host 1a2b3c4d' }
@@ -1601,7 +1602,7 @@ describe('moving a host that runs in a network logon into the Windows sign-in', 
     const state = readServeState(d)!
     const calls: string[] = []
     const told: unknown[] = []
-    const server: HostServer = new HostServer({
+    const server: HostServer = new HostServer({ rights: METHOD_RIGHTS,
       port: state.port!,
       ...serveHostCredentials(d),
       ...(logon ? { logon: () => logon } : {}),
@@ -1847,7 +1848,7 @@ describe('centralu serve --window: the desktop window uses the folder’s serve 
     return { d, state: readServeState(d)! }
   }
   const hostOn = async (state: { port: number | null; token: string }, logon: 'network' | 'interactive' = 'interactive', d = '', onRpc: (method: string, params: unknown, ctx?: { rights?: string }) => Promise<unknown> = async () => ({})) => {
-    const server = new HostServer({ port: state.port!, ...serveHostCredentials(d), logon: () => logon, onRpc, build: { commit: 'c', protocolVersion: PROTOCOL_VERSION, version: '1.0.0' } })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: state.port!, ...serveHostCredentials(d), logon: () => logon, onRpc, build: { commit: 'c', protocolVersion: PROTOCOL_VERSION, version: '1.0.0' } })
     await server.listen()
     return server
   }
@@ -2909,7 +2910,7 @@ describe('asking the host on the port without handing the token to anyone else (
     ensureServeState(d)
     recordServePort(d, await freePort())
     const holder = lockHolderProcess(d, by)
-    const server = new HostServer({ port: readServeState(d).port!, ...serveHostCredentials(d), onRpc: async () => ({}), build: { commit: 'c', protocolVersion: PROTOCOL_VERSION, version: '1.0.0' } })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: readServeState(d).port!, ...serveHostCredentials(d), onRpc: async () => ({}), build: { commit: 'c', protocolVersion: PROTOCOL_VERSION, version: '1.0.0' } })
     await server.listen()
     const signals: Array<[number, string]> = []
     try {
@@ -3030,7 +3031,7 @@ describe('asking the host on the port without handing the token to anyone else (
   }, 120_000 * SLOW)
 
   it('the real host proves it and then gets the hello', async () => {
-    const server = new HostServer({ port: 0, token: TOKEN, onRpc: async () => ({}), build: { commit: 'c', protocolVersion: PROTOCOL_VERSION, version: '9.9.9' } })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: async () => ({}), build: { commit: 'c', protocolVersion: PROTOCOL_VERSION, version: '9.9.9' } })
     const port = await server.listen()
     try {
       expect(await probeHost({ port, token: TOKEN, protocolVersion: PROTOCOL_VERSION })).toEqual({ running: true, protocolVersion: PROTOCOL_VERSION, version: '9.9.9' })

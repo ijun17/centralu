@@ -12,7 +12,7 @@ import { runtimeViewSource } from './app-view-source.js'
 import { ExternalApps, type RuntimeTiming } from './apps/external/runtime.js'
 import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
-import { createRpcHandler } from './rpc.js'
+import { METHOD_RIGHTS, createRpcHandler } from './rpc.js'
 import { HostSessionManager } from './host-session-manager.js'
 import { HostServer } from './transport/server.js'
 import { OriginPorts } from './views/origin-ports.js'
@@ -80,6 +80,7 @@ async function start(timing: Partial<RuntimeTiming> = {}, leaseGraceMs?: number)
   rpc = createRpcHandler(new HostSessionManager(store, adapters, () => {}), adapters, { externalApps: rt, views })
   // Wired as main.ts wires it: a window's connection ending lets go of the views it leased (#392)
   server = new HostServer({
+    rights: METHOD_RIGHTS,
     port: 0,
     token: 'tok',
     onRpc: rpc,

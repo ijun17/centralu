@@ -65,7 +65,7 @@ async function start(source: ViewSource | null, opts: { addressPort?: () => numb
     hostPort: () => opts.addressPort?.() ?? port,
     log: () => {},
   })
-  server = new HostServer({ port: 0, token: 'tok', onRpc: async () => ({}), http: { secret: SECRET, routes: views.routes } })
+  server = new HostServer({ rights: new Map(), port: 0, token: 'tok', onRpc: async () => ({}), http: { secret: SECRET, routes: views.routes } })
   port = await server.listen()
   return { views, port, book }
 }

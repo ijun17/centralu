@@ -1,10 +1,15 @@
-import { METHOD_RIGHTS, type Rights } from './method-rights.js'
+import type { Rights } from '../transport/method-rights.js'
+import { METHOD_RIGHTS } from '../rpc.js'
 
 /**
  * docs/generated/method-rights.md: what the limited credential may call, method by method (#1405), read off
  * `METHOD_RIGHTS`. Written by `pnpm docs:rights`; a test fails while the committed file and the table disagree, so the
  * document a reviewer reads is the one the host enforces.
  */
+
+/** The first line of a document written from the RPC declarations by `pnpm <script>` */
+export const generatedFrom = (script: string) => `Generated from the RPC declarations (\`packages/agent-host/src/rpc/\`) by \`pnpm ${script}\`; do not edit by hand.`
+
 const CLASSES: readonly { name: Exclude<Rights, object>; says: string }[] = [
   { name: 'everyday', says: 'runs' },
   { name: 'asks', says: "waits for the person's card in the window and runs once allowed; refused at once when no window that shows the card is attached" },
@@ -14,11 +19,11 @@ const CLASSES: readonly { name: Exclude<Rights, object>; says: string }[] = [
 ]
 
 export function renderMethodRightsDoc(): string {
-  const rows: [string, Rights][] = Object.entries(METHOD_RIGHTS)
+  const rows: [string, Rights][] = [...METHOD_RIGHTS]
   const out: string[] = [
     '# What the limited credential may call',
     '',
-    'Generated from `packages/agent-host/src/transport/method-rights.ts` by `pnpm docs:rights`; do not edit by hand.',
+    generatedFrom('docs:rights'),
     'The rule behind each class is in [security-boundaries/credentials.md](../security-boundaries/credentials.md), "Who holds full power" (#1405).',
     'The token (a window, or a hub linked to this host) calls every method.',
     '',

@@ -3,7 +3,7 @@ import type { CallContext } from '../transport/server.js'
 import { decodeNumber, encodeNumber, findMachine, qualifiedMachine } from './machine-ids.js'
 import { awaySentence, windowAwaySentence } from './machine-reach.js'
 import type { Qualifier } from './qualifier.js'
-import { ROUTES, SCRIPT_TEXT, type Route } from './routes.js'
+import { SCRIPT_TEXT, type Route } from './routes.js'
 import { isObj, type Obj } from '../json-value.js'
 import { refusedWith, rpcError } from '../rpc-error.js'
 import { parseMailId } from '../mail/ids.js'
@@ -92,6 +92,8 @@ export interface ProjectOrder {
 
 export type RouterOptions = {
   local: RpcHandler
+  /** Every method's route, by its name: the declarations' (rpc.ts `ROUTES`) */
+  routes: ReadonlyMap<string, Route>
   machines: () => Iterable<RoutedMachine>
   /** Absent: the order is per machine, the hub's own projects first (as before #734) */
   order?: ProjectOrder
@@ -124,7 +126,7 @@ export class Router {
 
   /** The `onRpc` the server calls */
   readonly handle: RpcHandler = async (method, params, ctx) => {
-    const route: Route | undefined = (ROUTES as Record<string, Route>)[method]
+    const route = this.opts.routes.get(method)
     // Unknown names go to the hub's handler, which answers "Unknown method" as it always has
     if (!route) return this.opts.local(method, params, ctx)
     switch (route.kind) {

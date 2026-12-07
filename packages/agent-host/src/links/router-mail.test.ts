@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Router } from './router.js'
 import { FakeMachine, rig } from './router.test-helpers.js'
+import { ROUTES } from '../rpc.js'
 
 /** A linked machine's mail opened from the hub (#2268, docs/plans/linked-mail.md §11): read on that machine, in the hub's terms */
 
@@ -34,7 +35,7 @@ describe("a linked machine's mail, opened from the hub (#2268)", () => {
   it("stays on the hub for the hub's own mail, whose id starts with the hub's host id, shaped as a machine id, even with such a machine linked", async () => {
     const local: unknown[] = []
     const shaped = new FakeMachine(HUB, 1)
-    const router = new Router({ local: async (method, params) => (local.push({ method, params }), { ok: true }), machines: () => [shaped] })
+    const router = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), { ok: true }), machines: () => [shaped] })
     const own = id(HUB, '08')
     await router.handle('mail.read', { id: own })
     expect(local).toEqual([{ method: 'mail.read', params: { id: own } }])

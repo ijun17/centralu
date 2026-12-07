@@ -489,9 +489,10 @@ own. The UI still talks to one host; linking added to the protocol and raised no
   (`sessions.list`, `projects.list`, `trash.list`, `subagents.usage`, `messages.search`, `apps.list`,
   `approvals.rules`) are merged across machines. A machine that cannot be
   reached is left out of the merge; `trash.list` and `subagents.usage` name those (`unreached`, #841) and `trash.empty`
-  lists each as failed, so neither reads as the whole archive. The table, one entry per
-  method, is `packages/agent-host/src/links/routes.ts`; a method added to the protocol does not
-  compile until it is classified there.
+  lists each as failed, so neither reads as the whole archive. Each method's route is in its
+  declaration (`packages/agent-host/src/rpc/`, the kinds in `links/routes.ts`), written out in
+  [generated/routes.md](generated/routes.md); a test holds the declarations to the protocol's
+  methods, so a method added to the protocol fails it until it is classified.
 - **Numbers.** An approval rule id from another machine is folded into a negative number (one
   range per machine), and `approvals.deleteRule` with it reaches that machine; no local rule id is
   negative, so a UI that does not know about machines can never delete a local rule with it.

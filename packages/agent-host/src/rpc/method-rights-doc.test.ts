@@ -2,7 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { renderMethodRightsDoc } from './method-rights-doc.js'
-import { METHOD_RIGHTS, limitedRight } from './method-rights.js'
+import { limitedRight } from '../transport/method-rights.js'
+import { METHOD_RIGHTS } from '../rpc.js'
 import { WINDOW_METHODS } from '../sessions/window-rpc.js'
 
 const repo = (p: string) => fileURLToPath(new URL(`../../../../${p}`, import.meta.url))
@@ -92,8 +93,7 @@ describe('the limited credential never runs what the Assistant asks the person f
     const wrong = calls
       .filter((c) => c.carded)
       .filter((c) => {
-        const table: Readonly<Record<string, unknown>> = METHOD_RIGHTS
-        const rights = table[c.method]
+        const rights = METHOD_RIGHTS.get(c.method)
         return rights === 'everyday' || rights === undefined
       })
     expect(wrong.map((c) => `${c.method} (${c.at})`), 'carded by the Assistant yet everyday for the limited credential').toEqual([])
@@ -108,7 +108,7 @@ describe('the limited credential never runs what the Assistant asks the person f
   it('judges the calls whose method is a variable the scan cannot follow by hand, and they ask', () => {
     for (const [m, where] of Object.entries(NAMED_IN_A_VARIABLE)) {
       expect(readFileSync(repo(`packages/agent-host/src/sessions/${where.file}`), 'utf8'), `${m} is no longer named in ${where.file}`).toContain(`'${m}'`)
-      expect(limitedRight(m, where.params), m).toBe('asks')
+      expect(limitedRight(METHOD_RIGHTS, m, where.params), m).toBe('asks')
     }
   })
 })

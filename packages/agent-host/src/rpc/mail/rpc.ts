@@ -1,0 +1,77 @@
+import { declare, type Declaration, type WholeHostContext } from '../declare.js'
+import { HUB } from '../../links/routes.js'
+import { rpcError } from '../../rpc-error.js'
+import type { MailPerson } from '../../mail/person.js'
+import type { CallContext } from '../../transport/server.js'
+
+/** The RPC methods of mail (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
+
+const requireMail = (mail: WholeHostContext['mail']): MailPerson => {
+  if (!mail) throw rpcError('The mailbox is unavailable on this host')
+  return mail
+}
+
+/** The hub that offered on the calling connection (`host.hubOffer`), with the mail across hosts, or a refusal saying what only it `does` */
+function offeredHub({ hubs, mailAcross }: WholeHostContext, ctx: CallContext | undefined, does: string) {
+  const hub = ctx ? hubs?.on?.(ctx.client) : undefined
+  if (!mailAcross || !hub) throw rpcError(`Only a hub that offered on this connection ${does}`)
+  return { hub, mailAcross }
+}
+
+export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+  declare('mail.inbox', {
+    // The person's side of the mailbox (#1347): what the person writes and decides is theirs by who is asking, so only a
+    // window holding the token speaks as them. An agent's mail goes through its own tool channel (the bridge's), never here
+    rights: 'window',
+    // The mailbox is the hub's: a linked machine's mail reaches it there (slice 4 of #1347)
+    route: HUB,
+    handler: async ({ before }, { mail }) => requireMail(mail).inbox(before),
+  }),
+  declare('mail.read', {
+    // Every session's tasks, mail the caller may not be in: the person's window alone reads them (owner, 2026-11-14)
+    rights: 'window',
+    // Every machine's open work in one list (#2268, router.ts); a machine's mail opens there (`<machine>.<mail id>`): reply and Done are the hub's mailbox's
+    route: { kind: 'chain', result: (r, q) => q.mailOpened(r) },
+    handler: async ({ id }, { mail }) => requireMail(mail).read(id),
+  }),
+  declare('mail.answer', {
+    rights: 'window',
+    route: HUB,
+    handler: async ({ id, text, choice }, { mail }) => requireMail(mail).answer(id, text, choice),
+  }),
+  declare('mail.done', {
+    rights: 'window',
+    route: HUB,
+    handler: async ({ id }, { mail }) => {
+      requireMail(mail).done(id)
+      return { ok: true as const }
+    },
+  }),
+  declare('host.mail', {
+    // From a hub that offered on the same connection only (its handler), as `host.hubOffer` (#2067 item 2)
+    rights: 'link',
+    // Mail from a hub to this host's sessions, and what became of mail that crossed (#2067 item 2): answered here, never passed on
+    route: HUB,
+    handler: async (p, host, ctx) => {
+      const { hub, mailAcross } = offeredHub(host, ctx, 'sends mail here')
+      return mailAcross.fromHub(hub, p)
+    },
+  }),
+  declare('host.mailRows', {
+    rights: 'link',
+    route: HUB,
+    handler: async (p, host, ctx) => {
+      const { hub, mailAcross } = offeredHub(host, ctx, 'says what became of mail here')
+      await mailAcross.rows(p.rows, { hub: hub.id })
+      return { ok: true as const }
+    },
+  }),
+  declare('host.mailMove', {
+    rights: 'link',
+    route: HUB,
+    handler: async (p, host, ctx) => {
+      const { hub, mailAcross } = offeredHub(host, ctx, 'moves the work it gave here')
+      return mailAcross.moveFromHub(hub, p)
+    },
+  }),
+]

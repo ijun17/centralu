@@ -13,6 +13,7 @@ import { DEV_TAB_TRUST_MS, DevTabs } from './dev-tabs.js'
 import { hostProof } from './host-proof.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { refuse } from '../mail/rules.js'
+import { METHOD_RIGHTS } from '../rpc.js'
 
 const TOKEN = 'test-token'
 let server: HostServer | null = null
@@ -23,7 +24,7 @@ afterEach(async () => {
 })
 
 async function start(onRpc: RpcHandler = async () => ({ ok: true }), extra: Partial<HostServerOptions> = {}) {
-  server = new HostServer({ port: 0, token: TOKEN, onRpc, ...extra })
+  server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc, ...extra })
   const port = await server.listen()
   return { server: server!, port }
 }
@@ -177,7 +178,7 @@ describe('handshake', () => {
 
   it('empty server tokens are rejected before listen', async () => {
     // Given / When / Then: an empty token cannot accidentally become an accepted credential.
-    expect(() => new HostServer({ port: 0, token: '', onRpc: async () => ({ ok: true }) })).toThrow(/token/i)
+    expect(() => new HostServer({ rights: METHOD_RIGHTS, port: 0, token: '', onRpc: async () => ({ ok: true }) })).toThrow(/token/i)
   })
 
   /**
@@ -188,7 +189,7 @@ describe('handshake', () => {
    */
   it.each([' ', '\t', '\n', '   '])('a whitespace-only token (%j) is rejected by the same rule as the browser', (token) => {
     // Given / When / Then: whitespace is not a credential on either side of the socket.
-    expect(() => new HostServer({ port: 0, token, onRpc: async () => ({ ok: true }) })).toThrow(/token/i)
+    expect(() => new HostServer({ rights: METHOD_RIGHTS, port: 0, token, onRpc: async () => ({ ok: true }) })).toThrow(/token/i)
   })
 
   it('the host logs the fact when rejecting a disallowed origin', async () => {
@@ -279,7 +280,7 @@ describe('handshake', () => {
 
   it('CC_HOST_ALLOWED_ORIGINS replaces the default list and lets a connection through', async () => {
     // Given: a host started from the environment override rather than the built-in list.
-    server = new HostServer({
+    server = new HostServer({ rights: METHOD_RIGHTS,
       port: 0,
       token: TOKEN,
       allowedOrigins: parseAllowedOrigins(' http://192.168.1.9:4000 , '),
@@ -964,7 +965,7 @@ describe('HTTP door (M4 P-2)', () => {
   type Seen = { method: string; path: string; query: Record<string, string>; probe?: string; params: readonly string[] }
 
   async function startHttp(routes: HttpRoute[]) {
-    server = new HostServer({ port: 0, token: TOKEN, onRpc: async () => ({ ok: true }), http: { secret: SECRET, routes } })
+    server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: async () => ({ ok: true }), http: { secret: SECRET, routes } })
     return server.listen()
   }
 
@@ -1140,7 +1141,7 @@ describe('HTTP door (M4 P-2)', () => {
   it.each(['', 'short-secret', 'x'.repeat(31), `${'y'.repeat(40)}/slash`, `${'z'.repeat(40)} space`])(
     'rejects the secret value %j — too short, or cannot fit in one URL segment',
     (secret) => {
-      expect(() => new HostServer({ port: 0, token: TOKEN, onRpc: async () => ({ ok: true }), http: { secret, routes: [] } })).toThrow(/secret/i)
+      expect(() => new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: async () => ({ ok: true }), http: { secret, routes: [] } })).toThrow(/secret/i)
     },
   )
 
@@ -1391,7 +1392,7 @@ describe('listening (HO13)', () => {
     const onUncaught = (e: unknown) => void uncaught.push(e)
     process.on('uncaughtException', onUncaught)
     try {
-      const busy = new HostServer({ port: taken, token: TOKEN, onRpc: async () => ({}) })
+      const busy = new HostServer({ rights: METHOD_RIGHTS, port: taken, token: TOKEN, onRpc: async () => ({}) })
       await expect(busy.listen()).rejects.toThrow(`Port ${taken} is already in use.`)
       await new Promise((r) => setTimeout(r, 50))
       expect(uncaught).toEqual([])

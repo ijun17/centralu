@@ -278,6 +278,9 @@ export async function gitLogPath(cwd: string, rel = '', limit = 20): Promise<{ r
   }
 }
 
+/** `gitLogPath` of a folder named whole (an app's `dir`) in the repository at `cwd` */
+export const gitLogFolder = (cwd: string, folder: string, limit = 20) => gitLogPath(cwd, relative(cwd, folder), limit)
+
 export async function gitLog(cwd: string, limit = 50): Promise<GitCommit[]> {
   return (await gitLogPath(cwd, '', limit)).commits
 }

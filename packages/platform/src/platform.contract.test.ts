@@ -12,7 +12,7 @@ import { WebSocket } from 'ws'
 import { HostServer } from '../../agent-host/src/transport/server.js'
 import { HostSessionManager } from '../../agent-host/src/host-session-manager.js'
 import { Store } from '../../agent-host/src/dev-services/store.js'
-import { createRpcHandler } from '../../agent-host/src/rpc.js'
+import { METHOD_RIGHTS, createRpcHandler } from '../../agent-host/src/rpc.js'
 import { isolatedUpdateService } from '../../agent-host/src/updates.test-helpers.js'
 import { AgentVersionService } from '../../agent-host/src/agent-versions.js'
 import { MailPerson } from '../../agent-host/src/mail/person.js'
@@ -187,6 +187,7 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
   const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: 'hub-contract', texts: MAIL_TEXTS })
   const mail = new MailPerson(hostMailbox.mailbox, store.mailbox, { session: () => undefined })
   const server = new HostServer({
+    rights: METHOD_RIGHTS,
     port: 0,
     token: 'contract',
     onRpc: createRpcHandler(mgr, adapters, { updates, themes, agentVersions, mail }),
@@ -1042,6 +1043,7 @@ describe('Platform contract: app screen (web + real host)', () => {
       log: () => {},
     })
     const server = new HostServer({
+      rights: METHOD_RIGHTS,
       port: 0,
       token: 'contract',
       onRpc: createRpcHandler(mgr, adapters, { views }),
@@ -1108,7 +1110,7 @@ describe('Platform contract: tool call from a screen (web + real host + real app
       hostPort: () => port,
       log: () => {},
     })
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt, views }) })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt, views }) })
     port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     const from = { projectId: project.id, instanceId: 'frame-contract' }
@@ -1173,7 +1175,7 @@ describe('Platform contract: external app list (web + real host)', () => {
     const project = await mgr.projectCreation.addProject(projRoot)
     const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
     onExternalAppListChanged(rt, () => server.broadcast({ type: 'external_apps_changed' }))
     const port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
@@ -1241,7 +1243,7 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
       hostPort: () => port,
       log: () => {},
     })
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt, views }), http: { secret, routes: views.routes } })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt, views }), http: { secret, routes: views.routes } })
     port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     const hostOrigin = 'http://127.0.0.1:5174'
@@ -1296,7 +1298,7 @@ describe('Platform contract: app secrets (web + real host)', () => {
     store.projects.setProjectTrusted(project.id, true)
     const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
     onExternalAppListChanged(rt, () => server.broadcast({ type: 'external_apps_changed' }))
     const port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
@@ -1343,7 +1345,7 @@ describe('Platform contract: an image a reply names (web + real host)', () => {
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
     const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters) })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters) })
     const port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     try {

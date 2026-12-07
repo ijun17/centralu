@@ -9,7 +9,7 @@ import { storeRunLedger } from '../../app-run-ledger.js'
 import { ExternalApps } from '../../apps/external/runtime.js'
 import { PROJECT_APPS, plantApp, until } from '../../apps/external/test-helpers.js'
 import { Store } from '../../dev-services/store.js'
-import { createRpcHandler } from '../../rpc.js'
+import { METHOD_RIGHTS, createRpcHandler } from '../../rpc.js'
 import { HostSessionManager } from '../../host-session-manager.js'
 import { FIXTURE_APP } from '../../sessions/session-apps.test-helpers.js'
 import { HostServer } from '../../transport/server.js'
@@ -124,7 +124,7 @@ beforeEach(async () => {
   mgr.apps.useExternalApps(rt)
   const rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   call = (m, p) => rpc(m as never, p)
-  server = new HostServer({ port: 0, token: TOKEN, onRpc: (m, p) => rpc(m as never, p) })
+  server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: (m, p) => rpc(m as never, p) })
   port = await server.listen()
   projectId = ((await rpc('projects.add', { path: proj })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })

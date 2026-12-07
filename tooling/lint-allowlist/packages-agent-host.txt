@@ -236,7 +236,6 @@ packages/agent-host/src/links/router.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/links/router.ts @typescript-eslint/no-unsafe-assignment 12
 packages/agent-host/src/links/router.ts @typescript-eslint/no-unsafe-return 2
 packages/agent-host/src/links/router.ts @typescript-eslint/no-unsafe-type-assertion 5
-packages/agent-host/src/links/routes.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/links/ssh-config.ts @typescript-eslint/no-non-null-assertion 13
 packages/agent-host/src/links/ssh-config.ts @typescript-eslint/no-unsafe-assignment 1
 packages/agent-host/src/links/ssh-config.ts @typescript-eslint/no-unsafe-type-assertion 3
@@ -253,7 +252,6 @@ packages/agent-host/src/log-file.ts @typescript-eslint/no-unsafe-type-assertion 
 packages/agent-host/src/main.ts @typescript-eslint/no-unsafe-type-assertion 5
 packages/agent-host/src/main.ts @typescript-eslint/restrict-template-expressions 2
 packages/agent-host/src/main.ts @typescript-eslint/unbound-method 6
-packages/agent-host/src/rpc.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/sessions/agent-observation.test.ts @typescript-eslint/no-floating-promises 2
 packages/agent-host/src/sessions/agent-session-actions.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/sessions/agent-session-actions.ts @typescript-eslint/no-unnecessary-type-assertion 1

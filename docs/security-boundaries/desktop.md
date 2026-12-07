@@ -126,7 +126,7 @@ that one descriptor. A refusal comes back as an answer with its reason (not ment
 large, unreadable), shown in the picture's place with the path the reply wrote. When there is a file there, the answer
 carries its resolved path, and the window offers to reveal it in the file manager through the shell's `reveal_path`,
 which still refuses a relative path or one with a link in it. For a session on a linked machine the hub drops that path
-from the answer (`links/routes.ts`) and the window offers no reveal: the file is on the other machine.
+from the answer (its route, `rpc/sessions/rpc.ts`) and the window offers no reveal: the file is on the other machine.
 
 Markdown links to local files or folders outside `projectRoot` (or in sessions with no project) follow the same
 boundary (`messages.resolveFile`, `SessionRecord.messageFile`, `dev-services/message-image.ts` `resolveMessageFile`).
@@ -136,7 +136,7 @@ never to an OS opener that could execute the target. Before touching disk, `mess
 session's own replies named the path (`repliesName`), runs the same on-machine and Windows `walkLinks` + `DRIVE_PATH` +
 `realpath` checks without reading file bytes, strips a trailing `#L…` or `:line` suffix only as a fallback after
 `repliesName` succeeds, refuses filesystem roots (`/` and `C:\`), and refuses linked-machine sessions locally on the hub
-without forwarding (`links/routes.ts` `noRemote`). Local destinations never enter DOM `<a href>` or `<img src>`.
+without forwarding (its `noRemote` route, `rpc/sessions/rpc.ts`). Local destinations never enter DOM `<a href>` or `<img src>`.
 
 Limits:
 

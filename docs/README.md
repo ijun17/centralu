@@ -9,8 +9,10 @@ way something is built, the design doc wins.
 
 Documents are in English only; no translated copy is written ([#1497](https://github.com/ijun17/centralu/issues/1497)).
 `generated/` is written by a script from the code, and a test fails when it is out of date:
-[generated/schema.md](generated/schema.md) (the store's tables, `pnpm docs:schema`) and
-[generated/method-rights.md](generated/method-rights.md) (what the limited credential may call, `pnpm docs:rights`).
+[generated/schema.md](generated/schema.md) (the store's tables, `pnpm docs:schema`),
+[generated/method-rights.md](generated/method-rights.md) (what the limited credential may call, `pnpm docs:rights`),
+[generated/routes.md](generated/routes.md) (how each method reaches a linked machine, `pnpm docs:routes`) and
+[generated/module-graph.md](generated/module-graph.md) (the imports between the host's modules, `pnpm docs:modules`).
 
 What a public release still needs: [plans/beta-release-checklist.md](plans/beta-release-checklist.md).
 

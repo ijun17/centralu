@@ -1,0 +1,57 @@
+import { declare, ack, type Declaration, type WholeHostContext } from './declare.js'
+import { HUB } from '../links/routes.js'
+
+/** The RPC methods of window (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
+
+export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+  declare('requests.list', {
+    rights: 'everyday',
+    // The hub's own windows answer the hub's own host (#665); a linked machine's events never ask them
+    // Host requests are this host's own (#1405): a linked machine's limited callers are refused there, not carded here
+    route: HUB,
+    raw: true,
+    // The person's answers to the limited credential's calls (#1405). Without the service (tests) nothing ever waits
+    handler: async (_p: unknown, { requests }) => requests?.list() ?? [],
+  }),
+  declare('requests.answer', {
+    /** The person's answer to a host request: a card answering itself means nothing */
+    rights: 'window',
+    route: HUB,
+    handler: async (p, { requests }) => {
+      const a = p
+      return { ok: requests?.answer(a.requestId, a.decision) ?? false }
+    },
+  }),
+  declare('ui.reportCrash', {
+    /** A window's crash report for the host log: a line written, nothing changed */
+    rights: 'window',
+    // The host the window talks to logs it: a crash in this window is that host's to know, not a linked machine's
+    route: HUB,
+    handler: async (p, { reportUiCrash }) => {
+      reportUiCrash(p)
+      return {}
+    },
+  }),
+  declare('workspace.save', {
+    rights: 'window',
+    route: HUB,
+    handler: async (p, { mgr }) => ack(mgr.prefs.saveWorkspace(p.layout)),
+  }),
+  declare('workspace.load', {
+    rights: 'everyday',
+    route: HUB,
+    raw: true,
+    handler: async (_p: unknown, { mgr }) => mgr.prefs.loadWorkspace(),
+  }),
+  declare('grid.get', {
+    rights: 'everyday',
+    route: HUB,
+    raw: true,
+    handler: async (_p: unknown, { mgr }) => mgr.layout.grid(),
+  }),
+  declare('grid.set', {
+    rights: 'window',
+    route: HUB,
+    handler: async (p, { mgr }) => mgr.layout.setGridView(p.panels),
+  }),
+]

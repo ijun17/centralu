@@ -152,7 +152,7 @@ export async function startFixtureHost(docs: Record<string, Served>): Promise<Fi
     hostPort: () => port,
     log: () => {},
   })
-  const server = new HostServer({ port: 0, token: 'e2e-token', onRpc: async () => ({}), http: { secret, routes: views.routes } })
+  const server = new HostServer({ rights: new Map(), port: 0, token: 'e2e-token', onRpc: async () => ({}), http: { secret, routes: views.routes } })
   port = await server.listen()
   return {
     views,
