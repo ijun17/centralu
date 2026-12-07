@@ -1,3 +1,5 @@
+import type { UiPreferenceStore } from './ui-preferences.js'
+import type { RunningConfig, SessionCore } from './session-core.js'
 import { unfitError } from './tool-fit.js'
 import type { RestartPolicy } from './restart-policy.js'
 import type { SessionRecord } from './session-record.js'
@@ -13,8 +15,7 @@ import { levelAtStart } from './levels.js'
 import { recordStartingHub, startedFromHubKey } from './hub-preset.js'
 import { adoptOpenedSettings } from './opened-settings.js'
 import type { CardRests } from './card-rest.js'
-import type { DelegationHost } from './delegation-host.js'
-import type { HandedOffBy, WakeRefused } from './session-texts.js'
+import type { HandedOffBy, WakeRefused, SessionTexts } from './session-texts.js'
 import { truncate, type ExternalConversations } from './external-conversations.js'
 import type { SessionHandoff } from './handoff/index.js'
 import type { HostCardsHost } from './host-cards.js'
@@ -67,7 +68,16 @@ function externalMissingReason(label: string, cwd: string): string {
  * What starting a session's process reaches of the session manager (#428), typed as the manager declares each member.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'running' | 'sessionTexts' | 'store' | 'roleOf' | 'uiPreferences'> &
+export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'store'> &
+  {
+    /** `SessionProcesses.running`, typed here: session-processes.ts imports back into this file */
+    readonly running: Map<string, RunningConfig>
+  } &
+  Pick<UiPreferenceStore, 'uiPreferences'> &
+  {
+    cwdFor: (m: SessionInfo) => string
+    readonly sessionTexts: SessionTexts
+  } &
   Pick<SessionRecordHost, 'cacheLedger' | 'modelWindows'> &
   { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'lettingGo'> &

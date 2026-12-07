@@ -1,10 +1,14 @@
-import { taskMailOf, type AutoThere, type RemoteStartTexts } from './start-facts.js'
+import { taskMailOf, type AutoThere, type RemoteStartTexts, type StartTold } from './start-facts.js'
 import { randomUUID } from 'node:crypto'
 import { gitRemoteKey, presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PermissionPreset, oneLineText } from '@cc/protocol'
 import type { ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
 import { readJsonObjects } from '../kernel/json.js'
-import { agentStartGateError } from './agent-start-gates.js'
-import type { DelegationHost } from './delegation-host.js'
+import { agentStartGateError, type AgentStartGateHost } from './agent-start-gates.js'
+import type { ProjectFiles } from '../dev-services/project-files.js'
+import type { HostCards, HostCardsHost } from './host-cards.js'
+import type { LinkedMail } from '../mail/across-core.js'
+import type { SessionCore } from './session-core.js'
+import type { UiPreferenceStore } from './ui-preferences.js'
 import type { StartOpts, StartPlace } from './ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from './start-agent.js'
 
@@ -56,13 +60,28 @@ export const REMOTE_PRESET: PermissionPreset = 'ask'
 
 
 /**
- * What a child on a linked machine reaches of the session manager (#1038), typed as the manager declares each member.
+ * What a child on a linked machine reaches of the session manager (#1038), each member typed by the module that owns it.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type RemoteAgentsHost = Pick<
-  DelegationHost,
-  'hostCards' | 'presetAsks' | 'trustGate' | 'children' | 'closing' | 'emit' | 'linkedReader' | 'linkedMail' | 'meta' | 'store' | 'notice' | 'tellStart' | 'uiPreferences' | 'files' | 'adapters' | 'startTexts'
-> & { readonly remoteTexts: RemoteStartTexts }
+export type RemoteAgentsHost = AgentStartGateHost &
+  Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> &
+  Pick<HostCardsHost, 'presetAsks'> &
+  {
+    /** `MailSessionsView.linkedMail`, typed here: mail-sessions.ts imports back into this file */
+    readonly linkedMail: LinkedMail | null
+  } &
+  {
+    /** `MailSessionsView.notice`, typed here: mail-sessions.ts imports back into this file */
+    notice: (sessionId: string, text: string) => void
+  } &
+  Pick<UiPreferenceStore, 'uiPreferences'> & {
+    readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk'>
+    readonly linkedReader: LinkedSessions | null
+    readonly files: Pick<ProjectFiles, 'projectOrigin'>
+    readonly remoteTexts: RemoteStartTexts
+    /** Tells a start's caller how a start that answered before it ended came out, in the MCP module's words (design §5.8) */
+    tellStart: (callerId: string, told: StartTold) => void
+  }
 
 /** The start's own fields a start over the link reads */
 type Start = Pick<StartOpts, 'task' | 'worktree' | 'tool' | 'difficulty' | 'name' | 'lsp'>

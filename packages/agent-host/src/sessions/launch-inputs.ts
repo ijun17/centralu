@@ -1,9 +1,9 @@
+import type { SessionAppWiring } from './session-app-wiring.js'
+import type { SessionCore } from './session-core.js'
 import { isAssistantOrCoordinator } from '@cc/protocol'
 import type { SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts } from '../adapters/contract.js'
-import type { DelegationHost } from './delegation-host.js'
 import type { AssistantProposals } from './assistant-proposals.js'
-import type { SessionRoleHost } from './delegation-host.js'
 import { assistantMemory } from './transcript-view.js'
 import type { WorktreeHost } from './worktree-sessions.js'
 
@@ -11,8 +11,8 @@ import type { WorktreeHost } from './worktree-sessions.js'
  * What the launch inputs reach of the session manager (#1143), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type LaunchInputsHost = Pick<DelegationHost, 'store'> &
-  Pick<SessionRoleHost, 'apps'> &
+export type LaunchInputsHost = Pick<SessionCore, 'store'> &
+  { readonly apps: Pick<SessionAppWiring, 'isAppAgentSession'> } &
   Pick<WorktreeHost, 'projectTrusted'> & {
     /** The Assistant's approved skills (#71), read for its prompt */
     readonly proposals: Pick<AssistantProposals, 'assistantSkills'>

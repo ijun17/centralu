@@ -1,7 +1,7 @@
+import type { MailSessionsView } from './mail-sessions.js'
 import { HIDDEN_CHARS, errorMessage, MACHINE_CHANGE, turnsRunning, type HostActivity, type MachineInfo, type MachineProbe, type RemoteShell, type SshHostList } from '@cc/protocol'
 import type { MachineRequest } from '../adapters/contract.js'
 import { raceTimeout } from '../timing.js'
-import type { DelegationHost } from './delegation-host.js'
 import { askChange, type HostCards } from './host-cards.js'
 import { plainQuoted, withoutStop } from '../kernel/tool-answers.js'
 
@@ -95,7 +95,8 @@ export type MachineTexts = {
 }
 
 /** What the machine commands reach of the session manager: its cards, its notices, and the words of their answers */
-export type MachineFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly machineTexts: MachineTexts } & Pick<DelegationHost, 'notice'>
+export type MachineFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly machineTexts: MachineTexts } &
+  Pick<MailSessionsView, 'notice'>
 
 /** How long install_machine waits for the install or update before it answers that it is still under way (#1399) */
 const UPDATE_ANSWER_MS = 200_000

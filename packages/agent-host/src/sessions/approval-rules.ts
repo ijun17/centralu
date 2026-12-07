@@ -1,11 +1,11 @@
+import type { SessionCore } from './session-core.js'
 import type { ApprovalScope } from '@cc/protocol'
-import type { DelegationHost } from './delegation-host.js'
 
 /**
  * What the approval rules reach of the session manager (#1143), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ApprovalRulesHost = Pick<DelegationHost, 'store'>
+export type ApprovalRulesHost = Pick<SessionCore, 'store'>
 
 /**
  * The remembered "always allow" answers (C-2, FR-3): written when a card is answered "always", read for a session's

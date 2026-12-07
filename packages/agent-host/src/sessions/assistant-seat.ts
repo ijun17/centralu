@@ -5,8 +5,9 @@ import type { HandoffRefused, HandoffResult, HousekeepingRequest, LinkedSessions
 import type { Store } from '../dev-services/store.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { AssistantProposals } from './assistant-proposals.js'
-import type { DelegationHost } from './delegation-host.js'
 import type { ProjectCreation } from './project-creation.js'
+import type { ProjectRegistry } from './project-registry.js'
+import type { SessionTexts } from './session-texts.js'
 import type { MachineAnswer, MachineRequest } from './machine-flow.js'
 import type { PreferencesAnswer, PreferencesRequest } from './preferences-flow.js'
 import type { TrustAnswer, TrustRequest } from './trust-flow.js'
@@ -32,7 +33,7 @@ export type SeatTexts = {
  * tools stay one function over a narrow surface rather than a method that sees the whole class.
  */
 export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'createProjectOnMachine' | 'addFolderAsked' | 'addFolderOnMachine'> &
-  Pick<DelegationHost, 'projectTrusted' | 'sessionTexts'> & { readonly seatTexts: SeatTexts; readonly projectLookupTexts: ProjectLookupTexts } & {
+  Pick<ProjectRegistry, 'projectTrusted'> & { readonly sessionTexts: SessionTexts } & { readonly seatTexts: SeatTexts; readonly projectLookupTexts: ProjectLookupTexts } & {
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
   readonly meta: ReadonlyMap<string, SessionInfo>

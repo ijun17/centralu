@@ -1,11 +1,12 @@
+import type { ProjectFiles } from '../dev-services/project-files.js'
+import type { SessionCore } from './session-core.js'
 import { basename } from 'node:path'
-import type { ProjectInfo, SavedCommand } from '@cc/protocol'
+import type { ProjectInfo, SavedCommand, ToolName } from '@cc/protocol'
 import { gitSummary } from '../dev-services/git.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import type { Store } from '../dev-services/store.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { atAdoptedFolder } from '../user-app-adoption.js'
-import type { DelegationHost } from './delegation-host.js'
 import { assistantHome } from './assistant-home.js'
 import type { MergeChecks } from './merge-checks.js'
 
@@ -19,7 +20,9 @@ export type ProjectRegistryTexts = {
  * What the project registry reaches of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectRegistryHost = Pick<DelegationHost, 'store' | 'emit' | 'firstTool' | 'workspace'> & {
+export type ProjectRegistryHost = Pick<SessionCore, 'store' | 'emit'> & Pick<ProjectFiles, 'workspace'> & {
+  /** `ToolRegistry.firstTool`, typed here: tool-registry.ts imports back into this file */
+  firstTool: (preferred?: ToolName | null) => ToolName | null
   readonly registryTexts: ProjectRegistryTexts
   /** Root under which worktrees are created, one of "our own folders" (`folderRoots`) */
   readonly worktreeRoot: string

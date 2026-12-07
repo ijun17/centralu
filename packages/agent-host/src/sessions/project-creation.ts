@@ -1,3 +1,5 @@
+import type { SessionCore } from './session-core.js'
+import type { HostCards } from './host-cards.js'
 import { randomUUID } from 'node:crypto'
 import type { SessionAppsHub } from './session-apps.js'
 import { existsSync, realpathSync, statSync } from 'node:fs'
@@ -14,7 +16,6 @@ import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import type { DelegationHost } from './delegation-host.js'
 import { realOs } from '../os/real.js'
 
 /** Why add_project stops before the card: where, and what is there */
@@ -35,7 +36,9 @@ export type ProjectCreationTexts = {
  * What making a project reaches of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectCreationHost = Pick<DelegationHost, 'hostCards' | 'emit' | 'onEvent' | 'store'> & { readonly appsHub: SessionAppsHub | null } & {
+export type ProjectCreationHost = Pick<SessionCore, 'emit' | 'onEvent' | 'store'> & {
+  readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk'>
+  readonly appsHub: SessionAppsHub | null
   readonly creationTexts: ProjectCreationTexts
   projectInfo: (id: string, path: string) => Promise<ProjectInfo>
 }

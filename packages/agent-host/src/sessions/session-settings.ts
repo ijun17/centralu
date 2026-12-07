@@ -1,9 +1,9 @@
+import type { SessionCore } from './session-core.js'
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
 import type { RestartPolicy } from './restart-policy.js'
 import { applyBackgroundTasks, oneLineText } from '@cc/protocol'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import type { DelegationHost } from './delegation-host.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'
@@ -15,7 +15,7 @@ import type { SessionProcesses } from './session-processes.js'
  * What a session's settings reach of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionSettingsHost = Pick<DelegationHost, 'meta' | 'store' | 'emit' | 'handles' | 'onEvent'> &
+export type SessionSettingsHost = Pick<SessionCore, 'meta' | 'store' | 'emit' | 'handles' | 'onEvent'> &
   Pick<SessionStartsHost, 'openSession' | 'toolLabel'> &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &

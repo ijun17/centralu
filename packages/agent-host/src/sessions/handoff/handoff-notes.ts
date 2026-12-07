@@ -1,17 +1,22 @@
+import type { SessionCore } from '../session-core.js'
 import type { CreateSessionOpts } from '../../adapters/contract.js'
 import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote } from './handoff-note-files.js'
 import { asObj } from '../../kernel/json-value.js'
 import { rpcError } from '../../kernel/rpc-error.js'
-import type { DelegationHost } from '../delegation-host.js'
 import { agentLook, errorMessage, liveBackgroundTasks } from '@cc/protocol'
-import type { RecordChild } from '../session-texts.js'
+import type { RecordChild, SessionTexts } from '../session-texts.js'
 import type { SessionAppWiringHost } from '../session-app-wiring.js'
 
 /**
  * What the handoff notes reach of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type HandoffNotesHost = Pick<DelegationHost, 'adapters' | 'meta' | 'sessionTexts' | 'store' | 'trashing'> & Pick<SessionAppWiringHost, 'sessionOf'>
+export type HandoffNotesHost = Pick<SessionCore, 'adapters' | 'meta' | 'store'> &
+  {
+    readonly sessionTexts: SessionTexts
+    readonly trashing: { has(sessionId: string): boolean }
+  } &
+  Pick<SessionAppWiringHost, 'sessionOf'>
 
 /**
  * A handoff's note as the sessions meet it (#102, #106, #142, #738): written from a dead agent's record or a living agent's

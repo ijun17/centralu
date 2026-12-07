@@ -8,7 +8,6 @@ import { existsSync } from 'node:fs'
 import {
   atRest,
   type NormalizedEvent,
-  type PermissionPreset,
   type StoredMessage,
   type TrashedRun,
   type SubagentStepsHeld,
@@ -28,6 +27,7 @@ import type { HandedOverMessage } from '../../mail/handoff.js'
 import type { CardRests } from '../card-rest.js'
 import type { TurnContinue } from '../turn-continue.js'
 import type { WakeRefused } from '../session-texts.js'
+import type { RunningConfig } from '../session-core.js'
 
 /**
  * What the session archive reaches of the session manager (#428), typed as the manager declares each member. The manager builds
@@ -58,7 +58,7 @@ export type SessionTrashHost = SessionPurgeHost & {
   readonly modelWindows: { forget(sessionId: string): void }
   /** A wake or a resume under way (`SessionManager.resuming`): the session is about to take a turn */
   readonly resuming: ReadonlyMap<string, unknown>
-  readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>
+  readonly running: Map<string, RunningConfig>
   stopWatchingReconnect: (sessionId: string) => void
   readonly turnContinue: Pick<TurnContinue, 'forget'>
   readonly turnObservers: Map<string, Set<TurnWait>>

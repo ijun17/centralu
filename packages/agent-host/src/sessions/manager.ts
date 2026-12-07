@@ -59,7 +59,6 @@ import {
   withoutToolRecord,
   errorMessage,
   isAssistantKind,
-  workTasks,
 } from '@cc/protocol'
 import { labelOf } from './transcript-view.js'
 import type { AgentAdapter, LinkedSessions, CentraluTools, SessionHandle, SessionReads } from '../adapters/contract.js'
@@ -78,8 +77,9 @@ import { gitBranchPr, type BranchPr } from '../dev-services/git-pr.js'
 import { ProjectFiles } from '../dev-services/project-files.js'
 import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './handoff/index.js'
 import { DelegationFlow } from './delegation-flow.js'
-import type { DelegationHost, SessionRoleHost } from './delegation-host.js'
-import type { AgentStartFlow } from './start-agent-flow.js'
+import type { SessionCore } from './session-core.js'
+import type { AgentStartFlow, AgentStartFlowHost } from './start-agent-flow.js'
+import type { RemoteAgentsHost } from './remote-agents.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { WorktreeSessions, type WorktreeHost } from './worktree-sessions.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
@@ -105,7 +105,7 @@ export type ManagerWiring = {
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
 export type ManagerParts = ToolsParts & HandoffDeps['host'] & HostCardsHost & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & DelegationHost & SessionRoleHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
+  SessionRecordHost & ExternalConversationsHost & SessionCore & AgentStartFlowHost & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -679,7 +679,7 @@ export class SessionManager {
   private partsHost: ManagerParts | undefined
   /**
    * What the modules moved out of this manager reach of it (#428), one object for all of them, made once on first use.
-   * Each module's own host type (`HandoffFlowHost`, `HostCardsHost`, `DelegationHost`, …) picks what it may use; this
+   * Each module's own host type (`HandoffFlowHost`, `HostCardsHost`, `AgentStartFlowHost`, …) picks what it may use; this
    * is the one place that says how each name reaches the manager. Its fields are getters, read when used and never
    * kept: `emit` is re-wrapped in the constructor, and a kept value would leave a module on the old one (#757 review:
    * `reorderSessions` used to replace `meta`; it sorts it in place since #1143). Each
@@ -721,7 +721,6 @@ export class SessionManager {
       askHost: (...a) => self.hostCards.askHost(...a),
       presetAsks: (...a) => self.presetAsks(...a),
       backgroundTasksKey: (...a) => self.launches.backgroundTasksKey(...a),
-      takesSendNow: (...a) => self.mail.takesSendNow(...a),
       mailTask: (...a) => self.mail.mailTask(...a),
       appMail: (...a) => self.mail.appMail(...a),
       stoppedBy: (id, by) => {
@@ -789,7 +788,6 @@ export class SessionManager {
       get delegationFlow() {
         return self.delegationFlow
       },
-      deliver: (...a) => self.events.deliver(...a),
       get disposing() {
         return self.tenure.disposing
       },
@@ -915,8 +913,6 @@ export class SessionManager {
       archive: (_callerId, sessionId) => self.archive.archive(sessionId),
       startAgent: (...a) => self.startAgent(...a),
       onEvent: (e: NormalizedEvent, from?: SessionHandle | null) => self.events.onEvent(e, from),
-      // The background work the session's tool lists as running, which a turn ending now does not end (#721); a timer it holds is not work
-      ownTasksRunning: (id) => workTasks(self.meta.get(id)?.backgroundTasks ?? []),
       get proposals() {
         return self.assistantSlot.proposals
       },
@@ -960,8 +956,6 @@ export class SessionManager {
       settleState: (...a) => self.events.settleState(...a),
       linkedChild: (sessionId) => self.delegationFlow.remote.named(sessionId),
       assistantSkills: () => self.launchInputs.assistantSkills(),
-      sleepSession: (...a) => self.processes.sleepSession(...a),
-      stopBackgroundTask: (...a) => self.sessionSettings.stopBackgroundTask(...a),
       stopWatchingReconnect: (...a) => self.interruptions.stopWatchingReconnect(...a),
       get store() {
         return self.store

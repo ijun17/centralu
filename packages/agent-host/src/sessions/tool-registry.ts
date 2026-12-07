@@ -1,16 +1,16 @@
+import type { SessionCore } from './session-core.js'
 import type { LaunchDemands, ToolName } from '@cc/protocol'
 import { launchRefusal } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { registeredTool } from '../adapters/registry.js'
 import { ASSISTANT_TOOL_KEY } from '../dev-services/store/settings.js'
-import type { DelegationHost } from './delegation-host.js'
 import type { ProjectRegistry } from './project-registry.js'
 
 /**
  * What the tool registry reaches of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ToolRegistryHost = Pick<DelegationHost, 'store'> &
+export type ToolRegistryHost = Pick<SessionCore, 'store'> &
   Pick<ProjectRegistry, 'projectRow'> & {
     /** The agent tools this host runs, by name: the adapters it was started with */
     readonly adapters: ReadonlyMap<ToolName, AgentAdapter>

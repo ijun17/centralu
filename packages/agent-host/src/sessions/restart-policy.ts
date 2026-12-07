@@ -2,7 +2,6 @@ import type { ChildOwnership } from './child-ownership.js'
 import type {
   RebuildCause,
   NormalizedEvent,
-  PermissionPreset,
   SessionInfo,
 } from '@cc/protocol'
 import {
@@ -12,6 +11,7 @@ import { endedTaskName } from '../adapters/background-events.js'
 import type { SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { inTurn } from '../idle.js'
+import type { RunningConfig } from './session-core.js'
 
 /**
  * How long an adopted session whose background work is unknown (#648, no record from the previous host) may stay quiet
@@ -40,7 +40,7 @@ export type RestartHost = {
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
   rememberBackgroundTasks: (m: SessionInfo) => void
   restartSession: (sessionId: string, cause?: RebuildCause) => Promise<{ session: SessionInfo; resumed: boolean; reason?: string; }>
-  readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>
+  readonly running: Map<string, RunningConfig>
   readonly store: Store
 }
 

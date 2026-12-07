@@ -1,13 +1,16 @@
+import type { SessionCore } from './session-core.js'
 import { SHUTDOWN_WORDS, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import type { SessionRecord } from './session-record.js'
-import type { DelegationHost } from './delegation-host.js'
 import { RECONNECTING_FLAG_MS, interruptionAfter } from './interruptions.js'
 
 /**
  * What the interruption watch reaches of the session manager (#428), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type InterruptionWatchHost = Pick<DelegationHost, 'disposing' | 'emit' | 'meta'> & { readonly record: SessionRecord }
+export type InterruptionWatchHost = Pick<SessionCore, 'emit' | 'meta'> & { readonly record: SessionRecord } & {
+  /** `HostTenure.disposing`, typed here: host-tenure.ts imports back into this file */
+  readonly disposing: boolean
+}
 
 /**
  * The conversation's record of a turn lost with its process (#698): Centralu quit, or the system ended under the host (#1397).

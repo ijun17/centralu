@@ -1,12 +1,12 @@
+import type { SessionCore } from './session-core.js'
 import type { GridPanel, SessionInfo } from '@cc/protocol'
 import { appKeyOf, gridWithSuccessor } from '@cc/protocol'
-import type { DelegationHost } from './delegation-host.js'
 
 /**
  * What the session layout reaches of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionLayoutHost = Pick<DelegationHost, 'meta' | 'store'> & {
+export type SessionLayoutHost = Pick<SessionCore, 'meta' | 'store'> & {
   /** Every session this host knows, as the windows list them */
   listSessions: () => SessionInfo[]
 }

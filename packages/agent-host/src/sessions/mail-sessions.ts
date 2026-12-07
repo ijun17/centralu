@@ -1,3 +1,4 @@
+import type { SessionCore } from './session-core.js'
 import type { SessionInfo } from '@cc/protocol'
 import type { BusyAnswer } from '../adapters/contract.js'
 import { cardOrTurn, errorMessage } from '@cc/protocol'
@@ -7,7 +8,7 @@ import type { MailPort } from '../mail/port.js'
 import type { AppAnswers, AppMail } from '../mail/mail-reads.js'
 import type { AppRef } from '../apps/external/runtime.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
-import type { DelegationHost, LinkedMail } from './delegation-host.js'
+import type { LinkedMail } from '../mail/across-core.js'
 import type { StopWhy } from './interruptions.js'
 import type { SessionContext } from './context/port.js'
 import type { SessionEvents } from './session-events.js'
@@ -61,7 +62,7 @@ export type MailSessionTexts = {
  * What the mailbox's view of sessions reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it
  * with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type MailSessionsHost = Pick<DelegationHost, 'adapters' | 'closing' | 'handles' | 'meta' | 'restartPolicy' | 'store' | 'projectTrusted'> & {
+export type MailSessionsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta'> & { readonly closing: boolean } & {
   readonly mailSessionTexts: MailSessionTexts
   /** What a session's tool says and what goes into its conversation: the mail's delivery and its notes */
   readonly events: SessionEvents

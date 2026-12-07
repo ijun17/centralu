@@ -1,5 +1,6 @@
+import type { UiPreferenceStore } from './ui-preferences.js'
+import type { StartTexts } from './start-facts.js'
 import type { LinkedSessions } from '../adapters/contract.js'
-import type { DelegationHost } from './delegation-host.js'
 import { matchProjects } from './project-match.js'
 import { levelRefusal } from './levels.js'
 import type { SessionsPort, StartOutcome, StartPlace } from './ports.js'
@@ -9,7 +10,7 @@ import { remoteSessions, type RemoteSessionsHost } from './remote-sessions.js'
 import { takeInTurns } from './snippet.js'
 
 /** What picking the implementation reads: the caller's project and level, the projects here, the links, and how a project lookup's refusals are worded */
-export type AcrossHost = Pick<DelegationHost, 'uiPreferences' | 'startTexts'> & {
+export type AcrossHost = Pick<UiPreferenceStore, 'uiPreferences'> & { readonly startTexts: StartTexts } & {
   readonly meta: ReadonlyMap<string, { projectId: string | null; level?: number | null }>
   readonly store: { projects: { listProjects(): readonly { id: string; name: string }[] } }
   readonly linkedReader: LinkedSessions | null

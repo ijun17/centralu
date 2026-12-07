@@ -1,9 +1,11 @@
+import type { MailSessionsView } from '../sessions/mail-sessions.js'
+import type { UiPreferenceStore } from '../sessions/ui-preferences.js'
+import type { SessionCore } from '../sessions/session-core.js'
 import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { CentraluTools, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../adapters/contract/tool-contract.js'
 import type { MailPort } from '../mail/port.js'
 import type { GuideSeats } from './app-guide.js'
-import type { DelegationHost } from '../sessions/delegation-host.js'
 import type { HostCards } from '../sessions/host-cards.js'
 import type { AgentTools, AppsPort, SessionsPort } from '../sessions/ports.js'
 import { levelsAllowed } from '../sessions/levels.js'
@@ -17,7 +19,7 @@ import { runTool, servedTools } from './runner.js'
  * What a session's tools reach of the host besides the ports, each read when used, never kept: who a session is, the
  * person's level setting, its cards and notices, and the Assistant's centralu commands.
  */
-export type SessionToolsHost = Pick<DelegationHost, 'meta' | 'uiPreferences' | 'notice' | 'cwdFor'> & {
+export type SessionToolsHost = Pick<SessionCore, 'meta'> & Pick<UiPreferenceStore, 'uiPreferences'> & Pick<MailSessionsView, 'notice'> & {
   readonly hostCards: Pick<HostCards, 'watchRaised'>
   /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
   mailPort: () => MailPort | null

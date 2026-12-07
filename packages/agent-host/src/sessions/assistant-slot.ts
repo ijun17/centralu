@@ -1,21 +1,28 @@
+import type { SessionCore } from './session-core.js'
 import type { LaunchDemands, SessionInfo, ToolName } from '@cc/protocol'
+import type { ToolRegistry } from './tool-registry.js'
 import type { SessionAppsHub } from './session-apps.js'
 import { ASSISTANT_DEMANDS, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import { BRIDGE_ANSWER_MS } from '../adapters/contract.js'
 import { ASSISTANT_TOOL_KEY } from '../dev-services/store/settings.js'
-import type { DelegationHost } from './delegation-host.js'
 import { assistantHome } from './assistant-home.js'
 import { AssistantProposals, type ProposalOutcome } from './assistant-proposals.js'
 import type { RestartHost } from './restart-policy.js'
-import type { SessionStartsHost } from './session-start.js'
+import type { SessionStartsHost, SessionStarts } from './session-start.js'
 import { unfitError } from './tool-fit.js'
 
 /**
  * What the Assistant's slot reaches of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type AssistantSlotHost = Pick<DelegationHost, 'meta' | 'store' | 'emit' | 'firstTool' | 'createSession' | 'rename'> &
+export type AssistantSlotHost = Pick<SessionCore, 'meta' | 'store' | 'emit'> &
+  Pick<ToolRegistry, 'firstTool'> &
+  Pick<SessionStarts, 'createSession'> &
+  {
+    /** `SessionSettings.rename`, typed here: session-settings.ts imports back into this file */
+    rename: (sessionId: string, name: string) => void
+  } &
   { readonly appsHub: SessionAppsHub | null } &
   Pick<RestartHost, 'restartSession'> &
   Pick<SessionStartsHost, 'tools'> & {

@@ -6,7 +6,7 @@ import type { StartTold } from './start-facts.js'
 import { PRESET_ASKS, asksAbout, sessionLiveDefaults, type PresetAction, type SessionInfo } from '@cc/protocol'
 import type { ChildRunResult, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import type { LinkedMail } from './delegation-host.js'
+import type { LinkedMail } from '../mail/across-core.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { ChildOwnership } from './child-ownership.js'
 import { RemoteAgents, REMOTE_AGENTS_KEY, type RemoteAgentsHost } from './remote-agents.js'
@@ -114,7 +114,6 @@ function agents(): RemoteAgents {
     adapters: new Map(),
     hostCards: { askHost: async () => 'allow' },
     files: { projectOrigin: async () => 'https://github.com/me/app' },
-    closing: false,
     ...more,
   } as unknown as RemoteAgentsHost
   // The manager's project-trust gate over this host's store and its `auto` (#2159)

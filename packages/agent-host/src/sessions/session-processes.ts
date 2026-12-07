@@ -1,10 +1,10 @@
-import type { PermissionPreset, RebuildCause, SessionInfo, ToolName } from '@cc/protocol'
+import type { RunningConfig, SessionCore } from './session-core.js'
+import type { RebuildCause, SessionInfo, ToolName } from '@cc/protocol'
 import type { RestartPolicy } from './restart-policy.js'
 import type { SessionRecord } from './session-record.js'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
 import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
-import type { DelegationHost } from './delegation-host.js'
 import type { LaunchRecordsHost } from './launch-records.js'
 import type { MailSessionsHost } from './mail-sessions.js'
 import type { AssistantSlotHost } from './assistant-slot.js'
@@ -19,7 +19,7 @@ import type { WorktreeHost } from './worktree-sessions.js'
  * What a session's processes reach of the session manager (#1143), typed as the manager declares each member. The manager builds it with
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionProcessesHost = Pick<DelegationHost, 'adapters' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'sessionTexts' | 'store'> &
+export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'store'> &
   Pick<SessionStartsHost, 'externals' | 'openSession' | 'worktrees'> &
   { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
   Pick<SessionRecordHost, 'modelWindows' | 'sessionOf'> &
@@ -50,10 +50,7 @@ export class SessionProcesses {
    * because compared against meta nothing changed (dogfooding: "it shows auto selected but keeps
    * asking anyway"). So the comparison baseline is always this map, not meta.
    */
-  readonly running = new Map<
-    string,
-    { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset }
-  >()
+  readonly running = new Map<string, RunningConfig>()
   /**
    * Session currently being resumed -> its promise.
    *

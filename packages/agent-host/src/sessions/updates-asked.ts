@@ -1,8 +1,9 @@
+import type { SessionAppWiring } from './session-app-wiring.js'
+import type { SessionCore } from './session-core.js'
+import type { HostCards } from './host-cards.js'
 import { CENTRALU_APPLY, CENTRALU_APPLY_QUESTION } from '@cc/protocol'
 import type { UpdateApplyBroker } from '../update-apply.js'
 import type { UpdateService } from '../updates.js'
-import type { DelegationHost } from './delegation-host.js'
-import type { SessionRoleHost } from './delegation-host.js'
 
 /** The update commands' refusals an agent reads, which the MCP module words (`UPDATES_ASKED_TEXTS`, tools/seat-texts.ts) */
 export type UpdatesAskedTexts = {
@@ -15,7 +16,11 @@ export type UpdatesAskedTexts = {
 }
 
 /** What an agent's update_centralu reaches of the session manager (#428), read through `SessionManager.parts` when used */
-export type UpdatesAskedHost = Pick<DelegationHost, 'hostCards' | 'meta'> & Pick<SessionRoleHost, 'apps' | 'roleOf'> & { readonly updatesTexts: UpdatesAskedTexts }
+export type UpdatesAskedHost = Pick<SessionCore, 'meta'> & {
+  readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk'>
+  readonly apps: Pick<SessionAppWiring, 'isAppAgentSession'>
+  readonly updatesTexts: UpdatesAskedTexts
+}
 
 /**
  * An agent's update_centralu (#665): check and install through the same service the window calls, and apply through a

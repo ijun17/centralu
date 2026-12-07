@@ -1,7 +1,8 @@
+import type { ProjectRegistry } from './project-registry.js'
+import type { SessionTexts } from './session-texts.js'
 import { blockedOnQuestion, isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { RecallHit, SessionReads } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import type { DelegationHost } from './delegation-host.js'
 import { listedProject } from './listed-project.js'
 import { staleSessionHint } from './stale-session-id.js'
 import { dedupeNearbyHits, windowAround, windowAroundLines } from './snippet.js'
@@ -17,7 +18,12 @@ export const readable = (s: SeatRow) => !isAssistantKind(s.kind)
 /** A refusal ends on the id it names, so the hint's sentences need a period before them */
 export const hinted = (refusal: string, hint: string) => (hint ? `${refusal}.${hint}` : refusal)
 
-export type SessionReadsHost = Pick<DelegationHost, 'projectTrusted' | 'sessionTexts'> & { readonly store: Store; readonly meta: ReadonlyMap<string, SessionInfo> }
+export type SessionReadsHost = Pick<ProjectRegistry, 'projectTrusted'> &
+  { readonly sessionTexts: SessionTexts } &
+  {
+    readonly store: Store
+    readonly meta: ReadonlyMap<string, SessionInfo>
+  }
 
 /**
  * What a session reads of the others (design §6 "권한": every session but an Assistant's, archived ones too): their list, their

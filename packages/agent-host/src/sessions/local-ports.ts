@@ -1,3 +1,4 @@
+import type { SessionCore } from './session-core.js'
 import { taskMailOf } from './start-facts.js'
 import type { ChildRunResult, SessionReads, StartAgentOpts } from '../adapters/contract.js'
 import { isAssistantKind, type SessionInfo } from '@cc/protocol'
@@ -5,7 +6,6 @@ import { listedSession, type SessionDirectory, type SessionRow } from '../kernel
 import { labelOf } from './transcript-view.js'
 import type { AppAccess } from './app-access.js'
 import type { AppSessions } from './app-sessions.js'
-import type { DelegationHost } from './delegation-host.js'
 import type { SessionContext } from './context/port.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { ActOutcome, AppsPort, ArchiveHere, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
@@ -15,7 +15,10 @@ import { readArgsOf } from './session-lines.js'
  * The sessions and apps ports on this computer (design §10), over the session manager: each call runs for its caller's session
  * on the host's own operations for it.
  */
-export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences' | 'cwdFor'> & {
+export type LocalPortsHost = Pick<SessionCore, 'meta' | 'store'> & {
+  /** `by` stops `sessionId`'s turn now: W19 names it (`MailSessionsView.stoppedBy`, by the caller's address) */
+  stoppedBy: (sessionId: string, by: string) => void
+  cwdFor: (m: SessionInfo) => string
   readonly localPortsTexts: LocalPortsTexts
   /** The one start entry (`AgentStartFlow.startAgent`) */
   startAgent: (callerId: string, opts: StartAgentOpts) => Promise<ChildRunResult>

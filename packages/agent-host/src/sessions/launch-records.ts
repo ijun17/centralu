@@ -1,23 +1,23 @@
+import type { ProjectRegistry } from './project-registry.js'
+import type { SessionCore } from './session-core.js'
 import type { BackgroundTask, RebuildCause, SessionInfo } from '@cc/protocol'
 import type { RestartPolicy } from './restart-policy.js'
 import type { CreateSessionOpts, LaunchSettings } from '../adapters/contract.js'
 import { parseJson } from '../kernel/json.js'
 import { isObj } from '../kernel/json-value.js'
 import { inTurn } from '../idle.js'
-import type { DelegationHost } from './delegation-host.js'
 import type { AgentTools } from './ports.js'
 import type { RestartHost } from './restart-policy.js'
-import type { SessionRoleHost } from './delegation-host.js'
 import { codeIntelligenceKey } from './session-facts.js'
 
 /**
  * What the launch records reach of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type LaunchRecordsHost = Pick<DelegationHost, 'adapters' | 'handles' | 'meta' | 'store' | 'projectTrusted'> &
+export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'store'> & Pick<ProjectRegistry, 'projectTrusted'> &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
-  Pick<SessionRoleHost, 'roleOf'> & {
+  {
     readonly tools: Pick<AgentTools, 'prefixHash'>
     /** The settings files reachable from the session, by what it is and its project's trust now (decision 3, #92) */
     settingFilesFor: (m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>) => Pick<CreateSessionOpts, 'projectTrusted' | 'noSettingFiles'>

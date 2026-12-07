@@ -3,17 +3,26 @@ import { listedModel, type ModelOption } from '@cc/protocol'
 import type { StartAgentOpts } from '../adapters/contract.js'
 import { gitSummary } from '../dev-services/git.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
-import type { DelegationHost } from './delegation-host.js'
+import type { ProjectFiles } from '../dev-services/project-files.js'
+import type { SessionCore } from './session-core.js'
+import type { StartTexts } from './start-facts.js'
+import type { ToolQueries } from './tool-queries.js'
 import { agentBranch } from './start-agent.js'
 import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
+
+/** What the choices read of the session manager */
+export type AgentChoicesHost = Pick<SessionCore, 'adapters'> &
+  Pick<ToolQueries, 'modelsWithin'> &
+  Pick<ProjectFiles, 'workspace'> &
+  { readonly startTexts: StartTexts }
 
 /**
  * What a started agent is made with, checked before it starts (#561, #660): the worktree branch it gets, and a model
  * or effort the caller named, against what its tool offers. Moved out of `AgentStartFlow` as it was (#428); what it
- * reaches of the manager is `DelegationHost`.
+ * reaches of the manager is `AgentChoicesHost`.
  */
 export class AgentChoices {
-  constructor(private readonly host: DelegationHost) {}
+  constructor(private readonly host: AgentChoicesHost) {}
 
   /**
    * The branch a child's new worktree goes on (#561 part 2): the one asked for, checked by git's own rule, or one

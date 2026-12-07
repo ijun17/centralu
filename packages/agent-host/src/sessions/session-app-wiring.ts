@@ -1,3 +1,6 @@
+import type { ProjectRegistry } from './project-registry.js'
+import type { SessionCore } from './session-core.js'
+import type { SessionTexts } from './session-texts.js'
 import { parseJson } from '../kernel/json.js'
 import type { RestartPolicy } from './restart-policy.js'
 import { isObj } from '../kernel/json-value.js'
@@ -11,12 +14,10 @@ import { rpcError } from '../kernel/rpc-error.js'
 import { AppAccess, writeAppOff, type AttachTexts } from './app-access.js'
 import type { AppCallTexts } from './app-results.js'
 import type { AppSessions } from './app-sessions.js'
-import type { DelegationHost } from './delegation-host.js'
 import type { AppMail } from '../mail/mail-reads.js'
 import type { HostCards } from './host-cards.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { RestartHost } from './restart-policy.js'
-import type { SessionRoleHost } from './delegation-host.js'
 import { APP_NAMES_PREFIX, SessionAppsHub, type LinkedApprove } from './session-apps.js'
 import type { ToolQueriesHost } from './tool-queries.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
@@ -29,11 +30,13 @@ export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
  * What the app wiring reaches of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'trustGate' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'store'> &
+export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEvent' | 'store'> &
+  Pick<ProjectRegistry, 'trustGate'> &
+  { readonly sessionTexts: SessionTexts } &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
   Pick<ToolQueriesHost, 'cacheLedger'> &
-  Pick<SessionRoleHost, 'roleOf'> & {
+  { roleOf: (sessionId: string) => RoleName | null } & {
     /** A session's row, or `session_not_found` */
     sessionOf: (sessionId: string) => SessionInfo
     /** The tool a session starts on in a project, the app's agent's default: `ToolRegistry.defaultToolFor` */

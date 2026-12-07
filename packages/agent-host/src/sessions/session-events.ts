@@ -1,8 +1,11 @@
+import type { RunningConfig, SessionCore } from './session-core.js'
+import type { ChildOwnership } from './child-ownership.js'
 import { relative, resolve, sep } from 'node:path'
 import type { RestartPolicy } from './restart-policy.js'
 import type { SessionRecord } from './session-record.js'
 import type { HostCards } from './host-cards.js'
 import type { Attachment, Interruption, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
+import type { TurnWait } from './turn-wait.js'
 import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor } from '@cc/protocol'
 import type { ToolQueriesHost } from './tool-queries.js'
 import type { SessionHandle } from '../adapters/contract.js'
@@ -16,8 +19,7 @@ import { MailNotAtRest, type MailInput } from '../mail/delivery.js'
 import { mailLine } from '../mail/frame.js'
 import { takeInput } from './mail-accept.js'
 import { stopOf, type StopWhy } from './interruptions.js'
-import type { AppMessageSource, AppViewPlace } from './session-texts.js'
-import type { DelegationHost } from './delegation-host.js'
+import type { AppMessageSource, AppViewPlace, SessionTexts } from './session-texts.js'
 import { isHubSender } from './hub-sender.js'
 import { truncate } from './external-conversations.js'
 import { labelOf } from './transcript-view.js'
@@ -33,7 +35,20 @@ import { notice as noticeHead } from '../kernel/notice.js'
  * What a session's events and inputs reach of the session manager (#428), typed as the manager declares each member.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionEventsHost = Pick<DelegationHost, 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'running' | 'sessionTexts' | 'store' | 'turnObservers'> &
+export type SessionEventsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'store'> &
+  {
+    /** `SessionProcesses.running`, typed here: session-processes.ts imports back into this file */
+    readonly running: Map<string, RunningConfig>
+  } &
+  {
+    /** `TurnInputs.turnObservers`, typed here: turn-inputs.ts imports back into this file */
+    readonly turnObservers: Map<string, Set<TurnWait>>
+  } &
+  {
+    readonly children: ChildOwnership
+    cwdFor: (m: SessionInfo) => string
+    readonly sessionTexts: SessionTexts
+  } &
   Pick<SessionRecordHost, 'cacheLedger' | 'modelWindows'> &
   Pick<ToolQueriesHost, 'usageRecorder'> & { usageFor: (tool: ToolName) => Promise<unknown> } &
   { readonly hostCards: HostCards; readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &

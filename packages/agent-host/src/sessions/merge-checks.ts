@@ -1,13 +1,17 @@
+import type { SessionCore } from './session-core.js'
 import { gitBranchMerged } from '../dev-services/git-worktree.js'
 import type { BranchPr } from '../dev-services/git-pr.js'
-import type { DelegationHost } from './delegation-host.js'
 import type { WorktreeHost } from './worktree-sessions.js'
 
 /**
  * What the merge checks reach of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type MergeChecksHost = Pick<DelegationHost, 'disposing' | 'emit' | 'meta'> &
+export type MergeChecksHost = Pick<SessionCore, 'emit' | 'meta'> &
+  {
+    /** `HostTenure.disposing`, typed here: host-tenure.ts imports back into this file */
+    readonly disposing: boolean
+  } &
   Pick<WorktreeHost, 'cwdOf' | 'trunkOf'> & {
     /** The PR status checker (#76, stage 3): the manager's field, which a test swaps out */
     readonly prLookup: (projectCwd: string, branch: string, signal?: AbortSignal) => Promise<BranchPr | 'unavailable' | null>

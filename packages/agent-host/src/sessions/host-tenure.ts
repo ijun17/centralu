@@ -1,3 +1,5 @@
+import type { SessionCore } from './session-core.js'
+import type { ChildOwnership } from './child-ownership.js'
 import type { SessionInfo } from '@cc/protocol'
 import { errorMessage } from '@cc/protocol'
 import type { ProjectFiles } from '../dev-services/project-files.js'
@@ -8,7 +10,6 @@ import { recordUpdateCut, UpdateResumeLists, type UpdateResumeFolder } from '../
 import { stoppedAtUpdate, type Stopped } from '../lifecycle/update-stopped.js'
 import { refusedWith } from '../kernel/rpc-error.js'
 import type { CardRests } from './card-rest.js'
-import type { DelegationHost } from './delegation-host.js'
 import type { DelegationFlow } from './delegation-flow.js'
 import type { ExternalConversations } from './external-conversations.js'
 import type { HostCards } from './host-cards.js'
@@ -30,7 +31,7 @@ import { quittingNow } from '../kernel/tool-answers.js'
  * What the host's tenure reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it with
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type HostTenureHost = Pick<DelegationHost, 'adapters' | 'children' | 'emit' | 'handles' | 'meta' | 'store'> &
+export type HostTenureHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'store'> & { readonly children: ChildOwnership } &
   Pick<SessionEventsHost, 'interruptions' | 'turnContinue'> &
   Pick<MailSessionsHost, 'events'> & {
     /** What the stops before this start left (the manager's constructor options) */

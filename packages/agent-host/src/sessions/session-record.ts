@@ -15,7 +15,6 @@ import {
   type MessageImage,
   type NormalizedEvent,
   type OpenStreamRow,
-  type PermissionPreset,
   type SessionInfo,
   type StoredMessage,
 } from '@cc/protocol'
@@ -29,6 +28,7 @@ import {
   writtenForms,
 } from '../dev-services/message-image.js'
 import { saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
+import type { RunningConfig } from './session-core.js'
 
 /**
  * Interval for flushing to disk during streaming (#66).
@@ -64,7 +64,7 @@ export type SessionRecordHost = {
   readonly emit: (e: NormalizedEvent) => void
   readonly meta: Map<string, SessionInfo>
   observeCommit: (e: Extract<NormalizedEvent, { type: "tool_call" | "tool_result"; }>, m: SessionInfo) => void
-  readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>
+  readonly running: Map<string, RunningConfig>
   readonly store: Store
   /** Where the session actually runs: the stored path, derived once for an old row (#28) */
   cwdFor: (m: SessionInfo) => string

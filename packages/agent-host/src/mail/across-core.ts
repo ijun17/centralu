@@ -269,3 +269,11 @@ export class AcrossCore {
     return this.peers?.selfName() ?? 'this computer'
   }
 }
+
+/** A session's mail to a child it started on a linked machine, and that child gone with its machine */
+export type LinkedMail = {
+  /** Its task: mail from the caller that needs the child's reply (design §5), sent across the link as every mail across is (`MailAcross.send`) */
+  send(callerId: string, childId: string, text: string): Promise<AcrossSent>
+  /** The child is gone for good with its machine (removed from Centralu): the replies it owed end, and their senders are told (W19) */
+  gone(childId: string): void
+}

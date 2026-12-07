@@ -1,11 +1,13 @@
 import { launchRefusal } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from './start-agent.js'
-import type { SessionInfo } from '@cc/protocol'
-import type { ChildRunResult, StartAgentOpts } from '../adapters/contract.js'
-import type { DelegationHost } from './delegation-host.js'
+import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
+import type { BusyAnswer, ChildRunResult, StartAgentOpts } from '../adapters/contract.js'
+import type { SessionCore } from './session-core.js'
+import type { ToolRegistry } from './tool-registry.js'
+import type { UiPreferenceStore } from './ui-preferences.js'
 import { newAssistantAgentFolder } from './assistant-home.js'
-import { agentStartGateError } from './agent-start-gates.js'
-import { AgentChoices } from './agent-choices.js'
+import { agentStartGateError, type AgentStartGateHost } from './agent-start-gates.js'
+import { AgentChoices, type AgentChoicesHost } from './agent-choices.js'
 import { ASSISTANT_PLACE, assistantPlace } from './start-agent-terms.js'
 import { realOs } from '../os/real.js'
 import { startFailedOf } from './start-facts.js'
@@ -17,15 +19,44 @@ type AgentChildMade = { child: { id: string; name: string; tool: string }; notic
 /** What a child is made with: the start's checked choices */
 type AgentChoice = { tool: string; model?: string; effort?: string; worktreeBranch?: string; task: string; unchecked?: string; lsp?: boolean; name?: string }
 
+/** What a start reaches of the session manager: its choices' and its gate's, and the child's making */
+export type AgentStartFlowHost = AgentChoicesHost &
+  AgentStartGateHost &
+  Pick<SessionCore, 'adapters' | 'meta' | 'store'> &
+  Pick<UiPreferenceStore, 'uiPreferences'> &
+  Pick<ToolRegistry, 'firstTool'> & {
+    /*
+     * Typed here, each as its owner declares it: each owner's file imports back into this one through the handoff's
+     * children (handoff/index.ts -> handoff-children.ts -> delegation-flow.ts), and a type import is an import to the cycle rule
+     */
+    /** `SessionStarts.createSession`, with what a start passes */
+    createSession: (
+      params: Omit<CreateSessionParams, 'projectId' | 'tool'> & {
+        projectId: string | null
+        tool: ToolName | null
+        askedBy?: string
+        lsp?: boolean
+        onSetupProblems?: (problems: string[]) => void
+        onWorktreeBase?: (note: string) => void
+      },
+    ) => Promise<SessionInfo>
+    /** `SessionSettings.rename` */
+    rename: (sessionId: string, name: string) => void
+    /** `MailSessionsView.mailTask` */
+    mailTask: (callerId: string, target: SessionInfo, text: string) => Extract<BusyAnswer, { state: 'mailed' }> | { error: string }
+    /** `MailSessionsView.notice` */
+    notice: (sessionId: string, text: string) => void
+  }
+
 /**
  * start_agent (#561, #686): the setup and the child's start, with no card (owner 12-06: starting a child asks nothing).
- * What it reaches of the manager is `DelegationHost`.
+ * What it reaches of the manager is `AgentStartFlowHost`.
  */
 export class AgentStartFlow {
   /** A child's worktree branch, and its model and effort checked (agent-choices.ts) */
   private readonly choices: AgentChoices
 
-  constructor(private readonly host: DelegationHost) {
+  constructor(private readonly host: AgentStartFlowHost) {
     this.choices = new AgentChoices(host)
   }
 
