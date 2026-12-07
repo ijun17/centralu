@@ -78,8 +78,8 @@ export function cloneFailure(e: unknown, url: string, branch?: string): string {
 
 /** Clones `url` into the empty folder `into`; rejects with `cloneFailure`'s sentence */
 export async function cloneInto(url: string, into: string, cwd: string, branch?: string): Promise<void> {
-  // The person's own `core.sshCommand` wins over our BatchMode one (GIT_SSH_COMMAND would outrank it)
-  const own = (await runGit(cwd, ['config', '--get', 'core.sshCommand'], { allowRepoPrograms: true }).catch(() => '')).trim() !== ''
+  // The person's own `core.sshCommand` wins over our BatchMode one (GIT_SSH_COMMAND would outrank it). A read as before trust: `cwd` may sit inside another repository
+  const own = (await runGit(cwd, ['config', '--get', 'core.sshCommand']).catch(() => '')).trim() !== ''
   try {
     await runGit(cwd, cloneArgs(url, into, branch), { allowRepoPrograms: true, timeout: CLONE_TIMEOUT_MS, env: cloneEnv(process.env, own) })
   } catch (e) {

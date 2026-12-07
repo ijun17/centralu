@@ -13,21 +13,42 @@ import { rpcError } from '../kernel/rpc-error.js'
  * as it arrives); a test fails if a source file under `src/` starts git any other way (`git-exec.test.ts`).
  *
  * **Before a project is trusted, git may not run anything the repository chose** (unless `allowRepoPrograms`, which
- * a read passes only for a trusted project): which reads run which programs, and the flags `LOCKED`,
+ * only a trusted project's workspace sets for a read, `GitIn`): which reads run which programs, and the flags `LOCKED`,
  * `LOCKED_SUBCOMMAND` and `filterOverrides` add against each, are in
  * docs/security-boundaries/project-trust.md "Git before trust (#407)".
  * Writes the person asks for (stage, commit, switch, push) run as plain git does.
  */
 
 /**
- * Whether the project is trusted (#92). **Absent means untrusted**: a read then runs none of the
- * repository's programs. Only a trusted project's reads run them, as plain git would, which keeps
- * an fsmonitor-backed status fast on a large repository.
+ * git in one folder of a project with the project's trust bound in (`ProjectFiles.workspace`): its reads run the repository's
+ * programs only for a trusted project, as plain git would, which keeps an fsmonitor-backed status fast on a large repository.
  */
-export type GitTrust = { trusted?: boolean }
+export type GitIn = {
+  readonly cwd: string
+  readonly trusted: boolean
+  run(args: string[], opts?: Omit<RunGitOptions, 'allowRepoPrograms'>): Promise<string>
+  stream(args: string[], onEntry: (entry: Buffer) => boolean, opts?: Pick<RunGitOptions, 'timeout' | 'filters'>): Promise<StreamGitEnd>
+}
+
+/** Where a git read runs: a workspace's folder, or a folder named by its path alone, read as before trust */
+export type GitAt = string | GitIn
+
+export function gitIn(at: GitAt): GitIn {
+  return typeof at === 'string' ? boundGit(at, false) : at
+}
+
+/** git in `cwd` with a project's trust bound in: the workspace's alone (`guard/repo-programs`) */
+export function boundGit(cwd: string, trusted: boolean): GitIn {
+  return {
+    cwd,
+    trusted,
+    run: (args, opts) => runGit(cwd, args, { ...opts, allowRepoPrograms: trusted }),
+    stream: (args, onEntry, opts) => streamGit(cwd, args, onEntry, { ...opts, allowRepoPrograms: trusted }),
+  }
+}
 
 export type RunGitOptions = {
-  /** Let the repository's hooks, filters, textconv and fsmonitor run. A read passes this only for a trusted project */
+  /** Let the repository's hooks, filters, textconv and fsmonitor run: a workspace of a trusted project, or a write */
   allowRepoPrograms?: boolean
   /** Written to git's standard input */
   input?: string

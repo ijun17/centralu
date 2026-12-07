@@ -10,6 +10,7 @@ import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, SessionInf
 import { lowestPreset, UNKNOWN_PRESET } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
+import type { ProjectFiles } from '../dev-services/project-files.js'
 import {
   gitSummary,
   gitStatusFiles,
@@ -36,8 +37,8 @@ export type AppSessionsHost = {
   readonly adapters: Map<string, AgentAdapter>
   readonly appsHub: SessionAppsHub | null
   createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; askedBy?: string; lsp?: boolean; }) => Promise<SessionInfo>
-  /** The project's trust as a git read needs it (`ProjectRegistry.gitTrust`) */
-  gitTrust: (projectId: string | null) => { trusted: boolean }
+  /** A project's folder with its trust bound in, as a git read needs it (`ProjectFiles.workspace`) */
+  workspace: ProjectFiles['workspace']
   /** Mail from an app to a session, its task (`MailSessionsView.appMail`): the mail's id */
   appMail: (app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }) => string
   listSessions: () => SessionInfo[]
@@ -123,8 +124,8 @@ export class AppSessions {
         }
         const project = this.host.store.projects.listProjects().find((p) => p.id === app.projectId)
         if (!project) throw new Error('the project of this app is gone')
-        const trust = this.host.gitTrust(project.id)
-        return gitStatusForApp(await gitSummary(project.path, trust), () => gitStatusFiles(project.path, trust))
+        const { git } = this.host.workspace(project.id, project.path)
+        return gitStatusForApp(await gitSummary(git), () => gitStatusFiles(git))
       }
     }
   }

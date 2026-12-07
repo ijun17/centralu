@@ -69,7 +69,7 @@ export type DelegationHost = {
   readonly disposing: boolean
   readonly emit: (e: NormalizedEvent) => void
   firstTool: (preferred?: ToolName | null) => ToolName | null
-  gitTrust: (projectId: string | null) => { trusted: boolean; }
+  workspace: ProjectFiles['workspace']
   /** The host is quitting (`disposing`) */
   readonly closing: boolean
   readonly handles: Map<string, SessionHandle>

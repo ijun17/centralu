@@ -1,4 +1,4 @@
-import type { FsResolvePurpose, NormalizedEvent, SessionInfo } from '@cc/protocol'
+import type { FsEntry, FsResolvePurpose, NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
 import {
   gitStatusFiles,
@@ -8,7 +8,9 @@ import {
   gitCommitDetail,
   gitBranches,
   gitIgnoredEntries,
+  type GitIn,
 } from './git.js'
+import { boundGit } from './git-exec.js'
 import { gitCheckout, gitStage, gitCommit, gitPush, GitWriteRuns } from './git-write.js'
 import {
   importFile,
@@ -20,7 +22,7 @@ import {
   resolveTarget,
 } from './fs.js'
 import { DirWatchers, type WatchHolder } from './watch.js'
-import { invalidateFileIndex } from './file-search.js'
+import { invalidateFileIndex, searchFiles, type FileHit } from './file-search.js'
 import { attachCommitSessions } from './git-attrib.js'
 import { pathParts } from './path-guard.js'
 import type { Store } from './store.js'
@@ -31,15 +33,25 @@ import type { Store } from './store.js'
  */
 export type ProjectFilesHost = {
   /** A project's folder; throws `Project not found` for one that is not registered (the manager's `cwdOf`) */
-  rootOf(projectId: string): string
-  /** The project's trust as a git read needs it (#407), read fresh on every call (the manager's `gitTrust`) */
-  trust(projectId: string): { trusted: boolean }
+  rootOf(projectId: string | null): string
+  /** Whether the project is trusted (#407), read fresh on every call (the manager's `projectTrusted`) */
+  trusted(projectId: string | null): boolean
   /** A session the manager holds now: its name on a commit, its worktree as a file link's folder */
   session(sessionId: string): Pick<SessionInfo, 'name' | 'projectId' | 'worktree'> | undefined
   /** The store's sessions and trash, for which session made each commit (#50, #96) */
   readonly store: Pick<Store, 'sessions' | 'trash'>
   /** The host's event stream, for `fs_changed`; looked up when a change is sent, as the manager re-wraps it */
   emit(e: NormalizedEvent): void
+}
+
+/**
+ * A folder of a project as git, the file tree and `@` search read it (#407): its project's trust is bound in, read when the
+ * workspace is made, so a caller makes one for each call and never keeps it
+ */
+export type Workspace = {
+  readonly git: GitIn
+  files(rel: string): Promise<FsEntry[]>
+  search(query: string, limit?: number): Promise<FileHit[]>
 }
 
 /**
@@ -75,18 +87,24 @@ export class ProjectFiles {
     this.watchers.close()
   }
 
+  /** The project's folder, or one of its folders (a session's worktree): the one place a read's repository programs are allowed */
+  workspace(projectId: string | null, folder = this.host.rootOf(projectId)): Workspace {
+    const git = boundGit(folder, this.host.trusted(projectId))
+    return { git, files: (rel) => listDir(git, rel), search: (query, limit) => searchFiles(git, query, limit) }
+  }
+
   // ── Git (B-1) — only path resolution happens here; the actual work is delegated to dev-services ──
 
   /** The project's `origin` remote (#1038), read as a git read is, under its trust; null with no repository or no origin */
   projectOrigin(projectId: string): Promise<string | null> {
-    return gitOriginUrl(this.host.rootOf(projectId), this.host.trust(projectId))
+    return gitOriginUrl(this.workspace(projectId).git)
   }
 
   gitStatusFiles(projectId: string) {
-    return gitStatusFiles(this.host.rootOf(projectId), this.host.trust(projectId))
+    return gitStatusFiles(this.workspace(projectId).git)
   }
   gitDiff(projectId: string, path: string, staged?: boolean) {
-    return gitDiff(this.host.rootOf(projectId), path, { staged, ...this.host.trust(projectId) })
+    return gitDiff(this.workspace(projectId).git, path, { staged })
   }
   async gitLog(projectId: string, limit?: number) {
     const commits = await gitLog(this.host.rootOf(projectId), limit)
@@ -98,18 +116,18 @@ export class ProjectFiles {
     )
   }
   gitCommitDetail(projectId: string, sha: string) {
-    return gitCommitDetail(this.host.rootOf(projectId), sha, this.host.trust(projectId))
+    return gitCommitDetail(this.workspace(projectId).git, sha)
   }
   gitBranches(projectId: string) {
     return gitBranches(this.host.rootOf(projectId))
   }
   /** Things a fresh worktree will not have (#76): the candidates to copy, pointed out */
   gitIgnoredEntries(projectId: string) {
-    return gitIgnoredEntries(this.host.rootOf(projectId), undefined, this.host.trust(projectId))
+    return gitIgnoredEntries(this.workspace(projectId).git)
   }
   gitCheckout(projectId: string, branch: string, dryRun?: boolean) {
-    const cwd = this.host.rootOf(projectId)
-    return this.gitWrites.run(projectId, (signal) => gitCheckout(cwd, branch, { dryRun, signal, ...this.host.trust(projectId) }))
+    const { git } = this.workspace(projectId)
+    return this.gitWrites.run(projectId, (signal) => gitCheckout(git, branch, { dryRun, signal }))
   }
   gitStage(projectId: string, paths: string[], unstage?: boolean) {
     const cwd = this.host.rootOf(projectId)
@@ -130,7 +148,7 @@ export class ProjectFiles {
 
   // ── File tree/viewer (C-1) ──
   listDir(projectId: string, path: string) {
-    return listDir(this.host.rootOf(projectId), path, this.host.trust(projectId))
+    return this.workspace(projectId).files(path)
   }
 
   /**

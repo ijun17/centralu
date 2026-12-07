@@ -1,6 +1,5 @@
 import { declare, ack, type Declaration, type WholeHostContext } from '../../declare.js'
 import { project, projectInfo } from '../../../links/routes.js'
-import { searchFiles } from '../../../dev-services/file-search.js'
 
 /** The RPC methods of projects/workspace (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
@@ -119,7 +118,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     rights: 'everyday',
     route: project(),
     handler: async ({ projectId, query, limit }, { mgr }) => {
-      return searchFiles(mgr.cwdOfProject(projectId), query, limit, mgr.projectRegistry.gitTrust(projectId))
+      return mgr.files.workspace(projectId).search(query, limit)
     },
   }),
   declare('projects.gitStatus', {

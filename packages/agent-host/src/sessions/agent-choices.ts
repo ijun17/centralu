@@ -21,7 +21,7 @@ export class AgentChoices {
    * is never asked about a worktree that cannot be made.
    */
   async agentWorktreeBranch(project: { id: string; path: string }, opts: StartAgentOpts, basis = opts.task): Promise<{ branch: string } | { error: string }> {
-    const summary = await gitSummary(project.path, this.host.gitTrust(project.id))
+    const summary = await gitSummary(this.host.workspace(project.id, project.path).git)
     if (!summary.isRepo) return { error: this.host.startTexts.notGitRepo }
     const asked = opts.branch?.trim()
     if (asked) return (await gitValidBranchName(asked)) ? { branch: asked } : { error: this.host.startTexts.badBranch(asked) }

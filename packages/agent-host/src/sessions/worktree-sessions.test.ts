@@ -11,6 +11,10 @@ import { ProjectRegistry } from './project-registry.js'
 import { ASK_THE_PERSON } from '../tools/start-texts.js'
 import { REGISTRY_TEXTS } from '../tools/project-texts.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
+import { boundGit } from '../dev-services/git-exec.js'
+
+/** A project's folder as its workspace binds it (`ProjectFiles.workspace`): the start reads trust from it */
+const workspaceOf = (trusted: boolean): WorktreeHost['workspace'] => (_p, folder = '') => ({ git: boundGit(folder, trusted), files: async () => [], search: async () => [] })
 
 /*
  * The worktree code over a host it reaches only through `WorktreeHost` (#428): the refusals before anything is checked
@@ -52,7 +56,7 @@ describe('before anything is checked out', () => {
   it('a folder that is not a git repository has no worktrees', async () => {
     const plain = join(root, 'plain')
     mkdirSync(plain)
-    const wt = new WorktreeSessions(hostWith({ gitTrust: () => ({ trusted: true }) }))
+    const wt = new WorktreeSessions(hostWith({ workspace: workspaceOf(false) }))
     await expect(wt.createWorktree({ cwd: plain, projectId: 'p1' }, 's1')).rejects.toThrow('Worktrees need a git repository. This directory is not one.')
   })
 
@@ -62,7 +66,7 @@ describe('before anything is checked out', () => {
     // The manager's gate over this test's store, which has no project p1 registered: not trusted
     const registry = new ProjectRegistry({ store, registryTexts: REGISTRY_TEXTS, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never)
     const wt = new WorktreeSessions(hostWith({
-      gitTrust: () => ({ trusted: false }),
+      workspace: workspaceOf(false),
       trustGate: (...a) => registry.trustGate(...a),
       worktreeRoot: join(root, 'trees'),
     }))
@@ -74,7 +78,7 @@ describe('before anything is checked out', () => {
 
   it('a branch name git would refuse is refused before the checkout', async () => {
     const dir = repo('trusted')
-    const wt = new WorktreeSessions(hostWith({ gitTrust: () => ({ trusted: true }), trustGate: () => null, worktreeRoot: join(root, 'trees') }))
+    const wt = new WorktreeSessions(hostWith({ workspace: workspaceOf(true), trustGate: () => null, worktreeRoot: join(root, 'trees') }))
     await expect(wt.createWorktree({ cwd: dir, projectId: 'p1', worktreeBranch: 'bad..name' }, 's1')).rejects.toThrow('Not a valid branch name: bad..name')
   })
 
@@ -129,7 +133,7 @@ describe('where a new session worktree forks from (#1484)', () => {
     const wt = new WorktreeSessions(
       hostWith({
         store,
-        gitTrust: () => ({ trusted: true }),
+        workspace: workspaceOf(true),
         projectTrusted: () => true,
         trustGate: () => null,
         trunkOf: () => 'main',

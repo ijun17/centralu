@@ -106,7 +106,7 @@ export class ProjectCreation {
     }
     const folder = found?.isDirectory() === true
     const git = folder ? await isRepo(path).catch(() => false) : false
-    const origin = git ? await gitOriginUrl(path, { trusted: false }) : null
+    const origin = git ? await gitOriginUrl(path) : null
     const kept = folder ? this.projectAt(path) : undefined
     const project = kept ? { id: kept.id, name: this.host.store.projects.listProjects().find((p) => p.id === kept.id)?.name ?? basename(kept.path) } : null
     return { path, exists: found !== null, folder, git, origin, project }

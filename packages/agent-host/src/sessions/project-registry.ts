@@ -19,7 +19,7 @@ export type ProjectRegistryTexts = {
  * What the project registry reaches of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectRegistryHost = Pick<DelegationHost, 'store' | 'emit' | 'firstTool'> & {
+export type ProjectRegistryHost = Pick<DelegationHost, 'store' | 'emit' | 'firstTool' | 'workspace'> & {
   readonly registryTexts: ProjectRegistryTexts
   /** Root under which worktrees are created, one of "our own folders" (`folderRoots`) */
   readonly worktreeRoot: string
@@ -84,22 +84,13 @@ export class ProjectRegistry {
     return p.path
   }
 
-  /**
-   * The project's trust as a git read needs it (#407): before trust, a read runs none of the
-   * repository's hooks, filters, textconv or fsmonitor (`git-exec.ts`). Read fresh on every call,
-   * like `projectTrusted`.
-   */
-  gitTrust(projectId: string | null): { trusted: boolean } {
-    return { trusted: this.projectTrusted(projectId) }
-  }
-
   async projectInfo(id: string, path: string, adopted = this.adoptedNow()): Promise<ProjectInfo> {
     /*
      * **Reads the stored value.** a hardcoded 'claude' would leave the DB's default_tool column unread, and with nothing
      * writing to it either, nobody would notice.
      */
     const row = this.projectRow(id)
-    const git = await gitSummary(path, { trusted: row?.trusted ?? false })
+    const git = await gitSummary(this.host.workspace(id, path).git)
     const stored = row?.defaultTool
     return {
       id, path, name: basename(path), defaultTool: this.host.firstTool(stored),

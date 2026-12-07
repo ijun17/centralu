@@ -32,6 +32,16 @@ export const EXCEPTIONS = {
       reason: "Runs on another machine, on its own Node, and imports nothing of the host: a dev build there checks the maintainer's working copy with the git on that machine's PATH (#1036, devBuild)",
     },
   },
+  'repo-programs': {
+    'packages/agent-host/src/dev-services/git-write.ts': {
+      count: 1,
+      reason: 'A write the person asks for runs hooks and filters as plain git does, trusted or not, a limit docs/security-boundaries/project-trust.md lists',
+    },
+    'packages/agent-host/src/dev-services/project-clone.ts': {
+      count: 1,
+      reason: 'A clone: the repository has no configuration or hooks of its own yet',
+    },
+  },
   'no-hand-coded-error': {
     'packages/agent-host/src/kernel/rpc-error.ts': {
       reason: 'rpcError builds the host\'s coded errors: the one place that assembles one (#850)',
@@ -374,7 +384,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/apps/external/visibility.ts': 50,
     'packages/agent-host/src/dev-services/data-folder.ts': 50,
     'packages/agent-host/src/dev-services/git-attrib.ts': 39,
-    'packages/agent-host/src/dev-services/git-exec.ts': 42,
+    'packages/agent-host/src/dev-services/git-exec.ts': 40,
     'packages/agent-host/src/dev-services/grouped-child.ts': 45,
     'packages/agent-host/src/dev-services/handoff-notes.ts': 39,
     'packages/agent-host/src/dev-services/store/json.ts': 52,
@@ -403,7 +413,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/sessions/launch-inputs.ts': 48,
     'packages/agent-host/src/sessions/merge-checks.ts': 52,
     'packages/agent-host/src/sessions/opened-settings.ts': 36,
-    'packages/agent-host/src/sessions/project-registry.ts': 47,
+    'packages/agent-host/src/sessions/project-registry.ts': 46,
     'packages/agent-host/src/sessions/session-layout.ts': 36,
     'packages/agent-host/src/sessions/session-processes.ts': 46,
     'packages/agent-host/src/sessions/session-settings.ts': 38,

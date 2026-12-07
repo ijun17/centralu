@@ -7,7 +7,7 @@ import { copyFile, lstat, mkdir, open, readdir, readlink, realpath, stat, symlin
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { folderNameError, IMAGE_PREVIEW_MAX_BYTES, wireBaseName, wireJoin, type FsEntry, type FsFile } from '@cc/protocol'
 import { assertCreatePath, assertExistingPath, canonicalPath, isInside, MissingPathError, pathParts, UnsafePathError } from './path-guard.js'
-import { runGit, type GitTrust } from './git-exec.js'
+import { gitIn, type GitAt, type GitIn } from './git-exec.js'
 import { clonesFiles, familyOf, HOST_PLATFORM, traitsFor, type Platform } from '../os.js'
 import { realOs } from '../os/real.js'
 import { retarget } from '../os/rules.js'
@@ -232,10 +232,10 @@ export async function resolveProjectFolder(root: string): Promise<string> {
  * directory** instead. If git is missing or this is not a repository, everything is treated as
  * not ignored.
  */
-async function ignoredIn(root: string, names: string[], dir: string, trust: GitTrust): Promise<Set<string>> {
+async function ignoredIn(g: GitIn, names: string[], dir: string): Promise<Set<string>> {
   if (names.length === 0) return new Set()
   // git reads and prints `/` on every platform (#47), so the native separator goes before the pathspec does
-  const rel = relative(root, dir).replaceAll(sep, '/')
+  const rel = relative(g.cwd, dir).replaceAll(sep, '/')
   // NUL-separated both ways (`-z`, #176): line output, per `core.quotePath`, quotes a Korean name as `"\355\225\234…"`
   const input = names.map((n) => wireJoin(rel, n)).join('\0')
   /*
@@ -248,7 +248,7 @@ async function ignoredIn(root: string, names: string[], dir: string, trust: GitT
    */
   let stdout: string
   try {
-    stdout = await runGit(root, ['check-ignore', '--stdin', '-z'], { input, allowRepoPrograms: trust.trusted === true })
+    stdout = await g.run(['check-ignore', '--stdin', '-z'], { input })
   } catch (e) {
     stdout = isObj(e) && typeof e.stdout === 'string' ? e.stdout : ''
   }
@@ -260,13 +260,15 @@ async function ignoredIn(root: string, names: string[], dir: string, trust: GitT
   return set
 }
 
-export async function listDir(root: string, rel: string, trust: GitTrust = {}): Promise<FsEntry[]> {
+export async function listDir(at: GitAt, rel: string): Promise<FsEntry[]> {
+  const g = gitIn(at)
+  const root = g.cwd
   const dir = safeJoin(root, rel)
   const dirInfo = await assertExistingPath(root, rel)
   if (!dirInfo.isDirectory()) fail(`${rel || '.'} is not a folder`)
   const entries = await readdir(dir, { withFileTypes: true })
   const visible = entries.filter((e) => e.name !== '.git')
-  const ignored = await ignoredIn(root, visible.map((e) => e.name), dir, trust)
+  const ignored = await ignoredIn(g, visible.map((e) => e.name), dir)
 
   return visible
     .map((e) => ({

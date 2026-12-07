@@ -262,7 +262,7 @@ export class SessionManager {
     this.tenure = new HostTenure(this.parts())
     this.files = new ProjectFiles({
       rootOf: (projectId) => this.projectRegistry.cwdOf(projectId),
-      trust: (projectId) => this.projectRegistry.gitTrust(projectId),
+      trusted: (projectId) => this.projectRegistry.projectTrusted(projectId),
       session: (sessionId) => this.meta.get(sessionId),
       store,
       // `this.emit` is wrapped below; looked up when a change goes out, not now
@@ -687,7 +687,7 @@ export class SessionManager {
     const m = this.meta.get(sessionId)
     if (!m?.worktree) return null
     // A failed read is not a clean worktree: the delete dialog then warns instead of removing quietly (#850 review)
-    const state = await gitWorktreeDirty(m.worktree.path, this.projectRegistry.gitTrust(m.projectId)).catch(() => ({
+    const state = await gitWorktreeDirty(this.files.workspace(m.projectId, m.worktree.path).git).catch(() => ({
       dirty: true,
       changedFiles: 0,
       unknown: true as const,
@@ -870,7 +870,7 @@ export class SessionManager {
         }
       },
       forgetCommits: (...a) => self.events.forgetCommits(...a),
-      gitTrust: (...a) => self.projectRegistry.gitTrust(...a),
+      workspace: (...a) => self.files.workspace(...a),
       handleSink: () => self.processes.handleSink(),
       get processes() {
         return self.processes

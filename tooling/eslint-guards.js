@@ -166,6 +166,33 @@ const gitStart = guard('git-start', { git: 'git is started here by name: go thro
   },
 }))
 
+/**
+ * Whether a git read runs the repository's programs (#407) is decided in one place: the project's workspace
+ * (`ProjectFiles.workspace`), which binds the project's trust through `boundGit`. Any other `allowRepoPrograms`, in an object
+ * or assigned, is a write named in the exceptions; `boundGit` is neither called, imported (under any name) nor passed on
+ * elsewhere
+ */
+/** The name an import or export specifier gives, written as a name or as a string (`import { 'x' as y }`) */
+const moduleName = (n) => (n.type === 'Identifier' ? n.name : n.value)
+const BIND = "a read takes a project's workspace (ProjectFiles.workspace), which binds its trust (#407)"
+const repoPrograms = guard('repo-programs', { set: `allowRepoPrograms is set here: ${BIND}`, bind: `boundGit is called here: ${BIND}` }, (_context, add) => ({
+  Property(node) {
+    if (node.parent.type === 'ObjectExpression' && keyOf(node) === 'allowRepoPrograms') add(node, 'set')
+  },
+  AssignmentExpression(node) {
+    if (node.left.type === 'MemberExpression' && nameOf(node.left) === 'allowRepoPrograms') add(node, 'set')
+  },
+  CallExpression(node) {
+    if (nameOf(node.callee) === 'boundGit') add(node, 'bind')
+  },
+  ImportSpecifier(node) {
+    if (node.importKind !== 'type' && node.parent.importKind !== 'type' && moduleName(node.imported) === 'boundGit') add(node, 'bind')
+  },
+  ExportSpecifier(node) {
+    if (moduleName(node.local) === 'boundGit') add(node, 'bind')
+  },
+}))
+
 /** What may be asked `--version` or `--help` by `child_process` directly: each answers from its own binary, with no network, sign-in or first-run work to wait on */
 const PROBE_FREE = /^(?:git|node|gpgv)(?:\.exe)?$/
 
@@ -704,6 +731,7 @@ export const guards = {
     'ui-radius-scale': uiRadiusScale,
     'hidden-children': hiddenChildren,
     'git-start': gitStart,
+    'repo-programs': repoPrograms,
     'timed-start': timedStart,
     'no-hand-coded-error': noHandCodedError,
     'purge-callers': purgeCallers,
@@ -754,6 +782,8 @@ export const guardConfigs = [
   // The host
   { files: [`${HOST_SRC}/**/*.{ts,mts,js,mjs,cjs}`], ignores: [...TESTS, '**/*.d.ts', '**/test-fixtures/**', '**/node_modules/**'], rules: { 'guard/hidden-children': 'error' } },
   { files: [`${HOST_SRC}/**/*.{ts,mts,js,mjs}`], ignores: TESTS, rules: { 'guard/git-start': 'error' } },
+  // Not read: git-exec.ts, which defines the option and `boundGit`, and the workspace, which binds a project's trust with it
+  { files: [`${HOST_SRC}/**/*.{ts,mts,js,mjs}`], ignores: [...TESTS, `${HOST_SRC}/dev-services/git-exec.ts`, `${HOST_SRC}/dev-services/project-files.ts`], rules: { 'guard/repo-programs': 'error' } },
   /*
    * Not read: the files the OS layer is made of, which cannot ask it. `os/real.ts` is the layer (its `runSync` is spawnSync with
    * the caller's limit); `kill-tree.ts` is what its tree stop is made of (`ps`, PowerShell's process table, `taskkill`: each starts

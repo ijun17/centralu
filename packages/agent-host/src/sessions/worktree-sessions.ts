@@ -17,12 +17,13 @@ import {
   atRest,
   workTasks,
   errorMessage,
+  GIT_WRITE_TIMEOUT_MS,
 } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import { asObj } from '../kernel/json-value.js'
 import type { Store } from '../dev-services/store.js'
-import { gitSummary, gitRevParse } from '../dev-services/git.js'
-import { gitWrite } from '../dev-services/git-write.js'
+import { gitSummary, gitRevParse, type GitIn } from '../dev-services/git.js'
+import type { ProjectFiles } from '../dev-services/project-files.js'
 import {
   gitBranchDelete,
   gitWorktreeAdd,
@@ -39,7 +40,6 @@ import {
   gitBranchRemote,
   gitFetchBranch,
   gitRemoteTips,
-  UNTRUSTED_NO_FETCH,
 } from '../dev-services/git-worktree.js'
 import {
   copyTree,
@@ -138,7 +138,7 @@ export function worktreeSetupNotice(problems: readonly string[]): string {
 export type WorktreeHost = {
   archiveBusy: (sessionId: string) => boolean
   cwdOf: (projectId: string | null) => string
-  gitTrust: (projectId: string | null) => { trusted: boolean; }
+  workspace: ProjectFiles['workspace']
   readonly handles: Map<string, SessionHandle>
   readonly meta: Map<string, SessionInfo>
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
@@ -180,7 +180,9 @@ export class WorktreeSessions {
   ): Promise<{ worktree: Worktree; setupProblems: string[]; base: ForkBase; branchWasThere: boolean }> {
     let worktree: Worktree
     let base: ForkBase
-    const summary = await gitSummary(params.cwd, this.host.gitTrust(params.projectId))
+    // The project's trust, read once for the whole start: the reads, the gate, the fetch and the checkout follow it
+    const repo = this.host.workspace(params.projectId, params.cwd).git
+    const summary = await gitSummary(repo)
     if (!summary.isRepo || summary.denied) {
       throw rpcError(summary.denied ? 'Cannot read this git repository — grant folder access and try again' : 'Worktrees need a git repository. This directory is not one.')
     }
@@ -192,7 +194,7 @@ export class WorktreeSessions {
      * out with those turned off: `gitWorktreeAdd`. Nothing before this point ran the
      * repository's programs (the read above is locked for an untrusted project).
      */
-    const untrusted = this.host.trustGate(params.askedBy ?? null, params.projectId, 'checking out a worktree')
+    const untrusted = repo.trusted ? null : this.host.trustGate(params.askedBy ?? null, params.projectId, 'checking out a worktree')
     // The fact (`refused`, its reason) crosses a link, so a hub's agent is told it in the hub's words (design §10)
     if (untrusted) throw rpcError(untrusted, 'refused', { data: { reason: 'untrusted_project' } })
     /*
@@ -234,16 +236,16 @@ export class WorktreeSessions {
     let taken: TakenBranch | null = null
     try {
       // Inside: a repository git refuses to read throws here first (`isRepo`, #841), and is a worktree that could not be made
-      taken = requested ? await this.takeBranch(params.cwd, params.projectId, branch) : null
+      taken = requested ? await this.takeBranch(repo, params.projectId, branch) : null
       const found: Found = taken ?? (asked && askedSha
         ? { sha: askedSha, ref: asked, fact: { how: 'asked', ref: asked, sha: askedSha } }
-        : await resolveForkBase(params.cwd, trunk, { trusted: this.host.projectTrusted(params.projectId) }))
+        : await resolveForkBase(repo, trunk))
       const { fact, ...where } = found
       const forkBase: ForkBase = { ...where, note: this.host.sessionTexts.forkNote(fact) }
       if (!asked && forkBase.ref === 'HEAD') console.error(`[worktree] forking from HEAD: ${forkBase.note}`)
       // Only on the remote: made from its remote-tracking ref by name, so the new branch tracks it
       const from = taken && !taken.existing ? taken.ref : forkBase.sha ?? undefined
-      worktree = await gitWorktreeAdd(params.cwd, path, branch, from, { trusted: true }, taken?.existing)
+      worktree = await gitWorktreeAdd(repo, path, branch, from, taken?.existing)
       if (forkBase.sha) worktree = { ...worktree, base: forkBase.sha }
       if (taken?.existing) this.host.store.settings.setAppSetting(branchWasThereKey(id), branch)
       base = forkBase
@@ -256,7 +258,7 @@ export class WorktreeSessions {
     // verified
     let setupProblems: string[]
     try {
-      setupProblems = await this.provisionWorktree(params.cwd, worktree, params.projectId)
+      setupProblems = await this.provisionWorktree(params.cwd, worktree, params.projectId, repo.trusted)
     } catch (err) {
       const left = await this.discardNewWorktree(params.cwd, worktree, params.projectId, taken?.existing)
       const cause = errorMessage(err)
@@ -277,11 +279,10 @@ export class WorktreeSessions {
    *   - a local branch behind the remote is moved to the remote's head; one with commits the remote lacks is refused.
    * Without a remote to read (none, or the fetch failed) the local branch is taken as it is, and the note says why.
    */
-  private async takeBranch(cwd: string, projectId: string, branch: string): Promise<TakenBranch | null> {
+  private async takeBranch(repo: GitIn, projectId: string, branch: string): Promise<TakenBranch | null> {
+    const cwd = repo.cwd
     const remote = await gitBranchRemote(cwd, branch)
-    const fetched = !remote ? { why: null }
-      : !this.host.projectTrusted(projectId) ? { why: UNTRUSTED_NO_FETCH }
-      : await gitFetchBranch(cwd, remote, branch)
+    const fetched = !remote ? { why: null } : await gitFetchBranch(repo, remote, branch)
     const onRemote = 'sha' in fetched ? fetched.sha : null
     const there = `${remote}/${branch}`
     const local = await gitRevParse(cwd, `refs/heads/${branch}`)
@@ -296,8 +297,14 @@ export class WorktreeSessions {
     await this.freeBranch(cwd, projectId, branch, trunk, pushed)
     if (!onRemote) return { sha: local, ref: branch, existing: true, fact: { how: 'local', branch, sha: local, why: 'why' in fetched ? fetched.why : null }, ...(remote ? { unfetched: true as const } : {}) }
     if (onRemote === local) return { sha: local, ref: branch, existing: true, fact: { how: 'asRemote', branch, there, sha: local } }
-    await gitWrite(cwd, ['branch', '--force', branch, onRemote])
+    await repo.run(['branch', '--force', branch, onRemote], { timeout: GIT_WRITE_TIMEOUT_MS })
     return { sha: onRemote, ref: there, existing: true, fact: { how: 'fetched', there, sha: onRemote, moved: { branch, was: local } } }
+  }
+
+  /** A cleaned-up session's branch goes, with the mark a recovery left on it */
+  private async deleteBranch(projectId: string | null, cwd: string, branch: string): Promise<void> {
+    await gitBranchDelete(this.host.workspace(projectId, cwd).git, branch)
+    await clearRecoveredBranchMark(cwd, branch).catch(() => {})
   }
 
   private branchWasThere(sessionId: string, branch: string): boolean {
@@ -330,7 +337,7 @@ export class WorktreeSessions {
       const folder = worktreeFolderState(holder.path)
       if (typeof folder === 'object') throw kept(`cannot be read (${folder.unreachable})`)
       if (folder === 'present') {
-        const state = await gitWorktreeDirty(holder.path, this.host.gitTrust(projectId))
+        const state = await gitWorktreeDirty(this.host.workspace(projectId, holder.path).git)
         if (state.unknown) throw kept('may hold uncommitted changes (they could not be read)')
         if (state.dirty) throw kept(`holds ${state.changedFiles}${state.more ? '+' : ''} uncommitted file${state.changedFiles === 1 ? '' : 's'}`)
         const head = await gitRevParse(holder.path, 'HEAD')
@@ -417,7 +424,7 @@ export class WorktreeSessions {
     await gitWorktreeRemove(cwd, worktree.path, { worktreeRoot: this.host.worktreeRoot }).catch((e: unknown) => left.push({ what: 'worktree', name: worktree.path, cause: errorMessage(e).trim() }))
     // A branch that was there before (#1662) is not this host's to take away; the worktree's folder is named by the session id
     if (keepBranch) this.host.store.settings.deleteAppSetting(branchWasThereKey(basename(worktree.path)))
-    else await gitBranchDelete(cwd, worktree.branch, this.host.gitTrust(projectId)).catch((e: unknown) => left.push({ what: 'branch', name: worktree.branch, cause: errorMessage(e).trim() }))
+    else await gitBranchDelete(this.host.workspace(projectId, cwd).git, worktree.branch).catch((e: unknown) => left.push({ what: 'branch', name: worktree.branch, cause: errorMessage(e).trim() }))
     if (left.length) console.error(`[worktree] a worktree made for a session that never started was not removed: ${leftText(left)}`)
     return left
   }
@@ -448,7 +455,7 @@ export class WorktreeSessions {
    * 30-second RPC limit: a delayed creation response is better than a first turn competing with an install. The limits and
    * their measurements: docs/agent-host/delegation/child-workspace.md "A usable worktree".
    */
-  private async provisionWorktree(projectCwd: string, worktree: Worktree, projectId: string): Promise<string[]> {
+  private async provisionWorktree(projectCwd: string, worktree: Worktree, projectId: string, trusted: boolean): Promise<string[]> {
     const until = Date.now() + PROVISION_MS
     const setup = this.host.store.projects.worktreeSetup(projectId) ?? { copyFiles: [], command: '' }
     const problems: string[] = []
@@ -517,7 +524,7 @@ export class WorktreeSessions {
     }
 
     // Install scripts by the same trust that decides what the project's sessions read (`settingFilesFor`)
-    const deps = await prepareWorktreeDependencies(projectCwd, worktree.path, { trusted: this.host.projectTrusted(projectId), until }).catch((err: Error) => [
+    const deps = await prepareWorktreeDependencies(projectCwd, worktree.path, { trusted, until }).catch((err: Error) => [
       `dependencies skipped (${worktree.branch}): ${err.message}`,
     ])
     for (const line of deps) problem(line)
@@ -650,8 +657,7 @@ export class WorktreeSessions {
       }
       if (this.branchWasThere(target.id, branch)) return { ok: true, branch, setAside, note: `Branch ${branch} was kept: it was there before this session started on it.` }
       try {
-        await gitBranchDelete(cwd, branch, this.host.gitTrust(target.projectId))
-        await clearRecoveredBranchMark(cwd, branch).catch(() => {})
+        await this.deleteBranch(target.projectId, cwd, branch)
       } catch (e) {
         return { ok: true, branch, setAside, warning: `The session is in the session archive and its worktree was removed, but branch ${branch} was left: ${errorMessage(e)}. Recovery files are at ${worktreeRecoveryDir(target.id)}.` }
       }
@@ -703,8 +709,7 @@ export class WorktreeSessions {
       return { ok: true, branch, setAside, note: `${head} Branch ${branch} was kept${ahead ? ` because it has ${ahead} commit${ahead === 1 ? '' : 's'} the trunk lacks` : ''}.` }
     }
     try {
-      await gitBranchDelete(cwd, branch, this.host.gitTrust(target.projectId!))
-      await clearRecoveredBranchMark(cwd, branch).catch(() => {})
+      await this.deleteBranch(target.projectId, cwd, branch)
     } catch (e) {
       return { ok: true, branch, setAside, note: `${head} Branch ${branch} was left: ${errorMessage(e)}.` }
     }

@@ -284,6 +284,38 @@ describe('guard/git-start', () => {
   })
 })
 
+describe('guard/repo-programs', () => {
+  const file = 'packages/agent-host/src/sessions/x.ts'
+  it.each([
+    ['runGit(cwd, args, { allowRepoPrograms: trust.trusted === true })'],
+    ["streamGit(cwd, args, take, { ...opts, 'allowRepoPrograms': true })"],
+    ['boundGit(cwd, true)'],
+    ['git.boundGit(cwd, trusted)'],
+    ['opts.allowRepoPrograms = true'],
+    ["opts['allowRepoPrograms'] = trusted"],
+    ["import { boundGit as bind } from '../dev-services/git-exec.js'"],
+    ["export { boundGit } from './git-exec.js'"],
+  ])('reports %s', async (code) => {
+    expect(await lines(file, code, 'repo-programs')).toEqual([1])
+  })
+  it.each([
+    ['runGit(cwd, args, { input })'],
+    ['const { allowRepoPrograms } = opts'],
+    ['gitArgv(cwd, args, opts.allowRepoPrograms)'],
+    ['gitIn(cwd)'],
+    ["import type { boundGit } from './git-exec.js'"],
+  ])('does not report %s', async (code) => {
+    await quiet(file, 'repo-programs', code, 'runGit(cwd, args, { allowRepoPrograms: true })')
+  })
+  it('lets git-exec.ts and the workspace through, not a read of the same folder, and reads no test', async () => {
+    const code = 'boundGit(cwd, true)'
+    expect(await lines('packages/agent-host/src/dev-services/git-exec.ts', code, 'repo-programs')).toEqual([])
+    expect(await lines('packages/agent-host/src/dev-services/project-files.ts', code, 'repo-programs')).toEqual([])
+    expect(await lines('packages/agent-host/src/dev-services/git.ts', code, 'repo-programs')).toEqual([1])
+    expect(await lines('packages/agent-host/src/dev-services/x.test.ts', code, 'repo-programs')).toEqual([])
+  })
+})
+
 describe('guard/held-files', () => {
   const file = 'packages/agent-host/src/apps/x.ts'
   it.each([
@@ -776,8 +808,8 @@ describe('the guard rules as a set', () => {
         }
       }
     }
-    // A ceiling: lowered when a line goes, raised only by a new look's guard for the sites it starts with (#1606, #1607)
-    expect(count).toBeLessThanOrEqual(38)
+    // A ceiling: lowered when a line goes, raised only by a new guard for the sites it starts with (#1606, #1607)
+    expect(count).toBeLessThanOrEqual(41)
     expect(ARCHIVE_ALLOWED.length).toBeLessThanOrEqual(11)
     for (const a of ARCHIVE_ALLOWED) expect(a.why.length, a.text).toBeGreaterThan(10)
   })
