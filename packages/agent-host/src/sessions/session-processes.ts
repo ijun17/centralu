@@ -13,7 +13,7 @@ import type { SessionRecordHost } from './session-record.js'
 import { freshStartKey, type SessionStarts, type SessionStartsHost } from './session-start.js'
 import type { WakeRefused } from './session-texts.js'
 import { sessionDemands, unfitError } from './tool-fit.js'
-import type { WorktreeHost } from './worktree-sessions.js'
+import type { WorktreeHost } from './worktree/worktree-sessions.js'
 
 /**
  * What a session's processes reach of the session manager (#1143), typed as the manager declares each member. The manager builds it with

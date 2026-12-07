@@ -29,7 +29,7 @@ import { randomUUID } from 'node:crypto'
 import type { NormalizedEvent, SessionInfo, ToolName, TrashedSession, Attachment } from '@cc/protocol'
 import { sessionLiveDefaults } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
-import { WORKTREE_RECOVERY_MAX_BYTES, worktreeRecoveryDir } from '../dev-services/worktree-recovery.js'
+import { WORKTREE_RECOVERY_MAX_BYTES, worktreeRecoveryDir } from './worktree/worktree-recovery.js'
 import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
@@ -1113,7 +1113,7 @@ describe('worktree sessions', () => {
       const { s, managerId } = await makeChild('feat/purge-error')
       writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
       expect((await remove(s, managerId)).isError).not.toBe(true)
-      const recoveryModule = await import('../dev-services/worktree-recovery.js')
+      const recoveryModule = await import('./worktree/worktree-recovery.js')
       const cleanup = vi.spyOn(recoveryModule, 'stageWorktreeRecoveryRemoval').mockRejectedValueOnce(new Error('cannot remove recovery files'))
       const result = await wtMgr.trash.emptyTrash()
       expect(result.purged).toBe(0)
@@ -1186,7 +1186,7 @@ describe('worktree sessions', () => {
       writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
       const helper = await wtMgr.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
       wtMgr.rename(helper.id, 'helper')
-      const recoveryModule = await import('../dev-services/worktree-recovery.js')
+      const recoveryModule = await import('./worktree/worktree-recovery.js')
       const save = recoveryModule.saveWorktreeRecovery
       let release!: () => void
       const gate = new Promise<void>((resolve) => { release = resolve })
@@ -1250,7 +1250,7 @@ describe('worktree sessions', () => {
       const { s, managerId } = await makeChild('feat/purge-abort-error')
       writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
       expect((await remove(s, managerId)).isError).not.toBe(true)
-      const recoveryModule = await import('../dev-services/worktree-recovery.js')
+      const recoveryModule = await import('./worktree/worktree-recovery.js')
       const stage = recoveryModule.stageWorktreeRecoveryRemoval
       vi.spyOn(recoveryModule, 'stageWorktreeRecoveryRemoval').mockImplementationOnce(async (id) => {
         const removal = await stage(id)
@@ -1299,7 +1299,7 @@ describe('worktree sessions', () => {
     it('leaves the worktree and branch intact when recovery capture fails', async () => {
       const { s, managerId } = await makeChild('feat/capture-error')
       writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
-      const recoveryModule = await import('../dev-services/worktree-recovery.js')
+      const recoveryModule = await import('./worktree/worktree-recovery.js')
       const snapshot = vi.spyOn(recoveryModule, 'saveWorktreeRecovery').mockRejectedValueOnce(new Error('disk full'))
       expect((await remove(s, managerId)).text).toContain('disk full')
       expect(readFileSync(join(s.worktree!.path, 'wip'), 'utf8')).toBe('local\n')

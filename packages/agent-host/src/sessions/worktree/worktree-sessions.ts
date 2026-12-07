@@ -1,9 +1,9 @@
-import { saveWorktreeRecovery, clearRecoveredBranchMark, worktreeRecoveryDir } from '../dev-services/worktree-recovery.js'
-import type { WorktreeRecovery } from '../dev-services/store/trash.js'
+import { saveWorktreeRecovery, clearRecoveredBranchMark, worktreeRecoveryDir } from './worktree-recovery.js'
+import type { WorktreeRecovery } from '../../dev-services/store/trash.js'
 import { basename, dirname, join } from 'node:path'
 import { lstatSync, statSync } from 'node:fs'
-import type { ForkNote, SessionTexts } from './session-texts.js'
-import { leftText, type LeftBehind, type StartFailed } from './start-facts.js'
+import type { ForkNote, SessionTexts } from '../session-texts.js'
+import { leftText, type LeftBehind, type StartFailed } from '../start-facts.js'
 import type {
   BackgroundTask,
   NormalizedEvent,
@@ -20,11 +20,11 @@ import {
   errorMessage,
   GIT_WRITE_TIMEOUT_MS,
 } from '@cc/protocol'
-import type { SessionHandle } from '../adapters/contract.js'
-import { asObj } from '../kernel/json-value.js'
-import type { Store } from '../dev-services/store.js'
-import { gitSummary, gitRevParse, type GitIn } from '../dev-services/git.js'
-import type { ProjectFiles } from '../dev-services/project-files.js'
+import type { SessionHandle } from '../../adapters/contract.js'
+import { asObj } from '../../kernel/json-value.js'
+import type { Store } from '../../dev-services/store.js'
+import { gitSummary, gitRevParse, type GitIn } from '../../dev-services/git.js'
+import type { ProjectFiles } from '../../dev-services/project-files.js'
 import {
   gitBranchDelete,
   gitWorktreeAdd,
@@ -41,20 +41,20 @@ import {
   gitBranchRemote,
   gitFetchBranch,
   gitRemoteTips,
-} from '../dev-services/git-worktree.js'
+} from '../../dev-services/git-worktree.js'
 import {
   copyTree,
   dropEscapingLinks,
   prepareCopyTarget,
   resolveExisting,
-} from '../dev-services/fs.js'
-import { canonicalKey, canonicalPath, isInside, isMissingPathError } from '../dev-services/path-guard.js'
-import { prepareWorktreeDependencies } from '../dev-services/worktree-dependencies.js'
-import { RestartPolicy } from './restart-policy.js'
-import { rpcError, Starred } from '../kernel/rpc-error.js'
-import { durationText } from '../timing.js'
-import { realOs } from '../os/real.js'
-import { isUuid } from '../kernel/uuid.js'
+} from '../../dev-services/fs.js'
+import { canonicalKey, canonicalPath, isInside, isMissingPathError } from '../../dev-services/path-guard.js'
+import { prepareWorktreeDependencies } from './worktree-dependencies.js'
+import { RestartPolicy } from '../restart-policy.js'
+import { rpcError, Starred } from '../../kernel/rpc-error.js'
+import { durationText } from '../../timing.js'
+import { realOs } from '../../os/real.js'
+import { isUuid } from '../../kernel/uuid.js'
 
 /** How long a project's setup command may run in a new worktree, within what its provisioning has left */
 const SETUP_TIMEOUT_MS = 90_000

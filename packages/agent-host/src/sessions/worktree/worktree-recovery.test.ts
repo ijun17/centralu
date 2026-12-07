@@ -4,10 +4,10 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync,
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorMessage } from '@cc/protocol'
-import { FIXTURE_GIT_CONFIG, fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import * as gitModule from './git-exec.js'
+import { FIXTURE_GIT_CONFIG, fixtureGit, removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
+import * as gitModule from '../../dev-services/git-exec.js'
 import { clearRecoveredBranchMark, repairWorktreeRecoveryRemovals, saveWorktreeRecovery, worktreeRecoveryDir } from './worktree-recovery.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
+import { SLOW } from '../../../../../tooling/test-timing.js'
 
 const git = (cwd: string, args: string[]) => fixtureGit(cwd, [
   '-c', 'user.name=Recovery test', '-c', 'user.email=recovery@example.test', '-c', 'core.autocrlf=false', ...args,

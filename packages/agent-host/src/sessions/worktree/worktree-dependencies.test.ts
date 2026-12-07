@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process'
-import { SYMLINK_SKIP_REASON, canSymlink, itSymlink, linkDirAsync } from '../link.test-helpers.js'
+import { SYMLINK_SKIP_REASON, canSymlink, itSymlink, linkDirAsync } from '../../link.test-helpers.js'
 import { lstatSync, realpathSync, rmdirSync, symlinkSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copyWorktreeDependencies, installCommand, prepareWorktreeDependencies } from './worktree-dependencies.js'
-import { fakeTool } from '../fake-exe.test-helpers.js'
+import { fakeTool } from '../../fake-exe.test-helpers.js'
 
 let root: string
 let main: string

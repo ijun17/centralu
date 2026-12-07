@@ -4,12 +4,12 @@ import { chmod, lstat, mkdir, mkdtemp, readdir, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { errorMessage, isSessionId } from '@cc/protocol'
-import { worktreeRecoveryFolder } from '../data-dir.js'
-import { dataBytes, removeData } from './data-folder.js'
-import { gitFilterListings, runGit, type GitFilterListings, type RunGitOptions } from './git-exec.js'
-import { assertExistingPath } from './path-guard.js'
-import { realOs } from '../os/real.js'
-import type { WorktreeRecovery } from './store/trash.js'
+import { worktreeRecoveryFolder } from '../../data-dir.js'
+import { dataBytes, removeData } from '../../dev-services/data-folder.js'
+import { gitFilterListings, runGit, type GitFilterListings, type RunGitOptions } from '../../dev-services/git-exec.js'
+import { assertExistingPath } from '../../dev-services/path-guard.js'
+import { realOs } from '../../os/real.js'
+import type { WorktreeRecovery } from '../../dev-services/store/trash.js'
 
 type RepositorySnapshot = { path: string; tip: string; patch: boolean; staged: boolean; bundle: boolean; refs?: string[] }
 type Snapshot = WorktreeRecovery & { repositories: RepositorySnapshot[] }

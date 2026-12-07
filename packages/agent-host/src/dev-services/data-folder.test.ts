@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attachmentBytes } from './attachments.js'
-import { worktreeRecoveryBytes, worktreeRecoveryDir } from './worktree-recovery.js'
+import { worktreeRecoveryBytes, worktreeRecoveryDir } from '../sessions/worktree/worktree-recovery.js'
 
 /**
  * What one session's data folders take, as the session archive shows it (#204, #850 item 19), through the

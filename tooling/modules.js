@@ -27,7 +27,7 @@ export const MODULES = [
   { id: 'sessions/handoff', home: 'src/sessions/handoff/' },
   { id: 'sessions/children', home: 'src/sessions/children/' },
   { id: 'sessions/cards', home: 'src/sessions/cards/' },
-  { id: 'sessions/worktree', home: 'src/sessions/worktree/', files: ['src/dev-services/worktree-dependencies.ts', 'src/dev-services/worktree-recovery.ts', 'src/rpc/sessions/worktree/rpc.ts', 'src/sessions/worktree-sessions.ts'] },
+  { id: 'sessions/worktree', home: 'src/sessions/worktree/' },
   { id: 'sessions/assistant', home: 'src/sessions/assistant/', files: ['src/rpc/sessions/assistant/rpc.ts','src/sessions/assistant-home.ts', 'src/sessions/assistant-proposals.ts', 'src/sessions/assistant-seat.ts', 'src/sessions/assistant-slot.ts'] },
   { id: 'sessions/remote', home: 'src/sessions/remote/', files: ['src/links/linked-sessions.ts', 'src/rpc/sessions/remote/rpc.ts', 'src/sessions/linked-host.ts', 'src/sessions/remote-agents.ts', 'src/sessions/remote-sessions.ts', 'src/sessions/sessions-across.ts'] },
   { id: 'projects', home: 'src/projects/', files: ['src/dev-services/project-clone.ts', 'src/dev-services/project-files.ts', 'src/dev-services/project-folder.ts', 'src/links/pending-project-deletes.ts', 'src/rpc/projects/rpc.ts', 'src/sessions/listed-project.ts', 'src/sessions/project-creation.ts', 'src/sessions/project-lookup.ts', 'src/sessions/project-match.ts', 'src/sessions/project-registry.ts', 'src/sessions/trust-flow.ts'] },

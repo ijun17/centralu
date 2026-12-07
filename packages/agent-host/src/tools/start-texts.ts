@@ -3,7 +3,7 @@ import { call, FILL } from '../kernel/call-shape.js'
 import { firstLineOf } from '../mail/rules.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
 import type { Started, StartTexts, StartTold } from '../sessions/start-facts.js'
-import { setupProblemsShown } from '../sessions/worktree-sessions.js'
+import { setupProblemsShown } from '../sessions/worktree/worktree-sessions.js'
 import { withoutStop, quittingNow } from '../kernel/tool-answers.js'
 
 /**

@@ -1,11 +1,11 @@
 import { errorMessage } from '@cc/protocol'
 import { lstat, readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { copyTree, dropEscapingLinks, prepareCopyTarget, resolveExisting } from './fs.js'
-import { isMissingPathError } from './path-guard.js'
-import { removeData } from './data-folder.js'
-import { realOs } from '../os/real.js'
-import { durationText } from '../timing.js'
+import { copyTree, dropEscapingLinks, prepareCopyTarget, resolveExisting } from '../../dev-services/fs.js'
+import { isMissingPathError } from '../../dev-services/path-guard.js'
+import { removeData } from '../../dev-services/data-folder.js'
+import { realOs } from '../../os/real.js'
+import { durationText } from '../../timing.js'
 
 /**
  * The longest an install may run in a new worktree, within what the worktree's provisioning has left; past this, the copy.

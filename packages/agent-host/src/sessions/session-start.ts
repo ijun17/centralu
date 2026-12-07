@@ -27,7 +27,7 @@ import type { AgentTools } from './ports.js'
 import type { ToolQueries } from './tool-queries.js'
 import { codeIntelligenceKey, codeIntelligenceOff } from './session-facts.js'
 import { withTimeout } from '../timing.js'
-import { worktreeSetupNotice, type ForkBase, type WorktreeSessions } from './worktree-sessions.js'
+import { worktreeSetupNotice, type ForkBase, type WorktreeSessions } from './worktree/worktree-sessions.js'
 import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
 
 /**
