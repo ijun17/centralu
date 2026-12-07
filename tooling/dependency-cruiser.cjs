@@ -120,9 +120,10 @@ module.exports = {
       name: 'host-app-guest-pass',
       comment: 'The host app contract does not lean on the layers that call it (#81, #97).',
       severity: 'error',
-      // Except the tool contract, which the adapters own and the app contract names (adapters/contract/tool-contract.ts)
+      // A layer's RPC declarations are that layer's, in rpc/ or at its module's home. Except the tool contract, which the adapters own
+      // and the app contract names (adapters/contract/tool-contract.ts)
       from: { path: '^packages/agent-host/src/apps/', pathNot: ['^packages/agent-host/src/apps/external/'] },
-      to: { path: '^packages/agent-host/src/(sessions|dev-services|adapters)/', pathNot: '^packages/agent-host/src/adapters/contract/tool-contract\\.ts$' },
+      to: { path: '^packages/agent-host/src/(rpc/)?(sessions|dev-services|adapters)/', pathNot: '^packages/agent-host/src/adapters/contract/tool-contract\\.ts$' },
     },
     /*
      * The external app runtime (M4 A) is not a guest but **the layer that carries guests**, so
@@ -147,7 +148,7 @@ module.exports = {
       severity: 'error',
       from: { path: '^packages/agent-host/src/apps/external/' },
       to: {
-        path: '^packages/agent-host/src/(sessions|dev-services|adapters)/',
+        path: '^packages/agent-host/src/(rpc/)?(sessions|dev-services|adapters)/',
         pathNot: ['^packages/agent-host/src/dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder)\\.ts$'],
       },
     },

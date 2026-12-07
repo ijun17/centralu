@@ -43,29 +43,30 @@ describe('agents.updateSettings — no field leaks', () => {
 
 /**
  * The declaration files whose handlers still take the whole bag (rpc/declare.ts `WholeHostContext`): each module's step
- * narrows its own and takes it off this list, which only shrinks, to none at the plan's W3
+ * narrows its own and takes it off this list, which only shrinks, to none at the plan's W3. Written as full paths, which a module
+ * move rewrites when it takes a declaration file home
  */
 const WHOLE_HOST_CONTEXT = [
-  'rpc/apps/rpc.ts',
-  'rpc/host.ts',
-  'rpc/machines/rpc.ts',
-  'rpc/mail/rpc.ts',
-  'rpc/preferences/rpc.ts',
-  'rpc/projects/rpc.ts',
-  'rpc/projects/workspace/rpc.ts',
-  'rpc/sessions/archive/rpc.ts',
-  'rpc/sessions/assistant/rpc.ts',
-  'rpc/sessions/cards/rpc.ts',
-  'rpc/sessions/context/rpc.ts',
-  'rpc/sessions/handoff/rpc.ts',
-  'rpc/sessions/remote/rpc.ts',
-  'rpc/sessions/rpc.ts',
-  'rpc/sessions/worktree/rpc.ts',
-  'rpc/terminal/rpc.ts',
-  'rpc/tools.ts',
-  'rpc/updates/rpc.ts',
-  'rpc/usage/rpc.ts',
-  'rpc/window.ts',
+  'agent-host/src/rpc/apps/rpc.ts',
+  'agent-host/src/rpc/host.ts',
+  'agent-host/src/rpc/machines/rpc.ts',
+  'agent-host/src/rpc/mail/rpc.ts',
+  'agent-host/src/rpc/preferences/rpc.ts',
+  'agent-host/src/rpc/projects/rpc.ts',
+  'agent-host/src/rpc/projects/workspace/rpc.ts',
+  'agent-host/src/rpc/sessions/archive/rpc.ts',
+  'agent-host/src/rpc/sessions/assistant/rpc.ts',
+  'agent-host/src/rpc/sessions/cards/rpc.ts',
+  'agent-host/src/rpc/sessions/context/rpc.ts',
+  'agent-host/src/rpc/sessions/handoff/rpc.ts',
+  'agent-host/src/rpc/sessions/remote/rpc.ts',
+  'agent-host/src/rpc/sessions/rpc.ts',
+  'agent-host/src/rpc/sessions/worktree/rpc.ts',
+  'agent-host/src/rpc/terminal/rpc.ts',
+  'agent-host/src/rpc/tools.ts',
+  'agent-host/src/rpc/updates/rpc.ts',
+  'agent-host/src/rpc/usage/rpc.ts',
+  'agent-host/src/rpc/window.ts',
 ]
 
 describe('the declarations', () => {
@@ -76,7 +77,7 @@ describe('the declarations', () => {
       .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
       .filter((f) => readFileSync(join(src, f), 'utf8').includes('  declare('))
     expect(declaring.length).toBeGreaterThan(0)
-    expect(declaring.filter((f) => readFileSync(join(src, f), 'utf8').includes('WholeHostContext')).sort()).toEqual(WHOLE_HOST_CONTEXT)
+    expect(declaring.filter((f) => readFileSync(join(src, f), 'utf8').includes('WholeHostContext')).map((f) => `agent-host/src/${f}`).sort()).toEqual([...WHOLE_HOST_CONTEXT].sort())
   })
 })
 
