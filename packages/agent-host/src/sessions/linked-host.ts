@@ -12,7 +12,8 @@ const HOST_READ_MAX_LINES = 200
 const HOST_RECALL_MAX_HITS = 50
 
 /** What the linked-machine side reaches of the session manager (#1143), read through the manager's getters when used */
-export type LinkedHostHost = Pick<SessionTrashHost, 'delegationFlow'> & Pick<LocalPortsHost, 'sessionReads' | 'meta' | 'store'>
+export type LinkedHostHost = Pick<SessionTrashHost, 'delegationFlow'> &
+  Pick<LocalPortsHost, 'sessionReads' | 'meta' | 'store'> & { readonly layout: { handedOff(from: string, to: string): void } }
 
 /** This host as a linked machine's hub and as a hub's linked machine (#82, #1038): what a hub's Assistant reads of this host's sessions */
 export class LinkedHost {
@@ -39,8 +40,12 @@ export class LinkedHost {
     return this.host.delegationFlow.remote.of(sessionId)?.callerId
   }
 
-  /** A linked machine's event, as the hub relays it to its windows: a child it started deleted there, or a machine whose link is back (#1038) */
+  /**
+   * A linked machine's event, as the hub relays it to its windows: a child it started deleted there, or a machine whose link is back
+   * (#1038); a session handed off there, whose panel in this hub's grid the successor takes
+   */
   observeLinked(e: LinkedEvent): void {
+    if (e.type === 'session_handed_off' && typeof e.sessionId === 'string' && typeof e.to === 'string') this.host.layout.handedOff(e.sessionId, e.to)
     this.host.delegationFlow.remote.observe(e)
   }
 

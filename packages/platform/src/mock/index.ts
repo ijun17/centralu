@@ -1,5 +1,5 @@
 import { defaultCapabilities } from '../capabilities.js'
-import { changedFileCount, type DevTab, type NormalizedEvent, type SavedCommand } from '@cc/protocol/client'
+import { changedFileCount, gridWithSuccessor, type DevTab, type NormalizedEvent, type SavedCommand } from '@cc/protocol/client'
 import type { AgentPort, DiagnosticsPort, Platform } from '../ports/index.js'
 import { AgentVersionsMock } from './agent-versions.js'
 import { AppReachMock } from './app-reach.js'
@@ -70,7 +70,10 @@ export class MockPlatform implements Platform {
   private readonly terminalsMock = new TerminalsMock(this.clock, this.projectStore)
   private readonly commandsMock = new CommandsMock(this.clock, this.terminalsMock)
   private readonly filesMock = new FilesMock()
-  private readonly handoffMock = new HandoffMock(this.store)
+  private readonly handoffMock = new HandoffMock(this.store, this.projectStore, () => this.agents, this.forward, (from, to) => {
+    const grid = gridWithSuccessor(this.gridMock.gridPanels, from, to)
+    if (grid) this.gridMock.gridPanels = grid
+  })
   private readonly updatesMock = new UpdatesMock(this.clock, this.forward)
   private readonly hostRequestsMock = new HostRequestsMock(this.clock, this.forward)
   private readonly keeperMock = new KeeperMock(this.updatesMock)
@@ -230,6 +233,7 @@ export class MockPlatform implements Platform {
   // handoff.ts
   get handoffNotes() { return this.handoffMock.handoffNotes }
   set handoffNotes(value: HandoffMock['handoffNotes']) { this.handoffMock.handoffNotes = value }
+  set handoffUnknown(value: boolean) { this.handoffMock.handoffUnknown = value }
 
   // external-sessions.ts
   get externalSessions() { return this.externalSessionsMock.externalSessions }

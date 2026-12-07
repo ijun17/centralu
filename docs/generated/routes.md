@@ -105,6 +105,7 @@ Goes to the machine named by the prefix of `sessionId`.
 - `agents.deleteSession`
 - `agents.exportHandoffRecord`
 - `agents.forkConversation`: answer rewritten
+- `agents.handoff`: answer rewritten
 - `agents.interrupt`
 - `agents.respondApproval`
 - `agents.restartSession`: answer rewritten

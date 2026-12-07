@@ -1,4 +1,4 @@
-import { SessionInfo, parseTolerant, type NormalizedEvent } from '@cc/protocol/client'
+import { SessionInfo, gridWithSuccessor, parseTolerant, type NormalizedEvent } from '@cc/protocol/client'
 import { sessionPanelId, withPanel } from '@cc/core'
 import type { StoreGet, StoreSet } from '../state.js'
 import { forgetSessions, liveEventWatchers, replayPendingEvents, sessionFromInfo } from '../sessionList.js'
@@ -81,6 +81,16 @@ export function sessionListEvent(e: NormalizedEvent, sessionId: string, set: Sto
       const cur = s.sessions[sessionId]
       return cur ? { sessions: { ...s.sessions, [sessionId]: { ...cur, starred: e.starred } } } : {}
     })
+    return true
+  }
+
+  /*
+   * A window's handoff made `to` from this session (`agents.handoff`): its grid panel moves before the original goes, so it does not
+   * flicker. On this screen only: the host moved it in the stored grid, which a window writing its own copy back would undo
+   */
+  if (e.type === 'session_handed_off') {
+    const grid = gridWithSuccessor(get().gridPanels, sessionId, e.to)
+    if (grid) set({ gridPanels: grid })
     return true
   }
 

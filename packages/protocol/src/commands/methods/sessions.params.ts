@@ -95,6 +95,12 @@ export const sessionsParams = {
     /** The successor's tool, for the transcript header's `codex → claude` */
     toTool: ToolName.optional(),
   }),
+  /** The window's handoff in one call (R4, docs/protocol.md §3); an older host answers "Unknown method", and the window takes the steps */
+  'agents.handoff': z.object({
+    sessionId: SessionId,
+    tool: ToolName,
+    deleteOld: z.boolean().default(false),
+  }),
   /**
    * Where the agent will compact itself at its next start, as its host decides (its setting, over the model's window).
    * `tokens` null: nothing passed (off, or the window not read yet). An older host's "Unknown method" reads as not set.

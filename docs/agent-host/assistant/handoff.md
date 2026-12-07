@@ -13,10 +13,10 @@ session takes the original's children over as it is created, before its first tu
 | Mail | Kept original: what the moved children sent it, and the needs-reply mail it sent them (their task mail included), so their replies go to the successor (`Handoffs.handOver`, fact `handedOver`). Removed original: every unsettled row and unread mail it holds | The rest of an original that stays, which is still there to read and answer it |
 | Its apps (`session_apps`) | **Copied**, before the new session's process starts, except an "Allow once" answer, which is copied only when the original goes | Its own copy |
 | The note, the name and the preset | The note is the new session's first message; it takes the original's settings, preset and star | The conversation and its history |
-| The original itself | | It stays, unless the window removes it as a last step (`removesOriginal`, the window's default since #1477). `handoff_session` never removes it |
+| The original itself | | It stays, unless the window's handoff removes it as a last step (`agents.handoff` with `deleteOld`, which sends `removesOriginal`; the window's default since #1477). `handoff_session` never removes it |
 
 - **Scope** (`kept`, `goes`, `removed`). A handoff that removes the original says so at creation (`handoff.removesOriginal`:
-  `goes`), and all its unsettled mail moves in the same transaction; the window removes the original as a separate,
+  `goes`), and all its unsettled mail moves in the same transaction; the window's handoff (`agents.handoff`) removes the original as a separate,
   last step, so if that fails both sessions stand and the children are with the session the person works in. **An
   original removed later** (a handoff that kept it, then an archive or delete) gives what it still has to the session
   that inherited its handoff, in `trashSessionOnce` (`sessions/session-trash.ts`, scope `removed`): the children it
@@ -49,7 +49,7 @@ session takes the original's children over as it is created, before its first tu
   the Assistant handed it off). Its later `sessions` stop or archive of a moved child is refused as of a session it did
   not start.
 - **Who may hand over** is not checked here: `moveChildren` trusts its caller. Two callers reach it through
-  `createSession`: the person's handoff (the window's RPC) and the Assistant's `handoff_session`, after
+  `createSession`: the person's handoff (`agents.handoff`, `HandoffFlow.forWindow`) and the Assistant's `handoff_session`, after
   `HandoffFlow` has checked its authority over the original ([handoff-session-and-projectless.md](handoff-session-and-projectless.md)). Any other agent-facing path must check its
   authority the same way first.
 - **Atomic**: everything stored moves in one transaction (`Store.moveChildren`); the host's memory follows after the

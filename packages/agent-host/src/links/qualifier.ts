@@ -359,6 +359,9 @@ export class Qualifier {
       }
       case 'handoff':
         return { ...base, fromSessionId: this.maybeId(e.fromSessionId) }
+      // The successor too is that machine's session: a grid panel moves to it as the hub's windows know it
+      case 'session_handed_off':
+        return { ...base, to: this.maybeId(e.to) }
       // A mail line live, as `payload` qualifies it stored
       case 'notice':
         return 'mail' in e ? { ...base, mail: this.delivered(e.mail) } : base

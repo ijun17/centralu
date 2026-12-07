@@ -136,6 +136,9 @@ class WebAgentPort implements AgentPort {
   async exportHandoffRecord(sessionId: string, toTool?: ToolName) {
     return this.rpc.call('agents.exportHandoffRecord', { sessionId, toTool })
   }
+  async handoff(sessionId: string, opts: { tool: ToolName; deleteOld: boolean }) {
+    return this.rpc.call('agents.handoff', { sessionId, ...opts })
+  }
   async mcpProposals() {
     return this.rpc.call('agents.mcpProposals', {})
   }

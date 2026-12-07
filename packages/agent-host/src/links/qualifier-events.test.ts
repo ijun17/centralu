@@ -40,3 +40,12 @@ describe('the origin a linked machine says a turn ran for', () => {
     expect(q.event({ type: 'state_change', sessionId: 's1', state: 'working' })).toEqual({ type: 'state_change', sessionId: 'm1.s1', state: 'working' })
   })
 })
+
+// R4: a hub's window hands off a linked machine's session there, and moves its grid panel by this event, both ids as it knows them
+describe("a linked machine's handoff", () => {
+  const q = new Qualifier('m1', 1)
+
+  it('qualifies both the original and the successor', () => {
+    expect(q.event({ type: 'session_handed_off', sessionId: 's1', to: 's2' })).toEqual({ type: 'session_handed_off', sessionId: 'm1.s1', to: 'm1.s2' })
+  })
+})

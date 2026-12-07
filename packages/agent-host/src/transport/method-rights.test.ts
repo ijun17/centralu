@@ -48,6 +48,17 @@ describe('the method classification (#1405)', () => {
     for (const m of asks) expect(limitedRight(METHOD_RIGHTS, m, {}), m).toBe('asks')
   })
 
+  /*
+   * The window's handoff (R4, Fable r9 H1) may archive the original, and the successor takes a preset its params do not carry,
+   * so it asks without reading them: everyday, or a rule on its params, would let a limited caller hand off a session under the
+   * default preset and keep the original with no card
+   */
+  it('asks for every handoff, whatever its params say', () => {
+    expect(DECLARATIONS.find((d) => d.method === 'agents.handoff')?.rights).toBe('asks')
+    expect(conditionalRight(METHOD_RIGHTS, 'agents.handoff')).toBe(false)
+    expect(limitedRight(METHOD_RIGHTS, 'agents.handoff', { sessionId: 's1', tool: 'claude', deleteOld: false })).toBe('asks')
+  })
+
   it("keeps the owner's orchestration calls everyday (owner, 2026-10-21)", () => {
     for (const m of ['agents.createSession', 'agents.send', 'sessions.rename', 'sessions.list', 'agents.listExternalSessions', 'agents.setSleepPolicy', 'trash.list'])
       expect(limitedRight(METHOD_RIGHTS, m, { projectId: 'p1', tool: 'claude' }), m).toBe('everyday')

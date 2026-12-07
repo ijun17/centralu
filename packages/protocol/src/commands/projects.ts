@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ToolName } from '../entities.js'
+import { listedModel, ToolName, type ModelOption } from '../entities.js'
 import { machineField } from './machine-fields.js'
 
 /** `command` is the identity (run ledger, PTY registry, log buffer); `label` only shows, always beside the command */
@@ -15,6 +15,22 @@ export const ToolDefaults = z.object({
   effort: z.string().nullable().default(null),
 })
 export type ToolDefaults = z.infer<typeof ToolDefaults>
+
+/**
+ * A project's remembered model for a tool only if the tool still offers it (#107): a retired one kills the session with a 400.
+ * Effort goes with its model. An unread list (`supported: false`, or a read that failed) drops nothing: failing to ask is not
+ * "it does not exist". The window's new session and the host's handoff both take a successor's model by it
+ */
+export async function usableDefaults(
+  saved: ToolDefaults | undefined,
+  models: () => Promise<{ supported: boolean; models: readonly ModelOption[] }>,
+): Promise<ToolDefaults> {
+  const none: ToolDefaults = { model: null, effort: null }
+  if (!saved?.model) return saved ?? none
+  const listed = await models().catch(() => ({ supported: false, models: [] }))
+  if (!listed.supported || listed.models.length === 0) return saved
+  return listedModel(listed.models, saved.model) ? saved : none
+}
 
 export const ProjectInfo = z.object({
   id: z.string(),

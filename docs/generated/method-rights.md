@@ -143,6 +143,7 @@ With the limited credential: waits for the person's card in the window and runs 
 - `agents.archiveIfAtRest`
 - `agents.deleteAssistantSkill`
 - `agents.deleteSession`
+- `agents.handoff`
 - `agents.installTool`
 - `agents.signIn`
 - `apps.remove`

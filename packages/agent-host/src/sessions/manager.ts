@@ -929,6 +929,7 @@ export class SessionManager {
         return self.trash
       },
       modelsWithin: (...a) => self.toolQueries.modelsWithin(...a),
+      listModels: (...a) => self.toolQueries.listModels(...a),
       moveChildren: (...a) => self.handoffChildren.moveChildren(...a),
       notBeingRemoved: (...a) => self.notBeingRemoved(...a),
       observeCommit: (...a) => self.events.observeCommit(...a),
@@ -979,6 +980,7 @@ export class SessionManager {
       },
       sessionsInside: (...a) => self.sessionsInside(...a),
       sessionOf: (...a) => self.sessionOf(...a),
+      setStarred: (...a) => self.setStarred(...a),
       settingFilesFor: (...a) => self.launchInputs.settingFilesFor(...a),
       settleState: (...a) => self.events.settleState(...a),
       linkedChild: (sessionId) => self.delegationFlow.remote.named(sessionId),
@@ -1027,6 +1029,9 @@ export class SessionManager {
       },
       get worktrees() {
         return self.worktrees
+      },
+      get layout() {
+        return self.layout
       },
     })
   }
@@ -1181,6 +1186,11 @@ export class SessionManager {
 
   setStarred(...a: Parameters<SessionSettings['setStarred']>): ReturnType<SessionSettings['setStarred']> {
     return this.sessionSettings.setStarred(...a)
+  }
+
+  /** `HandoffFlow.forWindow` (handoff-flow.ts): the window's handoff in one call */
+  handoff(...a: Parameters<HandoffFlow['forWindow']>): ReturnType<HandoffFlow['forWindow']> {
+    return this.handoffFlow.forWindow(...a)
   }
 
   /**

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PRESET_ASKS, asksAbout, sessionLiveDefaults, type PresetAction, type SessionInfo } from '@cc/protocol'
+import { PRESET_ASKS, asksAbout, sessionLiveDefaults, type ModelOption, type PresetAction, type SessionInfo, type ToolDefaults } from '@cc/protocol'
 import type { HostAskAnswer } from './host-cards.js'
 import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
@@ -17,6 +17,9 @@ let created: Parameters<HandoffFlowHost['createSession']>[0][]
 let answer: HostAskAnswer
 let auto: boolean
 let host: HandoffFlowHost
+/** The project's remembered settings by tool, and what its tool lists */
+let defaults: Record<string, ToolDefaults>
+let listed: ModelOption[]
 
 const target = (extra: Partial<SessionInfo> = {}): SessionInfo => ({
   ...sessionLiveDefaults(),
@@ -32,6 +35,8 @@ beforeEach(() => {
   created = []
   answer = 'allow'
   auto = false
+  defaults = {}
+  listed = []
   host = {
     meta,
     sessionTexts: SESSION_TEXTS,
@@ -48,7 +53,6 @@ beforeEach(() => {
       steps.push(`card ${detail.kind}`)
       return answer
     },
-    cwdFor: (m) => `/work/${m.projectId}`,
     exportHandoffRecord: async (id, tool) => {
       steps.push(`record ${id} ${tool}`)
       return { text: 'the record', path: '/data/handoff/p1/t1.md' }
@@ -59,6 +63,18 @@ beforeEach(() => {
       return target({ id: 'heir', name: 'New session', tool: params.tool })
     },
     rename: (id, name) => void steps.push(`rename ${id} ${name}`),
+    cwdOf: (projectId) => `/work/${projectId}`,
+    sessionOf: (id) => {
+      const m = meta.get(id)
+      if (!m) throw new Error(`Session not found: ${id}`)
+      return m
+    },
+    store: { projects: { projectToolDefaults: () => defaults } },
+    listModels: async () => ({ supported: listed.length > 0, models: listed }),
+    emit: (e) => void steps.push(e.type === 'session_handed_off' ? `handed off ${e.sessionId} -> ${e.to}` : e.type),
+    layout: { handedOff: (from, to) => void steps.push(`grid ${from} -> ${to}`) },
+    setStarred: (id, starred) => void steps.push(`star ${id} ${starred}`),
+    trash: { trashSession: async (id, worktree, external) => void steps.push(`archive ${id} worktree:${worktree} external:${external}`) },
   }
 })
 afterEach(() => {
@@ -84,7 +100,7 @@ describe('from the record', () => {
     })
     expect(created[0]!.initialPrompt).toContain('keep the tests green')
     // The original's one line is written as the successor is made, with what moved (#2360): the flow gives its words
-    expect(created[0]!.handedOffBy('heir')).toEqual({ by: 'Assistant', tool: 'claude', successorId: 'heir' })
+    expect(created[0]!.handedOffBy!('heir')).toEqual({ by: 'Assistant', tool: 'claude', successorId: 'heir' })
   })
 
   it('to another tool, carries none of the tool-specific settings', async () => {
@@ -303,5 +319,94 @@ describe('the checks and the card', () => {
     expect(created).toHaveLength(1)
     host.exportHandoffRecord = async () => ({ text: 'the record', path: '/p' })
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: true })
+  })
+})
+
+// The window's handoff in one call (`agents.handoff`, R4): the steps the window took one by one, in the window's order
+describe("the window's handoff", () => {
+  it('makes the successor, names it, tells the windows, then takes the star off the original and archives it, last', async () => {
+    meta.set('t1', target({ starred: true }))
+    const heir = await flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)
+    expect(heir.id).toBe('heir')
+    expect(steps).toEqual([
+      'record t1 claude', 'create', 'rename heir Long run', 'grid t1 -> heir', 'handed off t1 -> heir', 'star t1 false', 'archive t1 worktree:false external:true',
+    ])
+    expect(created[0]).toMatchObject({
+      projectId: 'p1', cwd: '/work/p1', tool: 'claude', model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority', permissionPreset: 'ask',
+      handoff: { from: 'Long run', note: 'the record', fromSessionId: 't1', removesOriginal: true },
+      personsPick: true,
+    })
+    expect(created[0]).not.toHaveProperty('initialFrom')
+    expect(created[0]!.initialPrompt).toContain('/data/handoff/p1/t1.md')
+  })
+
+  it('keeps the original when asked to, and a call not from the window is not the person\'s pick', async () => {
+    await flowOf().forWindow('t1', { tool: 'claude', deleteOld: false }, false)
+    expect(steps).toEqual(['record t1 claude', 'create', 'rename heir Long run', 'grid t1 -> heir', 'handed off t1 -> heir'])
+    expect(created[0]!.handoff).not.toHaveProperty('removesOriginal')
+    expect(created[0]).not.toHaveProperty('personsPick')
+  })
+
+  it("to another tool, starts with the project's remembered settings for it while the tool still lists the model (#107)", async () => {
+    defaults = { codex: { model: 'gpt-5', effort: 'medium' } }
+    listed = [{ id: 'gpt-5', label: 'GPT-5', efforts: ['medium'], defaultEffort: null, tiers: [] }]
+    await flowOf().forWindow('t1', { tool: 'codex', deleteOld: false }, true)
+    expect(created[0]).toMatchObject({ tool: 'codex', model: 'gpt-5', effort: 'medium' })
+    for (const k of ['verbosity', 'serviceTier']) expect(created[0]).not.toHaveProperty(k)
+
+    // A model the tool no longer lists is dropped with its effort
+    listed = [{ id: 'gpt-6', label: 'GPT-6', efforts: [], defaultEffort: null, tiers: [] }]
+    created = []
+    await flowOf().forWindow('t1', { tool: 'codex', deleteOld: false }, true)
+    expect(created[0]!.model).toBeUndefined()
+    expect(created[0]!.effort).toBeUndefined()
+  })
+
+  it("is the Assistant's rule too: its successor on another tool takes the project's remembered settings", async () => {
+    quiet()
+    defaults = { codex: { model: 'gpt-5', effort: 'medium' } }
+    listed = [{ id: 'gpt-5', label: 'GPT-5', efforts: ['medium'], defaultEffort: null, tiers: [] }]
+    await flowOf().handoff('orch', meta.get('t1')!, { tool: 'codex' })
+    expect(created[0]).toMatchObject({ tool: 'codex', model: 'gpt-5', effort: 'medium', cwd: '/work/p1' })
+  })
+
+  it("refuses what no one may hand off, in the words the Assistant gets, and starts nothing", async () => {
+    meta.set('t1', target({ worktree: { path: '/work/p1-wt', branch: 'wt', base: 'main' } }))
+    await expect(flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow('"Long run" works in a worktree, and worktree sessions cannot hand off yet: merge or delete it first.')
+    meta.set('t1', target({ appId: 'weather' }))
+    await expect(flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow(/is not a project's ordinary session/)
+    expect(steps).toEqual([])
+  })
+
+  it('hands a session off once at a time: a second call while one runs is refused, and the session is free once it ends', async () => {
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    const record = host.exportHandoffRecord
+    host.exportHandoffRecord = async (id, tool) => (await held, record(id, tool))
+    const flow = flowOf()
+    const first = flow.forWindow('t1', { tool: 'claude', deleteOld: true }, true)
+    await expect(flow.forWindow('t1', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow('"Long run" is already being handed off.')
+    release()
+    await first
+    expect(created).toHaveLength(1)
+    host.exportHandoffRecord = record
+    meta.set('t1', target())
+    await flow.forWindow('t1', { tool: 'claude', deleteOld: false }, true)
+    expect(created).toHaveLength(2)
+  })
+
+  it('reads the star after the record is built: one put on meanwhile is taken off with the original', async () => {
+    const record = host.exportHandoffRecord
+    host.exportHandoffRecord = async (id, tool) => (meta.set('t1', target({ starred: true })), record(id, tool))
+    await flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)
+    expect(steps).toContain('star t1 false')
+  })
+
+  it('archives nothing when the successor cannot start: both stay', async () => {
+    host.createSession = async () => {
+      throw new Error('Could not start claude session')
+    }
+    await expect(flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow('Could not start claude session')
+    expect(steps).toEqual(['record t1 claude'])
   })
 })

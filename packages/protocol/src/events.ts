@@ -365,6 +365,8 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
   // A session the host made itself (an adopted worktree orphan's manager, create_session); a UI's own comes in its RPC
   // answer. Events of a session not yet registered wait in pendingEvents until this arrives
   z.object({ ...base, type: z.literal('session_created'), session: z.unknown() }),
+  // The window's handoff (`agents.handoff`) made `to` from this session, before the original is archived: a grid panel moves to it
+  z.object({ ...base, type: z.literal('session_handed_off'), to: z.string() }),
   // A handoff moved the original's children to the session that took over
   z.object({
     ...base,

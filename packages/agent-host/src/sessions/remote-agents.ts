@@ -42,7 +42,7 @@ type StoredRemoteAgent = RemoteAgent & { owed?: unknown; whose?: unknown; given?
 const LEGACY = ['owed', 'whose', 'given', 'queued', 'sent', 'turn'] as const
 
 /** A machine's event as the hub relays it to its windows (qualified, links.ts): only the fields `RemoteAgents.observe` reads */
-export type LinkedEvent = { type: string; sessionId?: unknown; machineId?: unknown }
+export type LinkedEvent = { type: string; sessionId?: unknown; machineId?: unknown; to?: unknown }
 
 /** Where the hub keeps its children on linked machines: one app setting, so an older build leaves it alone */
 export const REMOTE_AGENTS_KEY = 'remote_agents'

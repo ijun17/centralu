@@ -112,7 +112,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | sessions/handoff | 3 |
 | mail | window | 1 |
 | mcp | apps | 31 |
-| mcp | base/agents | 10 |
+| mcp | base/agents | 9 |
 | mcp | base/kernel | 90 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 1 |
@@ -127,6 +127,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | sessions/cards | 1 |
 | mcp | sessions/children | 5 |
 | mcp | sessions/context | 2 |
+| mcp | sessions/handoff | 1 |
 | mcp | sessions/worktree | 1 |
 | mcp | updates | 1 |
 | mcp | usage | 1 |
@@ -240,7 +241,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/context | base/store | 2 |
 | sessions/context | window | 1 |
 | sessions/handoff | base/agents | 2 |
-| sessions/handoff | base/kernel | 5 |
+| sessions/handoff | base/kernel | 9 |
 | sessions/handoff | base/lifecycle | 2 |
 | sessions/handoff | base/link | 1 |
 | sessions/handoff | base/store | 3 |
@@ -422,6 +423,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | mcp | sessions/cards | 1 |
 | module-front-door | mcp | sessions/children | 6 |
 | module-front-door | mcp | sessions/context | 1 |
+| module-front-door | mcp | sessions/handoff | 1 |
 | module-front-door | mcp | sessions/worktree | 1 |
 | module-front-door | mcp | updates | 1 |
 | module-front-door | mcp | usage | 1 |
@@ -672,7 +674,7 @@ other's port is no cycle.
 | mail port | base/kernel | 1 |
 | mail port | base/store | 1 |
 | mcp | apps | 31 |
-| mcp | base/agents | 10 |
+| mcp | base/agents | 9 |
 | mcp | base/kernel | 90 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 1 |
@@ -682,7 +684,7 @@ other's port is no cycle.
 | mcp | mail port | 6 |
 | mcp | preferences | 3 |
 | mcp | projects | 8 |
-| mcp | sessions | 26 |
+| mcp | sessions | 27 |
 | mcp | updates | 1 |
 | mcp | usage | 1 |
 | preferences | base/agents | 2 |
@@ -704,7 +706,7 @@ other's port is no cycle.
 | projects | window | 3 |
 | sessions | apps | 17 |
 | sessions | base/agents | 43 |
-| sessions | base/kernel | 52 |
+| sessions | base/kernel | 56 |
 | sessions | base/lifecycle | 28 |
 | sessions | base/link | 13 |
 | sessions | base/os | 12 |

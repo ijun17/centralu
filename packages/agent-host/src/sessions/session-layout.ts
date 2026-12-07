@@ -1,5 +1,5 @@
 import type { GridPanel, SessionInfo } from '@cc/protocol'
-import { appKeyOf } from '@cc/protocol'
+import { appKeyOf, gridWithSuccessor } from '@cc/protocol'
 import type { DelegationHost } from './delegation-host.js'
 
 /**
@@ -91,6 +91,12 @@ export class SessionLayout {
     }
     this.host.store.grid.setGridView(clean, remote, (p) => (projects.has(p.projectId ?? '') ? null : appMachine(p)))
     return clean
+  }
+
+  /** A handoff's successor takes its original's panel (#78) in the stored grid, here or as the hub hears a machine's; windows only redraw */
+  handedOff(from: string, to: string): void {
+    const grid = gridWithSuccessor(this.grid(), from, to)
+    if (grid) this.setGridView(grid)
   }
 
   /** Whether a machine-qualified id names a session of a linked machine the hub knows (#82). None without links */

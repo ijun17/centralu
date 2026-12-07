@@ -88,6 +88,8 @@ export interface AgentPort {
   ): Promise<{ path: string; branch: string; dirty: boolean; changedFiles: number; more?: boolean; unknown?: boolean } | null>
   /** A dead agent's handoff (#78), made without its tool; written to the data folder's notes (absolute `path`) */
   exportHandoffRecord(sessionId: string, toTool?: ToolName): Promise<{ text: string; path: string }>
+  /** The handoff in one call (`agents.handoff`), on the session's own machine; an older host answers "Unknown method" */
+  handoff(sessionId: string, opts: { tool: ToolName; deleteOld: boolean }): Promise<{ heir: SessionInfo }>
   mcpProposals(): Promise<{ proposals: { name: string; command: string; args: string[]; why?: string }[] }>
   /** Approving registers it and restarts the Assistant */
   resolveMcpProposal(name: string, approve: boolean): Promise<void>

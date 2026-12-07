@@ -448,6 +448,26 @@ describe('a hub linked to another host (#82)', () => {
     expect(back.unreachable).toBeUndefined()
   })
 
+  it("moves a handed-off session's grid panel to its successor in the stored grid, on a linked machine as here", async () => {
+    const remote = await remoteHost(0)
+    const p = await trustedProject(remote.mgr, folder())
+    const hub = await hubHost(() => lineFor(remote.port))
+    await eventually(() => status(hub) === 'connected')
+    const u = await ui(hub.port)
+    const there = await u.call('agents.createSession', { projectId: `m1.${p.id}`, cwd: p.path, tool: 'claude' })
+    const own = await trustedProject(hub.mgr, folder())
+    const here = await u.call('agents.createSession', { projectId: own.id, cwd: own.path, tool: 'claude' })
+    await u.call('sessions.list')
+    const panels = [{ kind: 'session', sessionId: there.id }, { kind: 'session', sessionId: here.id }]
+    expect(await u.call('grid.set', { panels })).toEqual(panels)
+
+    const { heir: thereHeir } = await u.call('agents.handoff', { sessionId: there.id, tool: 'claude', deleteOld: false })
+    const { heir: hereHeir } = await u.call('agents.handoff', { sessionId: here.id, tool: 'claude', deleteOld: false })
+    expect(thereHeir.id).toMatch(/^m1\./)
+    const moved = [{ kind: 'session', sessionId: thereHeir.id }, { kind: 'session', sessionId: hereHeir.id }]
+    await eventually(async () => JSON.stringify(await u.call('grid.get', { tagged: true })) === JSON.stringify(moved))
+  })
+
   it('keeps the links and the mirror in its store: a restarted hub lists an away machine’s sessions at once', async () => {
     const remote = await remoteHost(0, seeded([['w1', 'worker', true]]).store)
     const hubStore = new Store()

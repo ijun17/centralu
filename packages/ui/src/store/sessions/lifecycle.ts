@@ -1,7 +1,6 @@
 import { APP_ARRIVAL_ID_PREFIX, isAppArrivalId } from '@cc/core'
-import { NEW_SESSION_PRESET, errorMessage, listedModel, type ToolDefaults, type ToolName } from '@cc/protocol/client'
+import { NEW_SESSION_PRESET, errorMessage, usableDefaults } from '@cc/protocol/client'
 import { markRead as markReadPure, rename as renamePure } from '@cc/core'
-import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { ifSessionStill, inOrder, stillInOrder } from '../patch.js'
 import { writingProject } from '../projects.js'
@@ -10,28 +9,6 @@ import { bumpChatKeysAbove, messagesToChat, nextChatKey, type ChatItem } from '.
 
 /** Where an archived session went; the toast has no action, as nothing brings a session back */
 const archivedToast = (name: string) => `Archived ${name} · Settings → Archive keeps it`
-
-/**
- * The remembered model only if the tool still offers it (#107): a retired one kills the session with a 400. An unread
- * list (`supported: false`) drops nothing. Effort goes with its model, a handle on it (`ModelOption.efforts`).
- */
-async function usableDefaults(
-  platform: Platform,
-  tool: ToolName,
-  saved: ToolDefaults | undefined,
-  /** The project's machine (#82): the models are the ones its own CLI offers */
-  machine?: string | null,
-): Promise<ToolDefaults> {
-  const none: ToolDefaults = { model: null, effort: null }
-  if (!saved?.model) return saved ?? none
-  try {
-    const { supported, models } = await platform.agents.models(tool, machine)
-    if (!supported || models.length === 0) return saved
-    return listedModel(models, saved.model) ? saved : none
-  } catch {
-    return saved // Same reason as above — failing to ask is not the same as "does not exist"
-  }
-}
 
 /** Projects with a one-click start (`startSessionNow`) in flight: a re-entry guard, nothing to draw from it */
 const startingNow = new Set<string>()
@@ -119,7 +96,8 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     const project = get().projects[projectId]!
     const tool = opts?.tool ?? project.defaultTool ?? get().tools[0]?.name ?? ''
     // Only this tool's memory (#107): one model per project would refill what a tool-switching handoff clears
-    const remembered = await usableDefaults(platform, tool, project.defaultModels?.[tool], project.machine)
+    // The project's machine (#82): the models are the ones its own CLI offers
+    const remembered = await usableDefaults(project.defaultModels?.[tool], () => platform.agents.models(tool, project.machine))
     // The host records the tool as this project's default while it makes the session (#719): a list read must not undo it
     const info = await writingProject(
       projectId,

@@ -103,6 +103,73 @@ describe('handing off and starting fresh', () => {
     expect(useStore.getState().focusedSessionId).toBe(heir.id)
   })
 
+  // R4: the host says `session_handed_off` before the original goes, so the panel never shows a session that is gone
+  it('moves the panel on the event, before the original leaves the list, and the window makes the one call', async () => {
+    const mock = new MockPlatform()
+    const proj = await trustedProject(mock, '/tmp/ho-ev')
+    mock.sessions.set('ho-e1', sessionInfo('ho-e1', { projectId: proj.id, name: 'Watched' }))
+    await mock.agents.setGridView([sessionGridPanel('ho-e1')])
+    await useStore.getState().attach(mock)
+    const calls = vi.spyOn(mock.agents, 'handoff')
+    let gridWhenGone: unknown = null
+    const stop = useStore.subscribe((st, prev) => {
+      if (prev.sessions['ho-e1'] && !st.sessions['ho-e1']) gridWhenGone = st.gridPanels
+    })
+
+    await useStore.getState().handoffSession('ho-e1', { tool: 'claude', deleteOld: true })
+    stop()
+
+    expect(calls.mock.calls).toEqual([['ho-e1', { tool: 'claude', deleteOld: true }]])
+    const heir = [...mock.sessions.values()].find((r) => r.name === 'Watched')!
+    expect(gridWhenGone).toEqual([sessionGridPanel(heir.id)])
+    expect(useStore.getState().focusedSessionId).toBe(heir.id)
+    expect(useStore.getState().toast).toBe('Handed off: Watched')
+  })
+
+  /*
+   * An older host, or a hub's linked machine of an older build (the hub routes the call there, and that machine answers it
+   * as unknown), has no `agents.handoff`: the window takes the steps one by one, as before
+   */
+  it.each([
+    ['an older host', 'Unknown method: agents.handoff. This Centralu host does not have it; the window may be from another build.'],
+    ['a linked machine of an older build, through the hub', 'Unknown method: agents.handoff'],
+  ])('falls back to the steps on %s', async (_who, said) => {
+    const mock = new MockPlatform()
+    const proj = await trustedProject(mock, '/tmp/ho-old')
+    mock.sessions.set('ho-o1', sessionInfo('ho-o1', { projectId: proj.id, name: 'Older', starred: true }))
+    await mock.agents.setGridView([sessionGridPanel('ho-o1')])
+    mock.agents.handoff = async () => {
+      throw new Error(said)
+    }
+    await useStore.getState().attach(mock)
+
+    await useStore.getState().handoffSession('ho-o1', { tool: 'claude', deleteOld: true })
+
+    const heir = [...mock.sessions.values()].find((r) => r.name === 'Older')!
+    expect(heir.id).not.toBe('ho-o1')
+    expect(mock.lastCreateParams?.handoff).toMatchObject({ from: 'Older', fromSessionId: 'ho-o1', removesOriginal: true })
+    expect(mock.sessions.has('ho-o1')).toBe(false)
+    expect(useStore.getState().gridPanels).toEqual([sessionGridPanel(heir.id)])
+    expect(useStore.getState().toast).toBe('Handed off: Older')
+  })
+
+  it("says the host's own words when the one call fails, and takes no step of its own", async () => {
+    const mock = new MockPlatform()
+    const proj = await trustedProject(mock, '/tmp/ho-no')
+    mock.sessions.set('ho-n1', sessionInfo('ho-n1', { projectId: proj.id, name: 'Refused' }))
+    mock.agents.handoff = async () => {
+      throw new Error('This session is starred. Unstar it to archive it.')
+    }
+    await useStore.getState().attach(mock)
+    const record = vi.spyOn(mock.agents, 'exportHandoffRecord')
+
+    await useStore.getState().handoffSession('ho-n1', { tool: 'claude', deleteOld: true })
+
+    expect(useStore.getState().toast).toBe('Handoff failed: This session is starred. Unstar it to archive it.')
+    expect(record).not.toHaveBeenCalled()
+    expect(mock.sessions.has('ho-n1')).toBe(true)
+  })
+
   // The record (#78) is built from the store's own transcript; a cut-off agent cannot answer, and a live one is not asked (#694)
   it.each([
     ['a dead session', 'ho-r1', 'error'],

@@ -51,7 +51,7 @@ never asked to write its own note (owner decision, 2026-12).
   conversation, in one line, who took over and what moved with it (#2360). The person or the Assistant archives it.
 - **One handoff per session at a time**: the session is claimed before anything is awaited and freed when the whole
   handoff ends, and a call that finds it claimed is refused, so one session never gets two successors.
-- **Not done**: the grid slot is not swapped (the window does that for its own handoff).
+- **Not done**: the grid slot is not swapped (the host swaps it in the stored grid only for the window's handoff, `agents.handoff`).
   The card waits like `create_project`'s, so on Codex a card left standing past the bridge's bound ends the call there
   while the card stays.
 

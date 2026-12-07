@@ -2,7 +2,7 @@ import { unfitError } from './tool-fit.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
 import { autoCompactPlan } from './auto-compact.js'
-import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub } from '@cc/protocol'
+import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
 import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
@@ -184,7 +184,7 @@ export class SessionStarts {
      */
     const original = params.handoff?.fromSessionId
     if (original && (!params.projectId || this.host.meta.get(original)?.projectId !== params.projectId)) {
-      throw rpcError('A handoff comes from a live session of the same project')
+      throw rpcError(HANDOFF_FROM_ELSEWHERE)
     }
     // A handoff's heir stands where its original stood (levels.ts): under the original's parent, when that is still here, at its level
     const from = original ? this.host.meta.get(original) : undefined

@@ -97,7 +97,8 @@ export type SessionsSlice = {
   /**
    * Hands off to a fresh session (the way out of a 7-13 s resume of an old codex thread). With `deleteOld` the old one
    * is deleted down to the tool's original, only once the new one is up. Another `tool` gets no model, effort,
-   * verbosity or speed: they are tool-specific. The host builds the note from the store's transcript (#78, #694).
+   * verbosity or speed: they are tool-specific. The host builds the note from the store's transcript (#78, #694) and
+   * takes every step in one call (`agents.handoff`); an older one is taken through them one by one.
    */
   handoffSession(
     sessionId: string,

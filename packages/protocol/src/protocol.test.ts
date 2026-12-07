@@ -476,6 +476,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   },
   // A handoff moved a live child to the session that took over
   { type: 'session_owner', sessionId: 's1', askedBy: 's-heir', parentSessionId: null },
+  { type: 'session_handed_off', sessionId: 's1', to: 's-heir' },
   { type: 'worktree_merged', sessionId: 's1' },
   // An app is unique per (project, id); projectId null is a user-folder app
   { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' },

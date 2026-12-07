@@ -26,7 +26,8 @@ const LONG_CALLS: ReadonlySet<string> = new Set([
   'agents.send', // If the session is asleep, revives it first, then sends — pays the same cost
   'agents.createSession', // When picking up a previous conversation via resumeExternalId
   'agents.restartSession', // Swaps out the process and revives it again
-  'agents.exportHandoffRecord', // Can scan a rollout hundreds of MB in size (#78)
+  'agents.exportHandoffRecord', // Can scan a rollout hundreds of MB in size (#78); `agents.handoff` builds it first
+  'agents.handoff',
   // Calls that end in a revival (#164); outside this set the screen says "RPC timed out" on a success
   'agents.updateSettings', // Swaps out the process if a resting session's settings change (restartSession)
   'agents.forkConversation', // Revives as a forked copy

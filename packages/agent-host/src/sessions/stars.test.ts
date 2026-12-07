@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, ProjectInfo, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
@@ -104,6 +104,21 @@ describe('a starred session is not archived until its star is off', () => {
     const r = await mgr.runCentraluTool((await mgr.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(s.id) } })
     expect(r).toMatchObject({ isError: true, text: expect.stringContaining(`is starred. To archive it, unstar it first: centralu(action="unstar", args={sessionId: "${shortId(s.id)}"}).`) })
     expect(store.trash.isTrashed(s.id)).toBe(false)
+  })
+
+  /*
+   * The window's handoff (`agents.handoff`, R4) takes the star off and archives the original on the host, in its one call: no
+   * window step sits between them, so a window closed halfway, which nobody answers, leaves no unstarred original behind
+   */
+  it("is taken off by the window's handoff and the original archived in the same call, which no one has to wait on", async () => {
+    const s = await create(true)
+    void rpc('agents.handoff', { sessionId: s.id, tool: 'claude', deleteOld: true }, true)
+    await vi.waitFor(() => expect(store.trash.isTrashed(s.id)).toBe(true))
+    const heir = events.find((e) => e.type === 'session_handed_off')
+    expect(heir).toMatchObject({ sessionId: s.id })
+    expect(starredOf(heir!.type === 'session_handed_off' ? heir!.to : '')).toBe(true)
+    const order = events.filter((e) => e.type === 'session_handed_off' || e.type === 'session_starred' || e.type === 'session_deleted')
+    expect(order.map((e) => e.type)).toEqual(['session_handed_off', 'session_starred', 'session_deleted'])
   })
 
   it('goes with its project when the project is removed: that is not an archive (provisional, owner question Q1)', async () => {

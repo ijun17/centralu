@@ -1,5 +1,12 @@
 // The words of a handoff, shared by the window's session menu and the Assistant's handoff_session (#694).
 
+import type { ToolDefaults } from './commands/projects.js'
+import type { SessionInfo } from './commands/sessions.js'
+import type { ToolName } from './entities.js'
+
+/** A handoff's original is a live session of the project the successor starts in (#1487) */
+export const HANDOFF_FROM_ELSEWHERE = 'A handoff comes from a live session of the same project'
+
 /** What a successor does first, as the handoff's first message and the handoff record both ask it */
 export const SUMMARY_FIRST = 'Reply first with a short summary of your understanding of the current state'
 
@@ -66,4 +73,27 @@ export function handoffOpening(
       : []),
     `${SUMMARY_FIRST}, in the language the note uses.`,
   ].join('\n')
+}
+
+/**
+ * A successor's settings (#37), for the window's handoff and the Assistant's: every setting of the original when the tool stays;
+ * when it changes, none of the tool-specific ones, which would fail its start or be silently wrong, and the project's remembered
+ * model and effort for the new tool (`usableDefaults`), as a new session takes them. The original's preset either way
+ */
+export function heirSettings(
+  original: Pick<SessionInfo, 'tool' | 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset'>,
+  tool: ToolName,
+  remembered: ToolDefaults,
+): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string; permissionPreset: SessionInfo['permissionPreset'] } {
+  const same = tool === original.tool
+  const model = (same ? original.model : null) ?? remembered.model
+  const effort = (same ? original.effort : null) ?? remembered.effort
+  return {
+    tool,
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(same && original.verbosity ? { verbosity: original.verbosity } : {}),
+    ...(same && original.serviceTier ? { serviceTier: original.serviceTier } : {}),
+    permissionPreset: original.permissionPreset,
+  }
 }
