@@ -1,0 +1,14 @@
+import type { ChildRunResult, StartAgentOpts } from '../../adapters/contract.js'
+import type { ChildOwnership } from './child-ownership.js'
+import type { AgentStartFlowHost } from './start-agent-flow.js'
+
+/** The children module (docs/architecture.md §2), as the other modules take it from `wire()` */
+export type SessionChildren = {
+  /** start_agent on this computer: a child made and given its task, its reply coming to its starter by mail (start-agent-flow.ts) */
+  start(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult>
+  /** Who owns a child session's work, in memory: a turn an update cut and continued, and what a handoff gave away */
+  readonly children: Pick<ChildOwnership, 'turnEnded' | 'noteContinuedCut' | 'dropContinuedCut' | 'forgetHandedOver' | 'moveOwner'>
+}
+
+/** What the module is built from: the session manager's members the start reaches, read when used */
+export type ChildrenDeps = { readonly host: AgentStartFlowHost }

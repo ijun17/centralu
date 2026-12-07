@@ -6,7 +6,6 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, LinkedSessions, Sessio
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { ChildOwnership } from './children/child-ownership.js'
 import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
 import { sessionReads } from './session-reads.js'
 
@@ -25,7 +24,6 @@ import { PROJECT_LOOKUP_TEXTS } from '../tools/project-texts.js'
 
 let store: Store
 let meta: Map<string, SessionInfo>
-let children: ChildOwnership
 let host: AssistantSeatHost
 let linked: LinkedSessions | null
 
@@ -39,12 +37,10 @@ beforeEach(() => {
     ['a', session('a')],
     ['b', session('b', { projectId: 'p2' })],
   ])
-  children = new ChildOwnership()
   linked = null
   host = {
     store,
     meta,
-    children,
     proposals: { proposeMcpServer: vi.fn(), proposeSkill: vi.fn() },
     linkedReader: () => linked,
     emit: vi.fn(),

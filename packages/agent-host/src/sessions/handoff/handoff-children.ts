@@ -1,7 +1,5 @@
 import type { SessionCore } from '../session-core.js'
-import type { ChildOwnership } from '../children/child-ownership.js'
 import type { SessionInfo } from '@cc/protocol'
-import type { DelegationFlow } from '../children/delegation-flow.js'
 import type { HostCards } from '../host-cards.js'
 import { busyWith, errorMessage } from '@cc/protocol'
 import type { HandOverScope } from '../../dev-services/store/mailbox.js'
@@ -12,12 +10,17 @@ import type { HandedOffBy, MovedCan, MovedChild, MovedState, SessionTexts } from
 /** What a handoff's move of the original's children reaches of the session manager (#428), read when used, never kept */
 export type HandoffChildrenHost = Pick<SessionCore, 'emit' | 'meta' | 'onEvent' | 'store'> &
   {
-    readonly children: ChildOwnership
+    /** The children module's record of who owns a child's work (`ChildOwnership.moveOwner`) */
+    readonly children: { moveOwner(from: string, to: string, sessions: readonly string[]): void }
     /** A session as Centralu's word names it to another: as `sessions` read lists it, or its id once it is gone */
     nameOf: (sessionId: string) => string
     readonly sessionTexts: SessionTexts
   } &
-  { readonly delegationFlow: DelegationFlow; readonly hostCards: HostCards } &
+  {
+    /** The original's children on linked machines, given to the heir (`RemoteAgents.moveCaller`): their ids */
+    readonly remoteAgents: { moveCaller(from: string, to: string): string[] }
+    readonly hostCards: HostCards
+  } &
   {
     /** The mail that waited for the session may go (#1347). Never throws */
     mailPoke: (sessionId: string) => void
@@ -61,7 +64,7 @@ export class HandoffChildren {
       if (text) this.host.onEvent({ type: 'notice', sessionId: from, level: 'info', from: 'Centralu', label: 'handoff', text })
     }
     // Its children on linked machines go to the heir too (#1038), and the tasks it gave them with its mail below (#1948 step 6)
-    const remote = this.host.delegationFlow.remote.moveCaller(from, to)
+    const remote = this.host.remoteAgents.moveCaller(from, to)
     const removed = scope === 'removed'
     const stateOf = (s: SessionInfo): MovedState => {
       // A card first, as the busy rule reads it (`busyWith`): a question blocks the session as an approval does

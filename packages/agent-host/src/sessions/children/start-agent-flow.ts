@@ -1,6 +1,6 @@
 import { launchRefusal } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
-import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
+import type { SessionInfo } from '@cc/protocol'
 import type { BusyAnswer, ChildRunResult, StartAgentOpts } from '../../adapters/contract.js'
 import type { SessionCore } from '../session-core.js'
 import type { ToolRegistry } from '../tool-registry.js'
@@ -12,6 +12,7 @@ import { ASSISTANT_PLACE, assistantPlace } from '../start-agent-terms.js'
 import { realOs } from '../../os/real.js'
 import { startFailedOf } from '../start-facts.js'
 import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
+import type { SessionStarts } from '../session-start.js'
 
 /** A child made and given its task: it works, and its reply comes to its starter by mail (design §5.3) */
 type AgentChildMade = { child: { id: string; name: string; tool: string }; notice: string | undefined; taskMail: string }
@@ -24,22 +25,12 @@ export type AgentStartFlowHost = AgentChoicesHost &
   AgentStartGateHost &
   Pick<SessionCore, 'adapters' | 'meta' | 'store'> &
   Pick<UiPreferenceStore, 'uiPreferences'> &
-  Pick<ToolRegistry, 'firstTool'> & {
+  Pick<ToolRegistry, 'firstTool'> &
+  Pick<SessionStarts, 'createSession'> & {
     /*
-     * Typed here, each as its owner declares it: each owner's file imports back into this one through the handoff's
-     * children (handoff/index.ts -> handoff-children.ts -> delegation-flow.ts), and a type import is an import to the cycle rule
+     * Typed here, each as its owner declares it: each owner's file imports back into this one through session-events.ts and
+     * the children's front door, and a type import is an import to the cycle rule
      */
-    /** `SessionStarts.createSession`, with what a start passes */
-    createSession: (
-      params: Omit<CreateSessionParams, 'projectId' | 'tool'> & {
-        projectId: string | null
-        tool: ToolName | null
-        askedBy?: string
-        lsp?: boolean
-        onSetupProblems?: (problems: string[]) => void
-        onWorktreeBase?: (note: string) => void
-      },
-    ) => Promise<SessionInfo>
     /** `SessionSettings.rename` */
     rename: (sessionId: string, name: string) => void
     /** `MailSessionsView.mailTask` */

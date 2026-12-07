@@ -3,7 +3,6 @@ import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, Setti
 import type { ProjectLookupTexts } from './project-lookup.js'
 import type { HandoffRefused, HandoffResult, HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import type { ChildOwnership } from './children/child-ownership.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { ProjectCreation } from './project-creation.js'
 import type { ProjectRegistry } from './project-registry.js'
@@ -37,7 +36,6 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'cr
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
   readonly meta: ReadonlyMap<string, SessionInfo>
-  readonly children: ChildOwnership
   readonly proposals: Pick<AssistantProposals, 'proposeMcpServer' | 'proposeSkill'>
   /** The links to other machines, once wired (`useLinkedReader`), else null */
   linkedReader(): LinkedSessions | null

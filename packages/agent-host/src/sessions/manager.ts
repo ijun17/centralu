@@ -34,7 +34,6 @@ import { ApprovalRules } from './approval-rules.js'
 import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js'
 import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
-import { ChildOwnership } from './children/child-ownership.js'
 import { AssistantSlot, type AssistantSlotHost } from './assistant-slot.js'
 import { LinkedHost, type LinkedHostHost } from './linked-host.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
@@ -76,9 +75,9 @@ import { gitWorktreeDirty } from '../dev-services/git-worktree.js'
 import { gitBranchPr, type BranchPr } from '../dev-services/git-pr.js'
 import { ProjectFiles } from '../dev-services/project-files.js'
 import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './handoff/index.js'
-import { DelegationFlow } from './children/delegation-flow.js'
+import { wire as wireChildren, type ChildrenDeps, type SessionChildren } from './children/index.js'
+import { RemoteAgents } from './remote-agents.js'
 import type { SessionCore } from './session-core.js'
-import type { AgentStartFlow, AgentStartFlowHost } from './children/start-agent-flow.js'
 import type { RemoteAgentsHost } from './remote-agents.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { WorktreeSessions, type WorktreeHost } from './worktree-sessions.js'
@@ -105,7 +104,7 @@ export type ManagerWiring = {
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
 export type ManagerParts = ToolsParts & HandoffDeps['host'] & HostCardsHost & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & SessionCore & AgentStartFlowHost & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
+  SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
@@ -139,10 +138,10 @@ export class SessionManager {
   readonly linkedHost: LinkedHost
   /** What is changed on a session: settings, name, read mark, background tasks, CLI move notices (session-settings.ts) */
   readonly sessionSettings: SessionSettings
-  /** Who owns a child session's work (#428): reports, turns, start requests, handoffs */
-  private readonly children: ChildOwnership
-  /** The work one session gives another: start_agent, agent_session (delegation-flow.ts) */
-  private readonly delegationFlow: DelegationFlow
+  /** start_agent on this computer, and who owns a child session's work (sessions/children) */
+  private readonly children: SessionChildren
+  /** The children start_agent starts on linked machines, and agent_session on them (remote-agents.ts, #1038) */
+  private readonly remoteAgents: RemoteAgents
   /** The handoff: the window's and the Assistant's, its note, and the move of the original's children and apps (sessions/handoff) */
   readonly handoffs: SessionHandoff
   /** A session's `interruption` kept with its events, the reconnect clocks, and a quit's stop (interruption-watch.ts) */
@@ -254,7 +253,7 @@ export class SessionManager {
     this.linkedHost = new LinkedHost(this.parts())
     this.sessionSettings = new SessionSettings(this.parts())
     this.approvalRules = new ApprovalRules(this.parts())
-    this.children = new ChildOwnership()
+    this.children = wireChildren({ host: this.parts() })
     this.usageRecorder = new UsageRecorder(store.usage, { accountOf: async (tool) => (await this.toolRegistry.accountFor(tool)).fingerprint ?? '' })
     this.startUsageHistory()
     this.handoffs = wireHandoff({ host: this.parts() })
@@ -309,7 +308,7 @@ export class SessionManager {
         hasCompactTool: (id) => this.mail.canReadMail(id),
       },
     })
-    this.delegationFlow = new DelegationFlow(this.parts())
+    this.remoteAgents = new RemoteAgents(this.parts())
     this.externals = new ExternalConversations(this.parts())
     this.record = new SessionRecord(this.parts())
     this.toolQueries = new ToolQueries(this.parts())
@@ -679,7 +678,7 @@ export class SessionManager {
   private partsHost: ManagerParts | undefined
   /**
    * What the modules moved out of this manager reach of it (#428), one object for all of them, made once on first use.
-   * Each module's own host type (`HandoffFlowHost`, `HostCardsHost`, `AgentStartFlowHost`, …) picks what it may use; this
+   * Each module's own host type (`HandoffFlowHost`, `HostCardsHost`, `RemoteAgentsHost`, …) picks what it may use; this
    * is the one place that says how each name reaches the manager. Its fields are getters, read when used and never
    * kept: `emit` is re-wrapped in the constructor, and a kept value would leave a module on the old one (#757 review:
    * `reorderSessions` used to replace `meta`; it sorts it in place since #1143). Each
@@ -769,7 +768,7 @@ export class SessionManager {
         return tool !== undefined && self.adapters.get(tool)?.contextAtRequest === true
       },
       get children() {
-        return self.children
+        return self.children.children
       },
       userAppFolders: () => {
         const rt = self.apps.appsHub?.rt
@@ -785,8 +784,8 @@ export class SessionManager {
       cwdFor: (...a) => self.cwdFor(...a),
       cwdOf: (...a) => self.projectRegistry.cwdOf(...a),
       defaultToolFor: (...a) => self.toolRegistry.defaultToolFor(...a),
-      get delegationFlow() {
-        return self.delegationFlow
+      get remoteAgents() {
+        return self.remoteAgents
       },
       get disposing() {
         return self.tenure.disposing
@@ -954,7 +953,7 @@ export class SessionManager {
       setStarred: (...a) => self.setStarred(...a),
       settingFilesFor: (...a) => self.launchInputs.settingFilesFor(...a),
       settleState: (...a) => self.events.settleState(...a),
-      linkedChild: (sessionId) => self.delegationFlow.remote.named(sessionId),
+      linkedChild: (sessionId) => self.remoteAgents.named(sessionId),
       assistantSkills: () => self.launchInputs.assistantSkills(),
       stopWatchingReconnect: (...a) => self.interruptions.stopWatchingReconnect(...a),
       get store() {
@@ -1022,9 +1021,6 @@ export class SessionManager {
         return parts.meta
       },
       seatTexts: this.wiring.texts.seat,
-      get children() {
-        return parts.children
-      },
       get emit() {
         return parts.emit
       },
@@ -1070,7 +1066,7 @@ export class SessionManager {
 
   /** The sessions port (design §10): this computer's sessions and the linked machines', one port over both */
   private sessionsPort(): SessionsPort {
-    return sessionsAcross(this.parts(), { reader: () => this.linkedReader, remote: () => this.delegationFlow.remote, sessionTexts: this.wiring.texts.parts.sessionTexts, noLinks: this.wiring.texts.parts.remoteTexts.noLinks, address: (id) => this.mail.addressOf(id) })
+    return sessionsAcross(this.parts(), { reader: () => this.linkedReader, remote: () => this.remoteAgents, sessionTexts: this.wiring.texts.parts.sessionTexts, noLinks: this.wiring.texts.parts.remoteTexts.noLinks, address: (id) => this.mail.addressOf(id) })
   }
 
   /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */
@@ -1090,9 +1086,9 @@ export class SessionManager {
   }
 
 
-  /** `AgentStartFlow.startAgent` (start-agent-flow.ts), kept on the manager for its callers */
-  startAgent(...a: Parameters<AgentStartFlow['startAgent']>): ReturnType<AgentStartFlow['startAgent']> {
-    return this.delegationFlow.starts.startAgent(...a)
+  /** `SessionChildren.start` (sessions/children), kept on the manager for its callers */
+  startAgent(...a: Parameters<SessionChildren['start']>): ReturnType<SessionChildren['start']> {
+    return this.children.start(...a)
   }
 
   /**

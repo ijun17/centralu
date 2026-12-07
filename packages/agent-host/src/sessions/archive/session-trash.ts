@@ -1,6 +1,5 @@
 import { worktreeRecoveryBytes } from '../../dev-services/worktree-recovery.js'
 import type { WorktreeRecovery } from '../../dev-services/store/trash.js'
-import type { ChildOwnership } from '../children/child-ownership.js'
 import type { SessionAppsHub } from '../session-apps.js'
 import type { TurnWait } from '../turn-wait.js'
 import { plainQuoted } from '../../kernel/tool-answers.js'
@@ -18,7 +17,6 @@ import {
 import type { SessionHandle } from '../../adapters/contract.js'
 import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from './session-purge.js'
 import { attachmentBytes } from '../../dev-services/attachments.js'
-import type { DelegationFlow } from '../children/delegation-flow.js'
 import type { WorktreeSessions } from '../worktree-sessions.js'
 import type { HostCards } from '../host-cards.js'
 import { rpcError, Starred } from '../../kernel/rpc-error.js'
@@ -36,8 +34,8 @@ import type { RunningConfig } from '../session-core.js'
 
 export type SessionTrashHost = SessionPurgeHost & {
   readonly appsHub: SessionAppsHub | null
-  readonly children: ChildOwnership
-  readonly delegationFlow: DelegationFlow
+  /** The children module's record of who owns a child's work (`ChildOwnership.forgetHandedOver`) */
+  readonly children: { forgetHandedOver(sessionId: string): void }
   readonly emit: (e: NormalizedEvent) => void
   forgetCommits: (sessionId: string) => void
   /** What a session's handoff note takes on disk (`SessionHandoff.noteBytes`) */

@@ -1,4 +1,3 @@
-import type { ChildOwnership } from './children/child-ownership.js'
 import type {
   RebuildCause,
   NormalizedEvent,
@@ -32,7 +31,6 @@ const BACKGROUND_HOLD_MAX_MS = 60 * 60 * 1000
  */
 export type RestartHost = {
   backgroundTasksKey: (sessionId: string) => string
-  readonly children: ChildOwnership
   readonly handles: Map<string, SessionHandle>
   /** The host is quitting or handing over (#839): no process is replaced then */
   readonly lettingGo: boolean

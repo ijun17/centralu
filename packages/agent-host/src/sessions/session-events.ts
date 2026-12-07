@@ -1,5 +1,5 @@
 import type { RunningConfig, SessionCore } from './session-core.js'
-import type { ChildOwnership } from './children/child-ownership.js'
+import type { SessionChildren } from './children/index.js'
 import { relative, resolve, sep } from 'node:path'
 import type { RestartPolicy } from './restart-policy.js'
 import type { SessionRecord } from './session-record.js'
@@ -45,7 +45,7 @@ export type SessionEventsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 
     readonly turnObservers: Map<string, Set<TurnWait>>
   } &
   {
-    readonly children: ChildOwnership
+    readonly children: Pick<SessionChildren['children'], 'turnEnded' | 'noteContinuedCut'>
     cwdFor: (m: SessionInfo) => string
     readonly sessionTexts: SessionTexts
   } &

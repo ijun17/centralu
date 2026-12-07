@@ -1,5 +1,5 @@
 import type { OrchestratedSession, RecallHit } from '../adapters/contract.js'
-import type { DelegationFlow } from './children/delegation-flow.js'
+import type { RemoteAgents } from './remote-agents.js'
 import { isAssistantOrCoordinator } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import { budgetOf } from './session-lines.js'
@@ -12,7 +12,7 @@ const HOST_READ_MAX_LINES = 200
 const HOST_RECALL_MAX_HITS = 50
 
 /** What the linked-machine side reaches of the session manager (#1143), read through the manager's getters when used */
-export type LinkedHostHost = { readonly delegationFlow: DelegationFlow } &
+export type LinkedHostHost = { readonly remoteAgents: Pick<RemoteAgents, 'of' | 'observe'> } &
   Pick<LocalPortsHost, 'sessionReads' | 'meta' | 'store'> & { readonly layout: { handedOff(from: string, to: string): void } }
 
 /** This host as a linked machine's hub and as a hub's linked machine (#82, #1038): what a hub's Assistant reads of this host's sessions */
@@ -37,7 +37,7 @@ export class LinkedHost {
    * other. The links name it as the session's `askedBy` (`LinkDeps.ownerOf`), so the sidebar hangs it under its parent.
    */
   remoteAgentParent(sessionId: string): string | undefined {
-    return this.host.delegationFlow.remote.of(sessionId)?.callerId
+    return this.host.remoteAgents.of(sessionId)?.callerId
   }
 
   /**
@@ -46,7 +46,7 @@ export class LinkedHost {
    */
   observeLinked(e: LinkedEvent): void {
     if (e.type === 'session_handed_off' && typeof e.sessionId === 'string' && typeof e.to === 'string') this.host.layout.handedOff(e.sessionId, e.to)
-    this.host.delegationFlow.remote.observe(e)
+    this.host.remoteAgents.observe(e)
   }
 
   /**

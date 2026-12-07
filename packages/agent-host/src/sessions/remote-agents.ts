@@ -6,11 +6,11 @@ import { readJsonObjects } from '../kernel/json.js'
 import { agentStartGateError, type AgentStartGateHost } from './agent-start-gates.js'
 import type { ProjectFiles } from '../dev-services/project-files.js'
 import type { HostCards, HostCardsHost } from './host-cards.js'
-import type { LinkedMail } from '../mail/across-core.js'
 import type { SessionCore } from './session-core.js'
 import type { UiPreferenceStore } from './ui-preferences.js'
 import type { StartOpts, StartPlace } from './ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from './start-agent.js'
+import type { MailSessionsView } from './mail-sessions.js'
 
 /** The task as one line on a card; past `max` characters it says how much there is in all (#838) */
 function cardTask(task: string, max = 160): string {
@@ -66,14 +66,7 @@ export const REMOTE_PRESET: PermissionPreset = 'ask'
 export type RemoteAgentsHost = AgentStartGateHost &
   Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> &
   Pick<HostCardsHost, 'presetAsks'> &
-  {
-    /** `MailSessionsView.linkedMail`, typed here: mail-sessions.ts imports back into this file */
-    readonly linkedMail: LinkedMail | null
-  } &
-  {
-    /** `MailSessionsView.notice`, typed here: mail-sessions.ts imports back into this file */
-    notice: (sessionId: string, text: string) => void
-  } &
+  Pick<MailSessionsView, 'linkedMail' | 'notice'> &
   Pick<UiPreferenceStore, 'uiPreferences'> & {
     readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk'>
     readonly linkedReader: LinkedSessions | null

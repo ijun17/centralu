@@ -704,7 +704,8 @@ describe("a turn a linked hub's update cut (#1618)", () => {
       return h
     }
     await eventually(() => cutEnds(child).length === 1)
-    const held = (b.mgr as unknown as { children: { continuedCuts: Set<string> } }).children.continuedCuts
+    // The children module's record (sessions/children), as the manager holds it
+    const held = (b.mgr as unknown as { children: { children: { continuedCuts: Set<string> } } }).children.children.continuedCuts
     expect(held.has(child)).toBe(false)
   })
 

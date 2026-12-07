@@ -1,5 +1,5 @@
 import type { SessionCore } from './session-core.js'
-import type { ChildOwnership } from './children/child-ownership.js'
+import type { SessionChildren } from './children/index.js'
 import type { SessionInfo } from '@cc/protocol'
 import { errorMessage } from '@cc/protocol'
 import type { ProjectFiles } from '../dev-services/project-files.js'
@@ -10,7 +10,7 @@ import { recordUpdateCut, UpdateResumeLists, type UpdateResumeFolder } from '../
 import { stoppedAtUpdate, type Stopped } from '../lifecycle/update-stopped.js'
 import { refusedWith } from '../kernel/rpc-error.js'
 import type { CardRests } from './card-rest.js'
-import type { DelegationFlow } from './children/delegation-flow.js'
+import type { RemoteAgents } from './remote-agents.js'
 import type { ExternalConversations } from './external-conversations.js'
 import type { HostCards } from './host-cards.js'
 import { withHubMark } from './hub-preset.js'
@@ -31,14 +31,14 @@ import { quittingNow } from '../kernel/tool-answers.js'
  * What the host's tenure reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it with
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type HostTenureHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'store'> & { readonly children: ChildOwnership } &
+export type HostTenureHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'store'> & { readonly children: Pick<SessionChildren['children'], 'turnEnded' | 'noteContinuedCut' | 'dropContinuedCut'> } &
   Pick<SessionEventsHost, 'interruptions' | 'turnContinue'> &
   Pick<MailSessionsHost, 'events'> & {
     /** What the stops before this start left (the manager's constructor options) */
     readonly keeperOpts: { updateResume?: UpdateResumeFolder; systemEnd?: SystemEnd | null }
     readonly apps: SessionAppWiring
     readonly cardRests: CardRests
-    readonly delegationFlow: DelegationFlow
+    readonly remoteAgents: Pick<RemoteAgents, 'restore'>
     readonly externals: ExternalConversations
     readonly files: ProjectFiles
     readonly hostCards: HostCards
@@ -295,7 +295,7 @@ export class HostTenure {
     // No process outlives its host, so no card the previous host left standing is still asked (#428): every rest it wrote goes
     this.host.cardRests.restore(() => false)
     // The reports owed of children on linked machines (#1038): each settles once its machine says where it stands
-    this.host.delegationFlow.remote.restore()
+    this.host.remoteAgents.restore()
     this.keptAtStart = goingOn
     // The stops the last host left waiting for the network or a usage limit's reset (stored with each session, #1415) are waited for again
     this.host.turnContinue.restore(this.host.meta.values())

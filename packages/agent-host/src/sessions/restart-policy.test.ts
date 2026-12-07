@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackgroundTask, PermissionPreset, RebuildCause, SessionInfo } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { ChildOwnership } from './children/child-ownership.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 
 /*
@@ -29,7 +28,6 @@ beforeEach(() => {
     store,
     meta,
     running,
-    children: new ChildOwnership(),
     handles: new Map([['s', {} as SessionHandle]]),
     backgroundTasksKey: (id) => `background_tasks:${id}`,
     lettingGo: false,

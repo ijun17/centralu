@@ -56,7 +56,7 @@ session takes the original's children over as it is created, before its first tu
   commit, with no await in between. A crash before the commit leaves every link on the original, after it every
   link on the new session, so a host taking over after a swap or a restart reads one owner (the mail rows). If the store refuses,
   nothing moves and the note lists nothing.
-- **Where the state lives**: `ChildOwnership` (`sessions/child-ownership.ts`) holds the standing start requests (in
+- **Where the state lives**: `ChildOwnership` (`sessions/children/child-ownership.ts`) holds the standing start requests (in
   memory only: a host restart ends them, design §5.7) and what a handoff gave away; `moveOwner` moves them. What a
   session owes, and to whom, is the mailbox's, moved by the mail's one move (`Handoffs.handOver`).
 - **The windows** hear `session_owner` (the session's `askedBy` and `parentSessionId` now) and hang the child under
