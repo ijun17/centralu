@@ -39,7 +39,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | projects | 5 |
 | assembly | projects/workspace | 3 |
 | assembly | sessions | 26 |
-| assembly | sessions/archive | 4 |
+| assembly | sessions/archive | 5 |
 | assembly | sessions/assistant | 2 |
 | assembly | sessions/cards | 5 |
 | assembly | sessions/children | 4 |
@@ -336,7 +336,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | assembly | projects | 5 |
 | module-front-door | assembly | projects/workspace | 3 |
 | module-front-door | assembly | sessions | 27 |
-| module-front-door | assembly | sessions/archive | 4 |
+| module-front-door | assembly | sessions/archive | 5 |
 | module-front-door | assembly | sessions/assistant | 2 |
 | module-front-door | assembly | sessions/cards | 5 |
 | module-front-door | assembly | sessions/children | 4 |
@@ -555,7 +555,7 @@ other's port is no cycle.
 | assembly | mcp | 12 |
 | assembly | preferences | 4 |
 | assembly | projects | 8 |
-| assembly | sessions | 50 |
+| assembly | sessions | 51 |
 | assembly | terminal | 4 |
 | assembly | updates | 12 |
 | assembly | usage | 3 |

@@ -39,6 +39,7 @@ import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js
 import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
 import { ChildOwnership } from './child-ownership.js'
+import { star } from './starred.js'
 import { AssistantSlot, type AssistantSlotHost } from './assistant-slot.js'
 import { LinkedHost, type LinkedHostHost } from './linked-host.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
@@ -1173,8 +1174,9 @@ export class SessionManager {
     return this.sessionSettings.rename(...a)
   }
 
-  setStarred(...a: Parameters<SessionSettings['setStarred']>): ReturnType<SessionSettings['setStarred']> {
-    return this.sessionSettings.setStarred(...a)
+  /** `star` (starred.ts): the person's star, set where the archive reads it */
+  setStarred(sessionId: string, starred: boolean): void {
+    star(this.parts(), sessionId, starred)
   }
 
   /** `HandoffFlow.forWindow` (handoff-flow.ts): the window's handoff in one call */

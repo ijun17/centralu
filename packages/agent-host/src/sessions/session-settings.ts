@@ -1,7 +1,7 @@
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
-import { applyBackgroundTasks, isAssistantKind, oneLineText } from '@cc/protocol'
+import { applyBackgroundTasks, oneLineText } from '@cc/protocol'
 import { inTurn } from '../idle.js'
-import { refusedWith, rpcError } from '../kernel/rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionEventsHost } from './session-events.js'
@@ -94,8 +94,7 @@ export class SessionSettings {
     const handle = this.host.handles.get(sessionId)
     handle?.updateSettings?.(s)
 
-    // The comparison baseline is not the screen's value (meta) but **the configuration the running process
-    // actually has**
+    // Compared with what the running process has, not the screen's value (meta)
     const drifted = this.host.restartPolicy.settingsDrifted(sessionId)
 
     /**
@@ -194,26 +193,13 @@ export class SessionSettings {
     const m = this.host.sessionOf(sessionId)
     // One line (#838): a name goes into the model's text (`sessions` find, cards, reports), where a line break started a line of its own
     const next = oneLineText(name)
-    // An empty name becomes a row in the list that points at nothing at all — accepting it would create a
-    // nameless session
+    // An empty name would make a nameless row in the list
     if (!next) throw rpcError('Session name cannot be empty')
     m.name = next
     m.autoNamed = false
     this.host.store.sessions.upsertSession(m)
-    // auto:false — the receiving side needs to know "the person set this" in order to block the next
-    // auto-name
+    // auto:false: the person set it, which blocks the next auto-name
     this.host.emit({ type: 'session_title', sessionId, title: next, auto: false })
-  }
-
-  /** The person's star on a session (#2633, docs/agent-host/tool-profiles.md "Stars"); the same twice changes nothing */
-  setStarred(sessionId: string, starred: boolean): void {
-    const m = this.host.sessionOf(sessionId)
-    // The Assistant is one, and never archived: a star would mark nothing
-    if (isAssistantKind(m.kind)) throw refusedWith('The Assistant is never starred', { reason: 'assistant' })
-    if ((m.starred ?? false) === starred) return
-    m.starred = starred
-    this.host.store.sessions.upsertSession(m)
-    this.host.emit({ type: 'session_starred', sessionId, starred })
   }
 
   markRead(sessionId: string, seq: number): void {
