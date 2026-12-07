@@ -1,6 +1,6 @@
 import { liveHeirOf } from './handoff-heirs.js'
 import type { CreateSessionOpts } from '../adapters/contract.js'
-import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote } from '../dev-services/handoff-notes.js'
+import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote } from '../dev-services/handoff-note-files.js'
 import { asObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { DelegationHost } from './delegation-host.js'

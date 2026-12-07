@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attachmentBytes } from './attachments.js'
-import { handoffNoteBytes, handoffNotePath } from './handoff-notes.js'
+import { handoffNoteBytes, handoffNotePath } from './handoff-note-files.js'
 import { worktreeRecoveryBytes, worktreeRecoveryDir } from './worktree-recovery.js'
 
 /**

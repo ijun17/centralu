@@ -390,7 +390,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/dev-services/git-attrib.ts': 39,
     'packages/agent-host/src/dev-services/git-exec.ts': 40,
     'packages/agent-host/src/dev-services/grouped-child.ts': 45,
-    'packages/agent-host/src/dev-services/handoff-notes.ts': 39,
+    'packages/agent-host/src/dev-services/handoff-note-files.ts': 39,
     'packages/agent-host/src/kernel/json.ts': 52,
     'packages/agent-host/src/dev-services/store/migrations/v41-v47.ts': 42,
     'packages/agent-host/src/dev-services/store/migrations/v48-v54.ts': 43,

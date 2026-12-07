@@ -19,7 +19,7 @@ import {
 import type { SessionHandle } from '../../adapters/contract.js'
 import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from './session-purge.js'
 import { attachmentBytes } from '../../dev-services/attachments.js'
-import { handoffNoteBytes } from '../../dev-services/handoff-notes.js'
+import { handoffNoteBytes } from '../../dev-services/handoff-note-files.js'
 import type { DelegationFlow } from '../delegation-flow.js'
 import type { WorktreeSessions } from '../worktree-sessions.js'
 import type { HostCards } from '../host-cards.js'

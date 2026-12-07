@@ -220,7 +220,7 @@
     "packages/agent-host/src/dev-services/git-write-timeout.test.ts": 11.9,
     "packages/agent-host/src/dev-services/git.test.ts": 13.6,
     "packages/agent-host/src/dev-services/grouped-child.test.ts": 0,
-    "packages/agent-host/src/dev-services/handoff-notes.test.ts": 0,
+    "packages/agent-host/src/dev-services/handoff-note-files.test.ts": 0,
     "packages/agent-host/src/dev-services/instance-lock.test.ts": 17.3,
     "packages/agent-host/src/dev-services/message-image.test.ts": 0.5,
     "packages/agent-host/src/dev-services/path-guard-share.test.ts": 0.3,

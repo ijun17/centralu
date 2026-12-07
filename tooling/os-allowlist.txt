@@ -141,8 +141,8 @@ packages/agent-host/src/dev-services/git-write-timeout.test.ts
 packages/agent-host/src/dev-services/git.test.ts
 packages/agent-host/src/dev-services/git.ts
 packages/agent-host/src/dev-services/grouped-child.ts
-packages/agent-host/src/dev-services/handoff-notes.test.ts
-packages/agent-host/src/dev-services/handoff-notes.ts
+packages/agent-host/src/dev-services/handoff-note-files.test.ts
+packages/agent-host/src/dev-services/handoff-note-files.ts
 packages/agent-host/src/dev-services/instance-lock.test.ts
 packages/agent-host/src/dev-services/instance-lock.ts
 packages/agent-host/src/dev-services/link-walk.ts
