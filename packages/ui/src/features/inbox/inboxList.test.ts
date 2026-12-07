@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { InboxItem } from '@cc/core'
 import type { MailItem } from '@cc/protocol/client'
-import { arrangeInbox, CURSOR_START, keyMailOf, openedLeft, rowKeyOf, settleCursor } from './inboxList.js'
+import { answersRow, arrangeInbox, CURSOR_START, keyMailOf, openedLeft, rowKeyOf, settleCursor } from './inboxList.js'
 
 const person = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const party = { address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
@@ -43,6 +43,14 @@ describe('the inbox list (design §8, #2213)', () => {
     expect(at(list(['x', 900], ['k', 500], ['y', 100]), cursor)).toEqual({ key: 'y', row: 2 })
     // The last row done: the cursor is kept on the last row
     expect(at(list(['x', 900]), { key: 'y', row: 1 })).toEqual({ key: 'x', row: 0 })
+  })
+
+  it('what waits on the answer comes first, each group newest first: an approval newer than a mail goes above it, a finished turn newer than both stays below (owner, 2026-12-07)', () => {
+    const approval: InboxItem = { ...session('ask', 500), state: 'waiting_approval' }
+    const proposal: InboxItem = { ...session('prop', 950), state: 'waiting_approval', proposal: { kind: 'mcp', name: 'x' } }
+    const rows = arrangeInbox([session('done', 900), approval, proposal, session('old', 100)], { waiting: [{ ...mail('m'), createdAt: 300 }] })
+    expect(rows.map(rowKeyOf)).toEqual(['ask', 'mail:m', 'prop', 'done', 'old'])
+    expect(rows.map(answersRow)).toEqual([true, true, false, false, false])
   })
 
   it('with no mailbox yet, only the sessions', () => {

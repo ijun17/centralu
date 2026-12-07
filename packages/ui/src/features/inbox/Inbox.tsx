@@ -10,19 +10,26 @@ import { useFocusReturn } from '../../components/focusReturn.js'
 import { InboxSessionRow, doneable } from './InboxSessionRow.jsx'
 import { useRowsSettled } from '../approval/RowApproval.jsx'
 import { MailRow, WaitingMailRow } from './MailRows.jsx'
-import { arrangeInbox, CURSOR_START, hasSession, keyMailOf, openedLeft, paneShows, rowKeyOf, settleCursor, type InboxCursor, type WaitingRow } from './inboxList.js'
+import { answersRow, arrangeInbox, CURSOR_START, hasSession, keyMailOf, openedLeft, paneShows, rowKeyOf, settleCursor, type InboxCursor, type WaitingRow } from './inboxList.js'
 import { approvalButton, inboxTabTarget, INBOX_WIDE, InboxHeader, InboxPane, InboxPanel, useRoomRight } from './InboxPanel.jsx'
 import { FoldedGroup } from './FoldedGroup.jsx'
+import { InboxGroup } from './InboxGroup.jsx'
 import { mailWaiting } from '../../store/mail.js'
 import { useLeavingCards } from './useLeavingCards.js'
 import { Button } from '../../components/Button.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 
 /**
- * The inbox (FR-15): what waits on the person now across projects, the mail that waits on their reply first, then the
- * sessions, and every mail by time folded under "All mail" (design §8, docs/plans/mailbox.md §12.3 B). A dropdown under
+ * The inbox (FR-15): what waits on the person now across projects, in two groups, what waits on their answer and what is
+ * to check, and every mail by time folded under "All mail" (design §8, docs/plans/mailbox.md §12.3 B). A dropdown under
  * the top bar's count, so the eye does not jump; the keyboard is still a modal's, as clearing the list by key is its heart.
  */
+
+/** The list's two groups (owner, 2026-12-07; the words of the Inbox proposal's designs B and C) */
+const GROUPS = [
+  { title: 'Needs your answer', answers: true, testId: 'inbox-to-answer' },
+  { title: 'To check', answers: false, testId: 'inbox-to-check' },
+] as const
 export function Inbox() {
   const open = useStore((s) => s.inboxOpen)
   // Before any effect below that moves focus, so the composer, not this layer, is what gets it back (#115)
@@ -197,30 +204,33 @@ export function Inbox() {
       // However much there is, the list keeps to the panel and scrolls inside it (#1772); the header stays put
       <div className="flex min-h-0 flex-col overflow-y-auto" data-testid="inbox-list">
         {nothingWaiting && <Nothing />}
-        {list.length > 0 && (
-          <ul className="flex flex-col gap-0.5 p-1">
-            {shownRows.map(({ row, place }) =>
-              row.kind === 'mail' ? (
-                <WaitingMailRow
-                  key={`m:${row.mail.id}`}
-                  mail={row.mail}
-                  active={place === cursor}
-                  leaving={place === null}
-                  onClick={() => place !== null && show(row, place)}
-                />
-              ) : (
-                <InboxSessionRow
-                  key={row.item.id}
-                  it={row.item}
-                  project={projectLabelOf(projects, row.item.projectId)}
-                  active={place === cursor}
-                  settled={settled}
-                  onOpen={() => place !== null && show(row, place)}
-                />
-              ),
-            )}
-          </ul>
-        )}
+        {GROUPS.map(({ title, answers, testId }) => {
+          const rows = shownRows.filter(({ row }) => answersRow(row) === answers)
+          return (
+            <InboxGroup key={testId} title={title} testId={testId} count={list.filter((row) => answersRow(row) === answers).length} shown={rows.length > 0}>
+              {rows.map(({ row, place }) =>
+                row.kind === 'mail' ? (
+                  <WaitingMailRow
+                    key={`m:${row.mail.id}`}
+                    mail={row.mail}
+                    active={place === cursor}
+                    leaving={place === null}
+                    onClick={() => place !== null && show(row, place)}
+                  />
+                ) : (
+                  <InboxSessionRow
+                    key={row.item.id}
+                    it={row.item}
+                    project={projectLabelOf(projects, row.item.projectId)}
+                    active={place === cursor}
+                    settled={settled}
+                    onOpen={() => place !== null && show(row, place)}
+                  />
+                ),
+              )}
+            </InboxGroup>
+          )
+        })}
         {feed.length > 0 && (
           <FoldedGroup label="All mail" count={feed.length} unread={feed.filter((m) => m.unread).length} open={everythingOpen} onToggle={() => setEverythingOpen((o) => !o)} testId="inbox-everything">
             {feed.map((m) => (

@@ -1,4 +1,4 @@
-import { inboxListing, type Interruption, type SessionState } from '@cc/protocol/client'
+import { inboxListing, needsAnswer, type Interruption, type SessionState } from '@cc/protocol/client'
 import { isUnread, type ReadTracked } from '../unread/unread.js'
 
 /**
@@ -111,6 +111,15 @@ export type InboxItem = InboxCandidate & {
 export function isListedWaiting(s: { state: SessionState; interruption?: Interruption | null } & ReadTracked): boolean {
   const listing = inboxListing(s)
   return listing === 'always' || (listing === 'unread' && isUnread(s))
+}
+
+/**
+ * Whether a listed row waits on the person's answer, the Inbox's first group (owner, 2026-12-07, FR-15): an approval or a
+ * question (`needsAnswer`). A proposal is listed as an approval but is checked, not answered; the rest (finished and
+ * stopped turns, errors, an app's arrival) are the second group
+ */
+export function waitsOnAnswer(it: Pick<InboxCandidate, 'state' | 'proposal'>): boolean {
+  return needsAnswer(it) && !it.proposal
 }
 
 /** A row with no start time came just now, so it sorts as the newest */

@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import type { InboxItem } from '@cc/core'
+import { waitsOnAnswer, type InboxItem } from '@cc/core'
 import { CONTINUE_WORDS, inboxListing, turnStop, type Interruption, type SessionState } from '@cc/protocol/client'
 import { useLabelNow } from '../../app/useLabelNow.js'
 import { nextWaitingTick } from '../../app/labelClock.js'
@@ -17,7 +17,8 @@ export function InboxSessionRow({ it, project, active, settled, onOpen }: { it: 
   const markDone = useStore((s) => s.markDone)
   const stop = turnStop(it)
   const state = it.arrival ? arrivalAsks(it.arrival.asks) : inboxStateLabel(it, stop)
-  const approval = it.state === 'waiting_approval' && !it.proposal
+  // Waiting on the person's answer, by the rule that puts it in its group: its card's line stands in for what it last said
+  const approval = waitsOnAnswer(it)
   return (
     <ListRow
       active={active}
