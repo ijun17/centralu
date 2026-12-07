@@ -1,4 +1,4 @@
-import type { HostCards } from '../cards/host-cards.js'
+import type { ChangeAsker } from '../change-card.js'
 import type { ArchiveHere } from '../ports.js'
 import type { HousekeepingAnswer, HousekeepingFlow, HousekeepingTexts } from './housekeeping-flow.js'
 import type { SessionTrash, SessionTrashHost } from './session-trash.js'
@@ -21,7 +21,7 @@ export type SessionArchive = {
   /** The person's star on a session; the same twice changes nothing */
   star(sessionId: string, on: boolean): void
   /** The archive commands asking through `askHost`: a host request's card, for the window's own purge commands, which name no calling session */
-  asking(askHost: HostCards['askHost']): ArchiveCommands
+  asking(askHost: ChangeAsker['askHost']): ArchiveCommands
   readonly trash: Pick<
     SessionTrash,
     | 'archiveBusy'

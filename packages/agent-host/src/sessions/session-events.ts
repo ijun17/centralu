@@ -3,7 +3,7 @@ import type { SessionChildren } from './children/index.js'
 import { relative, resolve, sep } from 'node:path'
 import type { RestartPolicy } from './restart-policy.js'
 import type { SessionRecord } from './session-record.js'
-import type { HostCards } from './cards/host-cards.js'
+import type { SessionCards } from './cards/index.js'
 import type { Attachment, Interruption, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { TurnWait } from './turn-wait.js'
 import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor } from '@cc/protocol'
@@ -28,7 +28,7 @@ import type { TurnContinue } from './turn-continue.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { SessionStartsHost } from './session-start.js'
 import type { WorktreeHost } from './worktree-sessions.js'
-import type { SessionContext } from './context/port.js'
+import type { SessionContext } from './context/index.js'
 import { notice as noticeHead } from '../kernel/notice.js'
 
 /**
@@ -51,7 +51,7 @@ export type SessionEventsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 
   } &
   Pick<SessionRecordHost, 'cacheLedger' | 'modelWindows'> &
   Pick<ToolQueriesHost, 'usageRecorder'> & { usageFor: (tool: ToolName) => Promise<unknown> } &
-  { readonly hostCards: HostCards; readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
+  { readonly hostCards: Pick<SessionCards['hostCards'], 'isHostAsk' | 'raiseHostAsks'>; readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
   Pick<WorktreeHost, 'cwdOf' | 'resuming'> &
   Pick<SessionStartsHost, 'apps' | 'cardRests' | 'launches' | 'openSession' | 'tools'> & {
     /** Whether the session's tool reads the context size with every request, so a turn needs no estimate of it (`contextAtRequest`) */
@@ -235,7 +235,7 @@ export class SessionEvents {
   private asleep(sessionId: string, from: SessionHandle): void {
     this.retire(sessionId, from)
     const m = this.host.meta.get(sessionId)
-    const hostCard = !!m?.pendingApproval && this.host.hostCards.hostAsks.has(m.pendingApproval.requestId)
+    const hostCard = !!m?.pendingApproval && this.host.hostCards.isHostAsk(m.pendingApproval.requestId)
     if (m && inTurn(m.state) && !hostCard) this.onEvent({ type: 'state_change', sessionId, state: 'waiting_input' })
   }
 

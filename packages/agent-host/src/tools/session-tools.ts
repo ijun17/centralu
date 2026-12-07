@@ -6,7 +6,7 @@ import type { CentraluTools, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../adapters/contract/tool-contract.js'
 import type { MailPort } from '../mail/port.js'
 import type { GuideSeats } from './app-guide.js'
-import type { HostCards } from '../sessions/cards/host-cards.js'
+import type { SessionCards } from '../sessions/cards/index.js'
 import type { AgentTools, AppsPort, SessionsPort } from '../sessions/ports.js'
 import { levelsAllowed } from '../sessions/levels.js'
 import type { ToolContext } from './context.js'
@@ -20,7 +20,7 @@ import { runTool, servedTools } from './runner.js'
  * person's level setting, its cards and notices, and the Assistant's centralu commands.
  */
 export type SessionToolsHost = Pick<SessionCore, 'meta'> & Pick<UiPreferenceStore, 'uiPreferences'> & Pick<MailSessionsView, 'notice'> & {
-  readonly hostCards: Pick<HostCards, 'watchRaised'>
+  readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
   /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
   mailPort: () => MailPort | null
   /** The Assistant's centralu commands (sessions/assistant-seat.ts) */

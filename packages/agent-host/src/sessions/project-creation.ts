@@ -1,5 +1,5 @@
 import type { SessionCore } from './session-core.js'
-import type { HostCards } from './cards/host-cards.js'
+import type { SessionCards } from './cards/index.js'
 import { randomUUID } from 'node:crypto'
 import type { SessionAppsHub } from './session-apps.js'
 import { existsSync, realpathSync, statSync } from 'node:fs'
@@ -37,7 +37,7 @@ export type ProjectCreationTexts = {
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type ProjectCreationHost = Pick<SessionCore, 'emit' | 'onEvent' | 'store'> & {
-  readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk'>
+  readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
   readonly appsHub: SessionAppsHub | null
   readonly creationTexts: ProjectCreationTexts
   projectInfo: (id: string, path: string) => Promise<ProjectInfo>

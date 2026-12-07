@@ -14,11 +14,10 @@ import { leftText, startFailedOf, type StartFailed } from './start-facts.js'
 import { levelAtStart } from './levels.js'
 import { recordStartingHub, startedFromHubKey } from './hub-preset.js'
 import { adoptOpenedSettings } from './opened-settings.js'
-import type { CardRests } from './cards/card-rest.js'
+import type { HostCardsHost, SessionCards } from './cards/index.js'
 import type { HandedOffBy, WakeRefused, SessionTexts } from './session-texts.js'
 import { truncate, type ExternalConversations } from './external-conversations.js'
 import type { SessionHandoff } from './handoff/index.js'
-import type { HostCardsHost } from './cards/host-cards.js'
 import type { LaunchRecords, LaunchRecordsHost } from './launch-records.js'
 import type { ProjectRegistry } from './project-registry.js'
 import type { RestartHost } from './restart-policy.js'
@@ -29,7 +28,6 @@ import type { ToolQueries } from './tool-queries.js'
 import { codeIntelligenceKey, codeIntelligenceOff } from './session-facts.js'
 import { withTimeout } from '../timing.js'
 import { worktreeSetupNotice, type ForkBase, type WorktreeSessions } from './worktree-sessions.js'
-import type { ApprovalRules } from './cards/approval-rules.js'
 import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
 
 /**
@@ -86,7 +84,7 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles
   Pick<ProjectRegistry, 'projectRow' | 'trustGate'> & {
     readonly context: Pick<SessionContext, 'ceilingOf'>
     readonly apps: SessionAppWiring
-    readonly cardRests: CardRests
+    readonly cardRests: SessionCards['cardRests']
     /** The host's address and one session's bridge credential, once the host listens */
     readonly endpoint: ((sessionId: string) => { url: string; token: string } | null) | undefined
     readonly externals: ExternalConversations
@@ -105,7 +103,7 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles
     /** The Assistant's memory handoff for a new process */
     assistantMemory: (sessionId: string) => string
     /** The remembered approval rules for a session's process */
-    readonly approvalRules: Pick<ApprovalRules, 'rulesFor'>
+    readonly approvalRules: Pick<SessionCards['approvalRules'], 'rulesFor'>
     /** The Assistant's approved skills, as its role text names them (#71) */
     assistantSkills: () => readonly { name: string; content: string }[]
     toolLabel: (tool: ToolName) => string

@@ -1,135 +1,18 @@
 /**
- * The host's copy of a session's state at the edges of a turn (#428): what arrives after a turn ended, and a card
- * raised while no turn ran, must leave the session at rest, where the keeper, an update and sleep read it as idle and
- * the next start does not take it for a turn a quit stopped.
+ * The host's copy of a session's state around a card (#428): a card raised while no turn ran must leave the session at
+ * rest, where the keeper, an update and sleep read it as idle and the next start does not take it for a turn a quit
+ * stopped. What arrives after a turn ended is sessions/turn-end-rests.test.ts's.
  */
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AdapterCapabilities, NormalizedEvent, Question, ToolName } from '@cc/protocol'
-import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import { Store } from '../dev-services/store.js'
-import { hostBusy } from '../idle.js'
-import { HostSessionManager } from '../host-session-manager.js'
-import { ASK_WINDOW_MS, CARD_RESTS_KEY } from './cards/card-rest.js'
-import { trustedProject } from './trusted-project.test-helpers.js'
+import { describe, expect, it, vi } from 'vitest'
+import type { Question } from '@cc/protocol'
+import { ASK_WINDOW_MS, CARD_RESTS_KEY } from './card-rest.js'
+import { events, host, root, session, store, useRestHosts } from '../session-rests.test-helpers.js'
 
 const QUESTION: Question[] = [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }]
 
-class Handle implements SessionHandle {
-  externalId: string
-  /** A background agent's card still open: closing the process releases it, as claude's `releaseAgents` does */
-  backgroundCall: string | null = null
-  /** A tool that does not announce its turn: the first thing it says is a card */
-  quiet = false
-  constructor(
-    readonly sessionId: string,
-    readonly emit: EventSink,
-    readonly opts: CreateSessionOpts,
-  ) {
-    this.externalId = `ext-${sessionId}`
-  }
-  ev(e: Record<string, unknown> & { type: NormalizedEvent['type'] }) {
-    this.emit({ sessionId: this.sessionId, ...e } as NormalizedEvent)
-  }
-  send() {
-    if (!this.quiet) this.ev({ type: 'state_change', state: 'working' })
-  }
-  turn() {
-    this.ev({ type: 'state_change', state: 'working' })
-    this.ev({ type: 'message_delta', role: 'assistant', text: 'done' })
-    this.ev({ type: 'turn_complete' })
-  }
-  respondApproval(requestId: string) {
-    this.ev({ type: 'approval_resolved', requestId, decision: 'allow' })
-    return true
-  }
-  answerQuestion(requestId: string) {
-    this.ev({ type: 'question_resolved', requestId })
-    return true
-  }
-  interrupt() {}
-  async dispose() {
-    if (this.backgroundCall) this.ev({ type: 'tool_result', callId: this.backgroundCall, ok: false, summary: 'The session closed before this agent reported back' })
-  }
-}
-
-class Adapter implements AgentAdapter {
-  descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
-  readonly capabilities: AdapterCapabilities = {
-    approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
-  }
-  handles = new Map<string, Handle>()
-  readonly tool: ToolName = 'claude'
-  async detect() {
-    return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
-  }
-  async createSession(opts: CreateSessionOpts, emit: EventSink) {
-    const h = new Handle(opts.sessionId, emit, opts)
-    this.handles.set(opts.sessionId, h)
-    return h
-  }
-}
-
-let store: Store
-let root: string
-let events: NormalizedEvent[]
-const hosts: HostSessionManager[] = []
-
-beforeEach(() => {
-  store = new Store()
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-state-rests-')))
-  events = []
-})
-afterEach(async () => {
-  vi.restoreAllMocks()
-  for (const mgr of hosts.splice(0)) await mgr.tenure.disposeAll()
-  store.close()
-  rmSync(root, { recursive: true, force: true })
-})
-
-function host() {
-  const claude = new Adapter()
-  const mgr = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
-  mgr.prLookup = async () => null
-  hosts.push(mgr)
-  return { mgr, claude }
-}
-
-async function session() {
-  const a = host()
-  const project = await trustedProject(a.mgr, root)
-  const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
-  const h = a.claude.handles.get(s.id)!
-  const info = () => a.mgr.listSessions().find((x) => x.id === s.id)!
-  const busy = () => hostBusy({ sessions: a.mgr.listSessions(), terminals: 0, commandRuns: 0 })
-  return { ...a, s, h, info, busy }
-}
+useRestHosts()
 
 describe('a session at rest stays at rest (#428)', () => {
-  it('a tool result after the turn ended does not start one: idle to the keeper, an update and sleep', async () => {
-    const { mgr, s, h, info, busy } = await session()
-    h.turn()
-    h.ev({ type: 'tool_result', callId: 'late', ok: false, summary: 'released' })
-    expect(info().state).toBe('waiting_input')
-    expect(busy()).toBe(false)
-    expect(mgr.processes.sessionIdle(s.id)).toEqual({ idle: true })
-  })
-
-  it('closing a process between turns with a background agent open leaves no "stopped by quit" for the next start', async () => {
-    const a = await session()
-    a.h.turn()
-    a.h.backgroundCall = 'toolu_bg'
-    await a.mgr.tenure.disposeAll()
-    expect(store.sessions.listSessions().find((x) => x.id === a.s.id)?.state).toBe('waiting_input')
-
-    const b = host()
-    const after = b.mgr.listSessions().find((x) => x.id === a.s.id)!
-    expect(after.state).toBe('waiting_input')
-    expect(after.interruption ?? null).toBeNull()
-  })
-
   it('a question answered while no turn ran goes back to the rest it was raised in, not to working', async () => {
     const { mgr, s, h, info, busy } = await session()
     h.turn()

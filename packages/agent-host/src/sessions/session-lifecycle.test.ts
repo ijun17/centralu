@@ -161,7 +161,7 @@ describe('a process that goes while its session is idle (#1397)', () => {
     const id = await newSession()
     const gone = claude.last
     gone.emit({ type: 'turn_complete', sessionId: id })
-    const answer = mgr.hostCards.askHost(id, { kind: 'other', raw: 'One asks Two' }, undefined, { requestId: 'xp-1' })
+    const answer = mgr.cards.hostCards.askHost(id, { kind: 'other', raw: 'One asks Two' }, undefined, { requestId: 'xp-1' })
     expect(mgr.listSessions().find((x) => x.id === id)).toMatchObject({ state: 'waiting_approval', pendingApproval: { requestId: 'xp-1' } })
     const before = events.length
     gone.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })

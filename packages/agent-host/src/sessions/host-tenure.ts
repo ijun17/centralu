@@ -9,10 +9,9 @@ import type { Ended } from '../lifecycle/update-ended.js'
 import { recordUpdateCut, UpdateResumeLists, type UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import { stoppedAtUpdate, type Stopped } from '../lifecycle/update-stopped.js'
 import { refusedWith } from '../kernel/rpc-error.js'
-import type { CardRests } from './cards/card-rest.js'
+import type { SessionCards } from './cards/index.js'
 import type { RemoteAgents } from './remote-agents.js'
 import type { ExternalConversations } from './external-conversations.js'
-import type { HostCards } from './cards/host-cards.js'
 import { withHubMark } from './hub-preset.js'
 import type { MailSessionsHost, MailSessionsView } from './mail-sessions.js'
 import type { MergeChecks } from './merge-checks.js'
@@ -37,11 +36,11 @@ export type HostTenureHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' |
     /** What the stops before this start left (the manager's constructor options) */
     readonly keeperOpts: { updateResume?: UpdateResumeFolder; systemEnd?: SystemEnd | null }
     readonly apps: SessionAppWiring
-    readonly cardRests: CardRests
+    readonly cardRests: Pick<SessionCards['cardRests'], 'restore'>
     readonly remoteAgents: Pick<RemoteAgents, 'restore'>
     readonly externals: ExternalConversations
     readonly files: ProjectFiles
-    readonly hostCards: HostCards
+    readonly hostCards: Pick<SessionCards['hostCards'], 'endHostAsks'>
     readonly inputs: TurnInputs
     readonly mail: MailSessionsView
     readonly merges: MergeChecks
@@ -246,8 +245,7 @@ export class HostTenure {
     this.host.merges.mergeChecksStop.abort()
     this.host.apps.appsHub?.rt.attachBrokerHost(null)
     for (const readers of this.host.inputs.turnObservers.values()) for (const observer of readers) observer.fail(new Error(why))
-    for (const ask of [...this.host.hostCards.hostAsks.values()]) ask.resolve(null)
-    this.host.hostCards.hostAsks.clear()
+    this.host.hostCards.endHostAsks()
     this.host.apps.appAccess?.dispose()
     this.host.apps.appsHub?.dispose()
   }

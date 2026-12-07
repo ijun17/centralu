@@ -30,7 +30,6 @@ import { SessionProcesses, type SessionProcessesHost } from './session-processes
 import { HostTenure, type HostTenureHost } from './host-tenure.js'
 import { wire as wireContext, type AutoCompactPlan, type CompactTexts, type SessionContext } from './context/index.js'
 import { ToolRegistry, type ToolRegistryHost } from './tool-registry.js'
-import { ApprovalRules } from './cards/approval-rules.js'
 import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js'
 import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
@@ -69,7 +68,6 @@ import type { UpdateApplyBroker } from '../update-apply.js'
 import { inTurn } from '../idle.js'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import type { SystemEnd } from '../lifecycle/system-end.js'
-import { appSettingRests, CardRests } from './cards/card-rest.js'
 import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
 import { gitWorktreeDirty } from '../dev-services/git-worktree.js'
 import { gitBranchPr, type BranchPr } from '../dev-services/git-pr.js'
@@ -82,7 +80,7 @@ import type { RemoteAgentsHost } from './remote-agents.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { WorktreeSessions, type WorktreeHost } from './worktree-sessions.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
-import { HostCards, type HostCardsHost } from './cards/host-cards.js'
+import { wire as wireCards, type HostCardsHost, type SessionCards } from './cards/index.js'
 import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
 import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
@@ -103,7 +101,7 @@ export type ManagerWiring = {
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & HandoffDeps['host'] & HostCardsHost & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+export type ManagerParts = ToolsParts & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
 
 /**
@@ -126,8 +124,8 @@ export class SessionManager {
   readonly files: ProjectFiles
   /** The agent tools this host runs: the default one, labels, accounts, whether one can start now (tool-registry.ts) */
   readonly toolRegistry: ToolRegistry
-  /** The remembered "always allow" answers: written, read for a launch, listed in Settings (approval-rules.ts) */
-  readonly approvalRules: ApprovalRules
+  /** The cards the host raises in a session's approval slot, the rests they were raised in, and the remembered approvals (sessions/cards) */
+  readonly cards: SessionCards
   /** The registered projects: rows, folders, trust, `ProjectInfo` and the settings kept on them (project-registry.ts) */
   readonly projectRegistry: ProjectRegistry
   /** What a session's process is launched with: setting files, read grants, the Assistant's memory and skills (launch-inputs.ts) */
@@ -183,8 +181,6 @@ export class SessionManager {
   private readonly restartPolicy: RestartPolicy
   /** A worktree session's worktree: made for a new session, taken apart on cleanup (worktree-sessions.ts) */
   readonly worktrees: WorktreeSessions
-  /** The cards the host raises in a session's approval slot, and the screen's capability questions (host-cards.ts) */
-  readonly hostCards: HostCards
   /** The Assistant's reports from linked machines' sessions, and the work they pause on (linked-reports.ts) */
   /** A session's process brought up, for a new session or a wake, and what it launches with (session-start.ts) */
   private readonly starts: SessionStarts
@@ -252,7 +248,7 @@ export class SessionManager {
     this.layout = new SessionLayout(this.parts())
     this.linkedHost = new LinkedHost(this.parts())
     this.sessionSettings = new SessionSettings(this.parts())
-    this.approvalRules = new ApprovalRules(this.parts())
+    this.cards = wireCards({ host: this.parts() })
     this.children = wireChildren({ host: this.parts() })
     this.usageRecorder = new UsageRecorder(store.usage, { accountOf: async (tool) => (await this.toolRegistry.accountFor(tool)).fingerprint ?? '' })
     this.startUsageHistory()
@@ -270,7 +266,6 @@ export class SessionManager {
     this.merges = new MergeChecks(this.parts())
     this.launches = new LaunchRecords(this.parts())
     this.interruptions = new InterruptionWatch(this.parts())
-    this.cardRests = new CardRests(appSettingRests(store.settings))
     // Centralu's own housekeeping, which asks nothing of the person: placed for Centralu, so the line starts closed and its capsule says what happened (#2338)
     const compactNotice = (id: string, text: string, label: string) => this.events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
     this.context = wireContext({
@@ -316,7 +311,6 @@ export class SessionManager {
     this.archive = wireArchive({ host: this.parts(), housekeepingTexts: wiring.texts.housekeeping })
     this.restartPolicy = new RestartPolicy(this.parts())
     this.worktrees = new WorktreeSessions(this.parts())
-    this.hostCards = new HostCards(this.parts())
     this.starts = new SessionStarts(this.parts())
     this.events = new SessionEvents(this.parts())
     this.mail = new MailSessionsView(this.parts())
@@ -579,9 +573,6 @@ export class SessionManager {
     return this.handles.has(sessionId)
   }
 
-  /** The rest an adapter's card raised between turns was raised in (`CardRests`, card-rest.ts), written to the store */
-  private cardRests: CardRests
-
   /**
    * Usage over time (docs/agent-host/usage.md "Usage over time"): the figures an earlier run of this host stored come back into the
    * cache ledger, and the recorder starts writing this run's. A store that cannot be read costs the history only.
@@ -717,7 +708,7 @@ export class SessionManager {
       get apps() {
         return self.apps
       },
-      askHost: (...a) => self.hostCards.askHost(...a),
+      askHost: (...a) => self.cards.hostCards.askHost(...a),
       presetAsks: (...a) => self.presetAsks(...a),
       backgroundTasksKey: (...a) => self.launches.backgroundTasksKey(...a),
       mailTask: (...a) => self.mail.mailTask(...a),
@@ -747,7 +738,7 @@ export class SessionManager {
         return self.context
       },
       get approvalRules() {
-        return self.approvalRules
+        return self.cards.approvalRules
       },
       get starts() {
         return self.starts
@@ -757,7 +748,7 @@ export class SessionManager {
       },
       refuseWhileLettingGo: () => self.tenure.refuseWhileLettingGo(),
       get cardRests() {
-        return self.cardRests
+        return self.cards.cardRests
       },
       joinsRunningTurn: (sessionId) => {
         const tool = self.meta.get(sessionId)?.tool
@@ -871,7 +862,7 @@ export class SessionManager {
         return self.handoffs.handoffNotes
       },
       get hostCards() {
-        return self.hostCards
+        return self.cards.hostCards
       },
       get interruptions() {
         return self.interruptions

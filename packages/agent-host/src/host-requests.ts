@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { HostRequest, HostRequestOutcome, NormalizedEvent } from '@cc/protocol'
-import type { ArchiveCommands } from './sessions/archive/index.js'
-import type { HostAskAnswer, HostCards } from './sessions/cards/host-cards.js'
+import type { SessionArchive } from './sessions/archive/index.js'
+import type { HostAskAnswer } from './sessions/cards/index.js'
 import type { WindowRpc } from './sessions/window-rpc.js'
 import { cardWithdrawn, plainQuoted } from './kernel/tool-answers.js'
 import { rpcError } from './kernel/rpc-error.js'
@@ -46,7 +46,7 @@ export type HostRequestsDeps = {
   /** The window's RPC as the router answers it: what an allowed call runs through, with the token's rights */
   rpc: WindowRpc
   /** The session archive's purge commands, asking through this request's card (`SessionArchive.asking`) */
-  trashFlow: (askHost: HostCards['askHost']) => ArchiveCommands
+  trashFlow: SessionArchive['asking']
   /** Whether a window that shows host requests is attached with the token (`HostServer.showsHostRequests`) */
   canShow: () => boolean
   /** A session's name, to say on a card which session's process asked (#1405); null when there is none */

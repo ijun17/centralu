@@ -1,6 +1,6 @@
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SessionCore } from './session-core.js'
-import type { HostCards } from './cards/host-cards.js'
+import type { SessionCards } from './cards/index.js'
 import { CENTRALU_APPLY, CENTRALU_APPLY_QUESTION } from '@cc/protocol'
 import type { UpdateApplyBroker } from '../update-apply.js'
 import type { UpdateService } from '../updates.js'
@@ -17,7 +17,7 @@ export type UpdatesAskedTexts = {
 
 /** What an agent's update_centralu reaches of the session manager (#428), read through `SessionManager.parts` when used */
 export type UpdatesAskedHost = Pick<SessionCore, 'meta'> & {
-  readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk'>
+  readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
   readonly apps: Pick<SessionAppWiring, 'isAppAgentSession'>
   readonly updatesTexts: UpdatesAskedTexts
 }

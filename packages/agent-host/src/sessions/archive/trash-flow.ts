@@ -1,6 +1,6 @@
 import { ASSISTANT_CHANGE, errorMessage, SessionId, type TrashedRun, type TrashedSession, type TrashedSubagentSteps, type SessionInfo } from '@cc/protocol'
 import type { TrashRequest } from '../../adapters/contract.js'
-import { askChange, type HostCards } from '../cards/host-cards.js'
+import { askChange, type ChangeAsker } from '../change-card.js'
 import { bytesText } from '../../kernel/bytes-text.js'
 import { counted } from '../../kernel/tool-answers.js'
 import { shown } from '../../kernel/place-labels.js'
@@ -50,7 +50,7 @@ export type ArchiveTexts = {
 }
 
 /** What the session archive commands reach of the session manager: its cards */
-export type TrashFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly archiveTexts: ArchiveTexts } & { readonly meta: ReadonlyMap<string, Pick<SessionInfo, 'name'>> }
+export type TrashFlowHost = { readonly hostCards: ChangeAsker; readonly archiveTexts: ArchiveTexts } & { readonly meta: ReadonlyMap<string, Pick<SessionInfo, 'name'>> }
 
 /** Whether a trashed row is still what a card named: unchanged in what goes with it */
 function sameRow(a: TrashedSession, b: TrashedSession): boolean {

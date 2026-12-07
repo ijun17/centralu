@@ -1,6 +1,5 @@
 import type { SessionCore } from '../session-core.js'
 import type { SessionInfo } from '@cc/protocol'
-import type { HostCards } from '../cards/host-cards.js'
 import { busyWith, errorMessage } from '@cc/protocol'
 import type { HandOverScope } from '../../dev-services/store/mailbox.js'
 import type { HandedOverMessage } from '../../mail/handoff.js'
@@ -19,7 +18,6 @@ export type HandoffChildrenHost = Pick<SessionCore, 'emit' | 'meta' | 'onEvent' 
   {
     /** The original's children on linked machines, given to the heir (`RemoteAgents.moveCaller`): their ids */
     readonly remoteAgents: { moveCaller(from: string, to: string): string[] }
-    readonly hostCards: HostCards
   } &
   {
     /** The mail that waited for the session may go (#1347). Never throws */

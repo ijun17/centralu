@@ -1,12 +1,11 @@
 import type { SessionCore } from './session-core.js'
 import type { ApprovalDecision, ApprovalScope, Attachment, QuestionAnswer, SessionInfo } from '@cc/protocol'
-import { alwaysAllowKey, sessionOnlyAlways } from '@cc/protocol'
+import { alwaysAllowKey } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import { inTurn } from '../idle.js'
 import type { TurnWait } from './turn-wait.js'
 import type { AppMessageSource, AppViewPlace } from './session-texts.js'
-import type { ApprovalRules } from './cards/approval-rules.js'
-import type { HostCards } from './cards/host-cards.js'
+import type { SessionCards } from './cards/index.js'
 import type { MailSessionsHost } from './mail-sessions.js'
 import type { SessionEventsHost } from './session-events.js'
 
@@ -18,9 +17,9 @@ export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta'> &
   Pick<SessionEventsHost, 'turnContinue' | 'requireHandle'> &
   Pick<MailSessionsHost, 'events'> & {
     /** The cards the host raises in a session's approval slot, and the approvals already answered */
-    readonly hostCards: HostCards
+    readonly hostCards: Pick<SessionCards['hostCards'], 'answerHostAsk' | 'answeredApprovals'>
     /** The remembered "always allow" answers */
-    readonly approvalRules: ApprovalRules
+    readonly approvalRules: Pick<SessionCards['approvalRules'], 'rememberAlways'>
   }
 
 /** What goes into a session's turn from outside its tool, and the waits that read a turn as it runs (#1143) */
@@ -64,13 +63,7 @@ export class TurnInputs {
     const m = this.host.meta.get(sessionId)
 
     // A card the host raised (#371) — the adapter has never heard of this card, so it is resolved right here
-    const ask = this.host.hostCards.hostAsks.get(requestId)
-    if (ask && ask.sessionId === sessionId) {
-      // A new project (#515) has nothing to remember: "always" makes this one, as allow does. An update, an apply
-      // and a handoff (#694) keep theirs for the asking session
-      const keepsAlways = sessionOnlyAlways(ask.detail)
-      const answer = !keepsAlways && decision === 'always' ? 'allow' : decision
-      this.host.hostCards.closeAsk(ask, answer, answer)
+    if (this.host.hostCards.answerHostAsk(sessionId, requestId, decision)) {
       // The agent is still inside that tool call: with no other pending question, it is working again
       const after = this.host.meta.get(sessionId)
       if (after?.state === 'waiting_approval' && !after.pendingApproval && after.pendingQuestions.length === 0) {

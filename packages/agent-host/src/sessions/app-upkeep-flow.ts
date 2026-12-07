@@ -1,6 +1,7 @@
 import { ASSISTANT_CHANGE, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
 import type { AppUpkeepRequest } from '../adapters/contract.js'
-import { askChange, type HostCards } from './cards/host-cards.js'
+import type { SessionCards } from './cards/index.js'
+import { askChange } from './change-card.js'
 import { findApp, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
 import { appPlaceLabel, shown } from '../kernel/place-labels.js'
 import { callWindow, type WindowRpc, withWindow } from './window-rpc.js'
@@ -40,7 +41,7 @@ export type AppUpkeepTexts = LookupTexts & {
 }
 
 /** What the app upkeep commands reach of the session manager: its cards, and the words of their answers */
-export type AppUpkeepFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly appUpkeepTexts: AppUpkeepTexts }
+export type AppUpkeepFlowHost = { readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>; readonly appUpkeepTexts: AppUpkeepTexts }
 
 /** An app as the window's calls name it: its id, its project (null for a user-folder app), and its machine when it is a linked one's */
 type Ref = { appId: string; projectId: string | null; machine?: string }

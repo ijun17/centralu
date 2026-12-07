@@ -9,7 +9,7 @@ session takes the original's children over as it is created, before its first tu
 | The original's | Carried to the new session | Left with the original |
 |---|---|---|
 | Children: sessions it started, here, in another project or on a linked machine | **Every** one, finished ones too (#738, #1475): `askedBy` and `parentSessionId` where they name the original; a linked machine's child by `RemoteAgents.moveCaller` | A child the original starts **after** the handoff stays until the original is removed (below) |
-| Start cards still standing (#673) | Moved: the card closes in the original and stands in the new session, and an approval starts the child for it | Withdrawn, not moved, when the original is being removed |
+| Start cards still standing (#673) | Not carried | The card, answered there; ended unanswered when the original is archived |
 | Mail | Kept original: what the moved children sent it, and the needs-reply mail it sent them (their task mail included), so their replies go to the successor (`Handoffs.handOver`, fact `handedOver`). Removed original: every unsettled row and unread mail it holds | The rest of an original that stays, which is still there to read and answer it |
 | Its apps (`session_apps`) | **Copied**, before the new session's process starts, except an "Allow once" answer, which is copied only when the original goes | Its own copy |
 | The note, the name and the preset | The note is the new session's first message; it takes the original's settings, preset and star | The conversation and its history |

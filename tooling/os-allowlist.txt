@@ -295,7 +295,7 @@ packages/agent-host/src/sessions/session-record.ts
 packages/agent-host/src/sessions/setting-files.test.ts
 packages/agent-host/src/sessions/sleep.test.ts
 packages/agent-host/src/sessions/start-agent.test.ts
-packages/agent-host/src/sessions/state-rests.test.ts
+packages/agent-host/src/sessions/session-rests.test-helpers.ts
 packages/agent-host/src/sessions/subagent-trash.test.ts
 packages/agent-host/src/sessions/swap-turn-lost.test.ts
 packages/agent-host/src/sessions/tool-profiles.test.ts

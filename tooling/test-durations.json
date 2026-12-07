@@ -487,7 +487,7 @@
     "packages/agent-host/src/sessions/stale-session-write.test.ts": 0.5,
     "packages/agent-host/src/sessions/stars.test.ts": 1,
     "packages/agent-host/src/sessions/start-agent.test.ts": 72.5,
-    "packages/agent-host/src/sessions/state-rests.test.ts": 3.3,
+    "packages/agent-host/src/sessions/cards/state-rests.test.ts": 3.3,
     "packages/agent-host/src/sessions/subagent-trash.test.ts": 0.8,
     "packages/agent-host/src/sessions/swap-turn-lost.test.ts": 0.4,
     "packages/agent-host/src/sessions/system-end.test.ts": 2.1,

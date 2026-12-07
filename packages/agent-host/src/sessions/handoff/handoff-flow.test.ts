@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PRESET_ASKS, asksAbout, sessionLiveDefaults, type ModelOption, type PresetAction, type SessionInfo, type ToolDefaults } from '@cc/protocol'
-import type { HostAskAnswer } from '../cards/host-cards.js'
+import type { ChangeAsker } from '../change-card.js'
 import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
 
@@ -14,7 +14,7 @@ let meta: Map<string, SessionInfo>
 /** Each step the flow took of the manager, in order */
 let steps: string[]
 let created: Parameters<HandoffFlowHost['createSession']>[0][]
-let answer: HostAskAnswer
+let answer: Awaited<ReturnType<ChangeAsker['askHost']>>
 let auto: boolean
 let host: HandoffFlowHost
 /** The project's remembered settings by tool, and what its tool lists */

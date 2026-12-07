@@ -74,7 +74,7 @@ describe('the approval slot', () => {
     expect(raised()).toEqual(['xp-1', 'xp-2'])
     cards.withdrawHostAsk('xp-2')
     expect(await second).toBeNull()
-    expect(cards.hostAsks.size).toBe(0)
+    expect(cards.isHostAsk('xp-1') || cards.isHostAsk('xp-2')).toBe(false)
   })
 
   it("an aborted call closes its standing card, and a card it never raised leaves no trace", async () => {
@@ -116,16 +116,19 @@ describe('the approval slot', () => {
     expect(events.at(-2)).toEqual({ type: 'state_change', sessionId: 's', state: 'idle' })
   })
 
-  it('a handoff moves a standing card: the original rests, the heir shows it as raised between turns (#693)', () => {
-    meta.set('h', { id: 'h', state: 'idle', pendingApproval: null } as unknown as SessionInfo)
-    meta.get('s')!.state = 'idle'
-    const asked = cards.askHost('s', access, undefined, { requestId: 'ag-1', shown: true })
-    cards.closeAsk(cards.hostAsks.get('ag-1')!, 'deny', { moveTo: 'h' })
-    expect(meta.get('s')).toMatchObject({ state: 'idle', pendingApproval: null })
-    expect(meta.get('h')).toMatchObject({ state: 'waiting_approval', pendingApproval: { requestId: 'ag-1' } })
-    cards.withdrawHostAsk('ag-1')
-    expect(meta.get('h')).toMatchObject({ state: 'idle', pendingApproval: null })
-    return expect(asked).resolves.toBeNull()
+  it("an archived session's cards end with no answer and nothing emitted, and the host leaving ends every one", async () => {
+    meta.set('t', { id: 't', state: 'working', pendingApproval: null } as unknown as SessionInfo)
+    const mine = cards.askHost('s', access, undefined, { requestId: 'xp-1' })
+    const other = cards.askHost('t', access, undefined, { requestId: 'xp-2' })
+    const before = events.length
+    cards.endHostAsks('s')
+    expect(await mine).toBeNull()
+    expect([cards.isHostAsk('xp-1'), cards.isHostAsk('xp-2')]).toEqual([false, true])
+    cards.endHostAsks()
+    expect(await other).toBeNull()
+    expect(cards.isHostAsk('xp-2')).toBe(false)
+    expect(events.slice(before)).toEqual([])
   })
+
 })
 

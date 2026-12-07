@@ -18,11 +18,9 @@ import type { SessionHandle } from '../../adapters/contract.js'
 import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from './session-purge.js'
 import { attachmentBytes } from '../../dev-services/attachments.js'
 import type { WorktreeSessions } from '../worktree-sessions.js'
-import type { HostCards } from '../cards/host-cards.js'
 import { rpcError, Starred } from '../../kernel/rpc-error.js'
 import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.js'
 import type { HandedOverMessage } from '../../mail/handoff.js'
-import type { CardRests } from '../cards/card-rest.js'
 import type { TurnContinue } from '../turn-continue.js'
 import type { WakeRefused } from '../session-texts.js'
 import type { RunningConfig } from '../session-core.js'
@@ -41,7 +39,7 @@ export type SessionTrashHost = SessionPurgeHost & {
   /** What a session's handoff note takes on disk (`SessionHandoff.noteBytes`) */
   handoffNoteBytes: (projectId: string, sessionId: string) => Promise<number>
   /** The rest a card of it was raised in, if one is remembered (`CardRests`) */
-  readonly cardRests: Pick<CardRests, 'forget'>
+  readonly cardRests: { forget(sessionId: string): void }
   /** The mail it held: its watched rows are settled and their senders told (#1347, `StopNotices.partyGone`). Never throws */
   mailGone: (sessionId: string, how: { deleted: boolean; heir: boolean }) => void
   /** The first lines of the messages that wait for its answer (what `mailGone` settles); null when the mailbox could not be read */
@@ -50,7 +48,8 @@ export type SessionTrashHost = SessionPurgeHost & {
   mailHandOverPreview: (sessionId: string, heir: string) => HandedOverMessage[] | null
   readonly handles: Map<string, SessionHandle>
   handoffHeir: (sessionId: string) => string | null
-  readonly hostCards: HostCards
+  /** The cards the host raised (`HostCards.endHostAsks`): one on a session archived now is ended with no answer */
+  readonly hostCards: { endHostAsks(sessionId: string): void }
   moveChildren: (from: string, to: string, scope: 'kept' | 'goes' | 'removed') => unknown
   readonly prCheckedAt: Map<string, number>
   readonly modelWindows: { forget(sessionId: string): void }
@@ -281,11 +280,7 @@ export class SessionTrash {
     this.host.children.forgetHandedOver(sessionId)
     this.host.updateApplyConsents.delete(sessionId)
     // A card raised on this session has nowhere left to be answered: it is ended with no answer
-    for (const ask of [...this.host.hostCards.hostAsks.values()]) {
-      if (ask.sessionId !== sessionId) continue
-      this.host.hostCards.hostAsks.delete(ask.requestId)
-      ask.resolve(null)
-    }
+    this.host.hostCards.endHostAsks(sessionId)
     const handle = this.host.handles.get(sessionId)
     if (handle) {
       await handle.dispose().catch(() => {})

@@ -1,6 +1,7 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
-import { askChange, type HostCards } from './cards/host-cards.js'
+import type { SessionCards } from './cards/index.js'
+import { askChange } from './change-card.js'
 import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
 import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { plainQuoted } from '../kernel/tool-answers.js'
@@ -48,7 +49,7 @@ export type TrustTexts = LookupTexts & {
 }
 
 /** What the trust commands reach of the session manager: its cards, and the words of their answers */
-export type TrustFlowHost = { readonly hostCards: Pick<HostCards, 'askHost'>; readonly trustTexts: TrustTexts }
+export type TrustFlowHost = { readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>; readonly trustTexts: TrustTexts }
 
 /** A folder, quoted and escaped but not cut: the end of a path is what tells two projects apart */
 

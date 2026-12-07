@@ -7,14 +7,12 @@ import type {
   SessionInfo,
   SessionState,
 } from '@cc/protocol'
-import {
-  isCentraluApply,
-} from '@cc/protocol'
+import { isCentraluApply, sessionOnlyAlways } from '@cc/protocol'
 import type { SessionHandle } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
 import { inTurn } from '../../idle.js'
 
-/** A card the host raised in a session's approval slot (M4 D-4, #371) — see `HostCards.hostAsks` */
+/** A card the host raised in a session's approval slot (M4 D-4, #371), which `HostCards` keeps until it closes */
 export type HostAsk = {
   requestId: string
   sessionId: string
@@ -49,7 +47,7 @@ export class HostCards {
   constructor(private readonly host: HostCardsHost) {}
 
   /** requestId -> question; raised once the adapter's card in the same slot closes (`raiseHostAsks`), answered here and never by the adapter */
-  readonly hostAsks = new Map<string, HostAsk>()
+  private readonly hostAsks = new Map<string, HostAsk>()
 
   /**
    * Request id -> session id of an approval response that reached the adapter (#158): a second response to it (a double
@@ -94,7 +92,7 @@ export class HostCards {
       const requestId = card.requestId ?? `${detail.kind === 'agent_start' ? 'ag' : detail.kind === 'centralu_update' || isCentraluApply(detail) ? 'up' : 'mk'}-${randomUUID()}`
       const ask: HostAsk = { requestId, sessionId, detail, shown: card.shown ?? false, resolve }
       this.hostAsks.set(requestId, ask)
-      // An unanswerable card is never left behind, in the session it stands in now (a handoff moves it, #693)
+      // An unanswerable card is never left behind
       signal?.addEventListener('abort', () => this.withdrawHostAsk(requestId), { once: true })
       this.raiseHostAsks(sessionId)
       for (const fn of [...(this.raisedWatchers.get(sessionId) ?? [])]) fn()
@@ -107,32 +105,52 @@ export class HostCards {
     if (ask) this.closeAsk(ask, 'deny', null)
   }
 
+  /** Whether this request is a card the host raised and has not closed */
+  isHostAsk(requestId: string): boolean {
+    return this.hostAsks.has(requestId)
+  }
+
   /**
-   * Closes a card the host raised, the one way every path does (#428): the person's answer, a withdrawal, an aborted call, and
-   * a handoff moving the card. A card standing in its session's slot leaves it, back into the rest it was raised from between
-   * turns (`restAfterCard`), and `emitted` is the decision its `approval_resolved` records. One path for all of them: an
-   * aborted call that skipped the rest left a session stopped while a card raised between turns stood `waiting_approval` with
-   * no card, which no turn would ever end. `answer` is what the caller waiting on the card hears. `{ moveTo }` instead keeps
-   * the card waiting and stands it in that session as a card raised between turns (a handoff, #693): moved before the
-   * original's slot empties, so closing it there raises the next card waiting there, never this one again. A withdrawal closes
-   * only a card that stands; the person's answer is recorded either way.
+   * The person's answer to a card the host raised in this session (#371), closed here since the adapter never heard of it; false
+   * when the request is no such card. A new project (#515) has nothing to remember, so "always" makes this one as allow does;
+   * an update, an apply and a handoff (#694) keep theirs for the asking session
    */
-  closeAsk(ask: HostAsk, emitted: ApprovalDecision, answer: HostAskAnswer | { moveTo: string }): void {
-    const moveTo = answer !== null && typeof answer === 'object' ? answer.moveTo : null
-    if (moveTo === null) this.hostAsks.delete(ask.requestId)
-    const from = ask.sessionId
-    const standing = this.host.meta.get(from)?.pendingApproval?.requestId === ask.requestId
+  answerHostAsk(sessionId: string, requestId: string, decision: ApprovalDecision): boolean {
+    const ask = this.hostAsks.get(requestId)
+    if (!ask || ask.sessionId !== sessionId) return false
+    const answer = !sessionOnlyAlways(ask.detail) && decision === 'always' ? 'allow' : decision
+    this.closeAsk(ask, answer, answer)
+    return true
+  }
+
+  /**
+   * Ends the cards the host raised in a session archived now, or in every session as the host leaves: whatever waits on one hears
+   * no answer, and nothing is emitted, as no slot is left to close
+   */
+  endHostAsks(sessionId?: string): void {
+    for (const ask of [...this.hostAsks.values()]) {
+      if (sessionId !== undefined && ask.sessionId !== sessionId) continue
+      this.hostAsks.delete(ask.requestId)
+      ask.resolve(null)
+    }
+  }
+
+  /**
+   * Closes a card the host raised, the one way every path does (#428): the person's answer, a withdrawal and an aborted call. A
+   * card standing in its session's slot leaves it, back into the rest it was raised from between turns (`restAfterCard`), and
+   * `emitted` is the decision its `approval_resolved` records. One path for all of them: an aborted call that skipped the rest
+   * left a session stopped while a card raised between turns stood `waiting_approval` with no card, which no turn would ever
+   * end. `answer` is what the caller waiting on the card hears. A withdrawal closes only a card that stands; the person's
+   * answer is recorded either way.
+   */
+  private closeAsk(ask: HostAsk, emitted: ApprovalDecision, answer: HostAskAnswer): void {
+    this.hostAsks.delete(ask.requestId)
+    const standing = this.host.meta.get(ask.sessionId)?.pendingApproval?.requestId === ask.requestId
     if (standing) this.restAfterCard(ask)
-    if (moveTo !== null) {
-      ask.sessionId = moveTo
-      ask.shown = true
-      ask.restState = undefined
+    if (standing || answer !== null) {
+      this.host.onEvent({ type: 'approval_resolved', sessionId: ask.sessionId, requestId: ask.requestId, decision: emitted })
     }
-    if (standing || (moveTo === null && answer !== null)) {
-      this.host.onEvent({ type: 'approval_resolved', sessionId: from, requestId: ask.requestId, decision: emitted })
-    }
-    if (moveTo !== null) this.raiseHostAsks(moveTo)
-    else ask.resolve(answer as HostAskAnswer)
+    ask.resolve(answer)
   }
 
   /**
@@ -180,21 +198,3 @@ export class HostCards {
   }
 
 }
-
-/**
- * A card for a change an agent asked for (`about` names it): allow or deny only, raised under auto too. What the caller
- * reads when it is not allowed: the person's Deny, or a withdrawal before an answer. Once allowed, what runs is the state
- * then: nothing the card showed is read again (owner 12-05, design "checked once")
- */
-export type ChangeCard = { sessionId: string; about: string; question: string; signal?: AbortSignal | undefined; refusals: { denied: string; withdrawn: string } }
-
-const changeDetail = (card: ChangeCard) => ({ kind: 'other' as const, about: card.about, raw: card.question })
-
-function changeRefusal(decision: HostAskAnswer, card: ChangeCard): string | null {
-  if (decision === 'deny') return card.refusals.denied
-  return decision === null ? card.refusals.withdrawn : null
-}
-
-/** The change card: null once allowed, else the refusal the caller reads */
-export const askChange = async (cards: Pick<HostCards, 'askHost'>, card: ChangeCard): Promise<string | null> =>
-  changeRefusal(await cards.askHost(card.sessionId, changeDetail(card), card.signal), card)

@@ -1,6 +1,6 @@
 import { busyWith, errorMessage, HANDOFF_FROM_ELSEWHERE, handoffOpening, heirSettings, presetWithin, SESSION_HANDOFF, usableDefaults, type ModelOption, type NormalizedEvent, type PresetAction, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
 import type { HandoffRefused, HandoffResult } from '../../adapters/contract.js'
-import type { HostAsk, HostAskAnswer } from '../cards/host-cards.js'
+import type { ChangeAsker } from '../change-card.js'
 import type { HandedOffBy, SessionTexts } from '../session-texts.js'
 import { trustedJsonText } from '../../kernel/json-value.js'
 import { isOrdinary } from '../session-facts.js'
@@ -13,7 +13,7 @@ import { rpcError } from '../../kernel/rpc-error.js'
 export type HandoffFlowHost = {
   readonly sessionTexts: Pick<SessionTexts, 'assistantFrom' | 'handoffRefused'>
   readonly meta: ReadonlyMap<string, SessionInfo>
-  askHost(sessionId: string, detail: HostAsk['detail'], signal?: AbortSignal): Promise<HostAskAnswer>
+  askHost: ChangeAsker['askHost']
   /** Why this tool cannot start a session here (unknown, not installed, signed out), or null */
   toolProblem(tool: string): Promise<string | null>
   /** `HostCardsHost.presetAsks`, by the caller's own preset (#603); one let through is logged only when `log` is given */

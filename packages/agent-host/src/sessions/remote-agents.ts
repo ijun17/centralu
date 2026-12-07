@@ -1,11 +1,10 @@
 import { taskMailOf, type AutoThere, type RemoteStartTexts, type StartTold } from './start-facts.js'
 import { randomUUID } from 'node:crypto'
-import { gitRemoteKey, presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PermissionPreset, oneLineText } from '@cc/protocol'
+import { gitRemoteKey, presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PresetAction, type PermissionPreset, oneLineText } from '@cc/protocol'
 import type { ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession } from '../adapters/contract.js'
 import { readJsonObjects } from '../kernel/json.js'
 import { agentStartGateError, type AgentStartGateHost } from './agent-start-gates.js'
 import type { ProjectFiles } from '../dev-services/project-files.js'
-import type { HostCards, HostCardsHost } from './cards/host-cards.js'
 import type { SessionCore } from './session-core.js'
 import type { UiPreferenceStore } from './ui-preferences.js'
 import type { StartOpts, StartPlace } from './ports.js'
@@ -65,10 +64,14 @@ export const REMOTE_PRESET: PermissionPreset = 'ask'
  */
 export type RemoteAgentsHost = AgentStartGateHost &
   Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> &
-  Pick<HostCardsHost, 'presetAsks'> &
   Pick<MailSessionsView, 'linkedMail' | 'notice'> &
   Pick<UiPreferenceStore, 'uiPreferences'> & {
-    readonly hostCards: Pick<HostCards, 'askHost' | 'withdrawHostAsk'>
+    /** The session's host cards (`HostCards.askHost`): the start's card raised */
+    readonly hostCards: {
+      askHost(sessionId: string, detail: Extract<ApprovalDetail, { kind: 'agent_start' }>, signal?: AbortSignal): Promise<'allow' | 'always' | 'deny' | null>
+    }
+    /** `HostCardsHost.presetAsks`: whether the session's preset raises a card for `action`; one let through is logged when `log` is given */
+    presetAsks: (sessionId: string, action: PresetAction, risky: boolean, log?: string) => boolean
     readonly linkedReader: LinkedSessions | null
     readonly files: Pick<ProjectFiles, 'projectOrigin'>
     readonly remoteTexts: RemoteStartTexts
