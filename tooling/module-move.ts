@@ -24,7 +24,8 @@ const SPECIFIER = /(['"`])(\.\.?\/[^'"`\n$]*?)\1/g
 /** What a specifier's extension names in the source tree: `./x.js` is `x.ts` */
 const SOURCE_OF: Record<string, string[]> = { '.js': ['.ts', '.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] }
 
-export type MovePlan = { renames: Map<string, string>; writes: Map<string, string>; problems: string[] }
+/** `covered`: a moved file a rule's `to` side now matches and did not, which nothing its `from` side imports, so no verdict changes */
+export type MovePlan = { renames: Map<string, string>; writes: Map<string, string>; problems: string[]; covered: string[] }
 
 const isModuleList = (x: unknown): x is { MAP: ModuleMap; HOST: string } => typeof x === 'object' && x !== null && 'MAP' in x && 'HOST' in x && typeof x.HOST === 'string'
 /** An object's own fields, or none */
@@ -60,12 +61,19 @@ export function movesOf(map: ModuleMap, host: string, tracked: readonly string[]
   return { renames, problems }
 }
 
+/** The tracked file a relative specifier in `from` names (`./x.js` is `x.ts`), if any */
+function fileOf(from: string, spec: string, files: ReadonlySet<string>): string | undefined {
+  const target = posix.normalize(posix.join(posix.dirname(from), spec))
+  const ext = posix.extname(target)
+  const named = [target, ...(SOURCE_OF[ext] ?? []).map((e) => target.slice(0, -ext.length) + e), ...(ext === '' ? ['.ts', '.tsx', '.mts', '.js', '.mjs'].map((e) => target + e) : [])]
+  return named.find((n) => files.has(n))
+}
+
 /** A relative specifier in `from` that names a moved file, or is written in a moved file, rewritten for the new places */
 export function respecify(from: string, spec: string, renames: ReadonlyMap<string, string>, files: ReadonlySet<string>, folders: ReadonlySet<string>): string | null {
   const target = posix.normalize(posix.join(posix.dirname(from), spec))
   const ext = posix.extname(target)
-  const named = [target, ...(SOURCE_OF[ext] ?? []).map((e) => target.slice(0, -ext.length) + e), ...(ext === '' ? ['.ts', '.tsx', '.mts', '.js', '.mjs'].map((e) => target + e) : [])]
-  const file = named.find((n) => files.has(n))
+  const file = fileOf(from, spec, files)
   const folder = file === undefined && folders.has(target.replace(/\/$/, '')) ? target.replace(/\/$/, '') : undefined
   const newFrom = renames.get(from) ?? from
   const relative = (to: string) => {
@@ -213,12 +221,43 @@ export async function planMove(root: string, ids: readonly string[]): Promise<Mo
   const regexes = (Array.isArray(fields(cruiser).forbidden) ? [fields(cruiser).forbidden].flat() : []).flatMap((rule: unknown) => {
     const r = fields(rule)
     if (typeof r.name !== 'string' || MODULE_RULES.has(r.name)) return []
-    return [r.from, r.to].flatMap((side) => [...strings(fields(side).path), ...strings(fields(side).pathNot)]).map((p) => ({ where: `tooling/dependency-cruiser.cjs ${String(r.name)}: ${p}`, test: (x: string) => new RegExp(p).test(x) }))
+    const sides = { from: fields(r.from), to: fields(r.to) }
+    return [sides.from, sides.to].flatMap((side) =>
+      [...strings(side.path), ...strings(side.pathNot)].map((p) => ({ where: `tooling/dependency-cruiser.cjs ${String(r.name)}: ${p}`, test: (x: string) => new RegExp(p).test(x), rule: side === sides.to ? sides : undefined })),
+    )
   })
-  for (const { where, test } of [...globs, ...regexes]) {
-    for (const [o, n] of renames) if (test(o) !== test(n)) problems.push(`${where} ${test(o) ? 'matched' : 'did not match'} ${o}, and ${test(n) ? 'matches' : 'does not match'} ${n}`)
+  // The files that import `file`, by their paths after the move: the import graph of the moved commit
+  const importersOf = (file: string) => [...before].filter(([f, text]) => CODE.test(f) && [...text.matchAll(SPECIFIER)].some((m) => fileOf(f, m[2] ?? '', files) === file)).map(([f]) => moved(f))
+  const covered = new Set<string>()
+  for (const { where, test, rule } of [...globs.map((g) => ({ ...g, rule: undefined })), ...regexes]) {
+    for (const [o, n] of renames) {
+      if (test(o) === test(n)) continue
+      // A rule's `to` side that now matches a moved file changes no verdict while nothing its `from` side matches imports the file;
+      // judged only for a rule this script reads whole (`readWhole`), else it stops as for any other pattern
+      if (rule && readWhole(rule) && !sideMatches(rule.to, o) && sideMatches(rule.to, n)) {
+        const by = importersOf(o).filter((f) => sideMatches(rule.from, f))
+        if (by.length === 0) covered.add(`${where} now matches ${n}, which nothing its from side matches imports`)
+        else problems.push(`${where} did not match ${o}, and matches ${n}, which ${by.join(', ')} imports`)
+        continue
+      }
+      problems.push(`${where} ${test(o) ? 'matched' : 'did not match'} ${o}, and ${test(n) ? 'matches' : 'does not match'} ${n}`)
+    }
   }
-  return { renames, writes, problems }
+  return { renames, writes, problems, covered: [...covered] }
+}
+
+/**
+ * Whether `sideMatches` reads all a rule says: each side names files by `path` and `pathNot` alone, with no group of the `from` side
+ * (`$1`) in them. Another key (`reachable`, `dependencyTypes`, `circular`...) narrows the rule in a way it does not judge
+ */
+function readWhole(rule: { from: Record<string, unknown>; to: Record<string, unknown> }): boolean {
+  return [rule.from, rule.to].every((side) => Object.keys(side).every((k) => k === 'path' || k === 'pathNot') && ![...strings(side.path), ...strings(side.pathNot)].some((p) => /\$\d/.test(p)))
+}
+
+/** Whether a rule's side takes `file`, as dependency-cruiser reads it: any of its `path` (none: every file) and none of its `pathNot` */
+function sideMatches(side: Record<string, unknown>, file: string): boolean {
+  const paths = strings(side.path)
+  return (paths.length === 0 || paths.some((p) => new RegExp(p).test(file))) && !strings(side.pathNot).some((p) => new RegExp(p).test(file))
 }
 
 /** Makes the move in the working tree and stages it */
@@ -238,9 +277,9 @@ export const movedIn = (root: string, rev: string) => git(root, 'log', '-1', '--
  * Whether `rev` is exactly what this script makes from its parent: the parent checked out in a temporary worktree, the move of
  * its `Move:` modules made there, and the two trees compared. Returns the differing paths (none when it is the script's).
  */
-export async function checkMove(root: string, rev = 'HEAD'): Promise<{ ids: string[]; differ: string[]; problems: string[] }> {
+export async function checkMove(root: string, rev = 'HEAD'): Promise<{ ids: string[]; differ: string[]; problems: string[]; covered: string[] }> {
   const ids = movedIn(root, rev)
-  if (ids.length === 0) return { ids, differ: [], problems: [`${rev} has no Move: trailer`] }
+  if (ids.length === 0) return { ids, differ: [], problems: [`${rev} has no Move: trailer`], covered: [] }
   const dir = mkdtempSync(join(tmpdir(), 'module-move-'))
   const tree = join(dir, 'tree')
   git(root, 'worktree', 'add', '--detach', '--quiet', tree, `${rev}^`)
@@ -249,7 +288,7 @@ export async function checkMove(root: string, rev = 'HEAD'): Promise<{ ids: stri
     applyMove(tree, plan)
     const made = git(tree, 'write-tree').trim()
     const differ = git(root, 'diff', '--name-only', made, `${rev}^{tree}`).split('\n').filter(Boolean)
-    return { ids, differ, problems: plan.problems }
+    return { ids, differ, problems: plan.problems, covered: plan.covered }
   } finally {
     git(root, 'worktree', 'remove', '--force', tree)
     rmSync(dir, { recursive: true, force: true })
@@ -259,7 +298,9 @@ export async function checkMove(root: string, rev = 'HEAD'): Promise<{ ids: stri
 async function main(args: string[]): Promise<number> {
   const root = git(process.cwd(), 'rev-parse', '--show-toplevel').trim()
   if (args[0] === '--check') {
-    const { ids, differ, problems } = await checkMove(root, args[1])
+    const { ids, differ, problems, covered } = await checkMove(root, args[1])
+    // What the move let a rule newly cover, said again at every check of it: the move's record of them
+    for (const c of covered) console.log(c)
     for (const p of [...problems, ...differ.map((d) => `differs from the script's move: ${d}`)]) console.error(p)
     if (problems.length === 0 && differ.length === 0) console.log(`${args[1] ?? 'HEAD'} is the move of ${ids.join(', ')}, exactly`)
     return problems.length === 0 && differ.length === 0 ? 0 : 1
@@ -271,6 +312,7 @@ async function main(args: string[]): Promise<number> {
     return 2
   }
   const plan = await planMove(root, ids)
+  for (const c of plan.covered) console.log(c)
   for (const p of plan.problems) console.error(p)
   if (plan.problems.length > 0 && !anyway) return 1
   applyMove(root, plan)

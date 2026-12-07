@@ -100,6 +100,31 @@ describe('module-move', () => {
     ])
   })
 
+  it("moves a file a rule's `to` side now matches when nothing its `from` side imports it, and names each such file", async () => {
+    plant({ 'tooling/dependency-cruiser.cjs': "module.exports = { forbidden: [{ name: 'guest', from: { path: '^packages/agent-host/src/z\\\\.ts$' }, to: { path: '^packages/agent-host/src/k/' } }] }\n" })
+    const plan = await planMove(repo, ['k'])
+    expect(plan.problems).toEqual([])
+    expect(plan.covered).toEqual(
+      [`${H}/k/a.ts`, `${H}/k/b.test.ts`, `${H}/k/b.ts`].map((f) => `tooling/dependency-cruiser.cjs guest: ^packages/agent-host/src/k/ now matches ${f}, which nothing its from side matches imports`),
+    )
+  })
+
+  it("stops for a rule whose sides say more than path and pathNot, which it cannot judge", async () => {
+    for (const to of ["{ path: '^packages/agent-host/src/k/', dependencyTypes: ['local'] }", "{ path: '^packages/agent-host/src/k/', reachable: true }"]) {
+      plant({ 'tooling/dependency-cruiser.cjs': `module.exports = { forbidden: [{ name: 'guest', from: { path: '^packages/agent-host/src/z\\\\.ts$' }, to: ${to} }] }\n` })
+      const plan = await planMove(repo, ['k'])
+      expect(plan.covered).toEqual([])
+      expect(plan.problems).toContain(`tooling/dependency-cruiser.cjs guest: ^packages/agent-host/src/k/ did not match ${H}/a.ts, and matches ${H}/k/a.ts`)
+    }
+  })
+
+  it("stops when a file the rule's `from` side matches imports a file its `to` side now matches, naming the importer", async () => {
+    plant({ 'tooling/dependency-cruiser.cjs': "module.exports = { forbidden: [{ name: 'guest', from: { path: '^packages/agent-host/src/c\\\\.ts$' }, to: { path: '^packages/agent-host/src/k/' } }] }\n" })
+    const plan = await planMove(repo, ['k'])
+    expect(plan.problems).toEqual([`tooling/dependency-cruiser.cjs guest: ^packages/agent-host/src/k/ did not match ${H}/a.ts, and matches ${H}/k/a.ts, which ${H}/c.ts imports`])
+    expect(plan.covered).toEqual([`${H}/k/b.test.ts`, `${H}/k/b.ts`].map((f) => `tooling/dependency-cruiser.cjs guest: ^packages/agent-host/src/k/ now matches ${f}, which nothing its from side matches imports`))
+  })
+
   it("stops when a file's review tier would change: a folder glob the moved file leaves", async () => {
     plant({ '.centralu/tiers.json': tiers([`${H}/old/**`]) })
     expect((await planMove(repo, ['k'])).problems).toEqual([`.centralu/tiers.json: ${H}/k/b.test.ts would be light, not deep`, `.centralu/tiers.json: ${H}/k/b.ts would be light, not deep`])
@@ -126,10 +151,17 @@ describe('module-move --check', () => {
     plant()
     applyMove(repo, await planMove(repo, ['k']))
     git('commit', '-qm', 'move\n\nMove: k')
-    expect(await checkMove(repo)).toEqual({ ids: ['k'], differ: [], problems: [] })
+    expect(await checkMove(repo)).toEqual({ ids: ['k'], differ: [], problems: [], covered: [] })
     writeFileSync(join(repo, `${H}/c.ts`), "import { a } from './k/a.js' // by hand\nexport const c = a\n")
     git('commit', '-qam', 'move again\n\nMove: k', '--amend')
     expect((await checkMove(repo)).differ).toEqual([`${H}/c.ts`])
+  })
+
+  it('says again what the move let a rule newly cover', async () => {
+    plant({ 'tooling/dependency-cruiser.cjs': "module.exports = { forbidden: [{ name: 'guest', from: { path: '^packages/agent-host/src/z\\\\.ts$' }, to: { path: '^packages/agent-host/src/k/' } }] }\n" })
+    applyMove(repo, await planMove(repo, ['k']))
+    git('commit', '-qm', 'move\n\nMove: k')
+    expect((await checkMove(repo)).covered).toEqual([`${H}/k/a.ts`, `${H}/k/b.test.ts`, `${H}/k/b.ts`].map((f) => `tooling/dependency-cruiser.cjs guest: ^packages/agent-host/src/k/ now matches ${f}, which nothing its from side matches imports`))
   })
 
   it('refuses a commit with no Move: trailer', async () => {
