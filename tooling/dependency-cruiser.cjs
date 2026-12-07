@@ -1,6 +1,87 @@
 /** Forbids circular dependencies, plus a second line of defense for the layer rules (docs/architecture.md §6). */
+const { readdirSync } = require('node:fs')
+const { join } = require('node:path')
+const { HOST, MAP, isHostCode, isTest } = require('./modules.js')
+
+const TEST = '\\.test(-helpers)?\\.[cm]?tsx?$'
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** One pattern for exactly these paths, grouped by folder (one long alternation makes the cruise three times slower) */
+function exactly(paths) {
+  const byFolder = new Map()
+  for (const p of paths) {
+    const cut = p.lastIndexOf('/') + 1
+    byFolder.set(p.slice(0, cut), [...(byFolder.get(p.slice(0, cut)) ?? []), p.slice(cut)])
+  }
+  return `^(?:${[...byFolder].map(([folder, names]) => `${escape(folder)}(?:${names.map(escape).join('|')})`).join('|')})$`
+}
+
+/** The host's code files, from the repository root, as dependency-cruiser names them */
+function hostFiles() {
+  const root = join(__dirname, '..')
+  return ['src', 'app-runtime/src'].flatMap((dir) =>
+    readdirSync(join(root, HOST, dir), { recursive: true }).map((f) => `${HOST}${dir}/${String(f).replaceAll('\\', '/')}`).filter(isHostCode),
+  )
+}
+
+/**
+ * The module rules (docs/architecture.md §2), made from a module map and the files it places. Each is a warning until its
+ * module is on the map's `strict` list (front door, siblings, store) or `blind` list (a base module's reach up).
+ */
+function moduleRules(map, files) {
+  const own = new Map()
+  for (const f of files) {
+    const id = map.moduleOf(f)
+    if (id) own.set(id, [...(own.get(id) ?? []), f])
+  }
+  const filesOf = (id) => own.get(id) ?? []
+  const within = (id) => map.modules.filter((m) => m.id === id || m.id.startsWith(`${id}/`)).flatMap((m) => filesOf(m.id))
+  const severity = (listed) => (listed ? 'error' : 'warn')
+  const up = map.modules.filter((m) => !m.base).flatMap((m) => filesOf(m.id).filter((f) => !isTest(f)))
+  const rules = []
+  for (const m of map.modules.filter((x) => filesOf(x.id).length > 0)) {
+    const strict = severity(map.strict.includes(m.id))
+    if (!m.open) {
+      const doors = m.testDoor ? [[map.doorOf(m.id), { pathNot: [exactly(within(m.id)), TEST] }], [map.doorOf(m.id, true), { path: TEST, pathNot: exactly(within(m.id)) }]] : [[map.doorOf(m.id), { pathNot: exactly(within(m.id)) }]]
+      for (const [door, from] of doors) {
+        rules.push({
+          name: 'module-front-door',
+          comment: `Another module takes ${m.id} through its front door only: its port.ts and index.ts.`,
+          severity: strict,
+          from,
+          to: { path: exactly(filesOf(m.id)), ...(door.length > 0 ? { pathNot: exactly(door) } : {}) },
+        })
+      }
+    }
+    const parent = map.parentOf(m.id)
+    const siblings = map.modules.filter((x) => x.id !== m.id && parent !== null && map.parentOf(x.id) === parent).flatMap((x) => within(x.id))
+    if (siblings.length > 0) {
+      rules.push({ name: 'sub-module-siblings', comment: `A sibling reaches ${m.id} through ${parent} only.`, severity: strict, from: { path: exactly(siblings) }, to: { path: exactly(filesOf(m.id)) } })
+    }
+    if (!m.base && m.id !== 'assembly') {
+      rules.push({
+        name: 'store-through-repositories',
+        comment: `${m.id} takes the store as the interfaces it is handed (types), never its code.`,
+        severity: strict,
+        from: { path: exactly(within(m.id)), pathNot: TEST },
+        to: { path: exactly(filesOf('base/store')), dependencyTypesNot: ['type-only'] },
+      })
+    }
+    if (m.base) {
+      rules.push({
+        name: m.id === 'base/store' ? 'store-blind-to-modules' : 'base-blind-to-modules',
+        comment: `${m.id} is a base layer: it takes no module above it.`,
+        severity: severity(map.blind.includes(m.id)),
+        from: { path: exactly(filesOf(m.id)), pathNot: TEST },
+        to: { path: exactly(up) },
+      })
+    }
+  }
+  return rules
+}
+
 module.exports = {
   forbidden: [
+    ...moduleRules(MAP, hostFiles()),
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
     {
       name: 'no-orphans',
@@ -77,7 +158,7 @@ module.exports = {
       name: 'host-core-blind-to-apps',
       comment: 'All the host core can take from apps is the contract and the external app runtime\'s door (#81, M4 A).',
       severity: 'error',
-      from: { path: '^packages/agent-host/src', pathNot: ['^packages/agent-host/src/apps/'] },
+      from: { path: '^packages/agent-host/src', pathNot: ['^packages/agent-host/src/apps/', TEST] },
       // external/runtime.ts is the **one and only door** the external app runtime opens into
       // the core — discovery, processes and brokering behind it are unknown to the core.
       to: {
@@ -124,7 +205,7 @@ module.exports = {
       name: 'no-test-helpers-in-shipped-code',
       comment: 'A *.test-helpers file is for tests; shipped code that imports one carries its imports (the whole protocol, for one) into the bundle (#1648).',
       severity: 'error',
-      from: { path: '^(packages|apps)/', pathNot: ['\.test-helpers\.tsx?$'] },
+      from: { path: '^(packages|apps)/', pathNot: [TEST] },
       to: { path: '\.test-helpers\.tsx?$' },
     },
     {
@@ -170,8 +251,8 @@ module.exports = {
     exclude: {
       // app-template/runtime: a minified build artifact with nothing worth reading
       // (scripts/build-app-runtime.mjs). content-verify: a Rust crate whose only scripts are
-      // signed test fixtures, read as bytes.
-      path: '(spike|dist|node_modules|src-tauri/(target|gen|resources)|desktop/content-verify|adapters/codex/generated|app-template/runtime|\\.test\\.tsx?$)',
+      // signed test fixtures, read as bytes. The host's tests are read: they keep to the module rules as its code does.
+      path: '(spike|dist|node_modules|src-tauri/(target|gen|resources)|desktop/content-verify|adapters/codex/generated|app-template/runtime|(?<!^packages/agent-host/.*)\\.test\\.tsx?$)',
     },
     tsConfig: { fileName: 'tsconfig.json' },
     /*
@@ -184,3 +265,5 @@ module.exports = {
     enhancedResolveOptions: { exportsFields: ['exports'], conditionNames: ['import', 'require', 'node', 'default'] },
   },
 }
+// For the rules' tests, out of the copy dependency-cruiser clones (a function cannot be cloned)
+Object.defineProperty(module.exports, 'moduleRules', { value: moduleRules, enumerable: false })

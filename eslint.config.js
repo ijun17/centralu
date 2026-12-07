@@ -7,6 +7,7 @@ import { IGNORES } from './tooling/eslint-ignores.js'
 import platformChecks from './tooling/eslint-platform-checks.js'
 import agentAdapterChecks from './tooling/eslint-agent-adapter-checks.js'
 import { PLATFORM_MODULES } from './tooling/os-layer.js'
+import { HOST, MODULES } from './tooling/modules.js'
 
 /**
  * The modules that may ask which OS this is, and the OS layer they are part of, are defined in tooling/os-layer.js
@@ -218,6 +219,24 @@ export default tseslint.config(
         { selector: "NewExpression[callee.name='WebSocket']", message: 'no direct WS use from ui — go through a port' },
         { selector: "CallExpression[callee.name='fetch']", message: 'no fetch from ui — go through a port' },
         { selector: "MemberExpression[object.name='window'][property.name='fetch']", message: 'no fetch from ui — go through a port' },
+      ],
+    },
+  },
+  /*
+   * A host module's index.ts is its front door (docs/architecture.md §2): it names its port's types and wire(), nothing else.
+   * `export *` would pass every inner file through the door, and the module rules with it.
+   */
+  {
+    files: MODULES.filter((m) => m.home && !m.open).map((m) => `${HOST}${m.home}index.ts`),
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'ExportAllDeclaration', message: "A module's index.ts names what it exports: its port's types and wire()" },
+        { selector: 'ExportDefaultDeclaration', message: "A module's index.ts exports its port's types and wire() only" },
+        { selector: "ExportNamedDeclaration > *.declaration:not(FunctionDeclaration[id.name='wire'])", message: "A module's index.ts exports its port's types and wire() only: a type goes in port.ts" },
+        { selector: "ExportNamedDeclaration[exportKind='value'] > ExportSpecifier[exportKind='value'][exported.name!='wire']", message: "A module's index.ts exports its port's types and wire() only" },
+        { selector: "ExportNamedDeclaration[source.value!='./port.js'] > ExportSpecifier[exportKind='type']", message: "A module's index.ts passes on its port's types (from './port.js') only" },
+        { selector: "ExportNamedDeclaration[exportKind='type'][source.value!='./port.js']", message: "A module's index.ts passes on its port's types (from './port.js') only" },
       ],
     },
   },

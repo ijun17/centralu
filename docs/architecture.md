@@ -144,6 +144,34 @@ are listed in `NOT_YET` with their count; the list may only shrink, and each ste
 [plans/runtime-unification.md](plans/runtime-unification.md) removes its rows. Tests and the macOS-only shell crate
 are not checked.
 
+**Inside agent-host, every code file is in one module** (`tooling/modules.js`; `tooling/modules.test.ts` fails on a file
+in none, so a file added to an old folder gets its line there). A module's home is its folder; a file still outside it is
+listed by name until the module's step moves it with `pnpm module-move <id>`, which also fixes every path that names the file
+(imports, URL strings, the path lists, tiers.json, the OS-test shard, documents) or stops and names what it cannot fix.
+`pnpm module-move --check` rebuilds a move commit from its parent and compares the trees, so a move is reviewed by reading the script.
+
+| Layer | Modules |
+|---|---|
+| Outer | `window` (the window's RPC and its rights), `mcp` (the agents' tools), `assembly` (`main.ts`, the manager's wiring) |
+| Domain | `sessions` with its sub-modules `context`, `archive`, `handoff`, `children`, `cards`, `worktree`, `assistant`, `remote`; `projects` with `workspace`; `mail`; `apps`; `machines`; `preferences`; `updates`; `usage`; `terminal` |
+| Base | `base/agents` (the CLI adapters), `base/store`, `base/os`, `base/transport`, `base/lifecycle`, `base/link` (connection, mirror and reach: `links/`), `base/kernel` (small files every layer uses) |
+
+The module rules are made from that map in `tooling/dependency-cruiser.cjs`. Each is a warning until its module's step puts it
+on the map's `STRICT` list (a base layer's reach up: the `BLIND` list), and then an error:
+- `module-front-door`: another module takes a module through its front door only, its home's `port.ts` (the types two
+  modules pass each other) and `index.ts` (those types and `wire()`; lint refuses `export *` and anything else there). A test
+  outside the module keeps to it too; a test that starts the whole host takes the assembly's test builder,
+  `host-session-manager.ts`.
+- `sub-module-siblings`: a sub-module uses its parent freely; its siblings reach it only through the parent.
+- `store-through-repositories`: a module takes the store's types, the interfaces it is handed, never its code; the assembly
+  makes the store, and a test may.
+- `base-blind-to-modules` (for the store, `store-blind-to-modules`): a base layer takes no module above it.
+
+A cycle between modules counts each module's `port.ts` as a node of its own, so two modules using each other's port (a
+session sends mail, mail wakes a session) is no cycle; a sub-module counts as its parent. `docs/generated/module-graph.md`
+(`pnpm docs:modules`) lists the imports between modules, the rules' findings and the cycles: a test fails while it is stale
+or when a row grows past main's.
+
 ## 3. The design patterns used — where, and why
 
 Patterns are not decoration, they are defences against the axes of change (C1~C6). Which axis each pattern blocks is stated.
