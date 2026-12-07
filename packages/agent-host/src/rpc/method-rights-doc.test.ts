@@ -31,11 +31,13 @@ function changeCardRaisesAlways(): boolean {
   return at >= 0 && lines.slice(at, at + 2).some(raisesAlways)
 }
 
+/** Every flow of the host's, wherever its module keeps it */
 function windowCalls(): WindowCall[] {
-  const dir = repo('packages/agent-host/src/sessions')
+  const dir = repo('packages/agent-host/src')
   const shared = changeCardRaisesAlways()
   const calls: WindowCall[] = []
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
+  const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((f) => f.replaceAll('\\', '/'))
+  for (const file of files.filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.endsWith('.d.ts'))) {
     const lines = readFileSync(`${dir}/${file}`, 'utf8').split('\n')
     if (!lines.some((l) => l.includes('callWindow('))) continue
     // The card helper of this file must raise its card under every preset, itself or through a shared change card that does, or a carded call proves nothing
@@ -74,8 +76,8 @@ function cardedBefore(lines: string[], start: number, at: number): boolean {
  */
 const NAMED_IN_A_VARIABLE: Record<string, { file: string; params: unknown }> = {
   // "Automatic updates" turned on, after its card (preferences-flow.ts, `steps`)
-  'updates.setAuto': { file: 'preferences-flow.ts', params: { enabled: true } },
-  'updates.setAutoApply': { file: 'preferences-flow.ts', params: { enabled: true } },
+  'updates.setAuto': { file: 'packages/agent-host/src/sessions/preferences-flow.ts', params: { enabled: true } },
+  'updates.setAutoApply': { file: 'packages/agent-host/src/sessions/preferences-flow.ts', params: { enabled: true } },
 }
 
 describe('the limited credential never runs what the Assistant asks the person for (#1405)', () => {
@@ -107,7 +109,7 @@ describe('the limited credential never runs what the Assistant asks the person f
 
   it('judges the calls whose method is a variable the scan cannot follow by hand, and they ask', () => {
     for (const [m, where] of Object.entries(NAMED_IN_A_VARIABLE)) {
-      expect(readFileSync(repo(`packages/agent-host/src/sessions/${where.file}`), 'utf8'), `${m} is no longer named in ${where.file}`).toContain(`'${m}'`)
+      expect(readFileSync(repo(where.file), 'utf8'), `${m} is no longer named in ${where.file}`).toContain(`'${m}'`)
       expect(limitedRight(METHOD_RIGHTS, m, where.params), m).toBe('asks')
     }
   })
