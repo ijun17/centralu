@@ -27,7 +27,7 @@ import type { InterruptionWatch } from './interruption-watch.js'
 import type { TurnContinue } from './turn-continue.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { SessionStartsHost } from './session-start.js'
-import type { WorktreeHost } from './worktree/worktree-sessions.js'
+import type { WorktreeHost } from './worktree/index.js'
 import type { SessionContext } from './context/index.js'
 import { notice as noticeHead } from '../kernel/notice.js'
 

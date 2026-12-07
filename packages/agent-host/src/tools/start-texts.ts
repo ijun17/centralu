@@ -3,7 +3,6 @@ import { call, FILL } from '../kernel/call-shape.js'
 import { firstLineOf } from '../mail/rules.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
 import type { Started, StartTexts, StartTold } from '../sessions/start-facts.js'
-import { setupProblemsShown } from '../sessions/worktree/worktree-sessions.js'
 import { withoutStop, quittingNow } from '../kernel/tool-answers.js'
 
 /**
@@ -83,4 +82,16 @@ export const START_TEXTS: StartTexts = {
     `Could not start the session: ${step === 'quitting' ? quittingNow() : `${step === 'worktree' ? 'its worktree could not be made: ' : step === 'worktree_setup' ? "its worktree's setup failed: " : ''}${withoutStop(cause)}`}.` +
     (left.length ? ` Left behind: ${left.map((l) => `the ${l.what} ${l.name} (${withoutStop(l.cause)})`).join('; ')}.` : ''),
   worktreeSetup,
+}
+
+/** The problems a partial setup names: the first 8, and how many more host.log holds (#841 item 3), for the person's line and the child's notice alike */
+export function setupProblemsShown(problems: readonly string[]): { shown: readonly string[]; more: number } {
+  const shown = problems.slice(0, 8)
+  return { shown, more: problems.length - shown.length }
+}
+
+/** The line a new session shows when its worktree was set up only in part (#841 item 3); `problems` from `createWorktree` */
+export function worktreeSetupNotice(problems: readonly string[]): string {
+  const { shown, more } = setupProblemsShown(problems)
+  return `This worktree was set up only in part (the setup is edited in the new-session window): ${shown.join('; ')}${more > 0 ? `; and ${more} more in host.log` : ''}. Files or dependencies the work needs may be missing.`
 }

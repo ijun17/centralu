@@ -1,4 +1,3 @@
-import { repairWorktreeRecoveryRemovals } from './worktree/worktree-recovery.js'
 import { windowAround } from './snippet.js'
 import { centraluToolsFor, type AssistantSeatHost, type SeatTexts } from './assistant-seat.js'
 import { sessionReads } from './session-reads.js'
@@ -78,7 +77,7 @@ import { RemoteAgents } from './remote-agents.js'
 import type { SessionCore } from './session-core.js'
 import type { RemoteAgentsHost } from './remote-agents.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
-import { WorktreeSessions, type WorktreeHost } from './worktree/worktree-sessions.js'
+import { wire as wireWorktree, type SessionWorktree, type WorktreeHost, type WorktreeStatus } from './worktree/index.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { wire as wireCards, type HostCardsHost, type SessionCards } from './cards/index.js'
 import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
@@ -179,8 +178,8 @@ export class SessionManager {
   readonly archive: SessionArchive
   /** When a session's process is replaced, and the background work a restart waits for (restart-policy.ts) */
   private readonly restartPolicy: RestartPolicy
-  /** A worktree session's worktree: made for a new session, taken apart on cleanup (worktree-sessions.ts) */
-  readonly worktrees: WorktreeSessions
+  /** A worktree session's worktree and its recovery snapshots (sessions/worktree) */
+  readonly worktree: SessionWorktree
   /** The Assistant's reports from linked machines' sessions, and the work they pause on (linked-reports.ts) */
   /** A session's process brought up, for a new session or a wake, and what it launches with (session-start.ts) */
   private readonly starts: SessionStarts
@@ -310,7 +309,7 @@ export class SessionManager {
     this.appSessions = new AppSessions(this.parts())
     this.archive = wireArchive({ host: this.parts(), housekeepingTexts: wiring.texts.housekeeping })
     this.restartPolicy = new RestartPolicy(this.parts())
-    this.worktrees = new WorktreeSessions(this.parts())
+    this.worktree = wireWorktree({ host: this.parts() })
     this.starts = new SessionStarts(this.parts())
     this.events = new SessionEvents(this.parts())
     this.mail = new MailSessionsView(this.parts())
@@ -373,10 +372,10 @@ export class SessionManager {
     void this.handoffs.handoffNotes.sweepOrphanHandoffNotes().catch(() => {})
     void this.trash.sweepSessionFiles()
     // Worktree folders a removal left part way (#2344); listed now, before this host can make one of its own
-    this.worktreeSweep = this.worktrees.sweepLeftoverWorktrees().catch((e: Error) => console.error(`[worktree] the sweep of leftover worktrees stopped: ${e.message}`))
+    this.worktreeSweep = this.worktree.worktrees.sweepLeftoverWorktrees().catch((e: Error) => console.error(`[worktree] the sweep of leftover worktrees stopped: ${e.message}`))
     // Recovery folders a purge moved aside and never finished with (#647): back for an entry still in the session archive, gone otherwise
     // Not awaited here; a purge or restore waits for it, so neither reads the folder while it is still aside
-    this.recoveryRepair = repairWorktreeRecoveryRemovals((id) => store.trash.isTrashed(id)).catch((e) => console.error(`[archive] recovery folders left by an interrupted purge were not repaired: ${errorMessage(e)}`))
+    this.recoveryRepair = this.worktree.repairWorktreeRecoveryRemovals((id) => store.trash.isTrashed(id)).catch((e) => console.error(`[archive] recovery folders left by an interrupted purge were not repaired: ${errorMessage(e)}`))
     /*
      * Merge detection also runs once at startup (#69) — a merge could have happened in a terminal
      * while the app was off. A failure here is no reason to block session restore, so it is not
@@ -573,6 +572,11 @@ export class SessionManager {
     return this.handles.has(sessionId)
   }
 
+  /** `SessionWorktree.worktrees`, kept on the manager for its callers */
+  get worktrees(): SessionWorktree['worktrees'] {
+    return this.worktree.worktrees
+  }
+
   /**
    * Usage over time (docs/agent-host/usage.md "Usage over time"): the figures an earlier run of this host stored come back into the
    * cache ledger, and the recorder starts writing this run's. A store that cannot be read costs the history only.
@@ -643,7 +647,7 @@ export class SessionManager {
    */
   async worktreeStatus(
     sessionId: string,
-  ): Promise<{ path: string; branch: string; dirty: boolean; changedFiles: number; more?: true; unknown?: true } | null> {
+  ): Promise<WorktreeStatus | null> {
     const m = this.meta.get(sessionId)
     if (!m?.worktree) return null
     // A failed read is not a clean worktree: the delete dialog then warns instead of removing quietly (#850 review)
@@ -987,8 +991,10 @@ export class SessionManager {
         return self.worktreeRoot
       },
       get worktrees() {
-        return self.worktrees
+        return self.worktree.worktrees
       },
+      stageWorktreeRecoveryRemoval: (...a) => self.worktree.stageWorktreeRecoveryRemoval(...a),
+      worktreeRecoveryBytes: (...a) => self.worktree.worktreeRecoveryBytes(...a),
       get layout() {
         return self.layout
       },
@@ -1184,7 +1190,7 @@ export class SessionManager {
 
   /** Refuses a session whose worktree, or the worktree its folder is in, is being removed (#647) */
   private notBeingRemoved(sessionId: string): void {
-    if (this.worktrees.worktreeCleanupBlocks(sessionId)) throw rpcError('The session worktree is being removed')
+    if (this.worktree.worktrees.worktreeCleanupBlocks(sessionId)) throw rpcError('The session worktree is being removed')
   }
 
   /** A session that may be woken, sent to or changed now: it exists and no worktree removal holds it (#647) */

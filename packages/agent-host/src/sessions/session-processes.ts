@@ -11,16 +11,17 @@ import type { AssistantSlotHost } from './assistant-slot.js'
 import type { SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'
 import { freshStartKey, type SessionStarts, type SessionStartsHost } from './session-start.js'
+import type { SessionWorktree } from './worktree/index.js'
 import type { WakeRefused } from './session-texts.js'
 import { sessionDemands, unfitError } from './tool-fit.js'
-import type { WorktreeHost } from './worktree/worktree-sessions.js'
+import type { WorktreeHost } from './worktree/index.js'
 
 /**
  * What a session's processes reach of the session manager (#1143), typed as the manager declares each member. The manager builds it with
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
 export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'store'> &
-  Pick<SessionStartsHost, 'externals' | 'openSession' | 'worktrees'> &
+  Pick<SessionStartsHost, 'externals' | 'openSession'> & { readonly worktrees: Pick<SessionWorktree['worktrees'], 'worktreeCleanupBlocks'> } &
   { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
   Pick<SessionRecordHost, 'modelWindows' | 'sessionOf'> &
   Pick<SessionEventsHost, 'notBeingRemoved'> &

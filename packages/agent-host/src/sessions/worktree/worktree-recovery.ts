@@ -9,6 +9,7 @@ import { dataBytes, removeData } from '../../dev-services/data-folder.js'
 import { gitFilterListings, runGit, type GitFilterListings, type RunGitOptions } from '../../dev-services/git-exec.js'
 import { assertExistingPath } from '../../dev-services/path-guard.js'
 import { realOs } from '../../os/real.js'
+import type { StagedRemoval } from '../ports.js'
 import type { WorktreeRecovery } from '../../dev-services/store/trash.js'
 
 type RepositorySnapshot = { path: string; tip: string; patch: boolean; staged: boolean; bundle: boolean; refs?: string[] }
@@ -28,7 +29,7 @@ export function worktreeRecoveryDir(sessionId: string): string {
  * Windows), and the entry stays retryable. Once the rows are gone, `commit` deletes the moved folder; when the
  * database step fails, `abort` puts it back under its own name, where a restore finds it again.
  */
-export async function stageWorktreeRecoveryRemoval(sessionId: string): Promise<{ commit: () => Promise<void>; abort: () => Promise<void> }> {
+export async function stageWorktreeRecoveryRemoval(sessionId: string): Promise<StagedRemoval> {
   const dir = worktreeRecoveryDir(sessionId)
   if (!existsSync(dir)) return { commit: async () => {}, abort: async () => {} }
   const staged = `${dir}${PURGING}${randomUUID()}`

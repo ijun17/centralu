@@ -4,12 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attachmentBytes } from './attachments.js'
-import { worktreeRecoveryBytes, worktreeRecoveryDir } from '../sessions/worktree/worktree-recovery.js'
 
 /**
  * What one session's data folders take, as the session archive shows it (#204, #850 item 19), through the
- * functions the session archive adds up: attachments and worktree recovery snapshots here, the handoff note's in
- * sessions/handoff/handoff-note-files.test.ts. The same rule for all three: regular files count, a link counts for
+ * functions the session archive adds up: attachments here, worktree recovery snapshots in
+ * sessions/worktree/worktree-recovery.test.ts and the handoff note's in sessions/handoff/handoff-note-files.test.ts. The same rule for all three: regular files count, a link counts for
  * nothing and is never followed, and one entry that cannot be read costs only itself.
  */
 
@@ -32,41 +31,17 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-function plantRecovery(): string {
-  const snap = join(worktreeRecoveryDir(sessionId), randomUUID())
-  mkdirSync(snap, { recursive: true })
-  writeFileSync(join(snap, 'snapshot.json'), Buffer.alloc(100))
-  writeFileSync(join(snap, '0.patch'), Buffer.alloc(23))
-  return snap
-}
-
 describe("a session's data folders are sized one way", () => {
-  links('a link to nothing inside a recovery snapshot costs only itself, not the snapshot beside it', async () => {
-    const snap = plantRecovery()
-    symlinkSync(join(dir, 'gone'), join(snap, 'dangling'))
-
-    expect(await worktreeRecoveryBytes(sessionId)).toBe(123)
-  })
-
   links('a link out of a data folder is not followed: the file it points at is not the session\'s', async () => {
-    const snap = plantRecovery()
-    symlinkSync(outside, join(snap, 'out'))
-    symlinkSync(dir, join(snap, 'out-dir'))
     const att = join(dir, 'data', 'attachments', sessionId)
     mkdirSync(att, { recursive: true })
     writeFileSync(join(att, 'shot.png'), Buffer.alloc(7))
     symlinkSync(outside, join(att, 'linked.png'))
 
-    expect(await worktreeRecoveryBytes(sessionId)).toBe(123)
     expect(await attachmentBytes(sessionId)).toBe(7)
   })
 
   it('nested folders count, and a session with no folders takes nothing', async () => {
-    expect(await worktreeRecoveryBytes(sessionId)).toBe(0)
     expect(await attachmentBytes(sessionId)).toBe(0)
-
-    plantRecovery()
-    plantRecovery()
-    expect(await worktreeRecoveryBytes(sessionId)).toBe(246)
   })
 })

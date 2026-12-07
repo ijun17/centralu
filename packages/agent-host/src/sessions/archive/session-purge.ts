@@ -3,14 +3,13 @@ import type { AgentAdapter } from '../../adapters/contract.js'
 import { clearAttachments } from '../../dev-services/attachments.js'
 import { gitWorktreeRemove } from '../../dev-services/git-worktree.js'
 import type { Store } from '../../dev-services/store.js'
-import { stageWorktreeRecoveryRemoval } from '../worktree/worktree-recovery.js'
 import { realOs } from '../../os/real.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { isAssistantAgentFolder } from '../assistant-home.js'
 import type { RestartPolicy } from '../restart-policy.js'
-import { codeIntelligenceKey } from '../session-facts.js'
+import { branchWasThereKey, codeIntelligenceKey } from '../session-facts.js'
 import type { SessionRecord } from '../session-record.js'
-import { branchWasThereKey } from '../worktree/worktree-sessions.js'
+import type { StagedRemoval } from '../ports.js'
 
 /** The refusal when the person asked for a tool's conversation file to go and the tool cannot delete it: at archive time and at purge */
 export const cannotDeleteConversation = (tool: string) => rpcError(`${tool} does not support deleting its conversation file`)
@@ -27,6 +26,8 @@ export type SessionPurgeHost = {
   /** The purged session's usage counts not yet written are dropped (the store deleted the written ones, §6.2) */
   forgetUsage: (sessionId: string) => void
   readonly worktreeRoot: string
+  /** A purge's removal of the session's recovery snapshots, staged before its rows go (`SessionWorktree.stageWorktreeRecoveryRemoval`) */
+  stageWorktreeRecoveryRemoval: (sessionId: string) => Promise<StagedRemoval>
 }
 
 /**
@@ -101,7 +102,7 @@ export class SessionPurge {
        * a trash entry whose recovery files are gone. Set aside before, so a folder that cannot be removed still stops the
        * purge while the entry is retryable; put back when the rows stay.
        */
-      const recoveryRemoval = await stageWorktreeRecoveryRemoval(sessionId)
+      const recoveryRemoval = await this.host.stageWorktreeRecoveryRemoval(sessionId)
       try {
         await this.host.store.trash.purgeSession(sessionId)
         // Straight after the rows went, with nothing awaited between: a flush cannot bring them back

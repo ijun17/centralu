@@ -5,11 +5,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
-import { codeIntelligenceKey } from '../session-facts.js'
-import { branchWasThereKey } from '../worktree/worktree-sessions.js'
+import { branchWasThereKey, codeIntelligenceKey } from '../session-facts.js'
 import type { Store } from '../../dev-services/store.js'
 import { SessionTrash, type SessionTrashHost } from './session-trash.js'
-import type { WorktreeSessions } from '../worktree/worktree-sessions.js'
 
 /*
  * The session archive's own rules (#428): a session is deleted once however often it is asked, a cleanup never rides on a plain
@@ -48,7 +46,7 @@ describe('deleting', () => {
 
 describe('one trash operation at a time', () => {
   it('refuses a second operation on the session, and one during its worktree cleanup', async () => {
-    const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as WorktreeSessions
+    const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as SessionTrashHost['worktrees']
     const trash = trashWith({ worktrees })
     let release!: () => void
     const first = privates(trash).trashOp('s', () => new Promise<void>((r) => (release = r)))
@@ -79,7 +77,7 @@ describe('the session archive itself', () => {
 
 describe('a purge while the delete still runs (#839)', () => {
   it('is refused: the delete has put the session in the session archive, and its last steps are still to come', async () => {
-    const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as WorktreeSessions
+    const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as SessionTrashHost['worktrees']
     const trash = trashWith({ worktrees })
     let finish!: () => void
     // The store has moved it to the session archive and is dropping its index in chunks; the deleted event is still to come
@@ -94,7 +92,7 @@ describe('a purge while the delete still runs (#839)', () => {
 
 describe('a delete while a purge still runs (#839 review)', () => {
   it('is refused: one trash operation at a time', async () => {
-    const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as WorktreeSessions
+    const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as SessionTrashHost['worktrees']
     const trash = trashWith({ worktrees })
     let runs = 0
     privates(trash).trashSessionOnce = async () => {
@@ -137,6 +135,8 @@ describe('purging a session for good', () => {
     const host = {
       recoveryRepair: Promise.resolve(),
       worktrees: { worktreeCleanup: new Map() },
+      // No recovery snapshots here: the worktree module's own stage of a missing folder, which removes nothing
+      stageWorktreeRecoveryRemoval: async () => ({ commit: async () => {}, abort: async () => {} }),
       meta: new Map<string, SessionInfo>(o.held ? [['other', { tool: 'claude', externalId: 'ext-1' } as SessionInfo]] : []),
       adapters: new Map<string, AgentAdapter>([['claude', (o.adapter === false ? {} : { deleteExternalConversation }) as unknown as AgentAdapter]]),
       restartPolicy: { forgetBackground: (i: string) => calls.push(`forgetBackground:${i}`) },

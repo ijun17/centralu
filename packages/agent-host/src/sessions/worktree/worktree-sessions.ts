@@ -1,3 +1,4 @@
+import { branchWasThereKey } from '../session-facts.js'
 import { saveWorktreeRecovery, clearRecoveredBranchMark, worktreeRecoveryDir } from './worktree-recovery.js'
 import type { WorktreeRecovery } from '../../dev-services/store/trash.js'
 import { basename, dirname, join } from 'node:path'
@@ -66,13 +67,6 @@ const SETUP_TIMEOUT_MS = 90_000
  */
 const PROVISION_MS = 150_000
 
-/**
- * A worktree session started on a branch that was there before it (#1662), by session id: its cleanup keeps that branch,
- * which is the person's (a pull request's, the trunk). An app setting, so a build before it reads nothing new and the
- * store needs no step; it goes with the session when it is deleted for good.
- */
-export const branchWasThereKey = (sessionId: string) => `worktree_branch_was_there:${sessionId}`
-
 /** Sessions by name, quoted, for a refusal that names who is still in a worktree */
 function sessionNames(sessions: readonly { name: string }[]): string {
   return sessions.map((s) => `"${s.name}"`).join(', ')
@@ -117,19 +111,6 @@ function childFolders(dir: string): string[] {
     return []
   }
 }
-
-/** The problems a partial setup names: the first 8, and how many more host.log holds (#841 item 3), for the person's line and the child's notice alike */
-export function setupProblemsShown(problems: readonly string[]): { shown: readonly string[]; more: number } {
-  const shown = problems.slice(0, 8)
-  return { shown, more: problems.length - shown.length }
-}
-
-/** The line a new session shows when its worktree was set up only in part (#841 item 3); `problems` from `createWorktree` */
-export function worktreeSetupNotice(problems: readonly string[]): string {
-  const { shown, more } = setupProblemsShown(problems)
-  return `This worktree was set up only in part (the setup is edited in the new-session window): ${shown.join('; ')}${more > 0 ? `; and ${more} more in host.log` : ''}. Files or dependencies the work needs may be missing.`
-}
-
 
 /**
  * What the worktree code reaches of the session manager (#428), typed as the manager declares each member. The

@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { execFile, execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorMessage } from '@cc/protocol'
 import { FIXTURE_GIT_CONFIG, fixtureGit, removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import * as gitModule from '../../dev-services/git-exec.js'
-import { clearRecoveredBranchMark, repairWorktreeRecoveryRemovals, saveWorktreeRecovery, worktreeRecoveryDir } from './worktree-recovery.js'
+import { clearRecoveredBranchMark, repairWorktreeRecoveryRemovals, saveWorktreeRecovery, worktreeRecoveryBytes, worktreeRecoveryDir } from './worktree-recovery.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
 const git = (cwd: string, args: string[]) => fixtureGit(cwd, [
@@ -478,4 +479,54 @@ describe('worktree recovery follow-ups (#608)', () => {
     remove()
   }, 30_000 * SLOW)
 
+})
+
+describe("a session's recovery snapshots are sized as its other data folders (#204, #850 item 19)", () => {
+  // Windows needs a privilege to create a symbolic link; the rule is the same there
+  const links = process.platform === 'win32' ? it.skip : it
+  let dir = ''
+  let outside = ''
+  const sessionId = randomUUID()
+
+  beforeEach(() => {
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-data-bytes-')))
+    vi.stubEnv('CC_DATA_DIR', join(dir, 'data'))
+    outside = join(dir, 'outside.bin')
+    writeFileSync(outside, Buffer.alloc(10_000))
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  function plantRecovery(): string {
+    const snap = join(worktreeRecoveryDir(sessionId), randomUUID())
+    mkdirSync(snap, { recursive: true })
+    writeFileSync(join(snap, 'snapshot.json'), Buffer.alloc(100))
+    writeFileSync(join(snap, '0.patch'), Buffer.alloc(23))
+    return snap
+  }
+
+  links('a link to nothing inside a recovery snapshot costs only itself, not the snapshot beside it', async () => {
+    const snap = plantRecovery()
+    symlinkSync(join(dir, 'gone'), join(snap, 'dangling'))
+
+    expect(await worktreeRecoveryBytes(sessionId)).toBe(123)
+  })
+
+  links('a link out of a recovery snapshot is not followed: the file it points at is not the session\'s', async () => {
+    const snap = plantRecovery()
+    symlinkSync(outside, join(snap, 'out'))
+    symlinkSync(dir, join(snap, 'out-dir'))
+
+    expect(await worktreeRecoveryBytes(sessionId)).toBe(123)
+  })
+
+  it('nested snapshots count, and a session with none takes nothing', async () => {
+    expect(await worktreeRecoveryBytes(sessionId)).toBe(0)
+
+    plantRecovery()
+    plantRecovery()
+    expect(await worktreeRecoveryBytes(sessionId)).toBe(246)
+  })
 })

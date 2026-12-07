@@ -55,3 +55,6 @@ export function codeIntelligenceOff(f: CodeIntelligenceFacts): boolean {
 
 /** The setting holding `off` for a session created without code intelligence (#686): a setting, not a column, as only the launch reads it */
 export const codeIntelligenceKey = (sessionId: string) => `code_intelligence:${sessionId}`
+
+/** A worktree session's branch that was there before it (#1662), which its cleanup keeps: an app setting, gone with the session */
+export const branchWasThereKey = (sessionId: string) => `worktree_branch_was_there:${sessionId}`

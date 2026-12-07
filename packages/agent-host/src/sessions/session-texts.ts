@@ -92,6 +92,8 @@ export type HandoffRecordFacts = {
 export type SessionTexts = {
   /** Why a handoff was refused: the window's handoff error and the Assistant's handoff_session answer */
   handoffRefused(r: HandoffRefused): string
+  /** The line a new session shows when its worktree was set up only in part; `problems` from `createWorktree` */
+  worktreeSetupNotice(problems: readonly string[]): string
   lineShown(start: number, end: number, total: number): string
   readStopped(fact: ReadStopped): string
   /** For a linked machine from before the budget, whose lines carry no seq */

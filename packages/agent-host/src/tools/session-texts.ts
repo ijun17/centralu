@@ -8,6 +8,7 @@ import { buildHandoffRecord, shiftPartLines } from './handoff-record.js'
 import { scriptMessageFrame } from './script-messages.js'
 import { handoffRefused, heirTold, movedWork, originalTold, staleId } from './handoff-texts.js'
 import { quittingNow } from '../kernel/tool-answers.js'
+import { worktreeSetupNotice } from './start-texts.js'
 
 /*
  * The sessions module's notes and notices that are no tool's answer, worded here from the facts it passes
@@ -83,6 +84,7 @@ function wakeRefused(f: WakeRefused): string {
 
 export const SESSION_TEXTS: SessionTexts = {
   handoffRefused,
+  worktreeSetupNotice,
   lineShown: (start, end, total) => `characters ${start}-${end} of ${total}`,
   readStopped: ({ budget, count, side, seq, viaHub }: ReadStopped) => {
     const on = side === 'older'

@@ -15,7 +15,7 @@ import { servedTools } from '../tools/runner.js'
 import { shortId } from '../kernel/session-ref.js'
 import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
+import { FakeAdapter, managerWorld, projectDirs, wtRow } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 
@@ -921,6 +921,32 @@ describe('coordinator sessions an older build left — an ordinary session now (
     await mgr.inputs.send(c.id, directive, attachments, { sessionId: orc.id, name: 'Assistant' })
 
     expect(handle.sent.at(-1)).toBe(`${directive}\n\n@docs/coordinator.md\n@docs/member notes.md`)
+  })
+
+  /** A second host over the same store, as the worktree tests start one */
+  const boot = () =>
+    new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
+
+  it('a directive and attachment the Assistant sends to an ordinary session arrive intact in the adapter turn', async () => {
+    const p = await addProject()
+    store.sessions.upsertSession(wtRow('worker', p.id, { worktree: null }))
+    const m2 = boot()
+    const orc = await m2.assistant()
+    expect(m2.tools.roleOf('worker')).toBe('session')
+
+    const directive = 'REVIEW_DIRECTIVE\nKeep the review order unchanged.'
+    await m2.inputs.send('worker', directive, undefined, { sessionId: orc.id, name: 'Assistant' })
+    const handle = adapter.handleOf('worker')!
+    expect(handle.sent.at(-1)).toBe(directive)
+    handle.finishTurn()
+
+    const attachments: Attachment[] = [
+      { kind: 'file', path: 'docs/review.md', name: 'review.md' },
+      { kind: 'file', path: 'docs/review notes.md', name: 'review notes.md' },
+    ]
+    await m2.inputs.send('worker', directive, attachments, { sessionId: orc.id, name: 'Assistant' })
+
+    expect(handle.sent.at(-1)).toBe(`${directive}\n\n@docs/review.md\n@docs/review notes.md`)
   })
 
   it('a message whose words reach the agent framed (a script’s) hands it none of its attachments', async () => {

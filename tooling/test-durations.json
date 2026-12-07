@@ -451,7 +451,7 @@
     "packages/agent-host/src/sessions/manager-resume.test.ts": 9.3,
     "packages/agent-host/src/sessions/manager-updates.test.ts": 5.2,
     "packages/agent-host/src/sessions/manager-usage.test.ts": 1.6,
-    "packages/agent-host/src/sessions/manager-worktree.test.ts": 277.6,
+    "packages/agent-host/src/sessions/worktree/manager-worktree.test.ts": 277.6,
     "packages/agent-host/src/sessions/manager.test.ts": 5,
     "packages/agent-host/src/sessions/mcp-apps.test.ts": 3.6,
     "packages/agent-host/src/sessions/message-image.test.ts": 2,

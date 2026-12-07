@@ -1,4 +1,3 @@
-import { worktreeRecoveryBytes } from '../worktree/worktree-recovery.js'
 import type { WorktreeRecovery } from '../../dev-services/store/trash.js'
 import type { SessionAppsHub } from '../session-apps.js'
 import type { TurnWait } from '../turn-wait.js'
@@ -17,7 +16,6 @@ import {
 import type { SessionHandle } from '../../adapters/contract.js'
 import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from './session-purge.js'
 import { attachmentBytes } from '../../dev-services/attachments.js'
-import type { WorktreeSessions } from '../worktree/worktree-sessions.js'
 import { rpcError, Starred } from '../../kernel/rpc-error.js'
 import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.js'
 import type { HandedOverMessage } from '../../mail/handoff.js'
@@ -61,7 +59,10 @@ export type SessionTrashHost = SessionPurgeHost & {
   readonly turnObservers: Map<string, Set<TurnWait>>
   untilWakeWithdrawn: (sessionId: string, why: WakeRefused) => Promise<void>
   readonly updateApplyConsents: Set<string>
-  readonly worktrees: WorktreeSessions
+  /** A worktree being removed now (`WorktreeSessions.worktreeCleanup`): its session is not archived under it */
+  readonly worktrees: { readonly worktreeCleanup: { has(sessionId: string): boolean } }
+  /** How much one session's recovery snapshots take (`SessionWorktree.worktreeRecoveryBytes`) */
+  worktreeRecoveryBytes(sessionId: string): Promise<number>
 }
 
 /**
@@ -358,7 +359,7 @@ export class SessionTrash {
         const live = record.projectId ? projects.get(record.projectId) : undefined
         const files =
           (await attachmentBytes(r.id).catch(() => 0)) +
-          (await worktreeRecoveryBytes(r.id).catch(() => 0)) +
+          (await this.host.worktreeRecoveryBytes(r.id).catch(() => 0)) +
           (record.projectId ? await this.host.handoffNoteBytes(record.projectId, r.id).catch(() => 0) : 0)
         return {
           id: r.id,

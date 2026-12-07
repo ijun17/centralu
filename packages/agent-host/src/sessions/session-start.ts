@@ -27,7 +27,7 @@ import type { AgentTools } from './ports.js'
 import type { ToolQueries } from './tool-queries.js'
 import { codeIntelligenceKey, codeIntelligenceOff } from './session-facts.js'
 import { withTimeout } from '../timing.js'
-import { worktreeSetupNotice, type ForkBase, type WorktreeSessions } from './worktree/worktree-sessions.js'
+import type { ForkBase, SessionWorktree } from './worktree/index.js'
 import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
 
 /**
@@ -110,7 +110,7 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles
     readonly tools: AgentTools
     /** The installed version of a tool as last read (#297), or null */
     readonly versionHint: ((tool: ToolName) => string | null) | null
-    readonly worktrees: WorktreeSessions
+    readonly worktrees: Pick<SessionWorktree['worktrees'], 'createWorktree' | 'discardNewWorktree'>
   }
 
 /**
@@ -432,7 +432,7 @@ export class SessionStarts {
         level: 'warning',
         from: 'Centralu',
         label: 'worktree setup',
-        text: worktreeSetupNotice(setupProblems),
+        text: this.host.sessionTexts.worktreeSetupNotice(setupProblems),
       })
       params.onSetupProblems?.(setupProblems)
     }

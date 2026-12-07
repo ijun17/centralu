@@ -5,7 +5,7 @@ import type { SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts } from '../adapters/contract.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import { assistantMemory } from './transcript-view.js'
-import type { WorktreeHost } from './worktree/worktree-sessions.js'
+import type { WorktreeHost } from './worktree/index.js'
 
 /**
  * What the launch inputs reach of the session manager (#1143), typed as the manager declares each member. The manager

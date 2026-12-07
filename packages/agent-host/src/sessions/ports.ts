@@ -12,6 +12,9 @@ import type { CompactOutcome } from './context/port.js'
  * or an archive rests on (level, trust, consent, star) is checked once inside it.
  */
 
+/** A removal staged to be finished or undone (a purge's recovery folder, #647): `commit` once what it waits for is done, `abort` puts it back */
+export type StagedRemoval = { commit: () => Promise<void>; abort: () => Promise<void> }
+
 export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
 
 /** `said`: why a linked machine's session could not be read, as facts (`AcrossRefusal`), which the tools word */

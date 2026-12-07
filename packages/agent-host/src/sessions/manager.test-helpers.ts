@@ -4,7 +4,7 @@
  * (A test-only file. Product code never imports it.)
  */
 import { afterEach } from 'vitest'
-import type { AdapterCapabilities, ApprovalDecision, Attachment, NormalizedEvent, ToolName } from '@cc/protocol'
+import { sessionLiveDefaults, type AdapterCapabilities, type ApprovalDecision, type Attachment, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
@@ -226,3 +226,13 @@ export function projectDirs(): (prefix: string) => string {
     return d
   }
 }
+
+/** A worktree session's stored row, as a host before this one left it: for a test that starts a host over it */
+export const wtRow = (id: string, projectId: string, over: Partial<SessionInfo> = {}): SessionInfo => ({
+  id, projectId, kind: 'worker', tool: 'claude', externalId: null, name: id,
+  autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+  createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
+  serviceTier: null, permissionPreset: 'ask', importedFrom: null,
+  worktree: { path: `/tmp/wt/${id}`, branch: `centralu/${id}` }, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+  ...sessionLiveDefaults(), ...over,
+})

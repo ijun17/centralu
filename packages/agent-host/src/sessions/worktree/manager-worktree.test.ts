@@ -26,19 +26,20 @@ import {
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
-import type { NormalizedEvent, SessionInfo, ToolName, TrashedSession, Attachment } from '@cc/protocol'
-import { sessionLiveDefaults } from '@cc/protocol'
-import type { AgentAdapter } from '../adapters/contract.js'
-import { WORKTREE_RECOVERY_MAX_BYTES, worktreeRecoveryDir } from './worktree/worktree-recovery.js'
-import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
-import { createRpcHandler } from '../rpc.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
-import { CwdFiledAdapter, FakeAdapter, managerWorld } from './manager.test-helpers.js'
-import { trustedProject } from './trusted-project.test-helpers.js'
-import { itSymlink, linkDir } from '../link.test-helpers.js'
-import { removeTree } from '../temp-dir.test-helpers.js'
-import { useWarmProcessTable } from '../os/process-table.test-helpers.js'
+import type { NormalizedEvent, SessionInfo, ToolName, TrashedSession } from '@cc/protocol'
+import type { AgentAdapter } from '../../adapters/contract.js'
+import { WORKTREE_RECOVERY_MAX_BYTES, worktreeRecoveryDir } from './worktree-recovery.js'
+// The manager hands out the module's port; a child's cleanup, which no caller outside the module has, is the class's
+import type { WorktreeSessions } from './worktree-sessions.js'
+import { Store } from '../../dev-services/store.js'
+import { HostSessionManager } from '../../host-session-manager.js'
+import { createRpcHandler } from '../../rpc.js'
+import { SLOW } from '../../../../../tooling/test-timing.js'
+import { CwdFiledAdapter, FakeAdapter, managerWorld, wtRow } from '../manager.test-helpers.js'
+import { trustedProject } from '../trusted-project.test-helpers.js'
+import { itSymlink, linkDir } from '../../link.test-helpers.js'
+import { removeTree } from '../../temp-dir.test-helpers.js'
+import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
 
 // Its stops read the process table on Windows, as a host's do: with the host's warm reader (#2178)
 useWarmProcessTable()
@@ -562,7 +563,7 @@ describe('worktree sessions', () => {
         if (branch !== 'main') git(repo, 'branch', branch, 'main')
         const tip = git(repo, 'rev-parse', `refs/heads/${branch}`)
         const s = await start(branch)
-        const r = await wtMgr.worktrees.cleanUpWorktreeChild(wtMgr.listSessions().find((x) => x.id === s.id)!)
+        const r = await (wtMgr.worktrees as WorktreeSessions).cleanUpWorktreeChild(wtMgr.listSessions().find((x) => x.id === s.id)!)
 
         expect(r).toMatchObject({ ok: true, note: expect.stringMatching(/was kept: it was there before/) })
         expect(git(repo, 'rev-parse', `refs/heads/${branch}`)).toBe(tip)
@@ -965,7 +966,7 @@ describe('worktree sessions', () => {
     /** A worktree child's cleanup, its work saved as a recovery first (#608): an archive keeps the worktree, so the cleanup is called itself */
     const remove = async (s: SessionInfo, _parent: string, m: HostSessionManager = wtMgr): Promise<{ isError?: true; text: string; setAside?: { commits: number; changedFiles: number } }> => {
       const now = m.listSessions().find((x) => x.id === s.id) ?? s
-      const r = await m.worktrees.cleanUpWorktreeChild(now)
+      const r = await (m.worktrees as WorktreeSessions).cleanUpWorktreeChild(now)
       return r.ok ? { text: [r.warning, r.note].filter(Boolean).join(' '), setAside: r.setAside } : { isError: true, text: r.error }
     }
     /** `sessions archive` as the agent calls it: the role table decides who may */
@@ -1113,7 +1114,7 @@ describe('worktree sessions', () => {
       const { s, managerId } = await makeChild('feat/purge-error')
       writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
       expect((await remove(s, managerId)).isError).not.toBe(true)
-      const recoveryModule = await import('./worktree/worktree-recovery.js')
+      const recoveryModule = await import('./worktree-recovery.js')
       const cleanup = vi.spyOn(recoveryModule, 'stageWorktreeRecoveryRemoval').mockRejectedValueOnce(new Error('cannot remove recovery files'))
       const result = await wtMgr.trash.emptyTrash()
       expect(result.purged).toBe(0)
@@ -1186,7 +1187,7 @@ describe('worktree sessions', () => {
       writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
       const helper = await wtMgr.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
       wtMgr.rename(helper.id, 'helper')
-      const recoveryModule = await import('./worktree/worktree-recovery.js')
+      const recoveryModule = await import('./worktree-recovery.js')
       const save = recoveryModule.saveWorktreeRecovery
       let release!: () => void
       const gate = new Promise<void>((resolve) => { release = resolve })
@@ -1250,7 +1251,7 @@ describe('worktree sessions', () => {
       const { s, managerId } = await makeChild('feat/purge-abort-error')
       writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
       expect((await remove(s, managerId)).isError).not.toBe(true)
-      const recoveryModule = await import('./worktree/worktree-recovery.js')
+      const recoveryModule = await import('./worktree-recovery.js')
       const stage = recoveryModule.stageWorktreeRecoveryRemoval
       vi.spyOn(recoveryModule, 'stageWorktreeRecoveryRemoval').mockImplementationOnce(async (id) => {
         const removal = await stage(id)
@@ -1299,7 +1300,7 @@ describe('worktree sessions', () => {
     it('leaves the worktree and branch intact when recovery capture fails', async () => {
       const { s, managerId } = await makeChild('feat/capture-error')
       writeFileSync(join(s.worktree!.path, 'wip'), 'local\n')
-      const recoveryModule = await import('./worktree/worktree-recovery.js')
+      const recoveryModule = await import('./worktree-recovery.js')
       const snapshot = vi.spyOn(recoveryModule, 'saveWorktreeRecovery').mockRejectedValueOnce(new Error('disk full'))
       expect((await remove(s, managerId)).text).toContain('disk full')
       expect(readFileSync(join(s.worktree!.path, 'wip'), 'utf8')).toBe('local\n')
@@ -1324,7 +1325,7 @@ describe('worktree sessions', () => {
       writeFileSync(path, '')
       truncateSync(path, WORKTREE_RECOVERY_MAX_BYTES - readFileSync(join(s.worktree!.path, 'a.txt')).length + delta)
       const index = g(s.worktree!.path, ['ls-files', '--stage'])
-      const gitModule = await import('../dev-services/git-exec.js')
+      const gitModule = await import('../../dev-services/git-exec.js')
       const git = vi.spyOn(gitModule, 'runGit')
       try {
         const r = await remove(s, managerId)
@@ -1403,7 +1404,7 @@ describe('worktree sessions', () => {
     it.each(['worktree', 'branch'] as const)('review: reports deleted with a warning when %s removal fails after trashing', async (failure) => {
       const { s, managerId } = await makeChild(`feat/leftover-${failure}`)
       writeFileSync(join(s.worktree!.path, 'wip.txt'), 'saved\n')
-      const gitModule = await import('../dev-services/git-worktree.js')
+      const gitModule = await import('../../dev-services/git-worktree.js')
       const removal = vi.spyOn(gitModule, failure === 'worktree' ? 'gitWorktreeRemove' : 'gitBranchDelete').mockRejectedValueOnce(new Error('removal denied'))
       try {
         const r = await remove(s, managerId)
@@ -1672,14 +1673,6 @@ describe('worktree sessions', () => {
  * is an ordinary session that owns them as the agents it started.
  */
 describe('after the worktree manager (#561 part 3)', () => {
-  const wtRow = (id: string, projectId: string, over: Partial<SessionInfo> = {}): SessionInfo => ({
-    id, projectId, kind: 'worker', tool: 'claude', externalId: null, name: id,
-    autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
-    createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
-    serviceTier: null, permissionPreset: 'ask', importedFrom: null,
-    worktree: { path: `/tmp/wt/${id}`, branch: `centralu/${id}` }, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
-    ...sessionLiveDefaults(), ...over,
-  })
   const boot = () =>
     new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
   /** Ids as the tools name a session: by its id, never by a name */
@@ -1744,28 +1737,6 @@ describe('after the worktree manager (#561 part 3)', () => {
     adapter.handleOf('wt-a')!.finishTurn()
     await new Promise((res) => setTimeout(res, 0))
     expect(m2.processes.waitsOn('old-mgr')).toEqual([])
-  })
-
-  it('a directive and attachment the Assistant sends to an ordinary session arrive intact in the adapter turn', async () => {
-    const p = await addProject()
-    store.sessions.upsertSession(wtRow('worker', p.id, { worktree: null }))
-    const m2 = boot()
-    const orc = await m2.assistant()
-    expect(m2.tools.roleOf('worker')).toBe('session')
-
-    const directive = 'REVIEW_DIRECTIVE\nKeep the review order unchanged.'
-    await m2.inputs.send('worker', directive, undefined, { sessionId: orc.id, name: 'Assistant' })
-    const handle = adapter.handleOf('worker')!
-    expect(handle.sent.at(-1)).toBe(directive)
-    handle.finishTurn()
-
-    const attachments: Attachment[] = [
-      { kind: 'file', path: 'docs/review.md', name: 'review.md' },
-      { kind: 'file', path: 'docs/review notes.md', name: 'review notes.md' },
-    ]
-    await m2.inputs.send('worker', directive, attachments, { sessionId: orc.id, name: 'Assistant' })
-
-    expect(handle.sent.at(-1)).toBe(`${directive}\n\n@docs/review.md\n@docs/review notes.md`)
   })
 
 })
