@@ -2,9 +2,9 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isProjectId, isSessionId } from '@cc/protocol'
-import { dataRoot } from '../data-dir.js'
-import { dataBytes, removeData, removeDataSync } from './data-folder.js'
-import { rpcError } from '../kernel/rpc-error.js'
+import { dataRoot } from '../../data-dir.js'
+import { dataBytes, removeData, removeDataSync } from '../../dev-services/data-folder.js'
+import { rpcError } from '../../kernel/rpc-error.js'
 
 /**
  * Where a handoff note lives (#142): **under the data folder**, `<data>/handoff/<project id>/<session id>.md`.

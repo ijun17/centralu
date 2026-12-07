@@ -3,10 +3,10 @@
  * the children that move, the Assistant's role moving, and on a machine a hub's handoff of what it sent there (`MessageService.handoffs`). Each runs in
  * the service's transaction (`run`), since what it writes is told to the listeners only once that commits
  */
-import type { HandOverScope, MailFacts, MailKind, MailboxRecords } from '../dev-services/store/mailbox.js'
-import { parseAddress } from '../kernel/address.js'
-import type { MailReach } from './reach.js'
-import { firstLineOf, hash16 } from './rules.js'
+import type { HandOverScope, MailFacts, MailKind, MailboxRecords } from '../../dev-services/store/mailbox.js'
+import { parseAddress } from '../../kernel/address.js'
+import type { MailReach } from '../../mail/reach.js'
+import { firstLineOf, hash16 } from '../../mail/rules.js'
 
 export type HandedOverMessage = { messageId: string; firstLine: string; unread: boolean }
 

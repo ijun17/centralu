@@ -1,13 +1,13 @@
 import { busyWith, errorMessage, HANDOFF_FROM_ELSEWHERE, handoffOpening, heirSettings, presetWithin, SESSION_HANDOFF, usableDefaults, type ModelOption, type NormalizedEvent, type PresetAction, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
-import type { HandoffRefused, HandoffResult } from '../adapters/contract.js'
-import type { HostAsk, HostAskAnswer } from './host-cards.js'
-import type { HandedOffBy, SessionTexts } from './session-texts.js'
-import { trustedJsonText } from '../kernel/json-value.js'
-import { isOrdinary } from './session-facts.js'
-import { rpcError } from '../kernel/rpc-error.js'
-import { call } from '../kernel/call-shape.js'
-import { shortId } from '../kernel/session-ref.js'
-import { cardDenied, cardWithdrawn } from '../kernel/tool-answers.js'
+import type { HandoffRefused, HandoffResult } from '../../adapters/contract.js'
+import type { HostAsk, HostAskAnswer } from '../host-cards.js'
+import type { HandedOffBy, SessionTexts } from '../session-texts.js'
+import { trustedJsonText } from '../../kernel/json-value.js'
+import { isOrdinary } from '../session-facts.js'
+import { rpcError } from '../../kernel/rpc-error.js'
+import { call } from '../../kernel/call-shape.js'
+import { shortId } from '../../kernel/session-ref.js'
+import { cardDenied, cardWithdrawn } from '../../kernel/tool-answers.js'
 
 /**
  * What the handoff flow reaches of the session manager (#428), each member read when used: the manager builds it with

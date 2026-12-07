@@ -9,7 +9,7 @@ import { sessionNamed } from '../context.js'
 import { sessionLabel, shortId } from '../../kernel/session-ref.js'
 import { housekeepingFlow, command } from './command.js'
 import { acrossRefused } from '../remote-texts.js'
-import { handoffRefusal } from '../../sessions/handoff-flow.js'
+import { handoffRefusal } from '../../sessions/handoff/handoff-flow.js'
 import { NO_WINDOW, notListed, notPlain, unreachableNow } from './words.js'
 
 /*

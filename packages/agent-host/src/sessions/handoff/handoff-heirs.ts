@@ -1,4 +1,4 @@
-import type { Store } from '../dev-services/store.js'
+import type { Store } from '../../dev-services/store.js'
 
 /**
  * The generation walk of `HandoffNotes.handoffHeir`, over the store alone (also the stale-id help's, #1981): the newest successor

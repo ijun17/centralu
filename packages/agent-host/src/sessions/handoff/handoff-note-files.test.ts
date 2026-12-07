@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote, writeHandoffNoteSync } from './handoff-note-files.js'
-import { itSymlink, linkDir } from '../link.test-helpers.js'
+import { itSymlink, linkDir } from '../../link.test-helpers.js'
 
 /**
  * Where a handoff note lives (#142) — under the data folder at

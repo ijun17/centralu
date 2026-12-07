@@ -1,12 +1,12 @@
 import { liveHeirOf } from './handoff-heirs.js'
-import type { CreateSessionOpts } from '../adapters/contract.js'
-import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote } from '../dev-services/handoff-note-files.js'
-import { asObj } from '../kernel/json-value.js'
-import { rpcError } from '../kernel/rpc-error.js'
-import type { DelegationHost } from './delegation-host.js'
+import type { CreateSessionOpts } from '../../adapters/contract.js'
+import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote } from './handoff-note-files.js'
+import { asObj } from '../../kernel/json-value.js'
+import { rpcError } from '../../kernel/rpc-error.js'
+import type { DelegationHost } from '../delegation-host.js'
 import { agentLook, errorMessage, liveBackgroundTasks } from '@cc/protocol'
-import type { RecordChild } from './session-texts.js'
-import type { SessionAppWiringHost } from './session-app-wiring.js'
+import type { RecordChild } from '../session-texts.js'
+import type { SessionAppWiringHost } from '../session-app-wiring.js'
 
 /**
  * What the handoff notes reach of the session manager (#428), typed as the manager declares each member. The manager

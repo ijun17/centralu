@@ -141,8 +141,6 @@ packages/agent-host/src/dev-services/git-write-timeout.test.ts
 packages/agent-host/src/dev-services/git.test.ts
 packages/agent-host/src/dev-services/git.ts
 packages/agent-host/src/dev-services/grouped-child.ts
-packages/agent-host/src/dev-services/handoff-note-files.test.ts
-packages/agent-host/src/dev-services/handoff-note-files.ts
 packages/agent-host/src/dev-services/instance-lock.test.ts
 packages/agent-host/src/dev-services/instance-lock.ts
 packages/agent-host/src/dev-services/link-walk.ts
@@ -253,9 +251,11 @@ packages/agent-host/src/sessions/direct-process.test.ts
 packages/agent-host/src/sessions/folder-cache.test.ts
 packages/agent-host/src/sessions/ghost.test.ts
 packages/agent-host/src/sessions/git-cancel.test.ts
-packages/agent-host/src/sessions/handoff-children.test.ts
 packages/agent-host/src/sessions/handoff-mail.test.ts
 packages/agent-host/src/sessions/handoff-session.test.ts
+packages/agent-host/src/sessions/handoff/handoff-children.test.ts
+packages/agent-host/src/sessions/handoff/handoff-note-files.test.ts
+packages/agent-host/src/sessions/handoff/handoff-note-files.ts
 packages/agent-host/src/sessions/host-leaving.test.ts
 packages/agent-host/src/sessions/housekeeping-commands.test.ts
 packages/agent-host/src/sessions/human-origin.test.ts

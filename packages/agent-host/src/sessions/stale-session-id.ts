@@ -1,7 +1,7 @@
 import { isAssistantKind } from '@cc/protocol'
 import type { SessionInfo } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
-import { liveHeirOf } from './handoff-heirs.js'
+import { liveHeirOf } from './handoff/handoff-heirs.js'
 import type { SessionTexts } from './session-texts.js'
 
 /**

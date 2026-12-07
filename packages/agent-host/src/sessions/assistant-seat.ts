@@ -12,7 +12,7 @@ import type { PreferencesAnswer, PreferencesRequest } from './preferences-flow.j
 import type { TrustAnswer, TrustRequest } from './trust-flow.js'
 import type { AppUpkeepAnswer, AppUpkeepRequest } from './app-upkeep-flow.js'
 import { staleSessionHint } from './stale-session-id.js'
-import { loggedHandoffRefusal } from './handoff-flow.js'
+import { loggedHandoffRefusal } from './handoff/handoff-flow.js'
 import { hinted, readable } from './session-reads.js'
 
 /** The seat's refusals an agent reads, which the MCP module words (`SEAT_TEXTS`, tools/seat-texts.ts) */

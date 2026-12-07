@@ -1,12 +1,12 @@
 import type { SessionInfo } from '@cc/protocol'
-import type { DelegationFlow } from './delegation-flow.js'
-import type { HostCards } from './host-cards.js'
+import type { DelegationFlow } from '../delegation-flow.js'
+import type { HostCards } from '../host-cards.js'
 import { busyWith, errorMessage } from '@cc/protocol'
-import type { DelegationHost } from './delegation-host.js'
-import type { HandOverScope } from '../dev-services/store/mailbox.js'
-import type { HandedOverMessage } from '../mail/handoff.js'
-import type { SessionAppWiring } from './session-app-wiring.js'
-import type { HandedOffBy, MovedCan, MovedChild, MovedState } from './session-texts.js'
+import type { DelegationHost } from '../delegation-host.js'
+import type { HandOverScope } from '../../dev-services/store/mailbox.js'
+import type { HandedOverMessage } from './handoff.js'
+import type { SessionAppWiring } from '../session-app-wiring.js'
+import type { HandedOffBy, MovedCan, MovedChild, MovedState } from '../session-texts.js'
 
 /** What a handoff's move of the original's children reaches of the session manager (#428), read when used, never kept */
 export type HandoffChildrenHost = Pick<DelegationHost, 'children' | 'emit' | 'meta' | 'nameOf' | 'onEvent' | 'sessionTexts' | 'store'> &

@@ -1,7 +1,7 @@
 import { HubMethods, errorMessage, sameApp, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
 import { labelOf } from '../sessions/transcript-view.js'
-import { liveHeirOf } from '../sessions/handoff-heirs.js'
+import { liveHeirOf } from '../sessions/handoff/handoff-heirs.js'
 import type { StopWhy } from '../sessions/interruptions.js'
 import type { Store } from '../dev-services/store.js'
 import type { SessionManager } from '../sessions/manager.js'
