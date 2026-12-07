@@ -25,7 +25,7 @@ export const MODULES = [
   { id: 'sessions/context', home: 'src/sessions/context/' },
   { id: 'sessions/archive', home: 'src/sessions/archive/' },
   { id: 'sessions/handoff', home: 'src/sessions/handoff/' },
-  { id: 'sessions/children', home: 'src/sessions/children/', files: ['src/sessions/agent-choices.ts', 'src/sessions/child-ownership.ts', 'src/sessions/delegation-flow.ts', 'src/sessions/start-agent-flow.ts'] },
+  { id: 'sessions/children', home: 'src/sessions/children/' },
   { id: 'sessions/cards', home: 'src/sessions/cards/', files: ['src/rpc/sessions/cards/rpc.ts','src/sessions/api-answers.ts', 'src/sessions/approval-rules.ts', 'src/sessions/card-rest.ts', 'src/sessions/host-cards.ts', 'src/sessions/turn-answer.ts'] },
   { id: 'sessions/worktree', home: 'src/sessions/worktree/', files: ['src/dev-services/worktree-dependencies.ts', 'src/dev-services/worktree-recovery.ts', 'src/rpc/sessions/worktree/rpc.ts', 'src/sessions/worktree-sessions.ts'] },
   { id: 'sessions/assistant', home: 'src/sessions/assistant/', files: ['src/rpc/sessions/assistant/rpc.ts','src/sessions/assistant-home.ts', 'src/sessions/assistant-proposals.ts', 'src/sessions/assistant-seat.ts', 'src/sessions/assistant-slot.ts'] },

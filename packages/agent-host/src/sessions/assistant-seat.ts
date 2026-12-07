@@ -3,7 +3,7 @@ import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, Setti
 import type { ProjectLookupTexts } from './project-lookup.js'
 import type { HandoffRefused, HandoffResult, HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import type { ChildOwnership } from './child-ownership.js'
+import type { ChildOwnership } from './children/child-ownership.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { ProjectCreation } from './project-creation.js'
 import type { ProjectRegistry } from './project-registry.js'

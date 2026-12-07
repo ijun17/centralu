@@ -1,4 +1,4 @@
-import type { ChildOwnership } from './child-ownership.js'
+import type { ChildOwnership } from './children/child-ownership.js'
 import type {
   RebuildCause,
   NormalizedEvent,

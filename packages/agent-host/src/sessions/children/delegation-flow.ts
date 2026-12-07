@@ -1,5 +1,5 @@
 import { AgentStartFlow, type AgentStartFlowHost } from './start-agent-flow.js'
-import { RemoteAgents, type RemoteAgentsHost } from './remote-agents.js'
+import { RemoteAgents, type RemoteAgentsHost } from '../remote-agents.js'
 
 /**
  * The work one session gives another (#428): a start and its requests (#561, #673, #686), here and on linked machines. What it reaches

@@ -8,7 +8,7 @@ import type { ChildRunResult, LinkedSessions, OrchestratedSession } from '../ada
 import { Store } from '../dev-services/store.js'
 import type { LinkedMail } from '../mail/across-core.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { ChildOwnership } from './child-ownership.js'
+import { ChildOwnership } from './children/child-ownership.js'
 import { RemoteAgents, REMOTE_AGENTS_KEY, type RemoteAgentsHost } from './remote-agents.js'
 import type { StartPlace } from './ports.js'
 import { REGISTRY_TEXTS } from '../tools/project-texts.js'

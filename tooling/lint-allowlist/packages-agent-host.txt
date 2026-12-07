@@ -275,6 +275,8 @@ packages/agent-host/src/sessions/assistant-seat.ts @typescript-eslint/no-unsafe-
 packages/agent-host/src/sessions/assistant-slot.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/cache-ledger.ts @typescript-eslint/no-non-null-assertion 6
 packages/agent-host/src/sessions/child-reports.ts @typescript-eslint/no-unsafe-type-assertion 1
+packages/agent-host/src/sessions/children/start-agent-flow.ts @typescript-eslint/no-non-null-assertion 1
+packages/agent-host/src/sessions/children/start-agent-flow.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/sessions/codex-seats.test.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/sessions/cross-project.test-helpers.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/delegation-flow.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
@@ -324,8 +326,6 @@ packages/agent-host/src/sessions/session-record.ts @typescript-eslint/no-unsafe-
 packages/agent-host/src/sessions/session-start.ts @typescript-eslint/no-unsafe-type-assertion 4
 packages/agent-host/src/sessions/setting-files.test.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/sessions/snippet.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/sessions/start-agent-flow.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/sessions/start-agent-flow.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/sessions/start-agent.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/sessions/tool-queries.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/tool-queries.ts @typescript-eslint/no-unsafe-type-assertion 1

@@ -1,5 +1,5 @@
 import type { RunningConfig, SessionCore } from './session-core.js'
-import type { ChildOwnership } from './child-ownership.js'
+import type { ChildOwnership } from './children/child-ownership.js'
 import { relative, resolve, sep } from 'node:path'
 import type { RestartPolicy } from './restart-policy.js'
 import type { SessionRecord } from './session-record.js'

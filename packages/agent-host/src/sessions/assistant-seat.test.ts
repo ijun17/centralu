@@ -6,7 +6,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, LinkedSessions, Sessio
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { ChildOwnership } from './child-ownership.js'
+import { ChildOwnership } from './children/child-ownership.js'
 import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
 import { sessionReads } from './session-reads.js'
 

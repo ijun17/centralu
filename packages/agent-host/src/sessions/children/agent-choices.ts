@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { listedModel, type ModelOption } from '@cc/protocol'
-import type { StartAgentOpts } from '../adapters/contract.js'
-import { gitSummary } from '../dev-services/git.js'
-import { gitValidBranchName } from '../dev-services/git-worktree.js'
-import type { ProjectFiles } from '../dev-services/project-files.js'
-import type { SessionCore } from './session-core.js'
-import type { StartTexts } from './start-facts.js'
-import type { ToolQueries } from './tool-queries.js'
-import { agentBranch } from './start-agent.js'
-import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
+import type { StartAgentOpts } from '../../adapters/contract.js'
+import { gitSummary } from '../../dev-services/git.js'
+import { gitValidBranchName } from '../../dev-services/git-worktree.js'
+import type { ProjectFiles } from '../../dev-services/project-files.js'
+import type { SessionCore } from '../session-core.js'
+import type { StartTexts } from '../start-facts.js'
+import type { ToolQueries } from '../tool-queries.js'
+import { agentBranch } from '../start-agent.js'
+import { START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
 
 /** What the choices read of the session manager */
 export type AgentChoicesHost = Pick<SessionCore, 'adapters'> &

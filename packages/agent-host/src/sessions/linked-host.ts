@@ -1,5 +1,5 @@
 import type { OrchestratedSession, RecallHit } from '../adapters/contract.js'
-import type { DelegationFlow } from './delegation-flow.js'
+import type { DelegationFlow } from './children/delegation-flow.js'
 import { isAssistantOrCoordinator } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import { budgetOf } from './session-lines.js'
