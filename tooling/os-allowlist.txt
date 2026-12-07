@@ -286,10 +286,10 @@ packages/agent-host/src/sessions/session-folder-files.test.ts
 packages/agent-host/src/sessions/session-lifecycle.test.ts
 packages/agent-host/src/sessions/session-record.test.ts
 packages/agent-host/src/sessions/session-record.ts
-packages/agent-host/src/sessions/session-rests.test-helpers.ts
 packages/agent-host/src/sessions/setting-files.test.ts
 packages/agent-host/src/sessions/sleep.test.ts
 packages/agent-host/src/sessions/start-agent.test.ts
+packages/agent-host/src/sessions/state-rests.test-helpers.ts
 packages/agent-host/src/sessions/subagent-trash.test.ts
 packages/agent-host/src/sessions/swap-turn-lost.test.ts
 packages/agent-host/src/sessions/tool-profiles.test.ts
@@ -299,8 +299,6 @@ packages/agent-host/src/sessions/trust-commands.test.ts
 packages/agent-host/src/sessions/worktree/manager-worktree.test.ts
 packages/agent-host/src/sessions/worktree/worktree-dependencies.test.ts
 packages/agent-host/src/sessions/worktree/worktree-dependencies.ts
-packages/agent-host/src/sessions/worktree/worktree-recovery.test.ts
-packages/agent-host/src/sessions/worktree/worktree-recovery.ts
 packages/agent-host/src/sessions/worktree/worktree-sessions.test.ts
 packages/agent-host/src/sessions/worktree/worktree-sessions.ts
 packages/agent-host/src/temp-dir.test-helpers.ts

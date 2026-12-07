@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { session, store, host, useRestHosts } from './session-rests.test-helpers.js'
+import { session, store, host, useRestHosts } from './state-rests.test-helpers.js'
 
 /**
  * The host's copy of a session's state after a turn ended (#428): what arrives then must leave the session at rest, where

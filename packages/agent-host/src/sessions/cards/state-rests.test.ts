@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Question } from '@cc/protocol'
 import { ASK_WINDOW_MS, CARD_RESTS_KEY } from './card-rest.js'
-import { events, host, root, session, store, useRestHosts } from '../session-rests.test-helpers.js'
+import { events, host, root, session, store, useRestHosts } from '../state-rests.test-helpers.js'
 
 const QUESTION: Question[] = [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }]
 

@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { repairWorktreeRecoveryRemovals, worktreeRecoveryBytes, worktreeRecoveryDir } from './worktree-recovery.js'
+import { realOs } from '../../os/real.js'
+
+const { existsSync, mkdirSync, symlinkSync, writeFileSync } = realOs().files
+const join = (...parts: string[]) => realOs().paths.path.join(...parts)
 
 describe('recovery folders a crashed purge left aside (#647)', () => {
   let dir: string
@@ -47,14 +48,14 @@ describe("a session's recovery snapshots are sized as its other data folders (#2
   const sessionId = randomUUID()
 
   beforeEach(() => {
-    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-data-bytes-')))
+    dir = tempRoot('cc-data-bytes-')
     vi.stubEnv('CC_DATA_DIR', join(dir, 'data'))
     outside = join(dir, 'outside.bin')
     writeFileSync(outside, Buffer.alloc(10_000))
   })
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllEnvs()
-    rmSync(dir, { recursive: true, force: true })
+    await removeTree(dir)
   })
 
   function plantRecovery(): string {

@@ -1,7 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
-import { join } from 'node:path'
 import { errorMessage, isSessionId } from '@cc/protocol'
 import { worktreeRecoveryFolder } from '../../data-dir.js'
 import { dataBytes, removeData } from '../../dev-services/data-folder.js'
@@ -10,7 +7,7 @@ import type { StagedRemoval } from '../ports.js'
 
 export function worktreeRecoveryDir(sessionId: string): string {
   if (!isSessionId(sessionId)) throw new Error('Invalid session id for worktree recovery')
-  return join(worktreeRecoveryFolder(), sessionId)
+  return realOs().paths.path.join(worktreeRecoveryFolder(), sessionId)
 }
 
 /**
@@ -21,7 +18,7 @@ export function worktreeRecoveryDir(sessionId: string): string {
  */
 export async function stageWorktreeRecoveryRemoval(sessionId: string): Promise<StagedRemoval> {
   const dir = worktreeRecoveryDir(sessionId)
-  if (!existsSync(dir)) return { commit: async () => {}, abort: async () => {} }
+  if (!realOs().files.existsSync(dir)) return { commit: async () => {}, abort: async () => {} }
   const staged = `${dir}${PURGING}${randomUUID()}`
   await realOs().files.promises.rename(dir, staged)
   return {
@@ -39,27 +36,28 @@ const PURGING = '.purging-'
  * Run at startup, when no purge is under way.
  */
 export async function repairWorktreeRecoveryRemovals(trashed: (sessionId: string) => boolean): Promise<void> {
+  const { path } = realOs().paths
   const root = worktreeRecoveryFolder()
-  if (!existsSync(root)) return
-  for (const name of await readdir(root)) {
+  if (!realOs().files.existsSync(root)) return
+  for (const name of await realOs().files.promises.readdir(root)) {
     const at = name.indexOf(PURGING)
     if (at === -1) continue
     const sessionId = name.slice(0, at)
     if (!isSessionId(sessionId)) continue
-    const staged = join(root, name)
+    const staged = path.join(root, name)
     // One folder that cannot be touched (a file held open on Windows) is left for the next start; the rest go on
     try {
       if (!trashed(sessionId)) {
         await removeData(staged)
         continue
       }
-      const dir = join(root, sessionId)
-      if (!existsSync(dir)) {
+      const dir = path.join(root, sessionId)
+      if (!realOs().files.existsSync(dir)) {
         await realOs().files.promises.rename(staged, dir)
         continue
       }
-      for (const snapshot of await readdir(staged)) {
-        if (!existsSync(join(dir, snapshot))) await realOs().files.promises.rename(join(staged, snapshot), join(dir, snapshot))
+      for (const snapshot of await realOs().files.promises.readdir(staged)) {
+        if (!realOs().files.existsSync(path.join(dir, snapshot))) await realOs().files.promises.rename(path.join(staged, snapshot), path.join(dir, snapshot))
       }
       await removeData(staged)
     } catch (e) {
