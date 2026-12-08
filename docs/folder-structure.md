@@ -6,7 +6,7 @@ A pnpm workspaces monorepo. Package boundary = dependency rule boundary = the un
 
 ```
 centralu/
-├─ README.md                    # introduction (for users). The Korean edition is README.ko.md
+├─ README.md                    # introduction (for users)
 ├─ CONTRIBUTING.md              # how to run development, verification, CLA
 ├─ docs/                        # the spec (product-spec.md) + design documents (this folder)
 │  └─ README.md                 # documentation map
