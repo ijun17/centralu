@@ -141,6 +141,45 @@ export class MailSessionsView {
     }
   }
 
+  /** The session changed (`MailHooks.sessionChanged`): its mail looks again. Never throws */
+  mailPoke(sessionId: string): void {
+    try {
+      this.hooks?.sessionChanged(sessionId)
+    } catch (e) {
+      console.error(`[mail] ${sessionId.slice(0, 8)}: ${errorMessage(e)}`)
+    }
+  }
+
+  /** The work the session holds open (`MailHooks.openWork`); null when it could not be read */
+  mailWork(sessionId: string): string[] | null {
+    try {
+      return this.hooks?.openWork?.(sessionId) ?? []
+    } catch (e) {
+      console.error(`[mail] ${sessionId.slice(0, 8)}: its open work could not be read (${errorMessage(e)})`)
+      return null
+    }
+  }
+
+  /** What a handoff from `from` to `to` would move (`MailHooks.handOverPreview`); null when it could not be read */
+  mailHandOverPreview(from: string, to: string): HandedOverMessage[] | null {
+    try {
+      return this.hooks?.handOverPreview?.(from, to) ?? []
+    } catch (e) {
+      console.error(`[mail] ${from.slice(0, 8)}: what a handoff would move could not be read (${errorMessage(e)})`)
+      return null
+    }
+  }
+
+  /** The session left (`MailHooks.sessionGone`). Never throws */
+  mailGone(sessionId: string, how: { deleted: boolean; heir: boolean }): void {
+    try {
+      this.hooks?.sessionGone(sessionId, how)
+    } catch (e) {
+      // The trash move has happened and is not undone by the mailbox: the delivery sweep moves the work on at its next run
+      console.error(`[mail] ${sessionId.slice(0, 8)}: the work it held could not be moved on (${errorMessage(e)}); the next sweep does it`)
+    }
+  }
+
   useMail(hooks: MailHooks): void {
     this.hooks = hooks
   }

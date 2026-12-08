@@ -370,41 +370,14 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return externals
     },
     firstTool: (...a) => toolRegistry.firstTool(...a),
-    mailPoke: (id) => {
-      try {
-        modules().mail.view.hooks?.sessionChanged(id)
-      } catch (e) {
-        console.error(`[mail] ${id.slice(0, 8)}: ${errorMessage(e)}`)
-      }
-    },
+    mailPoke: (id) => modules().mail.view.mailPoke(id),
     mailStopped: (id, why, error) => modules().mail.view.mailStopped(id, why, error),
     mailTurnEnded: (id) => modules().mail.view.mailTurnEnded(id),
     mailRuns: (id) => modules().mail.view.mailRuns(id),
-    mailWork: (id) => {
-      try {
-        return modules().mail.view.hooks?.openWork?.(id) ?? []
-      } catch (e) {
-        console.error(`[mail] ${id.slice(0, 8)}: its open work could not be read (${errorMessage(e)})`)
-        return null
-      }
-    },
+    mailWork: (id) => modules().mail.view.mailWork(id),
     mailHandOver: (...a) => modules().mail.view.hooks?.handOver?.(...a) ?? [],
-    mailHandOverPreview: (from, to) => {
-      try {
-        return modules().mail.view.hooks?.handOverPreview?.(from, to) ?? []
-      } catch (e) {
-        console.error(`[mail] ${from.slice(0, 8)}: what a handoff would move could not be read (${errorMessage(e)})`)
-        return null
-      }
-    },
-    mailGone: (id, how) => {
-      try {
-        modules().mail.view.hooks?.sessionGone(id, how)
-      } catch (e) {
-        // The trash move has happened and is not undone by the mailbox: the delivery sweep moves the work on at its next run
-        console.error(`[mail] ${id.slice(0, 8)}: the work it held could not be moved on (${errorMessage(e)}); the next sweep does it`)
-      }
-    },
+    mailHandOverPreview: (from, to) => modules().mail.view.mailHandOverPreview(from, to),
+    mailGone: (id, how) => modules().mail.view.mailGone(id, how),
     forgetCommits: (...a) => events.forgetCommits(...a),
     handoffNoteBytes: (...a) => handoffs.noteBytes(...a),
     writeHandoffNote: (...a) => handoffs.writeNote(...a),
