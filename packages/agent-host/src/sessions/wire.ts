@@ -6,14 +6,14 @@ import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
 import type { HostMachines, MachineFlowHost } from '../machines/port.js'
 import type { HostPreferences, PreferencesFlowHost, UiPreferenceStoreHost } from '../preferences/port.js'
-import type { ProjectCreation, TrustFlow, ProjectCreationHost, ProjectDeletionHost, ProjectRegistryHost, SessionProjects, TrustFlowHost } from '../projects/port.js'
+import type { ProjectCreationHost, ProjectDeletionHost, ProjectRegistryHost, SessionProjects, TrustFlowHost } from '../projects/port.js'
 import { windowCalls, type WindowRpc } from './window-rpc.js'
 import type { HostUpdates, UpdatesAskedHost } from '../updates/port.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 import { localApps, type LocalPortsHost } from './local-ports.js'
 import { wire as wireRemote, type AcrossHost, type LinkedHostHost, type RemoteAgentsHost, type SessionRemote } from './remote/index.js'
 import type { AgentTools, AppsPort, SessionsPort } from './ports.js'
-import type { MailPort, MailSessionsHost, SessionMail } from '../mail/port.js'
+import type { MailSessionsHost, SessionMail } from '../mail/port.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
 import { TurnInputs, type TurnInputsHost } from './turn-inputs.js'
@@ -42,6 +42,7 @@ import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './ha
 import { wire as wireChildren, type ChildrenDeps, type SessionChildren } from './children/index.js'
 import { EventsOut, SessionTable, type SessionCore } from './session-core.js'
 import { SessionAccess } from './session-access.js'
+import { moduleHosts, type ModuleHosts, type ToolsHost, type ToolsModules } from './module-hosts.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { wire as wireWorktree, type SessionWorktree, type WorktreeHost } from './worktree/index.js'
 import { wire as wireCards, type HostCardsHost, type SessionCards } from './cards/index.js'
@@ -57,18 +58,18 @@ import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type Ses
  */
 export type SessionsWiring<T extends AgentTools = AgentTools> = {
   texts: { parts: Pick<SessionsParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'creationTexts' | 'registryTexts' | 'updatesTexts' | 'mailSessionTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'appCheckTexts' | 'runStatusSpec' | 'archiveTexts' | 'trustTexts' | 'appUpkeepTexts' | 'preferencesTexts' | 'machineTexts'>; housekeeping: HousekeepingTexts; compact: CompactTexts }
-  tools(parts: SessionsParts, ports: { sessions: SessionsPort; apps: AppsPort }): T
+  tools(host: ToolsHost, ports: { sessions: SessionsPort; apps: AppsPort }): T
 }
 
 /** The modules the assembly builds over the sessions' parts, which the sessions reach in turn */
 export type SessionsModules = {
-  readonly projects: SessionProjects
-  readonly usage: HostUsage
-  readonly preferences: HostPreferences
-  readonly updates: HostUpdates
+  readonly projects: Pick<SessionProjects, 'registry' | 'branchPr' | 'creation' | 'files' | 'trust' | 'readProjects' | 'findProject' | 'listedProject' | 'matchProjects' | 'projectNamed'>
+  readonly usage: Pick<HostUsage, 'ledger' | 'recorder' | 'startHistory' | 'historyFor' | 'addRow' | 'tokensOf'>
+  readonly preferences: Pick<HostPreferences, 'store' | 'adoptOpenedSettings' | 'flow'>
+  readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists' | 'updateNote'>
   readonly machines: HostMachines
   readonly apps: HostApps
-  readonly mail: SessionMail
+  readonly mail: Pick<SessionMail, 'view' | 'MailNotAtRest' | 'bodyRefusal' | 'isHubSender' | 'takeInput' | 'mailLine'>
 }
 
 /** What the sessions module is built with (docs/architecture.md §2) */
@@ -116,11 +117,8 @@ export type SessionsDeps<T extends AgentTools = AgentTools> = SessionsWiring<T> 
   sleepAfterMs?: string
 }
 
-/** What the MCP module reads of the sessions besides the hosts below: the mail port its `mail` tool calls */
-type ToolsParts = { mailPort: () => MailPort | null; readonly mail: Pick<SessionMail, 'bodyRefusal'> }
-
 /** What the modules built over the sessions reach of them (`SessionsModule.parts`): every module's host type at once */
-export type SessionsParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings' | 'flow'>; readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'>; readonly proposals: SessionAssistant['proposals']; machineList(): MachineInfo[]; readonly handoffs: Pick<SessionHandoff, 'handoffSession'>; readonly projectCreation: Pick<ProjectCreation, 'createProjectWhere' | 'addFolderWhere'>; readonly trust: TrustFlow; readonly archiveCommands: SessionArchive['trashFlow']; readonly housekeeping: SessionArchive['housekeepingFlow'] } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+export type SessionsParts = ToolsModules & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
 
 /** The sessions module as the assembly and the tests reach it */
@@ -186,7 +184,9 @@ export type SessionsModule<T extends AgentTools = AgentTools> = {
   readonly signIns: ToolSignIns
   /** Hears every event the sessions emit, after it leaves the host: moving idle sessions to a newly installed agent CLI (#297) does */
   hear(listener: (e: NormalizedEvent) => void): void
-  /** What the modules built over the sessions reach of them */
+  /** What each module built over the sessions is handed: only what its host type names (module-hosts.ts) */
+  readonly hosts: ModuleHosts
+  /** The sessions' own wiring: what their parts reach of each other, read by the tests that look inside */
   readonly parts: SessionsParts
   /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */
   sessionReads(callerId: string, hubView?: boolean): SessionReads
@@ -545,6 +545,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
   }
 
+  const hosts = moduleHosts(parts)
   const tenure = new HostTenure(parts)
   const toolRegistry = new ToolRegistry(parts)
   const launchInputs = new LaunchInputs(parts)
@@ -555,7 +556,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const children = wireChildren({ host: parts })
   const handoffs = wireHandoff({ host: parts })
   const sessions = remote.across({ reader: () => deps.linkedReader?.() ?? null, sessionTexts: deps.texts.parts.sessionTexts, noLinks: deps.texts.parts.remoteTexts.noLinks, address: (id) => modules().mail.view.addressOf(id) })
-  const tools = deps.tools(parts, { sessions, apps: localApps(parts) })
+  const tools = deps.tools(hosts.tools, { sessions, apps: localApps(parts) })
   const apps = new SessionAppWiring(parts)
   const access = new SessionAccess({
     store,
@@ -705,6 +706,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     sleeper,
     signIns,
     hear: (listener) => out.hear(listener),
+    hosts,
     parts,
     sessionReads: (callerId, hubView) => sessionReads(seat, callerId, hubView),
   }

@@ -133,7 +133,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | base/store | 1 |
 | projects/workspace | projects | 1 |
 | projects/workspace | window | 1 |
-| sessions | apps | 4 |
+| sessions | apps | 5 |
 | sessions | base/agents | 30 |
 | sessions | base/kernel | 29 |
 | sessions | base/lifecycle | 17 |
@@ -141,21 +141,21 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | base/os | 11 |
 | sessions | base/store | 10 |
 | sessions | base/transport | 4 |
-| sessions | machines | 1 |
-| sessions | mail | 7 |
-| sessions | preferences | 2 |
-| sessions | projects | 7 |
+| sessions | machines | 2 |
+| sessions | mail | 8 |
+| sessions | preferences | 3 |
+| sessions | projects | 8 |
 | sessions | projects/workspace | 2 |
-| sessions | sessions/archive | 4 |
-| sessions | sessions/assistant | 4 |
-| sessions | sessions/cards | 8 |
+| sessions | sessions/archive | 5 |
+| sessions | sessions/assistant | 5 |
+| sessions | sessions/cards | 9 |
 | sessions | sessions/children | 3 |
 | sessions | sessions/context | 8 |
-| sessions | sessions/handoff | 4 |
+| sessions | sessions/handoff | 5 |
 | sessions | sessions/remote | 4 |
 | sessions | sessions/worktree | 9 |
-| sessions | updates | 3 |
-| sessions | usage | 4 |
+| sessions | updates | 4 |
+| sessions | usage | 5 |
 | sessions | window | 3 |
 | sessions/archive | apps | 2 |
 | sessions/archive | base/agents | 2 |
@@ -392,12 +392,12 @@ other's port is no cycle.
 | projects port | projects | 9 |
 | projects port | projects/workspace port | 1 |
 | projects/workspace port | projects | 2 |
-| sessions | apps port | 8 |
-| sessions | machines port | 2 |
-| sessions | mail port | 10 |
+| sessions | apps port | 9 |
+| sessions | machines port | 3 |
+| sessions | mail port | 11 |
 | sessions | mcp | 2 |
-| sessions | preferences port | 5 |
-| sessions | projects port | 11 |
+| sessions | preferences port | 6 |
+| sessions | projects port | 12 |
 | sessions | projects/workspace port | 5 |
 | sessions | sessions/archive port | 2 |
 | sessions | sessions/assistant port | 2 |
@@ -407,9 +407,9 @@ other's port is no cycle.
 | sessions | sessions/handoff port | 2 |
 | sessions | sessions/remote port | 3 |
 | sessions | sessions/worktree port | 2 |
-| sessions | updates port | 3 |
+| sessions | updates port | 4 |
 | sessions | usage | 3 |
-| sessions | usage port | 1 |
+| sessions | usage port | 2 |
 | sessions | window | 13 |
 | sessions port | sessions | 17 |
 | sessions/archive port | sessions | 6 |

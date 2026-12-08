@@ -15,7 +15,7 @@ import { wire as wirePreferences, type HostPreferences, type UiPreferenceStore }
 import { wire as wireProjects, type SessionProjects } from './projects/index.js'
 import { windowHost, type WindowHost } from './rpc/host-runtime.js'
 import { wire as wireSessions } from './sessions/index.js'
-import type { SessionsDeps, SessionsModule, SessionsModules } from './sessions/port.js'
+import type { SessionsDeps, SessionsModule } from './sessions/port.js'
 import type { WindowRpc } from './sessions/window-rpc.js'
 import type { HostTerminal } from './terminal/index.js'
 import { HOST_TEXTS } from './tools/host-texts.js'
@@ -50,11 +50,11 @@ export type Host = SessionsModule<SessionTools> & {
  * the modules built over the sessions' parts, which the sessions reach in turn
  */
 export function wireHost(deps: HostDeps): Host {
-  const sessions: SessionsModule<SessionTools> = wireSessions({ ...deps, texts: HOST_TEXTS, tools: (parts, ports) => new SessionTools(parts, ports), modules: () => modules })
+  const sessions: SessionsModule<SessionTools> = wireSessions({ ...deps, texts: HOST_TEXTS, tools: (host, ports) => new SessionTools(host, ports), modules: () => modules })
   const { store, adapters } = deps
-  const { parts, table, toolRegistry } = sessions
-  const projects = wireProjects({ host: parts, apps: () => modules.apps, files: { session: (sessionId) => table.meta.get(sessionId), store, emit: (e) => parts.emit(e) } })
-  const modules: SessionsModules = {
+  const { hosts, table, toolRegistry } = sessions
+  const projects = wireProjects({ host: hosts.projects, apps: () => modules.apps, files: { session: (sessionId) => table.meta.get(sessionId), store, emit: (e) => hosts.projects.emit(e) } })
+  const modules: HostModules = {
     projects,
     usage: wireUsage({
       billingOf: (tool) => adapters.get(tool)?.cacheBilling ?? 'anthropic',
@@ -65,11 +65,11 @@ export function wireHost(deps: HostDeps): Host {
         return { session: (id) => table.meta.get(id)?.name ?? store.trash.trashedSession(id)?.session.name, project: (id) => projects.get(id) }
       },
     }),
-    preferences: wirePreferences({ host: parts }),
-    updates: wireUpdates({ host: parts }),
-    machines: wireMachines({ host: parts }),
-    apps: wireApps({ host: parts, projects, mail: () => modules.mail }),
-    mail: wireMail({ host: parts }),
+    preferences: wirePreferences({ host: hosts.preferences }),
+    updates: wireUpdates({ host: hosts.updates }),
+    machines: wireMachines({ host: hosts.machines }),
+    apps: wireApps({ host: hosts.apps, projects, mail: () => modules.mail }),
+    mail: wireMail({ host: hosts.mail }),
   }
   return Object.assign(sessions, {
     projects: modules.projects,
@@ -83,6 +83,9 @@ export function wireHost(deps: HostDeps): Host {
     mail: modules.mail,
   })
 }
+
+/** The modules the assembly builds over the sessions, whole: the sessions take what `SessionsModules` names of them */
+export type HostModules = Pick<Host, 'projects' | 'usage' | 'preferences' | 'updates' | 'machines' | 'mail'> & { readonly apps: HostApps }
 
 /** What the start hands the assembly (main.ts): what only it holds, made in the steps before the services */
 export type AssembleDeps = {
@@ -198,7 +201,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     selfName: o.selfName,
     callClient: (client, method, params, opts) => host.late.door.get().server.call(client, method, params, opts),
     call: (method, params) => host.late.door.get().router.handle(method, params),
-    sessions: { remote: mgr.remote, layout: mgr.layout, texts: mgr.parts.sessionTexts, listedProject: mgr.projects.listedProject },
+    sessions: { remote: mgr.remote, layout: mgr.layout, texts: HOST_TEXTS.parts.sessionTexts, listedProject: mgr.projects.listedProject },
     mailSwitch: mgr.mail,
     onOfferAnswered: (hubs) => apps.backOn({ hubs, answered: () => hostMailbox.across.changed() }),
     tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
