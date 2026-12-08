@@ -173,7 +173,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/archive | base/store | 2 |
 | sessions/archive | mail | 1 |
 | sessions/archive | projects/workspace | 3 |
-| sessions/archive | sessions | 12 |
+| sessions/archive | sessions | 14 |
 | sessions/archive | window | 3 |
 | sessions/assistant | apps | 4 |
 | sessions/assistant | base/agents | 3 |
@@ -185,14 +185,14 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/assistant | mcp | 2 |
 | sessions/assistant | preferences | 1 |
 | sessions/assistant | projects | 4 |
-| sessions/assistant | sessions | 9 |
+| sessions/assistant | sessions | 10 |
 | sessions/assistant | window | 1 |
 | sessions/cards | base/agents | 1 |
 | sessions/cards | base/kernel | 2 |
 | sessions/cards | base/lifecycle | 1 |
 | sessions/cards | base/link | 1 |
 | sessions/cards | base/store | 1 |
-| sessions/cards | sessions | 1 |
+| sessions/cards | sessions | 2 |
 | sessions/cards | window | 1 |
 | sessions/children | base/agents | 3 |
 | sessions/children | base/kernel | 1 |
@@ -213,7 +213,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/handoff | base/link | 1 |
 | sessions/handoff | base/store | 1 |
 | sessions/handoff | mail | 1 |
-| sessions/handoff | sessions | 9 |
+| sessions/handoff | sessions | 10 |
 | sessions/handoff | window | 1 |
 | sessions/remote | base/agents | 5 |
 | sessions/remote | base/kernel | 7 |
@@ -232,7 +232,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/worktree | base/store | 1 |
 | sessions/worktree | projects | 1 |
 | sessions/worktree | projects/workspace | 4 |
-| sessions/worktree | sessions | 5 |
+| sessions/worktree | sessions | 6 |
 | sessions/worktree | window | 1 |
 | terminal | base/kernel | 4 |
 | terminal | base/lifecycle | 2 |

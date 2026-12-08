@@ -6,15 +6,14 @@ import { appKeyOf, gridWithSuccessor } from '@cc/protocol'
  * What the session layout reaches of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionLayoutHost = Pick<SessionCore, 'meta' | 'store'> & {
+export type SessionLayoutHost = Pick<SessionCore, 'meta' | 'orderSessions' | 'store'> & {
   /** Every session this host knows, as the windows list them */
   listSessions: () => SessionInfo[]
 }
 
 /**
  * Where sessions and apps sit on the screen: the sidebar order of sessions and the grid's panels, with the linked
- * machines' sessions and apps a panel may name. Moved out of the session manager as it was (#1143); what it reaches
- * of the manager is `SessionLayoutHost`.
+ * machines' sessions and apps a panel may name. What it reaches of the manager is `SessionLayoutHost` (#1143).
  */
 export class SessionLayout {
   constructor(private readonly host: SessionLayoutHost) {}
@@ -33,12 +32,8 @@ export class SessionLayout {
     let k = 0
     const globalOrder = all.map((s) => (mine.has(s.id) ? replacement[k++]! : s.id))
     this.host.store.sessions.setSessionOrder(globalOrder)
-    // Reorder the in-memory copy too — saving alone leaves it out of sync with the screen until the next
-    // launch. Sorted in place (#1143): the map stays the one every module reads, so none is left on an old copy
-    const rank = new Map(globalOrder.map((id, i) => [id, i]))
-    const sorted = [...this.host.meta.entries()].sort((a, b) => (rank.get(a[0]) ?? 0) - (rank.get(b[0]) ?? 0))
-    this.host.meta.clear()
-    for (const [id, m] of sorted) this.host.meta.set(id, m)
+    // The in-memory copy too: saving alone leaves it out of sync with the screen until the next launch
+    this.host.orderSessions(globalOrder)
     return this.host.listSessions()
   }
 

@@ -73,7 +73,7 @@ import { ProjectFiles } from '../dev-services/project-files.js'
 import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './handoff/index.js'
 import { wire as wireChildren, type ChildrenDeps, type SessionChildren } from './children/index.js'
 import { RemoteAgents } from './remote-agents.js'
-import type { SessionCore } from './session-core.js'
+import { rowWrites, type SessionCore } from './session-core.js'
 import type { RemoteAgentsHost } from './remote-agents.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { wire as wireWorktree, type SessionWorktree, type WorktreeHost, type WorktreeStatus } from './worktree/index.js'
@@ -112,6 +112,8 @@ export class SessionManager {
   readonly sessions: SessionsPort
   /** Every session this host knows, in sidebar order; never replaced, so a module may read it through `parts()` */
   private readonly meta = new Map<string, SessionInfo>()
+  /** The one place a module changes a row of `meta` (`SessionCore`) */
+  private readonly rows = rowWrites(this.meta)
   /** Every model request's cache figures over the last day, per tool (docs/agent-host/prompt-cache.md); read by `usageFor` */
   private readonly cacheLedger = new CacheLedger(Date.now(), (tool) => this.adapters.get(tool)?.cacheBilling ?? 'anthropic')
   /** The same requests summed per hour and kept, with the limit windows' readings (docs/agent-host/usage.md "Usage over time") */
@@ -317,6 +319,7 @@ export class SessionManager {
     this.turnContinue = new TurnContinue({
       texts: this.wiring.texts.parts.sessionTexts,
       meta: this.meta,
+      writeSession: this.rows.writeSession,
       leaving: () => this.tenure.disposing,
       compactTurn: (id) => this.context.selfCompaction.compactTurn(id),
       running: (id) => this.handles.has(id),
@@ -890,6 +893,7 @@ export class SessionManager {
       get meta() {
         return self.meta
       },
+      ...this.rows,
       get trash() {
         return self.trash
       },

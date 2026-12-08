@@ -7,7 +7,7 @@ import type { SessionAppWiring } from '../session-app-wiring.js'
 import type { HandedOffBy, MovedCan, MovedChild, MovedState, SessionTexts } from '../session-texts.js'
 
 /** What a handoff's move of the original's children reaches of the session manager (#428), read when used, never kept */
-export type HandoffChildrenHost = Pick<SessionCore, 'emit' | 'meta' | 'onEvent' | 'store'> &
+export type HandoffChildrenHost = Pick<SessionCore, 'emit' | 'meta' | 'onEvent' | 'store' | 'writeSession'> &
   {
     /** The children module's record of who owns a child's work (`ChildOwnership.moveOwner`) */
     readonly children: { moveOwner(from: string, to: string, sessions: readonly string[]): void }
@@ -126,8 +126,7 @@ export class HandoffChildren {
     for (const id of sessions) {
       const s = this.host.meta.get(id)!
       if (s.askedBy !== from && s.parentSessionId !== from) continue
-      if (s.askedBy === from) s.askedBy = to
-      if (s.parentSessionId === from) s.parentSessionId = to
+      this.host.writeSession(s, { ...(s.askedBy === from ? { askedBy: to } : {}), ...(s.parentSessionId === from ? { parentSessionId: to } : {}) })
       this.host.emit({ type: 'session_owner', sessionId: id, askedBy: s.askedBy ?? null, parentSessionId: s.parentSessionId ?? null })
     }
     if (childCount) this.host.children.moveOwner(from, to, sessions)

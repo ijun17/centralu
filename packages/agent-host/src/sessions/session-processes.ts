@@ -20,7 +20,7 @@ import type { WorktreeHost } from './worktree/index.js'
  * What a session's processes reach of the session manager (#1143), typed as the manager declares each member. The manager builds it with
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'store'> &
+export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'> &
   Pick<SessionStartsHost, 'externals' | 'openSession'> & { readonly worktrees: Pick<SessionWorktree['worktrees'], 'worktreeCleanupBlocks'> } &
   { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
   Pick<SessionRecordHost, 'modelWindows' | 'sessionOf'> &
@@ -213,25 +213,17 @@ export class SessionProcesses {
       this.endTurnWithProcess(sessionId)
     }
 
-    m.tool = tool
-    // The new tool knows nothing about the old conversation. Carrying the thread over would attach the wrong
-    // conversation
-    m.externalId = null
-    m.importedFrom = null
+    // The new tool knows nothing about the old conversation: carrying the thread over would attach the wrong one
+    this.host.writeSession(m, { tool, externalId: null, importedFrom: null })
     /*
      * **The model and its dependent settings are also let go together.** Measured (smoke-switch-tool): switching a session that
      * had sonnet picked on claude over to codex brings the process up, but the first turn dies with a 400, "The 'sonnet' model
-     * is not supported when using Codex with a ChatGPT account"; clearing the model works. A value with meaning only to one
-     * tool would be carried across to another. A model id is a tool's own vocabulary ('sonnet' and 'gpt-5.6-terra' are words
-     * that do not exist in each other's dictionary), effort has different ranges (claude up to max, codex up to high), and
-     * verbosity/serviceTier are codex-only. So these are **values to pick fresh**, and null means "that tool's default". The
-     * permission preset is kept: safe/normal/auto is a policy the person sets, not the tool, and both adapters implement it
-     * with the same meaning.
+     * is not supported when using Codex with a ChatGPT account"; clearing the model works. A model id is a tool's own
+     * vocabulary, effort has different ranges (claude up to max, codex up to high), and verbosity/serviceTier are codex-only:
+     * **values to pick fresh**, null meaning "that tool's default". The permission preset is kept: safe/normal/auto is a
+     * policy the person sets, and both adapters implement it with the same meaning.
      */
-    m.model = null
-    m.effort = null
-    m.verbosity = null
-    m.serviceTier = null
+    this.host.writeSession(m, { model: null, effort: null, verbosity: null, serviceTier: null })
     /*
      * Everything up to here is the old tool's conversation — the boundary is recorded (the guard in
      * doResumeSession reads it). Without recording it, "there is history but no id to resume from"

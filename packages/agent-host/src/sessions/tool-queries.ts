@@ -14,6 +14,7 @@ import { notLoggedInHere, ownLimits, type AgentAdapter, type LimitsAnswer, type 
 import type { Store } from '../dev-services/store.js'
 import { withTimeout } from '../timing.js'
 import { isFromTheFuture } from '../kernel/usage-clock.js'
+import type { SessionCore } from './session-core.js'
 
 /** How long one read of a tool's model list may run, whoever waits on it (#660) */
 const MODEL_LIST_READ_MS = 60_000
@@ -41,7 +42,7 @@ export type ToolQueriesHost = {
   readonly usageRecorder: UsageRecorder
   cwdFor: (m: SessionInfo) => string
   readonly handles: Map<string, SessionHandle>
-  readonly meta: Map<string, SessionInfo>
+  readonly meta: SessionCore['meta']
   readonly store: Store
 }
 

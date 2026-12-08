@@ -11,6 +11,7 @@ import type { AgentAdapter, HistoryMessage, SessionHandle } from '../adapters/co
 import type { Store } from '../dev-services/store.js'
 import { isCentraluNote } from '../adapters/input-receipts.js'
 import { folderBeforeMove } from '../lifecycle/folder-move.js'
+import type { SessionCore } from './session-core.js'
 
 /**
  * Maximum number of lines of conversation to load, the older side cut first: pushing a session with hundreds of turns in whole
@@ -86,7 +87,8 @@ export type ExternalConversationsHost = {
   cwdFor: (m: SessionInfo) => string
   readonly emit: (e: NormalizedEvent) => void
   readonly handles: Map<string, SessionHandle>
-  readonly meta: Map<string, SessionInfo>
+  readonly meta: SessionCore['meta']
+  writeSession: SessionCore['writeSession']
   readonly store: Store
   trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null
   refusal: (tool: ToolName, demands: LaunchDemands) => string | null
@@ -205,7 +207,7 @@ export class ExternalConversations {
    * through the tool, so its record is the complete version, and appending only the tail keeps it aligned without duplicates.
    * If it cannot be found, nothing is attached: out of sync is better than the same message twice.
    */
-  async syncImportedHistory(info: SessionInfo, adapter: AgentAdapter): Promise<number> {
+  async syncImportedHistory(info: Readonly<SessionInfo>, adapter: AgentAdapter): Promise<number> {
     const externalId = info.externalId ?? info.importedFrom
     if (!adapter.readExternalHistory || !externalId || !this.worthReading(info, adapter)) return 0
     if (this.host.processes.startRefusal(info)) return 0
@@ -334,7 +336,7 @@ export class ExternalConversations {
     }
     const base = this.host.store.messages.nextSeq(info.id)
     this.host.store.messages.appendMessages(fresh.map((h, i) => historyRow(info.id, base + i, h, Date.now())))
-    info.lastSeq = base + fresh.length - 1
+    this.host.writeSession(info, { lastSeq: base + fresh.length - 1 })
     // This is a message that happened outside — since it was never read here, it stays marked unread
     this.host.store.sessions.upsertSession(info)
     mark()
@@ -377,12 +379,12 @@ export class ExternalConversations {
     const rows: StoredMessage[] = history.map((h, i) => historyRow(info.id, base + i, h, info.createdAt))
     this.host.store.messages.appendMessages(rows)
 
-    info.lastSeq = rows[rows.length - 1]!.seq
+    const last = rows[rows.length - 1]!.seq
     // Conversation that was loaded already counts as read — it must not flag the person with an unread marker
-    info.lastReadSeq = info.lastSeq
+    this.host.writeSession(info, { lastSeq: last, lastReadSeq: last })
     if (info.autoNamed && info.name === 'New session') {
       const firstUser = history.find((h) => h.role === 'user')
-      if (firstUser && firstUser.role === 'user') info.name = truncate(firstUser.text)
+      if (firstUser && firstUser.role === 'user') this.host.writeSession(info, { name: truncate(firstUser.text) })
     }
     this.host.store.sessions.upsertSession(info)
     this.host.emit({ type: 'session_title', sessionId: info.id, title: info.name, auto: true })

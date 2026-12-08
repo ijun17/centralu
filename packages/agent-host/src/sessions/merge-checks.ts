@@ -7,7 +7,7 @@ import type { WorktreeHost } from './worktree/index.js'
  * What the merge checks reach of the session manager (#428), typed as the manager declares each member. The manager
  * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type MergeChecksHost = Pick<SessionCore, 'emit' | 'meta'> &
+export type MergeChecksHost = Pick<SessionCore, 'emit' | 'meta' | 'writeSession'> &
   {
     /** `HostTenure.disposing`, typed here: host-tenure.ts imports back into this file */
     readonly disposing: boolean
@@ -98,7 +98,7 @@ export class MergeChecks {
             const chip = { number: pr.number, state: pr.state, url: pr.url }
             // Never written if it was deleted while this was waiting (#163) — it would resurrect an id-less row in meta
             if (this.host.meta.get(m.id) === m && JSON.stringify(chip) !== JSON.stringify(m.worktreePr)) {
-              m.worktreePr = chip
+              this.host.writeSession(m, { worktreePr: chip })
               this.host.emit({ type: 'worktree_pr', sessionId: m.id, pr: chip })
             }
           }
@@ -113,7 +113,7 @@ export class MergeChecks {
       if (!merged || this.host.meta.get(m.id) !== m) continue
       // A merged branch is never asked about again (the sweep skips it), so its TTL entry has no reader
       this.prCheckedAt.delete(m.id)
-      m.worktreeMerged = true
+      this.host.writeSession(m, { worktreeMerged: true })
       this.host.emit({ type: 'worktree_merged', sessionId: m.id })
       console.error(`[worktree] branch merged into trunk: ${m.worktree.branch} (${m.id.slice(0, 8)})`)
     }

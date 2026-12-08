@@ -15,7 +15,7 @@ import type { SessionProcesses } from './session-processes.js'
  * What a session's settings reach of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionSettingsHost = Pick<SessionCore, 'meta' | 'store' | 'emit' | 'handles' | 'onEvent'> &
+export type SessionSettingsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'onEvent' | 'store' | 'writeSession'> &
   Pick<SessionStartsHost, 'openSession' | 'toolLabel'> &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
@@ -42,11 +42,13 @@ export class SessionSettings {
     const m = this.host.openSession(sessionId)
     // Another model reads none of this one's cache (§6.1), whether it applies live or through a restart
     if (s.model !== undefined && s.model !== m.model) this.host.cacheLedger.note(sessionId, 'model_change')
-    if (s.model !== undefined) m.model = s.model
-    if (s.effort !== undefined) m.effort = s.effort
-    if (s.verbosity !== undefined) m.verbosity = s.verbosity
-    if (s.serviceTier !== undefined) m.serviceTier = s.serviceTier
-    if (s.permissionPreset) m.permissionPreset = s.permissionPreset
+    this.host.writeSession(m, {
+      ...(s.model !== undefined ? { model: s.model } : {}),
+      ...(s.effort !== undefined ? { effort: s.effort } : {}),
+      ...(s.verbosity !== undefined ? { verbosity: s.verbosity } : {}),
+      ...(s.serviceTier !== undefined ? { serviceTier: s.serviceTier } : {}),
+      ...(s.permissionPreset ? { permissionPreset: s.permissionPreset } : {}),
+    })
     this.host.store.sessions.upsertSession(m)
     /*
      * The model and effort chosen most recently become this project's default (#69, item 5). The same lesson default_tool
@@ -146,7 +148,7 @@ export class SessionSettings {
   clearBackgroundTasks(sessionId: string): void {
     const m = this.host.sessionOf(sessionId)
     const e: NormalizedEvent = { type: 'background_tasks', sessionId, live: m.backgroundTasks.filter((t) => t.status === 'running'), clearEnded: true }
-    m.backgroundTasks = applyBackgroundTasks(m.backgroundTasks, e)
+    this.host.writeSession(m, { backgroundTasks: applyBackgroundTasks(m.backgroundTasks, e) })
     this.host.emit(e)
   }
 
@@ -195,8 +197,7 @@ export class SessionSettings {
     const next = oneLineText(name)
     // An empty name would make a nameless row in the list
     if (!next) throw rpcError('Session name cannot be empty')
-    m.name = next
-    m.autoNamed = false
+    this.host.writeSession(m, { name: next, autoNamed: false })
     this.host.store.sessions.upsertSession(m)
     // auto:false: the person set it, which blocks the next auto-name
     this.host.emit({ type: 'session_title', sessionId, title: next, auto: false })
@@ -205,7 +206,7 @@ export class SessionSettings {
   markRead(sessionId: string, seq: number): void {
     const m = this.host.meta.get(sessionId)
     if (!m) return
-    m.lastReadSeq = Math.max(m.lastReadSeq, seq)
+    this.host.writeSession(m, { lastReadSeq: Math.max(m.lastReadSeq, seq) })
     this.host.store.sessions.markRead(sessionId, seq)
   }
 }

@@ -30,7 +30,7 @@ import { quittingNow } from '../kernel/tool-answers.js'
  * What the host's tenure reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it with
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type HostTenureHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'store'> & { readonly children: Pick<SessionChildren['children'], 'turnEnded' | 'noteContinuedCut' | 'dropContinuedCut'> } &
+export type HostTenureHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'putSession' | 'store'> & { readonly children: Pick<SessionChildren['children'], 'turnEnded' | 'noteContinuedCut' | 'dropContinuedCut'> } &
   Pick<SessionEventsHost, 'interruptions' | 'turnContinue'> &
   Pick<MailSessionsHost, 'events'> & {
     /** What the stops before this start left (the manager's constructor options) */
@@ -88,7 +88,7 @@ export class HostTenure {
    * The turn an update cut could not be continued (#698): the session goes idle with the quit mark and its line, and the senders of what it left
    * open are told now (the stop notice)
    */
-  private turnLostInSwap(m: SessionInfo): void {
+  private turnLostInSwap(m: Readonly<SessionInfo>): void {
     // The same statement the window gets, through the same rules (#428)
     const change = { type: 'state_change' as const, sessionId: m.id, state: 'idle' as const, reason: 'reattach_failed' }
     this.host.events.applyStateHint(change, m)
@@ -262,7 +262,7 @@ export class HostTenure {
     for (const s of store.sessions.listSessions()) {
       const { fixed, lost, goesOn, bySystem } = resetLiveState(s, lists, store, keeperOpts.systemEnd)
       // Started from a linked computer (#1273): kept beside the row, as its depth is
-      this.host.meta.set(s.id, withHubMark(store.settings, fixed))
+      this.host.putSession(withHubMark(store.settings, fixed))
       if (lost) {
         console.error(`[agent-host] stale state reset: ${s.id.slice(0, 8)} ${s.state} -> idle${bySystem ? ' (the system was ending)' : ''}`)
         // No window is attached yet: the marker and the interruption are read with the conversation and the list

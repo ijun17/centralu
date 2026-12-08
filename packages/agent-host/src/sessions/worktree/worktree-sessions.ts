@@ -42,6 +42,7 @@ import { rpcError } from '../../kernel/rpc-error.js'
 import { durationText } from '../../timing.js'
 import { realOs } from '../../os/real.js'
 import { isUuid } from '../../kernel/uuid.js'
+import type { SessionCore } from '../session-core.js'
 
 /** How long a project's setup command may run in a new worktree, within what its provisioning has left */
 const SETUP_TIMEOUT_MS = 90_000
@@ -106,7 +107,7 @@ export type WorktreeHost = {
   archiveBusy: (sessionId: string) => boolean
   cwdOf: (projectId: string | null) => string
   workspace: ProjectFiles['workspace']
-  readonly meta: Map<string, SessionInfo>
+  readonly meta: SessionCore['meta']
   projectTrusted: (projectId: string | null) => boolean
   trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null
   readonly sessionTexts: Pick<SessionTexts, 'forkNote'>

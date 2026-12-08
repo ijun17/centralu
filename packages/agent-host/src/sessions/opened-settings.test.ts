@@ -18,35 +18,31 @@ const handleOf = (opened: { model: string | null; effort: string | null } | null
 describe('adoptOpenedSettings', () => {
   it('leaves a model and an effort on the default alone unless the conversation was taken over from elsewhere', () => {
     const started = { model: null as string | null, effort: null as string | null }
-    expect(adoptOpenedSettings(handleOf({ model: 'gpt-5.6-luna', effort: 'medium' }), started, { ...started }, false)).toBe(false)
-    expect(started).toEqual({ model: null, effort: null })
+    expect(adoptOpenedSettings(handleOf({ model: 'gpt-5.6-luna', effort: 'medium' }), started, { ...started }, false)).toEqual({})
 
     const imported = { model: null as string | null, effort: null as string | null }
-    expect(adoptOpenedSettings(handleOf({ model: 'gpt-5.5', effort: 'medium' }), imported, { ...imported }, true)).toBe(true)
-    expect(imported).toEqual({ model: 'gpt-5.5', effort: 'medium' })
+    expect(adoptOpenedSettings(handleOf({ model: 'gpt-5.5', effort: 'medium' }), imported, { ...imported }, true)).toEqual({ model: 'gpt-5.5', effort: 'medium' })
   })
 
   it('takes what the conversation runs into the record and into what the process runs', () => {
     const record = { model: 'gpt-5.6-terra', effort: null as string | null }
     const launched = { ...record }
-    expect(adoptOpenedSettings(handleOf({ model: 'gpt-5.5', effort: 'medium' }), record, launched, true)).toBe(true)
-    expect(record).toEqual({ model: 'gpt-5.5', effort: 'medium' })
+    expect(adoptOpenedSettings(handleOf({ model: 'gpt-5.5', effort: 'medium' }), record, launched, true)).toEqual({ model: 'gpt-5.5', effort: 'medium' })
     expect(launched).toEqual({ model: 'gpt-5.5', effort: 'medium' })
   })
 
   it("keeps a value the person chose while the process came up, and counts what runs as launched so the restart applies theirs", () => {
     const launched = { model: 'gpt-5.6-terra', effort: 'high' as string | null }
     const record = { model: 'gpt-5.4', effort: 'high' as string | null }
-    expect(adoptOpenedSettings(handleOf({ model: 'gpt-5.5', effort: 'high' }), record, launched, false)).toBe(false)
-    expect(record.model).toBe('gpt-5.4')
+    expect(adoptOpenedSettings(handleOf({ model: 'gpt-5.5', effort: 'high' }), record, launched, false)).toEqual({})
     expect(launched.model).toBe('gpt-5.5')
   })
 
   it('does nothing for a conversation that runs what it was asked, or a tool that does not say', () => {
     const record = { model: 'a', effort: null as string | null }
-    expect(adoptOpenedSettings(handleOf(null), record, { ...record }, true)).toBe(false)
-    expect(adoptOpenedSettings({}, record, { ...record }, true)).toBe(false)
-    expect(adoptOpenedSettings(handleOf({ model: 'a', effort: null }), record, { ...record }, true)).toBe(false)
+    expect(adoptOpenedSettings(handleOf(null), record, { ...record }, true)).toEqual({})
+    expect(adoptOpenedSettings({}, record, { ...record }, true)).toEqual({})
+    expect(adoptOpenedSettings(handleOf({ model: 'a', effort: null }), record, { ...record }, true)).toEqual({})
   })
 })
 

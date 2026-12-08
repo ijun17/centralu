@@ -28,7 +28,7 @@ import {
   writtenForms,
 } from '../dev-services/message-image.js'
 import { saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
-import type { RunningConfig } from './session-core.js'
+import type { RunningConfig, SessionCore } from './session-core.js'
 
 /**
  * Interval for flushing to disk during streaming (#66).
@@ -62,14 +62,15 @@ export type SessionRecordHost = {
   /** Each model's context window as the tools reported it (sessions/context) */
   readonly modelWindows: SessionContext['modelWindows']
   readonly emit: (e: NormalizedEvent) => void
-  readonly meta: Map<string, SessionInfo>
-  observeCommit: (e: Extract<NormalizedEvent, { type: "tool_call" | "tool_result"; }>, m: SessionInfo) => void
+  readonly meta: SessionCore['meta']
+  writeSession: SessionCore['writeSession']
+  observeCommit: (e: Extract<NormalizedEvent, { type: "tool_call" | "tool_result"; }>, m: Readonly<SessionInfo>) => void
   readonly running: Map<string, RunningConfig>
   readonly store: Store
   /** Where the session actually runs: the stored path, derived once for an old row (#28) */
   cwdFor: (m: SessionInfo) => string
   /** A session's row, or `session_not_found` */
-  sessionOf: (sessionId: string) => SessionInfo
+  sessionOf: (sessionId: string) => Readonly<SessionInfo>
 }
 
 /**
@@ -111,7 +112,7 @@ export class SessionRecord {
    * crash), and every chunk after that is appended to the body and flushed only periodically. It is indexed when the stream
    * closes, and when a tool's row sets it aside.
    */
-  persistMessage(e: NormalizedEvent, m: SessionInfo): number | null {
+  persistMessage(e: NormalizedEvent, m: Readonly<SessionInfo>): number | null {
     // Which chunks grow a row and where a message ends are shared with the mock (protocol transcript-rows.ts)
     const streamKind = streamRowKind(e)
     if (streamKind) {
@@ -125,7 +126,7 @@ export class SessionRecord {
           this.flushStream(m.id, run)
         }
         // A row set aside is below the tool rows after it
-        m.lastSeq = Math.max(m.lastSeq, run.seq)
+        this.host.writeSession(m, { lastSeq: Math.max(m.lastSeq, run.seq) })
         return run.seq
       }
       // If the kind changes (answer <-> reasoning) or the message does, that point is a boundary
@@ -143,7 +144,7 @@ export class SessionRecord {
       const fresh = { seq, kind: streamKind, payload: { ...e } as Record<string, unknown>, text: first, written: 0, lastWrite: 0, indexed: -1 }
       this.streams.set(m.id, fresh)
       this.flushStream(m.id, fresh)
-      m.lastSeq = seq
+      this.host.writeSession(m, { lastSeq: seq })
       return seq
     }
 
@@ -167,7 +168,7 @@ export class SessionRecord {
     const payload = e.type === 'app_view' ? appViewRecord(e) : e
     const msg: StoredMessage = { sessionId: m.id, seq, role: 'system', kind, payload, ts: Date.now() }
     this.host.store.messages.appendMessages([msg])
-    m.lastSeq = seq
+    this.host.writeSession(m, { lastSeq: seq })
     return seq
   }
 
@@ -193,7 +194,7 @@ export class SessionRecord {
       const pending = !!live && m[k] !== live[k]
       if (live) live[k] = v
       if (pending) continue
-      m[k] = v
+      this.host.writeSession(m, { [k]: v })
       changed = true
     }
     if (!changed) return
@@ -275,7 +276,7 @@ export class SessionRecord {
    * holds what the event says (a path the tool gave, a note); once the bytes are in a file it is rewritten with that file's
    * path, or with why it could not be saved. Returns the row's number.
    */
-  persistImage(e: Extract<NormalizedEvent, { type: 'message_image' }>, m: SessionInfo): number {
+  persistImage(e: Extract<NormalizedEvent, { type: 'message_image' }>, m: Readonly<SessionInfo>): number {
     const ts = Date.now()
     const seq = this.host.store.messages.nextSeq(m.id)
     // The file the agent viewed, kept apart from `path`, which becomes this host's own copy (#1464)
@@ -285,7 +286,7 @@ export class SessionRecord {
       payload: { type: 'message_image', sessionId: m.id, mime: e.mime, data: '', path, note, ...(name ? { name } : {}) } satisfies NormalizedEvent,
     })
     this.host.store.messages.appendMessages([row(e.path, e.note)])
-    m.lastSeq = seq
+    this.host.writeSession(m, { lastSeq: seq })
     if (e.data) void this.saveImage(e, m, row)
     return seq
   }

@@ -11,6 +11,7 @@ import { isCentraluApply, sessionOnlyAlways } from '@cc/protocol'
 import type { SessionHandle } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
 import { inTurn } from '../../idle.js'
+import type { SessionCore } from '../session-core.js'
 
 /** A card the host raised in a session's approval slot (M4 D-4, #371), which `HostCards` keeps until it closes */
 export type HostAsk = {
@@ -34,7 +35,7 @@ export type HostCardsHost = {
   /** Whether `action` raises a card for this session's preset (`PRESET_ASKS`); one let through is logged when `log` is given */
   presetAsks: (sessionId: string, action: PresetAction, risky: boolean, log?: string) => boolean
   readonly emit: (e: NormalizedEvent) => void
-  readonly meta: Map<string, SessionInfo>
+  readonly meta: SessionCore['meta']
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
   readonly store: Store
 }

@@ -16,6 +16,8 @@ const root = tempRoot('cc-session-events-')
 afterAll(() => removeTree(root))
 
 const MAP_WRITES: ReadonlySet<PropertyKey> = new Set(['set', 'delete', 'add', 'clear'])
+/** A change of a row's fields: not a call out, and the log shows it in the session every later line names */
+const UNLOGGED: ReadonlySet<PropertyKey> = new Set(['writeSession'])
 
 /** A value as the log shows it: ids by first appearance, times and the temp folder as placeholders, a session by its id and state */
 function shower() {
@@ -55,7 +57,7 @@ function recording<T extends object>(target: T, log: string[], show: (v: unknown
       const value: unknown = Reflect.get(t, prop, t)
       const name = `${path}${String(prop)}`
       if (typeof value === 'function') {
-        if ((t instanceof Map || t instanceof Set) && !MAP_WRITES.has(prop)) return value.bind(t)
+        if (((t instanceof Map || t instanceof Set) && !MAP_WRITES.has(prop)) || UNLOGGED.has(prop)) return value.bind(t)
         return (...args: unknown[]) => {
           log.push(`${name}(${args.map((a) => JSON.stringify(show(a))).join(', ')})`)
           return Reflect.apply(value, t, args)

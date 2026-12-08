@@ -525,7 +525,7 @@ describe('codex /goal — runs as a function', () => {
       parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
     const m = { id: 's1', lastSeq: 0 } as SessionInfo
-    const rec = new SessionRecord({ store, meta: new Map([['s1', m]]) } as unknown as SessionRecordHost)
+    const rec = new SessionRecord({ store, meta: new Map([['s1', m]]), writeSession: (row: object, fields: object) => Object.assign(row, fields) } as unknown as SessionRecordHost)
     try {
       const h = await session((e) => void rec.persistMessage(e as NormalizedEvent, m))
       const say = (itemId: string, delta: string) =>

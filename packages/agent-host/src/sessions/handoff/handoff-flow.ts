@@ -5,6 +5,7 @@ import type { HandedOffBy, SessionTexts } from '../session-texts.js'
 import { trustedJsonText } from '../../kernel/json-value.js'
 import { isOrdinary } from '../session-facts.js'
 import { rpcError } from '../../kernel/rpc-error.js'
+import type { SessionCore } from '../session-core.js'
 
 /**
  * What the handoff flow reaches of the session manager (#428), each member read when used: the manager builds it with
@@ -12,7 +13,7 @@ import { rpcError } from '../../kernel/rpc-error.js'
  */
 export type HandoffFlowHost = {
   readonly sessionTexts: Pick<SessionTexts, 'assistantFrom' | 'handoffRefused'>
-  readonly meta: ReadonlyMap<string, SessionInfo>
+  readonly meta: SessionCore['meta']
   askHost: ChangeAsker['askHost']
   /** Why this tool cannot start a session here (unknown, not installed, signed out), or null */
   toolProblem(tool: string): Promise<string | null>

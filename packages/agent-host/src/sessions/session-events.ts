@@ -6,7 +6,7 @@ import type { SessionRecord } from './session-record.js'
 import type { SessionCards } from './cards/index.js'
 import type { Attachment, Interruption, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { TurnWait } from './turn-wait.js'
-import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor } from '@cc/protocol'
+import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, type LiveStateFields } from '@cc/protocol'
 import type { ToolQueriesHost } from './tool-queries.js'
 import type { SessionHandle } from '../adapters/contract.js'
 import { centraluInputId } from '../adapters/input-receipts.js'
@@ -35,7 +35,7 @@ import { notice as noticeHead } from '../kernel/notice.js'
  * What a session's events and inputs reach of the session manager (#428), typed as the manager declares each member.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionEventsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'store'> &
+export type SessionEventsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'> &
   {
     /** `SessionProcesses.running`, typed here: session-processes.ts imports back into this file */
     readonly running: Map<string, RunningConfig>
@@ -200,9 +200,9 @@ export class SessionEvents {
    * The event on a session this host knows: state, card rest, interruption, a turn opening or ending, its stored row. Whether its turn ended
    * is read again at each step (`turnEnds`), as each step may have moved the state
    */
-  private noteOnSession(e: NormalizedEvent, m: SessionInfo): Applied {
+  private noteOnSession(e: NormalizedEvent, m: Readonly<SessionInfo>): Applied {
     const handle = this.host.handles.get(m.id)
-    if (handle?.externalId && m.externalId !== handle.externalId) m.externalId = handle.externalId
+    if (handle?.externalId && m.externalId !== handle.externalId) this.host.writeSession(m, { externalId: handle.externalId })
     const wasBusy = inTurn(m.state)
     const turnEnds = () => wasBusy && !inTurn(m.state)
     const before = m.state
@@ -338,10 +338,11 @@ export class SessionEvents {
   }
 
   /** A state hint, for storage: the core reducer's rules on the host's copy (`applySessionState`, protocol session-state.ts) */
-  applyStateHint(e: NormalizedEvent, m: SessionInfo): void {
-    const from = m.state
+  applyStateHint(e: NormalizedEvent, m: Readonly<SessionInfo>): void {
+    const live: LiveStateFields = { state: m.state, waitingSince: m.waitingSince, pendingApproval: m.pendingApproval, pendingQuestions: m.pendingQuestions, activity: m.activity, limit: m.limit }
     // An illegal transition is ignored and logged, as the window does (docs/state-management.md §2)
-    if (applySessionState(m, e, Date.now()).illegal) console.warn(`[agent-host] ignored ${e.type} for ${m.id.slice(0, 8)}: ${from} cannot go to ${nextStateFor(e)}`)
+    if (applySessionState(live, e, Date.now()).illegal) console.warn(`[agent-host] ignored ${e.type} for ${m.id.slice(0, 8)}: ${m.state} cannot go to ${nextStateFor(e)}`)
+    this.host.writeSession(m, live)
     this.trackLiveFacts(e, m)
   }
 
@@ -360,7 +361,7 @@ export class SessionEvents {
    * A state the host itself states (a resume, a tool change, a card's rest): through the same rules as an event, so the stored copy is what
    * the window makes of the same `state_change` (#428), then stored and broadcast. Not `onEvent`: no turn ended.
    */
-  settleState(m: SessionInfo, change: Extract<NormalizedEvent, { type: 'state_change' }>): void {
+  settleState(m: Readonly<SessionInfo>, change: Extract<NormalizedEvent, { type: 'state_change' }>): void {
     // The host has said what the state is: no card rest or asked-for turn of before stands over it
     this.host.cardRests.forget(m.id)
     this.applyStateHint(change, m)
@@ -375,10 +376,10 @@ export class SessionEvents {
    * loses them; the context reading is the exception (#48, store v17). The cards, the activity and the limit are set with the state they
    * belong to (`applySessionState`, protocol session-state.ts); these are the rest.
    */
-  private trackLiveFacts(e: NormalizedEvent, m: SessionInfo): void {
+  private trackLiveFacts(e: NormalizedEvent, m: Readonly<SessionInfo>): void {
     switch (e.type) {
       case 'usage_update': {
-        m.usage = e.tokens
+        this.host.writeSession(m, { usage: e.tokens })
         const counted = e.request && this.host.cacheLedger.record(m.tool, m.id, e.request, undefined, m.model)
         if (e.request && counted) this.host.usageRecorder.request({ sessionId: m.id, projectId: m.projectId, tool: m.tool, model: m.model ?? undefined }, e.request, counted)
         break
@@ -388,26 +389,26 @@ export class SessionEvents {
         this.host.usageRecorder.turnEnded(m.tool, (tool) => this.host.usageFor(tool))
         break
       case 'context_update':
-        m.context = nextContext(m.context, e)
+        this.host.writeSession(m, { context: nextContext(m.context, e) })
         break
       case 'conversation_reset':
         // The old conversation's reading describes nothing (#304); the tool reports the new one when the turn ends
-        m.context = nextContext(m.context, e)
+        this.host.writeSession(m, { context: nextContext(m.context, e) })
         this.host.cacheLedger.note(m.id, 'compaction')
         break
       case 'compaction':
         // The size it came out at, until the tool's next reading (#1282); stored with the session like any reading
-        m.context = nextContext(m.context, e)
+        this.host.writeSession(m, { context: nextContext(m.context, e) })
         // The conversation the next request sends begins with a summary the cache has never seen (§6.1)
         this.host.cacheLedger.note(m.id, 'compaction')
         break
       case 'goal':
         // The goal (2026-09-07) is a live field too: after a restart the tool tells us again (codex fetches it on resume)
-        m.goal = e.goal
+        this.host.writeSession(m, { goal: e.goal })
         break
       case 'background_tasks':
         // The same merge the UI's reducer and the mock run (#290), so a reconnect reads back what the screen showed
-        m.backgroundTasks = applyBackgroundTasks(m.backgroundTasks, e)
+        this.host.writeSession(m, { backgroundTasks: applyBackgroundTasks(m.backgroundTasks, e) })
         // Kept for the host that may adopt this process (#648). Only the tool's own full list settles what an adopted process holds: a level
         // built from an ending or a `/loop` timer says nothing of a shell this host never saw, and recording it would hand the next host a list
         // it takes as complete
@@ -416,7 +417,7 @@ export class SessionEvents {
         break
       case 'agent_version':
         // What the process says it runs (#297) replaces what was assumed when it started
-        m.agentVersion = e.version
+        this.host.writeSession(m, { agentVersion: e.version })
         break
     }
   }
@@ -529,12 +530,12 @@ export class SessionEvents {
         ts: Date.now(),
       },
     ])
-    m.lastSeq = seq
-    m.lastReadSeq = seq // Something we sent counts as read
+    // Something we sent counts as read
+    this.host.writeSession(m, { lastSeq: seq, lastReadSeq: seq })
     // A session's name is never coined from a message an app or another session sent (a
     // parent's task or note, an Assistant's instruction, #646) — the name always comes from the person's own words
     if (m.autoNamed && m.name === 'New session' && !fromApp && !from && !fromScript) {
-      m.name = truncate(text)
+      this.host.writeSession(m, { name: truncate(text) })
       this.host.emit({ type: 'session_title', sessionId, title: m.name, auto: true })
     }
     this.host.store.sessions.upsertSession(m)
@@ -665,8 +666,7 @@ export class SessionEvents {
     const from = { sessionId: sender.id, name: labelOf(this.host.store.messages, sender) }
     const seq = this.host.store.messages.nextSeq(sessionId)
     this.host.store.messages.appendMessages([{ sessionId, seq, role: 'user', kind: 'text', payload: { text: task.text, from, mail: true }, ts: Date.now() }])
-    m.lastSeq = seq
-    m.lastReadSeq = seq
+    this.host.writeSession(m, { lastSeq: seq, lastReadSeq: seq })
     this.host.store.sessions.upsertSession(m)
     this.host.emit({ type: 'user_message', sessionId, seq, text: task.text, from })
     return true

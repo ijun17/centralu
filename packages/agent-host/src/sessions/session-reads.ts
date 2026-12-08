@@ -8,6 +8,7 @@ import { staleSessionHint } from './stale-session-id.js'
 import { dedupeNearbyHits, windowAround, windowAroundLines } from './snippet.js'
 import { asPredecessor, budgetOf, fitLines, sessionLines, type SessionLine } from './session-lines.js'
 import { contextAt, labelOf, lastActiveOf, previewOf, timeOf } from './transcript-view.js'
+import type { SessionCore } from './session-core.js'
 
 /** What the read rule judges of a session: a live row, or an archived or handed-off one as it was */
 type SeatRow = Pick<SessionInfo, 'id' | 'kind' | 'projectId'>
@@ -22,7 +23,7 @@ export type SessionReadsHost = Pick<ProjectRegistry, 'projectTrusted'> &
   { readonly sessionTexts: SessionTexts } &
   {
     readonly store: Store
-    readonly meta: ReadonlyMap<string, SessionInfo>
+    readonly meta: SessionCore['meta']
   }
 
 /**

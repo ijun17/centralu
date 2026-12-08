@@ -46,7 +46,7 @@ export type AppSessionsHost = {
   readonly archiveTexts: { starredByPerson(label: string): string }
   /** The one archive (`TrashFlow.archive`), as the sessions port's archive reaches it */
   archive: (callerId: string, sessionId: string) => Promise<ArchiveHere>
-  readonly meta: Map<string, SessionInfo>
+  readonly meta: ReadonlyMap<string, Readonly<SessionInfo>>
   rename: (sessionId: string, name: string) => void
   readonly store: Store
 }

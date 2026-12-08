@@ -20,14 +20,14 @@ import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.j
 import type { HandedOverMessage } from '../../mail/handoff.js'
 import type { TurnContinue } from '../turn-continue.js'
 import type { WakeRefused } from '../session-texts.js'
-import type { RunningConfig } from '../session-core.js'
+import type { RunningConfig, SessionCore } from '../session-core.js'
 
 /**
  * What the session archive reaches of the session manager (#428), typed as the manager declares each member. The manager builds
  * it with getters for its fields, so each is read when used, never kept.
  */
 
-export type SessionTrashHost = SessionPurgeHost & {
+export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropSession'> & {
   readonly appsHub: SessionAppsHub | null
   /** The children module's record of who owns a child's work (`ChildOwnership.forgetHandedOver`) */
   readonly children: { forgetHandedOver(sessionId: string): void }
@@ -298,7 +298,7 @@ export class SessionTrash {
     this.host.stopWatchingReconnect(sessionId)
     // A wait to continue it goes with it (#1415)
     this.host.turnContinue.forget(sessionId)
-    this.host.meta.delete(sessionId)
+    this.host.dropSession(sessionId)
     await this.host.store.trash.trashSession(sessionId, {
       projectId: m.projectId,
       projectName: project?.name ?? null,

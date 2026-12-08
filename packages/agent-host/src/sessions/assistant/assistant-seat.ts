@@ -13,6 +13,7 @@ import type { TrustAnswer, TrustRequest } from '../trust-flow.js'
 import type { AppUpkeepAnswer, AppUpkeepRequest } from '../app-upkeep-flow.js'
 import { staleSessionHint } from '../stale-session-id.js'
 import { hinted, readable } from '../session-reads.js'
+import type { SessionCore } from '../session-core.js'
 
 /** The seat's refusals an agent reads, which the MCP module words (`SEAT_TEXTS`, tools/seat-texts.ts) */
 /** What the session archive's and the housekeeping commands answer: the text the agent reads, or its error */
@@ -35,7 +36,7 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'cr
   Pick<ProjectRegistry, 'projectTrusted'> & { readonly sessionTexts: SessionTexts } & { readonly seatTexts: SeatTexts; readonly projectLookupTexts: ProjectLookupTexts } & {
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
-  readonly meta: ReadonlyMap<string, SessionInfo>
+  readonly meta: SessionCore['meta']
   readonly proposals: Pick<AssistantProposals, 'proposeMcpServer' | 'proposeSkill'>
   /** The links to other machines, once wired (`useLinkedReader`), else null */
   linkedReader(): LinkedSessions | null

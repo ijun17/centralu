@@ -66,7 +66,7 @@ function externalMissingReason(label: string, cwd: string): string {
  * What starting a session's process reaches of the session manager (#428), typed as the manager declares each member.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'store'> &
+export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'putSession' | 'store' | 'writeSession'> &
   {
     /** `SessionProcesses.running`, typed here: session-processes.ts imports back into this file */
     readonly running: Map<string, RunningConfig>
@@ -99,7 +99,7 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles
     readonly leaving: Map<string, WakeRefused>
     listCommands: ToolQueries['listCommands']
     /** A session's row that is not being removed, or `session_not_found` */
-    openSession: (sessionId: string) => SessionInfo
+    openSession: (sessionId: string) => Readonly<SessionInfo>
     /** The Assistant's memory handoff for a new process */
     assistantMemory: (sessionId: string) => string
     /** The remembered approval rules for a session's process */
@@ -369,8 +369,8 @@ export class SessionStarts {
     }
 
     // An imported conversation keeps the model it was started with: the record follows what runs (#1369), before it is saved
-    adoptOpenedSettings(handle, info, { model: info.model, effort: info.effort }, !!params.resumeExternalId)
-    this.host.meta.set(id, info)
+    Object.assign(info, adoptOpenedSettings(handle, info, { model: info.model, effort: info.effort }, !!params.resumeExternalId))
+    this.host.putSession(info)
     this.host.apps.starting.delete(id)
     this.host.store.sessions.upsertSession(info)
     if (noCodeIntelligence) this.host.store.settings.setAppSetting(codeIntelligenceKey(id), 'off')
@@ -450,7 +450,7 @@ export class SessionStarts {
     // The resume identifier is saved **immediately on creation.** Waiting for an event would mean
     // that if the host died before the first response, the session could never be resumed again (FR-10).
     if (handle.externalId) {
-      info.externalId = handle.externalId
+      this.host.writeSession(info, { externalId: handle.externalId })
       this.host.store.sessions.upsertSession(info)
     }
 
@@ -513,7 +513,7 @@ export class SessionStarts {
           ts: Date.now(),
         },
       ])
-      info.lastSeq = seq
+      this.host.writeSession(info, { lastSeq: seq })
       this.host.emit({ type: 'handoff', sessionId: id, seq, from })
     }
     if (params.initialPrompt) {
@@ -522,8 +522,8 @@ export class SessionStarts {
       this.host.store.messages.appendMessages([
         { sessionId: id, seq, role: 'user', kind: 'text', payload: { text: params.initialPrompt, ...(from ? { from } : {}), ...(params.fromScript ? { fromScript: params.fromScript } : {}) }, ts: Date.now() },
       ])
-      info.lastSeq = seq
-      info.lastReadSeq = seq // Something we sent counts as read
+      // Something we sent counts as read
+      this.host.writeSession(info, { lastSeq: seq, lastReadSeq: seq })
       this.host.store.sessions.upsertSession(info)
       this.host.emit({ type: 'user_message', sessionId: id, seq, text: params.initialPrompt, ...(from ? { from } : {}), ...(params.fromScript ? { fromScript: params.fromScript } : {}) })
       this.host.cardRests.turnAsked(id)
@@ -539,13 +539,13 @@ export class SessionStarts {
    * whose window reading follows the point it was started with, said to `ModelWindows`, so that reading is not taken for the
    * model's window; another tool's readings always count.
    */
-  private autoCompactFor(m: SessionInfo): Pick<CreateSessionOpts, 'autoCompactTokens'> {
+  private autoCompactFor(m: Readonly<SessionInfo>): Pick<CreateSessionOpts, 'autoCompactTokens'> {
     const tokens = this.host.context.ceilingOf(m)
     this.host.modelWindows.started(m.id, tokens === null ? null : (this.host.adapters.get(m.tool)?.windowCeilingFor?.(tokens) ?? null), false)
     // The point of the process before this one is not this one's: its first reading says the new (#1553)
     if (m.context?.compactAt !== undefined) {
       const { compactAt: _before, ...rest } = m.context
-      m.context = rest
+      this.host.writeSession(m, { context: rest })
     }
     return tokens === null ? {} : { autoCompactTokens: tokens }
   }
@@ -638,12 +638,12 @@ export class SessionStarts {
    * a session opened and never answered is refused at every wake (#1676); once idle sessions sleep, each of them would hit it.
    * Null (the wake fails as it did) when the agent has written anything here, or the session was imported.
    */
-  private async startOver(m: SessionInfo, tool: ToolName): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean } | null> {
+  private async startOver(m: Readonly<SessionInfo>, tool: ToolName): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean } | null> {
     if (m.importedFrom || this.host.store.messages.hasAgentRows(m.id)) return null
     // The session may have been deleted or moved to another tool while it woke: nothing is started for it then
     if (this.host.leaving.has(m.id) || !this.host.meta.has(m.id) || m.tool !== tool) return null
     console.error(`[agent-host] ${m.id.slice(0, 8)} tool=${m.tool}: conversation ${m.externalId ?? '?'} is gone and the agent wrote nothing here, starting a new one`)
-    m.externalId = null
+    this.host.writeSession(m, { externalId: null })
     this.host.store.sessions.upsertSession(m)
     // As a tool switch does: what is stored is not a conversation lost (the guard in doResumeSession)
     this.host.store.settings.setAppSetting(freshStartKey(m.id), String(this.host.store.messages.loadMessages(m.id, 1)[0]?.seq ?? 0))
@@ -765,7 +765,7 @@ export class SessionStarts {
       permissionPreset: m.permissionPreset,
     }
     // The CLI version this process runs, until it says (#297): a new process starts from what is installed now
-    m.agentVersion = this.host.versionHint?.(tool) ?? null
+    this.host.writeSession(m, { agentVersion: this.host.versionHint?.(tool) ?? null })
     try {
       const creating = startFit(
         adapter,
@@ -841,7 +841,9 @@ export class SessionStarts {
        * What the tool's conversation turned out to run with, taken into the record before anything reads it (#1369):
        * `launched` below becomes what this process runs, and the record follows it
        */
-      if (adoptOpenedSettings(handle, m, launched, m.importedFrom != null)) {
+      const taken = adoptOpenedSettings(handle, m, launched, m.importedFrom != null)
+      if (Object.keys(taken).length) {
+        this.host.writeSession(m, taken)
         this.host.store.sessions.upsertSession(m)
         this.host.emit({ type: 'settings_changed', sessionId, model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier, by: 'tool' })
       }
@@ -859,7 +861,7 @@ export class SessionStarts {
       this.host.running.set(sessionId, launched)
       handle.applyRules?.(this.host.approvalRules.rulesFor(sessionId, m.projectId))
       // The identifier may only now be available — record it for the next resume
-      if (handle.externalId && handle.externalId !== m.externalId) m.externalId = handle.externalId
+      if (handle.externalId && handle.externalId !== m.externalId) this.host.writeSession(m, { externalId: handle.externalId })
       if (this.host.restartPolicy.continuingTurns.has(sessionId)) {
         // A turn an update cut, woken to be continued (#1618): it stays in its turn until the note's turn takes over
         this.host.store.sessions.upsertSession(m)

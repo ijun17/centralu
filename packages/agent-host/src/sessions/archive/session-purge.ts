@@ -1,4 +1,4 @@
-import { errorMessage, type SessionInfo } from '@cc/protocol'
+import { errorMessage } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
 import { clearAttachments } from '../../dev-services/attachments.js'
 import { gitWorktreeRemove } from '../../dev-services/git-worktree.js'
@@ -10,6 +10,7 @@ import type { RestartPolicy } from '../restart-policy.js'
 import { branchWasThereKey, codeIntelligenceKey } from '../session-facts.js'
 import type { SessionRecord } from '../session-record.js'
 import type { StagedRemoval } from '../ports.js'
+import type { SessionCore } from '../session-core.js'
 
 /** The refusal when the person asked for a tool's conversation file to go and the tool cannot delete it: at archive time and at purge */
 export const cannotDeleteConversation = (tool: string) => rpcError(`${tool} does not support deleting its conversation file`)
@@ -17,7 +18,7 @@ export const cannotDeleteConversation = (tool: string) => rpcError(`${tool} does
 /** What deleting for good reaches of the session manager, part of `SessionTrashHost` */
 export type SessionPurgeHost = {
   readonly adapters: Map<string, AgentAdapter>
-  readonly meta: Map<string, SessionInfo>
+  readonly meta: SessionCore['meta']
   readonly record: SessionRecord
   readonly recoveryRepair: Promise<void>
   readonly restartPolicy: RestartPolicy

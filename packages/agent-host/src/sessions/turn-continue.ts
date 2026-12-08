@@ -6,6 +6,7 @@ import { inTurn } from '../idle.js'
 import { updateNote, type Stopped } from '../lifecycle/update-stopped.js'
 import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE } from './interruptions.js'
 import type { SessionTexts } from './session-texts.js'
+import type { SessionCore } from './session-core.js'
 
 /**
  * The one owner of "continue a stopped turn once its cause clears" (#1693, #1415, #2238, #1618; docs/agent-host/lifecycle/auto-continue.md holds
@@ -101,7 +102,8 @@ type Probe = { step: number; next: number; out: boolean; failed: number }
 export type TurnContinueHost = {
   /** The line a held retry's end adds to the turn's error (tools/session-texts.ts) */
   readonly texts: Pick<SessionTexts, 'retryEnded'>
-  meta: ReadonlyMap<string, SessionInfo>
+  meta: SessionCore['meta']
+  writeSession: SessionCore['writeSession']
   /** The host is leaving (a quit or a swap) */
   leaving(): boolean
   /** The running turn is one Centralu started to compact the conversation: that one is not continued */
@@ -402,7 +404,7 @@ export class TurnContinue {
     const i = m?.interruption
     if (m && i?.autoContinue) {
       const { autoContinue: _, ...stop } = i
-      m.interruption = stop
+      this.host.writeSession(m, { interruption: stop })
       this.host.changed(m)
     }
     if (!this.stops.size) this.idle()
