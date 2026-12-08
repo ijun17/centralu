@@ -1,24 +1,16 @@
-import type { AppAccess, readAppOff, writeAppOff } from './app-access.js'
+import type { AppAccess, writeAppOff } from './app-access.js'
 import type { RUN_STATUS_TOOL } from './app-call-bounds.js'
-import type { broadcastAppChanges, broadcastAppRuns } from './app-change-events.js'
-import type { onExternalAppListChanged } from './app-list-events.js'
 import type { findApp, onMachine } from './app-lookup.js'
-import type { storePermissionBook } from './app-permission-book.js'
-import type { storeRunLedger } from './app-run-ledger.js'
 import type { AppSessions, AppSessionsHost } from './app-sessions.js'
 import type { AppUpkeepFlow, AppUpkeepFlowHost } from './app-upkeep-flow.js'
-import type { runtimeViewSource } from './app-view-source.js'
-import type { appsBackNotice, appsBackOn, appsPeers, appsReverse, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from './apps-across.js'
 import type { proposedMcpServerNameError } from './contract.js'
 import type { appPlaces, ExternalApps, insideProjectRefusal, offRefusal } from './external/runtime.js'
-import type { attachInlineViews } from './inline-views.js'
 import type { appsNotAsked, LINKED_FRESH_MS, LinkedApps } from './linked-apps.js'
-import type { linkedViews } from './linked-views.js'
-import type { OriginPorts, parsePortBook } from './origin-ports.js'
+import type { OriginPorts } from './origin-ports.js'
 import type { APP_NAMES_PREFIX, namedApp, SessionAppsHub } from './session-apps.js'
-import type { adoptedProjectOf, adoptedUserApp, atAdoptedFolder, UserAppAdoption } from './user-app-adoption.js'
-import type { recordViewHandover, restoreViewHandover } from './view-handover.js'
+import type { atAdoptedFolder, UserAppAdoption } from './user-app-adoption.js'
 import type { ViewHost } from './view-host.js'
+import type { appsRuntime } from './host-runtime.js'
 
 export type { AppCallTexts } from './app-results.js'
 export type { AppCheckTexts } from './app-sessions.js'
@@ -46,46 +38,21 @@ export type AppsDeps = { readonly host: AppSessionsHost & AppUpkeepFlowHost }
 export type HostApps = {
   readonly sessions: AppSessions
   readonly upkeep: AppUpkeepFlow
-  readonly ExternalApps: typeof ExternalApps
   readonly appPlaces: typeof appPlaces
   readonly insideProjectRefusal: typeof insideProjectRefusal
   readonly offRefusal: typeof offRefusal
-  readonly ViewHost: typeof ViewHost
-  readonly LinkedApps: typeof LinkedApps
   readonly LINKED_FRESH_MS: typeof LINKED_FRESH_MS
   readonly appsNotAsked: typeof appsNotAsked
-  readonly OriginPorts: typeof OriginPorts
-  readonly parsePortBook: typeof parsePortBook
-  readonly UserAppAdoption: typeof UserAppAdoption
-  readonly adoptedProjectOf: typeof adoptedProjectOf
-  readonly adoptedUserApp: typeof adoptedUserApp
   readonly atAdoptedFolder: typeof atAdoptedFolder
   readonly AppAccess: typeof AppAccess
-  readonly readAppOff: typeof readAppOff
   readonly writeAppOff: typeof writeAppOff
   readonly SessionAppsHub: typeof SessionAppsHub
   readonly APP_NAMES_PREFIX: typeof APP_NAMES_PREFIX
   readonly namedApp: typeof namedApp
-  readonly storeRunLedger: typeof storeRunLedger
-  readonly storePermissionBook: typeof storePermissionBook
-  readonly runtimeViewSource: typeof runtimeViewSource
-  readonly attachInlineViews: typeof attachInlineViews
-  readonly linkedViews: typeof linkedViews
-  readonly appsBackNotice: typeof appsBackNotice
-  readonly appsBackOn: typeof appsBackOn
-  readonly appsPeers: typeof appsPeers
-  readonly appsReverse: typeof appsReverse
-  readonly hubAppCalls: typeof hubAppCalls
-  readonly linkedApprovals: typeof linkedApprovals
-  readonly linkedNotices: typeof linkedNotices
-  readonly machineAppCalls: typeof machineAppCalls
-  readonly broadcastAppChanges: typeof broadcastAppChanges
-  readonly broadcastAppRuns: typeof broadcastAppRuns
-  readonly onExternalAppListChanged: typeof onExternalAppListChanged
-  readonly recordViewHandover: typeof recordViewHandover
-  readonly restoreViewHandover: typeof restoreViewHandover
   readonly findApp: typeof findApp
   readonly onMachine: typeof onMachine
   readonly proposedMcpServerNameError: typeof proposedMcpServerNameError
   readonly RUN_STATUS_TOOL: typeof RUN_STATUS_TOOL
+  /** The host's app runtime, made once by the assembly: the apps, their views, adoption and the apps across machines */
+  readonly runtime: typeof appsRuntime
 }

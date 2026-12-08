@@ -7,12 +7,11 @@ import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mkdirSync, readFileSync, writeSync } from 'node:fs'
-import { APP_VERSION, errorMessage, PROTOCOL_VERSION, RESERVED_APP_IDS, type HostHandover, type HostLogon, type MachineInfo, type NormalizedEvent, type ToolName } from '@cc/protocol'
+import { APP_VERSION, errorMessage, PROTOCOL_VERSION, type HostHandover, type HostLogon, type MachineInfo, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import { activityCounts, updateAtRest as updateAtRestOf, type ActivitySnapshot } from './idle.js'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 import { DEFAULT_ALLOWED_ORIGINS, HostServer, parseAllowedOrigins } from './transport/server.js'
 import { deriveHttpSecret } from './transport/http.js'
-import type { PortBook, ViewHost } from './apps/index.js'
 import type { MachineDeps } from './machines/index.js'
 import { wireHost } from './assembly.js'
 import type { LinkedSessions } from './adapters/contract.js'
@@ -393,55 +392,18 @@ const mgr = wireHost({
 mgr.restore()
 // A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests
 mgr.projects.creation.useProjectsHome(() => mgr.projects.projectsHome())
-/*
- * The external app runtime (M4 A). Startup **only scans** — an app process starts only the first
- * time it is needed (performance budget: zero app processes at idle, even with 5 apps installed).
- * The data folder is the one defaultDbPath above pinned via CC_DATA_DIR — dev and the packaged app
- * diverge here.
- */
-// An app's "changed" broadcast is collected per app — even if an open view's re-read becomes a loop, it never exceeds 4 per second per app (app-change-events.ts)
-const appChanges = mgr.appsModule.broadcastAppChanges(events.push)
-// The run panel's signal is collected separately — a chain started by a read-only tool is reported too, but never wakes a view (app-change-events.ts)
-const appRunChanges = mgr.appsModule.broadcastAppRuns(events.push)
-const externalApps = new mgr.appsModule.ExternalApps({
-  projects: () => store.projects.projectRoots(),
-  dataRoot: dataRoot(),
-  reservedIds: RESERVED_APP_IDS,
-  // The run record (A-6) — the store fills in the shape the runtime declared. The runtime does not know Store
-  runs: mgr.appsModule.storeRunLedger(store),
-  // The answer to a capability approval (D-4) — the same flip. An answer given once remains even after the host restarts
-  permissions: mgr.appsModule.storePermissionBook(store),
-  // Every time a non-read-only call that reached the app ends — the signal for an open view to re-read (the UI store carries this to AppFrame's changeSignal)
-  emitChanged: appChanges.emit,
-  // Every time an entry visible in the run panel starts or ends — the signal for the run panel to re-read (the UI store carries this to RunsPanel)
-  emitRunsChanged: appRunChanges.emit,
-  // A project app the person turned off on this computer (#1938) — read fresh, like trust
-  off: (ref) => mgr.appsModule.readAppOff(store.settings, ref),
-  // A user-folder app registered as a project in place is that project's root app now (#1141)
-  adoptedUserApp: (appId, dir) => mgr.appsModule.adoptedUserApp(store, appId, dir),
-  adoptedProjectOf: (appId) => mgr.appsModule.adoptedProjectOf(store, appId),
-})
-externalApps.refresh()
-// An app's place or status changed (A-8) — the sidebar and the fixed view re-read apps.list
-mgr.appsModule.onExternalAppListChanged(externalApps, () => events.push({ type: 'external_apps_changed' }))
-/*
- * A project's app used from another machine (#1938, docs/plans/remote-hub.md §13): the apps of the hosts this one links,
- * and of the hub that started a session here, reached by the session's own app path. Their hosts are wired below
- */
-const linkedApps = new mgr.appsModule.LinkedApps()
-// Attaches apps to a session (A-5) — the manager and the runtime know nothing about each other; this is where they are wired together
-mgr.apps.useExternalApps(externalApps, { linked: linkedApps })
-/** A project's name here, as a linked host's session reads it beside its app (#1938) */
-const projectNameHere = (id: string): string => store.projects.listProjects().find((p) => p.id === id)?.name ?? id
-/*
- * User-folder apps become projects in place (#1141): each one, once, with what was kept under its old key carried to its
- * new one, and the sessions this manager already loaded moved with it. It runs once this host is ready (below).
- */
-const userAppAdoption = new mgr.appsModule.UserAppAdoption({
-  rt: externalApps,
+// The escape hatch for the origin allow list — the rejection log states exactly the value to put
+// here. An app view's proxy uses the same list too: only a parent able to connect over WebSocket
+// can ever render a view
+const allowedOrigins = parseAllowedOrigins(process.env.CC_HOST_ALLOWED_ORIGINS) ?? [...DEFAULT_ALLOWED_ORIGINS]
+// The external app runtime (M4 A, B): the apps, their views, the user-folder apps' adoption (apps/host-runtime.ts)
+const apps = mgr.appsModule.runtime({
   store,
-  sessionsMoved: (ids, projectId) => mgr.projects.registry.sessionsMovedToProject(ids, projectId),
-  changed: () => events.push({ type: 'projects_changed' }),
+  dataRoot: dataRoot(),
+  push: events.push,
+  sessions: mgr.apps,
+  projects: mgr.projects.registry,
+  views: { secret: httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, port), call: (method, params) => router.handle(method, params) },
 })
 /*
  * The mailbox (docs/plans/mailbox.md, M3a): messages addressed to parties, the reach and the one hold, the turns and guards, the delivery that
@@ -555,58 +517,6 @@ const sleeper = new SessionSleeper({
 })
 sleeperRef.current = sleeper
 if (process.env.CC_SLEEP_AFTER_MS) console.error(`[agent-host] idle sessions sleep after ${sleeper.afterMs() ?? 'never'} ms (CC_SLEEP_AFTER_MS)`)
-// The escape hatch for the origin allow list — the rejection log states exactly the value to put
-// here. An app view's proxy uses the same list too: only a parent able to connect over WebSocket
-// can ever render a view
-const allowedOrigins = parseAllowedOrigins(process.env.CC_HOST_ALLOWED_ORIGINS) ?? [...DEFAULT_ALLOWED_ORIGINS]
-/*
- * App view hosting (M4 B-3). The document is read from the app by the external app runtime, the
- * origin method is decided by the manifest's `view.origin`, and an open view holds its app from
- * being shut down as idle (app-view-source.ts). The per-app origin port assignment table lives in
- * app_settings. The table never shrinks (origin-ports.ts). Giving a port that was once assigned to
- * a different app would let that app read someone else's browser storage.
- */
-const VIEW_PORTS_KEY = 'apps.viewPorts'
-/** The unreadable row last said (#384): every serve reads the book, and the row is said once until it changes */
-let portBookSaid: string | null = null
-function parseStoredPortBook(raw: string | null): PortBook | null {
-  return mgr.appsModule.parsePortBook(raw, (line) => {
-    if (portBookSaid === raw) return
-    portBookSaid = raw
-    console.error(`[agent-host] app_settings.${VIEW_PORTS_KEY} ${line}`)
-  })
-}
-const views: ViewHost = new mgr.appsModule.ViewHost({
-  secret: httpSecret,
-  allowedOrigins,
-  source: mgr.appsModule.runtimeViewSource(externalApps),
-  ports: new mgr.appsModule.OriginPorts({
-    load: () => parseStoredPortBook(store.settings.appSetting(VIEW_PORTS_KEY)),
-    save: (book) => store.settings.setAppSetting(VIEW_PORTS_KEY, JSON.stringify(book)),
-    update: (fn) => store.settings.updateAppSetting(VIEW_PORTS_KEY, (raw) => JSON.stringify(fn(parseStoredPortBook(raw)))),
-  }),
-  // Under the keeper, the front door's port: the address outlives this host (keeper-control.ts)
-  hostPort: () => viewPort(launch.frontDoor, port),
-  // A linked machine's views are served here too, their documents asked of that machine through the router (#82)
-  remote: mgr.appsModule.linkedViews((method, params) => router.handle(method, params)),
-})
-/*
- * An app view inside a conversation (M4 B-1). When a session's agent calls an app tool with a view,
- * the view opens under that card. Calls are heard through the manager's own attachment, and events
- * go out through the manager's record and broadcast path (inline-views.ts).
- */
-const inlineViews = mgr.appsModule.attachInlineViews(mgr.apps, externalApps, views)
-/*
- * The views the previous host had open, if its stop was an update's (view-handover.ts). Before listen(), so the first
- * client to reconnect already finds them. Whoever started this host: the record is the data folder's, and one too old
- * is dropped here either way.
- */
-try {
-  const { restored, skipped } = mgr.appsModule.restoreViewHandover(store.settings, views, inlineViews)
-  if (restored + skipped > 0) console.error(`[agent-host] app views handed over: ${restored} restored, ${skipped} not`)
-} catch (err) {
-  console.error(`[agent-host] could not restore the app views handed over: ${(err as Error).stack ?? err}`)
-}
 /*
  * `host.stop` (`centralu serve --stop`). The server listens before the endings are wired below, so
  * a request in between is held and acted on once they are, like a signal during startup.
@@ -678,19 +588,6 @@ const hubs: LinkedHubs = new LinkedHubs({
 const reverseCalls = new ReverseCallTable()
 // Every session on a machine mails every session this hub reaches, and finds them (#2067, docs/plans/linked-mail.md §5 to §8)
 mgr.mail.mailReverse(reverseCalls, hostMailbox.across)
-mgr.appsModule.appsReverse(reverseCalls, {
-  calls: mgr.appsModule.hubAppCalls(externalApps, {
-    selfName: hubName,
-    // The project a started agent works for: its parent's, from this hub's own record of it
-    parentProject: (id) => {
-      const parent = mgr.remote.linkedHost.remoteAgentParent(id)
-      return parent ? (mgr.table.sessionInfo(parent)?.projectId ?? null) : null
-    },
-    projectName: projectNameHere,
-  }),
-  notice: (machine, p) => mgr.apps.linkedNoticeIn(machine.id, p),
-  approve: (machine, p, signal) => mgr.apps.linkedApproveIn(machine, p, signal),
-})
 const links = mgr.machines.links(linkDepsFor(store, {
   hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: BUILD === 'dev' },
   // The Assistant also hears a machine's events: a report it asked for waits on a turn there (#82 phase 4)
@@ -709,7 +606,7 @@ const links = mgr.machines.links(linkDepsFor(store, {
   // This hub's apps used by the agents its sessions started on a machine (#1938, §13.5)
   hubApps: true,
   // A machine that took this hub's mail at a connect hears what became of mail that crossed while it was away (#2067 review); a session whose app call a host refused while away hears it is back
-  onOfferAnswered: mgr.appsModule.appsBackOn(linkedApps, { hubs, answered: () => hostMailbox.across.changed() }),
+  onOfferAnswered: apps.backOn({ hubs, answered: () => hostMailbox.across.changed() }),
   // What the person asked for here and a machine did not do (#2330) reaches them as Centralu's notice in the Inbox
   tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
   mailSwitch: mgr.mail,
@@ -723,10 +620,20 @@ const links = mgr.machines.links(linkDepsFor(store, {
 hostMailbox.across.usePeers(
   mgr.mail.mailPeers({ hostId: hubSelfId(store), selfName: hubName, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id), hubs, settings: store.settings }),
 )
-// The hosts whose apps a session here uses (#1938): this hub's machines, and the hub that started a session here
-linkedApps.usePeers(mgr.appsModule.appsPeers({ machines: links, hubs, settings: store.settings }), mgr.appsModule.appsBackNotice(hostMailbox.mailbox, hubSelfId(store)))
-mgr.apps.useLinkedNotices(mgr.appsModule.linkedNotices({ machines: links, hubs }))
-mgr.apps.useLinkedApprovals(mgr.appsModule.linkedApprovals({ machines: links, hubs }))
+// A project's app used across the machines (#1938): the hosts whose apps a session here uses, and what they may call on this hub
+apps.across({
+  machines: links,
+  hubs,
+  reverse: reverseCalls,
+  mailbox: hostMailbox.mailbox,
+  hostId: hubSelfId(store),
+  selfName: hubName,
+  // The project a started agent works for: its parent's, from this hub's own record of it
+  parentProject: (id) => {
+    const parent = mgr.remote.linkedHost.remoteAgentParent(id)
+    return parent ? (mgr.table.sessionInfo(parent)?.projectId ?? null) : null
+  },
+})
 mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
 // Grid panels of a linked machine's apps are kept while that machine, and a project app's project, are known (#82)
 mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
@@ -783,9 +690,9 @@ const router: Router = new Router({
   local: createRpcHandler(mgr, adapters, {
     signIns,
     // A deleted project gives back the user-folder app it had become, once no archived session names it (#1204)
-    settleDeletedProjects: () => userAppAdoption.settle(),
+    settleDeletedProjects: () => apps.adoption.settle(),
     // And what a delete may do to the folder, for the dialog that asks (#1301)
-    deleteOutlook: (projectId) => userAppAdoption.outlook(projectId),
+    deleteOutlook: (projectId) => apps.adoption.outlook(projectId),
     // A serve host's full credentials, for the hub's machine row between links (#1405, `host.credentials`)
     // And those a socket said hello with here that went since, before a hub could read them listed (#1405 review)
     serveCredentials: (nonce) => {
@@ -802,9 +709,9 @@ const router: Router = new Router({
     agentVersions,
     sleeper,
     commands: commandRuns,
-    externalApps,
-    views,
-    inlineViews,
+    externalApps: apps.externalApps,
+    views: apps.views,
+    inlineViews: apps.inlineViews,
     machines: links,
     stopHost: launch.startedByServe && !launch.underKeeper ? (o) => stopFromRequest(o) : undefined,
     // `host.stop {ifIdle}`: the check and the refusal of new calls in one step (#1224, lifecycle/stop-gate.ts)
@@ -821,7 +728,7 @@ const router: Router = new Router({
     hubs,
     mailAcross: hostMailbox.across,
     // This machine's project apps used by its hub's sessions (#1938)
-    appsAcross: { calls: mgr.appsModule.machineAppCalls(externalApps, { projectName: projectNameHere }), notice: (hub, p) => mgr.apps.linkedNoticeIn(hub.id, p) },
+    appsAcross: apps.machineCalls,
     mailPerson,
     requests,
   }),
@@ -888,7 +795,7 @@ const server = new HostServer({
   knowsSession: (sessionId) => mgr.table.sessionInfo(sessionId) !== undefined,
   // A window's connection ended: the pinned views it leased wait for a claim, then close (#392, view-host.ts)
   onClientGone: (client) => {
-    views.holderGone(client)
+    apps.views.holderGone(client)
     // The folders only that window had open stop being watched (#842 item 6)
     mgr.projects.files.forgetWatchHolder(client)
     // A window told to relaunch closing is its relaunch; one that had not answered is one less to wait for (#665)
@@ -897,7 +804,7 @@ const server = new HostServer({
     hubs.gone(client)
   },
   // Every HTTP route sits behind this secret (transport/http.ts)
-  http: { secret: httpSecret, routes: views.routes },
+  http: { secret: httpSecret, routes: apps.views.routes },
   // Which build this is and where it came from, in every hello_ok (#280, keeper-link.ts)
   build: mgr.updatesModule.hostBuild(BUILD, launch.keeperSource),
   // Whether it runs with administrator rights, for a hub linked to it (#702); asked once below
@@ -933,13 +840,7 @@ const shutdown = new Shutdown({
       },
       handOverViews: () => {
         // Only an update's stop: the next host starts at once, with the same app views. Any other stop closes them
-        if (!stoppingForUpdate) return
-        try {
-          const n = mgr.appsModule.recordViewHandover(store.settings, views, inlineViews)
-          if (n > 0) console.error(`[agent-host] ${n} open app views handed over to the next host`)
-        } catch (err) {
-          console.error(`[agent-host] could not hand the open app views over: ${(err as Error).stack ?? err}`)
-        }
+        if (stoppingForUpdate) apps.handOverViews()
       },
       terminals,
       commands: commandRuns,
@@ -952,12 +853,12 @@ const shutdown = new Shutdown({
       stops: { settled: () => stopsSettled() },
       git: { stopAll: () => stopGitChildren() },
       links,
-      apps: externalApps,
+      apps: apps.externalApps,
       sessions: mgr.tenure,
-      appChanges,
+      appChanges: apps.appChanges,
       themes,
-      inlineViews,
-      views,
+      inlineViews: apps.inlineViews,
+      views: apps.views,
       server,
       store,
     }),
@@ -995,8 +896,8 @@ if (launch.underKeeper) console.log(JSON.stringify({ swap: { keepsAgents: false,
  * ready never leaves copies marked as moved behind it. One that appears later (an approved MCP server) follows.
  */
 setTimeout(() => {
-  userAppAdoption.run().catch((e: Error) => console.error(`[apps] moving user-folder apps into projects failed: ${e.message}`))
-  userAppAdoption.watch()
+  apps.adoption.run().catch((e: Error) => console.error(`[apps] moving user-folder apps into projects failed: ${e.message}`))
+  apps.adoption.watch()
 }, 0)
 /*
  * The mailbox's delivery and its sweep (retention among them) start once the host is ready: by now the host this one replaced

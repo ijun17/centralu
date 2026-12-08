@@ -717,7 +717,7 @@ describe('what is not moved, and when', () => {
     const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
     const ready = main.indexOf('console.log(JSON.stringify({ ready: true')
     expect(ready).toBeGreaterThan(0)
-    const runs = [...main.matchAll(/userAppAdoption\.run\(\)/g)].map((m) => m.index!)
+    const runs = [...main.matchAll(/apps\.adoption\.run\(\)/g)].map((m) => m.index!)
     expect(runs.length).toBeGreaterThan(0)
     for (const at of runs) expect(at).toBeGreaterThan(ready)
   })

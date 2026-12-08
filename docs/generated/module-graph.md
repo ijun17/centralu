@@ -11,16 +11,16 @@ The window layer owns each method's declared rights; the judging is the transpor
 | apps | base/agents | 6 |
 | apps | base/kernel | 27 |
 | apps | base/lifecycle | 13 |
-| apps | base/link | 11 |
+| apps | base/link | 14 |
 | apps | base/os | 19 |
-| apps | base/store | 6 |
+| apps | base/store | 7 |
 | apps | base/transport | 4 |
-| apps | mail | 2 |
-| apps | projects | 4 |
+| apps | mail | 3 |
+| apps | projects | 5 |
 | apps | projects/workspace | 1 |
-| apps | sessions | 2 |
+| apps | sessions | 3 |
 | apps | window | 2 |
-| assembly | apps | 2 |
+| assembly | apps | 1 |
 | assembly | base/agents | 4 |
 | assembly | base/kernel | 1 |
 | assembly | base/lifecycle | 23 |
@@ -322,12 +322,12 @@ other's port is no cycle.
 | From | To | Imports |
 |---|---|---|
 | apps | apps port | 1 |
-| apps | mail port | 2 |
-| apps | projects port | 4 |
+| apps | mail port | 3 |
+| apps | projects port | 5 |
 | apps | projects/workspace port | 1 |
-| apps | sessions port | 2 |
+| apps | sessions port | 3 |
 | apps | window | 2 |
-| apps port | apps | 26 |
+| apps port | apps | 19 |
 | base/agents | base/kernel | 57 |
 | base/agents | base/lifecycle | 21 |
 | base/agents | base/os | 44 |
