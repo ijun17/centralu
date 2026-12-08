@@ -7,7 +7,7 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { MANIFEST_VERSION, ExternalApps, MANIFEST_FILE, storePermissionBook } from '../apps/apps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { commandRig, expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import type { WindowRpc } from './window-rpc.js'
@@ -22,7 +22,7 @@ const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', '
 
 let root: string
 let store: Store
-let mgr: HostSessionManager
+let mgr: TestHost
 let rt: ExternalApps
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
@@ -32,7 +32,7 @@ beforeEach(() => {
   store = new Store()
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(root, 'data'), reservedIds: ['control'], permissions: storePermissionBook(store) })
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
-  mgr = new HostSessionManager(store, agents, () => {})
+  mgr = testHost(store, agents, () => {})
   mgr.apps.useExternalApps(rt)
   const handler = createRpcHandler(mgr, agents, { externalApps: rt })
   rpc = (method, params) => handler(method, params)

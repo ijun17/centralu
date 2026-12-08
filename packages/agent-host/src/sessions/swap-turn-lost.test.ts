@@ -6,7 +6,7 @@ import { Store } from '../dev-services/store.js'
 import type { UpdateResumeFolder } from '../updates/updates.test-helpers.js'
 import { memoryUpdateFolder } from '../updates/updates.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -77,7 +77,7 @@ beforeEach(() => {
 function host(updateResume: UpdateResumeFolder, failSend = false) {
   const adapter = new Adapter(failSend)
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tmpdir(), updateResume })
+  const mgr = testHost(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tmpdir(), updateResume })
   const session = (id: string) => mgr.table.listSessions().find((s) => s.id === id)!
   return { mgr, adapter, session, rpc: createRpcHandler(mgr, adapters) }
 }

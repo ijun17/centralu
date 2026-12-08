@@ -9,7 +9,7 @@ import { storeRunLedger, ExternalApps, canonicalJson } from './apps/apps.test-he
 import type { AppRef } from './apps/port.js'
 import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
-import { HostSessionManager } from './host-session-manager.js'
+import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
 import { DAY_MS } from './kernel/time-constants.js'
 
@@ -202,7 +202,7 @@ describe('cleanup at startup', () => {
 describe('RPC and project deletion', () => {
   it('apps.runs returns the record, and deleting a project also erases the records for its apps', async () => {
     const adapters = new Map<ToolName, AgentAdapter>()
-    const mgr = new HostSessionManager(store, adapters, () => {})
+    const mgr = testHost(store, adapters, () => {})
     const { id } = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(id, true)
     rt = new ExternalApps({

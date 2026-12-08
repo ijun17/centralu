@@ -1,7 +1,7 @@
 import { APP_VERSION, PROTOCOL_VERSION, type HubMailParams, type LinkedAppNoticeParams, type LinkedApproveParams, type SessionInfo } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links } from '../machines/machines.test-helpers.js'
@@ -66,7 +66,7 @@ function delivering(mail: HostMail, live: boolean): HostMail {
 }
 
 /** The person's side of a host's mailbox (`mail.*` of the window), as main.ts wires it, for a host whose sessions run no turn */
-function personOf(mgr: HostSessionManager, mail: HostMail): MailPerson {
+function personOf(mgr: TestHost, mail: HostMail): MailPerson {
   return new MailPerson(mail.mailbox, mail.records, {
     session: personSessions((id) => {
       const s = mgr.table.sessionInfo(id)
@@ -114,7 +114,7 @@ export async function machineHost(
     // `claude`: Claude Code's sessions run in this adapter (the real one over a fake CLI, #2318) rather than the scripted agent
     const adapters = scriptedAdapters()
     if (o.claude) adapters.set('claude', o.claude())
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e), undefined, { updateResume })
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e), undefined, { updateResume })
     const hubs = new LinkedHubs({
       call: (client, method, params, opts) => server.call(client, method, params, opts),
       record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub),
@@ -226,7 +226,7 @@ export async function hubHost(
   // The children start_agent started on the machine, as the hub's record keeps them (read once, when the manager first asks)
   if (o.children) store.settings.setRemoteAgents(o.children)
   const adapters = scriptedAdapters()
-  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
   const name = o.name ?? 'Hub mac'
   const mail: HostMail | null = o.mail ? delivering(wireHostMail(mgr, store, { hostId: hubSelfId(store), ...(o.mail === 'delivered' ? { delivery: LIVE } : {}) }), o.mail === 'delivered') : null
   // Every `hub.mail` this hub was sent, as it read it

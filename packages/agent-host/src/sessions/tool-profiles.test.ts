@@ -4,7 +4,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 import { RESERVED_APP_IDS, type AdapterCapabilities, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { codeIntelligenceOff, isAppAgent, isOrdinary, wasBuilder, type CodeIntelligenceFacts, type SessionFacts } from './session-facts.js'
 
 /** An ordinary session in a project; each case overrides what makes it different */
@@ -70,7 +70,7 @@ describe('through the manager: the same role under either tool and any preset', 
   const world = () => {
     const claude = new Adapter('claude')
     const codex = new Adapter('codex')
-    const mgr = new HostSessionManager(new Store(), new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]]), () => {})
+    const mgr = testHost(new Store(), new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]]), () => {})
     return { mgr, adapters: { claude, codex } }
   }
 

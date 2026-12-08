@@ -11,7 +11,7 @@ import { Store } from '../dev-services/store.js'
 import { attachInlineViews, type InlineLimits, type InlineViews } from './inline-views.js'
 import { createRpcHandler } from '../rpc.js'
 import { readAppOff } from './app-access.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { OriginPorts } from './origin-ports.js'
@@ -60,7 +60,7 @@ let store: Store
 let rt: ExternalApps
 let views: ViewHost
 let inline: InlineViews
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 let events: NormalizedEvent[] = []
@@ -82,7 +82,7 @@ async function start(idleMs = 60_000, limits: Partial<InlineLimits> = {}, maxFai
   const adapter = new CapturingAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   hostAdapters = adapters
-  mgr = new HostSessionManager(store, adapters, (e) => events.push(e), () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = testHost(store, adapters, (e) => events.push(e), () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),

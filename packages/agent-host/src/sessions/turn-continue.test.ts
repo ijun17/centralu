@@ -7,7 +7,7 @@ import { SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { tempRoot } from '../temp-dir.test-helpers.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { isCentraluNote, RETRY_NOTE } from '../adapters/input-receipts.js'
 import { DELAYS_MS } from './turn-continue.js'
 import { loadRecording, recordedFolders } from '../adapters/frames/replay.test-helpers.js'
@@ -47,7 +47,7 @@ let leavingAtError: boolean[]
 function host() {
   const adapter = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  const mgr: HostSessionManager = new HostSessionManager(
+  const mgr: TestHost = testHost(
     store,
     adapters,
     (e) => {

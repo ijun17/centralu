@@ -8,7 +8,7 @@ import type { ProjectInfo, SessionInfo, ToolName } from '@cc/protocol'
 import { NO_LIMITS, type AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
@@ -22,7 +22,7 @@ type Command = (typeof COMMANDS)[number]
 
 let root: string
 let store: Store
-let mgr: HostSessionManager
+let mgr: TestHost
 let claude: CrossAdapter
 let rpc: (method: string, params: unknown) => Promise<unknown>
 let dir: string
@@ -33,7 +33,7 @@ beforeEach(async () => {
   store = new Store()
   claude = new CrossAdapter('claude')
   const agents = new Map<ToolName, CrossAdapter>([['claude', claude]]) as unknown as Map<ToolName, AgentAdapter>
-  mgr = new HostSessionManager(store, agents, () => {})
+  mgr = testHost(store, agents, () => {})
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)
   mgr.useWindowRpc(rpc)

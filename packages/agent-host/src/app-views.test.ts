@@ -12,7 +12,7 @@ import type { RuntimeTiming, PortBook } from './apps/port.js'
 import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { METHOD_RIGHTS, createRpcHandler } from './rpc.js'
-import { HostSessionManager } from './host-session-manager.js'
+import { testHost } from './test-host.js'
 import { HostServer } from './transport/server.js'
 import { SLOW } from '../../../tooling/test-timing.js'
 import { alive } from './process.test-helpers.js'
@@ -67,7 +67,7 @@ async function start(timing: Partial<RuntimeTiming> = {}) {
   })
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
-  rpc = createRpcHandler(new HostSessionManager(store, adapters, () => {}), adapters, { externalApps: rt, views })
+  rpc = createRpcHandler(testHost(store, adapters, () => {}), adapters, { externalApps: rt, views })
   server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'tok', onRpc: rpc, http: { secret: SECRET, routes: views.routes } })
   port = await server.listen()
 }

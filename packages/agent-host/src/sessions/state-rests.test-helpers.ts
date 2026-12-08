@@ -6,7 +6,7 @@ import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protoco
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { hostBusy } from '../idle.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /*
@@ -72,7 +72,7 @@ class Adapter implements AgentAdapter {
 export let store: Store
 export let root: string
 export let events: NormalizedEvent[]
-const hosts: HostSessionManager[] = []
+const hosts: TestHost[] = []
 
 /** Each test gets a store and a folder of its own, and every host it started is closed after it */
 export function useRestHosts(): void {
@@ -91,7 +91,7 @@ export function useRestHosts(): void {
 
 export function host() {
   const claude = new Adapter()
-  const mgr = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
+  const mgr = testHost(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   hosts.push(mgr)
   return { mgr, claude }

@@ -10,7 +10,7 @@ import { storePermissionBook, storeRunLedger, ExternalApps, appNameOf } from '..
 import type { RuntimeTiming } from '../apps/port.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { FIXTURE_APP, type PlantKit } from '../apps/session-apps.test-helpers.js'
 import { wireHostMail } from './host-mail.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
@@ -152,7 +152,7 @@ export type BrokerWorld = {
   rt: ExternalApps
   claude: FakeAdapter
   codex: FakeAdapter
-  mgr: HostSessionManager
+  mgr: TestHost
   /** The host's mail, wired as `main.ts` wires it: a session an app starts is given its task as mail (design §7) */
   mail: HostMail
   rpc: ReturnType<typeof createRpcHandler>
@@ -213,7 +213,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
       }
     }
   }
-  const mgr = new HostSessionManager(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  const mgr = testHost(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   const rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),

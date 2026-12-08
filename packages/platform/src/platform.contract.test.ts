@@ -10,7 +10,7 @@ import { basename, join, posix, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
 import { HostServer } from '../../agent-host/src/transport/server.js'
-import { HostSessionManager } from '../../agent-host/src/host-session-manager.js'
+import { testHost } from '../../agent-host/src/test-host.js'
 import { Store } from '../../agent-host/src/dev-services/store.js'
 import { METHOD_RIGHTS, createRpcHandler } from '../../agent-host/src/rpc.js'
 import { isolatedUpdateService } from '../../agent-host/src/updates/updates.test-helpers.js'
@@ -159,7 +159,7 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
   const store = new Store()
   const echo = new EchoAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', echo]])
-  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
   /*
    * The registry, `npm i -g`, the global package and the installed copy are all fakes (`isolatedUpdateService`):
    * otherwise a test could reach the real registry, or swap or wait on this machine's global package (#2299).
@@ -1025,7 +1025,7 @@ describe('Platform contract: app screen (web + real host)', () => {
   it('an opened screen gets an address with a secret path, and resources and tools go to the host', async () => {
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e))
     const secret = 'contract-view-secret-0123456789abcdefgh'
     let port: number | null = null
     const reads: string[] = []
@@ -1089,7 +1089,7 @@ describe('Platform contract: tool call from a screen (web + real host + real app
     })
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const changes = broadcastAppChanges((e) => server.broadcast(e))
@@ -1171,7 +1171,7 @@ describe('Platform contract: external app list (web + real host)', () => {
     plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projects.creation.addProject(projRoot)
     const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()
@@ -1222,7 +1222,7 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
     plantApp(join(projRoot, ...PROJECT_APPS), 'plain', { server: server0, home: 'no_screen' })
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const rt = new ExternalApps({
@@ -1293,7 +1293,7 @@ describe('Platform contract: app secrets (web + real host)', () => {
     plantApp(join(projRoot, ...PROJECT_APPS), 'keys', { secrets: ['API_KEY'] })
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e))
     const project = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
@@ -1344,7 +1344,7 @@ describe('Platform contract: an image a reply names (web + real host)', () => {
     writeFileSync(join(dir, 'other.png'), png)
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e))
     const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters) })
     const port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })

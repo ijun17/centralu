@@ -7,7 +7,7 @@ import { ExternalApps, readAppOff } from '../apps/apps.test-helpers.js'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../apps/session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 
@@ -53,7 +53,7 @@ let store: Store
 let rt: ExternalApps
 let claude: CapturingAdapter
 let codex: CapturingAdapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let alpha = ''
 let beta = ''
@@ -100,7 +100,7 @@ beforeEach(async () => {
     ['claude', claude],
     ['codex', codex],
   ])
-  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], off: (ref) => readAppOff(store.settings, ref) })
   mgr.apps.useExternalApps(rt, { toolListWaitMs: 10_000 })

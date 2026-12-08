@@ -6,7 +6,7 @@ import { namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { shortId } from '../kernel/session-ref.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
 /**
@@ -17,7 +17,7 @@ import { CrossAdapter } from './cross-project.test-helpers.js'
 
 let root: string
 let store: Store
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: (method: string, params: unknown, fromWindow?: boolean) => Promise<unknown>
 let dir: string
 let project: ProjectInfo
@@ -28,7 +28,7 @@ beforeEach(async () => {
   store = new Store()
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
   events.length = 0
-  mgr = new HostSessionManager(store, agents, (e) => events.push(e))
+  mgr = testHost(store, agents, (e) => events.push(e))
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params, fromWindow = false) => handler(method, params, fromWindow ? { client: 1, rights: 'full' as const, window: true as const } : undefined)
   mgr.useWindowRpc((method, params) => handler(method, params))

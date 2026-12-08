@@ -9,7 +9,7 @@ import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { ExternalApps, storePermissionBook } from '../apps/apps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { commandRig, expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
@@ -25,7 +25,7 @@ const FIXTURE = fileURLToPath(new URL('../apps/external/test-fixtures/app.mjs', 
 let root: string
 let data: string
 let store: Store
-let mgr: HostSessionManager
+let mgr: TestHost
 let rt: ExternalApps
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
@@ -42,7 +42,7 @@ beforeEach(() => {
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
-  mgr = new HostSessionManager(store, agents, () => {})
+  mgr = testHost(store, agents, () => {})
   mgr.apps.useExternalApps(rt)
   const handler = createRpcHandler(mgr, agents, { externalApps: rt })
   rpc = (method, params) => handler(method, params)

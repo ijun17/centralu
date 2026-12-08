@@ -7,7 +7,7 @@ import type { AgentAdapter } from './adapters/contract.js'
 import { CommandRunner, TerminalService } from './terminal/terminal.test-helpers.js'
 import { heldFileIndexes, invalidateFileIndex } from './dev-services/file-search.js'
 import { Store } from './dev-services/store.js'
-import { HostSessionManager } from './host-session-manager.js'
+import { testHost, type TestHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
 
 /**
@@ -42,7 +42,7 @@ function fakePtyModule(spawned: FakePty[]) {
 let fixture = ''
 let spawned: FakePty[] = []
 let rpc: ReturnType<typeof createRpcHandler>
-let mgr: HostSessionManager
+let mgr: TestHost
 
 beforeEach(() => {
   fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-proj-del-')))
@@ -51,7 +51,7 @@ beforeEach(() => {
   spawned = []
   const store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
-  mgr = new HostSessionManager(store, adapters, () => {})
+  mgr = testHost(store, adapters, () => {})
   const terminals = new TerminalService(() => {})
   const commands = new CommandRunner(() => {})
   for (const svc of [terminals, commands]) {

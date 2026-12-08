@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
 import { Store } from './dev-services/store.js'
-import { HostSessionManager } from './host-session-manager.js'
+import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
 import { canSymlink, itSymlink, linkDir, linkFile } from './link.test-helpers.js'
 
@@ -64,7 +64,7 @@ beforeEach(async () => {
   git(['commit', '-qm', 'plant'])
 
   const adapters = new Map<ToolName, AgentAdapter>()
-  const mgr = new HostSessionManager(new Store(), adapters, () => {})
+  const mgr = testHost(new Store(), adapters, () => {})
   rpc = createRpcHandler(mgr, adapters)
   projectId = ((await rpc('projects.add', { path: root })) as { id: string }).id
 })

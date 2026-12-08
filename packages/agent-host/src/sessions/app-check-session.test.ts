@@ -6,7 +6,7 @@ import { scaffoldApp } from '../apps/external/app-template.test-helpers.js'
 import { fixtureGit, namedFolder, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { CapturingAdapter } from '../apps/session-apps.test-helpers.js'
 
 /**
@@ -59,7 +59,7 @@ let store: Store
 let rt: ExternalApps
 let claude: FakeAdapter
 let codex: FakeAdapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 
@@ -77,7 +77,7 @@ beforeEach(async () => {
     ['claude', claude],
     ['codex', codex],
   ])
-  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: namedFolder(root, 'worktrees') })
+  mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: namedFolder(root, 'worktrees') })
   mgr.prLookup = async () => null
   rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),

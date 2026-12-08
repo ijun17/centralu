@@ -8,7 +8,7 @@ import type { ToolName } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { settle } from '../dev-services/process-tree.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 
 function git(cwd: string, ...args: string[]): string {
@@ -40,7 +40,7 @@ describe('git.cancel (#1007)', () => {
 
     store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>()
-    const rpc = createRpcHandler(new HostSessionManager(store, adapters, () => {}), adapters)
+    const rpc = createRpcHandler(testHost(store, adapters, () => {}), adapters)
     const { id: projectId } = (await rpc('projects.add', { path: root })) as { id: string }
 
     expect(await rpc('git.cancel', { projectId })).toEqual({ cancelled: false })

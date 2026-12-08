@@ -10,7 +10,7 @@ import { plantImportedApp } from './external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { ADOPTED_USER_APPS_KEY } from '../dev-services/store/user-app-adoption.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import type { AppSessionKey } from './session-apps.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
@@ -26,7 +26,7 @@ let root = ''
 let dataRoot = ''
 let store: Store
 let rt: ExternalApps
-let mgr: HostSessionManager
+let mgr: TestHost
 let adoption: UserAppAdoption
 let changed = 0
 
@@ -77,7 +77,7 @@ function makeRuntime(): void {
  */
 function startHost(): void {
   emitted = []
-  mgr = new HostSessionManager(store, new Map<ToolName, AgentAdapter>(), (e) => emitted.push(e))
+  mgr = testHost(store, new Map<ToolName, AgentAdapter>(), (e) => emitted.push(e))
   mgr.apps.useExternalApps(rt)
   adoption = new UserAppAdoption({ rt, store, sessionsMoved: (ids, pid) => mgr.projects.registry.sessionsMovedToProject(ids, pid), changed: () => changed++ })
 }

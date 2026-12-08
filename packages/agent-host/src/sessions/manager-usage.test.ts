@@ -1,5 +1,5 @@
 /**
- * HostSessionManager's `agents.usage` through RPC with an in-memory adapter: the limits, the cache figures and their history.
+ * The host's `agents.usage` through RPC with an in-memory adapter: the limits, the cache figures and their history.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,14 +7,14 @@ import type { NormalizedEvent, SessionInfo, ToolName, UsageHistory } from '@cc/p
 import { NO_LIMITS, type AgentAdapter } from '../adapters/contract.js'
 import { openCodeUsageReader } from '../adapters/opencode/usage.js'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 
 beforeEach(() => {
@@ -226,7 +226,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
       localUsage: async (ask?: { seed?: { totals?: unknown } }) => (seeds.push(ask?.seed?.totals), ask?.seed ?? { plan: null, provisional: true }),
     })
     const adapters = new Map<ToolName, AgentAdapter>([['claude', slow]])
-    const next = new HostSessionManager(store, adapters, () => {})
+    const next = testHost(store, adapters, () => {})
     const handler = createRpcHandler(next, adapters)
     const restored = (await handler('agents.usage', { tool: 'claude' })) as { usage: { totals: unknown }; provisional?: boolean }
     expect(restored.usage.totals).toEqual(read)
@@ -248,7 +248,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
       const a = new FakeAdapter()
       Object.assign(a, { listUsage: undefined, localUsage: reader })
       const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-      const m = new HostSessionManager(store, adapters, () => {})
+      const m = testHost(store, adapters, () => {})
       return { ask: createRpcHandler(m, adapters), m }
     }
     const sessionsOf = (r: unknown) => (r as { usage: { totals: { asOf: number; rows: { id: string; value: number }[] } } }).usage.totals
@@ -369,7 +369,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
     expect((await history('project')).rows).toMatchObject([{ key: p.id }])
 
     // A new manager on the same store gets the cache figures back (the restart keeps them)
-    const next = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {})
+    const next = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {})
     const restored = (await createRpcHandler(next, new Map<ToolName, AgentAdapter>([['claude', adapter]]))('agents.usage', { tool: 'claude' })) as { cache: { windows: { id: string; requests: number }[] } }
     expect(restored.cache.windows.find((w) => w.id === 'today')!.requests).toBe(2)
     await next.tenure.disposeAll()

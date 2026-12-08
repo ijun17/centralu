@@ -9,7 +9,7 @@ import { HUB, app, project, view } from './links/routes.js'
 import { ToolSignIns } from './tool-sign-ins.js'
 import { Drain, DrainCut } from './drain.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
-import type { HostSessionManager } from './host-session-manager.js'
+import type { TestHost } from './test-host.js'
 import { DevTabs } from './transport/dev-tabs.js'
 
 /**
@@ -96,7 +96,7 @@ describe('how each method reaches a linked machine, written down', () => {
  */
 describe('host.stop', () => {
   const handler = async (services: Parameters<typeof createRpcHandler>[2]) =>
-    createRpcHandler({} as HostSessionManager, new Map(), services)
+    createRpcHandler({} as TestHost, new Map(), services)
 
   it('answers first, then stops the host it was given', async () => {
     let stopped = 0
@@ -188,7 +188,7 @@ describe('host.stop', () => {
 
 /** The person's answers to the limited credential's calls (#1405, host-requests.ts), as the window reaches them */
 describe('requests.list and requests.answer', () => {
-  const handler = (services: Parameters<typeof createRpcHandler>[2]) => createRpcHandler({} as HostSessionManager, new Map(), services)
+  const handler = (services: Parameters<typeof createRpcHandler>[2]) => createRpcHandler({} as TestHost, new Map(), services)
   const request = { requestId: 'r1', method: 'trash.purge', question: 'Delete "x" for good?', client: null, session: null, createdAt: 1, expiresAt: 2 }
 
   it('lists what waits and passes the answer on, checking its shape first', async () => {
@@ -224,7 +224,7 @@ describe('agents.detect and the setup actions', () => {
       ['t2', adapter('t2', { installed: true, loggedIn: true })],
       ['t3', adapter('t3', { installed: false, loggedIn: false })],
     ])
-    const rpc = createRpcHandler({} as HostSessionManager, adapters, {})
+    const rpc = createRpcHandler({} as TestHost, adapters, {})
     const found = (await rpc('agents.detect', {})) as { name: string; setup: { state: string; signIn: string } }[]
     expect(found.map((t) => [t.name, t.setup.state, t.setup.signIn])).toEqual([
       ['t1', 'signed_out', 'terminal'],
@@ -239,7 +239,7 @@ describe('agents.detect and the setup actions', () => {
     const signIns = new ToolSignIns((e) => told.push(e), () => 't1')
     signIns.detected('t1', { state: 'ready', install: 'terminal', signIn: 'terminal' })
     signIns.observe({ type: 'error', sessionId: 's1', error: { code: 'not_logged_in', message: '', retryable: false } })
-    const rpc = createRpcHandler({} as HostSessionManager, new Map([['t1', adapter('t1', { installed: true, loggedIn: true })]]), { signIns })
+    const rpc = createRpcHandler({} as TestHost, new Map([['t1', adapter('t1', { installed: true, loggedIn: true })]]), { signIns })
     await rpc('agents.detect', {})
     expect(told.at(-1)).toEqual({ type: 'tool_setup', tool: 't1', setup: { state: 'ready', install: 'terminal', signIn: 'terminal' } })
   })
@@ -255,7 +255,7 @@ describe('agents.detect and the setup actions', () => {
       cancelSignIn: async () => (calls.push('cancelSignIn'), setup),
       onChange: () => () => {},
     }
-    const rpc = createRpcHandler({} as HostSessionManager, new Map([['own', adapter('own', { installed: false, loggedIn: false }, control)], ['term', adapter('term', { installed: true, loggedIn: true })]]), {})
+    const rpc = createRpcHandler({} as TestHost, new Map([['own', adapter('own', { installed: false, loggedIn: false }, control)], ['term', adapter('term', { installed: true, loggedIn: true })]]), {})
     for (const m of ['agents.installTool', 'agents.cancelInstallTool', 'agents.signIn', 'agents.cancelSignIn'] as const) await expect(rpc(m, { tool: 'own' })).resolves.toEqual(setup)
     expect(calls).toEqual(['install', 'cancelInstall', 'signIn', 'cancelSignIn'])
     await expect(rpc('agents.installTool', { tool: 'term' })).rejects.toThrow(/from a terminal/)
@@ -266,7 +266,7 @@ describe('agents.detect and the setup actions', () => {
 /** Parameters are parsed once, in the dispatcher: a call that fails validation answers the schema's own error and runs nothing */
 describe('parameters at the boundary', () => {
   const calls: string[] = []
-  const mgr = { inputs: { interrupt: () => void calls.push('interrupt') }, projects: { registry: { listProjects: () => [] } } } as unknown as HostSessionManager
+  const mgr = { inputs: { interrupt: () => void calls.push('interrupt') }, projects: { registry: { listProjects: () => [] } } } as unknown as TestHost
   const rpc = createRpcHandler(mgr, new Map())
   const messageOf = (schemaName: 'agents.interrupt', params: unknown) => {
     const r = RpcMethods[schemaName].params.safeParse(params)
@@ -293,13 +293,13 @@ describe('parameters at the boundary', () => {
 /** Who may ask to be a trusted dev browser tab (docs/security-boundaries/dev-browser-tabs.md): a limited socket without a session only */
 describe('host.devTabCode and host.trustDevTab', () => {
   it('give a code only to a limited caller without a session, and refuse a full caller’s trust call', async () => {
-    const rpc = createRpcHandler({} as HostSessionManager, new Map(), { devTabs: new DevTabs() })
+    const rpc = createRpcHandler({} as TestHost, new Map(), { devTabs: new DevTabs() })
     await expect(rpc('host.devTabCode', {}, { client: 1, rights: 'limited' })).resolves.toEqual({ code: expect.stringMatching(/^[A-Z2-9]{3}-[A-Z2-9]{3}$/) })
     for (const ctx of [{ client: 1, rights: 'full' as const }, { client: 1, rights: 'limited' as const, session: 's1' }, { client: 1 }]) {
       await expect(rpc('host.devTabCode', {}, ctx)).rejects.toThrow('Only a dev browser tab holding the limited credential asks to be trusted')
     }
     await expect(rpc('host.trustDevTab', { code: 'K7M-4P2' }, { client: 1, rights: 'full' })).rejects.toThrow('Only a dev browser tab holding the limited credential')
-    const serve = createRpcHandler({} as HostSessionManager, new Map(), {})
+    const serve = createRpcHandler({} as TestHost, new Map(), {})
     await expect(serve('host.devTabCode', {}, { client: 1, rights: 'limited' })).rejects.toThrow('Only a desktop host trusts a dev browser tab')
   })
 })

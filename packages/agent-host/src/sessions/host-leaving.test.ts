@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -70,7 +70,7 @@ class Adapter implements AgentAdapter {
 let store: Store
 let events: NormalizedEvent[]
 let claude: Adapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let projectId: string
 
 beforeEach(async () => {
@@ -78,7 +78,7 @@ beforeEach(async () => {
   events = []
   claude = new Adapter()
   const other = Object.assign(new Adapter(), { tool: 'claude-two' as ToolName })
-  mgr = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude], ['claude-two' as ToolName, other]]), (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
+  mgr = testHost(store, new Map<ToolName, AgentAdapter>([['claude', claude], ['claude-two' as ToolName, other]]), (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
   projectId = (await trustedProject(mgr, tmpdir())).id
 })
 afterEach(async () => {

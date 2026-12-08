@@ -11,7 +11,7 @@ import { CodexAdapter } from '../adapters/codex/index.js'
 import { ExternalApps } from '../apps/apps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
@@ -99,7 +99,7 @@ let repo = ''
 let adapters: Map<ToolName, AgentAdapter>
 let store: Store
 let rt: ExternalApps
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 
@@ -127,7 +127,7 @@ beforeEach(async () => {
 
 /** A host over the store as it is now — again, for a session only an older build could have made */
 function openManager(): void {
-  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   // The host's mail, as main.ts wires it: a start gives its task as mail
   wireHostMail(mgr, store)

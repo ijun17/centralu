@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SESSION_HANDOFF, type AdapterCapabilities, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
@@ -62,7 +62,7 @@ class Adapter implements AgentAdapter {
 
 let store: Store
 let root: string
-let mgr: HostSessionManager
+let mgr: TestHost
 let claude: Adapter
 let codex: Adapter
 
@@ -72,7 +72,7 @@ beforeEach(() => {
   claude = new Adapter('claude')
   codex = new Adapter('codex')
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]])
-  mgr = new HostSessionManager(store, adapters, (_e: NormalizedEvent) => {}, undefined, {
+  mgr = testHost(store, adapters, (_e: NormalizedEvent) => {}, undefined, {
     worktreeRoot: join(root, 'worktrees'),
   })
   mgr.prLookup = async () => null

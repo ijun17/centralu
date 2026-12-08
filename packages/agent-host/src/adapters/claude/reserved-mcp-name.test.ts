@@ -39,12 +39,12 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
 }))
 
 const { ClaudeAdapter } = await import('./index.js')
-const { HostSessionManager } = await import('../../host-session-manager.js')
+const { testHost } = await import('../../test-host.js')
 const { Store } = await import('../../dev-services/store.js')
 const { servedTools } = await import('../../tools/runner.js')
 
 let store: InstanceType<typeof Store>
-let mgr: InstanceType<typeof HostSessionManager>
+let mgr: ReturnType<typeof testHost>
 /** Every event the sessions sent, where an approval card for the person shows up */
 let seen: NormalizedEvent[] = []
 let dataDir = ''
@@ -57,7 +57,7 @@ beforeEach(() => {
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', new ClaudeAdapter()]])
   seen = []
-  mgr = new HostSessionManager(store, adapters, (e: NormalizedEvent) => seen.push(e))
+  mgr = testHost(store, adapters, (e: NormalizedEvent) => seen.push(e))
 })
 
 // The sessions end before their data folder goes, so none writes into it as it is removed

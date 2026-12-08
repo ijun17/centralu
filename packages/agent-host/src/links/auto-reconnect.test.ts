@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { APP_VERSION, MachineInfo, PROTOCOL_VERSION, type NormalizedEvent } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links } from '../machines/machines.test-helpers.js'
@@ -34,7 +34,7 @@ afterEach(runCleanups)
 
 async function remoteHost(store = new Store()) {
   const adapters = scriptedAdapters()
-  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
   const server: HostServer = new HostServer({
     rights: METHOD_RIGHTS,
     port: 0,
@@ -101,7 +101,7 @@ type HubOptions = { autoReconnect?: boolean; store?: Store; tunnel?: (line: () =
 async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
   const store = o.store ?? new Store()
   const adapters = scriptedAdapters()
-  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
   const registry = storeRegistry(store)
   if (!registry.list().length) {
     registry.add({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })

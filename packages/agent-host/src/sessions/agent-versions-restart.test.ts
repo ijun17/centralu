@@ -5,7 +5,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { AgentVersionService } from '../updates/updates.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -86,7 +86,7 @@ function host(adapter: Adapter) {
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   const events: NormalizedEvent[] = []
   const ref: { svc?: AgentVersionService } = {}
-  const mgr = new HostSessionManager(
+  const mgr = testHost(
     store,
     adapters,
     (e) => {

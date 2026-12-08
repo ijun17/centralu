@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { Store } from '../dev-services/store.js'
 import { scriptedAdapters } from '../links/scripted-agent.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -15,14 +15,14 @@ import { trustedProject } from './trusted-project.test-helpers.js'
  */
 let root: string
 let store: Store
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-linked-start-')))
   store = new Store()
   const adapters = scriptedAdapters()
-  mgr = new HostSessionManager(store, adapters, () => {})
+  mgr = testHost(store, adapters, () => {})
   const handler = createRpcHandler(mgr, adapters)
   rpc = (method, params) => handler(method, params)
 })
@@ -118,7 +118,7 @@ describe('a session a linked computer starts, under the preset it carries (#1273
     const child = await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })
     expect(mgr.table.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
     await mgr.tenure.disposeAll()
-    mgr = new HostSessionManager(store, scriptedAdapters(), () => {})
+    mgr = testHost(store, scriptedAdapters(), () => {})
     expect(mgr.table.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
   })
 

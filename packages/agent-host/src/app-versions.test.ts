@@ -7,7 +7,7 @@ import { ExternalApps, MANIFEST_FILE, MANIFEST_VERSION } from './apps/apps.test-
 import { PROJECT_APPS, plantApp } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { createRpcHandler } from './rpc.js'
-import { HostSessionManager } from './host-session-manager.js'
+import { testHost, type TestHost } from './test-host.js'
 import { fixtureGit, removeTree, tempRoot } from './temp-dir.test-helpers.js'
 
 /**
@@ -21,7 +21,7 @@ let root = ''
 let repo = ''
 let store: Store
 let rt: ExternalApps
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 
@@ -34,7 +34,7 @@ beforeEach(async () => {
   fixtureGit(root, ['init', '-q', '-b', 'main', repo])
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
-  mgr = new HostSessionManager(store, adapters, () => {})
+  mgr = testHost(store, adapters, () => {})
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(root, 'data'), reservedIds: [] })
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id

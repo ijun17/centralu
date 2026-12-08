@@ -9,7 +9,7 @@ import { join, sep } from 'node:path'
 import { fakeExe } from '../fake-exe.test-helpers.js'
 import { PROTOCOL_VERSION, type HostActivity, type HostLogon, type MachineInfo, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import type { StartOpts } from '../sessions/port.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
@@ -91,7 +91,7 @@ async function remoteHost(
     logon?: () => HostLogon | null
     handover?: () => { state: 'waiting' | 'gave_up'; since: number } | null
     /** What happens on the host before it listens: no hub can see it yet */
-    beforeListen?: (mgr: HostSessionManager) => Promise<void>
+    beforeListen?: (mgr: TestHost) => Promise<void>
     /** The data folder's lists of the turns an update cut (#1618), shared by the hosts that start in the same folder */
     updateResume?: UpdateResumeFolder
     /** A host from before #1618: its hello says nothing of the turns it continued, and it continues none */
@@ -105,7 +105,7 @@ async function remoteHost(
   } = {},
 ) {
   const adapters = scriptedAdapters({ immediate: o.immediate, queueBehind: o.queueBehind, holdNext: o.holdNext })
-  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e), undefined, o.updateResume && !o.before1618 ? { updateResume: o.updateResume } : {})
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e), undefined, o.updateResume && !o.before1618 ? { updateResume: o.updateResume } : {})
   const hubs = o.mail
     ? new LinkedHubs({ call: (client, method, params, opts) => server.call(client, method, params, opts), record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub), settings: store.settings })
     : null
@@ -148,7 +148,7 @@ async function remoteHost(
 }
 
 /** A host's mail, as main.ts wires it, delivering on real timers (the delivery waits out its debounce), stopped with the test */
-function withMail(mgr: HostSessionManager, store: Store): HostMail {
+function withMail(mgr: TestHost, store: Store): HostMail {
   const mail = wireHostMail(mgr, store, {
     hostId: hubSelfId(store),
     delivery: {
@@ -177,7 +177,7 @@ type Hub = Awaited<ReturnType<typeof hubHost>>
 /** `mail`: the hub's mail wired and delivering, and the machines' mail and tasks taken, as main.ts wires them (#1948 step 6) */
 async function hubHost(line: () => ConnectionLine, store = new Store(), add = true, extra: Partial<MachineDeps> = {}, o: { mail?: boolean } = {}) {
     const adapters = scriptedAdapters()
-  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
   const mail = o.mail ? withMail(mgr, store) : null
   const across = mail?.across
   const reverse: Partial<MachineDeps> = across
@@ -2895,7 +2895,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const a = await begin('please approve the command')
     await remote.close()
     await eventually(() => status(hub) !== 'connected')
-    const there = new HostSessionManager(remoteStore, scriptedAdapters(), () => {})
+    const there = testHost(remoteStore, scriptedAdapters(), () => {})
     await there.archive.trash.trashSession(a.slice('m1.'.length))
     await there.tenure.disposeAll()
     await remoteHost(remote.port, remoteStore, { mail: true })

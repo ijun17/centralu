@@ -1,5 +1,5 @@
 /**
- * HostSessionManager through RPC with an in-memory adapter: handoff records and notes.
+ * The host through RPC with an in-memory adapter: handoff records and notes.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import type { SessionInfo } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -20,7 +20,7 @@ import { canSymlink, itSymlink, linkDir } from '../link.test-helpers.js'
 let store: Store
 let adapter: FakeAdapter
 let codexAdapter: FakeAdapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 
 beforeEach(() => {
@@ -252,7 +252,7 @@ describe("a handoff note does not race its reader (#106)", () => {
     await mgr.archive.trash.trashSession(s.id)
 
     // A restart sweeps orphan notes. One in the session archive is not an orphan: restoring it must find its note
-    new HostSessionManager(store, new Map([['claude', adapter as AgentAdapter]]), () => {})
+    testHost(store, new Map([['claude', adapter as AgentAdapter]]), () => {})
     await vi.waitFor(() => expect(existsSync(note('gone-session'))).toBe(false))
     expect(existsSync(note(s.id))).toBe(true)
 
@@ -267,7 +267,7 @@ describe("a handoff note does not race its reader (#106)", () => {
     placeNote('vanished-session', 'a note with no owner')
 
     // Reopening the same store is exactly a restart.
-    const reborn = new HostSessionManager(store, new Map([['claude', adapter as AgentAdapter]]), () => {})
+    const reborn = testHost(store, new Map([['claude', adapter as AgentAdapter]]), () => {})
     await vi.waitFor(() => {
       expect(existsSync(note('vanished-session'))).toBe(false)
     })
@@ -331,7 +331,7 @@ describe('a handoff note lives in the data folder (#142)', () => {
 
     // Restart — the moment startup cleanup runs. Knowing cleanup ran is evidenced by the orphan in the data
     // folder being swept.
-    new HostSessionManager(store, new Map([['claude', adapter as AgentAdapter]]), () => {})
+    testHost(store, new Map([['claude', adapter as AgentAdapter]]), () => {})
     await vi.waitFor(() => expect(existsSync(orphan)).toBe(false))
     expect(repoFiles()).toEqual([true, true])
 
@@ -371,7 +371,7 @@ describe('a handoff note lives in the data folder (#142)', () => {
     expect(adapter.lastOpts?.readableDirs).toEqual([join(data, 'handoff', p.id)])
 
     // Granted again on wake-up after a restart too — the first message still points at that path.
-    const reborn = new HostSessionManager(store, new Map([['claude', adapter as AgentAdapter]]), () => {})
+    const reborn = testHost(store, new Map([['claude', adapter as AgentAdapter]]), () => {})
     await reborn.processes.resumeSession(heir.id)
     expect(adapter.lastOpts?.sessionId).toBe(heir.id)
     expect(adapter.lastOpts?.readableDirs).toEqual([join(data, 'handoff', p.id)])

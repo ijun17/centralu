@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRpcHandler } from './rpc.js'
 import { Store } from './dev-services/store.js'
-import { HostSessionManager } from './host-session-manager.js'
+import { testHost } from './test-host.js'
 import type { AgentAdapter } from './adapters/contract.js'
 import type { ToolName } from '@cc/protocol'
 import { CRASH_LINES_PER_WINDOW, CRASH_WINDOW_MS, createUiCrashLog } from './ui-crash-log.js'
@@ -49,7 +49,7 @@ describe('the line a window writes to the host log when its screen crashed', () 
     it('ui.reportCrash logs the line on stderr and answers', async () => {
       const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
       const adapters = new Map<ToolName, AgentAdapter>()
-      const rpc = createRpcHandler(new HostSessionManager(new Store(), adapters, () => {}), adapters)
+      const rpc = createRpcHandler(testHost(new Store(), adapters, () => {}), adapters)
       expect(await rpc('ui.reportCrash', crash)).toEqual({})
       const line = spy.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith('[ui-crash] '))
       expect(line).toContain('PeekLine')

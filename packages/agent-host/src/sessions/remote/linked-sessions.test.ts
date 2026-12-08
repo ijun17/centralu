@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from '../../dev-services/store.js'
-import { HostSessionManager } from '../../host-session-manager.js'
+import { testHost } from '../../test-host.js'
 import { takeInTurns } from '../snippet.js'
 import type { LinkedSessions } from '../../adapters/contract.js'
 import { sidebarList } from '../../tools/sidebar-list.js'
@@ -451,7 +451,7 @@ describe('the projects and sessions of linked machines', () => {
 
   // design §10: the host's wiring gives every module its words; the reader is made with the sessions words that wiring holds, not with its own
   it('is made with the sessions words the host wired', () => {
-    const mgr = new HostSessionManager(new Store(), scriptedAdapters(), () => {})
+    const mgr = testHost(new Store(), scriptedAdapters(), () => {})
     let given: unknown
     mgr.useLinkedReader((texts) => {
       given = texts
@@ -485,7 +485,7 @@ describe('the projects and sessions of linked machines', () => {
           return new Promise(() => {})
         },
       }
-      const mgr = new HostSessionManager(store, scriptedAdapters(), () => {})
+      const mgr = testHost(store, scriptedAdapters(), () => {})
       // sessions start gives its task as mail
       wireHostMail(mgr, store)
       mgr.useLinkedReader(() => linkedReader(() => [stalled], undefined, { lookupMs: 30 }))
@@ -748,7 +748,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
       })
       store.projects.addProject({ id: 'p-here', path: tmpdir(), name: 'site', trusted: true })
       const { m: far, tried } = downMachine('far', 'Far box', 600 * SLOW)
-      const mgr = new HostSessionManager(store, scriptedAdapters(), () => {})
+      const mgr = testHost(store, scriptedAdapters(), () => {})
       // sessions start gives its task as mail
       wireHostMail(mgr, store)
       mgr.useLinkedReader(() => linkedReader(() => [far]))

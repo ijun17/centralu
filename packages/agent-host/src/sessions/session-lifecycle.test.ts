@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -96,7 +96,7 @@ class Adapter implements AgentAdapter {
 let store: Store
 let claude: Adapter
 let codex: Adapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -106,7 +106,7 @@ beforeEach(() => {
   codex = new Adapter('codex')
   events = []
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]])
-  mgr = new HostSessionManager(store, adapters, (e) => events.push(e))
+  mgr = testHost(store, adapters, (e) => events.push(e))
   rpc = createRpcHandler(mgr, adapters)
 })
 
@@ -393,7 +393,7 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     expect(claude.last.disposed).toBe(true)
     expect(mgr.table.isLive(id)).toBe(false)
     // It does not come back even after the host restarts
-    const again = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), () => {})
+    const again = testHost(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), () => {})
     expect(again.table.listSessions().map((x) => x.id)).not.toContain(id)
   })
 
@@ -555,7 +555,7 @@ describe('when a tool\'s list is full, being absent from the list does not mean 
   beforeEach(() => {
     listing = new Listing('claude')
     const adapters = new Map<ToolName, AgentAdapter>([['claude', listing]])
-    mgr = new HostSessionManager(store, adapters, (e) => events.push(e))
+    mgr = testHost(store, adapters, (e) => events.push(e))
     rpc = createRpcHandler(mgr, adapters)
   })
 

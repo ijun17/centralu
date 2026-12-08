@@ -6,7 +6,7 @@ import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { itSymlink } from '../link.test-helpers.js'
@@ -23,7 +23,7 @@ let centralu: string
 let store: Store
 let claude: CrossAdapter
 let events: NormalizedEvent[]
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
 beforeEach(() => {
@@ -37,7 +37,7 @@ beforeEach(() => {
   claude = new CrossAdapter('claude')
   const adapters = new Map<ToolName, CrossAdapter>([['claude', claude]])
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
-  mgr = new HostSessionManager(store, agents, (e) => events.push(e))
+  mgr = testHost(store, agents, (e) => events.push(e))
   mgr.projects.creation.useProjectsHome(() => mgr.projects.projectsHome(process.platform, home, { USERPROFILE: home }))
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)
@@ -120,7 +120,7 @@ describe('projects.create', () => {
   })
 
   it('is refused without a parent on a host that was given no default location — a test never writes in a real home', async () => {
-    const bare = new HostSessionManager(store, new Map(), () => {})
+    const bare = testHost(store, new Map(), () => {})
     await expect(bare.projects.creation.createProject('x')).rejects.toThrow(/no default location/)
     await bare.tenure.disposeAll()
   })

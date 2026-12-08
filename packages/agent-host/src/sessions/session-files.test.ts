@@ -3,7 +3,7 @@ import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { FakeAdapter, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -34,7 +34,7 @@ function world() {
   const store = new Store()
   const adapter = new KeepingAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  const mgr = new HostSessionManager(store, adapters, () => {})
+  const mgr = testHost(store, adapters, () => {})
   const rpc = createRpcHandler(mgr, adapters)
   const start = async () => {
     const p = (await trustedProject(rpc, projectDir('cc-session-files-'))) as { id: string; path: string }
@@ -54,7 +54,7 @@ describe("a session's tool files", () => {
     // A purge whose sweep the host did not live to run
     adapter.files.add('gone')
 
-    new HostSessionManager(store, adapters, () => {})
+    testHost(store, adapters, () => {})
     await vi.waitFor(() => expect(adapter.files.has('gone')).toBe(false))
     expect([...adapter.files].sort()).toEqual([live.id, archived.id, purged.id].sort())
 

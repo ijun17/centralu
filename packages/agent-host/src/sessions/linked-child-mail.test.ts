@@ -10,12 +10,12 @@ import { Store } from '../dev-services/store.js'
 import type { HostMail } from '../mail/port.js'
 import { scriptedAdapters } from '../links/scripted-agent.test-helpers.js'
 import { addressOf as addr, wireHostMail } from './host-mail.test-helpers.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 
 const CHILD = { sessionId: 'm1.c1', callerId: 'h1', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'api', startedAt: 1, sent: 'TASK' }
 
 let store: Store
-let mgr: HostSessionManager
+let mgr: TestHost
 let m: HostMail
 
 beforeEach(() => {
@@ -28,7 +28,7 @@ beforeEach(() => {
   })
   // The hub's record of the child it started on the linked machine, as a hub restart reads it back
   store.settings.setRemoteAgents([CHILD])
-  mgr = new HostSessionManager(store, scriptedAdapters(), () => {})
+  mgr = testHost(store, scriptedAdapters(), () => {})
   m = wireHostMail(mgr, store)
 })
 afterEach(async () => {

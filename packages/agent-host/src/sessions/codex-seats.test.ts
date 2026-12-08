@@ -9,7 +9,7 @@ import { CodexAdapter } from '../adapters/codex/index.js'
 import { ExternalApps } from '../apps/apps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../adapters/contract/system-prompt.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
@@ -66,7 +66,7 @@ let root = ''
 let repo = ''
 let store: Store
 let rt: ExternalApps
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 
@@ -89,7 +89,7 @@ beforeEach(async () => {
   const adapters = new Map<ToolName, AgentAdapter>([['codex', codex]])
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   rt.refresh()
-  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   // Where an app made without a project goes (#1141): this test's ~/Centralu
   mgr.projects.creation.useProjectsHome(() => join(root, 'Centralu'))
   mgr.prLookup = async () => null

@@ -9,7 +9,7 @@ import type { SessionIdle } from '../idle.js'
 import { createRpcHandler } from '../rpc.js'
 import { ClaudeStreamNormalizer } from '../adapters/claude/normalize.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import {
   DEFAULT_SLEEP_AFTER_MINUTES,
   parseSleepSetting,
@@ -209,13 +209,13 @@ class Adapter implements AgentAdapter {
 describe('a session put to sleep, on the manager', () => {
   let store: Store
   let adapter: Adapter
-  let mgr: HostSessionManager
+  let mgr: TestHost
   let events: NormalizedEvent[]
   let rpc: ReturnType<typeof createRpcHandler>
 
   const build = (s: Store) => {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    const m = new HostSessionManager(s, adapters, (e) => events.push(e))
+    const m = testHost(s, adapters, (e) => events.push(e))
     return { m, rpc: createRpcHandler(m, adapters) }
   }
 
@@ -421,7 +421,7 @@ describe('a Codex session, on the recording of a real app-server (#2027)', () =>
     const store = new Store()
     const events: NormalizedEvent[] = []
     const adapters = replayAdapters(REPLAYED.filter((r) => r.tool === 'codex'))
-    const mgr = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const mgr = testHost(store, adapters, (e) => events.push(e))
     const rpc = createRpcHandler(mgr, adapters)
     try {
       const p = (await trustedProject(rpc, cwd)) as { id: string }

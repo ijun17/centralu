@@ -1,5 +1,5 @@
 /**
- * What the HostSessionManager tests share: a fake adapter and its handles, and the world each test starts from
+ * What the host tests share: a fake adapter and its handles, and the world each test starts from
  * (a fresh store, the fake claude and codex adapters, a manager over them and its RPC handler).
  * (A test-only file. Product code never imports it.)
  */
@@ -8,7 +8,7 @@ import { sessionLiveDefaults, type AdapterCapabilities, type ApprovalDecision, t
 import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 
 export class FakeHandle implements SessionHandle {
@@ -201,7 +201,7 @@ export class CwdFiledAdapter extends FakeAdapter {
 }
 
 /** A fresh store, the fake claude and codex adapters, a manager over them and its RPC handler; one per test */
-export function managerWorld(opts: ConstructorParameters<typeof HostSessionManager>[4] = {}) {
+export function managerWorld(opts: Parameters<typeof testHost>[4] = {}) {
   const store = new Store()
   const adapter = new FakeAdapter()
   const events: NormalizedEvent[] = []
@@ -209,7 +209,7 @@ export function managerWorld(opts: ConstructorParameters<typeof HostSessionManag
   const codexAdapter = new FakeAdapter()
   ;(codexAdapter as { tool: ToolName }).tool = 'codex'
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
-  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, opts)
+  const mgr = testHost(store, adapters, (e) => events.push(e), undefined, opts)
   const rpc = createRpcHandler(mgr, adapters)
   return { store, adapter, codexAdapter, mgr, events, rpc }
 }

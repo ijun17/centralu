@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
-import { HostSessionManager } from '../../host-session-manager.js'
+import { testHost } from '../../test-host.js'
 import { DEFAULT_AUTO_COMPACT, nudgeShares, readAutoCompact } from '@cc/protocol'
 import { managerWorld, projectDirs } from '../manager.test-helpers.js'
 import { trustedProject } from '../trusted-project.test-helpers.js'
@@ -451,7 +451,7 @@ describe('on the session manager (#1492)', () => {
     h.finishTurn()
     await world.mgr.tenure.disposeAll()
     // The next host reads the session as the last one stored it, and the session is woken
-    const next = new HostSessionManager(world.store, new Map<ToolName, AgentAdapter>([['claude', world.adapter]]), () => {})
+    const next = testHost(world.store, new Map<ToolName, AgentAdapter>([['claude', world.adapter]]), () => {})
     try {
       await next.inputs.send(id, 'go on')
       const woken = world.adapter.last!
@@ -475,7 +475,7 @@ describe('on the session manager (#1492)', () => {
     h.emitContext(550_000, 1_000_000, undefined, 600_000)
     h.finishTurn()
     await world.mgr.tenure.disposeAll()
-    const next = new HostSessionManager(world.store, new Map<ToolName, AgentAdapter>([['claude', world.adapter]]), () => {})
+    const next = testHost(world.store, new Map<ToolName, AgentAdapter>([['claude', world.adapter]]), () => {})
     try {
       await next.inputs.send(id, 'go on')
       const woken = world.adapter.last!

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SYSTEM_END_LEAD_MS, SYSTEM_END_TAIL_MS, type SystemEnd } from '../lifecycle/system-end.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { HOUR_MS } from '../kernel/time-constants.js'
 
 /*
@@ -13,7 +13,7 @@ import { HOUR_MS } from '../kernel/time-constants.js'
 const T0 = 1_800_000_000_000
 
 let w: CrossWorld
-const later: HostSessionManager[] = []
+const later: TestHost[] = []
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -26,7 +26,7 @@ afterEach(async () => {
   await w.dispose()
 })
 
-const info = (h: HostSessionManager, id: string) => h.table.listSessions().find((s) => s.id === id)!
+const info = (h: TestHost, id: string) => h.table.listSessions().find((s) => s.id === id)!
 const rowsOf = (id: string) => w.store.messages.loadMessages(id, 20).map((m) => JSON.stringify(m.payload))
 const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
 const crash = (id: string) =>
@@ -58,7 +58,7 @@ async function lastHost(crashedAt: number, o: { queued?: boolean } = {}) {
 /** The start after, an hour on: `systemEnd` is what the last host's record said, or `null` when it said nothing of the system */
 function nextStart(systemEnd: SystemEnd | null) {
   vi.setSystemTime(T0 + HOUR_MS)
-  const mgr = new HostSessionManager(w.store, w.adapters, () => {}, undefined, systemEnd ? { systemEnd } : {})
+  const mgr = testHost(w.store, w.adapters, () => {}, undefined, systemEnd ? { systemEnd } : {})
   mgr.prLookup = async () => null
   later.push(mgr)
   return mgr

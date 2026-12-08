@@ -5,7 +5,7 @@ import { BackgroundEvents } from '../adapters/background-events.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, ExternalSessionSummary, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -90,7 +90,7 @@ beforeEach(() => {
 function host() {
   const claude = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
-  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
+  const mgr = testHost(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
   const session = (id: string) => mgr.table.listSessions().find((s) => s.id === id)!
   return { mgr, claude, session, rpc: createRpcHandler(mgr, adapters) }
 }

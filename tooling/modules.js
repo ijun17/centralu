@@ -43,7 +43,7 @@ export const MODULES = [
   { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/declare.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/routes-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
   { id: 'mcp', home: 'src/tools/' },
   // The tests that start the whole host take the assembly through its test builder only, so no coupling hides in a test
-  { id: 'assembly', testDoor: ['src/host-session-manager.ts'], files: ['src/host-session-manager.ts', 'src/main.ts', 'src/sessions/manager.ts'] },
+  { id: 'assembly', testDoor: ['src/test-host.ts'], files: ['src/host-session-manager.ts', 'src/main.ts', 'src/sessions/manager.ts', 'src/test-host.ts'] },
 ]
 
 /** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */

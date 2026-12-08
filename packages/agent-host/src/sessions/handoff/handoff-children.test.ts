@@ -7,7 +7,7 @@ import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
 import { handoffNotePath, writeHandoffNote } from './handoff-note-files.js'
 import { Store } from '../../dev-services/store.js'
-import { HostSessionManager } from '../../host-session-manager.js'
+import { testHost, type TestHost } from '../../test-host.js'
 import { Adapter } from '../fake-claude.test-helpers.js'
 import { addressOf, wireHostMail } from '../host-mail.test-helpers.js'
 import type { UpdateResumeFolder } from '../../updates/updates.test-helpers.js'
@@ -25,7 +25,7 @@ import { memoryUpdateFolder } from '../../updates/updates.test-helpers.js'
 let store: Store
 let root: string
 let events: NormalizedEvent[]
-const hosts: HostSessionManager[] = []
+const hosts: TestHost[] = []
 
 beforeEach(() => {
   store = new Store()
@@ -43,7 +43,7 @@ afterEach(async () => {
 function host(updateResume?: UpdateResumeFolder) {
   const claude = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
-  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees'), ...(updateResume ? { updateResume } : {}) })
+  const mgr = testHost(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees'), ...(updateResume ? { updateResume } : {}) })
   mgr.prLookup = async () => null
   hosts.push(mgr)
   // The host's mail, as main.ts wires it: a child's task is mail

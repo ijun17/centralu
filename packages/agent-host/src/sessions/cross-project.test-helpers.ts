@@ -5,7 +5,7 @@ import type { Attachment, NormalizedEvent, ToolName } from '@cc/protocol'
 import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputObserver, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
 import { wireHostMail } from './host-mail.test-helpers.js'
@@ -115,7 +115,7 @@ export class CrossAdapter implements AgentAdapter {
 }
 
 export type CrossWorld = {
-  mgr: HostSessionManager
+  mgr: TestHost
   store: Store
   /** The host's mail, wired as main.ts wires it: a start gives its task as mail */
   mail: HostMail
@@ -143,7 +143,7 @@ export async function crossWorld(): Promise<CrossWorld> {
     ['codex', new CrossAdapter('codex')],
   ])
   // Worktrees (start_agent's, #561) go under the temp root, never the data folder's; no gh is asked about pull requests
-  const mgr = new HostSessionManager(store, adapters as unknown as Map<ToolName, AgentAdapter>, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
+  const mgr = testHost(store, adapters as unknown as Map<ToolName, AgentAdapter>, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.prLookup = async () => null
   const mail = wireHostMail(mgr, store)
   // Both trusted: no session starts in an untrusted project (#2643); a test about one takes trust away and says so
@@ -172,7 +172,7 @@ export async function crossWorld(): Promise<CrossWorld> {
 }
 
 /** Mail from `callerId` to `childId` that needs its reply (`MailSessionsView.mailTask`): its message id */
-export function giveTask(mgr: HostSessionManager, callerId: string, childId: string, text: string): string {
+export function giveTask(mgr: TestHost, callerId: string, childId: string, text: string): string {
   const r = mgr.mail.view.mailTask(callerId, mgr.table.sessionInfo(childId)!, text)
   if ('error' in r) throw new Error(r.error)
   return r.messageId
