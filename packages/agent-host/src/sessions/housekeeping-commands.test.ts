@@ -112,9 +112,8 @@ describe('rename_session', () => {
 describe('rename_session and clear_background_tasks: which sessions they act on', () => {
   it('refuse a session whose machine cannot be reached, changing nothing', async () => {
     const orc = await mgr.assistantSlot.assistant()
-    const meta = (id: string) => (mgr.parts as unknown as { meta: Map<string, { kind: string; unreachable?: boolean }> }).meta.get(id)!
     const far = await newSession('Far')
-    meta(far.id).unreachable = true
+    mgr.table.writeSession(mgr.table.sessionOf(far.id), { unreachable: true })
     for (const command of ['rename_session', 'clear_background_tasks'] as const) {
       const b = await run(orc.id, command, command === 'rename_session' ? { sessionId: far.id, name: 'Taken' } : { sessionId: far.id })
       expect(b.text, command).toContain(`"Far" (${shortId(far.id)}) is on a machine that cannot be reached just now`)
@@ -128,17 +127,15 @@ describe('clear_background_tasks', () => {
     const orc = await mgr.assistantSlot.assistant()
     const s = await newSession('Worker')
     expect((await run(orc.id, 'clear_background_tasks', { sessionId: s.id })).text).toContain('has no ended background task on its list; nothing changed.')
-    const meta = (mgr.parts as unknown as { meta: Map<string, { backgroundTasks: { id: string; kind: string; description: string; status: string }[] }> }).meta.get(s.id)
-    expect(meta).toBeDefined()
-    meta!.backgroundTasks = [
+    mgr.table.writeSession(mgr.table.sessionOf(s.id), { backgroundTasks: [
       { id: 'a', kind: 'shell', description: 'dev server', status: 'running' },
       { id: 'b', kind: 'shell', description: 'build', status: 'completed' },
       { id: 'c', kind: 'shell', description: 'tests', status: 'failed' },
-    ]
+    ] })
     const r = await run(orc.id, 'clear_background_tasks', { sessionId: s.id })
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('Took 2 ended background tasks off the list of "Worker"')
-    expect(meta!.backgroundTasks.map((t) => t.id)).toEqual(['a'])
+    expect(mgr.table.sessionOf(s.id).backgroundTasks?.map((t) => t.id)).toEqual(['a'])
     expect(asking(orc.id)).toBe(false)
   })
 })

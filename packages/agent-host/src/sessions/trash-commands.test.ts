@@ -183,9 +183,9 @@ describe("the Assistant's sessions archive", () => {
     await mgr.inputs.send(busy.id, 'work on it')
     await eventually(() => mgr.table.listSessions().find((s) => s.id === busy.id)?.state === 'working')
     const lead = await newSession('Lead')
-    ;(mgr.parts as unknown as { meta: Map<string, { kind: string }> }).meta.get(lead.id)!.kind = 'coordinator'
+    mgr.table.writeSession(mgr.table.sessionOf(lead.id), { kind: 'coordinator' })
     const child = await newSession('Child')
-    ;(mgr.parts as unknown as { meta: Map<string, { askedBy?: string | null }> }).meta.get(child.id)!.askedBy = orc.id
+    mgr.table.writeSession(mgr.table.sessionOf(child.id), { askedBy: orc.id })
     for (const s of [busy, lead, child]) {
       const r = await archive(orc.id, s.id)
       expect(r.isError, s.name).toBeFalsy()

@@ -289,12 +289,12 @@ describe('reordering within a project does not disturb the global order', () => 
     const a1 = await mk()
     const a2 = await mk()
     // What a module reaching the manager's sessions holds, taken before the reorder
-    const held = (mgr.parts as unknown as { meta: Map<string, SessionInfo> }).meta
+    const held = mgr.table.meta
 
     mgr.layout.reorderSessions(p1.id, [a2, a1])
 
     expect([...held.keys()]).toEqual([a2, a1])
-    expect((mgr.parts as unknown as { meta: Map<string, SessionInfo> }).meta).toBe(held)
+    expect(mgr.table.meta).toBe(held)
   })
 })
 

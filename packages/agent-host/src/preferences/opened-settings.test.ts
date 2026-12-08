@@ -72,7 +72,12 @@ describe('a session whose conversation runs another model than the record', () =
     mgr = testHost(new Store(), adapters, (e) => events.push(e))
     rpc = createRpcHandler(mgr, adapters)
   })
-  const drifted = (id: string) => (mgr.parts as unknown as { restartPolicy: { settingsDrifted(id: string): boolean } }).restartPolicy.settingsDrifted(id)
+  /** The process runs with the model and effort the record says, so no restart waits for them (`RestartPolicy.settingsDrifted`) */
+  const runsAsRecorded = (id: string) => {
+    const row = mgr.table.listSessions().find((x) => x.id === id)
+    expect(row).toBeDefined()
+    expect(mgr.processes.running.get(id)).toMatchObject({ model: row?.model, effort: row?.effort })
+  }
   const addProject = () => trustedProject(rpc, tmpdir())
 
   it('an imported one is recorded with the model that runs, saved and announced', async () => {
@@ -83,8 +88,7 @@ describe('a session whose conversation runs another model than the record', () =
     expect(s).toMatchObject({ model: 'gpt-5.5', effort: 'medium' })
     const listed = mgr.table.listSessions().find((x) => x.id === s.id)
     expect(listed).toMatchObject({ model: 'gpt-5.5', effort: 'medium' })
-    // What the process runs is what the record says: nothing is waiting for a restart
-    expect(drifted(s.id)).toBe(false)
+    runsAsRecorded(s.id)
   })
 
   it('a session started here on the default stays on it: the answer is a concrete value from Codex, not a choice', async () => {
@@ -123,6 +127,6 @@ describe('a session whose conversation runs another model than the record', () =
 
     expect(mgr.table.listSessions().find((x) => x.id === s.id)?.model).toBe('gpt-5.5')
     expect(events).toContainEqual(expect.objectContaining({ type: 'settings_changed', sessionId: s.id, model: 'gpt-5.5', by: 'tool' }))
-    expect(drifted(s.id)).toBe(false)
+    runsAsRecorded(s.id)
   })
 })

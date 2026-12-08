@@ -10,7 +10,6 @@ import type { NormalizedEvent, SessionInfo, StoredMessage } from '@cc/protocol'
 import { NormalizedEvent as NormalizedEventSchema } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import type { TestHost } from '../test-host.js'
-import type { RestartPolicy } from './restart-policy.js'
 import { normalizeNotification } from '../adapters/codex/normalize.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
@@ -137,18 +136,15 @@ describe('approvals, read state, and messages', () => {
   })
 
   it('keeps nothing per session for a turn that ended or a session deleted mid-turn (#392)', async () => {
-    const internals = mgr.parts as unknown as {
-      events: { pendingCommits: Map<string, string> }
-      restartPolicy: RestartPolicy
-    }
+    const internals = { pendingCommits: mgr.events['pendingCommits'], restartPolicy: mgr.parts.restartPolicy }
     const p = await addProject()
     const ended = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     await rpc('agents.send', { sessionId: ended.id, text: 'commit it' })
     // A commit call interrupted before it answered: its result never comes
     adapter.last!.emitToolCall('Bash', 'git commit -m "wip"')
-    expect([...internals.events.pendingCommits.values()]).toEqual([ended.id])
+    expect([...internals.pendingCommits.values()]).toEqual([ended.id])
     adapter.last!.finishTurn()
-    expect(internals.events.pendingCommits.size).toBe(0)
+    expect(internals.pendingCommits.size).toBe(0)
 
     const gone = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     await rpc('agents.send', { sessionId: gone.id, text: 'commit it' })
@@ -156,7 +152,7 @@ describe('approvals, read state, and messages', () => {
     // What its turn's end would have consumed: a restart for a settings change
     internals.restartPolicy.restartAfterTurn.add(gone.id)
     await rpc('agents.deleteSession', { sessionId: gone.id })
-    expect(internals.events.pendingCommits.size).toBe(0)
+    expect(internals.pendingCommits.size).toBe(0)
     expect(internals.restartPolicy.restartAfterTurn.has(gone.id)).toBe(false)
   })
 

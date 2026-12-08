@@ -507,8 +507,7 @@ describe('settings drift is judged against the process, not the screen value', (
 
     // Reproduces the drifted state an older version left behind: a session whose stored value alone changed
     // to auto.
-    const internals = mgr.parts as unknown as { meta: Map<string, { permissionPreset: string }> }
-    internals.meta.get(s.id)!.permissionPreset = 'auto'
+    mgr.table.writeSession(mgr.table.sessionOf(s.id), { permissionPreset: 'auto' })
 
     // The user reselects "auto" on the screen (no change by the meta baseline).
     await rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })

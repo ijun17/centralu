@@ -84,12 +84,11 @@ describe('the contents of a handoff record (#1481)', () => {
     const p = await addProject()
     const orig = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' })) as SessionInfo
     const kid = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' })) as SessionInfo
-    const meta = (mgr.parts as unknown as { meta: Map<string, SessionInfo> }).meta
-    meta.get(kid.id)!.askedBy = orig.id
-    meta.get(orig.id)!.backgroundTasks = [
+    mgr.table.writeSession(mgr.table.sessionOf(kid.id), { askedBy: orig.id })
+    mgr.table.writeSession(mgr.table.sessionOf(orig.id), { backgroundTasks: [
       { id: 'bg-run', kind: 'shell', description: 'usage watcher', status: 'running' },
       { id: 'bg-done', kind: 'shell', description: 'finished build', status: 'completed' },
-    ]
+    ] })
     const earlier = '11111111-1111-4111-8111-111111111111'
     store.messages.appendMessages([
       { sessionId: orig.id, seq: 101, role: 'system', kind: 'marker', payload: { type: 'handoff', sessionId: orig.id, seq: 101, from: 'x', note: 'n', fromSessionId: earlier }, ts: 1 },
