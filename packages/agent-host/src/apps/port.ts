@@ -1,3 +1,5 @@
+import type { LinkedAppNoticeParams } from '@cc/protocol'
+import type { LinkedAppCalls } from './linked-app-calls.js'
 import type { AppAccess, writeAppOff } from './app-access.js'
 import type { RUN_STATUS_TOOL } from './app-call-bounds.js'
 import type { FindApp, onMachine } from './app-lookup.js'
@@ -22,6 +24,9 @@ export type { AttachRefused, AttachTexts, NotAttachable } from './app-access.js'
 export type { BrokerHost } from './external/desk.js'
 export type { InlineViews } from './inline-views.js'
 export type { LinkedAppCalls } from './linked-app-calls.js'
+
+/** This machine's project apps a hub's sessions use (#1938, docs/plans/remote-hub.md §13), and a hub's app's notice to a session here that called it */
+export type AppsAcrossDoor = { calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>; notice(hub: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void> }
 export type { LookupTexts } from './app-lookup.js'
 export type { PortBook } from './origin-ports.js'
 export type { RuntimeTiming } from './external/runtime-types.js'

@@ -62,6 +62,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/store | base/os | 5 |
 | base/transport | base/kernel | 7 |
 | base/transport | base/lifecycle | 4 |
+| machines | apps | 1 |
 | machines | base/kernel | 10 |
 | machines | base/lifecycle | 5 |
 | machines | base/link | 32 |
@@ -325,7 +326,7 @@ other's port is no cycle.
 
 | From | To | Imports |
 |---|---|---|
-| apps | apps port | 1 |
+| apps | apps port | 2 |
 | apps | mail port | 3 |
 | apps | projects port | 5 |
 | apps | projects/workspace port | 1 |
@@ -351,6 +352,7 @@ other's port is no cycle.
 | base/store | base/os | 5 |
 | base/transport | base/kernel | 7 |
 | base/transport | base/lifecycle | 4 |
+| machines | apps port | 1 |
 | machines | machines port | 2 |
 | machines | mail port | 2 |
 | machines | preferences port | 2 |

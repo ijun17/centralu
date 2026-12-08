@@ -1,6 +1,7 @@
 import { declare, ack, type Declaration } from '../rpc/declare.js'
 import { notSwitchedOn } from '../transport/method-rights.js'
 import { session, project, view, app, HUB, MERGE, each, appInfo } from '../links/routes.js'
+import type { AppsAcrossDoor } from './port.js'
 import { RpcMethods, noSuchAppText, sameApp, type LinkedAppNoticeParams } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import { gitLogFolder } from '../dev-services/git.js'
@@ -10,7 +11,6 @@ import type { CallContext } from '../transport/server.js'
 import type { ExternalApps } from './external/runtime.js'
 import type { ViewHost } from './view-host.js'
 import type { InlineViews } from './inline-views.js'
-import type { LinkedAppCalls } from './linked-app-calls.js'
 import type { AppSessions } from './app-sessions.js'
 import type { SessionAppWiring, TurnInputs } from '../sessions/port.js'
 import type { SessionProjects } from '../projects/port.js'
@@ -31,7 +31,7 @@ type AppsContext = {
   views?: ViewHost
   inlineViews?: InlineViews
   hubs?: { appsOn?(client: number): { id: string; name: string } | undefined }
-  appsAcross?: { calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>; notice(hub: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void> }
+  appsAcross?: AppsAcrossDoor
 }
 
 const requireExternalApps = (externalApps: AppsContext['externalApps']): ExternalApps => {

@@ -13,10 +13,9 @@ import type { StopGate } from '../lifecycle/stop-gate.js'
 import type {
   ExternalApps,
   InlineViews,
-  LinkedAppCalls,
   ViewHost,
 } from '../apps/port.js'
-import type { HostApps } from '../apps/port.js'
+import type { AppsAcrossDoor, HostApps } from '../apps/port.js'
 import type { HostUsage } from '../usage/port.js'
 import type { SessionTools } from '../tools/session-tools.js'
 import type { ThemeFiles, UiPreferenceStore } from '../preferences/port.js'
@@ -27,7 +26,6 @@ import type {
   HostActivity,
   HostHandover,
   HubOffer,
-  LinkedAppNoticeParams,
   ToolName,
 } from '@cc/protocol'
 
@@ -89,7 +87,7 @@ export type RpcServices = {
   /** Mail across linked machines (#2067 item 2, mail/across.ts), from the hub that offered on that connection only; absent: refused */
   mailAcross?: Pick<MailAcross, 'fromHub' | 'rows' | 'moveFromHub' | 'hostId'>
   /** This host's project apps used by the hub's sessions, from the hub that offered apps on that connection only, and a hub's app's notice to a session here that called it (#1938, docs/plans/remote-hub.md §13); absent: refused */
-  appsAcross?: { calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>; notice(hub: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void> }
+  appsAcross?: AppsAcrossDoor
   /** The person's side of the mailbox (#1347, mail/person.ts); without it this host has no Inbox mail */
   mailPerson?: MailPerson
   /** The calls of the limited credential waiting for the person (#1405, host-requests.ts) */
