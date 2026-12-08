@@ -27,6 +27,8 @@ export type HistoryRequest = { from: string; to: string; groupBy: 'day' | 'hour'
 export type HostUsage = {
   readonly ledger: CacheLedger
   readonly recorder: UsageRecorder
+  /** Usage over time (docs/agent-host/usage.md "Usage over time"): an earlier run's figures come back, and this run's are recorded */
+  startHistory(liveTools: () => ToolName[], read: (tool: ToolName) => Promise<unknown>): void
   /** `usage.history` (docs/agent-host/usage.md "Usage over time"): what this host stored of the limit windows and of the tokens per hour, what is still in memory counted too */
   historyFor(p: HistoryRequest): UsageHistory
   readonly addRow: typeof addRow

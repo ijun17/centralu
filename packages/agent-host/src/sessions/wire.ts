@@ -52,7 +52,6 @@ import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 import type { AppSessionsHost, AppUpkeepFlowHost, HostApps } from '../apps/port.js'
 import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type SessionArchive } from './archive/index.js'
-import { HOUR_MS, hourFloor } from '../kernel/time-constants.js'
 
 /**
  * What the host plugs in where it wires the ports (design §10 "의존 역전 … 호스트가 시작할 때 꽂아 줌"): each module's words, which the MCP
@@ -826,25 +825,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     return h
   }
 
-  /**
-   * Usage over time (docs/agent-host/usage.md "Usage over time"): the figures an earlier run of this host stored come back into the
-   * cache ledger, and the recorder starts writing this run's. A store that cannot be read costs the history only.
-   */
-  function startUsageHistory(): void {
-    const { ledger, recorder } = modules().usage
-    try {
-      store.usage.sweepOrphans()
-      const now = Date.now()
-      ledger.restore(store.usage.buckets(hourFloor(now - 24 * HOUR_MS), now + HOUR_MS))
-    } catch (err) {
-      console.error(`[usage] could not restore the cache figures: ${errorMessage(err)}`)
-    }
-    recorder.start(
-      () => [...new Set([...handles.keys()].map((id) => meta.get(id)?.tool).filter((t): t is ToolName => t !== undefined))],
-      (tool) => toolQueries.usageFor(tool),
-    )
-  }
-
   const module: SessionsModule<T> = {
     table,
     sessions,
@@ -878,7 +858,10 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     parts,
     sessionReads: (callerId, hubView) => sessionReads(seat, callerId, hubView),
     restore: () => {
-      startUsageHistory()
+      modules().usage.startHistory(
+        () => [...new Set([...handles.keys()].map((id) => meta.get(id)?.tool).filter((t): t is ToolName => t !== undefined))],
+        (tool) => toolQueries.usageFor(tool),
+      )
       tenure.restoreAtStart()
       assistantSlot.renameFromOldName()
       /*
