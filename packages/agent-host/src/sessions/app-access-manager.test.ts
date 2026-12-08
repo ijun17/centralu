@@ -103,7 +103,7 @@ beforeEach(async () => {
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], off: (ref) => readAppOff(store.settings, ref) })
-  mgr.apps.useExternalApps(rt, { toolListWaitMs: 10_000 })
+  mgr.apps.attachRuntime(rt, { toolListWaitMs: 10_000 })
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   alpha = ((await rpc('projects.add', { path: a })) as { id: string }).id
   beta = ((await rpc('projects.add', { path: b })) as { id: string }).id

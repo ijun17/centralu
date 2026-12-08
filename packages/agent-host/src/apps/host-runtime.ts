@@ -30,7 +30,7 @@ export type AppsRuntimeDeps = {
   /** Where what the runtime says to the screens goes */
   push: (e: NormalizedEvent) => void
   /** The sessions' side of the apps: the runtime is attached to it, and a linked machine's notices and asks reach it */
-  sessions: Pick<SessionAppWiring, 'useExternalApps' | 'useLinkedNotices' | 'useLinkedApprovals' | 'linkedNoticeIn' | 'linkedApproveIn' | 'sessionAppsHub' | 'recordAppView'>
+  sessions: Pick<SessionAppWiring, 'attachRuntime' | 'linkedNotices' | 'linkedApprovals' | 'linkedNoticeIn' | 'linkedApproveIn' | 'sessionAppsHub' | 'recordAppView'>
   projects: Pick<ProjectRegistry, 'sessionsMovedToProject'>
   /** How an app view is served: the HTTP door's secret, the origins allowed, this host's port for a view, and the router for a linked machine's view */
   views: { secret: string; allowedOrigins: readonly string[]; hostPort: () => number | null; call: RpcHandler }
@@ -93,7 +93,7 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
    */
   const linkedApps = new LinkedApps()
   // Attaches apps to a session (A-5) — the sessions and the runtime know nothing about each other; this is where they are wired together
-  deps.sessions.useExternalApps(externalApps, { linked: linkedApps })
+  deps.sessions.attachRuntime(externalApps, { linked: linkedApps })
   /** A project's name here, as a linked host's session reads it beside its app (#1938) */
   const projectNameHere = (id: string): string => store.projects.listProjects().find((p) => p.id === id)?.name ?? id
   /*
@@ -175,9 +175,10 @@ export function appsRuntime(deps: AppsRuntimeDeps) {
         approve: (machine, p, signal) => deps.sessions.linkedApproveIn(machine, p, signal),
       })
       // The hosts whose apps a session here uses (#1938): this hub's machines, and the hub that started a session here
-      linkedApps.usePeers(appsPeers({ machines: o.machines, hubs: o.hubs, settings: store.settings }), appsBackNotice(o.mailbox, o.hostId))
-      deps.sessions.useLinkedNotices(linkedNotices({ machines: o.machines, hubs: o.hubs }))
-      deps.sessions.useLinkedApprovals(linkedApprovals({ machines: o.machines, hubs: o.hubs }))
+      linkedApps.peers.set(appsPeers({ machines: o.machines, hubs: o.hubs, settings: store.settings }))
+      linkedApps.tell.set(appsBackNotice(o.mailbox, o.hostId))
+      deps.sessions.linkedNotices.set(linkedNotices({ machines: o.machines, hubs: o.hubs }))
+      deps.sessions.linkedApprovals.set(linkedApprovals({ machines: o.machines, hubs: o.hubs }))
     },
     /** Only an update's stop: the next host starts at once, with the same app views. Any other stop closes them */
     handOverViews(): void {

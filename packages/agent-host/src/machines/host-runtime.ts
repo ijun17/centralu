@@ -32,7 +32,7 @@ export type MachinesHostDeps = {
   /** The sessions' side of the links: the Assistant hears a machine's events and reads its sessions, the grid keeps a machine's panels */
   sessions: {
     remote: Pick<SessionRemote, 'linkedHost' | 'reader'>
-    layout: Pick<SessionLayout, 'useLinkedSessions' | 'useLinkedApps'>
+    layout: Pick<SessionLayout, 'links'>
     texts: Parameters<SessionRemote['reader']>[1]['texts']
     listedProject: Parameters<SessionRemote['reader']>[1]['listedProject']
   }
@@ -98,11 +98,10 @@ export function machinesHost(flow: MachineFlow, deps: MachinesHostDeps) {
       reverse: reverseCalls.answer,
     } satisfies Omit<MachineDeps, 'mirror' | 'registry' | 'tunnelFor' | 'projectDeletes'>),
   )
-  deps.sessions.layout.useLinkedSessions((id) => links.knowsSession(id))
-  // Grid panels of a linked machine's apps are kept while that machine, and a project app's project, are known (#82)
-  deps.sessions.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
+  // Grid panels of a linked machine's sessions and apps are kept while that machine, and a project app's project, are known (#82)
+  deps.sessions.layout.links.set(links)
   // The Assistant's machine commands change them, behind the person's card where it matters (#1219)
-  flow.useOps(links)
+  flow.ops.set(links)
   return {
     hubs,
     reverseCalls,

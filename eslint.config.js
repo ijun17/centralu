@@ -253,10 +253,12 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         { selector: 'Program > :not(ImportDeclaration, ExportNamedDeclaration)', message: 'The assembly holds its exported wiring functions and types only' },
+        { selector: 'Program > ExportNamedDeclaration > VariableDeclaration', message: 'The assembly holds its exported wiring functions and types only' },
         { selector: 'Program > ExportNamedDeclaration > FunctionDeclaration > BlockStatement > :not(VariableDeclaration[kind="const"], ExpressionStatement, ReturnStatement)', message: 'The assembly only calls wire: each step is a const, a call or the return' },
         { selector: 'Program > ExportNamedDeclaration > FunctionDeclaration > BlockStatement > ExpressionStatement[expression.type!="CallExpression"]', message: 'The assembly only calls wire: a step that is not a const is a call' },
         { selector: 'NewExpression:not(ArrowFunctionExpression NewExpression)', message: 'The assembly makes nothing itself: a module wire makes it' },
         { selector: ':matches(AssignmentExpression, UpdateExpression):not(ArrowFunctionExpression *)', message: 'The assembly sets nothing: a value made later goes through a `later` cell (kernel/later.ts)' },
+        { selector: "CallExpression[callee.object.name='Object'][callee.property.name=/^(assign|defineProperty|defineProperties)$/]", message: 'The assembly sets nothing: a value made later goes through a `later` cell (kernel/later.ts)' },
       ],
     },
   },

@@ -91,9 +91,9 @@ beforeEach(async () => {
   rt.refresh()
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   // Where an app made without a project goes (#1141): this test's ~/Centralu
-  mgr.projects.creation.useProjectsHome(() => join(root, 'Centralu'))
+  mgr.projects.creation.home.set(() => join(root, 'Centralu'))
   mgr.merges.prLookup = async () => null
-  mgr.apps.useExternalApps(rt)
+  mgr.apps.attachRuntime(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   projectId = (await trustedProject(rpc, repo)).id
   store.projects.setProjectDefaultTool(projectId, 'codex')

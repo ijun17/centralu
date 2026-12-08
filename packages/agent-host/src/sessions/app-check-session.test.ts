@@ -86,7 +86,7 @@ beforeEach(async () => {
     timing: { reloadQuietMs: 300 },
   })
   rt.refresh()
-  mgr.apps.useExternalApps(rt)
+  mgr.apps.attachRuntime(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })

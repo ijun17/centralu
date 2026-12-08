@@ -414,7 +414,6 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/sessions/launch-inputs.ts': 48,
     'packages/agent-host/src/sessions/merge-checks.ts': 50,
     'packages/agent-host/src/projects/project-registry.ts': 46,
-    'packages/agent-host/src/sessions/session-layout.ts': 36,
     'packages/agent-host/src/sessions/session-processes.ts': 46,
     'packages/agent-host/src/sessions/session-settings.ts': 38,
     'packages/agent-host/src/sessions/snippet.ts': 40,

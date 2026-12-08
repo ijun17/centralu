@@ -224,7 +224,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, ...timing },
   })
   rt.refresh()
-  mgr.apps.useExternalApps(rt)
+  mgr.apps.attachRuntime(rt)
   const mail = wireHostMail(mgr, store)
   const rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id

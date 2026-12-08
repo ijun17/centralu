@@ -73,7 +73,7 @@ function watchHubCalls(machine: World['machine'], holdFrom: number) {
       return answer
     },
   })
-  machine.apps!.linked.usePeers({
+  machine.apps!.linked.peers.set({
     machines: real.machines,
     startedBy: (id) => {
       const s = real.startedBy(id)
@@ -173,7 +173,8 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     machine.apps!.linked.forget(W1)
     const told: [string, string][] = []
     const hubLink: { now?: AppsPeer } = {}
-    machine.apps!.linked.usePeers({ machines: () => [], startedBy: () => ({ hub: { id: hub.id, name: hub.name }, link: hubLink.now }) }, (id, body) => void told.push([id, body]))
+    machine.apps!.linked.peers.set({ machines: () => [], startedBy: () => ({ hub: { id: hub.id, name: hub.name }, link: hubLink.now }) })
+    machine.apps!.linked.tell.set((id, body) => void told.push([id, body]))
     const live = attach(W1)
     expect(live.current().map((s) => s.server)).toEqual(['app-board'])
     const r = await live.call('app-board', 'peek', {})
@@ -191,7 +192,8 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
   it('tells nothing when its hub offers again of an app that hub withheld while reachable: it was never away', async () => {
     const { machine, hub, attach } = await world()
     const told: [string, string][] = []
-    machine.apps!.linked.usePeers(appsPeers({ hubs: machine.hubs, settings: machine.store.settings }), (id, body) => void told.push([id, body]))
+    machine.apps!.linked.peers.set(appsPeers({ hubs: machine.hubs, settings: machine.store.settings }))
+    machine.apps!.linked.tell.set((id, body) => void told.push([id, body]))
     // `w2`: the hub has no record of starting it, so it lists it nothing
     const r = await attach(W2).call('app-board', 'peek', {})
     expect(text(r)).toMatch(/Hub mac does not offer board to this session now/)
@@ -204,7 +206,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     machine.apps!.linked.forget(W1)
     // Linked and offering apps, but its `hub.apps` ends as a link's timeout does
     const link = { id: hub.id, name: hub.name, reachable: true, answers: true, gives: true, call: () => Promise.reject(new Error('timed out after 2000 ms')) }
-    machine.apps!.linked.usePeers({ machines: () => [], startedBy: () => ({ hub: { id: hub.id, name: hub.name, apps: true }, link }) })
+    machine.apps!.linked.peers.set({ machines: () => [], startedBy: () => ({ hub: { id: hub.id, name: hub.name, apps: true }, link }) })
     const r = await attach(W1).call('app-board', 'peek', {})
     expect(r.isError).toBe(true)
     expect(text(r)).toMatch(/Hub mac did not answer in time.*nothing ran.*copy of board is not used/)
@@ -221,7 +223,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     machine.apps!.linked.forget(W1)
     // As a restarted host before its hub is back: no link, only the session's stored record, read as main.ts wires it
     machine.store.settings.setAppSetting(`started_from_hub_by:${W1}`, record.replace('HUB', hub.id))
-    machine.apps!.linked.usePeers(appsPeers({ settings: machine.store.settings }))
+    machine.apps!.linked.peers.set(appsPeers({ settings: machine.store.settings }))
     const r = await attach(W1).call('app-board', 'peek', {})
     if (then === 'runs') {
       expect(text(r)).toBe('peeked')

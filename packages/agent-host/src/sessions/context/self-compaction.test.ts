@@ -1947,7 +1947,7 @@ describe('on the session manager (#1451)', () => {
     const { id, h } = await inCompactTurn()
     // Mail for the session waits in the mailbox as the compact turn ends (the mailbox’s debounce has not made it due yet)
     let mailWaiting = true
-    world.mgr.mail.view.useMail({ sessionGone: () => undefined, sessionChanged: () => undefined, waiting: () => mailWaiting })
+    world.mgr.mail.view.hooks.set({ sessionGone: () => undefined, sessionChanged: () => undefined, waiting: () => mailWaiting })
     h.queuedInputs = () => 0
     h.finishTurn()
     await vi.advanceTimersByTimeAsync(THEN_SETTLE_MS + 500)

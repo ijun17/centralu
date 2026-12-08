@@ -30,7 +30,7 @@ export function wireHostMail(
     ...(opts.now ? { now: opts.now } : {}),
     delivery: { schedule: () => () => {}, ...opts.delivery },
   })
-  mgr.mail.view.useMail({ ...m.hooks, ...opts.hooks })
+  mgr.mail.view.hooks.set({ ...m.hooks, ...opts.hooks })
   // Running, as after the host's ready line: a session's task is mail, which only a running delivery gives it
   m.delivery.start()
   return m

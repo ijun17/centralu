@@ -56,7 +56,7 @@ const store = new Store(values.db!)
 const adapters = values.agent === 'replay' ? replayAdapters() : scriptedAdapters()
 const mgr = testHost(store, adapters, (e) => server.broadcast(e), () => null)
 // A new project's ~/Centralu (#515) is the one in this host's temporary HOME, never the home of whoever runs the suite
-mgr.projects.creation.useProjectsHome(() => projectsHome(process.platform, process.env.HOME!))
+mgr.projects.creation.home.set(() => projectsHome(process.platform, process.env.HOME!))
 let up = false
 const toScreens = (f: Parameters<HostServer['pushTerminal']>[0]) => {
   if (up) server.pushTerminal(f)
@@ -114,8 +114,7 @@ const links = new Links({
   log: (line) => console.error(line),
   retryMs: [300, 2000],
 })
-mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
-mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
+mgr.layout.links.set(links)
 const allowedOrigins = (process.env.CC_HOST_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean)
 /*
  * Apps and their views, composed as `main.ts` composes them (remote-hub.md §11): the real runtime (an app is a real
@@ -135,7 +134,7 @@ externalApps.refresh()
 onExternalAppListChanged(externalApps, () => {
   if (up) server.broadcast({ type: 'external_apps_changed' })
 })
-mgr.apps.useExternalApps(externalApps)
+mgr.apps.attachRuntime(externalApps)
 const httpSecret = randomBytes(32).toString('base64url')
 let port = 0
 const views: ViewHost = new ViewHost({

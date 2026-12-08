@@ -3,12 +3,12 @@
  * (a fresh store, the fake claude and codex adapters, a manager over them and its RPC handler).
  * (A test-only file. Product code never imports it.)
  */
-import { afterEach } from 'vitest'
+import { afterEach, vi } from 'vitest'
 import { sessionLiveDefaults, type AdapterCapabilities, type ApprovalDecision, type Attachment, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
-import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
+import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type SessionReads, type EventSink, type InputOrigin, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { testHost } from '../test-host.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 
 export class FakeHandle implements SessionHandle {
@@ -236,3 +236,12 @@ export const wtRow = (id: string, projectId: string, over: Partial<SessionInfo> 
   worktree: { path: `/tmp/wt/${id}`, branch: `centralu/${id}` }, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
   ...sessionLiveDefaults(), ...over,
 })
+
+/**
+ * A machine's sessions answering a read as a test says, its other reads as they are: what the machine's link answers a hub with
+ * (`LinkedHost.hostReader`) reads the sessions' own reads, which only a sessions file reaches
+ */
+export function answerReadsWith(mgr: TestHost, readSession: SessionReads['readSession']): void {
+  const real = mgr.parts.sessionReads
+  vi.spyOn(mgr.parts, 'sessionReads').mockImplementation((...a) => ({ ...real(...a), readSession }))
+}

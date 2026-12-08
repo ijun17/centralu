@@ -6,7 +6,8 @@ import { APP_CALL, type LinkedApproveParams, type LinkedApproveResult, type Perm
 import { MANIFEST_FILE } from './external/manifest.js'
 import * as kit from './external/test-helpers.js'
 import { qualify } from '../links/machine-ids.js'
-import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
+import { later, type Later } from '../kernel/later.js'
+import { SessionAppsHub, type AppSessionKey, type LinkedApprove } from './session-apps.js'
 import { attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
 
 /**
@@ -293,15 +294,18 @@ describe("the person's say on an app call, at the call (#2231)", () => {
   let asked: Asked[]
   let answer: 'allow' | 'always' | 'deny' | 'wait'
   let preset: PermissionPreset
+  let linkedApprovals: Later<LinkedApprove>
 
   beforeEach(() => {
     asked = []
     answer = 'allow'
     preset = 'ask'
     hub.dispose()
+    linkedApprovals = later<LinkedApprove>("a linked host's hop asks")
     hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
       toolListWaitMs: 10_000,
       callJoinWaitMs: 100,
+      linkedApprovals,
       approval: {
         preset: () => preset,
         ask: (sessionId, detail, signal) => {
@@ -367,7 +371,7 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     preset = 'ask'
     const asks: LinkedApproveParams[] = []
     let reply = (): Promise<LinkedApproveResult> => Promise.resolve({ refused: 'The person denied this call. Nothing ran.' })
-    hub.useLinkedApprovals((peer, p) => (asks.push(p), peer === 'hub' ? reply() : null))
+    linkedApprovals.set((peer, p) => (asks.push(p), peer === 'hub' ? reply() : null))
     const holding = w.rt.call(notes, 'hold', {}, { kind: 'session', sessionId: qualify('hub', 'sess-far') }, { onRun: (id) => (parent = id) })
     await kit.until(() => w.records('notes'), (recs) => recs.some((r) => (r as { t?: string }).t === 'holding'))
     const hop = () => w.rt.call(notes, 'poke', { to: 9 }, { kind: 'app', parentRunId: parent })

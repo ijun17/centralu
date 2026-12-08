@@ -78,7 +78,7 @@ function makeRuntime(): void {
 function startHost(): void {
   emitted = []
   mgr = testHost(store, new Map<ToolName, AgentAdapter>(), (e) => emitted.push(e))
-  mgr.apps.useExternalApps(rt)
+  mgr.apps.attachRuntime(rt)
   adoption = new UserAppAdoption({ rt, store, sessionsMoved: (ids, pid) => mgr.projects.registry.sessionsMovedToProject(ids, pid), changed: () => changed++ })
 }
 

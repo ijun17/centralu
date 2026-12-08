@@ -79,7 +79,7 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
       ownEntries: () => [],
       soon: () => {},
     })
-    a.usePeers(mailPeers({ hostId: 'hub-0000000f', selfName: () => 'Box', hubs, settings: { appSetting: () => (started ? JSON.stringify(started) : null) } }))
+    a.linkUp(mailPeers({ hostId: 'hub-0000000f', selfName: () => 'Box', hubs, settings: { appSetting: () => (started ? JSON.stringify(started) : null) } }))
     return (text: string) => a.send('c1', { to: 'parent', text, needsReply: false })
   }
 

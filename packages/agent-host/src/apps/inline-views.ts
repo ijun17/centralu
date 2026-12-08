@@ -473,7 +473,7 @@ function resultViewUri(result: CallToolResult): string | null {
 /**
  * The host's seam, wired by main.ts and the tests with the same function: listens for calls on the manager's own attachment
  * (hub) and emits events through the manager's record and broadcast path (`mgr.apps`, session-app-wiring.ts). Call it after the
- * runtime was attached (`useExternalApps`)
+ * runtime was attached (`attachRuntime`)
  */
 export function attachInlineViews(
   apps: { sessionAppsHub(): SessionAppsHub | null; recordAppView(e: AppViewEvent): void },
@@ -482,6 +482,6 @@ export function attachInlineViews(
   opts: { log?: (line: string) => void; limits?: Partial<InlineLimits> } = {},
 ): InlineViews {
   const hub = apps.sessionAppsHub()
-  if (!hub) throw new Error('attachInlineViews: the session manager has no external apps (call useExternalApps first)')
+  if (!hub) throw new Error('attachInlineViews: the session manager has no external apps (call attachRuntime first)')
   return new InlineViews({ rt, views, hub, emit: (e) => apps.recordAppView(e), ...opts })
 }

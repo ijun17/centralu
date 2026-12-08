@@ -131,7 +131,7 @@ function openManager(): void {
   mgr.merges.prLookup = async () => null
   // The host's mail, as main.ts wires it: a start gives its task as mail
   wireHostMail(mgr, store)
-  mgr.apps.useExternalApps(rt)
+  mgr.apps.attachRuntime(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
 }
 

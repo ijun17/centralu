@@ -11,7 +11,7 @@ import type { LinkedHubs } from '../links/linked-hubs.js'
 import { onMachine } from '../links/qualifier.js'
 
 /**
- * What mail across linked machines reaches (#2067 items 2 and 3, `MailAcross.usePeers`), wired one way for main.ts and
+ * What mail across linked machines reaches (#2067 items 2 and 3, `MailAcross.linkUp`), wired one way for the host and
  * the tests: the machines this host links as a hub, and the hubs that link it as a machine. A host may be both
  */
 

@@ -77,7 +77,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
       { projectId: 'p', project: 'remote-project', appId: 'board', name: 'Board', description: '', root: true, tools: null },
     ] }
     const linked = new LinkedApps()
-    linked.usePeers({
+    linked.peers.set({
       machines: () => [{ id: 'm1', name: 'Remote box', reachable: true, answers: true, gives: false, call: async () => answer }],
       startedBy: () => null,
     })
@@ -195,7 +195,8 @@ describe('a session whose app call was refused while its host was away hears onc
       call: async () => ({ apps: [{ ...app('board'), tools }, app('notes')] }),
     })
     const linked = new LinkedApps()
-    linked.usePeers({ machines: () => [peer('m1', 'Box'), peer('m2', 'Other box')], startedBy: () => null }, (id, body) => void told.push([id, body]))
+    linked.peers.set({ machines: () => [peer('m1', 'Box'), peer('m2', 'Other box')], startedBy: () => null })
+    linked.tell.set((id, body) => void told.push([id, body]))
     const ref = (appId: string, host = 'm1') => ({ projectId: `${host}.p`, appId })
     return { linked, told, ref, away: (v: boolean) => void (up = !v), older: (v: boolean) => void (answers = !v), unlisted: () => void (tools = null) }
   }

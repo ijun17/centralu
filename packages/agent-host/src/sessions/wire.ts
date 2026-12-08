@@ -214,8 +214,8 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return adapters
     },
     interrupt: (id) => inputs.interrupt(id),
-    mailPort: () => modules().mail.view.hooks?.mail ?? null,
-    roleMoved: (toId) => modules().mail.view.hooks?.roleMoved?.(toId),
+    mailPort: () => modules().mail.view.hooks.peek()?.mail ?? null,
+    roleMoved: (toId) => modules().mail.view.hooks.peek()?.roleMoved?.(toId),
     compactEvent: (e, ended) => context.observe(e, ended),
     applyStateHint: (...a) => events.applyStateHint(...a),
     get appsHub() {
@@ -336,7 +336,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     mailTurnEnded: (id) => modules().mail.view.mailTurnEnded(id),
     mailRuns: (id) => modules().mail.view.mailRuns(id),
     mailWork: (id) => modules().mail.view.mailWork(id),
-    mailHandOver: (...a) => modules().mail.view.hooks?.handOver?.(...a) ?? [],
+    mailHandOver: (...a) => modules().mail.view.hooks.peek()?.handOver?.(...a) ?? [],
     mailHandOverPreview: (from, to) => modules().mail.view.mailHandOverPreview(from, to),
     mailGone: (id, how) => modules().mail.view.mailGone(id, how),
     forgetCommits: (...a) => events.forgetCommits(...a),
@@ -585,8 +585,8 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       // An ordinary turn of the session's own, in Centralu's channel with no user row; a session with no process is woken for it
       sendThen: (id, text, line, label) =>
         events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => tenure.disposing, atRest: () => modules().mail.view.takesTurn(id) }),
-      mailWaiting: (id) => modules().mail.view.hooks?.waiting?.(id) ?? false,
-      warnCycles: (id, count) => modules().mail.view.hooks?.compactCycles?.(id, count),
+      mailWaiting: (id) => modules().mail.view.hooks.peek()?.waiting?.(id) ?? false,
+      warnCycles: (id, count) => modules().mail.view.hooks.peek()?.compactCycles?.(id, count),
       note: (e) => events.onEvent(e),
     },
     nudges: {

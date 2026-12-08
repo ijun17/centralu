@@ -199,7 +199,7 @@ beforeEach(() => {
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
   mgr = testHost(store, agents, () => {})
   ops = fakeOps()
-  mgr.machines.flow.useOps(ops.ops)
+  mgr.machines.flow.ops.set(ops.ops)
   mgr.useMachineList(() => ops.ops.list())
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)

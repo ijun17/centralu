@@ -131,7 +131,7 @@ async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
     ...o.deps,
   }
   const links = new Links(deps)
-  mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
+  mgr.layout.links.set(links)
   mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
   const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
   const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })

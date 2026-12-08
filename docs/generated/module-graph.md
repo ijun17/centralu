@@ -9,7 +9,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | From | To | Imports |
 |---|---|---|
 | apps | base/agents | 6 |
-| apps | base/kernel | 27 |
+| apps | base/kernel | 29 |
 | apps | base/lifecycle | 13 |
 | apps | base/link | 14 |
 | apps | base/os | 19 |
@@ -63,7 +63,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/transport | base/kernel | 7 |
 | base/transport | base/lifecycle | 4 |
 | machines | apps | 1 |
-| machines | base/kernel | 10 |
+| machines | base/kernel | 11 |
 | machines | base/lifecycle | 5 |
 | machines | base/link | 35 |
 | machines | base/os | 2 |
@@ -76,7 +76,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | window | 1 |
 | mail | apps | 2 |
 | mail | base/agents | 2 |
-| mail | base/kernel | 34 |
+| mail | base/kernel | 35 |
 | mail | base/link | 7 |
 | mail | base/store | 19 |
 | mail | base/transport | 1 |
@@ -116,7 +116,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | window | 2 |
 | projects | apps | 4 |
 | projects | base/agents | 2 |
-| projects | base/kernel | 13 |
+| projects | base/kernel | 14 |
 | projects | base/lifecycle | 2 |
 | projects | base/link | 1 |
 | projects | base/os | 11 |
@@ -135,7 +135,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | window | 1 |
 | sessions | apps | 5 |
 | sessions | base/agents | 30 |
-| sessions | base/kernel | 29 |
+| sessions | base/kernel | 31 |
 | sessions | base/lifecycle | 17 |
 | sessions | base/link | 4 |
 | sessions | base/os | 11 |
@@ -234,7 +234,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | terminal | updates | 2 |
 | terminal | window | 1 |
 | updates | base/agents | 3 |
-| updates | base/kernel | 5 |
+| updates | base/kernel | 6 |
 | updates | base/lifecycle | 6 |
 | updates | base/link | 1 |
 | updates | base/os | 6 |

@@ -3,6 +3,7 @@ import type { Store } from '../dev-services/store.js'
 import type { ReverseCallTable } from '../links/reverse-calls.js'
 import { hostMail, mailReverse, mailSessionsOf, type MailSessionsSource } from './host-mail.js'
 import { mailPeers } from './mail-peers.js'
+import type { MailSessionsView } from './mail-sessions.js'
 import type { MailTexts } from './mail-texts.js'
 import { MailPerson, personSessions } from './person.js'
 
@@ -10,7 +11,7 @@ import { MailPerson, personSessions } from './person.js'
 export type MailHostDeps = {
   store: Store
   /** The sessions mail is read from and wakes */
-  sessions: MailSessionsSource & { readonly mail: { readonly view: { useMail(hooks: ReturnType<typeof hostMail>['hooks']): void } } }
+  sessions: MailSessionsSource & { readonly mail: { readonly view: Pick<MailSessionsView, 'hooks'> } }
   /** This host's mail id (`hubSelfId`) */
   hostId: string
   texts: MailTexts
@@ -31,7 +32,7 @@ export type MailHost = ReturnType<typeof mailHost>
 export function mailHost(deps: MailHostDeps) {
   const { store, sessions } = deps
   const mail = hostMail(store, mailSessionsOf(sessions), { hostId: deps.hostId, texts: deps.texts })
-  sessions.mail.view.useMail(mail.hooks)
+  sessions.mail.view.hooks.set(mail.hooks)
   // The person's side of the mailbox (design §8): the window reads and writes mail through the host's one mailbox
   const person = new MailPerson(mail.mailbox, store.mailbox, {
     session: personSessions((id) => {
@@ -50,7 +51,7 @@ export function mailHost(deps: MailHostDeps) {
     /** The linked machines and hubs, once they exist: every session on a machine mails every session this hub reaches, and finds them */
     linked({ reverse, ...peers }: MailAcrossDeps): void {
       mailReverse(reverse, mail.across)
-      mail.across.usePeers(mailPeers({ ...peers, hostId: deps.hostId }))
+      mail.across.linkUp(mailPeers({ ...peers, hostId: deps.hostId }))
     },
   }
 }

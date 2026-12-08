@@ -25,8 +25,8 @@ import type { MailboxRecords } from '../dev-services/store/mailbox.js'
 import { MailReminders } from './reminders.js'
 
 /**
- * What the mail of this host reads of its sessions (docs/plans/mailbox.md §16 M3a): the manager answers it in `main.ts`, and tests answer it from
- * a real manager too, so the host and its tests wire mail one way
+ * What the mail of this host reads of its sessions (docs/plans/mailbox.md §16 M3a): the sessions answer it (`mailSessionsOf`), and tests answer
+ * it from real sessions too, so the host and its tests wire mail one way
  */
 export type HostMailSessions = {
   sessionInfo(id: string): SessionInfo | undefined
@@ -55,7 +55,7 @@ export type MailSessionsSource = {
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'sharedId'> }
 }
 
-/** What the manager answers for mail (`main.ts` and the tests that run a real manager both wire mail through it) */
+/** What the sessions answer for mail (the assembly and the tests that run real sessions both wire mail through it) */
 export function mailSessionsOf(mgr: MailSessionsSource): HostMailSessions {
   return {
     sessionInfo: (id) => mgr.table.sessionInfo(id),
@@ -73,17 +73,16 @@ export function mailSessionsOf(mgr: MailSessionsSource): HostMailSessions {
 export type HostMail = {
   /** The mailbox's records as the mail reads and writes them: a change to one tells `across` (#2067 item 2) */
   records: MailboxRecords
-  /** Mail across linked machines (#2067 items 2 and 3): its links are given once they exist (`usePeers`) */
+  /** Mail across linked machines (#2067 items 2 and 3): its links are given once they exist (`linkUp`) */
   across: MailAcross
   reach: MailReach
   delivery: MailDelivery
   mailbox: Mailbox
-  /** What the manager hears through `mgr.mail.view.useMail` */
+  /** What the sessions hear through `MailSessionsView.hooks` */
   hooks: MailHooks
   /** The step after the host's ready line: a store change made without its copy is told the person, then delivery starts. By then the host this one replaced is gone, so only one host delivers */
   afterReady(): void
 }
-
 
 /**
  * The mail of this host (#2633): the writer over `store.mailbox` with the one reach module, the mailbox and its rules, the delivery and the

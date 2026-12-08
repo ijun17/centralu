@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { centraluOutcome } from '../sessions/assistant-commands.test-helpers.js'
+import { answerReadsWith } from '../sessions/manager.test-helpers.js'
 import WsSocket, { WebSocketServer } from 'ws'
 import { execFileSync } from 'node:child_process'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
@@ -110,7 +111,7 @@ async function remoteHost(
     ? new LinkedHubs({ call: (client, method, params, opts) => server.call(client, method, params, opts), record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub), settings: store.settings })
     : null
   const mail = hubs ? withMail(mgr, store) : null
-  mail?.across.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Remote box', hubs: hubs!, settings: store.settings }))
+  mail?.across.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Remote box', hubs: hubs!, settings: store.settings }))
   const server: HostServer = new HostServer({ rights: METHOD_RIGHTS,
     port,
     token: TOKEN,
@@ -210,13 +211,12 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
     ...reverse,
     ...extra,
   })
-  across?.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Hub mac', machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
-  mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
-  mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
+  across?.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Hub mac', machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
+  mgr.layout.links.set(links)
   mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
   // As main.ts wires it: the Assistant's list_machines reads what machines.list answers (#1220)
   mgr.useMachineList(() => links.list())
-  mgr.machines.flow.useOps(links)
+  mgr.machines.flow.ops.set(links)
   const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
   const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })
   const port = await server.listen()
@@ -2383,8 +2383,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   // Design §10 (S10-1): a machine that answers it shares no such session is a fact the hub words, never the machine's sentence
   it("words a machine's answer that it shares no such session, never in the machine's sentence", async () => {
     const { tool, remote } = await rig()
-    const real = remote.mgr.sessionReads.bind(remote.mgr)
-    vi.spyOn(remote.mgr, 'sessionReads').mockImplementation((...a) => ({ ...real(...a), readSession: async () => ({ ok: false, error: 'the machine words it' }) }))
+    answerReadsWith(remote.mgr, async () => ({ ok: false, error: 'the machine words it' }))
     const read = await tool('sessions', 'read', { sessionId: onM1(W1) })
     expect(read).toMatchObject({ isError: true, text: expect.stringContaining(`${there('w1', W1)} is not a session Remote box shares with this computer`) })
     expect(read.text).not.toContain('the machine words it')
@@ -2492,7 +2491,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('makes an empty project in its default location on a machine at once, trusted there; one in a parent asks on a card that names the machine (#2643)', async () => {
     const { tool, remote, hub } = await rig()
     const home = folder()
-    remote.mgr.projects.creation.useProjectsHome(() => home)
+    remote.mgr.projects.creation.home.set(() => home)
     const r = await tool('centralu', 'create_project', { name: 'fresh', machine: 'Remote box' })
     expect(r.text).toMatch(/^Made the project fresh \(p_[0-9a-f]{8}\) on Remote box, an empty folder at ".+"\./)
     expect((await remote.mgr.projects.registry.listProjects()).find((p) => p.path === join(home, 'fresh'))?.trusted).toBe(true)

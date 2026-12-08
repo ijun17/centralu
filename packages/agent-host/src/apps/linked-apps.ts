@@ -7,6 +7,7 @@ import { LOOKUP_MS, awayRefusal } from '../links/machine-reach.js'
 import { qualify, splitQualified } from '../links/machine-ids.js'
 import type { AppsPeer } from '../links/linked-hubs.js'
 import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from './app-call-bounds.js'
+import { later } from '../kernel/later.js'
 
 /** How long an app call refused while its host was away is still named to its session once the host is back (docs/plans/remote-hub.md §13.6): older, the session has moved on */
 export const LINK_HOLD_MS = 10 * 60_000
@@ -80,17 +81,11 @@ export class LinkedApps {
   /** By host id: its name, and the apps each session here called there while it was away, with when (`back`) */
   private refusedAway = new Map<string, { name: string; sessions: Map<string, Map<string, number>> }>()
 
-  /** The linked hosts a session here may use apps of (`appsPeers`): none until the links are wired (`usePeers`) */
-  private peers: AppsPeers = { machines: () => [], startedBy: () => null }
-  private tell: TellSession = () => {}
+  /** The linked hosts a session here may use apps of (`appsPeers`), and how a session here hears one is back: none until the links exist */
+  readonly peers = later<AppsPeers>('the linked hosts')
+  readonly tell = later<TellSession>('the notice that a host is back')
 
   constructor(private readonly deps: LinkedAppsDeps = {}) {}
-
-  /** The hosts this one links and is linked by, once they exist, and how a session here hears one is back: main.ts makes this before them */
-  usePeers(peers: AppsPeers, tell: TellSession = this.tell): void {
-    this.peers = peers
-    this.tell = tell
-  }
 
   /** Whether a ref names an app of a linked host: its project is qualified */
   static owns(ref: Pick<AppRef, 'projectId'>): boolean {
@@ -126,7 +121,7 @@ export class LinkedApps {
       const which = names.length === 1 ? `${names[0]} was` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} were`
       // The mail's own head says it is Centralu's notice (design §0A)
       const body = `${host.name} is reachable again; ${which} not called while it was away. Call ${names.length === 1 ? 'it again if it is' : 'them again if they are'} still needed.`
-      this.tell(sessionId, body, `reachable-again:${hostId}:${sessionId}:${now}`)
+      this.tell.peek()?.(sessionId, body, `reachable-again:${hostId}:${sessionId}:${now}`)
     }
     if (host.sessions.size === 0) this.refusedAway.delete(hostId)
   }
@@ -155,7 +150,7 @@ export class LinkedApps {
    * so when it started the session, gives nothing, and its agents keep their project's apps here, as before.
    */
   givingHub(sessionId: string): AppsPeer | null {
-    const started = this.peers.startedBy(sessionId)
+    const started = this.peers.peek()?.startedBy(sessionId)
     if (!started) return null
     if (started.link) return started.link.answers ? started.link : null
     if (started.hub.apps === false) return null
@@ -183,7 +178,8 @@ export class LinkedApps {
   /** The session's linked hosts: the machines this host links, and the hub that gives it apps */
   private peersOf(sessionId: string): AppsPeer[] {
     const hub = this.givingHub(sessionId)
-    return hub ? [...this.peers.machines(), hub] : this.peers.machines()
+    const machines = this.peers.peek()?.machines() ?? []
+    return hub ? [...machines, hub] : machines
   }
 
   /** What a host last listed for the session */

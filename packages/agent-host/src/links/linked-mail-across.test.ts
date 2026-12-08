@@ -118,7 +118,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
   it("a machine's answer to a hub this machine no longer has a link to names that hub by its name, not its id", async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'is the build green?', needsReply: true }))
-    machine.mail!.across.usePeers({ selfName: () => 'Remote box', hub: () => undefined, hubs: () => [] })
+    machine.mail!.across.linkUp({ selfName: () => 'Remote box', hub: () => undefined, hubs: () => [] })
     expect(await tool(machine, W1, 'reply', { mailId: id, text: 'yes' })).toEqual({
       text: 'Not sent: Hub mac is not linked to this computer now.',
       isError: true,
@@ -314,7 +314,7 @@ describe('what became of crossing mail is told after the link or the host was aw
       toldAt: { get: () => Number(machine.store.settings.appSetting('mail.acrossToldAt')) || null, set: () => {} },
     })
     const peer = { id: hub.id, name: hub.name, label: 'hub', reachable: true, you: 'm1', call: async (method: string, params: unknown) => void told.push({ method, params }) }
-    later.usePeers({ selfName: () => 'Remote box', hub: () => peer, hubs: () => [peer] })
+    later.linkUp({ selfName: () => 'Remote box', hub: () => peer, hubs: () => [peer] })
     await later.sync()
     // After the W16 notice to the sender (design §5.4), the row
     expect(told.filter((t) => (t as { method: string }).method === 'hub.mailRows')).toEqual([{ method: 'hub.mailRows', params: { rows: [expect.objectContaining({ messageId: id, recipient: at(hub, `m1.${W1}`), settled: 'done' })] } }])
@@ -339,7 +339,7 @@ describe('what became of crossing mail is told after the link or the host was aw
       toldAt: { get: () => settledAt + 5 * 60_000, set: () => {} },
     })
     const peer = { id: hub.id, name: hub.name, label: 'hub', reachable: true, you: 'm1', call: async (method: string, params: unknown) => void told.push({ method, params }) }
-    later.usePeers({ selfName: () => 'Remote box', hub: () => peer, hubs: () => [peer] })
+    later.linkUp({ selfName: () => 'Remote box', hub: () => peer, hubs: () => [peer] })
     await later.sync()
     // After the W16 notice to the sender (design §5.4), the row
     expect(told.filter((t) => (t as { method: string }).method === 'hub.mailRows')).toEqual([{ method: 'hub.mailRows', params: { rows: [expect.objectContaining({ messageId: id, settled: 'done' })] } }])
@@ -351,7 +351,7 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
   function losesNextAnswer(hub: Hub) {
     const real = mailPeers({ hostId: hub.id, selfName: () => hub.name, machines: hub.links })
     let lose = true
-    hub.mail!.across.usePeers({
+    hub.mail!.across.linkUp({
       ...real,
       machine: (id) => {
         const m = real.machine!(id)

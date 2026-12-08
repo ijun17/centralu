@@ -67,7 +67,8 @@ export function wireHost(deps: HostDeps): Host {
     apps: wireApps({ host: hosts.apps, projects, mail: () => modules.mail }),
     mail: wireMail({ host: hosts.mail }),
   }
-  return Object.assign(sessions, {
+  return {
+    ...sessions,
     projects: modules.projects,
     usage: modules.usage,
     preferences: modules.preferences,
@@ -75,7 +76,7 @@ export function wireHost(deps: HostDeps): Host {
     machines: modules.machines,
     appsModule: modules.apps,
     mail: modules.mail,
-  })
+  }
 }
 
 /** The modules the assembly builds over the sessions, whole: the sessions take what `SessionsModules` names of them */
@@ -132,7 +133,7 @@ export function assemble(deps: AssembleDeps) {
   })
   mgr.tenure.restore()
   // A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests
-  mgr.projects.creation.useProjectsHome(() => mgr.projects.projectsHome())
+  mgr.projects.creation.home.set(() => mgr.projects.projectsHome())
   // The origin allow list's escape hatch: the rejection log states the value to put here. An app view's proxy uses the same list
   const allowedOrigins = parseAllowedOrigins(env.CC_HOST_ALLOWED_ORIGINS) ?? [...DEFAULT_ALLOWED_ORIGINS]
   // The external app runtime (M4 A, B): the apps, their views, the user-folder apps' adoption

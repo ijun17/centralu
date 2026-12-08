@@ -10,6 +10,7 @@ import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
 import type { AcrossRefusal, LinkedSessions } from '../adapters/contract.js'
 import { gitOriginUrl, isRepo } from '../dev-services/git.js'
+import { later } from '../kernel/later.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { cloneInto } from './project-clone.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
@@ -218,17 +219,16 @@ export class ProjectCreation {
 
   /**
    * Where a new project goes by default: this machine's `~/Centralu` (#515, `projectsHome`). Unset, there is none and
-   * creating without a parent is refused — main.ts wires the real one in, so a test that forgets to give a folder
+   * creating without a parent is refused. The assembly sets the real one, so a test that forgets to give a folder
    * fails instead of writing in the home of whoever runs it.
    */
-  projectsHome: () => string = () => {
-    throw rpcError('This host has no default location for a new project — give a parent folder')
-  }
+  readonly home = later<() => string>("a new project's default folder")
 
-  useProjectsHome(resolve: () => string): void {
-    this.projectsHome = resolve
+  private projectsHome(): string {
+    const home = this.home.peek()
+    if (!home) throw rpcError('This host has no default location for a new project — give a parent folder')
+    return home()
   }
-
 
   /**
    * The folder a new project would get, and whether a clone source is one this host clones (#515) — checked, nothing

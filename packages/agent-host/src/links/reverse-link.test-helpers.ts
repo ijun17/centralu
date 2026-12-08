@@ -122,12 +122,13 @@ export async function machineHost(
       ...(o.mailTimeoutMs ? { mailTimeoutMs: o.mailTimeoutMs } : {}),
     })
     const mail: HostMail | null = o.mail ? delivering(wireHostMail(mgr, store, { hostId: id, ...(o.mail === 'delivered' ? { delivery: LIVE } : {}) }), o.mail === 'delivered') : null
-    mail?.across.usePeers(mailPeers({ hostId: id, selfName: () => 'Remote box', hubs, settings: store.settings }))
+    mail?.across.linkUp(mailPeers({ hostId: id, selfName: () => 'Remote box', hubs, settings: store.settings }))
     const apps = o.apps ? hostApps(store, mgr) : null
-    apps?.linked.usePeers(appsPeers({ hubs, settings: store.settings }), mail ? appsBackNotice(mail.mailbox, id) : undefined)
+    apps?.linked.peers.set(appsPeers({ hubs, settings: store.settings }))
+    if (apps && mail) apps.linked.tell.set(appsBackNotice(mail.mailbox, id))
     if (apps) appsBackOn(apps.linked, { hubs })
-    if (apps) mgr.apps.useLinkedNotices(linkedNotices({ hubs }))
-    if (apps) mgr.apps.useLinkedApprovals(linkedApprovals({ hubs }))
+    if (apps) mgr.apps.linkedNotices.set(linkedNotices({ hubs }))
+    if (apps) mgr.apps.linkedApprovals.set(linkedApprovals({ hubs }))
     const appsAcross =
       apps && o.apps === true ? { appsAcross: { calls: machineAppCalls(apps.rt, { projectName: apps.projectName }), notice: (hub: { id: string }, p: LinkedAppNoticeParams) => mgr.apps.linkedNoticeIn(hub.id, p) } } : {}
     const handler = createRpcHandler(mgr, adapters, { hubs, ...(mail ? { mailAcross: mail.across, mailPerson: personOf(mgr, mail) } : {}), ...appsAcross })
@@ -295,13 +296,14 @@ export async function hubHost(
     ...o.deps,
   })
   const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links, ...(mail ? { mailPerson: personOf(mgr, mail) } : {}) }), machines: () => links.all() })
-  apps?.linked.usePeers(appsPeers({ machines: links }), mail ? appsBackNotice(mail.mailbox, hubSelfId(store)) : undefined)
-  if (apps) mgr.apps.useLinkedNotices(linkedNotices({ machines: links }))
-  if (apps) mgr.apps.useLinkedApprovals(linkedApprovals({ machines: links }))
+  apps?.linked.peers.set(appsPeers({ machines: links }))
+  if (apps && mail) apps.linked.tell.set(appsBackNotice(mail.mailbox, hubSelfId(store)))
+  if (apps) mgr.apps.linkedNotices.set(linkedNotices({ machines: links }))
+  if (apps) mgr.apps.linkedApprovals.set(linkedApprovals({ machines: links }))
   // Mail across linked machines (#2067 items 2 and 3), as main.ts wires it
-  across?.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
+  across?.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
   // The machines' sessions, as main.ts wires them: what its sessions read, mail by id and start children on
-  mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
+  mgr.layout.links.set(links)
   mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
   const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()

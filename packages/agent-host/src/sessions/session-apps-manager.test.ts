@@ -68,7 +68,7 @@ beforeEach(async () => {
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok', credential: 'ccs1-cred' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
-  mgr.apps.useExternalApps(rt)
+  mgr.apps.attachRuntime(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   projectId = (await trustedProject(rpc, repo)).id
   await rpc('projects.setTrusted', { projectId, trusted: true })

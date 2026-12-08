@@ -105,7 +105,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     // What a new host reads at its start: no hub has offered yet
     const again = new LinkedHubs({ call: async () => undefined, settings: machine.store.settings })
     expect(again.mailHubs().map((h) => ({ id: h.id, name: h.name, reachable: h.reachable, you: h.you }))).toEqual([{ id: hub.id, name: 'Hub mac', reachable: false, you: 'm1' }])
-    machine.mail!.across.usePeers(mailPeers({ hostId: machine.id, selfName: () => 'Remote box', hubs: again, settings: machine.store.settings }))
+    machine.mail!.across.linkUp(mailPeers({ hostId: machine.id, selfName: () => 'Remote box', hubs: again, settings: machine.store.settings }))
     await tool(machine, W1, 'send', { to: 'person', text: 'ping', needsReply: true })
     expect(machine.store.mailbox.feedOf(PERSON, { limit: 10 })).toEqual([])
   })
@@ -147,7 +147,7 @@ describe('which hub a machine session’s mail to the person goes to (`MailAcros
   const across = (peers: { hubs: string[]; started?: { id: string; name: string }; linked?: string[] }) => {
     const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { acrossRows: () => [], dueRecipients: () => [] } as never, reach: {} as never, ownEntries: () => [] })
     const peer = (id: string) => ({ id, name: `Hub ${id}`, label: id, reachable: true, you: 'm1', call: async () => undefined })
-    a.usePeers({ selfName: () => 'Remote box', hubs: () => peers.hubs.map(peer), hub: (id) => ((peers.linked ?? peers.hubs).includes(id) ? peer(id) : undefined), startingHub: () => peers.started ?? null })
+    a.linkUp({ selfName: () => 'Remote box', hubs: () => peers.hubs.map(peer), hub: (id) => ((peers.linked ?? peers.hubs).includes(id) ? peer(id) : undefined), startingHub: () => peers.started ?? null })
     return a
   }
 
@@ -295,7 +295,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
     expect(h.mailHubs().map((x) => [x.id, x.reachable])).toEqual([['hub-a', false]])
     expect(appsPeers({ hubs: h, settings: s }).startedBy('s1')).toEqual({ hub: { id: 'hub-a', name: 'Desk', apps: true }, link: undefined })
     const apps = new LinkedApps()
-    apps.usePeers(appsPeers({ hubs: h, settings: s }))
+    apps.peers.set(appsPeers({ hubs: h, settings: s }))
     expect(apps.givingHub('s1')).toMatchObject({ id: 'hub-a', reachable: false, answers: true })
   })
 
@@ -304,7 +304,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
     const h = hubs(s)
     h.offer(2, { hub: { id: 'hub-b', name: 'Laptop' }, mail: true, you: 'm1' })
     const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { acrossRows: () => [], dueRecipients: () => [] } as never, reach: {} as never, ownEntries: () => [] })
-    a.usePeers({ selfName: () => 'Remote box', hubs: () => h.mailHubs(), hub: (id) => h.peer(id), startingHub: () => null })
+    a.linkUp({ selfName: () => 'Remote box', hubs: () => h.mailHubs(), hub: (id) => h.peer(id), startingHub: () => null })
     expect(h.mailHubs().map((x) => [x.id, x.reachable])).toEqual([['hub-a', false], ['hub-b', true]])
     expect(a.personTarget('s', false)).toEqual({ several: true })
   })

@@ -14,6 +14,7 @@ import { linkedRunStatus, runsNotHere, standIns, type GivenApp } from './linked-
 import { failure, toResult, type AppCallTexts } from './app-results.js'
 import { raceTimeout, withTimeout } from '../timing.js'
 import { DETACHED_KEEP_MS, RUN_NEEDS_ID, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS, unknownRun } from './app-call-bounds.js'
+import type { Later } from '../kernel/later.js'
 
 /**
  * Attaches external apps to a session (M4 A-5) — **which session gets which app**, and the path a session's agent calls an app
@@ -204,6 +205,8 @@ export class SessionAppsHub {
        * hub's apps a session it started on a machine is given. Absent: this host's apps only
        */
       linked?: LinkedApps
+      /** Where a hop of a chain made for a linked host's session is decided (apps/apps-across.ts `linkedApprovals`): set once the links exist */
+      linkedApprovals?: Later<LinkedApprove>
     },
   ) {
     rt.approveCallsWith((sessionId, call, signal, waitMs) => this.approveChainHop(sessionId, call, signal, waitMs))
@@ -277,15 +280,9 @@ export class SessionAppsHub {
     return this.cardFor(call, approval, signal, waitMs)
   }
 
-  private linkedApprove: LinkedApprove | null = null
-
-  useLinkedApprovals(fn: LinkedApprove): void {
-    this.linkedApprove = fn
-  }
-
   /** The session's own host decides; an older one that does not know the ask, or none linked, refuses the hop */
   private async askLinked(peer: { machine: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<string | null> {
-    const asked = this.linkedApprove?.(peer.machine, p, signal)
+    const asked = this.opts.linkedApprovals?.peek()?.(peer.machine, p, signal)
     if (!asked) return this.opts.texts.appLinkedCannotAsk
     try {
       return (await asked).refused

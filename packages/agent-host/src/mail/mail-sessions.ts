@@ -10,6 +10,7 @@ import type { AppRef } from '../apps/port.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { LinkedMail } from './across-core.js'
 import type { SessionContext } from '../sessions/context/port.js'
+import { later } from '../kernel/later.js'
 
 /** What the mailbox hears from the manager (#1347): a session gone or stopped, a session that may now take mail, a turn that ended */
 export type MailHooks = {
@@ -80,8 +81,8 @@ export type MailSessionsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta'
 export class MailSessionsView {
   constructor(private readonly host: MailSessionsHost) {}
 
-  /** What the mailbox asks of the sessions (#1347): set once by the host, null in a manager that has no mailbox */
-  hooks: MailHooks | null = null
+  /** What the mailbox asks of the sessions (#1347): set once by the mailbox's runtime (mail/host-runtime.ts), unset on a host that has none */
+  readonly hooks = later<MailHooks>("the mailbox's hooks")
 
   /** A child this host started on a linked machine, by its name there (#2067): mail refuses it as elsewhere, not as gone */
   onLinkedMachine(sessionId: string): { name: string } | undefined {
@@ -98,7 +99,7 @@ export class MailSessionsView {
 
   /** A session's mail address, once mail is wired */
   addressOf(sessionId: string): string | undefined {
-    return this.hooks?.address?.(sessionId)
+    return this.hooks.peek()?.address?.(sessionId)
   }
 
   /** Tells the mailbox a session stopped (W19). Never throws: a stop is already over, and a notice must not undo it */
@@ -108,7 +109,7 @@ export class MailSessionsView {
     // A host that is leaving writes nothing: its sessions are cut by the leaving, and the next host continues them
     if (this.host.closing) return
     try {
-      this.hooks?.stopped?.(sessionId, why, error, why === 'stopped' ? by : undefined)
+      this.hooks.peek()?.stopped?.(sessionId, why, error, why === 'stopped' ? by : undefined)
     } catch (e) {
       console.error(`[mail] ${sessionId.slice(0, 8)}: its stop could not be told to the senders (${errorMessage(e)})`)
     }
@@ -117,7 +118,7 @@ export class MailSessionsView {
   /** A turn of the session opened (`MailHooks.runs`): a stop no longer holds its mail. Never throws */
   mailRuns(sessionId: string): void {
     try {
-      this.hooks?.runs?.(sessionId)
+      this.hooks.peek()?.runs?.(sessionId)
     } catch (e) {
       console.error(`[mail] ${sessionId.slice(0, 8)}: its stop could not be cleared (${errorMessage(e)}); its mail waits for new mail or a turn`)
     }
@@ -126,7 +127,7 @@ export class MailSessionsView {
   /** A turn of the session ended (`MailHooks.turnEnded`). Never throws: a turn's end must not fail for it */
   mailTurnEnded(sessionId: string): void {
     try {
-      this.hooks?.turnEnded?.(sessionId)
+      this.hooks.peek()?.turnEnded?.(sessionId)
     } catch (e) {
       console.error(`[mail] ${sessionId.slice(0, 8)}: the end of its turn could not be told to the mailbox (${errorMessage(e)})`)
     }
@@ -135,7 +136,7 @@ export class MailSessionsView {
   /** Centralu's own word to a session (design §0A): stored as a notice in its mail, which delivers it as any mail. Never throws */
   notice(sessionId: string, text: string): void {
     try {
-      this.hooks?.notice?.(sessionId, text)
+      this.hooks.peek()?.notice?.(sessionId, text)
     } catch (e) {
       console.error(`[mail] ${sessionId.slice(0, 8)}: a notice from Centralu could not be written (${errorMessage(e)})`)
     }
@@ -144,7 +145,7 @@ export class MailSessionsView {
   /** The session changed (`MailHooks.sessionChanged`): its mail looks again. Never throws */
   mailPoke(sessionId: string): void {
     try {
-      this.hooks?.sessionChanged(sessionId)
+      this.hooks.peek()?.sessionChanged(sessionId)
     } catch (e) {
       console.error(`[mail] ${sessionId.slice(0, 8)}: ${errorMessage(e)}`)
     }
@@ -153,7 +154,7 @@ export class MailSessionsView {
   /** The work the session holds open (`MailHooks.openWork`); null when it could not be read */
   mailWork(sessionId: string): string[] | null {
     try {
-      return this.hooks?.openWork?.(sessionId) ?? []
+      return this.hooks.peek()?.openWork?.(sessionId) ?? []
     } catch (e) {
       console.error(`[mail] ${sessionId.slice(0, 8)}: its open work could not be read (${errorMessage(e)})`)
       return null
@@ -163,7 +164,7 @@ export class MailSessionsView {
   /** What a handoff from `from` to `to` would move (`MailHooks.handOverPreview`); null when it could not be read */
   mailHandOverPreview(from: string, to: string): HandedOverMessage[] | null {
     try {
-      return this.hooks?.handOverPreview?.(from, to) ?? []
+      return this.hooks.peek()?.handOverPreview?.(from, to) ?? []
     } catch (e) {
       console.error(`[mail] ${from.slice(0, 8)}: what a handoff would move could not be read (${errorMessage(e)})`)
       return null
@@ -173,31 +174,28 @@ export class MailSessionsView {
   /** The session left (`MailHooks.sessionGone`). Never throws */
   mailGone(sessionId: string, how: { deleted: boolean; heir: boolean }): void {
     try {
-      this.hooks?.sessionGone(sessionId, how)
+      this.hooks.peek()?.sessionGone(sessionId, how)
     } catch (e) {
       // The trash move has happened and is not undone by the mailbox: the delivery sweep moves the work on at its next run
       console.error(`[mail] ${sessionId.slice(0, 8)}: the work it held could not be moved on (${errorMessage(e)}); the next sweep does it`)
     }
   }
 
-  useMail(hooks: MailHooks): void {
-    this.hooks = hooks
-  }
-
   /** Mail from an app to a session (`MailHooks.appMail`); throws when this manager has no mailbox, or the mailbox's refusal */
   appMail(app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }): string {
-    if (!this.hooks?.appMail) throw new Error('this Centralu has no mail')
-    return this.hooks.appMail(app, toSessionId, mail)
+    const hooks = this.hooks.peek()
+    if (!hooks?.appMail) throw new Error('this Centralu has no mail')
+    return hooks.appMail(app, toSessionId, mail)
   }
 
   /** What an app reads of mail it sent (`MailHooks.appAnswers`); null in a manager that has no mailbox */
   appAnswers(app: AppRef, mailId: string): AppAnswers | null {
-    return this.hooks?.appAnswers?.(app, mailId) ?? null
+    return this.hooks.peek()?.appAnswers?.(app, mailId) ?? null
   }
 
   /** Mail to a child on a linked machine (`LinkedMail`); null in a manager that has no mailbox */
   get linkedMail(): LinkedMail | null {
-    return this.hooks?.linkedMail ?? null
+    return this.hooks.peek()?.linkedMail ?? null
   }
 
   /** How the mailbox's delivery reaches a session (#1347): whether it can take mail now, and the mail. See `MailSessions` (mail/delivery.ts) */
@@ -242,12 +240,12 @@ export class MailSessionsView {
    * goes first. Otherwise the send goes as mail (`mailTask`)
    */
   takesSendNow(id: string): boolean {
-    return this.takesTurn(id) && this.hooks?.waiting?.(id) !== true
+    return this.takesTurn(id) && this.hooks.peek()?.waiting?.(id) !== true
   }
 
   /** Work for a session that cannot take it now: mail from the caller that needs its reply, which the delivery gives it once it can */
   mailTask(callerId: string, target: SessionInfo, text: string): Extract<BusyAnswer, { state: 'mailed' }> | { error: string } {
-    const hooks = this.hooks
+    const hooks = this.hooks.peek()
     if (!hooks?.task || !this.canReadMail(target.id)) return { error: this.host.mailSessionTexts.takesNoMail(target.name) }
     try {
       return { state: 'mailed', sessionId: target.id, sessionName: target.name, messageId: hooks.task(callerId, target.id, text) }

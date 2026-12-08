@@ -156,7 +156,7 @@ describe('update_centralu: check and install (#581)', () => {
     const check = vi.spyOn(updates, 'check')
     const apply = vi.spyOn(updates, 'apply').mockImplementation(async () => ({ ...updates.current(), phase: 'updating' as const }))
     const autoApply = vi.spyOn(updates, 'setAutoApply')
-    mgr.updates.asked.updates = updates
+    mgr.updates.asked.updates.set(updates)
     const project = await addProject()
     const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'auto' })
     for (const action of ['check', 'install'] as const) {
@@ -202,7 +202,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
         })
       },
     })
-    mgr.updates.asked.updateApply = broker
+    mgr.updates.asked.updateApply.set(broker)
     return { relaunches, asked }
   }
   const card = (id: string) => mgr.table.listSessions().find((s) => s.id === id)?.pendingApproval ?? undefined
@@ -251,7 +251,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
     windowWith({ ready: true })
     const updates = isolatedUpdateService(() => {}, { fetchLatest: async () => ({ ok: true as const, version: '9999.0.0' }) })
     vi.spyOn(updates, 'apply').mockImplementation(async () => ({ ...updates.current(), phase: 'updating' as const }))
-    mgr.updates.asked.updates = updates
+    mgr.updates.asked.updates.set(updates)
     const orc = await assistantAt('ask')
     expect((await update(orc.id, 'install')).isError).toBeFalsy()
     const apply = update(orc.id, 'apply')
@@ -264,7 +264,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
   it('ask: with Automatic updates on and the host at rest, relaunches with no card, apart from the asking session', async () => {
     const w = windowWith({ ready: true, version: '9.9.9' })
     const asked: string[] = []
-    mgr.updates.asked.updateAtRest = (besides) => (asked.push(besides), true)
+    mgr.updates.asked.updateAtRest.set((besides) => (asked.push(besides), true))
     const orc = await assistantAt('ask')
     const out = await update(orc.id, 'apply')
     expect(out.isError).toBeUndefined()
@@ -280,7 +280,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
   it('ask: something that starts while the windows are asked stops the card-free relaunch', async () => {
     const w = windowWith({ ready: true })
     let looks = 0
-    mgr.updates.asked.updateAtRest = () => ++looks === 1
+    mgr.updates.asked.updateAtRest.set(() => ++looks === 1)
     const orc = await assistantAt('ask')
     const out = await update(orc.id, 'apply')
     expect(out).toMatchObject({ isError: true, text: expect.stringContaining('Something started running') })
@@ -290,7 +290,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
 
   it('ask: once a card-free relaunch failed, the next apply asks the person, so an agent cannot retry it in a loop', async () => {
     const w = windowWith({ ready: true }, 'The shell refused to relaunch.')
-    mgr.updates.asked.updateAtRest = () => true
+    mgr.updates.asked.updateAtRest.set(() => true)
     const orc = await assistantAt('ask')
     const first = await update(orc.id, 'apply')
     expect(first).toMatchObject({ isError: true, text: expect.stringContaining('The shell refused to relaunch.') })
@@ -306,7 +306,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
   it('ask: a card-free relaunch that was refused before it was sent (something started) does not bring the card back', async () => {
     windowWith({ ready: true })
     let looks = 0
-    mgr.updates.asked.updateAtRest = () => ++looks % 2 === 1
+    mgr.updates.asked.updateAtRest.set(() => ++looks % 2 === 1)
     const orc = await assistantAt('ask')
     expect((await update(orc.id, 'apply')).isError).toBe(true)
     expect((await update(orc.id, 'apply')).isError).toBe(true)
@@ -315,7 +315,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
 
   it('ask: the go it sends with no card says so, for the window to wait out typing', async () => {
     const w = windowWith({ ready: true })
-    mgr.updates.asked.updateAtRest = () => true
+    mgr.updates.asked.updateAtRest.set(() => true)
     const orc = await assistantAt('ask')
     await update(orc.id, 'apply')
     expect(w.asked.find((e) => e.type === 'update_apply_go')).toMatchObject({ unasked: true })
@@ -324,7 +324,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
   it('ask: asks as before when the setting is off or something else is running', async () => {
     const w = windowWith({ ready: true })
     let atRest = false
-    mgr.updates.asked.updateAtRest = () => atRest
+    mgr.updates.asked.updateAtRest.set(() => atRest)
     const orc = await assistantAt('ask')
     const call = update(orc.id, 'apply')
     await vi.waitFor(() => expect(card(orc.id)?.detail).toEqual(applyCard))
@@ -339,7 +339,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
 
   it('at rest, nothing installed still says so and relaunches nothing', async () => {
     const w = windowWith({ ready: false, reason: 'No update is installed to apply.' })
-    mgr.updates.asked.updateAtRest = () => true
+    mgr.updates.asked.updateAtRest.set(() => true)
     const orc = await assistantAt('ask')
     expect(await update(orc.id, 'apply')).toMatchObject({ isError: true, text: expect.stringContaining('No update is installed to apply.') })
     expect(w.relaunches).toEqual([])

@@ -1,20 +1,15 @@
 import type { SessionCore } from './session-core.js'
 import type { GridPanel, SessionInfo } from '@cc/protocol'
 import { appKeyOf, gridWithSuccessor } from '@cc/protocol'
+import { later } from '../kernel/later.js'
 
-/**
- * What the session layout reaches of the sessions (#1143), typed as the sessions wire declares each member. The
- * sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
- */
+/** What the session layout reaches of the sessions (#1143) */
 export type SessionLayoutHost = Pick<SessionCore, 'meta' | 'orderSessions' | 'store'> & {
   /** Every session this host knows, as the windows list them */
   listSessions: () => SessionInfo[]
 }
 
-/**
- * Where sessions and apps sit on the screen: the sidebar order of sessions and the grid's panels, with the linked
- * machines' sessions and apps a panel may name. What it reaches of the manager is `SessionLayoutHost` (#1143).
- */
+/** Where sessions and apps sit on the screen: the sidebar order of sessions and the grid's panels, a linked machine's among them */
 export class SessionLayout {
   constructor(private readonly host: SessionLayoutHost) {}
 
@@ -56,14 +51,14 @@ export class SessionLayout {
     const known = new Set(this.host.meta.keys())
     const projects = new Set(this.host.store.projects.listProjects().map((p) => p.id))
     // A linked machine's session (#82) is kept while the hub's mirror knows it (links/links.ts)
-    const remote = (id: string) => !known.has(id) && this.linkedSession(id)
+    const remote = (id: string) => !known.has(id) && (this.links.peek()?.knowsSession(id) ?? false)
     /*
      * Another machine's app (#82, remote-hub.md §11.8) is kept while that machine is linked and, for a project app,
      * while the hub's mirror knows its project: the machine of a user-folder app is named by `machine`, a project
      * app's by its qualified project. A `machine` on a panel of this host's own app is dropped: it would name nothing.
      */
     const appMachine = (p: Extract<GridPanel, { kind: 'app' }>): string | null =>
-      p.projectId === null ? (p.machine && this.linkedApps.linked(p.machine) ? p.machine : null) : this.linkedApps.projectMachine(p.projectId)
+      p.projectId === null ? (p.machine && this.links.peek()?.linked(p.machine) ? p.machine : null) : (this.links.peek()?.projectMachine(p.projectId) ?? null)
     const seen = new Set<string>()
     const clean: GridPanel[] = []
     for (const p of panels) {
@@ -94,20 +89,6 @@ export class SessionLayout {
     if (grid) this.setGridView(grid)
   }
 
-  /** Whether a machine-qualified id names a session of a linked machine the hub knows (#82). None without links */
-  private linkedSession: (sessionId: string) => boolean = () => false
-
-  useLinkedSessions(known: (sessionId: string) => boolean): void {
-    this.linkedSession = known
-  }
-
-  /** The linked machines, for grid panels of their apps (#82). None without links */
-  private linkedApps: { linked(machine: string): boolean; projectMachine(projectId: string): string | null } = {
-    linked: () => false,
-    projectMachine: () => null,
-  }
-
-  useLinkedApps(lookup: { linked(machine: string): boolean; projectMachine(projectId: string): string | null }): void {
-    this.linkedApps = lookup
-  }
+  /** The linked machines (#82), set by the machines' runtime: which sessions and apps of theirs a panel may name. None without links */
+  readonly links = later<{ knowsSession(sessionId: string): boolean; linked(machine: string): boolean; projectMachine(projectId: string): string | null }>('the linked machines')
 }

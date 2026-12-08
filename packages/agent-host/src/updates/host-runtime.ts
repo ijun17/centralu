@@ -84,13 +84,13 @@ export function updatesHost(deps: UpdatesHostDeps) {
     readAutoApply: () => autoApply.read(),
     writeAutoApply: (on) => autoApply.write(on),
   })
-  deps.asked.updates = updates
+  deps.asked.updates.set(updates)
   /*
    * An agent's "Apply now" (#665): the windows are asked over the event stream and answer by RPC (update-apply.ts). The
    * server is made after this; it is only read once a call runs, after listen.
    */
   const apply = new UpdateApplyBroker({ push, windows: deps.windows, status: () => updates.current() })
-  deps.asked.updateApply = apply
+  deps.asked.updateApply.set(apply)
   /**
    * Whether the person's Automatic updates are on and the host is idle (#1509): applying an update then is what the host does by
    * itself, so the cards that guard it (an agent's `update_centralu` apply, a script's `updates.apply`) are not raised. `besides`
@@ -98,7 +98,7 @@ export function updatesHost(deps: UpdatesHostDeps) {
    */
   const updateAtRest = (besides?: string): boolean =>
     updateAtRestOf({ automatic: autoApply.read(), draining: deps.drain.draining, activity: deps.activity(), ...(besides !== undefined ? { besides } : {}) })
-  deps.asked.updateAtRest = updateAtRest
+  deps.asked.updateAtRest.set(updateAtRest)
   /*
    * The installed agent CLIs, and moving idle sessions onto them (#297). "Move idle sessions to a newly installed agent
    * CLI" is on unless the person turned it off (the owner's decision, 2026-10-05): a restart only happens when nothing in

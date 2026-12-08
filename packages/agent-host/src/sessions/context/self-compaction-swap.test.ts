@@ -93,7 +93,7 @@ describe('sessions compact with then across a restart (#2024)', () => {
   it('warns the person through the mailbox hook when a session passes 6 cycles in an hour, on the sixth step that goes before it', async () => {
     const warned: [string, number][] = []
     const a = host()
-    a.mgr.mail.view.useMail({ sessionGone: () => undefined, sessionChanged: () => undefined, compactCycles: (id, count) => void warned.push([id, count]) })
+    a.mgr.mail.view.hooks.set({ sessionGone: () => undefined, sessionChanged: () => undefined, compactCycles: (id, count) => void warned.push([id, count]) })
     const { id, h } = await asking(a, 'compacted')
     // Six cycles went in the hour before this one
     const now = Date.now()

@@ -97,7 +97,7 @@ async function start(idleMs = 60_000, limits: Partial<InlineLimits> = {}, maxFai
     timing: { idleMs, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, maxFailures },
   })
   // So a call with no matching card is not waited on for long — the product's value is 5 seconds
-  mgr.apps.useExternalApps(rt, { callJoinWaitMs: 300 })
+  mgr.apps.attachRuntime(rt, { callJoinWaitMs: 300 })
   views = new ViewHost({
     secret: 'inline-views-test-secret-0123456789abcdef',
     allowedOrigins: [HOST_ORIGIN],

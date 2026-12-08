@@ -9,6 +9,7 @@ import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
 import type { AppAccess, AppCallTexts, AppRef, AppSessions, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, HostApps, SessionAppsHub } from '../apps/port.js'
+import { later } from '../kernel/later.js'
 import { requireService, rpcError } from '../kernel/rpc-error.js'
 import type { AppMail } from '../mail/port.js'
 import type { SessionCards } from './cards/index.js'
@@ -50,17 +51,12 @@ export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEv
 
 /**
  * The external app runtime as the sessions meet it (M4 A-5, #371): the hub that attaches apps to a session, another
- * project's apps attached on demand, the session's share of the broker, and an app set that changed under a live
- * process. Moved out of the session manager as it was (#428); what it reaches of the manager is `SessionAppWiringHost`.
+ * project's apps attached on demand, the session's share of the broker, and an app set that changed under a live process
  */
 export class SessionAppWiring {
   constructor(private readonly host: SessionAppWiringHost) {}
 
-  /**
-   * Where external apps are attached to a session (M4 A-5). It is null on a host with no runtime
-   * (most tests), and in that case the session accepts no apps — it is optional, like any other
-   * service.
-   */
+  /** Where external apps are attached to a session (M4 A-5): null on a host with no runtime (most tests), where a session takes no apps */
   appsHub: SessionAppsHub | null = null
   /** Another project's apps, attached on demand (#371 part A) — null exactly when `appsHub` is */
   appAccess: AppAccess | null = null
@@ -80,7 +76,7 @@ export class SessionAppWiring {
       agentLabel: (tool) => this.host.adapters.get(tool)?.descriptor.label ?? tool,
       // A session of a linked host that called the app hears it there (#1938); one of this host's gets it as mail, needing no reply
       appNotice: async (sessionId, text, app) => {
-        const linked = this.linkedNotice?.(sessionId, text, app)
+        const linked = this.linkedNotices.peek()?.(sessionId, text, app)
         if (linked) return linked
         this.host.mail.view.appMail({ projectId: app.projectId, appId: app.appId }, sessionId, { text, needsReply: false })
       },
@@ -89,20 +85,10 @@ export class SessionAppWiring {
     }
   }
 
-  /** Where an app's notice to a session of a linked host goes (#1938, apps/apps-across.ts `linkedNotices`); null: its own */
-  private linkedNotice: ((sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void> | null) | null = null
-
-  useLinkedNotices(fn: NonNullable<SessionAppWiring['linkedNotice']>): void {
-    this.linkedNotice = fn
-  }
-
+  /** Where an app's notice to a session of a linked host goes (#1938, apps/apps-across.ts `linkedNotices`); unset: its own */
+  readonly linkedNotices = later<(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void> | null>("a linked host's app notices")
   /** Where a hop for a linked host's session is decided (apps/apps-across.ts `linkedApprovals`) */
-  private linkedApprove: LinkedApprove | null = null
-
-  useLinkedApprovals(fn: LinkedApprove): void {
-    this.linkedApprove = fn
-    this.appsHub?.useLinkedApprovals(fn)
-  }
+  readonly linkedApprovals = later<LinkedApprove>("a linked host's hop asks")
 
   /** A linked host's ask about a hop of a chain made for a session here (`host.approveAppCall`, `hub.approveAppCall`): `approveForLinked` */
   async linkedApproveIn(peer: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }> {
@@ -125,7 +111,9 @@ export class SessionAppWiring {
     if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this app')
     this.host.mail.view.appMail(ref, m.id, { text: p.text, needsReply: false })
   }
-  useExternalApps(rt: ExternalApps, opts?: Omit<ConstructorParameters<typeof SessionAppsHub>[1], 'onDemand' | 'texts' | 'runStatus'>): void {
+
+  /** The app runtime, once it is made (apps/host-runtime.ts): the hub and the on-demand access are built over it */
+  attachRuntime(rt: ExternalApps, opts?: Omit<ConstructorParameters<typeof SessionAppsHub>[1], 'onDemand' | 'texts' | 'runStatus' | 'linkedApprovals'>): void {
     this.appAccess?.dispose()
     this.appsHub?.dispose()
     /*
@@ -135,6 +123,7 @@ export class SessionAppWiring {
     const settings = this.host.store.settings
     this.appsHub = new this.host.appsModule.SessionAppsHub(rt, {
       ...opts,
+      linkedApprovals: this.linkedApprovals,
       texts: this.host.appCallTexts,
       runStatus: this.host.runStatusSpec,
       // The person's say on an app call, at the call (#2231): the preset now, and the host's card
@@ -166,7 +155,6 @@ export class SessionAppWiring {
         },
       },
     })
-    if (this.linkedApprove) this.appsHub.useLinkedApprovals(this.linkedApprove)
     this.appAccess = new this.host.appsModule.AppAccess({
       texts: this.host.attachTexts,
       trustGate: (...a) => this.host.trustGate(...a),

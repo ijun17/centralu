@@ -27,7 +27,7 @@ export function hostApps(store: Store, mgr: Host) {
   })
   rt.refresh()
   const linked = new LinkedApps({ lookupMs: 2_000, chunkMs: 1_000 })
-  mgr.apps.useExternalApps(rt, { linked })
+  mgr.apps.attachRuntime(rt, { linked })
   cleanups.push(() => rt.dispose())
   const projectName = (id: string) => store.projects.listProjects().find((p) => p.id === id)?.name ?? id
   const gates = new Map<string, { open(): void }>()

@@ -2,12 +2,13 @@ import type { MailSessionsView } from '../mail/port.js'
 import { HIDDEN_CHARS, errorMessage, MACHINE_CHANGE, turnsRunning, type HostActivity, type MachineInfo, type MachineProbe, type RemoteShell, type SshHostList } from '@cc/protocol'
 import { raceTimeout } from '../timing.js'
 import type { AskChange } from '../sessions/port.js'
+import { later } from '../kernel/later.js'
 import { plainQuoted, withoutStop } from '../kernel/tool-answers.js'
 
 /**
  * What the Assistant's machine commands reach of the hub's links (#1219), the same calls the window's `machines.*`
- * make (`Links`, machines/links-registry.ts). Wired by main.ts (`MachineFlow.useOps`); none on a host that links
- * nothing, where every command says so.
+ * make (`Links`, machines/links-registry.ts). Set by the machines' runtime (`MachineFlow.ops`, machines/host-runtime.ts);
+ * none on a host that links nothing, where every command says so.
  */
 export type MachineOps = {
   list(): MachineInfo[]
@@ -127,7 +128,8 @@ const notTarget = (target: string): boolean => !target || target.startsWith('-')
  * cannot install) comes before any card.
  */
 export class MachineFlow {
-  private ops: MachineOps | null = null
+  /** The links, once the machines' runtime makes them (machines/host-runtime.ts) */
+  readonly ops = later<MachineOps>('the links')
 
   constructor(private readonly host: MachineFlowHost) {}
 
@@ -140,13 +142,9 @@ export class MachineFlow {
     return { ok: true, text: this.texts.done(text, m, osOf(m)) }
   }
 
-  useOps(ops: MachineOps): void {
-    this.ops = ops
-  }
-
   /** A command over the links: refused without them, a thrown error answered as not done */
   private linked(run: (ops: MachineOps) => Promise<MachineAnswer>): Promise<MachineAnswer> {
-    const ops = this.ops
+    const ops = this.ops.peek()
     if (!ops) return Promise.resolve({ ok: false, error: this.texts.noLinks })
     return run(ops).catch((e: unknown) => notDone(errorMessage(e)))
   }

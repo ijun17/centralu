@@ -38,7 +38,7 @@ beforeEach(() => {
   const adapters = new Map<ToolName, CrossAdapter>([['claude', claude]])
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
   mgr = testHost(store, agents, (e) => events.push(e))
-  mgr.projects.creation.useProjectsHome(() => mgr.projects.projectsHome(process.platform, home, { USERPROFILE: home }))
+  mgr.projects.creation.home.set(() => mgr.projects.projectsHome(process.platform, home, { USERPROFILE: home }))
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)
 })
