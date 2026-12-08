@@ -121,7 +121,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects | base/link | 1 |
 | projects | base/os | 11 |
 | projects | base/store | 1 |
-| projects | projects/workspace | 4 |
+| projects | projects/workspace | 5 |
 | projects | sessions | 3 |
 | projects | sessions/cards | 1 |
 | projects | terminal | 1 |
@@ -146,14 +146,14 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | preferences | 2 |
 | sessions | projects | 7 |
 | sessions | projects/workspace | 2 |
-| sessions | sessions/archive | 2 |
-| sessions | sessions/assistant | 2 |
-| sessions | sessions/cards | 7 |
+| sessions | sessions/archive | 3 |
+| sessions | sessions/assistant | 3 |
+| sessions | sessions/cards | 8 |
 | sessions | sessions/children | 3 |
-| sessions | sessions/context | 7 |
-| sessions | sessions/handoff | 2 |
-| sessions | sessions/remote | 3 |
-| sessions | sessions/worktree | 7 |
+| sessions | sessions/context | 8 |
+| sessions | sessions/handoff | 3 |
+| sessions | sessions/remote | 4 |
+| sessions | sessions/worktree | 8 |
 | sessions | updates | 3 |
 | sessions | usage | 4 |
 | sessions | window | 3 |
@@ -262,15 +262,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | window | mcp | 1 |
 | window | preferences | 3 |
 | window | projects | 2 |
-| window | projects/workspace | 1 |
 | window | sessions | 4 |
-| window | sessions/archive | 2 |
-| window | sessions/assistant | 1 |
-| window | sessions/cards | 2 |
-| window | sessions/context | 1 |
-| window | sessions/handoff | 1 |
-| window | sessions/remote | 1 |
-| window | sessions/worktree | 1 |
+| window | sessions/archive | 1 |
+| window | sessions/cards | 1 |
 | window | terminal | 2 |
 | window | updates | 2 |
 | window | usage | 2 |
@@ -450,9 +444,9 @@ other's port is no cycle.
 | window | mcp | 1 |
 | window | preferences | 1 |
 | window | preferences port | 2 |
-| window | projects | 2 |
+| window | projects | 1 |
 | window | projects port | 1 |
-| window | sessions | 10 |
+| window | sessions | 3 |
 | window | sessions port | 3 |
 | window | terminal | 2 |
 | window | updates | 1 |

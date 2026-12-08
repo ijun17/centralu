@@ -1,3 +1,10 @@
+import { DECLARATIONS as archive } from './archive/index.js'
+import { DECLARATIONS as assistant } from './assistant/index.js'
+import { DECLARATIONS as cards } from './cards/index.js'
+import { DECLARATIONS as context } from './context/index.js'
+import { DECLARATIONS as handoff } from './handoff/index.js'
+import { DECLARATIONS as remote } from './remote/index.js'
+import { DECLARATIONS as worktree } from './worktree/index.js'
 import { declare, ack, type Declaration } from '../rpc/declare.js'
 import type { RpcServices } from '../rpc/whole-host.js'
 import { presetAbove, createAbove } from '../transport/method-rights.js'
@@ -47,7 +54,7 @@ const requireSleeper = (sleeper: RpcServices['sleeper']): SessionSleeper => requ
  */
 const scriptAuthor = (_call: ScriptTextCall, ctx?: CallContext) => (ctx?.rights === 'limited' && !ctx.trustedDev ? { credential: scriptLabel(ctx.label) } : undefined)
 
-export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
+const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.createSession', {
     rights: { asks: createAbove, when: "it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)" },
     route: project(sessionInfo, (p, q) => {
@@ -265,3 +272,7 @@ export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
     },
   }),
 ]
+
+/** The session core's methods and its sub-modules', which reach the window through the core's door (docs/architecture.md §2) */
+type Each = typeof OWN | typeof cards | typeof archive | typeof handoff | typeof context | typeof worktree | typeof assistant | typeof remote
+export const DECLARATIONS: readonly Each[number][] = [...OWN, ...cards, ...archive, ...handoff, ...context, ...worktree, ...assistant, ...remote]

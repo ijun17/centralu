@@ -1,3 +1,4 @@
+import { DECLARATIONS as workspace } from './workspace/index.js'
 import { declare, ack, type Declaration } from '../rpc/declare.js'
 import type { CommandRunner, TerminalService } from '../terminal/index.js'
 import type { ExternalApps } from '../apps/port.js'
@@ -21,7 +22,7 @@ type ProjectsContext = {
   deleteOutlook?: DeleteOutlook
 }
 
-export const DECLARATIONS: readonly Declaration<ProjectsContext>[] = [
+const OWN: readonly Declaration<ProjectsContext>[] = [
   declare('projects.add', {
     rights: 'asks',
     route: { kind: 'machine', result: projectInfo },
@@ -132,3 +133,6 @@ export const DECLARATIONS: readonly Declaration<ProjectsContext>[] = [
     handler: async (p, { projects }) => ({ origin: await projects.files.projectOrigin(p.projectId) }),
   }),
 ]
+
+/** The projects' methods and their workspace's, which reaches the window through the projects' door */
+export const DECLARATIONS: readonly Declaration<ProjectsContext>[] = [...OWN, ...workspace]

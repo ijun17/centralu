@@ -8,15 +8,7 @@ import { createUiCrashLog } from './ui-crash-log.js'
 import type { Declaration } from './rpc/declare.js'
 import type { RpcMembers, RpcServices, WholeHostContext } from './rpc/whole-host.js'
 import { DECLARATIONS as sessions } from './sessions/index.js'
-import { DECLARATIONS as sessionCards } from './sessions/cards/index.js'
-import { DECLARATIONS as sessionArchive } from './sessions/archive/index.js'
-import { DECLARATIONS as sessionHandoff } from './sessions/handoff/index.js'
-import { DECLARATIONS as sessionContext } from './sessions/context/index.js'
-import { DECLARATIONS as sessionWorktree } from './sessions/worktree/index.js'
-import { DECLARATIONS as sessionAssistant } from './sessions/assistant/index.js'
-import { DECLARATIONS as sessionRemote } from './sessions/remote/index.js'
 import { DECLARATIONS as projects } from './projects/index.js'
-import { DECLARATIONS as workspace } from './projects/workspace/index.js'
 import { DECLARATIONS as mail } from './mail/index.js'
 import { DECLARATIONS as apps } from './apps/index.js'
 import { DECLARATIONS as machines } from './machines/index.js'
@@ -34,15 +26,7 @@ import { DECLARATIONS as host } from './rpc/host.js'
  */
 export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
   ...sessions,
-  ...sessionCards,
-  ...sessionArchive,
-  ...sessionHandoff,
-  ...sessionContext,
-  ...sessionWorktree,
-  ...sessionAssistant,
-  ...sessionRemote,
   ...projects,
-  ...workspace,
   ...mail,
   ...apps,
   ...machines,
