@@ -13,7 +13,7 @@ const APP_CONTRACT = '^packages/agent-host/src/apps/contract(\\.test)?\\.ts$'
 const APP_RUNTIME = '^packages/agent-host/src/apps/external/'
 // One pattern, not a list: tooling/module-move.ts judges each pattern of a rule on its own
 const APP_CALLERS =
-  '^packages/agent-host/src/((rpc/)?(sessions|dev-services|adapters|projects|mail)/|apps/(app-access|app-call-bounds|app-lookup|app-results|app-sessions|app-upkeep-flow|linked-session-apps|session-apps)(\\.test|\\.test-helpers)?\\.ts$)'
+  '^packages/agent-host/src/((rpc/)?(sessions|dev-services|adapters|projects|mail|machines)/|apps/(app-access|app-call-bounds|app-lookup|app-results|app-sessions|app-upkeep-flow|linked-session-apps|session-apps)(\\.test|\\.test-helpers)?\\.ts$)'
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** One pattern for exactly these paths, grouped by folder (one long alternation makes the cruise three times slower) */
 function exactly(paths) {

@@ -104,9 +104,27 @@ export const PLATFORM_MODULES = [
   // The npm launcher's entry: installing and opening the app is a different job on each OS, and its checks name the OS
   // that job is for
   'packaging/npm/centralu/bin/centralu.mjs',
-  // The links mostly compare a linked machine's platform ('win32-x64'), read from that machine: data, not this host's
-  // OS. This host's own are `tunnel.ts`'s code page and the fake host the links tests write as a program
+  // The links and the machines' installs and updates mostly compare a linked machine's platform ('win32-x64'), read from
+  // that machine: data, not this host's OS. This host's own are `tunnel.ts`'s code page and the fake host the links tests write as a program
   'packages/agent-host/src/links/**',
+  'packages/agent-host/src/links/autostart.ts',
+  'packages/agent-host/src/links/autostart.test.ts',
+  'packages/agent-host/src/links/dev-build.ts',
+  'packages/agent-host/src/links/dev-build.test.ts',
+  'packages/agent-host/src/links/hub-auto.ts',
+  'packages/agent-host/src/links/hub-auto.test.ts',
+  'packages/agent-host/src/links/install.ts',
+  'packages/agent-host/src/links/install.test.ts',
+  'packages/agent-host/src/links/remote-dev.ts',
+  'packages/agent-host/src/links/remote-dev.test.ts',
+  'packages/agent-host/src/links/ssh-config.ts',
+  'packages/agent-host/src/links/ssh-config.test.ts',
+  'packages/agent-host/src/links/update.ts',
+  'packages/agent-host/src/links/update.test.ts',
+  'packages/agent-host/src/links/linked-machine-life.ts',
+  'packages/agent-host/src/links/linked-machine-ops.ts',
+  'packages/agent-host/src/links/links-registry.ts',
+  'packages/agent-host/src/links/remote-install.mjs',
 ]
 
 /**
