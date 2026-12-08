@@ -2,9 +2,6 @@ import { assistantHome } from '../data-dir.js'
 import type { SessionAppsHub } from './session-apps.js'
 import type { ArchiveHere } from './ports.js'
 import { sessionLabel } from '../kernel/session-ref.js'
-import { labelOf } from './transcript-view.js'
-import { isAppAgent, wasBuilder } from './session-facts.js'
-import { APP_BUILDERS_KEY } from '../dev-services/store/user-app-adoption.js'
 import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapability } from '../apps/external/runtime.js'
 import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
 import { lowestPreset, UNKNOWN_PRESET } from '@cc/protocol'
@@ -33,6 +30,10 @@ export type AppCheckTexts = {
  * builds it with getters for its fields, so each is read when used, never kept.
  */
 export type AppSessionsHost = {
+  /** An agent session stood up at an external app's request (`SessionAppWiring.isAppAgentSession`) */
+  isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean
+  /** A session's name as the sessions tool lists it */
+  nameOf(sessionId: string): string
   readonly appCheckTexts: AppCheckTexts
   readonly adapters: Map<string, AgentAdapter>
   readonly appsHub: SessionAppsHub | null
@@ -194,7 +195,7 @@ export class AppSessions {
    */
   async archiveAppAgent(ref: AppRef, sessionId: string): Promise<{ archived: string } | { refused: string }> {
     const startedByApp = (s: SessionInfo) =>
-      s.appId === ref.appId && s.projectId === ref.projectId && isAppAgent({ kind: s.kind, appId: s.appId, builder: wasBuilder(this.host.store.settings.appSetting(APP_BUILDERS_KEY), s) })
+      s.appId === ref.appId && s.projectId === ref.projectId && this.host.isAppAgentSession(s)
     const notOurs = { refused: `archive refused: ${JSON.stringify(sessionId)} is not a session this app started` }
     const live = this.host.meta.get(sessionId)
     if (!live) {
@@ -205,7 +206,7 @@ export class AppSessions {
     if (!startedByApp(live)) return notOurs
     const r = await this.host.archive(`app:${ref.appId}`, sessionId)
     if (r.state === 'done') return { archived: 'archived; it stays readable in the session archive' }
-    return { refused: `archive refused: ${r.state === 'starred' ? this.host.archiveTexts.starredByPerson(sessionLabel({ id: live.id, name: labelOf(this.host.store.messages, live) })) : r.text}` }
+    return { refused: `archive refused: ${r.state === 'starred' ? this.host.archiveTexts.starredByPerson(sessionLabel({ id: live.id, name: this.host.nameOf(live.id) })) : r.text}` }
   }
 
 }

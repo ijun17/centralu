@@ -19,6 +19,9 @@ function changeRefusal(decision: HostAskAnswer, card: ChangeCard): string | null
   return decision === null ? card.refusals.withdrawn : null
 }
 
+/** The change card as a flow outside the core is handed it (the assembly builds it over the cards' `askHost`) */
+export type AskChange = (card: ChangeCard) => Promise<string | null>
+
 /** The change card: null once allowed, else the refusal the caller reads */
 export const askChange = async (cards: ChangeAsker, card: ChangeCard): Promise<string | null> =>
   changeRefusal(await cards.askHost(card.sessionId, changeDetail(card), card.signal), card)

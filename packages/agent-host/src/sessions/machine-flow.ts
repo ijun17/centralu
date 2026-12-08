@@ -2,8 +2,7 @@ import type { MailSessionsView } from './mail-sessions.js'
 import { HIDDEN_CHARS, errorMessage, MACHINE_CHANGE, turnsRunning, type HostActivity, type MachineInfo, type MachineProbe, type RemoteShell, type SshHostList } from '@cc/protocol'
 import type { MachineRequest } from '../adapters/contract.js'
 import { raceTimeout } from '../timing.js'
-import type { SessionCards } from './cards/index.js'
-import { askChange } from './change-card.js'
+import type { AskChange } from './change-card.js'
 import { plainQuoted, withoutStop } from '../kernel/tool-answers.js'
 
 /**
@@ -96,7 +95,7 @@ export type MachineTexts = {
 }
 
 /** What the machine commands reach of the session manager: its cards, its notices, and the words of their answers */
-export type MachineFlowHost = { readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>; readonly machineTexts: MachineTexts } &
+export type MachineFlowHost = { readonly askChange: AskChange; readonly machineTexts: MachineTexts } &
   Pick<MailSessionsView, 'notice'>
 
 /** How long install_machine waits for the install or update before it answers that it is still under way (#1399) */
@@ -399,7 +398,7 @@ export class MachineFlow {
 
   /** The machine card, allow or deny only (`MACHINE_CHANGE`): the refusal the Assistant reads, or null once allowed */
   private async ask(sessionId: string, question: string, signal?: AbortSignal): Promise<string | null> {
-    return askChange(this.host.hostCards, { sessionId, about: MACHINE_CHANGE, question, signal, refusals: { denied: this.texts.denied, withdrawn: this.texts.withdrawn } })
+    return this.host.askChange({ sessionId, about: MACHINE_CHANGE, question, signal, refusals: { denied: this.texts.denied, withdrawn: this.texts.withdrawn } })
   }
 
 }

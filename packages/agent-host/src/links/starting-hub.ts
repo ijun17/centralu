@@ -1,17 +1,11 @@
-import type { StartingHub } from '../links/linked-hubs.js'
+import type { StartingHub } from './linked-hubs.js'
 
 /**
- * Where a session started from a linked computer is marked (#1273, `SessionInfo.startedFromHub`): an app setting per session,
- * as `agent_depth:<id>`, so an older build leaves it alone and nothing needs a migration; the session archive's purge deletes
- * it with the session (`SESSION_SETTING_OF`).
+ * A session a linked computer started (#1273, `SessionInfo.startedFromHub`) is marked by an app setting per session, so an
+ * older build leaves it alone and the archive's purge deletes it with the session (`SESSION_SETTING_OF`). Which hub started it
+ * (#2067: its id and name, as JSON) is a key of its own beside the mark (add first, remove later); an older session has none
  */
 export const startedFromHubKey = (sessionId: string) => `started_from_hub:${sessionId}`
-
-/**
- * Which hub started a session here (#2067): the hub whose connection created it with `fromHub`, by its id and the name
- * it gave, as JSON. A key of its own beside `started_from_hub:` (add first, remove later): an older build reads only that
- * one, and the purge deletes both with the session. A session started by a build from before it has none
- */
 export const startedByHubKey = (sessionId: string) => `started_from_hub_by:${sessionId}`
 
 /** Records the hub that started a session here (`startedByHubKey`): at its creation, or when that hub offers after it (`LinkedHubs.awaitOffer`) */

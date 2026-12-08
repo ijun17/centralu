@@ -45,6 +45,7 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
   }
   const sessions: HostMailSessions = {
     sessionInfo: info,
+    labelOf: (s) => s.name,
     listSessions: () => Object.keys(table).flatMap((id) => info(id) ?? []),
     assistantId: () => 'orc',
     mailSessions: () => ({

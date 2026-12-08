@@ -52,6 +52,8 @@ import {
   errorMessage,
 } from '@cc/protocol'
 import { labelOf } from './transcript-view.js'
+import { askChange } from './change-card.js'
+import { levelsAllowed } from './levels.js'
 import type { AgentAdapter, LinkedSessions, CentraluTools, SessionHandle, SessionReads } from '../adapters/contract.js'
 import type { SessionTexts } from './session-texts.js'
 
@@ -501,6 +503,9 @@ export class SessionManager {
         return self.apps
       },
       askHost: (...a) => self.cards.hostCards.askHost(...a),
+      askChange: (card) => askChange(self.cards.hostCards, card),
+      levelsAllowed,
+      isAppAgentSession: (m) => self.apps.isAppAgentSession(m),
       presetAsks: (...a) => self.presetAsks(...a),
       backgroundTasksKey: (...a) => self.launches.backgroundTasksKey(...a),
       mailTask: (...a) => self.mail.mailTask(...a),

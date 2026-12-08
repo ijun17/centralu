@@ -1,7 +1,6 @@
 import { ASSISTANT_CHANGE, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
 import type { AppUpkeepRequest } from '../adapters/contract.js'
-import type { SessionCards } from './cards/index.js'
-import { askChange } from './change-card.js'
+import type { AskChange } from './change-card.js'
 import { findApp, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
 import { appPlaceLabel, shown } from '../kernel/place-labels.js'
 import { callWindow, type WindowRpc, withWindow } from './window-rpc.js'
@@ -41,7 +40,7 @@ export type AppUpkeepTexts = LookupTexts & {
 }
 
 /** What the app upkeep commands reach of the session manager: its cards, and the words of their answers */
-export type AppUpkeepFlowHost = { readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>; readonly appUpkeepTexts: AppUpkeepTexts }
+export type AppUpkeepFlowHost = { readonly askChange: AskChange; readonly appUpkeepTexts: AppUpkeepTexts }
 
 /** An app as the window's calls name it: its id, its project (null for a user-folder app), and its machine when it is a linked one's */
 type Ref = { appId: string; projectId: string | null; machine?: string }
@@ -161,7 +160,7 @@ export class AppUpkeepFlow {
       `Its folder moves to app-trash/ ${where}, kept and not deleted, and the app is detached from every session it was attached to, so its tools vanish from them.`,
       'Anything that calls it stops working until it is put back. Moving the folder back from app-trash/ by hand restores it as an ordinary user-folder app: if it was imported and had not been reviewed, that waiting review is forgotten.',
     ].join('\n')
-    const refused = await askChange(this.host.hostCards, { sessionId: caller, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.removeDenied, withdrawn: this.texts.removeWithdrawn } })
+    const refused = await this.host.askChange({ sessionId: caller, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.removeDenied, withdrawn: this.texts.removeWithdrawn } })
     if (refused) return { ok: false, error: refused }
     await callWindow(rpc, 'apps.remove', { appId: app.appId, projectId: null, ...onMachine(app) })
     return { ok: true, text: this.texts.removed(label, app.machine ? (all.machines.get(app.machine) ?? app.machine) : null) }

@@ -8,7 +8,7 @@ import type { MailPort } from '../mail/port.js'
 import type { GuideSeats } from './app-guide.js'
 import type { SessionCards } from '../sessions/cards/index.js'
 import type { AgentTools, AppsPort, SessionsPort } from '../sessions/ports.js'
-import { levelsAllowed } from '../sessions/levels.js'
+import type { LevelsAllowed } from '../sessions/levels.js'
 import type { ToolContext } from './context.js'
 import { sessionRole } from '../adapters/contract/agent-text.js'
 import { roleOf } from './roles.js'
@@ -20,6 +20,7 @@ import { runTool, servedTools } from './runner.js'
  * person's level setting, its cards and notices, and the Assistant's centralu commands.
  */
 export type SessionToolsHost = Pick<SessionCore, 'meta'> & Pick<UiPreferenceStore, 'uiPreferences'> & Pick<MailSessionsView, 'notice'> & {
+  readonly levelsAllowed: LevelsAllowed
   readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
   /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
   mailPort: () => MailPort | null
@@ -78,7 +79,7 @@ export class SessionTools implements AgentTools {
    * levels the person allows now (a later change is said by a refusal, as the description is not made again)
    */
   standingOf(m: Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): Standing {
-    return { level: m.level ?? null, levels: levelsAllowed(this.host.uiPreferences()), byApp: !!m.appId && !m.askedBy }
+    return { level: m.level ?? null, levels: this.host.levelsAllowed(this.host.uiPreferences()), byApp: !!m.appId && !m.askedBy }
   }
 
   /** What one call of a tool by this session runs with, or null when the session is gone */

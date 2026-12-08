@@ -412,7 +412,6 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/sessions/external-conversations.ts': 39,
     'packages/agent-host/src/sessions/handoff/handoff-notes.ts': 39,
     'packages/agent-host/src/sessions/host-tenure.ts': 38,
-    'packages/agent-host/src/sessions/hub-preset.ts': 36,
     'packages/agent-host/src/sessions/launch-inputs.ts': 48,
     'packages/agent-host/src/sessions/merge-checks.ts': 51,
     'packages/agent-host/src/sessions/project-registry.ts': 46,

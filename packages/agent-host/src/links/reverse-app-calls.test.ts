@@ -7,7 +7,7 @@ import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1, W2, W3, H1, remoteChild } from './reverse-link.test-helpers.js'
 import { appsPeers, linkedNotices } from './apps-across.js'
 import type { AppsPeer } from './linked-hubs.js'
-import { recordStartingHub } from '../sessions/hub-preset.js'
+import { recordStartingHub } from './starting-hub.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 
 /**

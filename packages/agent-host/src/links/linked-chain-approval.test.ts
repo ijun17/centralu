@@ -4,7 +4,7 @@ import * as kit from '../apps/external/test-helpers.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, H1, W1, remoteChild } from './reverse-link.test-helpers.js'
 import { linkedApprovals } from './apps-across.js'
-import { recordStartingHub } from '../sessions/hub-preset.js'
+import { recordStartingHub } from './starting-hub.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**

@@ -30,6 +30,7 @@ import {
 import { saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
 import type { RunningConfig, SessionCore } from './session-core.js'
 import { windowAround } from './snippet.js'
+import { labelOf } from './transcript-view.js'
 
 /**
  * Interval for flushing to disk during streaming (#66).
@@ -82,6 +83,11 @@ export type SessionRecordHost = {
  */
 export class SessionRecord {
   constructor(private readonly host: SessionRecordHost) {}
+
+  /** A session's name as the sessions tool lists it: a compacted conversation goes by its first instruction */
+  labelOf(s: SessionInfo): string {
+    return labelOf(this.host.store.messages, s)
+  }
 
   /**
    * The message currently streaming — one per session (#66).

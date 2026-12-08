@@ -1674,7 +1674,7 @@ Each host decides only what it owns.
 A session a hub session started on a machine (`sessions start` with `machine`) gets its parent project's apps, with no card and no
 attach step: it works for that project.
 
-- The machine knows the session was started from a hub (`started_from_hub_by:<session>`, `recordStartingHub` in hub-preset.ts) but not
+- The machine knows the session was started from a hub (`started_from_hub_by:<session>`, `recordStartingHub` in links/starting-hub.ts) but not
   its parent. It asks that hub `hub.apps {session}`; the hub answers from its own record (`remote_agents`,
   sessions/remote-agents.ts l.30-77: the qualified session id and its `callerId`, so the parent's project) with the
   apps `givesApp` (session-apps.ts l.155-160) gives a session of that project. The asking machine is the link's, never

@@ -23,6 +23,7 @@ export function levelAtStart(s: Placed, meta: ReadonlyMap<string, Pick<SessionIn
 
 /** How many levels the person lets a project have: the stored setting counts the levels below the first, so its default 1 is 2 */
 export const levelsAllowed = (prefs: Pick<UiPreferences, 'agentDepth'>): number => agentDepthOf(prefs) + 1
+export type LevelsAllowed = typeof levelsAllowed
 
 /** Where `caller` stands when the levels let it start no session, or null when they do */
 export function levelRefusal(caller: Pick<SessionInfo, 'level'> | undefined, prefs: Pick<UiPreferences, 'agentDepth'>): LevelHeld | null {

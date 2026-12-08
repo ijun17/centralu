@@ -19,7 +19,7 @@ import type { SettingsRecords } from './settings.js'
 /** Where the record of adopted folders is kept: app id → the project it became, bound to the mark in its folder (`ADOPTION_MARK`) */
 export const ADOPTED_USER_APPS_KEY = 'apps.adoptedUserApps'
 /** Each app's builder session from before builders went, `<projectId | _user>/<appId>` -> id; only the adoption carry writes it */
-export const APP_BUILDERS_KEY = 'apps.builders'
+const APP_BUILDERS_KEY = 'apps.builders'
 const VIEW_PORTS_KEY = 'apps.viewPorts'
 const ATTACHED_PREFIX = 'session_apps:'
 
@@ -40,6 +40,11 @@ export class UserAppAdoptionRecords {
       if (isObj(r) && typeof r.projectId === 'string' && typeof r.mark === 'string' && typeof r.at === 'number') out[id] = { projectId: r.projectId, mark: r.mark, at: r.at }
     }
     return out
+  }
+
+  /** The stored builder map (`apps.builders`, app key to its builder session), as `wasBuilder` reads it */
+  builders(): string | null {
+    return this.settings.appSetting(APP_BUILDERS_KEY)
   }
 
   /**

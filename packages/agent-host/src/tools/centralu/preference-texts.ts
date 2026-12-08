@@ -1,6 +1,5 @@
 import { MOVE_IDLE_TO_NEW_CLI, autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRefusal, TEXT_SIZES, THEME_TOKENS, type AutoCompact, type ThemeFileEntry, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { PreferencesTexts, PreferenceStays, PreferencePart } from '../../sessions/preferences-flow.js'
-import { levelsAllowed } from '../../sessions/levels.js'
 import { cardWithdrawn, plainQuoted, cardDenied } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
 import { notPlain } from './words.js'
@@ -63,7 +62,7 @@ const STAYS: Record<PreferenceStays, string> = {
 /** The preference commands' answers (`PreferencesTexts`); the host's lack of window calls is said once for every flow (texts.ts) */
 export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   unread: (reason) => `Could not read the preferences: ${reason}`,
-  settings: ({ prefs: p, choices, files, themeFile, sleep, updates, versions }) => {
+  settings: ({ prefs: p, levels, choices, files, themeFile, sleep, updates, versions }) => {
     const named = (id: string) => {
       const c = choices.find((x) => x.id === id)
       return c ? `${plainQuoted(c.name)} [${c.id}]` : `[${plainQuoted(id)}] (no such theme; the stylesheet's own is shown)`
@@ -94,7 +93,7 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
       `- Send with Ctrl+Enter instead of Enter: ${onOff(p.sendWithModifierEnter)} (set_preferences sendWithModifierEnter)`,
       `- Sidebar groups folded: ${p.foldedGroups.length} (set_preferences foldedGroups folds or unfolds a session's children)`,
       "Limits on agents (set_agent_limits changes them, behind the person's card)",
-      `- Levels of sessions in a project: ${levelsAllowed(p)}`,
+      `- Levels of sessions in a project: ${levels}`,
     ].join('\n')
   },
   themeFileId: (id) => `themeFile.id ${plainQuoted(id)} is not a theme id: lowercase letters, digits and dashes, up to 60. Leave it out for a new file.`,

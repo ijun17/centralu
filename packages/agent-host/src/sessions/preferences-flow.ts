@@ -1,7 +1,7 @@
 import { HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { PreferenceChanges, PreferencesRequest } from '../adapters/contract.js'
-import type { SessionCards } from './cards/index.js'
-import { askChange } from './change-card.js'
+import type { AskChange } from './change-card.js'
+import type { LevelsAllowed } from './levels.js'
 import { callWindow, issuesOf, type WindowRpc, withWindow } from './window-rpc.js'
 
 export type { PreferencesRequest }
@@ -14,6 +14,8 @@ export type ThemeChoice = { id: string; name: string; base: 'dark' | 'light'; fi
 /** Every setting Settings shows, as `get_preferences` reads them; a part the host could not read is null */
 export type PreferenceFacts = {
   prefs: UiPreferences
+  /** How many levels the person lets a project have (`LevelsAllowed`) */
+  levels: number
   choices: ThemeChoice[]
   files: readonly ThemeFileEntry[] | null
   themeFile?: string
@@ -77,7 +79,7 @@ export type PreferencesTexts = {
 }
 
 /** What the preference commands reach of the session manager: its cards, and the words of their answers */
-export type PreferencesFlowHost = { readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>; readonly preferencesTexts: PreferencesTexts }
+export type PreferencesFlowHost = { readonly askChange: AskChange; readonly levelsAllowed: LevelsAllowed; readonly preferencesTexts: PreferencesTexts }
 
 
 /** The card for turning automatic updates on (see the comment where it is asked) */
@@ -137,7 +139,7 @@ export class PreferencesFlow {
     const value = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === 'fulfilled' ? r.value : null)
     const files = value(themes)
     const text = this.texts.settings({
-      prefs: prefs.value, choices: pickableThemes(files ?? []), files, ...(themeFile ? { themeFile } : {}), sleep: value(sleep), updates: value(updates), versions: value(versions),
+      prefs: prefs.value, levels: this.host.levelsAllowed(prefs.value), choices: pickableThemes(files ?? []), files, ...(themeFile ? { themeFile } : {}), sleep: value(sleep), updates: value(updates), versions: value(versions),
     })
     return { ok: true, text }
   }
@@ -469,7 +471,7 @@ export class PreferencesFlow {
 
   /** The preferences card, allow or deny only (`ASSISTANT_CHANGE`): the refusal the Assistant reads, or null once allowed */
   private async ask(sessionId: string, question: string, signal: AbortSignal | undefined, stays: PreferenceStays): Promise<string | null> {
-    return askChange(this.host.hostCards, { sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied(stays), withdrawn: this.texts.withdrawn } })
+    return this.host.askChange({ sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied(stays), withdrawn: this.texts.withdrawn } })
   }
 
   /** Why a theme file to write is refused before anything is written, or null: the rules of `themes.save` (its params), and plain text */

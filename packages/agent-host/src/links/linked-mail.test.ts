@@ -3,7 +3,7 @@ import { BODY_CHARS } from '../mail/rules.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1, C1, C2, H1, remoteChild } from './reverse-link.test-helpers.js'
-import { startedByHubKey, startingHub } from '../sessions/hub-preset.js'
+import { startedByHubKey, startingHub } from './starting-hub.js'
 import { sessionAddress } from '../kernel/address.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 

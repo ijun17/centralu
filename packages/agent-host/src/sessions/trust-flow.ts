@@ -1,12 +1,11 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
-import type { SessionCards } from './cards/index.js'
-import { askChange } from './change-card.js'
+import type { AskChange } from './change-card.js'
 import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
 import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { plainQuoted } from '../kernel/tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc, withWindow } from './window-rpc.js'
-import { levelsAllowed } from './levels.js'
+import type { LevelsAllowed } from './levels.js'
 import { refusedReason } from '../kernel/rpc-error.js'
 
 export type { TrustRequest }
@@ -49,7 +48,7 @@ export type TrustTexts = LookupTexts & {
 }
 
 /** What the trust commands reach of the session manager: its cards, and the words of their answers */
-export type TrustFlowHost = { readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>; readonly trustTexts: TrustTexts }
+export type TrustFlowHost = { readonly askChange: AskChange; readonly levelsAllowed: LevelsAllowed; readonly trustTexts: TrustTexts }
 
 /** A folder, quoted and escaped but not cut: the end of a path is what tells two projects apart */
 
@@ -93,7 +92,7 @@ type Limit = {
   means: string
 }
 
-const LIMITS: Limit[] = [
+const limitsOf = (levelsAllowed: LevelsAllowed): Limit[] => [
   {
     key: 'agentDepth',
     name: 'Levels of sessions in a project',
@@ -322,8 +321,9 @@ export class TrustFlow {
     const checked = UiPreferencesPatch.safeParse(patch)
     if (!checked.success) return { ok: false, error: issuesOf(checked.error) }
     const before = await callWindow(rpc, 'prefs.get', {})
-    const changed = LIMITS.filter((l) => l.key in patch && l.value(before) !== l.value(patch as Partial<UiPreferences>))
-    if (!changed.length) return { ok: true, text: this.texts.limitsAsAsked(LIMITS.map((l) => ({ key: l.key, value: l.words(l.value(before)) }))) }
+    const limits = limitsOf((p) => this.host.levelsAllowed(p))
+    const changed = limits.filter((l) => l.key in patch && l.value(before) !== l.value(patch as Partial<UiPreferences>))
+    if (!changed.length) return { ok: true, text: this.texts.limitsAsAsked(limits.map((l) => ({ key: l.key, value: l.words(l.value(before)) }))) }
     const question = [
       'Change the limits on what agents may do?',
       ...changed.map((l) => `- ${l.name}: ${l.words(l.value(before))} → ${l.words(l.value(patch as Partial<UiPreferences>))}. ${l.means}`),
@@ -339,6 +339,6 @@ export class TrustFlow {
 
   /** The trust card, allow or deny only (`ASSISTANT_CHANGE`): the refusal the Assistant reads, or null once allowed */
   private async ask(sessionId: string, question: string, signal: AbortSignal | undefined, notDone: string): Promise<string | null> {
-    return askChange(this.host.hostCards, { sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied(notDone), withdrawn: this.texts.withdrawn(`nothing was ${notDone}`) } })
+    return this.host.askChange({ sessionId, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.denied(notDone), withdrawn: this.texts.withdrawn(`nothing was ${notDone}`) } })
   }
 }

@@ -1,6 +1,5 @@
 import { HubMethods, errorMessage, sameApp, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
-import { labelOf } from '../sessions/transcript-view.js'
 import type { StopWhy } from '../sessions/interruptions.js'
 import type { Store } from '../dev-services/store.js'
 import type { SessionManager } from '../sessions/manager.js'
@@ -29,6 +28,8 @@ import { MailReminders } from './reminders.js'
  */
 export type HostMailSessions = {
   sessionInfo(id: string): SessionInfo | undefined
+  /** A session's name as the sessions tool lists it (`SessionRecord.labelOf`) */
+  labelOf(s: SessionInfo): string
   listSessions(): SessionInfo[]
   assistantId(): string | null
   mailSessions(): MailSessions
@@ -43,9 +44,10 @@ export type HostMailSessions = {
 }
 
 /** What the manager answers for mail (`main.ts` and the tests that run a real manager both wire mail through it) */
-export function mailSessionsOf(mgr: Pick<SessionManager, 'table' | 'mail' | 'projectRegistry' | 'apps' | 'linkedHost'>): HostMailSessions {
+export function mailSessionsOf(mgr: Pick<SessionManager, 'table' | 'record' | 'mail' | 'projectRegistry' | 'apps' | 'linkedHost'>): HostMailSessions {
   return {
     sessionInfo: (id) => mgr.table.sessionInfo(id),
+    labelOf: (s) => mgr.record.labelOf(s),
     listSessions: () => mgr.table.listSessions(),
     assistantId: () => mgr.table.assistantId(),
     mailSessions: () => mgr.mail.mailSessions(),
@@ -94,7 +96,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     session: (id) => {
       const s = sessions.sessionInfo(id)
       // Named as `sessions` read lists it: a conversation compaction renamed goes by its first instruction
-      if (s) return { projectId: s.projectId ?? null, askedBy: s.askedBy ?? null, here: true, host: 'here', name: labelOf(store.messages, s) }
+      if (s) return { projectId: s.projectId ?? null, askedBy: s.askedBy ?? null, here: true, host: 'here', name: sessions.labelOf(s) }
       // A child started on a linked machine (#2067): alive there, so not gone, and refused as elsewhere until mail crosses a link. Its
       // mail to its parent here (item 1) shows it by its name on that machine
       const linked = sessions.onLinkedMachine?.(id) ?? (id.includes('.') ? far.across?.foreignName(addressOf(id)) : undefined)

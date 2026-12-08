@@ -20,7 +20,6 @@ import type { RestartHost } from './restart-policy.js'
 import { APP_NAMES_PREFIX, SessionAppsHub, type LinkedApprove } from './session-apps.js'
 import type { ToolQueriesHost } from './tool-queries.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
-import { APP_BUILDERS_KEY } from '../dev-services/store/user-app-adoption.js'
 
 /** `orchestrator_apps_notice:<session id>`: set once an Assistant's first turn by a build since #1205 has gone in (purged with the session) */
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
@@ -293,6 +292,6 @@ export class SessionAppWiring {
 
   /** Is this an agent session stood up at an external app's request (M4 D-1; `isAppAgent` in tool-profiles.ts) */
   isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean {
-    return isAppAgent({ kind: m.kind, appId: m.appId ?? null, builder: wasBuilder(this.host.store.settings.appSetting(APP_BUILDERS_KEY), m) })
+    return isAppAgent({ kind: m.kind, appId: m.appId ?? null, builder: wasBuilder(this.host.store.adoption.builders(), m) })
   }
 }
