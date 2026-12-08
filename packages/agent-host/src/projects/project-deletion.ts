@@ -1,4 +1,4 @@
-import type { ProjectFiles } from '../dev-services/project-files.js'
+import type { ProjectFiles } from './workspace/project-files.js'
 import type { SessionCore } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
 

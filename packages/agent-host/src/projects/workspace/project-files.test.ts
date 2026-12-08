@@ -1,8 +1,8 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { ProjectFiles } from './project-files.js'
-import { Store } from './store.js'
-import { plantedRepo, type PlantedRepo } from './planted-repo.test-helpers.js'
-import { removeTree } from '../temp-dir.test-helpers.js'
+import { Store } from '../../dev-services/store.js'
+import { plantedRepo, type PlantedRepo } from '../../dev-services/planted-repo.test-helpers.js'
+import { removeTree } from '../../temp-dir.test-helpers.js'
 
 /*
  * A project's workspace binds the project's trust (#407): the git panel, the file tree and `@` search read through it, so

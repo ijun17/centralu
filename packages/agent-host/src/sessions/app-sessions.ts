@@ -6,7 +6,7 @@ import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, SessionInf
 import { lowestPreset, UNKNOWN_PRESET } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import type { ProjectFiles } from '../dev-services/project-files.js'
+import type { ProjectFiles } from '../projects/workspace/project-files.js'
 import {
   gitSummary,
   gitStatusFiles,

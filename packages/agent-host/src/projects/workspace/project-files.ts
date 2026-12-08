@@ -1,5 +1,5 @@
 import type { FsEntry, FsResolvePurpose, NormalizedEvent, SessionInfo } from '@cc/protocol'
-import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
+import { rpcError, sessionNotFound } from '../../kernel/rpc-error.js'
 import {
   gitStatusFiles,
   gitOriginUrl,
@@ -9,9 +9,9 @@ import {
   gitBranches,
   gitIgnoredEntries,
   type GitIn,
-} from './git.js'
-import { boundGit } from './git-exec.js'
-import { gitCheckout, gitStage, gitCommit, gitPush, GitWriteRuns } from './git-write.js'
+} from '../../dev-services/git.js'
+import { boundGit } from '../../dev-services/git-exec.js'
+import { gitCheckout, gitStage, gitCommit, gitPush, GitWriteRuns } from '../../dev-services/git-write.js'
 import {
   importFile,
   listDir,
@@ -20,12 +20,12 @@ import {
   resolveEntry,
   resolveProjectFolder,
   resolveTarget,
-} from './fs.js'
-import { DirWatchers, type WatchHolder } from './watch.js'
-import { invalidateFileIndex, searchFiles, type FileHit } from './file-search.js'
-import { attachCommitSessions } from './git-attrib.js'
-import { pathParts } from './path-guard.js'
-import type { Store } from './store.js'
+} from '../../dev-services/fs.js'
+import { DirWatchers, type WatchHolder } from '../../dev-services/watch.js'
+import { invalidateFileIndex, searchFiles, type FileHit } from '../../dev-services/file-search.js'
+import { attachCommitSessions } from '../../dev-services/git-attrib.js'
+import { pathParts } from '../../dev-services/path-guard.js'
+import type { Store } from '../../dev-services/store.js'
 
 /**
  * What a project's git panel, file tree and file operations reach of the session manager (#1143). Injected, so this

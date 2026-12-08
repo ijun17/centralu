@@ -1,6 +1,6 @@
 import type { SessionCore } from './session-core.js'
 import { gitBranchMerged } from '../dev-services/git-worktree.js'
-import type { BranchPr } from '../dev-services/git-pr.js'
+import type { BranchPr } from '../projects/workspace/git-pr.js'
 import type { WorktreeHost } from './worktree/index.js'
 
 /**

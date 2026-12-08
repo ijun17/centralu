@@ -132,7 +132,6 @@ packages/agent-host/src/dev-services/fs.ts
 packages/agent-host/src/dev-services/git-exec-run.test.ts
 packages/agent-host/src/dev-services/git-exec.test.ts
 packages/agent-host/src/dev-services/git-exec.ts
-packages/agent-host/src/dev-services/git-pr.test.ts
 packages/agent-host/src/dev-services/git-untrusted.test.ts
 packages/agent-host/src/dev-services/git-worktree.test.ts
 packages/agent-host/src/dev-services/git-worktree.ts
@@ -221,6 +220,7 @@ packages/agent-host/src/project-delete-processes.test.ts
 packages/agent-host/src/project-settings-events.test.ts
 packages/agent-host/src/projects/project-creation.ts
 packages/agent-host/src/projects/project-registry.ts
+packages/agent-host/src/projects/workspace/git-pr.test.ts
 packages/agent-host/src/rpc.test.ts
 packages/agent-host/src/rpc/method-rights-doc.test.ts
 packages/agent-host/src/sessions/add-project.test.ts

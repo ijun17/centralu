@@ -783,7 +783,7 @@ export const guardConfigs = [
   { files: [`${HOST_SRC}/**/*.{ts,mts,js,mjs,cjs}`], ignores: [...TESTS, '**/*.d.ts', '**/test-fixtures/**', '**/node_modules/**'], rules: { 'guard/hidden-children': 'error' } },
   { files: [`${HOST_SRC}/**/*.{ts,mts,js,mjs}`], ignores: TESTS, rules: { 'guard/git-start': 'error' } },
   // Not read: git-exec.ts, which defines the option and `boundGit`, and the workspace, which binds a project's trust with it
-  { files: [`${HOST_SRC}/**/*.{ts,mts,js,mjs}`], ignores: [...TESTS, `${HOST_SRC}/dev-services/git-exec.ts`, `${HOST_SRC}/dev-services/project-files.ts`], rules: { 'guard/repo-programs': 'error' } },
+  { files: [`${HOST_SRC}/**/*.{ts,mts,js,mjs}`], ignores: [...TESTS, `${HOST_SRC}/dev-services/git-exec.ts`, `${HOST_SRC}/projects/workspace/project-files.ts`], rules: { 'guard/repo-programs': 'error' } },
   /*
    * Not read: the files the OS layer is made of, which cannot ask it. `os/real.ts` is the layer (its `runSync` is spawnSync with
    * the caller's limit); `kill-tree.ts` is what its tree stop is made of (`ps`, PowerShell's process table, `taskkill`: each starts

@@ -310,7 +310,7 @@ describe('guard/repo-programs', () => {
   it('lets git-exec.ts and the workspace through, not a read of the same folder, and reads no test', async () => {
     const code = 'boundGit(cwd, true)'
     expect(await lines('packages/agent-host/src/dev-services/git-exec.ts', code, 'repo-programs')).toEqual([])
-    expect(await lines('packages/agent-host/src/dev-services/project-files.ts', code, 'repo-programs')).toEqual([])
+    expect(await lines('packages/agent-host/src/projects/workspace/project-files.ts', code, 'repo-programs')).toEqual([])
     expect(await lines('packages/agent-host/src/dev-services/git.ts', code, 'repo-programs')).toEqual([1])
     expect(await lines('packages/agent-host/src/dev-services/x.test.ts', code, 'repo-programs')).toEqual([])
   })

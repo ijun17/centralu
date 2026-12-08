@@ -1,7 +1,7 @@
-import { isObj } from '../kernel/json-value.js'
-import { execFailure } from './exec-error.js'
-import { programPath } from '../tool-launch.js'
-import { realOs } from '../os/real.js'
+import { isObj } from '../../kernel/json-value.js'
+import { execFailure } from '../../dev-services/exec-error.js'
+import { programPath } from '../../tool-launch.js'
+import { realOs } from '../../os/real.js'
 
 /** A branch's pull request status, asked of gh: what the merge checks know beside `gitBranchMerged` (#76). */
 
