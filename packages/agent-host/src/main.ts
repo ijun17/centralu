@@ -414,82 +414,33 @@ const hostMailbox = mgr.mail.host({ store, sessions: mgr, hostId: hubSelfId(stor
 const terminals = new terminalModule.TerminalService(screens.push, ptyBroker ? terminalModule.brokerPtyModule(ptyBroker) : undefined)
 // Runner for frequently used commands (#60) — its output rides the same frame lane as the terminal
 const commandRuns = new terminalModule.CommandRunner(screens.push)
+// The host's updates (updates/host-runtime.ts): its own, the agent CLIs', an agent's "Apply now"; the server is made below
+const hostUpdates = mgr.updatesModule.host({
+  store,
+  adapters,
+  push: events.push,
+  env: process.env,
+  build: BUILD,
+  startedBy: launch.startedBy,
+  keeperSource: launch.keeperSource,
+  installedCopy: installedCopyPath(),
+  family: familyOf(),
+  windows: () => server.clientCount,
+  sessions: mgr,
+  asked: mgr.updatesAsked,
+})
+const { updates, agentVersions } = hostUpdates
 // The terminals and Run commands a linked hub's update ended come back (#1902), before any screen asks for them
-mgr.updatesModule.restartEnded(mgr.tenure.takeUpdateEnded(), {
+hostUpdates.restartEnded(mgr.tenure.takeUpdateEnded(), {
   projectFolders: new Set(store.projects.listProjects().map((p) => mgr.projects.registry.cwdOf(p.id))),
   terminals,
   runs: commandRuns,
   log: (line) => console.error(line),
 }, realOs())
-/*
- * The update check is done by **the host** — not by the launcher (issue #43).
- *
- * The launcher has the same code, but what runs there is the copy **already installed** on the
- * user's machine, and the beta.1 copy has a broken version comparison (#42). That defect cannot be
- * fixed retroactively: the thing that would have to notice it was fixed is that exact broken
- * comparison. Checking here instead runs code shipped alongside the app itself, so it can never be
- * older than the app, and it skips the stale launcher entirely.
- *
- * Installing happens when the person clicks, or by itself with "Automatic updates" on (#352; on unless the person turned
- * it off, owner decision 2026-10-20), and then only once nothing is running; relaunching into the new build is the
- * window's step.
- */
-// Both on for a person who never chose (2026-10-20); installing only in the person's desktop app: update-switches.ts
-const installByDefault = mgr.updatesModule.installsByDefault({
-  build: BUILD,
-  startedBy: launch.startedBy,
-  bundlePath: mgr.updatesModule.hostBuild(BUILD, launch.keeperSource).bundlePath ?? null,
-  installedCopy: installedCopyPath(),
-  env: process.env,
-  family: familyOf(),
-})
-const { auto: autoUpdateCheck, autoApply: autoApplyUpdates } = mgr.updatesModule.updateSwitches(store.settings, { installByDefault })
 // Custom themes are files in <data>/themes, watched so a hand edit shows up live (#312, themes.ts)
 const themes = mgr.preferences.themes(join(dataRoot(), 'themes'), () => events.push({ type: 'themes_changed' }))
 await themes.start().catch((e: Error) => console.error(`[themes] the themes folder is unavailable: ${e.message}`))
 
-const updates = mgr.updatesModule.hostUpdateService((status) => events.push({ type: 'update_status', status }), process.env, {
-  // A host from source never installs by itself, whatever is stored (#1501 review, `installsByItself`)
-  build: BUILD,
-  // On by default when nothing has been saved yet. Since the check is read-only and every failure
-  // is swallowed, leaving it on costs nothing, while leaving it off traps **someone who never once
-  // opens settings** on an old version forever — that person is exactly the one most likely to stay
-  // stale.
-  readAuto: autoUpdateCheck.read,
-  writeAuto: autoUpdateCheck.write,
-  readAutoApply: autoApplyUpdates.read,
-  writeAutoApply: autoApplyUpdates.write,
-})
-mgr.updatesAsked.updates = updates
-/*
- * An agent's "Apply now" (#665): the windows are asked over the event stream and answer by RPC (update-apply.ts). The
- * server is made further down; it is only read once a call runs, after listen.
- */
-const updateApply = new mgr.updatesModule.UpdateApplyBroker({ push: (e) => events.push(e), windows: () => server.clientCount, status: () => updates.current() })
-mgr.updatesAsked.updateApply = updateApply
-/*
- * The installed agent CLIs, and moving idle sessions onto them (#297). "Move idle sessions to a newly installed agent
- * CLI" is on unless the person turned it off (the owner's decision, 2026-10-05): a restart only happens when nothing in
- * the session would be lost, the conversation continues through resume, and a line in the conversation says so.
- */
-const AUTO_APPLY_AGENT_VERSIONS_KEY = 'agents.autoApplyVersions'
-const autoApplyAgentVersions = store.settings.flag(AUTO_APPLY_AGENT_VERSIONS_KEY, true)
-const agentVersions = new mgr.updatesModule.AgentVersionService({
-  tools: () => [...adapters.values()].map((a) => ({ tool: a.tool, installedVersion: a.installedVersion?.bind(a) })),
-  sessions: mgr.table,
-  processes: mgr.processes,
-  notes: mgr.sessionSettings,
-  // Not listening yet: the first window asks
-  publish: (status) => events.push({ type: 'agent_versions', status }),
-  versionChanged: (tool) => mgr.toolQueries.forgetModels(tool),
-  readAutoApply: autoApplyAgentVersions.read,
-  writeAutoApply: autoApplyAgentVersions.write,
-})
-// A tool's own install and sign-in (#59) tell every window as they go: no RPC is waiting when a download ends
-for (const a of adapters.values()) {
-  a.setup?.onChange((setup) => events.push({ type: 'tool_setup', tool: a.tool, setup }))
-  void a.setup?.checkUpdate?.()
-}
 versionsRef.current = agentVersions
 /*
  * Idle sessions go to sleep (#568, sessions/sleep.ts): after 15 minutes by default ("Put idle sessions to sleep after",
@@ -601,7 +552,7 @@ const links = mgr.machines.links(linkDepsFor(store, {
   // When agents compact, how deep and how many: this hub's settings govern the machines it links (#1376, #2621)
   hubSettings: () => mgr.preferences.hubOffer(mgr.prefs),
   // Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop
-  autoUpdate: () => mgr.updatesModule.hubUpdatesMachines({ build: BUILD, current: APP_VERSION, autoApply: autoApplyUpdates.read(), draining: hostDrain.draining }),
+  autoUpdate: () => hostUpdates.machinesFollow(hostDrain.draining),
   reverse: reverseCalls.answer,
 } satisfies Omit<MachineDeps, 'mirror' | 'registry' | 'tunnelFor' | 'projectDeletes'>))
 // Mail across linked machines (#2067 items 2 and 3): the machines this host links, and the hubs that link it
@@ -649,7 +600,7 @@ const activity = (): ActivitySnapshot => ({
  * is the session asking, whose own turn is not counted (`hostBusyBesides`). Never while the host drains to stop
  */
 const updateAtRest = (besides?: string): boolean =>
-  updateAtRestOf({ automatic: autoApplyUpdates.read(), draining: hostDrain.draining, activity: activity(), ...(besides !== undefined ? { besides } : {}) })
+  updateAtRestOf({ automatic: hostUpdates.autoApply(), draining: hostDrain.draining, activity: activity(), ...(besides !== undefined ? { besides } : {}) })
 mgr.updatesAsked.updateAtRest = updateAtRest
 /** The dev browser tabs the person trusted (transport/dev-tabs.ts); a `centralu serve` host has no dev browser tab to trust */
 const devTabs = launch.startedByServe || launch.serveState ? undefined : new DevTabs()
@@ -710,7 +661,7 @@ const router: Router = new Router({
       server.broadcast({ type: 'host_handover', handover: h })
     },
     activity: () => activityCounts(activity()),
-    updateApply,
+    updateApply: hostUpdates.apply,
     hubs,
     mailAcross: hostMailbox.across,
     // This machine's project apps used by its hub's sessions (#1938)
@@ -785,14 +736,14 @@ const server = new HostServer({
     // The folders only that window had open stop being watched (#842 item 6)
     mgr.projects.files.forgetWatchHolder(client)
     // A window told to relaunch closing is its relaunch; one that had not answered is one less to wait for (#665)
-    updateApply.clientGone(client)
+    hostUpdates.apply.clientGone(client)
     // A hub that offered on that connection is not reachable until it offers again (#550)
     hubs.gone(client)
   },
   // Every HTTP route sits behind this secret (transport/http.ts)
   http: { secret: httpSecret, routes: apps.views.routes },
   // Which build this is and where it came from, in every hello_ok (#280, keeper-link.ts)
-  build: mgr.updatesModule.hostBuild(BUILD, launch.keeperSource),
+  build: hostUpdates.build,
   // Whether it runs with administrator rights, for a hub linked to it (#702); asked once below
   elevated: () => elevated,
   // Which Windows logon it runs in, for a hub linked to it (#1224); asked with the elevation
@@ -819,7 +770,7 @@ const shutdown = new Shutdown({
       recordEnded: () => {
         if (!updateResume || !stoppingForUpdate) return
         try {
-          mgr.updatesModule.recordUpdateEnded(updateResume, { terminals: terminals.snapshot(), runs: commandRuns.runningSnapshot() })
+          hostUpdates.recordEnded(updateResume, { terminals: terminals.snapshot(), runs: commandRuns.runningSnapshot() })
         } catch (err) {
           console.error(`[agent-host] could not list the terminals and commands an update ends: ${errorMessage(err)}`)
         }
@@ -906,7 +857,7 @@ setTimeout(() => {
  */
 updates.start()
 // A host a linked hub installed brings this machine's desktop copy to its own version (#1736): the hub's update has none
-if (mgr.updatesModule.copyFollowsHost({ build: BUILD, startedBy: launch.startedBy, env: process.env, entry: process.argv[1], hubInstall: join(dataRoot(), 'remote'), swapMayPrompt: copySwapMayPrompt(), family: familyOf() })) {
+if (hostUpdates.copyFollowsHost({ entry: process.argv[1], hubInstall: join(dataRoot(), 'remote'), swapMayPrompt: copySwapMayPrompt() })) {
   void updates.followHost()
 }
 // The linked machines (#82): each opens its ssh link in the background and reports through `machine_status`
@@ -925,7 +876,7 @@ void mgr.launches.refreshToolDefinitions()
  * stdout is otherwise the ready line's alone.
  */
 if (launch.underKeeper) {
-  stopActivity = mgr.updatesModule.startActivityReport(
+  stopActivity = hostUpdates.activityReport(
     activity,
     // The same stream as the ready line, so the two keep their order
     (line) => void process.stdout.write(`${line}\n`),

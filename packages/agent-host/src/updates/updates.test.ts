@@ -1312,8 +1312,10 @@ describe('the hub updating its linked machines (hubUpdatesMachines)', () => {
     expect(hubUpdatesMachines({ ...on, current: '0.0.0-dev' })).toBe(false)
     expect(hubUpdatesMachines({ ...on, autoApply: false })).toBe(false)
     expect(hubUpdatesMachines({ ...on, draining: true })).toBe(false)
+    const host = readFileSync(new URL('./host-runtime.ts', import.meta.url), 'utf8')
+    expect(host).toContain('machinesFollow: (draining: boolean) => hubUpdatesMachines({ build, current: APP_VERSION,')
     const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
-    expect(main).toContain('autoUpdate: () => mgr.updatesModule.hubUpdatesMachines({ build: BUILD, current: APP_VERSION,')
+    expect(main).toContain('autoUpdate: () => hostUpdates.machinesFollow(hostDrain.draining),')
   })
 })
 

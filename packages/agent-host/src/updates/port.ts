@@ -1,12 +1,7 @@
-import type { AgentVersionService } from './agent-versions.js'
-import type { hostBuild, startActivityReport } from './keeper-link.js'
-import type { UpdateApplyBroker } from './update-apply.js'
-import type { restartEnded } from './update-ended.js'
-import type { recordUpdateCut, recordUpdateEnded, UpdateResumeLists } from './update-resume.js'
+import type { recordUpdateCut, UpdateResumeLists } from './update-resume.js'
 import type { stoppedAtUpdate, updateNote } from './update-stopped.js'
-import type { copyFollowsHost, installsByDefault, updateSwitches } from './update-switches.js'
-import type { hostUpdateService, hubUpdatesMachines } from './updates.js'
 import type { UpdatesAsked, UpdatesAskedHost } from './updates-asked.js'
+import type { updatesHost } from './host-runtime.js'
 
 export type { AgentVersionService } from './agent-versions.js'
 export type { UpdateApplyBroker } from './update-apply.js'
@@ -19,25 +14,15 @@ export type { UpdatesAsked, UpdatesAskedHost, UpdatesAskedTexts } from './update
 export type UpdatesDeps = { readonly host: UpdatesAskedHost }
 
 /**
- * The updates, built once for the host: an agent's update_centralu (`asked`), and what main.ts and the sessions take of
- * updates: the update service, the apply broker and the agent versions main.ts makes, the switches, the keeper report, and
- * what an update's stop leaves for the next host
+ * The updates, built once for the host: an agent's update_centralu (`asked`), what an update's stop leaves for the next host as
+ * the sessions read it, and the host's updates the assembly makes (`host`)
  */
 export type HostUpdates = {
   readonly asked: UpdatesAsked
-  readonly AgentVersionService: typeof AgentVersionService
-  readonly UpdateApplyBroker: typeof UpdateApplyBroker
   readonly UpdateResumeLists: typeof UpdateResumeLists
-  readonly hostUpdateService: typeof hostUpdateService
-  readonly hubUpdatesMachines: typeof hubUpdatesMachines
-  readonly updateSwitches: typeof updateSwitches
-  readonly installsByDefault: typeof installsByDefault
-  readonly copyFollowsHost: typeof copyFollowsHost
-  readonly hostBuild: typeof hostBuild
-  readonly startActivityReport: typeof startActivityReport
-  readonly restartEnded: typeof restartEnded
-  readonly recordUpdateEnded: typeof recordUpdateEnded
   readonly recordUpdateCut: typeof recordUpdateCut
   readonly stoppedAtUpdate: typeof stoppedAtUpdate
   readonly updateNote: typeof updateNote
+  /** The host's updates, made once by the assembly: its own, the agent CLIs', an agent's "Apply now" */
+  readonly host: typeof updatesHost
 }

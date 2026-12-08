@@ -229,15 +229,15 @@ The window layer owns each method's declared rights; the judging is the transpor
 | terminal | projects | 1 |
 | terminal | updates | 2 |
 | terminal | window | 1 |
-| updates | base/agents | 2 |
+| updates | base/agents | 3 |
 | updates | base/kernel | 5 |
-| updates | base/lifecycle | 5 |
+| updates | base/lifecycle | 6 |
 | updates | base/link | 1 |
 | updates | base/os | 6 |
-| updates | base/store | 1 |
+| updates | base/store | 2 |
 | updates | base/transport | 1 |
 | updates | machines | 1 |
-| updates | sessions | 1 |
+| updates | sessions | 2 |
 | updates | sessions/cards | 1 |
 | updates | window | 1 |
 | usage | base/agents | 3 |
@@ -426,10 +426,10 @@ other's port is no cycle.
 | terminal port | terminal | 5 |
 | updates | machines port | 1 |
 | updates | sessions | 1 |
-| updates | sessions port | 1 |
+| updates | sessions port | 2 |
 | updates | updates port | 1 |
 | updates | window | 1 |
-| updates port | updates | 9 |
+| updates port | updates | 8 |
 | usage | sessions port | 1 |
 | usage | usage port | 2 |
 | usage | window | 1 |
