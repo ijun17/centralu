@@ -9,7 +9,6 @@
       "paths": [
         "docs/**/*.{md,txt,png,jpg,jpeg,gif,webp,avif,svg}",
         "README.md",
-        "README.ko.md",
         "CODE_OF_CONDUCT.md",
         "packaging/npm/*/README.md",
         "packages/agent-host/scripts/README.md"
