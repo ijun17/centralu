@@ -1,4 +1,4 @@
-import { hiddenKind } from './linked-machine-connection.js'
+import { hiddenKind } from './session-mirror.js'
 import { Qualifier } from './qualifier.js'
 import { Router, type RoutedMachine } from './router.js'
 import { ROUTES } from '../rpc.js'

@@ -1,18 +1,7 @@
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import {
-  HostHandover,
-  NormalizedEvent,
-  LiveStateFields,
-  HostSessionRow,
-  applySessionState,
-  nextStateFor,
-  type HostLogon,
-  type MachineInfo,
-  type MachineSide,
-  type MachineStatus,
-  isAssistantOrCoordinator,
-} from '@cc/protocol'
+import { HostHandover, type HostLogon, type MachineInfo, type MachineSide, type MachineStatus, type NormalizedEvent } from '@cc/protocol'
+import { CallReach } from './call-reach.js'
 import type { LinkDeps, MachineRecord } from './link-deps.js'
 import { PendingProjectDeletes } from './pending-project-deletes.js'
 import { Qualifier } from './qualifier.js'
@@ -21,17 +10,13 @@ import { dataDirError, shimNames, type Endpoint, type Tunnel } from './tunnel.js
 import type { RoutedMachine } from './router.js'
 import { isNoAnswer } from './away.js'
 import { reachOf } from './machine-reach.js'
+import { SessionMirror } from './session-mirror.js'
 
 /**
  * A linked machine's link: its transport and client, the backoff, a call's reach, and the events and lists it relays into
  * the mirror. It knows no machine: what the machine's life does at its steps (credentials, starting a host there, the offer,
  * the version gate) is `LinkedMachineLife` (linked-machine-life.ts), which extends this
  */
-
-/** A session the hub does not show: the remote's Assistant (under either of its kind values, #2133), or a session an older build kept as a coordinator (§3.4) */
-export function hiddenKind(s: unknown): boolean {
-  return isObj(s) && isAssistantOrCoordinator(s.kind)
-}
 
 /**
  * The backoff while a machine is away: from 2 s, doubling, up to 5 minutes (#1134). A laptop that is often closed, or
@@ -66,22 +51,8 @@ const KEEPS_TRYING = 'reconnecting'
 export const WAITS_FOR_PERSON = 'press Connect to try again'
 const NEXT_STEP = new RegExp(`; (${KEEPS_TRYING}|asking the machine again|${WAITS_FOR_PERSON})$`)
 
-/** How long a call waits for an attempt to connect that is under way before it is answered as not reachable */
-const ATTEMPT_WAIT_MS = 60_000
-/**
- * How long a call that needs a machine which is down waits for the attempt it starts (#1532): the ssh to a machine that is
- * up answers in 2 to 4 s, and one that does not answer would hold the agent for the whole timeout. Past it the call is
- * answered as not reachable and the attempt goes on
- */
-const CALL_WAIT_MS = 10_000
-/** How long the reason a call's attempt failed is still given to the calls that follow it: past it, a stale reason would be told of a new drop */
-const CALL_FAILURE_KEPT_MS = 60_000
-/** At most one attempt started by a call per machine within this window, so calls cannot defeat the backoff (#1532) */
-const CALL_WINDOW_MS = 15_000
 /** Statuses of a link that is away between attempts: turning Auto reconnect on tries again now */
 const AWAY: ReadonlySet<MachineStatus> = new Set(['unreachable', 'away', 'not_running', 'refused', 'stopped'])
-/** Statuses a call's attempt can help (#1532): a host the person stopped there, a version gate or an operation need more than a try */
-const CALL_RETRIES: ReadonlySet<MachineStatus> = new Set(['unreachable', 'away', 'not_running', 'refused'])
 
 /** What the link says of a machine's row; the rest is the machine's life's (`LinkedMachineLife.info`) */
 type LinkInfo = Omit<MachineInfo, 'versions' | 'hostStarted' | 'install' | 'operation' | 'autostart' | 'switchNote' | 'otherCredentials' | 'otherCredentialsMore' | 'ownCredentialGone' | 'credentialFileUnreadable' | 'followHub'>
@@ -90,17 +61,17 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   readonly q: Qualifier
   /** The projects the person deleted while this machine could not be asked, deleted there at its next hello (#2330) */
   readonly pendingDeletes: PendingProjectDeletes
-  protected status: MachineStatus = 'connecting'
+  /** The machine's sessions and projects as its lists and events say them */
+  readonly mirror: SessionMirror
+  /** An agent's call that needs the machine */
+  private readonly reach: CallReach
+  private state: MachineStatus = 'connecting'
   private error: string | null = null
   private lastConnectedAt: number | null = null
   protected endpoint: Endpoint | null = null
   protected client: RemoteClient | null = null
   /** The client when it stopped redialling (`gaveUp`, #1143) and is waiting, idle, for the next opening */
   private gaveUp: RemoteClient | null = null
-  /** Sessions of the remote the hub shows, by the remote's id. Events of any other session are not passed on */
-  private shown = new Set<string>()
-  /** The remote's coordinators as it last gave them: not shown, but read by a reader (#1941, `unshown`) */
-  private readonly coordinators = new Map<string, Record<string, unknown>>()
   protected retryTimer: ReturnType<typeof setTimeout> | undefined
   private attempt = 0
   /** Starts the backoff over once the host that last said hello has stayed up `STABLE_MS` */
@@ -144,12 +115,6 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   private quietRetry = false
   /** When the next attempt is due while the machine is `away` (#1398); null when none is scheduled */
   private nextAttemptAt: number | null = null
-  /** Calls waiting for an attempt to connect to end (`settled`) */
-  private statusWaiters = new Set<() => void>()
-  /** When a call last started an attempt (`reachForCall`), and how the attempt a call waited on ended, with when */
-  private lastCallAttemptAt = 0
-  private callFailure: string | null = null
-  private callFailureAt = 0
 
   constructor(
     protected record: MachineRecord,
@@ -165,7 +130,8 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
       tell: deps.tellPerson,
       log: (line) => deps.log?.(line),
     })
-    for (const s of deps.mirror.read(record.id, 'sessions') ?? []) this.classify(s)
+    this.mirror = new SessionMirror(record.id, deps.mirror)
+    this.reach = new CallReach(this, deps)
     // When it was last up, kept across restarts (#1398)
     this.lastConnectedAt = record.lastConnectedAt ?? null
     tunnel.onDown((reason) => this.transportDown(reason))
@@ -176,6 +142,9 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   }
   get name(): string {
     return this.record.name
+  }
+  get status(): MachineStatus {
+    return this.state
   }
   get reachable(): boolean {
     return this.status === 'connected' && this.client?.connected === true
@@ -211,89 +180,34 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
    * The client is dialling the forward again after a drop, or shaking hands: it has not given up (`gaveUp`). Not an attempt a
    * call waits for (it is answered as not reachable right now, as before), but not the person's to connect either
    */
-  private get redialing(): boolean {
+  get redialing(): boolean {
     return this.client !== null && this.client !== this.gaveUp
   }
 
-  /** Resolves once no attempt is under way, or after `waitMs` (a minute): connecting took 2 to 4 s on a LAN, a host started there adds its start */
-  settled(waitMs = this.deps.attemptWaitMs ?? ATTEMPT_WAIT_MS): Promise<void> {
-    return this.waitUntil(() => !this.attemptUnderWay, waitMs)
+  /** Nothing a call may start (`CallReach`): the link was stopped or disconnected, an operation holds it, or Auto reconnect is off */
+  get closedToCalls(): boolean {
+    return this.stopped || this.parked || this.held || this.inOperation() || !this.autoReconnect
   }
 
-  /** Resolves once `ready()` holds (checked at every change of status and at the end of every opening), or after `waitMs` */
-  private waitUntil(ready: () => boolean, waitMs: number): Promise<void> {
-    if (ready()) return Promise.resolve()
-    return new Promise<void>((resolve) => {
-      const done = () => {
-        clearTimeout(timer)
-        this.statusWaiters.delete(waiter)
-        resolve()
-      }
-      const waiter = () => {
-        if (ready()) done()
-      }
-      const timer = setTimeout(done, waitMs)
-      timer.unref?.()
-      this.statusWaiters.add(waiter)
-    })
+  /** Why the link is down, in the machine's own words, without what comes next (`NEXT_STEP`) */
+  get reason(): string | null {
+    return this.error?.replace(NEXT_STEP, '') ?? null
   }
 
-  /**
-   * An agent's call needs this machine (#1532): with Auto reconnect on and the link down, it does what the person's Connect does
-   * (`connect`) instead of waiting out the backoff, and waits a short bound (`CALL_WAIT_MS`). The caller reads `reachable`: if
-   * connected in time the call goes through, else it is answered as not reachable with `whyDown` and the backoff goes on from
-   * where it was (`keepBackoff`).
-   * - one attempt at a time: a call that finds one under way (the backoff's, the person's, another call's) waits on it and starts none, also for ten calls at once and a press at the same moment as a call;
-   * - calls cannot defeat the backoff: at most one attempt started by a call per machine within `CALL_WINDOW_MS`; a call inside
-   *   the window is answered at once;
-   * - nothing is started with Auto reconnect off (#1341), when the person disconnected the machine, the host was stopped there,
-   *   an operation holds the link or the versions differ: a Connect does not help those, or is the person's to press
-   */
-  async reachForCall(): Promise<void> {
-    if (this.reachable) return
-    const until = Date.now() + (this.deps.callWaitMs ?? CALL_WAIT_MS)
-    const left = (): number => Math.max(0, until - Date.now())
-    // The client dials the same forward again after a drop, about 6 s and no ssh (`LINK_REDIALS`): let it, it may be back
-    await this.waitUntil(() => this.reachable || !this.redialing, left())
-    if (this.reachable) return
-    // An attempt under way is joined, whoever started it, and waited for to this call's own bound
-    if (this.attemptUnderWay) {
-      await this.settled(Math.min(left(), this.deps.attemptWaitMs ?? ATTEMPT_WAIT_MS))
-      return this.noteCallFailure()
-    }
-    if (this.stopped || this.parked || this.held || this.inOperation() || !this.autoReconnect || this.redialing) return
-    if (!CALL_RETRIES.has(this.status)) return
-    const now = Date.now()
-    if (now - this.lastCallAttemptAt < (this.deps.callWindowMs ?? CALL_WINDOW_MS)) return
-    this.lastCallAttemptAt = now
-    // Not the person's Start: it starts no host the link would not start by itself
-    this.connect({ start: false, keepBackoff: true })
-    await this.settled(Math.min(left(), this.deps.attemptWaitMs ?? ATTEMPT_WAIT_MS))
-    this.noteCallFailure()
+  settled(waitMs?: number): Promise<void> {
+    return this.reach.settled(waitMs)
   }
 
-  /** The window in which a call starts at most one attempt (`reachForCall`) */
+  reachForCall(): Promise<void> {
+    return this.reach.reachForCall()
+  }
+
   get callWindowMs(): number {
-    return this.deps.callWindowMs ?? CALL_WINDOW_MS
+    return this.reach.callWindowMs
   }
 
-  /** How the attempt a call waited on ended when it did not connect: the machine's own words. One still going is told as it is (`whyDown`) */
-  private noteCallFailure(): void {
-    if (this.reachable || this.attemptUnderWay) return
-    this.callFailure = this.error?.replace(NEXT_STEP, '') ?? null
-    this.callFailureAt = Date.now()
-  }
-
-  /**
-   * What the answer to a call that could not take it says of the attempt to connect the machine (#1532), as a clause: that
-   * one is still under way, or that the one a call made last failed, with the machine's own words. Null once the link is
-   * up, and when no attempt was made or told of
-   */
   get whyDown(): string | null {
-    if (this.reachable) return null
-    if (this.attemptUnderWay) return 'an attempt to connect it is still under way'
-    if (!this.callFailure || Date.now() - this.callFailureAt > CALL_FAILURE_KEPT_MS) return null
-    return `the attempt to connect it just now failed: ${this.callFailure}`
+    return this.reach.whyDown
   }
 
   /** An install, update or other operation the person started is running: its retries are part of it (`retryLater`) */
@@ -375,31 +289,23 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   }
 
   lastKnown(kind: 'sessions' | 'projects'): unknown[] | null {
-    return this.deps.mirror.read(this.id, kind)
+    return this.mirror.lastKnown(kind)
   }
 
   observe(kind: 'sessions' | 'projects', list: unknown[]): void {
-    if (kind === 'sessions') {
-      this.shown.clear()
-      this.coordinators.clear()
-      for (const s of list) this.classify(s)
-      this.deps.mirror.replace(this.id, 'sessions', list.filter((s) => !hiddenKind(s)))
-    } else {
-      this.deps.mirror.replace(this.id, 'projects', list)
-    }
+    this.mirror.observe(kind, list)
   }
 
   hides(session: unknown): boolean {
-    return hiddenKind(session)
+    return this.mirror.hides(session)
   }
 
   unshown(sessionId: string): unknown {
-    return this.coordinators.get(sessionId)
+    return this.mirror.unshown(sessionId)
   }
 
-  /** Every session it does not show that a reader still reads: the remote's coordinators, sessions to the tools (#2633) */
   allUnshown(): unknown[] {
-    return [...this.coordinators.values()]
+    return this.mirror.allUnshown()
   }
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────────────────
@@ -499,7 +405,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     this.clearRetry()
     this.client?.close()
     this.client = null
-    for (const w of [...this.statusWaiters]) w()
+    this.reach.changed()
     await this.tunnel.close()
   }
 
@@ -507,7 +413,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     if (this.held) return Promise.resolve()
     this.opening ??= this.doOpen().finally(() => {
       this.opening = null
-      for (const w of [...this.statusWaiters]) w()
+      this.reach.changed()
       // An attempt that failed set its status while it was still under way: the machine waits for the person only from here,
       // and whoever reads `waitsForPerson` on a status event is told again
       if (this.waitsForPerson) this.deps.broadcast({ type: 'machine_status', machine: this.info() })
@@ -697,7 +603,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
             if (Array.isArray(list)) this.observe(kind, list)
           }),
         )
-        await this.stampFromList(client)
+        await this.mirror.stampFromList((method, params) => client.call(method, params))
       } catch (err) {
         this.deps.log?.(`[links] ${this.name}: could not read its lists after connecting: ${(err as Error).message}`)
       }
@@ -765,71 +671,9 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
     }
     if (this.heard(raw)) return
     const sid = typeof raw.sessionId === 'string' ? raw.sessionId : null
-    if (sid !== null) {
-      if (raw.type === 'session_created') {
-        this.classify(raw.session)
-        if (isObj(raw.session) && !hiddenKind(raw.session)) this.deps.mirror.upsertSession(this.id, raw.session)
-      }
-      if (raw.type === 'session_deleted') this.coordinators.delete(sid)
-      if (!this.shown.has(sid)) return
-      if (raw.type === 'session_deleted') {
-        this.shown.delete(sid)
-        this.deps.mirror.removeSession(this.id, sid)
-      } else if (raw.type === 'session_title' && typeof raw.title === 'string') {
-        this.deps.mirror.patchSession(this.id, sid, { name: raw.title })
-      } else if (raw.type === 'session_owner') {
-        // A handoff there moved this session to the session that took over (#693)
-        this.deps.mirror.patchSession(this.id, sid, { askedBy: raw.askedBy ?? null, parentSessionId: raw.parentSessionId ?? null })
-      } else {
-        this.followState(sid, raw)
-      }
-    }
+    if (sid !== null && !this.mirror.follow(sid, raw)) return
     const out = this.q.event(raw)
     if (out) this.deps.broadcast(out as NormalizedEvent)
-  }
-
-  /**
-   * The mirror's row follows every event that moves the session's state (#2288), by the one state rule the machine's host and
-   * the windows run (`applySessionState`). Taking `state_change` alone would leave the row as it was at a turn's end
-   * (`turn_complete`), a card, a limit or an error: a finished session would read as working to every reader of the mirror. An
-   * `activity` (a compaction, a review, a retry: rare) is followed too, as the rule writes it. An event or a row this build
-   * cannot read changes nothing; the machine's next list replaces the rows whole (`observe`).
-   */
-  private followState(sid: string, raw: Record<string, unknown>): void {
-    const e = NormalizedEvent.safeParse(raw)
-    if (!e.success || (nextStateFor(e.data) === null && e.data.type !== 'activity')) return
-    const row = (this.deps.mirror.read(this.id, 'sessions') ?? []).find((s) => isObj(s) && s.id === sid)
-    const live = LiveStateFields.safeParse(row)
-    if (!live.success) return
-    const now = Date.now()
-    applySessionState(live.data, e.data, now)
-    // The session did something now: its last activity, which `sessions find` orders by (owner 12-05, option B)
-    this.deps.mirror.patchSession(this.id, sid, { ...live.data, lastActive: now })
-  }
-
-  /**
-   * The last activity of each listed session, as the machine's own list of its sessions says it (`host.sessions`, its minute in UTC,
-   * transcript-view.ts lastActiveOf), read once with the lists at each connect; a later stamp from an event stands. A machine
-   * that cannot say (an older build, a failed answer) leaves the stamps as they were
-   */
-  private async stampFromList(client: RemoteClient): Promise<void> {
-    const answer = await client.call('host.sessions', {}).catch(() => null)
-    if (!Array.isArray(answer)) return
-    const rows = this.lastKnown('sessions') ?? []
-    for (const raw of answer) {
-      const r = HostSessionRow.safeParse(raw)
-      const at = r.success && r.data.lastActive ? Date.parse(`${r.data.lastActive.replace(' ', 'T')}:00Z`) : NaN
-      if (!r.success || Number.isNaN(at)) continue
-      const row = rows.find((s) => isObj(s) && s.id === r.data.sessionId)
-      if (!isObj(row)) continue
-      if (typeof row.lastActive !== 'number' || row.lastActive < at) this.deps.mirror.patchSession(this.id, r.data.sessionId, { lastActive: at })
-    }
-  }
-
-  private classify(s: unknown): void {
-    if (!isObj(s) || typeof s.id !== 'string') return
-    if (!hiddenKind(s)) this.shown.add(s.id)
-    if (s.kind === 'coordinator') this.coordinators.set(s.id, s)
   }
 
   private transportDown(reason: string): void {
@@ -890,14 +734,14 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   protected setStatus(status: MachineStatus, error: string | null): void {
     // The link was up until now (#1398): that is when the machine was last seen, not when it said hello
     if (this.status === 'connected' && status !== 'connected') this.seen()
-    const changed = status !== this.status || error !== this.error
-    if (status === 'connected') this.callFailure = null
-    this.status = status
+    const changed = status !== this.state || error !== this.error
+    if (status === 'connected') this.reach.connected()
+    this.state = status
     this.error = error
     if (changed) {
       if (error) this.deps.log?.(`[links] ${this.name}: ${status}: ${error}`)
       this.deps.broadcast({ type: 'machine_status', machine: this.info() })
-      for (const w of [...this.statusWaiters]) w()
+      this.reach.changed()
     }
   }
 }
