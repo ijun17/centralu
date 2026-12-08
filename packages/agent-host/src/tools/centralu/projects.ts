@@ -48,7 +48,7 @@ export const PROJECTS = [
       const branch = git ? trimmed(args.branch) : undefined
       const source = git ? { git, ...(branch ? { branch } : {}) } : undefined
       const machine = trimmed(args.machine)
-      const r = await ctx.ops.createProject({ name: folder, ...(parent ? { parent } : {}), ...(source ? { source } : {}), ...(machine ? { machine } : {}) }, ctx.signal)
+      const r = await ctx.projects.createProjectWhere(ctx.sessionId, { name: folder, ...(parent ? { parent } : {}), ...(source ? { source } : {}), ...(machine ? { machine } : {}) }, ctx.signal)
       if (!r.ok) return { text: 'said' in r ? nothingWas('made', acrossRefused(r.said)) : r.error, isError: true }
       // The names come back JSON-quoted: the folder's name is whatever the model was given
       return {
@@ -71,9 +71,8 @@ export const PROJECTS = [
     run: async (args, ctx) => {
       const path = trimmed(args.path)
       if (!path) return { text: "Give path: the folder's full path on that machine.", isError: true }
-      if (!ctx.ops.addProject) return { text: 'This session cannot add projects.', isError: true }
       const machine = trimmed(args.machine)
-      const r = await ctx.ops.addProject({ path, ...(machine ? { machine } : {}) }, ctx.signal)
+      const r = await ctx.projects.addFolderWhere(ctx.sessionId, { path, ...(machine ? { machine } : {}) }, ctx.signal)
       if (!r.ok) return { text: 'said' in r ? nothingWas('added', acrossRefused(r.said)) : r.error, isError: true }
       return { text: `Added the folder ${trustedJsonText(r.path)} as the project ${made(r)}. ${startIn(r.projectId)}` }
     },

@@ -448,27 +448,6 @@ export type SessionReads = {
 
 export type CentraluTools = {
   /**
-   * Makes a new project — an empty folder, or a clone of `source`, by default in this computer's `~/Centralu` — **only once
-   * the person approves the card it raises** (#515). The card stands in the calling session's approval slot with the full path on it, and
-   * the call waits for the answer, so the model learns whether the project exists and where. `signal` is the tool
-   * call's: aborted, the card is withdrawn and nothing is made.
-   */
-  createProject(
-    /** `machine`: a linked machine by name or id (#82 phase 4); this computer when absent */
-    spec: { name: string; parent?: string; source?: { git: string; branch?: string }; machine?: string },
-    signal?: AbortSignal,
-  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string } | AcrossRefusal>
-  /**
-   * Adds a folder that already exists as a project, on this computer or a linked machine (#1220, the add_project
-   * command), **only once the person allows the card it raises**, which shows the folder's facts as its machine read
-   * them. A path that is missing, a file or already a project is refused before any card. Absent on seats that cannot.
-   */
-  addProject?(
-    /** `machine`: a linked machine by name or id; this computer when absent */
-    spec: { path: string; machine?: string },
-    signal?: AbortSignal,
-  ): Promise<{ ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string } | AcrossRefusal>
-  /**
    * A change to the linked machines (#1219, the machine commands): add, install or update Centralu, remove, reconnect,
    * Auto reconnect, start at boot. Those that change a machine or this computer's reach wait for the person's card.
    * The answer is the text the model reads. Absent on seats that cannot.

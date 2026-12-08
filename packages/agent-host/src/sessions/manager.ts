@@ -6,7 +6,7 @@ import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
 import { wire as wireMachines, type HostMachines, type MachineFlowHost } from '../machines/index.js'
 import { wire as wirePreferences, type HostPreferences, type PreferencesFlowHost, type UiPreferenceStore, type UiPreferenceStoreHost } from '../preferences/index.js'
-import { wire as wireProjects, type ProjectCreationHost, type ProjectDeletionHost, type ProjectRegistryHost, type SessionProjects, type TrustFlowHost } from '../projects/index.js'
+import { wire as wireProjects, type ProjectCreation, type ProjectCreationHost, type ProjectDeletionHost, type ProjectRegistryHost, type SessionProjects, type TrustFlowHost } from '../projects/index.js'
 import type { WindowRpc } from './window-rpc.js'
 import { wire as wireUpdates, type HostUpdates, type UpdatesAsked, type UpdatesAskedHost } from '../updates/index.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
@@ -25,7 +25,7 @@ import { wire as wireContext, type CompactTexts, type SessionContext } from './c
 import { ToolRegistry, type ToolRegistryHost } from './tool-registry.js'
 import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
-import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, type SeatTexts, type SessionAssistant } from './assistant/index.js'
+import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, type SessionAssistant } from './assistant/index.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
 import { wire as wireUsage, type HostUsage } from '../usage/index.js'
 import { worktreesFolder } from '../data-dir.js'
@@ -76,14 +76,14 @@ import { HOUR_MS, hourFloor } from '../kernel/time-constants.js'
  * module writes (tools/), and the MCP module itself over the ports. The sessions module imports neither
  */
 export type ManagerWiring = {
-  texts: { parts: Pick<ManagerParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'creationTexts' | 'registryTexts' | 'updatesTexts' | 'mailSessionTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'appCheckTexts' | 'runStatusSpec' | 'archiveTexts' | 'trustTexts' | 'appUpkeepTexts' | 'preferencesTexts' | 'machineTexts'>; seat: SeatTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
+  texts: { parts: Pick<ManagerParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'creationTexts' | 'registryTexts' | 'updatesTexts' | 'mailSessionTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'appCheckTexts' | 'runStatusSpec' | 'archiveTexts' | 'trustTexts' | 'appUpkeepTexts' | 'preferencesTexts' | 'machineTexts'>; housekeeping: HousekeepingTexts; compact: CompactTexts }
   tools(parts: ManagerParts, ports: { sessions: SessionsPort; apps: AppsPort }): AgentTools
 }
 
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'>; readonly proposals: SessionAssistant['proposals']; machineList(): MachineInfo[]; readonly handoffs: Pick<SessionHandoff, 'handoffSession'> } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'>; readonly proposals: SessionAssistant['proposals']; machineList(): MachineInfo[]; readonly handoffs: Pick<SessionHandoff, 'handoffSession'>; readonly projectCreation: Pick<ProjectCreation, 'createProjectWhere' | 'addFolderWhere'> } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
 
 /**
@@ -809,6 +809,9 @@ export class SessionManager {
       get handoffs() {
         return self.handoffs
       },
+      get projectCreation() {
+        return self.projects.creation
+      },
       updateSettings: (...a) => self.sessionSettings.updateSettings(...a),
       get updateApplyConsents() {
         return self.updatesAsked.updateApplyConsents
@@ -846,7 +849,6 @@ export class SessionManager {
       get meta() {
         return parts.meta
       },
-      seatTexts: this.wiring.texts.seat,
       get emit() {
         return parts.emit
       },
@@ -861,10 +863,6 @@ export class SessionManager {
         return parts.projectLookupTexts
       },
       linkedReader: () => this.linkedReader,
-      createProjectAsked: (sessionId, spec, signal) => this.projects.creation.createProjectAsked(sessionId, spec, signal),
-      createProjectOnMachine: (sessionId, reader, machine, spec, signal) => this.projects.creation.createProjectOnMachine(sessionId, reader, machine, spec, signal),
-      addFolderAsked: (sessionId, path, signal) => this.projects.creation.addFolderAsked(sessionId, path, signal),
-      addFolderOnMachine: (sessionId, reader, machine, path, signal) => this.projects.creation.addFolderOnMachine(sessionId, reader, machine, path, signal),
       machineRequest: (sessionId, req, signal) => this.machines.flow.run(sessionId, req, signal),
       preferencesRequest: (sessionId, req, signal) => this.preferences.flow.run(sessionId, req, signal),
       trashRequest: (sessionId, req, signal) => this.archive.trashFlow.run(sessionId, req, signal),

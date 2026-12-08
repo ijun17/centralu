@@ -9,7 +9,7 @@ import type { ProjectRegistry, ProjectRegistryHost } from './project-registry.js
 import type { TrustFlow, TrustFlowHost } from './trust-flow.js'
 import type { ProjectFilesHost, ProjectWorkspace } from './workspace/port.js'
 
-export type { FolderRefused, ProjectCreationTexts } from './project-creation.js'
+export type { FolderAdded, FolderRefused, ProjectCreationTexts, ProjectMade } from './project-creation.js'
 export type { ProjectFindTexts, Projects } from './project-find.js'
 export type { ProjectChoice, ProjectLookupTexts } from './project-lookup.js'
 export type { ProjectRegistryTexts } from './project-registry.js'

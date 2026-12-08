@@ -101,10 +101,10 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | machines | 3 |
 | mcp | mail | 7 |
 | mcp | preferences | 4 |
-| mcp | projects | 7 |
+| mcp | projects | 8 |
 | mcp | sessions | 11 |
 | mcp | sessions/archive | 5 |
-| mcp | sessions/assistant | 4 |
+| mcp | sessions/assistant | 3 |
 | mcp | sessions/cards | 1 |
 | mcp | sessions/context | 1 |
 | mcp | sessions/handoff | 1 |
@@ -309,7 +309,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions | mcp | 24 |
 | module-front-door | sessions | window | 49 |
 | module-front-door | sessions/archive | window | 3 |
-| module-front-door | sessions/assistant | mcp | 5 |
+| module-front-door | sessions/assistant | mcp | 4 |
 | module-front-door | sessions/assistant | window | 2 |
 | module-front-door | sessions/cards | window | 1 |
 | module-front-door | sessions/context | assembly | 5 |
@@ -393,8 +393,8 @@ other's port is no cycle.
 | mcp | machines port | 3 |
 | mcp | mail port | 7 |
 | mcp | preferences port | 4 |
-| mcp | projects port | 7 |
-| mcp | sessions | 7 |
+| mcp | projects port | 8 |
+| mcp | sessions | 6 |
 | mcp | sessions port | 11 |
 | mcp | sessions/assistant port | 3 |
 | mcp | sessions/context port | 1 |

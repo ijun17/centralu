@@ -8,6 +8,7 @@ import type { HostUsage } from '../usage/index.js'
 import type { UpdatesAsked } from '../updates/port.js'
 import type { SessionAssistant } from '../sessions/assistant/port.js'
 import type { SessionHandoff } from '../sessions/handoff/port.js'
+import type { ProjectCreation } from '../projects/port.js'
 import type { GuideSeats } from './app-guide.js'
 import { ROLES, type Role, type RoleName, type Seat } from './roles.js'
 import { resolve, unresolvedText, type SessionRow } from '../kernel/session-ref.js'
@@ -36,6 +37,8 @@ export type ToolContext = {
   proposals: Pick<SessionAssistant['proposals'], 'proposeMcpServer' | 'proposeSkill'>
   /** handoff_session: the session handed off to a fresh one, by the Assistant that calls */
   handoff: Pick<SessionHandoff, 'handoffSession'>
+  /** create_project and add_project: on the machine named, or this computer, behind the person's card where one is needed */
+  projects: Pick<ProjectCreation, 'createProjectWhere' | 'addFolderWhere'>
   sessions: SessionsPort
   apps: AppsPort
   ops: CentraluTools

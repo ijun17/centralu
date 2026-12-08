@@ -1,7 +1,7 @@
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { AssistantSlot, AssistantSlotHost } from './assistant-slot.js'
 
-export type { AssistantSeatHost, SeatTexts } from './assistant-seat.js'
+export type { AssistantSeatHost } from './assistant-seat.js'
 export type { AssistantSlotHost } from './assistant-slot.js'
 export type { McpProposal, ProposalAnswer, ProposalRefused, Skill } from './assistant-proposals.js'
 

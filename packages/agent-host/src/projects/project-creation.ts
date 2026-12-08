@@ -30,6 +30,9 @@ export type ProjectCreationTexts = {
   cloning(git: string, where: string): string
   /** A folder not added or a project not made, in the window's own sentence (design §10: a rare admin error is not a fact) */
   notDone(nothing: 'added' | 'made', error: string): string
+  /** create_project's or add_project's machine refusal, whole: `nothing` is what was not done */
+  noMachineLinked(nothing: 'added' | 'made'): string
+  noMachineNamed(named: string, nothing: 'added' | 'made'): string
 }
 
 /**
@@ -41,10 +44,15 @@ export type ProjectCreationHost = Pick<SessionCore, 'emit' | 'onEvent' | 'store'
   readonly appsHub: SessionAppsHub | null
   readonly creationTexts: ProjectCreationTexts
   projectInfo: (id: string, path: string) => Promise<ProjectInfo>
+  /** The links to other machines, once wired, else null */
+  readonly linkedReader: LinkedSessions | null
 }
 
 /** What a folder is, as `projects.inspect` answers (#1220) */
 export type FolderFacts = RpcResult<'projects.inspect'>
+
+/** create_project's answer (#515): the project made, or why not */
+export type ProjectMade = { ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string } | AcrossRefusal
 
 /** add_project's answer (#1220): the project registered, or why not, in words for the model */
 export type FolderAdded = { ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string } | AcrossRefusal
@@ -275,6 +283,44 @@ export class ProjectCreation {
     // Every window learns of it, the one that asked included: the Assistant's card answers no list (#515)
     this.host.emit({ type: 'projects_changed' })
     return info
+  }
+
+  /**
+   * create_project's or add_project's place (#82 phase 4): the linked machine it names does it (`there`), and none named, or
+   * "this computer", is here; a name no linked machine has is refused, with `nothing` saying what was not done
+   */
+  private placed<T>(
+    named: string | undefined,
+    nothing: 'added' | 'made',
+    there: (reader: LinkedSessions, machine: { id: string; name: string }) => Promise<T>,
+    here: () => Promise<T>,
+  ): Promise<T | { ok: false; error: string }> {
+    if (!named?.trim() || /^this computer$/i.test(named.trim())) return here()
+    const reader = this.host.linkedReader
+    if (!reader) return Promise.resolve({ ok: false, error: this.host.creationTexts.noMachineLinked(nothing) })
+    const machine = reader.machineNamed(named)
+    return machine ? there(reader, machine) : Promise.resolve({ ok: false, error: this.host.creationTexts.noMachineNamed(named, nothing) })
+  }
+
+  /** The Assistant's create_project (#515): on the machine it names, else here, behind its card where one is needed */
+  createProjectWhere(callerId: string, spec: { name: string; parent?: string; source?: GitSource; machine?: string }, signal?: AbortSignal): Promise<ProjectMade> {
+    const what = { name: spec.name, parent: spec.parent, source: spec.source }
+    return this.placed<ProjectMade>(
+      spec.machine,
+      'made',
+      (reader, machine) => this.createProjectOnMachine(callerId, reader, machine, what, signal),
+      () => this.createProjectAsked(callerId, what, signal),
+    )
+  }
+
+  /** The Assistant's add_project (#1220): the folder on the machine it names, else here, once the person allows the card */
+  addFolderWhere(callerId: string, spec: { path: string; machine?: string }, signal?: AbortSignal): Promise<FolderAdded> {
+    return this.placed<FolderAdded>(
+      spec.machine,
+      'added',
+      (reader, machine) => this.addFolderOnMachine(callerId, reader, machine, spec.path, signal),
+      () => this.addFolderAsked(callerId, spec.path, signal),
+    )
   }
 
   /**

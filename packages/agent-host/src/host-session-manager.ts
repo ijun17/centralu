@@ -9,7 +9,7 @@ import { COMPACT_TEXTS } from './tools/compact-texts.js'
 import { SESSION_TEXTS } from './tools/session-texts.js'
 import { PROJECT_CREATION_TEXTS, PROJECT_LOOKUP_TEXTS, REGISTRY_TEXTS } from './tools/project-texts.js'
 import { APP_CALL_TEXTS, APP_CHECK_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from './tools/app-call-texts.js'
-import { LOCAL_PORTS_TEXTS, MAIL_SESSION_TEXTS, SEAT_TEXTS, UPDATES_ASKED_TEXTS } from './tools/seat-texts.js'
+import { LOCAL_PORTS_TEXTS, MAIL_SESSION_TEXTS, UPDATES_ASKED_TEXTS } from './tools/seat-texts.js'
 
 /** The MCP module plugged into the sessions module (design §10): its words for each module, and its tools over the ports */
 const AGENT_WIRING: ManagerWiring = {
@@ -34,7 +34,6 @@ const AGENT_WIRING: ManagerWiring = {
       preferencesTexts: PREFERENCES_ALL_TEXTS,
       machineTexts: MACHINE_TEXTS,
     },
-    seat: SEAT_TEXTS,
     housekeeping: HOUSEKEEPING_TEXTS,
     compact: COMPACT_TEXTS,
   },

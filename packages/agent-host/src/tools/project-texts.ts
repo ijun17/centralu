@@ -2,6 +2,7 @@ import { trustedJsonText } from '../kernel/json-value.js'
 import { awayPhrase, machineAwayRefusal, notAsked, tryAgainAfter } from './remote-texts.js'
 import type { FolderRefused, ProjectChoice, ProjectCreationTexts, ProjectLookupTexts, ProjectRegistryTexts } from '../projects/port.js'
 import { ASK_THE_PERSON } from './start-texts.js'
+import { NO_MACHINE_LINKED, noMachineCalled } from './centralu/words.js'
 import { cardDenied, cardWithdrawn, withoutStop } from '../kernel/tool-answers.js'
 
 /* What a project lookup, project creation, the cross-project gate and the trust gate tell an agent, worded from the facts they pass */
@@ -36,6 +37,8 @@ export const PROJECT_CREATION_TEXTS: ProjectCreationTexts = {
   folderChanged: (f) => nothingWas('added', `${folderWhy(f)}; it changed while the card stood`),
   projectCard: (decision, nothing) => (decision === 'deny' ? cardDenied() : cardWithdrawn(`nothing was ${nothing}`)),
   cloning: (git, where) => `Cloning ${git} into ${where}…`,
+  noMachineLinked: (nothing) => nothingWas(nothing, `${NO_MACHINE_LINKED}; leave machine out`),
+  noMachineNamed: (named, nothing) => nothingWas(nothing, `${noMachineCalled(named)}, and leaving machine out means this computer`),
 }
 
 /** A command whose calling session went before it answered */

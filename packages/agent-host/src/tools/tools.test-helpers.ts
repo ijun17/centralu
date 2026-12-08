@@ -89,6 +89,7 @@ export type GivenPorts = {
   proposals?: ToolContext['proposals']
   machines?: MachineInfo[]
   handoff?: ToolContext['handoff']
+  projects?: ToolContext['projects']
 }
 
 /** A call's context for `sessionId`, its role read from the world's row */
@@ -106,6 +107,7 @@ export function contextFor(sessionId: string, w: ReturnType<typeof world>, given
     updates: given.updates ?? recorded<ToolContext['updates']>({}, calls),
     proposals: given.proposals ?? recorded<ToolContext['proposals']>({}, calls),
     handoff: given.handoff ?? recorded<ToolContext['handoff']>({}, calls),
+    projects: given.projects ?? recorded<ToolContext['projects']>({}, calls),
     appsModule: TOOL_APPS,
     sessions: { ...sessionsOf(sessions), directory: w.dir },
     apps: recorded<AppsPort>(given.apps ?? {}, calls),

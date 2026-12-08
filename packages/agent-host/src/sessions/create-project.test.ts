@@ -275,8 +275,7 @@ describe('create_project (the Assistant)', () => {
   it('withdraws the card when the call is stopped, and makes nothing', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const stop = new AbortController()
-    const tools = (mgr.assistantSlot as unknown as { centraluToolsFor(id: string): { createProject: (s: { name: string; source?: { git: string } }, signal?: AbortSignal) => Promise<{ ok: boolean }> } }).centraluToolsFor(orc.id)
-    const call = tools.createProject({ name: 'shop', source: { git: away } }, stop.signal)
+    const call = mgr.projects.creation.createProjectWhere(orc.id, { name: 'shop', source: { git: away } }, stop.signal)
     await eventually(() => !!card(orc.id))
     stop.abort()
     expect((await call).ok).toBe(false)

@@ -1,5 +1,5 @@
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
-import type { ProjectCreation, ProjectLookupTexts, ProjectRegistry, SessionProjects, TrustAnswer, TrustRequest } from '../../projects/port.js'
+import type { ProjectLookupTexts, ProjectRegistry, SessionProjects, TrustAnswer, TrustRequest } from '../../projects/port.js'
 import type { HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
 import type { SessionTexts } from '../session-texts.js'
@@ -10,23 +10,15 @@ import { staleSessionHint } from '../stale-session-id.js'
 import { readable } from '../session-reads.js'
 import type { SessionCore } from '../session-core.js'
 
-/** The seat's refusals an agent reads, which the MCP module words (`SEAT_TEXTS`, tools/seat-texts.ts) */
 /** What the session archive's and the housekeeping commands answer: the text the agent reads, or its error */
 type ArchiveAnswer = { ok: true; text: string } | { ok: false; error: string }
-
-export type SeatTexts = {
-  /** create_project's or add_project's machine refusal, whole: `nothing` is what was not done */
-  noMachineLinked(nothing: 'added' | 'made'): string
-  noMachineNamed(named: string, nothing: 'added' | 'made'): string
-}
 
 /**
  * What the Centralu tools reach of the session manager (#428): its sessions and store, who owns whose work, and
  * the manager's own operations they call. The manager hands itself over through this (`SessionManager.seat`), so the
  * tools stay one function over a narrow surface rather than a method that sees the whole class.
  */
-export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'createProjectOnMachine' | 'addFolderAsked' | 'addFolderOnMachine'> &
-  Pick<ProjectRegistry, 'projectTrusted'> & { readonly sessionTexts: SessionTexts } & { readonly seatTexts: SeatTexts; readonly projectLookupTexts: ProjectLookupTexts } & {
+export type AssistantSeatHost = Pick<ProjectRegistry, 'projectTrusted'> & { readonly sessionTexts: SessionTexts } & { readonly projectLookupTexts: ProjectLookupTexts } & {
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
   readonly meta: SessionCore['meta']
@@ -68,39 +60,12 @@ export function seatTarget(host: AssistantSeatHost, assistantId: string, id: str
  * touches someone else's session made from a terminal, or files, or a project directory.
  */
 export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): CentraluTools {
-  /** The links it reads and acts through, asked when the call runs, as links are wired late */
-  const linked = () => host.linkedReader()
-  /** The linked machine a create_project or add_project names, null for this computer (none named, or "this computer"), or why neither */
-  const machineNamed = (named: string | undefined, nothing: 'added' | 'made'): { reader: LinkedSessions; machine: { id: string; name: string } } | { error: string } | null => {
-    if (!named?.trim() || /^this computer$/i.test(named.trim())) return null
-    const reader = linked()
-    if (!reader) return { error: host.seatTexts.noMachineLinked(nothing) }
-    const machine = reader.machineNamed(named)
-    return machine ? { reader, machine } : { error: host.seatTexts.noMachineNamed(named, nothing) }
-  }
 
   const tools: CentraluTools = {
 
 
 
-    // A new project (#515), behind a card in the Assistant's own slot where one is needed (`ProjectCreation.createProjectAsked`)
-    createProject: async (spec, signal) => {
-      const there = machineNamed(spec.machine, 'made')
-      if (there && 'error' in there) return { ok: false, error: there.error }
-      if (there) return host.createProjectOnMachine(assistantId, there.reader, there.machine, { name: spec.name, parent: spec.parent, source: spec.source }, signal)
-      return host.createProjectAsked(assistantId, { name: spec.name, parent: spec.parent, source: spec.source }, signal)
-    },
 
-    /*
-     * An existing folder as a project (#1220), made only once the person allows the card this raises in the
-     * Assistant's own slot; `machine` is resolved as create_project resolves it.
-     */
-    addProject: async (spec, signal) => {
-      const there = machineNamed(spec.machine, 'added')
-      if (there && 'error' in there) return { ok: false, error: there.error }
-      if (there) return host.addFolderOnMachine(assistantId, there.reader, there.machine, spec.path, signal)
-      return host.addFolderAsked(assistantId, spec.path, signal)
-    },
 
 
     // Changes to the linked machines (#1219), behind the person's card where they change a machine or this computer's reach
