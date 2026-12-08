@@ -96,9 +96,11 @@ export type MachineTexts = {
   withdrawn: string
 }
 
-/** What the machine commands reach of the sessions: its cards, its notices, and the words of their answers */
-export type MachineFlowHost = { readonly askChange: AskChange; readonly machineTexts: MachineTexts } &
-  Pick<MailSessionsView, 'notice'>
+/** What the machine commands reach of the sessions: its cards, and the words of their answers */
+export type MachineFlowHost = { readonly askChange: AskChange; readonly machineTexts: MachineTexts }
+
+/** Where a session's notice goes: the mail module's view, as the assembly hands it */
+export type MachineNotices = () => { readonly view: Pick<MailSessionsView, 'notice'> }
 
 /** How long install_machine waits for the install or update before it answers that it is still under way (#1399) */
 const UPDATE_ANSWER_MS = 200_000
@@ -128,7 +130,10 @@ export class MachineFlow {
   /** The links, once the machines' runtime makes them (machines/host-runtime.ts) */
   readonly ops = later<MachineOps>('the links')
 
-  constructor(private readonly host: MachineFlowHost) {}
+  constructor(
+    private readonly host: MachineFlowHost,
+    private readonly mail: MachineNotices,
+  ) {}
 
   private get texts(): MachineTexts {
     return this.host.machineTexts
@@ -368,7 +373,7 @@ export class MachineFlow {
 
   /** Tells the session that called how an update it was answered "still under way" for ended */
   private tellEnd(sessionId: string, text: string): void {
-    this.host.notice(sessionId, text)
+    this.mail().view.notice(sessionId, text)
   }
 
   /** A linked machine by id or by the name the person gave it, case aside; the refusal names the way to list them */

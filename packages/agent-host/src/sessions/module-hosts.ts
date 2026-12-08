@@ -5,13 +5,6 @@ import type { PreferencesDeps } from '../preferences/port.js'
 import type { ProjectsDeps } from '../projects/port.js'
 import type { UpdatesDeps } from '../updates/port.js'
 import type { MachineInfo } from '@cc/protocol'
-import type { HostApps } from '../apps/port.js'
-import type { HostMachines } from '../machines/port.js'
-import type { MailPort, SessionMail } from '../mail/port.js'
-import type { HostPreferences, UiPreferenceStore } from '../preferences/port.js'
-import type { ProjectCreation, TrustFlow } from '../projects/port.js'
-import type { HostUpdates } from '../updates/port.js'
-import type { HostUsage } from '../usage/port.js'
 import type { SessionArchive } from './archive/index.js'
 import type { SessionAssistant } from './assistant/index.js'
 import type { SessionCards } from './cards/index.js'
@@ -19,31 +12,27 @@ import type { SessionHandoff } from './handoff/index.js'
 import type { LevelsAllowed } from './levels.js'
 import type { SessionCore } from './session-core.js'
 
-/** The module ports and the mail port the MCP module's tools call, as the sessions read them (`SessionsDeps.modules`) */
-export type ToolsModules = {
-  mailPort: () => MailPort | null
-  readonly mail: Pick<SessionMail, 'bodyRefusal'>
-  readonly appsModule: HostApps
-  readonly machines: HostMachines
-  readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings' | 'flow'>
-  readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>
-  readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'>
-  readonly proposals: SessionAssistant['proposals']
+/**
+ * What the MCP module's tools reach of the sessions (design §10): who a session is, the levels, the cards, the linked machines'
+ * list, and the Assistant's commands. The module ports its tools call come from the assembly, not from here
+ */
+export type ToolsHost = Pick<SessionCore, 'meta'> & {
+  readonly levelsAllowed: LevelsAllowed
+  readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
   machineList(): MachineInfo[]
+  readonly proposals: SessionAssistant['proposals']
   readonly handoffs: Pick<SessionHandoff, 'handoffSession'>
-  readonly projectCreation: Pick<ProjectCreation, 'createProjectWhere' | 'addFolderWhere'>
-  readonly trust: TrustFlow
   readonly archiveCommands: SessionArchive['trashFlow']
   readonly housekeeping: SessionArchive['housekeepingFlow']
 }
 
-/** What the MCP module is handed: the module ports its tools call, the cards and the rows it reads, and the person's level setting */
-export type ToolsHost = ToolsModules &
-  Pick<SessionCore, 'meta'> &
-  Pick<UiPreferenceStore, 'uiPreferences'> & { readonly levelsAllowed: LevelsAllowed; readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>; notice(sessionId: string, text: string): void }
+type EveryHost = ProjectsDeps['host'] & PreferencesDeps['host'] & UpdatesDeps['host'] & MachinesDeps['host'] & AppsDeps['host'] & MailDeps['host'] & ToolsHost
 
-/** Every module's host at once: what the sessions' parts give */
-type HostsSource = ProjectsDeps['host'] & PreferencesDeps['host'] & UpdatesDeps['host'] & MachinesDeps['host'] & AppsDeps['host'] & MailDeps['host'] & ToolsHost
+/** Each module's words, as the assembly hands them (tools/host-texts.ts `HOST_TEXTS.modules`): they never pass through the sessions' parts */
+export type ModuleTexts = Pick<EveryHost, 'creationTexts' | 'registryTexts' | 'trustTexts' | 'preferencesTexts' | 'updatesTexts' | 'machineTexts' | 'appCheckTexts' | 'appUpkeepTexts' | 'mailSessionTexts' | 'archiveTexts'>
+
+/** What the hosts below are read from of the sessions: the sessions' members each module's host names */
+export type ModuleHostsSource = Omit<EveryHost, keyof ModuleTexts>
 
 /**
  * What each module built over the sessions is handed (docs/architecture.md §2), and the MCP module: only the members its own host type
@@ -60,154 +49,126 @@ export type ModuleHosts = {
   readonly tools: ToolsHost
 }
 
-export function moduleHosts(parts: HostsSource): ModuleHosts {
+export function moduleHosts(source: ModuleHostsSource, texts: ModuleTexts): ModuleHosts {
   return {
     projects: {
-      appNamesMoved: (...a) => parts.appNamesMoved(...a),
-      appSessionMoved: (...a) => parts.appSessionMoved(...a),
+      appNamesMoved: (...a) => source.appNamesMoved(...a),
+      appSessionMoved: (...a) => source.appSessionMoved(...a),
       get appsHub() {
-        return parts.appsHub
+        return source.appsHub
       },
-      askChange: (...a) => parts.askChange(...a),
-      creationTexts: parts.creationTexts,
-      emit: (...a) => parts.emit(...a),
-      firstTool: (...a) => parts.firstTool(...a),
-      forgetProjectApps: (...a) => parts.forgetProjectApps(...a),
+      askChange: (...a) => source.askChange(...a),
+      creationTexts: texts.creationTexts,
+      emit: (...a) => source.emit(...a),
+      firstTool: (...a) => source.firstTool(...a),
+      forgetProjectApps: (...a) => source.forgetProjectApps(...a),
       get hostCards() {
-        return parts.hostCards
+        return source.hostCards
       },
-      levelsAllowed: (...a) => parts.levelsAllowed(...a),
+      levelsAllowed: (...a) => source.levelsAllowed(...a),
       get linkedReader() {
-        return parts.linkedReader
+        return source.linkedReader
       },
       get merges() {
-        return parts.merges
+        return source.merges
       },
-      meta: parts.meta,
-      onEvent: (...a) => parts.onEvent(...a),
-      refreshLaunchSettings: (...a) => parts.refreshLaunchSettings(...a),
-      registryTexts: parts.registryTexts,
-      store: parts.store,
-      trashWithProject: (...a) => parts.trashWithProject(...a),
-      trustTexts: parts.trustTexts,
-      userAppFolders: (...a) => parts.userAppFolders(...a),
-      window: (...a) => parts.window(...a),
-      worktreeRoot: parts.worktreeRoot,
-      writeSession: (...a) => parts.writeSession(...a),
+      meta: source.meta,
+      onEvent: (...a) => source.onEvent(...a),
+      refreshLaunchSettings: (...a) => source.refreshLaunchSettings(...a),
+      registryTexts: texts.registryTexts,
+      store: source.store,
+      trashWithProject: (...a) => source.trashWithProject(...a),
+      trustTexts: texts.trustTexts,
+      userAppFolders: (...a) => source.userAppFolders(...a),
+      window: (...a) => source.window(...a),
+      worktreeRoot: source.worktreeRoot,
+      writeSession: (...a) => source.writeSession(...a),
     },
     preferences: {
       get appsHub() {
-        return parts.appsHub
+        return source.appsHub
       },
-      askChange: (...a) => parts.askChange(...a),
-      emit: (...a) => parts.emit(...a),
-      levelsAllowed: (...a) => parts.levelsAllowed(...a),
-      preferencesTexts: parts.preferencesTexts,
-      store: parts.store,
+      askChange: (...a) => source.askChange(...a),
+      emit: (...a) => source.emit(...a),
+      levelsAllowed: (...a) => source.levelsAllowed(...a),
+      preferencesTexts: texts.preferencesTexts,
+      store: source.store,
       get turnContinue() {
-        return parts.turnContinue
+        return source.turnContinue
       },
-      window: (...a) => parts.window(...a),
+      window: (...a) => source.window(...a),
     },
     updates: {
       get apps() {
-        return parts.apps
+        return source.apps
       },
       get hostCards() {
-        return parts.hostCards
+        return source.hostCards
       },
-      meta: parts.meta,
-      updatesTexts: parts.updatesTexts,
+      meta: source.meta,
+      updatesTexts: texts.updatesTexts,
     },
     machines: {
-      askChange: (...a) => parts.askChange(...a),
-      machineTexts: parts.machineTexts,
-      notice: (...a) => parts.notice(...a),
+      askChange: (...a) => source.askChange(...a),
+      machineTexts: texts.machineTexts,
     },
     apps: {
-      adapters: parts.adapters,
-      appCheckTexts: parts.appCheckTexts,
-      appUpkeepTexts: parts.appUpkeepTexts,
+      adapters: source.adapters,
+      appCheckTexts: texts.appCheckTexts,
+      appUpkeepTexts: texts.appUpkeepTexts,
       get appsHub() {
-        return parts.appsHub
+        return source.appsHub
       },
-      archive: (...a) => parts.archive(...a),
-      archiveTexts: parts.archiveTexts,
-      askChange: (...a) => parts.askChange(...a),
-      createSession: (...a) => parts.createSession(...a),
-      isAppAgentSession: (...a) => parts.isAppAgentSession(...a),
-      listSessions: (...a) => parts.listSessions(...a),
-      meta: parts.meta,
-      nameOf: (...a) => parts.nameOf(...a),
-      rename: (...a) => parts.rename(...a),
-      store: parts.store,
-      window: (...a) => parts.window(...a),
+      archive: (...a) => source.archive(...a),
+      archiveTexts: texts.archiveTexts,
+      askChange: (...a) => source.askChange(...a),
+      createSession: (...a) => source.createSession(...a),
+      isAppAgentSession: (...a) => source.isAppAgentSession(...a),
+      listSessions: (...a) => source.listSessions(...a),
+      meta: source.meta,
+      nameOf: (...a) => source.nameOf(...a),
+      rename: (...a) => source.rename(...a),
+      store: source.store,
+      window: (...a) => source.window(...a),
     },
     mail: {
-      adapters: parts.adapters,
+      adapters: source.adapters,
       get closing() {
-        return parts.closing
+        return source.closing
       },
       get events() {
-        return parts.events
+        return source.events
       },
-      handles: parts.handles,
-      joinsRunningTurn: (...a) => parts.joinsRunningTurn(...a),
-      linkedChild: (...a) => parts.linkedChild(...a),
-      mailSessionTexts: parts.mailSessionTexts,
-      meta: parts.meta,
+      handles: source.handles,
+      joinsRunningTurn: (...a) => source.joinsRunningTurn(...a),
+      linkedChild: (...a) => source.linkedChild(...a),
+      mailSessionTexts: texts.mailSessionTexts,
+      meta: source.meta,
       get selfCompaction() {
-        return parts.selfCompaction
+        return source.selfCompaction
       },
       get tools() {
-        return parts.tools
+        return source.tools
       },
     },
     tools: {
-      get appsModule() {
-        return parts.appsModule
-      },
       get archiveCommands() {
-        return parts.archiveCommands
+        return source.archiveCommands
       },
       get handoffs() {
-        return parts.handoffs
+        return source.handoffs
       },
       get hostCards() {
-        return parts.hostCards
+        return source.hostCards
       },
       get housekeeping() {
-        return parts.housekeeping
+        return source.housekeeping
       },
-      levelsAllowed: (...a) => parts.levelsAllowed(...a),
-      machineList: (...a) => parts.machineList(...a),
-      get machines() {
-        return parts.machines
-      },
-      get mail() {
-        return parts.mail
-      },
-      mailPort: (...a) => parts.mailPort(...a),
-      meta: parts.meta,
-      notice: (...a) => parts.notice(...a),
-      get preferences() {
-        return parts.preferences
-      },
-      get projectCreation() {
-        return parts.projectCreation
-      },
+      levelsAllowed: (...a) => source.levelsAllowed(...a),
+      machineList: (...a) => source.machineList(...a),
+      meta: source.meta,
       get proposals() {
-        return parts.proposals
-      },
-      get trust() {
-        return parts.trust
-      },
-      uiPreferences: (...a) => parts.uiPreferences(...a),
-      get updates() {
-        return parts.updates
-      },
-      get usage() {
-        return parts.usage
+        return source.proposals
       },
     },
   }

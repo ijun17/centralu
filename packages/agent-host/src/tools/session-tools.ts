@@ -3,7 +3,7 @@ import type { AgentTools, AppsPort, LevelsAllowed, SessionCore, SessionsPort } f
 import { isAssistantKind, type MachineInfo, type SessionInfo } from '@cc/protocol'
 import type { SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../adapters/contract/tool-contract.js'
-import type { MailPort, MailSessionsView, SessionMail } from '../mail/port.js'
+import type { MailSessionsView, SessionMail } from '../mail/port.js'
 import type { GuideSeats } from './app-guide.js'
 import type { SessionCards } from '../sessions/cards/index.js'
 import type { ToolContext } from './context.js'
@@ -13,27 +13,28 @@ import { residentCost } from './tool-cost.js'
 import { runTool, servedTools } from './runner.js'
 
 /**
- * What a session's tools reach of the host besides the ports, each read when used, never kept: who a session is, the
- * person's level setting, its cards and notices, and the Assistant's centralu commands.
+ * What a session's tools reach of the sessions besides the ports, each read when used, never kept: who a session is, the
+ * person's levels, its cards, the linked machines' list, and the Assistant's centralu commands
  */
-export type SessionToolsHost = Pick<SessionCore, 'meta'> & Pick<UiPreferenceStore, 'uiPreferences'> & Pick<MailSessionsView, 'notice'> & {
+export type SessionToolsHost = Pick<SessionCore, 'meta'> & {
   readonly levelsAllowed: LevelsAllowed
   readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
-  /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
-  mailPort: () => MailPort | null
-  readonly mail: Pick<SessionMail, 'bodyRefusal'>
-  readonly machines: Pick<ToolContext['machines'], 'osOf'> & { readonly flow: ToolContext['machineFlow'] }
   machineList(): MachineInfo[]
-  readonly usage: ToolContext['usage']
-  readonly appsModule: ToolContext['appsModule'] & { readonly upkeep: ToolContext['appUpkeep'] }
-  readonly updates: { readonly asked: ToolContext['updates'] }
   readonly proposals: ToolContext['proposals']
   readonly handoffs: ToolContext['handoff']
-  readonly projectCreation: ToolContext['projects']
-  readonly trust: ToolContext['trust']
-  readonly preferences: { readonly flow: ToolContext['preferences'] }
   readonly archiveCommands: ToolContext['archive']
   readonly housekeeping: ToolContext['housekeeping']
+}
+
+/** The module ports a session's tools call (design §10), as the assembly hands them: read when a call runs */
+export type ToolModules = {
+  readonly mail: Pick<SessionMail, 'bodyRefusal'> & { readonly view: Pick<MailSessionsView, 'notice' | 'hooks'> }
+  readonly machines: Pick<ToolContext['machines'], 'osOf'> & { readonly flow: ToolContext['machineFlow'] }
+  readonly usage: ToolContext['usage']
+  readonly apps: ToolContext['appsModule'] & { readonly upkeep: ToolContext['appUpkeep'] }
+  readonly updates: { readonly asked: ToolContext['updates'] }
+  readonly projects: { readonly creation: ToolContext['projects']; readonly trust: ToolContext['trust'] }
+  readonly preferences: { readonly flow: ToolContext['preferences']; readonly store: Pick<UiPreferenceStore, 'uiPreferences'> }
 }
 
 /**
@@ -44,6 +45,7 @@ export class SessionTools implements AgentTools {
   constructor(
     private readonly host: SessionToolsHost,
     private readonly ports: { sessions: SessionsPort; apps: AppsPort },
+    private readonly modules: () => ToolModules,
   ) {}
 
   roleOf(sessionId: string): RoleName | null {
@@ -87,16 +89,17 @@ export class SessionTools implements AgentTools {
    * levels the person allows now (a later change is said by a refusal, as the description is not made again)
    */
   standingOf(m: Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): Standing {
-    return { level: m.level ?? null, levels: this.host.levelsAllowed(this.host.uiPreferences()), byApp: !!m.appId && !m.askedBy }
+    return { level: m.level ?? null, levels: this.host.levelsAllowed(this.modules().preferences.store.uiPreferences()), byApp: !!m.appId && !m.askedBy }
   }
 
   /** What one call of a tool by this session runs with, or null when the session is gone */
   context(sessionId: string, call: { signal?: AbortSignal; callId?: string; waitMs?: number } = {}): ToolContext | null {
     const role = this.roleOf(sessionId)
     if (!role) return null
-    const cards = { raised: (fn: () => void) => this.host.hostCards.watchRaised(sessionId, fn), notice: (text: string) => this.host.notice(sessionId, text) }
+    const m = this.modules()
+    const cards = { raised: (fn: () => void) => this.host.hostCards.watchRaised(sessionId, fn), notice: (text: string) => m.mail.view.notice(sessionId, text) }
     const me = { id: sessionId, projectId: this.host.meta.get(sessionId)?.projectId ?? null }
-    return { sessionId, role, me, mail: this.host.mailPort(), bodyRefusal: this.host.mail.bodyRefusal, machines: { list: () => this.host.machineList(), osOf: this.host.machines.osOf }, machineFlow: this.host.machines.flow, usage: this.host.usage, appsModule: this.host.appsModule, updates: this.host.updates.asked, proposals: this.host.proposals, handoff: this.host.handoffs, projects: this.host.projectCreation, trust: this.host.trust, preferences: this.host.preferences.flow, appUpkeep: this.host.appsModule.upkeep, archive: this.host.archiveCommands, housekeeping: this.host.housekeeping, ...this.ports, guide: guideSeats, cards, ...call }
+    return { sessionId, role, me, mail: m.mail.view.hooks.peek()?.mail ?? null, bodyRefusal: m.mail.bodyRefusal, machines: { list: () => this.host.machineList(), osOf: m.machines.osOf }, machineFlow: m.machines.flow, usage: m.usage, appsModule: m.apps, updates: m.updates.asked, proposals: this.host.proposals, handoff: this.host.handoffs, projects: m.projects.creation, trust: m.projects.trust, preferences: m.preferences.flow, appUpkeep: m.apps.upkeep, archive: this.host.archiveCommands, housekeeping: this.host.housekeeping, ...this.ports, guide: guideSeats, cards, ...call }
   }
 }
 

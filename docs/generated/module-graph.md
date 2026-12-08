@@ -155,7 +155,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | sessions/remote | 4 |
 | sessions | sessions/worktree | 9 |
 | sessions | updates | 4 |
-| sessions | usage | 5 |
+| sessions | usage | 4 |
 | sessions | window | 3 |
 | sessions/archive | apps | 2 |
 | sessions/archive | base/agents | 2 |
@@ -409,7 +409,7 @@ other's port is no cycle.
 | sessions | sessions/worktree port | 2 |
 | sessions | updates port | 4 |
 | sessions | usage | 3 |
-| sessions | usage port | 2 |
+| sessions | usage port | 1 |
 | sessions | window | 13 |
 | sessions port | sessions | 17 |
 | sessions/archive port | sessions | 6 |

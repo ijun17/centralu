@@ -4,17 +4,17 @@ import { TurnContinue } from './turn-continue.js'
 import { apiAnswers } from './api-answers.js'
 import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
-import type { HostMachines, MachineFlowHost } from '../machines/port.js'
-import type { HostPreferences, PreferencesFlowHost, UiPreferenceStoreHost } from '../preferences/port.js'
-import type { ProjectCreationHost, ProjectDeletionHost, ProjectRegistryHost, SessionProjects, TrustFlowHost } from '../projects/port.js'
+import type { HostMachines } from '../machines/port.js'
+import type { HostPreferences } from '../preferences/port.js'
+import type { SessionProjects } from '../projects/port.js'
 import { windowCalls, type WindowRpc } from './window-rpc.js'
 import type { Later } from '../kernel/later.js'
-import type { HostUpdates, UpdatesAskedHost } from '../updates/port.js'
+import type { HostUpdates } from '../updates/port.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 import { localApps, type LocalPortsHost } from './local-ports.js'
 import { wire as wireRemote, type AcrossHost, type LinkedHostHost, type RemoteAgentsHost, type SessionRemote } from './remote/index.js'
 import type { AgentTools, AppsPort, SessionsPort } from './ports.js'
-import type { MailSessionsHost, SessionMail } from '../mail/port.js'
+import type { SessionMail } from '../mail/port.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
 import { TurnInputs, type TurnInputsHost } from './turn-inputs.js'
@@ -43,14 +43,14 @@ import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './ha
 import { wire as wireChildren, type ChildrenDeps, type SessionChildren } from './children/index.js'
 import { EventsOut, SessionTable, type SessionCore } from './session-core.js'
 import { SessionAccess } from './session-access.js'
-import { moduleHosts, type ModuleHosts, type ToolsHost, type ToolsModules } from './module-hosts.js'
+import { moduleHosts, type ModuleHosts, type ModuleHostsSource, type ModuleTexts, type ToolsHost } from './module-hosts.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { wire as wireWorktree, type SessionWorktree, type WorktreeHost } from './worktree/index.js'
 import { wire as wireCards, type HostCardsHost, type SessionCards } from './cards/index.js'
 import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
 import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
-import type { AppSessionsHost, AppUpkeepFlowHost, HostApps } from '../apps/port.js'
+import type { HostApps } from '../apps/port.js'
 import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type SessionArchive } from './archive/index.js'
 
 /**
@@ -58,7 +58,7 @@ import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type Ses
  * module writes (tools/), and the MCP module itself over the ports. The sessions module imports neither
  */
 export type SessionsWiring<T extends AgentTools = AgentTools> = {
-  texts: { parts: Pick<SessionsParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'creationTexts' | 'registryTexts' | 'updatesTexts' | 'mailSessionTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'appCheckTexts' | 'runStatusSpec' | 'archiveTexts' | 'trustTexts' | 'appUpkeepTexts' | 'preferencesTexts' | 'machineTexts'>; housekeeping: HousekeepingTexts; compact: CompactTexts }
+  texts: { parts: Pick<SessionsParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'runStatusSpec' | 'archiveTexts'>; modules: ModuleTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
   tools(host: ToolsHost, ports: { sessions: SessionsPort; apps: AppsPort }): T
 }
 
@@ -117,9 +117,12 @@ export type SessionsDeps<T extends AgentTools = AgentTools> = SessionsWiring<T> 
   sleepAfterMs?: string
 }
 
-/** What the modules built over the sessions reach of them (`SessionsModule.parts`): every module's host type at once */
-export type SessionsParts = ToolsModules & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
+/**
+ * What the sessions' own files are built from (`SessionsModule.parts`): their host types at once. Files inside sessions/ are the
+ * module's own, so they share it, as an app's files do; nothing outside sessions/ takes it (sessions/module-hosts.ts)
+ */
+export type SessionsParts = HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & ToolQueriesHost &
+  SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost
 
 /** The sessions module as the assembly and the tests reach it */
 export type SessionsModule<T extends AgentTools = AgentTools> = {
@@ -205,16 +208,15 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const table = new SessionTable()
   const { handles, meta } = table
   /**
-   * What the modules built over the sessions reach of them (#428), one object for all of them. Each module's own host type
-   * (`HandoffFlowHost`, `HostCardsHost`, `RemoteAgentsHost`, …) picks what it may use; this is the one place that says how each
-   * name reaches the sessions. Its fields are getters or calls, read when used and never kept: what they read is made below
+   * What the sessions' own files are built from (#428), one object for all of them, and the sessions' objects that
+   * `moduleHosts` gives the other modules' hosts. Each own file's host type (`HandoffFlowHost`, `HostCardsHost`, `RemoteAgentsHost`, …)
+   * picks what it may use; this is the one place that says how each name reaches the sessions. Its fields are getters or calls, read when used and never kept: what they read is made below
    */
-  const parts: SessionsParts = {
+  const parts: SessionsParts & ModuleHostsSource = {
     get adapters() {
       return adapters
     },
     interrupt: (id) => inputs.interrupt(id),
-    mailPort: () => modules().mail.view.hooks.peek()?.mail ?? null,
     roleMoved: (toId) => modules().mail.view.hooks.peek()?.roleMoved?.(toId),
     compactEvent: (e, ended) => context.observe(e, ended),
     applyStateHint: (...a) => events.applyStateHint(...a),
@@ -226,9 +228,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
     get appsModule() {
       return modules().apps
-    },
-    get machines() {
-      return modules().machines
     },
     get preferences() {
       return modules().preferences
@@ -252,9 +251,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
     get linkedMail() {
       return modules().mail.view.linkedMail
-    },
-    get usage() {
-      return modules().usage
     },
     get cacheLedger() {
       return modules().usage.ledger
@@ -509,12 +505,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get handoffs() {
       return handoffs
     },
-    get projectCreation() {
-      return modules().projects.creation
-    },
-    get trust() {
-      return modules().projects.trust
-    },
     get archiveCommands() {
       return archive.trashFlow
     },
@@ -543,7 +533,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
   }
 
-  const hosts = moduleHosts(parts)
+  const hosts = moduleHosts(parts, deps.texts.modules)
   const tenure = new HostTenure(parts)
   const toolRegistry = new ToolRegistry(parts)
   const launchInputs = new LaunchInputs(parts)

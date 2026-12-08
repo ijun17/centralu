@@ -45,7 +45,7 @@ export type Host = SessionsModule<SessionTools> & {
  * the modules built over the sessions' parts, which the sessions reach in turn
  */
 export function wireHost(deps: HostDeps): Host {
-  const sessions: SessionsModule<SessionTools> = wireSessions({ ...deps, texts: HOST_TEXTS, tools: (host, ports) => new SessionTools(host, ports), modules: () => modules })
+  const sessions: SessionsModule<SessionTools> = wireSessions({ ...deps, texts: HOST_TEXTS, tools: (host, ports) => new SessionTools(host, ports, () => modules), modules: () => modules })
   const { store, adapters } = deps
   const { hosts, table, toolRegistry } = sessions
   const projects = wireProjects({ host: hosts.projects, apps: () => modules.apps, files: { session: (sessionId) => table.meta.get(sessionId), store, emit: (e) => hosts.projects.emit(e) } })
@@ -62,7 +62,7 @@ export function wireHost(deps: HostDeps): Host {
     }),
     preferences: wirePreferences({ host: hosts.preferences }),
     updates: wireUpdates({ host: hosts.updates }),
-    machines: wireMachines({ host: hosts.machines }),
+    machines: wireMachines({ host: hosts.machines, mail: () => modules.mail }),
     apps: wireApps({ host: hosts.apps, projects, mail: () => modules.mail }),
     mail: wireMail({ host: hosts.mail }),
   }
