@@ -4,7 +4,6 @@ import type { HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest }
 import type { Store } from '../../dev-services/store.js'
 import type { SessionTexts } from '../session-texts.js'
 import type { MachineAnswer, MachineRequest } from '../../machines/port.js'
-import type { PreferencesAnswer, PreferencesRequest } from '../../preferences/port.js'
 import type { AppUpkeepAnswer, AppUpkeepRequest } from '../../apps/port.js'
 import { staleSessionHint } from '../stale-session-id.js'
 import { readable } from '../session-reads.js'
@@ -28,8 +27,6 @@ export type AssistantSeatHost = Pick<ProjectRegistry, 'projectTrusted'> & { read
   emit(e: NormalizedEvent): void
   /** The machine commands (#1219): `MachineFlow.run`, with the Assistant as the session its cards stand in */
   machineRequest(sessionId: string, req: MachineRequest, signal?: AbortSignal): Promise<MachineAnswer>
-  /** The preference commands (#1219): `PreferencesFlow.run`, with the Assistant as the session its card stands in */
-  preferencesRequest(sessionId: string, req: PreferencesRequest, signal?: AbortSignal): Promise<PreferencesAnswer>
   /** The session archive commands (#1219): `TrashFlow.run`, with the Assistant as the session its cards stand in */
   trashRequest(sessionId: string, req: TrashRequest, signal?: AbortSignal): Promise<ArchiveAnswer>
   /** The app upkeep commands (#1219): `AppUpkeepFlow.run`, with the Assistant as the session its card stands in */
@@ -68,9 +65,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
 
     // Changes to the linked machines (#1219), behind the person's card where they change a machine or this computer's reach
     machine: async (req, signal) => host.machineRequest(assistantId, req, signal),
-
-    // The preferences (#1219), through the window's own calls
-    preferences: async (req, signal) => host.preferencesRequest(assistantId, req, signal),
 
     // The session archive (#1219): deleting for good waits for the person's card
     trash: async (req, signal) => host.trashRequest(assistantId, req, signal),

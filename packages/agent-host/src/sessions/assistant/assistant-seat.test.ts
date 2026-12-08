@@ -47,7 +47,6 @@ beforeEach(() => {
     sessionTexts: SESSION_TEXTS,
     projectLookupTexts: PROJECT_LOOKUP_TEXTS,
     machineRequest: vi.fn(),
-    preferencesRequest: vi.fn(),
     trashRequest: vi.fn(),
     appUpkeepRequest: vi.fn(),
     housekeepingRequest: vi.fn(),

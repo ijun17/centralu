@@ -1,9 +1,7 @@
 import { HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
-import type { PreferenceChanges, PreferencesRequest } from '../adapters/contract.js'
+import type { PreferenceChanges } from '../adapters/contract.js'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
-import { callWindow, issuesOf, type WindowRpc, withWindow } from '../sessions/window-rpc.js'
-
-export type { PreferencesRequest }
+import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 
 export type PreferencesAnswer = { ok: true; text: string } | { ok: false; error: string }
 
@@ -77,8 +75,27 @@ export type PreferencesTexts = {
   restarted(restarted: readonly string[], busy: readonly string[]): string
 }
 
-/** What the preference commands reach of the session manager: its cards, and the words of their answers */
-export type PreferencesFlowHost = { readonly askChange: AskChange; readonly levelsAllowed: LevelsAllowed; readonly preferencesTexts: PreferencesTexts }
+/** The window's calls the preference commands make, and no others */
+export type PreferencesMethod =
+  | 'prefs.get'
+  | 'prefs.set'
+  | 'themes.list'
+  | 'themes.save'
+  | 'themes.remove'
+  | 'agents.sleepPolicy'
+  | 'agents.setSleepPolicy'
+  | 'updates.status'
+  | 'updates.setAuto'
+  | 'updates.setAutoApply'
+  | 'agents.versions'
+  | 'agents.setAutoApplyVersions'
+  | 'agents.applyVersions'
+  | 'agents.detect'
+  | 'agents.models'
+type Calls = WindowCalls<PreferencesMethod>
+
+/** What the preference commands reach of the session manager: the window, its cards, and the words of their answers */
+export type PreferencesFlowHost = { readonly window: WindowPort<PreferencesMethod>; readonly askChange: AskChange; readonly levelsAllowed: LevelsAllowed; readonly preferencesTexts: PreferencesTexts }
 
 
 /** The card for turning automatic updates on (see the comment where it is asked) */
@@ -105,275 +122,270 @@ const FOLDED_GROUPS_MAX = 500
  * switch for the same reason (docs/agent-host/lifecycle/updates.md). Turning it off, and every other switch, acts at once.
  */
 export class PreferencesFlow {
-  private rpc: WindowRpc | null = null
-
   constructor(private readonly host: PreferencesFlowHost) {}
 
   private get texts(): PreferencesTexts {
     return this.host.preferencesTexts
   }
 
-  useRpc(rpc: WindowRpc): void {
-    this.rpc = rpc
-  }
-
-  async run(sessionId: string, req: PreferencesRequest, signal?: AbortSignal): Promise<PreferencesAnswer> {
-    return withWindow(this.rpc, this.texts.noWindow, async (rpc) => {
-      if (req.action === 'get') return this.get(rpc, req.themeFile)
-      if (req.action === 'apply_agent_versions') return this.applyVersions(rpc)
-      return this.set(rpc, sessionId, req.changes, signal)
-    })
+  /** A command against the window: refused without one, a thrown error answered with its message */
+  private windowed(run: (call: Calls) => Promise<PreferencesAnswer>): Promise<PreferencesAnswer> {
+    return withWindow(this.host.window(), this.texts.noWindow, run)
   }
 
   /** Every setting Settings shows, one line each; a part the host cannot read says so, and the rest still answers */
-  private async get(rpc: WindowRpc, themeFile?: string): Promise<PreferencesAnswer> {
-    const [prefs, themes, sleep, updates, versions] = await Promise.allSettled([
-      callWindow(rpc, 'prefs.get', {}),
-      callWindow(rpc, 'themes.list', {}),
-      callWindow(rpc, 'agents.sleepPolicy', {}),
-      callWindow(rpc, 'updates.status', { force: false }),
-      callWindow(rpc, 'agents.versions', { force: false }),
-    ])
-    if (prefs.status === 'rejected') return { ok: false, error: this.texts.unread(prefs.reason instanceof Error ? prefs.reason.message : String(prefs.reason)) }
-    const value = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === 'fulfilled' ? r.value : null)
-    const files = value(themes)
-    const text = this.texts.settings({
-      prefs: prefs.value, levels: this.host.levelsAllowed(prefs.value), choices: pickableThemes(files ?? []), files, ...(themeFile ? { themeFile } : {}), sleep: value(sleep), updates: value(updates), versions: value(versions),
+  get(themeFile?: string): Promise<PreferencesAnswer> {
+    return this.windowed(async (call) => {
+      const [prefs, themes, sleep, updates, versions] = await Promise.allSettled([
+        call('prefs.get', {}),
+        call('themes.list', {}),
+        call('agents.sleepPolicy', {}),
+        call('updates.status', { force: false }),
+        call('agents.versions', { force: false }),
+      ])
+      if (prefs.status === 'rejected') return { ok: false, error: this.texts.unread(prefs.reason instanceof Error ? prefs.reason.message : String(prefs.reason)) }
+      const value = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === 'fulfilled' ? r.value : null)
+      const files = value(themes)
+      const text = this.texts.settings({
+        prefs: prefs.value, levels: this.host.levelsAllowed(prefs.value), choices: pickableThemes(files ?? []), files, ...(themeFile ? { themeFile } : {}), sleep: value(sleep), updates: value(updates), versions: value(versions),
+      })
+      return { ok: true, text }
     })
-    return { ok: true, text }
   }
 
-  private async set(rpc: WindowRpc, sessionId: string, changes: PreferenceChanges, signal?: AbortSignal): Promise<PreferencesAnswer> {
-    // Everything that can be known first is refused before anything changes
-    const patch: Record<string, unknown> = {}
-    let theme: ThemeChoice | null = null
-    const done: string[] = []
-    const failed: string[] = []
-    const modelWarnings: string[] = []
-    /*
-     * Every check comes first and the theme file is written last, so a refused call leaves nothing behind. A theme named in
-     * the same call as the file that makes it cannot be looked up yet: it is looked up after the write (a miss then is a
-     * partial success, said so).
-     */
-    const file = changes.themeFile
-    if (file !== undefined) {
-      const bad = this.themeFileRefusal(file)
-      if (bad) return { ok: false, error: bad }
-      // A preset's id is not taken by a new file (#2214); a file stored under it already is edited in place
-      const named = file.id?.trim()
-      if (named && isPresetThemeId(named) && !(await callWindow(rpc, 'themes.list', {})).some((f) => f.id === named)) return { ok: false, error: this.texts.presetId(named) }
-    }
-    if (changes.theme !== undefined) {
-      const found = await this.theme(rpc, changes.theme)
-      const wanted = changes.theme.trim().toLowerCase()
-      const madeHere = file !== undefined && (file.name.trim().toLowerCase() === wanted || (await this.idOfFile(rpc, file)) === wanted)
-      if (typeof found === 'string' && !madeHere) return { ok: false, error: found }
-    }
-    if (changes.textSize !== undefined) {
-      if (!Number.isFinite(changes.textSize)) return { ok: false, error: this.texts.textSize }
-      patch.textSize = nearestTextSize(changes.textSize)
-    }
-    for (const key of ['bodyFont', 'codeFont'] as const) {
-      const value = changes[key]
-      if (value === undefined) continue
-      if (HIDDEN_CHARS.test(value)) return { ok: false, error: this.texts.fontHidden(key) }
-      patch[key] = value.trim()
-    }
-    if (changes.agentModels !== undefined) {
-      const merged = await this.mergedAgentModels(rpc, changes.agentModels)
-      if (typeof merged === 'string') return { ok: false, error: merged }
-      patch.agentModels = merged.models
-      modelWarnings.push(...merged.warnings)
-    }
-    if (changes.lineHeight !== undefined) patch.lineHeight = changes.lineHeight
-    if (changes.sendWithModifierEnter !== undefined) patch.sendWithModifierEnter = changes.sendWithModifierEnter
-    if (changes.continueAfterLimit !== undefined) patch.continueAfterLimit = changes.continueAfterLimit
-    if (changes.continueOnNetwork !== undefined) patch.continueOnNetwork = changes.continueOnNetwork
-    if (changes.foldedGroups !== undefined) {
-      const keys = await this.foldedKeys(rpc, changes.foldedGroups)
-      if (typeof keys === 'string') return { ok: false, error: keys }
-      patch.foldedGroups = keys
-    }
-    const parsed = UiPreferencesPatch.safeParse(patch)
-    if (!parsed.success) return { ok: false, error: this.texts.issues(issuesOf(parsed.error)) }
-    const sleep = changes.idleSleepMinutes
-    if (sleep !== undefined && sleep !== 'never' && !(Number.isInteger(sleep) && sleep > 0)) {
-      return { ok: false, error: this.texts.idleSleep }
-    }
+  set(sessionId: string, changes: PreferenceChanges, signal?: AbortSignal): Promise<PreferencesAnswer> {
+    return this.windowed(async (call) => {
+      // Everything that can be known first is refused before anything changes
+      const patch: Record<string, unknown> = {}
+      let theme: ThemeChoice | null = null
+      const done: string[] = []
+      const failed: string[] = []
+      const modelWarnings: string[] = []
+      /*
+       * Every check comes first and the theme file is written last, so a refused call leaves nothing behind. A theme named in
+       * the same call as the file that makes it cannot be looked up yet: it is looked up after the write (a miss then is a
+       * partial success, said so).
+       */
+      const file = changes.themeFile
+      if (file !== undefined) {
+        const bad = this.themeFileRefusal(file)
+        if (bad) return { ok: false, error: bad }
+        // A preset's id is not taken by a new file (#2214); a file stored under it already is edited in place
+        const named = file.id?.trim()
+        if (named && isPresetThemeId(named) && !(await call('themes.list', {})).some((f) => f.id === named)) return { ok: false, error: this.texts.presetId(named) }
+      }
+      if (changes.theme !== undefined) {
+        const found = await this.theme(call, changes.theme)
+        const wanted = changes.theme.trim().toLowerCase()
+        const madeHere = file !== undefined && (file.name.trim().toLowerCase() === wanted || (await this.idOfFile(call, file)) === wanted)
+        if (typeof found === 'string' && !madeHere) return { ok: false, error: found }
+      }
+      if (changes.textSize !== undefined) {
+        if (!Number.isFinite(changes.textSize)) return { ok: false, error: this.texts.textSize }
+        patch.textSize = nearestTextSize(changes.textSize)
+      }
+      for (const key of ['bodyFont', 'codeFont'] as const) {
+        const value = changes[key]
+        if (value === undefined) continue
+        if (HIDDEN_CHARS.test(value)) return { ok: false, error: this.texts.fontHidden(key) }
+        patch[key] = value.trim()
+      }
+      if (changes.agentModels !== undefined) {
+        const merged = await this.mergedAgentModels(call, changes.agentModels)
+        if (typeof merged === 'string') return { ok: false, error: merged }
+        patch.agentModels = merged.models
+        modelWarnings.push(...merged.warnings)
+      }
+      if (changes.lineHeight !== undefined) patch.lineHeight = changes.lineHeight
+      if (changes.sendWithModifierEnter !== undefined) patch.sendWithModifierEnter = changes.sendWithModifierEnter
+      if (changes.continueAfterLimit !== undefined) patch.continueAfterLimit = changes.continueAfterLimit
+      if (changes.continueOnNetwork !== undefined) patch.continueOnNetwork = changes.continueOnNetwork
+      if (changes.foldedGroups !== undefined) {
+        const keys = await this.foldedKeys(call, changes.foldedGroups)
+        if (typeof keys === 'string') return { ok: false, error: keys }
+        patch.foldedGroups = keys
+      }
+      const parsed = UiPreferencesPatch.safeParse(patch)
+      if (!parsed.success) return { ok: false, error: this.texts.issues(issuesOf(parsed.error)) }
+      const sleep = changes.idleSleepMinutes
+      if (sleep !== undefined && sleep !== 'never' && !(Number.isInteger(sleep) && sleep > 0)) {
+        return { ok: false, error: this.texts.idleSleep }
+      }
 
-    let written: ThemeFileEntry | null = null
-    if (file !== undefined) {
-      try {
-        const saved = await callWindow(rpc, 'themes.save', { id: file.id?.trim() || null, content: { name: file.name.trim(), base: file.base, tokens: file.tokens } })
-        written = saved
-        done.push(this.texts.themeFileWritten(saved))
-      } catch (e) {
-        return { ok: false, error: errorMessage(e) }
-      }
-    }
-    let toApply = parsed.data
-    if (changes.theme !== undefined) {
-      // The name of the file made in this call is that file's, also when a preset has the same name (#2214): its id, not the name, is looked up
-      const found = await this.theme(rpc, written && changes.theme.trim().toLowerCase() === written.name.toLowerCase() ? written.id : changes.theme)
-      if (typeof found === 'string') failed.push(this.texts.themeNotPicked(found))
-      else {
-        theme = found
-        patch.themeMode = found.base
-        patch[found.base === 'dark' ? 'themeDark' : 'themeLight'] = found.id
-        // The ids come from the themes the window lists and the base is dark or light, so the patch still holds
-        toApply = UiPreferencesPatch.parse(patch)
-      }
-    }
-
-    const attempt = async (part: PreferencePart, run: () => Promise<string>) => {
-      try {
-        done.push(await run())
-      } catch (e) {
-        failed.push(this.texts.failed(part, errorMessage(e)))
-      }
-    }
-
-    if (Object.keys(patch).length) {
-      await attempt('appearance', async () => {
-        const now = await callWindow(rpc, 'prefs.set', { patch: toApply })
-        return [this.texts.appearance(now, Object.keys(patch), theme), ...modelWarnings].join(' ')
-      })
-    }
-    // The notification switches (#1306): only those named change, merged into the host's record one by one
-    const switches: Record<string, boolean> = Object.fromEntries(Object.entries(changes.notifications ?? {}).filter(([, v]) => v !== undefined))
-    /*
-     * Turning off what tells the person a card waits asks first: the Assistant would be choosing what the person stops
-     * hearing about. That is the notification for an approval, and the sound, which is how it reaches someone who is away
-     * (notices.ts alerts through the sound; the OS banner path does not reach them), so turning the sound off counts while an
-     * approval would still notify. Turning them on, and every other switch, asks nothing. A denial keeps them as they were,
-     * and the other switches of the call still change. A switch already off is no change.
-     */
-    if (switches.approval === false || switches.sound === false) {
-      let current: Partial<Record<'approval' | 'sound', boolean>> = {}
-      try {
-        current = notifyPolicyOf(await callWindow(rpc, 'prefs.get', {}))
-      } catch {
-        /* unread: treated as on, so it asks */
-      }
-      // One already off needs no write, and none is made: nothing the card did not name goes out after it
-      const turning = switches.approval === false && current.approval !== false
-      if (switches.approval === false && !turning) delete switches.approval
-      const muting = switches.sound === false && current.sound !== false
-      if (switches.sound === false && !muting) delete switches.sound
-      // The sound counts while an approval notifies now: off with it in one call, the card names both
-      const silences = muting && current.approval !== false
-      if (turning || silences) {
-        const stop = turning
-          ? 'Stop the "awaiting approval" notification? Centralu would no longer show a notice or play a sound when an agent waits for your approval, ' +
-            'so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.'
-          : ''
-        const sound = silences
-          ? turning
-            ? ' The sound is also turned off, and the sound is how an approval reaches you when you are away.'
-            : 'Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.'
-          : ''
-        const refused = await this.ask(sessionId, stop + sound, signal, turning && silences ? 'approvalAndSound' : turning ? 'approval' : 'sound')
-        if (refused) {
-          failed.push(this.texts.failed('notifications', refused))
-          delete switches.approval
-          // With an approval still notifying, the sound stays on too: off, it would silence it
-          if (silences) delete switches.sound
-        }
-      }
-      // An approval no longer notifies: the sound goes off with nothing to silence, and nothing asks
-    }
-    if (Object.keys(switches).length) {
-      await attempt('notifications', async () => {
-        return this.texts.notifications(notifyPolicyOf(await callWindow(rpc, 'prefs.set', { patch: { notifyPolicy: switches } })))
-      })
-    }
-    // When agents compact (#1376): reversible and only theirs to read, so no card; applies to a session's next process start
-    const compact = Object.fromEntries(Object.entries(changes.autoCompact ?? {}).filter(([, v]) => v !== undefined))
-    if (Object.keys(compact).length) {
-      await attempt('autoCompact', async () => {
-        const checked = UiPreferencesPatch.safeParse({ autoCompact: compact })
-        if (!checked.success) throw new Error(this.texts.issues(issuesOf(checked.error)))
-        return this.texts.autoCompact(autoCompactOf(await callWindow(rpc, 'prefs.set', { patch: checked.data })))
-      })
-    }
-    if (sleep !== undefined) {
-      await attempt('idleSleep', async () => {
-        const now = await callWindow(rpc, 'agents.setSleepPolicy', { afterMinutes: sleep === 'never' ? null : sleep })
-        return this.texts.idleSleepNow(now.afterMinutes)
-      })
-    }
-    /*
-     * "Automatic updates" (owner decision 2026-10-20): one setting over the two stored switches, checking (`updates.setAuto`)
-     * and installing and applying when idle (`updates.setAutoApply`). Code arrives unasked once both are on, so turning it on
-     * asks unless both are on already (unread counts as off, so it asks). Turning it off asks nothing, and turns installing
-     * off first, so a check landing between the two calls installs nothing. Both setters are called either way (each does
-     * nothing when already so): a card may stand for minutes, and what was read before it may have changed. Checking goes on
-     * first, so its check finds the release before installing is on to take it. (docs/agent-host/lifecycle/updates.md)
-     */
-    if (changes.autoUpdate !== undefined) {
-      const on = changes.autoUpdate
-      let go = true
-      if (on) {
-        let both = false
+      let written: ThemeFileEntry | null = null
+      if (file !== undefined) {
         try {
-          const before = await callWindow(rpc, 'updates.status', { force: false })
-          both = before.auto && before.autoApply
-        } catch {
-          /* unread: asked as if off */
+          const saved = await call('themes.save', { id: file.id?.trim() || null, content: { name: file.name.trim(), base: file.base, tokens: file.tokens } })
+          written = saved
+          done.push(this.texts.themeFileWritten(saved))
+        } catch (e) {
+          return { ok: false, error: errorMessage(e) }
         }
-        if (both) {
-          done.push(this.texts.autoUpdatesOn)
-          go = false
-        } else {
-          const refused = await this.ask(sessionId, UPDATE_CARD, signal, 'update')
+      }
+      let toApply = parsed.data
+      if (changes.theme !== undefined) {
+        // The name of the file made in this call is that file's, also when a preset has the same name (#2214): its id, not the name, is looked up
+        const found = await this.theme(call, written && changes.theme.trim().toLowerCase() === written.name.toLowerCase() ? written.id : changes.theme)
+        if (typeof found === 'string') failed.push(this.texts.themeNotPicked(found))
+        else {
+          theme = found
+          patch.themeMode = found.base
+          patch[found.base === 'dark' ? 'themeDark' : 'themeLight'] = found.id
+          // The ids come from the themes the window lists and the base is dark or light, so the patch still holds
+          toApply = UiPreferencesPatch.parse(patch)
+        }
+      }
+
+      const attempt = async (part: PreferencePart, run: () => Promise<string>) => {
+        try {
+          done.push(await run())
+        } catch (e) {
+          failed.push(this.texts.failed(part, errorMessage(e)))
+        }
+      }
+
+      if (Object.keys(patch).length) {
+        await attempt('appearance', async () => {
+          const now = await call('prefs.set', { patch: toApply })
+          return [this.texts.appearance(now, Object.keys(patch), theme), ...modelWarnings].join(' ')
+        })
+      }
+      // The notification switches (#1306): only those named change, merged into the host's record one by one
+      const switches: Record<string, boolean> = Object.fromEntries(Object.entries(changes.notifications ?? {}).filter(([, v]) => v !== undefined))
+      /*
+       * Turning off what tells the person a card waits asks first: the Assistant would be choosing what the person stops
+       * hearing about. That is the notification for an approval, and the sound, which is how it reaches someone who is away
+       * (notices.ts alerts through the sound; the OS banner path does not reach them), so turning the sound off counts while an
+       * approval would still notify. Turning them on, and every other switch, asks nothing. A denial keeps them as they were,
+       * and the other switches of the call still change. A switch already off is no change.
+       */
+      if (switches.approval === false || switches.sound === false) {
+        let current: Partial<Record<'approval' | 'sound', boolean>> = {}
+        try {
+          current = notifyPolicyOf(await call('prefs.get', {}))
+        } catch {
+          /* unread: treated as on, so it asks */
+        }
+        // One already off needs no write, and none is made: nothing the card did not name goes out after it
+        const turning = switches.approval === false && current.approval !== false
+        if (switches.approval === false && !turning) delete switches.approval
+        const muting = switches.sound === false && current.sound !== false
+        if (switches.sound === false && !muting) delete switches.sound
+        // The sound counts while an approval notifies now: off with it in one call, the card names both
+        const silences = muting && current.approval !== false
+        if (turning || silences) {
+          const stop = turning
+            ? 'Stop the "awaiting approval" notification? Centralu would no longer show a notice or play a sound when an agent waits for your approval, ' +
+              'so an approval could go unnoticed while you are away. You can turn it back on in Settings, Notifications.'
+            : ''
+          const sound = silences
+            ? turning
+              ? ' The sound is also turned off, and the sound is how an approval reaches you when you are away.'
+              : 'Turn off the notification sound? The sound is how an approval reaches you when you are away; without it an approval shows a notice only, which you may not see. You can turn it back on in Settings, Notifications.'
+            : ''
+          const refused = await this.ask(sessionId, stop + sound, signal, turning && silences ? 'approvalAndSound' : turning ? 'approval' : 'sound')
           if (refused) {
-            failed.push(this.texts.failed('autoUpdates', refused))
+            failed.push(this.texts.failed('notifications', refused))
+            delete switches.approval
+            // With an approval still notifying, the sound stays on too: off, it would silence it
+            if (silences) delete switches.sound
+          }
+        }
+        // An approval no longer notifies: the sound goes off with nothing to silence, and nothing asks
+      }
+      if (Object.keys(switches).length) {
+        await attempt('notifications', async () => {
+          return this.texts.notifications(notifyPolicyOf(await call('prefs.set', { patch: { notifyPolicy: switches } })))
+        })
+      }
+      // When agents compact (#1376): reversible and only theirs to read, so no card; applies to a session's next process start
+      const compact = Object.fromEntries(Object.entries(changes.autoCompact ?? {}).filter(([, v]) => v !== undefined))
+      if (Object.keys(compact).length) {
+        await attempt('autoCompact', async () => {
+          const checked = UiPreferencesPatch.safeParse({ autoCompact: compact })
+          if (!checked.success) throw new Error(this.texts.issues(issuesOf(checked.error)))
+          return this.texts.autoCompact(autoCompactOf(await call('prefs.set', { patch: checked.data })))
+        })
+      }
+      if (sleep !== undefined) {
+        await attempt('idleSleep', async () => {
+          const now = await call('agents.setSleepPolicy', { afterMinutes: sleep === 'never' ? null : sleep })
+          return this.texts.idleSleepNow(now.afterMinutes)
+        })
+      }
+      /*
+       * "Automatic updates" (owner decision 2026-10-20): one setting over the two stored switches, checking (`updates.setAuto`)
+       * and installing and applying when idle (`updates.setAutoApply`). Code arrives unasked once both are on, so turning it on
+       * asks unless both are on already (unread counts as off, so it asks). Turning it off asks nothing, and turns installing
+       * off first, so a check landing between the two calls installs nothing. Both setters are called either way (each does
+       * nothing when already so): a card may stand for minutes, and what was read before it may have changed. Checking goes on
+       * first, so its check finds the release before installing is on to take it. (docs/agent-host/lifecycle/updates.md)
+       */
+      if (changes.autoUpdate !== undefined) {
+        const on = changes.autoUpdate
+        let go = true
+        if (on) {
+          let both = false
+          try {
+            const before = await call('updates.status', { force: false })
+            both = before.auto && before.autoApply
+          } catch {
+            /* unread: asked as if off */
+          }
+          if (both) {
+            done.push(this.texts.autoUpdatesOn)
             go = false
+          } else {
+            const refused = await this.ask(sessionId, UPDATE_CARD, signal, 'update')
+            if (refused) {
+              failed.push(this.texts.failed('autoUpdates', refused))
+              go = false
+            }
+          }
+        }
+        if (go) {
+          const steps: ['updates.setAuto' | 'updates.setAutoApply', boolean][] = on
+            ? [['updates.setAuto', true], ['updates.setAutoApply', true]]
+            : [['updates.setAutoApply', false], ['updates.setAuto', false]]
+          try {
+            let now: UpdateStatus | null = null
+            for (const [method, enabled] of steps) now = await call(method, { enabled })
+            if (now) done.push(this.texts.autoUpdates(now))
+          } catch (e) {
+            // Halfway is a change too: say which half is on now, when that can be read
+            const now = await call('updates.status', { force: false }).catch(() => null)
+            if (now) done.push(this.texts.autoUpdatesHalf(now))
+            failed.push(this.texts.failed('autoUpdates', errorMessage(e)))
           }
         }
       }
-      if (go) {
-        const steps: ['updates.setAuto' | 'updates.setAutoApply', boolean][] = on
-          ? [['updates.setAuto', true], ['updates.setAutoApply', true]]
-          : [['updates.setAutoApply', false], ['updates.setAuto', false]]
-        try {
-          let now: UpdateStatus | null = null
-          for (const [method, enabled] of steps) now = await callWindow(rpc, method, { enabled })
-          if (now) done.push(this.texts.autoUpdates(now))
-        } catch (e) {
-          // Halfway is a change too: say which half is on now, when that can be read
-          const now = await callWindow(rpc, 'updates.status', { force: false }).catch(() => null)
-          if (now) done.push(this.texts.autoUpdatesHalf(now))
-          failed.push(this.texts.failed('autoUpdates', errorMessage(e)))
-        }
+      if (changes.moveIdleSessionsToNewAgentCli !== undefined) {
+        const enabled = changes.moveIdleSessionsToNewAgentCli
+        await attempt('agentVersions', async () => {
+          const now = await call('agents.setAutoApplyVersions', { enabled })
+          return this.texts.agentVersions(now.autoApply)
+        })
       }
-    }
-    if (changes.moveIdleSessionsToNewAgentCli !== undefined) {
-      const enabled = changes.moveIdleSessionsToNewAgentCli
-      await attempt('agentVersions', async () => {
-        const now = await callWindow(rpc, 'agents.setAutoApplyVersions', { enabled })
-        return this.texts.agentVersions(now.autoApply)
-      })
-    }
 
-    if (changes.deleteThemeFile !== undefined) {
-      const id = changes.deleteThemeFile.trim()
-      await attempt('themeFile', async () => {
-        if (!ThemeId.safeParse(id).success) throw new Error(this.texts.notThemeFileId(id))
-        const { removed, keptAt } = await callWindow(rpc, 'themes.remove', { id })
-        if (!removed) throw new Error(this.texts.noThemeFile(id))
-        // A side that showed it goes back to its preset, as Settings does
-        const now = await callWindow(rpc, 'prefs.get', {})
-        const back: Record<string, string> = {}
-        if (now.themeDark === id) back.themeDark = 'dark'
-        if (now.themeLight === id) back.themeLight = 'light'
-        if (Object.keys(back).length) await callWindow(rpc, 'prefs.set', { patch: back })
-        return this.texts.themeFileRemoved(id, keptAt ?? '', Object.keys(back).length > 0)
-      })
-    }
+      if (changes.deleteThemeFile !== undefined) {
+        const id = changes.deleteThemeFile.trim()
+        await attempt('themeFile', async () => {
+          if (!ThemeId.safeParse(id).success) throw new Error(this.texts.notThemeFileId(id))
+          const { removed, keptAt } = await call('themes.remove', { id })
+          if (!removed) throw new Error(this.texts.noThemeFile(id))
+          // A side that showed it goes back to its preset, as Settings does
+          const now = await call('prefs.get', {})
+          const back: Record<string, string> = {}
+          if (now.themeDark === id) back.themeDark = 'dark'
+          if (now.themeLight === id) back.themeLight = 'light'
+          if (Object.keys(back).length) await call('prefs.set', { patch: back })
+          return this.texts.themeFileRemoved(id, keptAt ?? '', Object.keys(back).length > 0)
+        })
+      }
 
-    if (!done.length) return { ok: false, error: failed.join(' ') }
-    return { ok: true, text: this.texts.answer(done, failed) }
+      if (!done.length) return { ok: false, error: failed.join(' ') }
+      return { ok: true, text: this.texts.answer(done, failed) }
+    })
   }
 
   /**
@@ -381,7 +393,7 @@ export class PreferencesFlow {
    * folded ones last (the oldest fold is dropped past the cap, as the window drops it). The patch carries the whole list, since
    * a list cannot be patched by one entry. Or the sentence that says what is wrong with an id
    */
-  private async foldedKeys(rpc: WindowRpc, change: { fold?: string[]; unfold?: string[] }): Promise<string[] | string> {
+  private async foldedKeys(call: Calls, change: { fold?: string[]; unfold?: string[] }): Promise<string[] | string> {
     const keyOf = (id: string): string | null => {
       const ok = SessionId.safeParse(id.trim())
       return ok.success ? `session:${ok.data}` : null
@@ -392,7 +404,7 @@ export class PreferencesFlow {
     if (bad) return this.texts.notSessionId(bad[0])
     const drop = new Set(unfold.map(([, key]) => key))
     const add = fold.flatMap(([, key]) => (key === null ? [] : [key]))
-    const now = (await callWindow(rpc, 'prefs.get', {})).foldedGroups
+    const now = (await call('prefs.get', {})).foldedGroups
     const kept = now.filter((key) => !drop.has(key) && !add.includes(key))
     return [...kept, ...add].slice(-FOLDED_GROUPS_MAX)
   }
@@ -404,9 +416,9 @@ export class PreferencesFlow {
    * (a newer id may not be in the list yet); one the list lacks is saved as typed and said so in a warning. Clearing a
    * difficulty that was never set changes nothing and leaves no empty entry.
    */
-  private async mergedAgentModels(rpc: WindowRpc, change: NonNullable<PreferenceChanges['agentModels']>): Promise<{ models: Record<string, Record<string, unknown>>; warnings: string[] } | string> {
-    const now = (await callWindow(rpc, 'prefs.get', {})).agentModels ?? {}
-    const known = (await callWindow(rpc, 'agents.detect', {})).map((s) => s.name)
+  private async mergedAgentModels(call: Calls, change: NonNullable<PreferenceChanges['agentModels']>): Promise<{ models: Record<string, Record<string, unknown>>; warnings: string[] } | string> {
+    const now = (await call('prefs.get', {})).agentModels ?? {}
+    const known = (await call('agents.detect', {})).map((s) => s.name)
     const out: Record<string, Record<string, unknown>> = { ...now }
     const warnings: string[] = []
     for (const [tool, levels] of Object.entries(change)) {
@@ -421,7 +433,7 @@ export class PreferencesFlow {
           if (!model) return this.texts.emptyModel
           if (HIDDEN_CHARS.test(model) || HIDDEN_CHARS.test(effort ?? '')) return this.texts.modelHidden
           if (catalog === undefined) {
-            const r = await callWindow(rpc, 'agents.models', { tool }).catch(() => null)
+            const r = await call('agents.models', { tool }).catch(() => null)
             catalog = r?.supported && r.models.length ? r.models : null
           }
           if (catalog) {
@@ -439,27 +451,29 @@ export class PreferencesFlow {
   }
 
   /** The id a theme file will be written under: the one named, else the one `themes.save` files its name under among the ids taken now */
-  private async idOfFile(rpc: WindowRpc, file: NonNullable<PreferenceChanges['themeFile']>): Promise<string> {
+  private async idOfFile(call: Calls, file: NonNullable<PreferenceChanges['themeFile']>): Promise<string> {
     const named = file.id?.trim().toLowerCase()
     if (named) return named
-    const taken = new Set((await callWindow(rpc, 'themes.list', {})).map((f) => f.id))
+    const taken = new Set((await call('themes.list', {})).map((f) => f.id))
     return freeThemeId(file.name.trim(), (id) => taken.has(id))
   }
 
   /** The session header's action: idle sessions on an older agent CLI restart on the installed one, and the busy ones are named */
-  private async applyVersions(rpc: WindowRpc): Promise<PreferencesAnswer> {
-    // An agent asks, not the person's own button: a session that spoke within the last minute keeps its turn (the window's button waits for nothing)
-    const r = await callWindow(rpc, 'agents.applyVersions', { keepQuiet: true })
-    if (!r.restarted.length && !r.busy.length) return { ok: true, text: this.texts.nothingRestarted }
-    return { ok: true, text: this.texts.restarted(r.restarted, r.busy) }
+  applyVersions(): Promise<PreferencesAnswer> {
+    return this.windowed(async (call) => {
+      // An agent asks, not the person's own button: a session that spoke within the last minute keeps its turn (the window's button waits for nothing)
+      const r = await call('agents.applyVersions', { keepQuiet: true })
+      if (!r.restarted.length && !r.busy.length) return { ok: true, text: this.texts.nothingRestarted }
+      return { ok: true, text: this.texts.restarted(r.restarted, r.busy) }
+    })
   }
 
   /** The theme the model named, by id or by name, or the sentence that says what it can name instead */
-  private async theme(rpc: WindowRpc, ref: string): Promise<ThemeChoice | string> {
+  private async theme(call: Calls, ref: string): Promise<ThemeChoice | string> {
     const wanted = ref.trim()
     if (!wanted) return this.texts.themeEmpty
     if (HIDDEN_CHARS.test(wanted)) return this.texts.themeHidden
-    const choices = pickableThemes(await callWindow(rpc, 'themes.list', {}))
+    const choices = pickableThemes(await call('themes.list', {}))
     const byId = choices.find((c) => c.id === wanted.toLowerCase())
     if (byId) return byId
     const byName = choices.filter((c) => c.name.toLowerCase() === wanted.toLowerCase())

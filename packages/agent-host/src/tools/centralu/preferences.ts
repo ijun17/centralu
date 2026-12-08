@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { trimmed } from '../../kernel/json-value.js'
 import { call, FILL } from '../../kernel/call-shape.js'
-import { preferencesFlow, command, proposal } from './command.js'
+import { flowAnswer, command, proposal } from './command.js'
 
 /*
  * The person's preferences, through the window's own calls (#1219): only the reversible settings the window offers have a
@@ -81,7 +81,7 @@ export const PREFERENCES = [
     about:
       "Reads the person's settings: theme and the themes to choose from (theme files with their problems), text size, fonts, line height, the notification switches, idle sleep, automatic updates, the models for started agents.",
     args: z.object({ themeFile: z.string().optional().describe('A theme file id: shows that file in full (its tokens and problems), to edit it with set_preferences themeFile.') }),
-    run: (args, ctx) => preferencesFlow({ action: 'get', ...(trimmed(args.themeFile) ? { themeFile: trimmed(args.themeFile) } : {}) }, ctx),
+    run: (args, ctx) => flowAnswer(ctx.preferences.get(trimmed(args.themeFile))),
   }),
   command('preferences', {
     name: 'set_preferences',
@@ -92,7 +92,7 @@ export const PREFERENCES = [
     args: CHANGES,
     run: (changes, ctx) =>
       Object.values(changes).some((v) => v !== undefined && !(typeof v === 'object' && Object.values(v).every((x) => x === undefined)))
-        ? preferencesFlow({ action: 'set', changes }, ctx)
+        ? flowAnswer(ctx.preferences.set(ctx.sessionId, changes, ctx.signal))
         : { text: `Nothing to change: give at least one of ${Object.keys(CHANGES.shape).join(', ')}.`, isError: true },
   }),
   proposal('preferences', {

@@ -6,7 +6,7 @@ import { UiPreferenceStore } from './ui-preferences.js'
 import type { HostPreferences, PreferencesDeps } from './port.js'
 
 export type {
-  HostPreferences, HubSettings, PreferenceStays, PreferencePart, PreferencesAnswer, PreferencesDeps, PreferencesFlowHost, PreferencesRequest, PreferencesTexts, ThemeFiles,
+  HostPreferences, HubSettings, PreferenceStays, PreferencePart, PreferencesAnswer, PreferencesDeps, PreferencesFlowHost, PreferencesMethod, PreferencesTexts, ThemeFiles,
   UiPreferenceStore, UiPreferenceStoreHost,
 } from './port.js'
 export { DECLARATIONS } from './rpc.js'

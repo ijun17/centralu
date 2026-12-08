@@ -9,6 +9,7 @@ import type { UpdatesAsked } from '../updates/port.js'
 import type { SessionAssistant } from '../sessions/assistant/port.js'
 import type { SessionHandoff } from '../sessions/handoff/port.js'
 import type { ProjectCreation, TrustFlow } from '../projects/port.js'
+import type { HostPreferences } from '../preferences/port.js'
 import type { GuideSeats } from './app-guide.js'
 import { ROLES, type Role, type RoleName, type Seat } from './roles.js'
 import { resolve, unresolvedText, type SessionRow } from '../kernel/session-ref.js'
@@ -41,6 +42,8 @@ export type ToolContext = {
   projects: Pick<ProjectCreation, 'createProjectWhere' | 'addFolderWhere'>
   /** The trust commands: projects' trust, approval rules, app answers and the limits on agents, through the window's own calls */
   trust: TrustFlow
+  /** get_preferences, set_preferences and apply_agent_versions, through the window's own calls */
+  preferences: HostPreferences['flow']
   sessions: SessionsPort
   apps: AppsPort
   ops: CentraluTools

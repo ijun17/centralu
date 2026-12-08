@@ -181,7 +181,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/assistant | base/store | 2 |
 | sessions/assistant | machines | 1 |
 | sessions/assistant | mcp | 2 |
-| sessions/assistant | preferences | 1 |
 | sessions/assistant | projects | 1 |
 | sessions/assistant | sessions | 11 |
 | sessions/assistant | window | 1 |
@@ -421,7 +420,7 @@ other's port is no cycle.
 | sessions | machines port | 2 |
 | sessions | mail port | 9 |
 | sessions | mcp | 2 |
-| sessions | preferences port | 5 |
+| sessions | preferences port | 4 |
 | sessions | projects port | 10 |
 | sessions | projects/workspace port | 5 |
 | sessions | sessions/archive port | 2 |

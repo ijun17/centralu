@@ -4,7 +4,7 @@ import type { UsageWindow } from '@cc/protocol'
 import type { HousekeepingTexts } from '../../sessions/archive/index.js'
 import { plainQuoted, withoutStop } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
-import { housekeepingFlow, preferencesFlow, command } from './command.js'
+import { flowAnswer, housekeepingFlow, command } from './command.js'
 
 /*
  * Updates: Centralu's own, and the agent CLIs it runs (which are installed, which models they offer, moving idle
@@ -52,7 +52,7 @@ export const UPDATES = [
     about:
       'Restarts the idle sessions that run an older agent CLI than the one installed, on the installed one. A session that is busy, or said something within the last minute, is left as it is. Acts at once.',
     args: z.object({}),
-    run: (_a, ctx) => preferencesFlow({ action: 'apply_agent_versions' }, ctx),
+    run: (_a, ctx) => flowAnswer(ctx.preferences.applyVersions()),
   }),
   command('updates', {
     name: 'agent_status',

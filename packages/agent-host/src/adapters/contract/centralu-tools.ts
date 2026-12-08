@@ -55,14 +55,6 @@ export type PreferenceChanges = {
   deleteThemeFile?: string
 }
 
-/** One request of the Assistant's preference commands (#1219), as the tool runner reads its arguments */
-export type PreferencesRequest =
-  /** `themeFile`: one theme file in full, tokens and problems, else the list shows them in a line each */
-  | { action: 'get'; themeFile?: string }
-  | { action: 'set'; changes: PreferenceChanges }
-  /** The session header's "restart idle sessions on the new agent CLI" (#297): a session that is busy is left as it is */
-  | { action: 'apply_agent_versions' }
-
 /** One request of the Assistant's session archive commands (#1219), as the tool runner reads its arguments */
 export type TrashRequest =
   | { action: 'list' }
@@ -440,12 +432,6 @@ export type CentraluTools = {
    * The answer is the text the model reads. Absent on seats that cannot.
    */
   machine?(req: MachineRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
-  /**
-   * The preferences (#1219, preferences and the session archive): read them all, and change the reversible ones the window offers (theme, text
-   * size, fonts, line height, idle sleep, the update switches) through the window's own calls. Turning on "apply updates
-   * when idle" waits for the person's card. Absent on seats that cannot.
-   */
-  preferences?(req: PreferencesRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
   /**
    * The session archive (#1219): list it, restore a session or its subagent steps, move a session's subagent steps to it; deleting
    * for good, one item or all of it, waits for the person's card naming what goes. Absent on seats that cannot.
