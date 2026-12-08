@@ -90,6 +90,13 @@
       "tier": "deep",
       "paths": [
         "packages/agent-host/src/links/**",
+        "packages/agent-host/src/links/apps-across.test-helpers.ts",
+        "packages/agent-host/src/links/apps-across.ts",
+        "packages/agent-host/src/links/linked-app-calls.ts",
+        "packages/agent-host/src/links/linked-apps.test.ts",
+        "packages/agent-host/src/links/linked-apps.ts",
+        "packages/agent-host/src/links/linked-views.test.ts",
+        "packages/agent-host/src/links/linked-views.ts",
         "packages/agent-host/src/mail/mail-peers.test.ts",
         "packages/agent-host/src/mail/mail-peers.ts",
         "packages/agent-host/src/mail/mail-switch.test.ts",

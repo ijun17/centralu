@@ -702,7 +702,8 @@ jobs:
           packages/agent-host/src/os
           packages/agent-host/src/process.test
           packages/agent-host/src/adapters/local-process
-          packages/agent-host/src/apps/
+          packages/agent-host/src/apps/external/
+          packages/agent-host/src/apps/contract
           packages/agent-host/src/dev-services/
           packages/agent-host/src/lifecycle/
           packages/agent-host/src/transport/
