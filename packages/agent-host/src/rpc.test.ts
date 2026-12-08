@@ -47,7 +47,7 @@ describe('agents.updateSettings — no field leaks', () => {
  * move rewrites when it takes a declaration file home
  */
 const WHOLE_HOST_CONTEXT = [
-  'agent-host/src/rpc/apps/rpc.ts',
+  'agent-host/src/apps/rpc.ts',
   'agent-host/src/rpc/host.ts',
   'agent-host/src/rpc/machines/rpc.ts',
   'agent-host/src/rpc/preferences/rpc.ts',

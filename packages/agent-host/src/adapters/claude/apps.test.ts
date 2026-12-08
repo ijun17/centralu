@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
 import * as kit from '../../apps/external/test-helpers.js'
-import { SessionAppsHub, type AppSessionKey } from '../../sessions/session-apps.js'
-import { attachWorld, type AttachWorld } from '../../sessions/session-apps.test-helpers.js'
+import { SessionAppsHub, type AppSessionKey } from '../../apps/session-apps.js'
+import { attachWorld, type AttachWorld } from '../../apps/session-apps.test-helpers.js'
 import type { CreateSessionOpts, SessionHandle } from '../contract.js'
 import { toolCallsOver } from '../frames/fakes.test-helpers.js'
 

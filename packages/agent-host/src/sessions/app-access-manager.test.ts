@@ -7,9 +7,9 @@ import { ExternalApps } from '../apps/external/runtime.js'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { readAppOff } from './app-access.js'
+import { readAppOff } from '../apps/app-access.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
+import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../apps/session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 
 /**

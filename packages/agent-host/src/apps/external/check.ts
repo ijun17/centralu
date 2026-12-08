@@ -3,7 +3,7 @@ import type { AppManifest } from './manifest.js'
 import { toolNameError } from './manifest.js'
 import { resourceUriOf, visibilityOf } from './visibility.js'
 import { askUnless, askWhen, ASK_UNLESS_META_KEY, ASK_WHEN_META_KEY, declaredRisk, RISK_META_KEY } from './tool-risk.js'
-import { isViewMimeType, viewHtmlOf, VIEW_MIME_TYPE } from '../../views/view-document.js'
+import { isViewMimeType, viewHtmlOf, VIEW_MIME_TYPE } from '../view-document.js'
 
 /**
  * App check (M4 C-3) — the judgment behind `check`, which the building session uses to test its

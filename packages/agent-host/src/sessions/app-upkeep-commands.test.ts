@@ -7,7 +7,7 @@ import { ASSISTANT_CHANGE, type AppVersions, type ProjectInfo, type ToolName } f
 import type { AgentAdapter } from '../adapters/contract.js'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { ExternalApps } from '../apps/external/runtime.js'
-import { storePermissionBook } from '../app-permission-book.js'
+import { storePermissionBook } from '../apps/app-permission-book.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'

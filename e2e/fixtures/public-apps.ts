@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExternalAppInfo, NormalizedEvent } from '@cc/protocol'
-import { runtimeViewSource } from '../../packages/agent-host/src/app-view-source.js'
+import { runtimeViewSource } from '../../packages/agent-host/src/apps/app-view-source.js'
 import {
   ExternalApps,
   resultText,
@@ -15,12 +15,12 @@ import {
   type RunLedger,
 } from '../../packages/agent-host/src/apps/external/runtime.js'
 import { MANIFEST_FILE } from '../../packages/agent-host/src/apps/external/manifest.js'
-import { InlineViews } from '../../packages/agent-host/src/inline-views.js'
-import { SessionAppsHub, type SessionAppAttachment } from '../../packages/agent-host/src/sessions/session-apps.js'
+import { InlineViews } from '../../packages/agent-host/src/apps/inline-views.js'
+import { SessionAppsHub, type SessionAppAttachment } from '../../packages/agent-host/src/apps/session-apps.js'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../packages/agent-host/src/tools/app-call-texts.js'
 import { HostServer } from '../../packages/agent-host/src/transport/server.js'
-import { OriginPorts, type PortBook } from '../../packages/agent-host/src/views/origin-ports.js'
-import { ViewHost } from '../../packages/agent-host/src/views/view-host.js'
+import { OriginPorts, type PortBook } from '../../packages/agent-host/src/apps/origin-ports.js'
+import { ViewHost } from '../../packages/agent-host/src/apps/view-host.js'
 
 /**
  * Public MCP Apps servers, run unmodified inside the real host code (M4 F-3).

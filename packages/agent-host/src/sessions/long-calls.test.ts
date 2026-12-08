@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
 import { BRIDGE_ANSWER_MS, type AppToolResult } from '../adapters/contract.js'
 import * as kit from '../apps/external/test-helpers.js'
-import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
-import { attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
+import { SessionAppsHub, type AppSessionKey } from '../apps/session-apps.js'
+import { attachWorld, type AttachWorld } from '../apps/session-apps.test-helpers.js'
 
 /**
  * Long-running calls (M4 A-5, the plan's "long-running calls") — Codex cuts off an MCP tool call

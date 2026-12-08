@@ -7,7 +7,7 @@ import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
 import { MachineFlow, type MachineFlowHost } from './machine-flow.js'
 import { PreferencesFlow, type PreferencesFlowHost } from './preferences-flow.js'
 import { wire as wireProjects, type ProjectCreationHost, type ProjectDeletionHost, type ProjectRegistryHost, type SessionProjects, type TrustFlowHost } from '../projects/index.js'
-import { AppUpkeepFlow, type AppUpkeepFlowHost } from './app-upkeep-flow.js'
+import { AppUpkeepFlow, type AppUpkeepFlowHost } from '../apps/app-upkeep-flow.js'
 import type { WindowRpc } from './window-rpc.js'
 import { UpdatesAsked, type UpdatesAskedHost } from './updates-asked.js'
 import { UiPreferenceStore, type UiPreferenceStoreHost } from './ui-preferences.js'
@@ -68,7 +68,7 @@ import { wire as wireCards, type HostCardsHost, type SessionCards } from './card
 import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
 import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
-import { AppSessions, type AppSessionsHost } from './app-sessions.js'
+import { AppSessions, type AppSessionsHost } from '../apps/app-sessions.js'
 import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type SessionArchive } from './archive/index.js'
 
 

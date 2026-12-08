@@ -59,14 +59,14 @@
       "paths": [
         "packages/agent-host/src/tools/{roles,context}.ts",
         "packages/agent-host/src/tools/session-tools.ts",
-        "packages/agent-host/src/sessions/app-access.ts",
+        "packages/agent-host/src/apps/app-access.ts",
         "packages/agent-host/src/sessions/agent-start-gates.ts",
         "packages/agent-host/src/sessions/{session-settings,launch-inputs}.ts", "packages/agent-host/src/projects/project-registry.ts", "packages/agent-host/src/sessions/assistant/assistant-slot.ts", "packages/agent-host/src/sessions/cards/approval-rules.ts",
         "packages/agent-host/src/projects/workspace/project-files.ts",
         "packages/agent-host/src/adapters/always-allow.ts",
         "packages/agent-host/src/adapters/claude/permissions.ts",
         "packages/agent-host/src/adapters/codex/launch-config.ts",
-        "packages/agent-host/src/app-permission-book.ts",
+        "packages/agent-host/src/apps/app-permission-book.ts",
         "packages/agent-host/src/dev-services/path-guard.ts",
         "packages/agent-host/src/apps/external/{secrets,capabilities,broker}.ts",
         "apps/desktop/src-tauri/src/path_safety.rs"
@@ -76,7 +76,7 @@
     {
       "id": "transport",
       "tier": "deep",
-      "paths": ["packages/agent-host/src/transport/**", "packages/agent-host/src/views/csp.ts"],
+      "paths": ["packages/agent-host/src/transport/**", "packages/agent-host/src/apps/csp.ts"],
       "why": "who may talk to the host (tokens, proofs, origins) and what an app view may load"
     },
     {
@@ -90,13 +90,13 @@
       "tier": "deep",
       "paths": [
         "packages/agent-host/src/links/**",
-        "packages/agent-host/src/links/apps-across.test-helpers.ts",
-        "packages/agent-host/src/links/apps-across.ts",
-        "packages/agent-host/src/links/linked-app-calls.ts",
-        "packages/agent-host/src/links/linked-apps.test.ts",
-        "packages/agent-host/src/links/linked-apps.ts",
-        "packages/agent-host/src/links/linked-views.test.ts",
-        "packages/agent-host/src/links/linked-views.ts",
+        "packages/agent-host/src/apps/apps-across.test-helpers.ts",
+        "packages/agent-host/src/apps/apps-across.ts",
+        "packages/agent-host/src/apps/linked-app-calls.ts",
+        "packages/agent-host/src/apps/linked-apps.test.ts",
+        "packages/agent-host/src/apps/linked-apps.ts",
+        "packages/agent-host/src/apps/linked-views.test.ts",
+        "packages/agent-host/src/apps/linked-views.ts",
         "packages/agent-host/src/mail/mail-peers.test.ts",
         "packages/agent-host/src/mail/mail-peers.ts",
         "packages/agent-host/src/mail/mail-switch.test.ts",
@@ -122,7 +122,7 @@
       "tier": "deep",
       "paths": [
         "packages/agent-host/src/dev-services/{data-folder,fs,git-worktree,attachments}.ts", "packages/agent-host/src/sessions/worktree/worktree-dependencies.ts", "packages/agent-host/src/sessions/worktree/worktree-recovery.ts",
-        "packages/agent-host/src/sessions/app-sessions.ts", "packages/agent-host/src/projects/project-creation.ts", "packages/agent-host/src/sessions/worktree/worktree-sessions.ts", "packages/agent-host/src/sessions/archive/session-trash.ts",
+        "packages/agent-host/src/apps/app-sessions.ts", "packages/agent-host/src/projects/project-creation.ts", "packages/agent-host/src/sessions/worktree/worktree-sessions.ts", "packages/agent-host/src/sessions/archive/session-trash.ts",
         "packages/agent-host/src/apps/external/{versions,carry}.ts"
       ],
       "why": "code that deletes the person's files and folders for good (worktrees and branches, the trash, saved work and attachments, an app's folder and data, a project folder a failed start leaves, a worktree copy's half-made result and the links it drops), and removeData that most of it goes through: a wrong path or a followed link deletes unsaved work or files outside the folder (#1875). A move to the OS trash can be undone and is left out, and so are the agents' own conversation deletes, which session-trash decides"

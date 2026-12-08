@@ -1,7 +1,7 @@
 import type { SessionCore } from '../sessions/port.js'
 import type { SessionCards } from '../sessions/cards/index.js'
 import { randomUUID } from 'node:crypto'
-import type { SessionAppsHub } from '../sessions/session-apps.js'
+import type { SessionAppsHub } from '../apps/session-apps.js'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, resolve } from 'node:path'

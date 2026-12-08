@@ -5,13 +5,13 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts } from '../adapters/contract.js'
-import { storeRunLedger } from '../app-run-ledger.js'
+import { storeRunLedger } from '../apps/app-run-ledger.js'
 import { ExternalApps } from '../apps/external/runtime.js'
 import { PROJECT_APPS, plantApp, until } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { CapturingAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
+import { CapturingAdapter, FIXTURE_APP } from '../apps/session-apps.test-helpers.js'
 
 /**
  * An MCP server a person approved becomes a headless app in the user folder (M4 A-7, decision 8). An approved server is not

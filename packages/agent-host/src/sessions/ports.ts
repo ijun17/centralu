@@ -1,4 +1,4 @@
-import type { AttachRefused } from './app-access.js'
+import type { AttachRefused } from '../apps/app-access.js'
 import type { AgentDifficulty, SessionInfo } from '@cc/protocol'
 import type { LinkedProject, RecallHit, SessionAppTools, SessionReads, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'

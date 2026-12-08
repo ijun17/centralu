@@ -1,9 +1,9 @@
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { HostServer } from '../../packages/agent-host/src/transport/server.js'
-import { ViewHost, type AppRef, type OriginMode, type ViewSource } from '../../packages/agent-host/src/views/view-host.js'
-import { OriginPorts } from '../../packages/agent-host/src/views/origin-ports.js'
-import { VIEW_MIME_TYPE } from '../../packages/agent-host/src/views/view-document.js'
+import { ViewHost, type AppRef, type OriginMode, type ViewSource } from '../../packages/agent-host/src/apps/view-host.js'
+import { OriginPorts } from '../../packages/agent-host/src/apps/origin-ports.js'
+import { VIEW_MIME_TYPE } from '../../packages/agent-host/src/apps/view-document.js'
 
 /**
  * The host side of the app-view e2e (M4 B-3).

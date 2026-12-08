@@ -8,7 +8,7 @@ import { fixtureGit, namedFolder, removeTree, tempRoot } from '../temp-dir.test-
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { CapturingAdapter } from './session-apps.test-helpers.js'
+import { CapturingAdapter } from '../apps/session-apps.test-helpers.js'
 
 /**
  * A session tries out the apps it edits (M4 C-3): a project's session gets the project's apps and checks the app in its

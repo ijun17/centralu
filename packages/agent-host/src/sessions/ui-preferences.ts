@@ -1,6 +1,6 @@
 import type { AutoCompact, NormalizedEvent, UiPreferences, UiPreferencesPatch } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
-import type { SessionAppsHub } from './session-apps.js'
+import type { SessionAppsHub } from '../apps/session-apps.js'
 import { HubSettingsStamp, MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, parseUiPreferences, readAutoCompact, readAutoCompactChosen, readNotifyPolicy } from '@cc/protocol'
 import { parseJson } from '../kernel/json.js'
 import { isObj } from '../kernel/json-value.js'

@@ -1,7 +1,7 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
-import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from '../sessions/app-lookup.js'
+import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from '../apps/app-lookup.js'
 import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { plainQuoted } from '../kernel/tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc, withWindow } from '../sessions/window-rpc.js'

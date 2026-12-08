@@ -49,7 +49,7 @@ const CASES: { name: string; paths: string[]; tier: string; rule: string | null;
   },
   {
     name: 'tests next to deep files, which guard them',
-    paths: ['packages/agent-host/src/sessions/app-access.test.ts', 'packages/agent-host/src/sessions/project-consents.test.ts', 'packages/agent-host/src/dev-services/path-guard.test.ts', 'packages/agent-host/src/apps/external/capabilities.test.ts'],
+    paths: ['packages/agent-host/src/apps/app-access.test.ts', 'packages/agent-host/src/sessions/project-consents.test.ts', 'packages/agent-host/src/dev-services/path-guard.test.ts', 'packages/agent-host/src/apps/external/capabilities.test.ts'],
     tier: 'deep',
     rule: 'trust',
   },
@@ -88,7 +88,7 @@ const CASES: { name: string; paths: string[]; tier: string; rule: string | null;
   { name: 'emptying the trash (#1875)', paths: ['packages/agent-host/src/sessions/archive/session-trash.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'restoring an app version', paths: ['packages/agent-host/src/apps/external/versions.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'the delete most removals go through', paths: ['packages/agent-host/src/dev-services/data-folder.ts'], tier: 'deep', rule: 'deletion' },
-  { name: 'an app project a failed start leaves', paths: ['packages/agent-host/src/sessions/app-sessions.ts'], tier: 'deep', rule: 'deletion' },
+  { name: 'an app project a failed start leaves', paths: ['packages/agent-host/src/apps/app-sessions.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'the leftovers of a carried app folder', paths: ['packages/agent-host/src/apps/external/carry.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'app secrets', paths: ['packages/agent-host/src/apps/external/secrets.ts'], tier: 'deep', rule: 'trust' },
   { name: 'the desktop shell\'s install', paths: ['apps/desktop/src-tauri/src/shell/install.rs'], tier: 'deep', rule: 'processes' },
@@ -159,9 +159,9 @@ describe('the repository\'s tier rules', () => {
   })
 
   it('gives a test the tier of the file it tests, and says so', () => {
-    const r = tierOf(['packages/agent-host/src/sessions/app-access.test.ts'])
-    expect(r.files[0]).toEqual({ path: 'packages/agent-host/src/sessions/app-access.test.ts', tier: 'deep', rules: ['trust'], tests: 'packages/agent-host/src/sessions/app-access.ts' })
-    expect(tierLine(r, RULES)).toBe('Tier: deep, from `packages/agent-host/src/sessions/app-access.test.ts` (trust, as the test of packages/agent-host/src/sessions/app-access.ts).')
+    const r = tierOf(['packages/agent-host/src/apps/app-access.test.ts'])
+    expect(r.files[0]).toEqual({ path: 'packages/agent-host/src/apps/app-access.test.ts', tier: 'deep', rules: ['trust'], tests: 'packages/agent-host/src/apps/app-access.ts' })
+    expect(tierLine(r, RULES)).toBe('Tier: deep, from `packages/agent-host/src/apps/app-access.test.ts` (trust, as the test of packages/agent-host/src/apps/app-access.ts).')
     expect(subjectsOf('a/b.test.tsx').slice(0, 2)).toEqual(['a/b.tsx', 'a/b.ts'])
     expect(subjectsOf('e2e/grid.spec.ts')).toEqual([])
     expect(subjectsOf('a/b.test-helpers.ts')[0]).toBe('a/b.ts')

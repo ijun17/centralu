@@ -62,11 +62,13 @@ packages/agent-host/src/adapters/opencode/config-files.test.ts
 packages/agent-host/src/adapters/opencode/config-files.ts
 packages/agent-host/src/adapters/opencode/surface.ts
 packages/agent-host/src/adapters/surface-read.test.ts
-packages/agent-host/src/app-home-view.test.ts
-packages/agent-host/src/app-list-events.test.ts
 packages/agent-host/src/app-secrets.test.ts
 packages/agent-host/src/app-versions.test.ts
 packages/agent-host/src/app-views.test.ts
+packages/agent-host/src/apps/app-access.test.ts
+packages/agent-host/src/apps/app-home-view.test.ts
+packages/agent-host/src/apps/app-list-events.test.ts
+packages/agent-host/src/apps/csp.ts
 packages/agent-host/src/apps/external/app-entry.ts
 packages/agent-host/src/apps/external/app-folders.ts
 packages/agent-host/src/apps/external/app-process.test.ts
@@ -112,6 +114,15 @@ packages/agent-host/src/apps/external/test-helpers.ts
 packages/agent-host/src/apps/external/untrusted-rescan.test.ts
 packages/agent-host/src/apps/external/versions.test.ts
 packages/agent-host/src/apps/external/versions.ts
+packages/agent-host/src/apps/inline-views.test.ts
+packages/agent-host/src/apps/linked-views.test.ts
+packages/agent-host/src/apps/origin-ports.test.ts
+packages/agent-host/src/apps/origin-ports.ts
+packages/agent-host/src/apps/session-apps.test-helpers.ts
+packages/agent-host/src/apps/session-apps.test.ts
+packages/agent-host/src/apps/user-app-adoption.test.ts
+packages/agent-host/src/apps/user-app-adoption.ts
+packages/agent-host/src/apps/view-host.test.ts
 packages/agent-host/src/data-dir.test.ts
 packages/agent-host/src/data-dir.ts
 packages/agent-host/src/dev-services/attachments.test.ts
@@ -173,7 +184,6 @@ packages/agent-host/src/external-apps.test.ts
 packages/agent-host/src/fake-exe.test-helpers.ts
 packages/agent-host/src/fake-exe.test.ts
 packages/agent-host/src/fs-containment.test.ts
-packages/agent-host/src/inline-views.test.ts
 packages/agent-host/src/keeper/children-client.ts
 packages/agent-host/src/kernel/cli-version.ts
 packages/agent-host/src/lifecycle/endings.test.ts
@@ -195,7 +205,6 @@ packages/agent-host/src/links/install-windows-update.test.ts
 packages/agent-host/src/links/install-windows.test-helpers.ts
 packages/agent-host/src/links/install.test.ts
 packages/agent-host/src/links/install.ts
-packages/agent-host/src/links/linked-views.test.ts
 packages/agent-host/src/links/links.test.ts
 packages/agent-host/src/links/node-floor.test.ts
 packages/agent-host/src/links/probe.test.ts
@@ -227,7 +236,6 @@ packages/agent-host/src/sessions/add-project.test.ts
 packages/agent-host/src/sessions/agent-versions-direct.test.ts
 packages/agent-host/src/sessions/agent-versions-restart.test.ts
 packages/agent-host/src/sessions/app-access-manager.test.ts
-packages/agent-host/src/sessions/app-access.test.ts
 packages/agent-host/src/sessions/app-broker.test-helpers.ts
 packages/agent-host/src/sessions/app-host-data.test.ts
 packages/agent-host/src/sessions/app-upkeep-commands.test.ts
@@ -278,8 +286,6 @@ packages/agent-host/src/sessions/rules.test.ts
 packages/agent-host/src/sessions/running-cost.test.ts
 packages/agent-host/src/sessions/session-apps-manager.test.ts
 packages/agent-host/src/sessions/session-apps.test-helpers.test.ts
-packages/agent-host/src/sessions/session-apps.test-helpers.ts
-packages/agent-host/src/sessions/session-apps.test.ts
 packages/agent-host/src/sessions/session-events.ts
 packages/agent-host/src/sessions/session-folder-files.test.ts
 packages/agent-host/src/sessions/session-lifecycle.test.ts
@@ -310,12 +316,6 @@ packages/agent-host/src/transport/server.test.ts
 packages/agent-host/src/transport/server.ts
 packages/agent-host/src/updates.test.ts
 packages/agent-host/src/updates.ts
-packages/agent-host/src/user-app-adoption.test.ts
-packages/agent-host/src/user-app-adoption.ts
-packages/agent-host/src/views/csp.ts
-packages/agent-host/src/views/origin-ports.test.ts
-packages/agent-host/src/views/origin-ports.ts
-packages/agent-host/src/views/view-host.test.ts
 packages/platform/src/platform.contract.test.ts
 packages/protocol/src/theme.test.ts
 packaging/npm/centralu/bin/centralu.mjs

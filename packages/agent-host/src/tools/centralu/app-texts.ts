@@ -1,9 +1,9 @@
-import type { AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
+import type { AppUpkeepTexts } from '../../apps/app-upkeep-flow.js'
 import { durationText, minuteText } from '../../timing.js'
 import type { TrustTexts } from '../../projects/port.js'
 import { awayLine } from './words.js'
 import { appPlaceLabel, shown } from '../../kernel/place-labels.js'
-import type { LookupTexts } from '../../sessions/app-lookup.js'
+import type { LookupTexts } from '../../apps/app-lookup.js'
 import { cardWithdrawn, plainQuoted, counted, cardDenied } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
 

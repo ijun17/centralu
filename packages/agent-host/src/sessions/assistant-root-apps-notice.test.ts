@@ -5,7 +5,7 @@ import type { FakeAdapter } from './manager.test-helpers.js'
 import { managerWorld, projectDirs } from './manager.test-helpers.js'
 import type { SessionManager } from './manager.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
-import { APP_NAMES_PREFIX } from './session-apps.js'
+import { APP_NAMES_PREFIX } from '../apps/session-apps.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 

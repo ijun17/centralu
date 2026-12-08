@@ -296,7 +296,7 @@ export const COMMENTS_LEFT = [
   'packages/agent-host/src/adapters/codex/subagent-thread.test.ts',
   'packages/agent-host/src/adapters/contract/centralu-tools.ts',
   'packages/agent-host/src/adapters/local-process.test.ts',
-  'packages/agent-host/src/app-list-events.test.ts',
+  'packages/agent-host/src/apps/app-list-events.test.ts',
   'packages/agent-host/src/apps/external/app-process-sweep.test.ts',
   'packages/agent-host/src/apps/external/app-start-env.ts',
   'packages/agent-host/src/apps/external/app-template.test.ts',

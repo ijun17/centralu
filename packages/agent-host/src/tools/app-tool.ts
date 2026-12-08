@@ -1,19 +1,19 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { appGuide } from './app-guide.js'
-import { namedApp } from '../sessions/session-apps.js'
-import { RUN_STATUS_TOOL } from '../sessions/app-call-bounds.js'
+import { namedApp } from '../apps/session-apps.js'
+import { RUN_STATUS_TOOL } from '../apps/app-call-bounds.js'
 import { appToolsText, counted, toolOutputOf } from '../kernel/tool-answers.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolDone, quote, toolRefusal, wordsRefused } from './answer.js'
 import { call } from '../kernel/call-shape.js'
 import { appPlaces, insideProjectRefusal, offRefusal } from '../apps/external/runtime.js'
-import type { NotAttachable } from '../sessions/app-access.js'
+import type { NotAttachable } from '../apps/app-access.js'
 import type { ToolContext } from './context.js'
 import type { AppChecked } from '../sessions/port.js'
 import { find, givenWords, wordsTooLong } from '../kernel/find.js'
-import { appsNotAsked } from '../links/linked-apps.js'
+import { appsNotAsked } from '../apps/linked-apps.js'
 
 const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('app', action, args)
 

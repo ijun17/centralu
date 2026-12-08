@@ -5,8 +5,8 @@ import { startedByHubKey } from './starting-hub.js'
 import { PERSON, PERSON_ID, sessionAddress } from '../kernel/address.js'
 import { MailAcross, mailPeers, MailPerson, personSessions } from '../mail/mail.test-helpers.js'
 import { LinkedHubs, MAIL_HUBS_KEY } from './linked-hubs.js'
-import { appsPeers } from './apps-across.js'
-import { LinkedApps } from './linked-apps.js'
+import { appsPeers } from '../apps/apps-across.js'
+import { LinkedApps } from '../apps/linked-apps.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**

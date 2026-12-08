@@ -1,8 +1,8 @@
 import type { AppToolSpec } from '../adapters/contract.js'
-import { RUN_NEEDS_ID, RUN_STATUS_TOOL, unknownRun } from '../sessions/app-call-bounds.js'
-import type { AttachTexts } from '../sessions/app-access.js'
-import type { AppCallTexts } from '../sessions/app-results.js'
-import type { AppCheckTexts } from '../sessions/app-sessions.js'
+import { RUN_NEEDS_ID, RUN_STATUS_TOOL, unknownRun } from '../apps/app-call-bounds.js'
+import type { AttachTexts } from '../apps/app-access.js'
+import type { AppCallTexts } from '../apps/app-results.js'
+import type { AppCheckTexts } from '../apps/app-sessions.js'
 import { durationText } from '../timing.js'
 import { projectChoice } from './project-texts.js'
 

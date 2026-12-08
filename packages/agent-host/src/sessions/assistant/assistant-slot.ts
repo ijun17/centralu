@@ -1,7 +1,7 @@
 import type { SessionCore } from '../session-core.js'
 import type { LaunchDemands, SessionInfo, ToolName } from '@cc/protocol'
 import type { ToolRegistry } from '../tool-registry.js'
-import type { SessionAppsHub } from '../session-apps.js'
+import type { SessionAppsHub } from '../../apps/session-apps.js'
 import { ASSISTANT_DEMANDS, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { BRIDGE_ANSWER_MS, type CentraluTools } from '../../adapters/contract.js'

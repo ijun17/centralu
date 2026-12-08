@@ -14,10 +14,10 @@ import type { SessionSleeper } from '../sessions/port.js'
 import type { StopGate } from '../lifecycle/stop-gate.js'
 import type { ExternalApps } from '../apps/external/runtime.js'
 import type { ThemeFiles } from '../themes.js'
-import type { ViewHost } from '../views/view-host.js'
+import type { ViewHost } from '../apps/view-host.js'
 import type { MailPerson, MailAcross } from '../mail/port.js'
-import type { LinkedAppCalls } from '../links/linked-app-calls.js'
-import type { InlineViews } from '../inline-views.js'
+import type { LinkedAppCalls } from '../apps/linked-app-calls.js'
+import type { InlineViews } from '../apps/inline-views.js'
 import type { CredentialsReport } from '../lifecycle/serve-credentials.js'
 import type {
   HostActivity,
