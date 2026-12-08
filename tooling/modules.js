@@ -40,7 +40,7 @@ export const MODULES = [
   { id: 'updates', home: 'src/updates/', testDoor: ['src/updates/updates.test-helpers.ts'] },
   { id: 'usage', home: 'src/usage/', testDoor: ['src/usage/usage.test-helpers.ts'] },
   { id: 'terminal', home: 'src/terminal/', testDoor: ['src/terminal/terminal.test-helpers.ts'] },
-  { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/declare.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/routes-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
+  { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/declare.ts', 'src/rpc/host-runtime.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/routes-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
   { id: 'mcp', home: 'src/tools/' },
   // The tests that start the whole host take the assembly through its test builder only, so no coupling hides in a test
   { id: 'assembly', testDoor: ['src/test-host.ts'], files: ['src/assembly.ts', 'src/main.ts', 'src/test-host.ts'] },

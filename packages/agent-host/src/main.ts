@@ -6,11 +6,11 @@ import { parseArgs } from 'node:util'
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
-import { mkdirSync, readFileSync, writeSync } from 'node:fs'
-import { APP_VERSION, errorMessage, PROTOCOL_VERSION, type HostHandover, type HostLogon, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
+import { mkdirSync, writeSync } from 'node:fs'
+import { APP_VERSION, errorMessage, PROTOCOL_VERSION, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
 import { activityCounts, updateAtRest as updateAtRestOf, type ActivitySnapshot } from './idle.js'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
-import { DEFAULT_ALLOWED_ORIGINS, HostServer, parseAllowedOrigins } from './transport/server.js'
+import { DEFAULT_ALLOWED_ORIGINS, parseAllowedOrigins, type HostServer } from './transport/server.js'
 import { deriveHttpSecret } from './transport/http.js'
 import { wireHost } from './assembly.js'
 import type { LinkedSessions } from './adapters/contract.js'
@@ -18,7 +18,7 @@ import type { WindowRpc } from './sessions/window-rpc.js'
 import { PERSON } from './kernel/address.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
-import { METHOD_RIGHTS, ROUTES, createRpcHandler } from './rpc.js'
+import { windowHost } from './rpc/host-runtime.js'
 import { wire as wireTerminal } from './terminal/index.js'
 import { ensureToolPath } from './env-path.js'
 import { copySwapMayPrompt, familyOf, installedCopyPath } from './os.js'
@@ -27,10 +27,6 @@ import type { AgentVersionService } from './updates/index.js'
 import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
 import { hostLogPath, startupBanner, teeStderrToFile } from './log-file.js'
 import { hostDrain } from './drain.js'
-import { HostRequests } from './host-requests.js'
-import { DevTabs } from './transport/dev-tabs.js'
-import { credentialsReport, readCredentialFile, UsedCredentials, usedEvent, type FullCredential, type KeyCredential } from './lifecycle/serve-credentials.js'
-import { UsedCredentialsFile, usedCredentialsPath } from './lifecycle/used-credentials-file.js'
 import { realOs } from './os/real.js'
 import { assistantFolderMove, moveAssistantFolders, stoppedNotice, withdrawFolderMoveNotices, type MoveOutcome } from './lifecycle/folder-move.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
@@ -44,11 +40,8 @@ import { clearStoppedMark, markQuit, takeSystemEnd, updateResumeFolder, writeSys
 import { bridgeAddress, ControlChannel, viewPort } from './transport/keeper-control.js'
 import { endHeld } from './lifecycle/keeper-held.js'
 import { keeperHeldIo } from './keeper/children-client.js'
-import { Router } from './links/router.js'
 import { hubSelfId } from './links/self-id.js'
-import { storeProjectOrder } from './links/stored.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
-import { detectToken } from './elevation.js'
 import { raceTimeout } from './timing.js'
 
 /**
@@ -526,44 +519,16 @@ const activity = (): ActivitySnapshot => ({
 const updateAtRest = (besides?: string): boolean =>
   updateAtRestOf({ automatic: hostUpdates.autoApply(), draining: hostDrain.draining, activity: activity(), ...(besides !== undefined ? { besides } : {}) })
 mgr.updatesAsked.updateAtRest = updateAtRest
-/** The dev browser tabs the person trusted (transport/dev-tabs.ts); a `centralu serve` host has no dev browser tab to trust */
-const devTabs = launch.startedByServe || launch.serveState ? undefined : new DevTabs()
-/**
- * The limited credential's calls that wait for the person (#1405, host-requests.ts): raised while a window that shows
- * them is attached, run through the router once allowed, as a call this host serves (a drain before a stop refuses or cuts it)
- */
-const requests: HostRequests = new HostRequests({
-  emit: (e) => events.push(e),
-  trashFlow: (askHost, rpc) => mgr.archive.asking(askHost, rpc),
-  rpc: (method, params, ctx) => hostDrain.track(`request ${method}`, () => router.handle(method, params, ctx)),
-  canShow: (): boolean => server.showsHostRequests(),
-  // Which session a session credential's card says asked (#1405)
-  sessionName: (sessionId) => mgr.table.sessionInfo(sessionId)?.name ?? null,
-  ...(devTabs ? { devTabs } : {}),
-})
-/** The full credentials a socket said hello with on this host, for `host.credentials` once they are gone (#1405 review) */
-const usedCredentials = new UsedCredentials()
-/** And the file that keeps them across a restart of this host, beside `serve.json` (#1712); read back here, before any hello */
-const usedCredentialsFile = launch.serveState ? new UsedCredentialsFile(usedCredentialsPath(launch.serveState, realOs()), usedCredentials, realOs()) : null
-usedCredentialsFile?.load()
-const router: Router = new Router({
-  routes: ROUTES,
-  local: createRpcHandler(mgr, adapters, {
+// The window's door (rpc/host-runtime.ts): the router in front of the handlers, the server, and the calls waiting for the person
+const { router, server, elevation } = windowHost({
+  members: mgr,
+  adapters,
+  services: {
     signIns,
     // A deleted project gives back the user-folder app it had become, once no archived session names it (#1204)
     settleDeletedProjects: () => apps.adoption.settle(),
     // And what a delete may do to the folder, for the dialog that asks (#1301)
     deleteOutlook: (projectId) => apps.adoption.outlook(projectId),
-    // A serve host's full credentials, for the hub's machine row between links (#1405, `host.credentials`)
-    // And those a socket said hello with here that went since, before a hub could read them listed (#1405 review)
-    serveCredentials: (nonce) => {
-      if (!launch.serveState) return null
-      // What another host of this folder wrote since this one started (a swap's overlap, #1712)
-      usedCredentialsFile?.refresh()
-      // A record of a credential that serve.json no longer names is noted withdrawn, and dropped a week after (#1712)
-      const settle = (listed: readonly { id: string; verifier?: string; publicKey?: string }[]) => (usedCredentialsFile ? usedCredentialsFile.settle(listed) : usedCredentials.settle(listed, Date.now()))
-      return credentialsReport(launch.serveState, (f) => readFileSync(f, 'utf8'), usedCredentials, nonce, settle)
-    },
     themes,
     terminals,
     updates,
@@ -577,13 +542,7 @@ const router: Router = new Router({
     stopHost: launch.startedByServe && !launch.underKeeper ? (o) => stopFromRequest(o) : undefined,
     // `host.stop {ifIdle}`: the check and the refusal of new calls in one step (#1224, lifecycle/stop-gate.ts)
     stopGate: launch.startedByServe && !launch.underKeeper ? createStopGate({ drain: hostDrain, activity: () => activityCounts(activity()) }) : undefined,
-    // A sign-in's serve says it waits to take over, or gave up (#1224): kept for every hello, and told to who is connected
     systemEnding: systemEndingTold,
-    ...(devTabs ? { devTabs } : {}),
-    handover: (h) => {
-      handover = h
-      server.broadcast({ type: 'host_handover', handover: h })
-    },
     activity: () => activityCounts(activity()),
     updateApply: hostUpdates.apply,
     hubs,
@@ -591,71 +550,26 @@ const router: Router = new Router({
     // This machine's project apps used by its hub's sessions (#1938)
     appsAcross: apps.machineCalls,
     mailPerson: hostMailbox.person,
-    requests,
-  }),
-  machines: () => links.all(),
-  order: storeProjectOrder(store),
-})
-/*
- * Whether this host runs with administrator rights (#702), for every hello: asked once, while the rest starts, and
- * awaited before the server listens (a few tens of milliseconds for `whoami` on Windows, bounded), so the first hello
- * a hub gets already says it. A hello carries nothing only if `whoami` did not answer within the bound
- */
-let elevated: boolean | null = null
-// And on Windows which logon it runs in (#1224): one `whoami` answers both
-let logon: HostLogon | null = null
-/** What a serve in the person's Windows sign-in last said about taking over from this host (#1224, `host.handover`) */
-let handover: HostHandover | null = null
-const elevation = detectToken().then((t) => {
-  elevated = t.elevated
-  logon = t.logon
-  if (t.elevated) console.error('[agent-host] this host runs with administrator rights (an elevated token, or root): so does every agent it starts')
-  if (t.logon === 'network') {
-    console.error(
-      '[agent-host] this host runs in a network logon (started over ssh), not in the Windows sign-in: Git here cannot use a sign-in saved in Windows Credential Manager',
-    )
-  }
-})
-/**
- * A full credential, or a hub's key entry (#1711), is about to be let in (#1712): its first use on this host is written down in the file, then the
- * hubs linked to it are told at once, over their open links and without waiting for them. A hub whose link is down reads
- * it at its next `host.credentials` (the file is read back by a restarted host)
- */
-function onFullHello(c: FullCredential | KeyCredential): void {
-  const first = usedCredentials.saw(c)
-  if (!first) return
-  usedCredentialsFile?.add(first)
-  server.tellHubs(usedEvent(first))
-}
-/** Where a `centralu serve` host's full credentials are (#1405), when it is one */
-const serveState = launch.serveState
-const server = new HostServer({
-  port: Number(values.port),
-  ...(launch.startedByServe ? { servedBy: 'serve' as const } : {}),
-  token,
-  /*
-   * A `centralu serve` host that takes verifiers (#1405): what it was handed is its key, and the full credentials are
-   * the ones serve.json names, read at each hello (lifecycle/serve-credentials.ts)
-   */
-  ...(serveState
-    ? { fullCredentials: () => readCredentialFile(serveState, (f) => readFileSync(f, 'utf8')), onFullHello: (c: FullCredential | KeyCredential) => onFullHello(c) }
-    : {}),
-  // What a hub's key pairing signs as this host's address under a keeper: the front door's, not the inner port (#1711)
-  ...(launch.frontDoor !== undefined ? { frontDoor: launch.frontDoor } : {}),
-  allowedOrigins,
-  onRpc: router.handle,
-  // A limited call that cannot be undone waits for the person's card (#1405)
-  onAsk: (method, params, from, signal): Promise<unknown> => requests.ask(method, params, from, signal),
-  ...(devTabs ? { devTabs } : {}),
-  // What a conditional right reads of this host (method-rights.ts): an idle update of a machine that follows this hub (#1508), and whether applying an update is what Automatic updates would do now (#1509)
-  rights: METHOD_RIGHTS,
-  rightsHost: { followsHub: (machineId) => links.followsHub(machineId), updateAtRest: () => updateAtRest() },
-  // A card nobody can see is withdrawn once no window shows them for a while (host-requests.ts)
-  onShowing: (count) => requests.showingChanged(count),
-  // A session credential names one of this host's sessions, or it is refused at hello (#1405)
-  knowsSession: (sessionId) => mgr.table.sessionInfo(sessionId) !== undefined,
+  },
+  store,
+  emit: events.push,
+  links,
+  drain: hostDrain,
+  launch,
+  server: {
+    port: Number(values.port),
+    token,
+    allowedOrigins,
+    // Every HTTP route sits behind this secret (transport/http.ts)
+    http: { secret: httpSecret, routes: apps.views.routes },
+    // Which build this is and where it came from, in every hello_ok (#280, keeper-link.ts)
+    build: hostUpdates.build,
+    // The turns this host continued after an update cut them, for a linked hub's callers (#1618)
+    updateContinued: () => mgr.tenure.updateContinued(),
+  },
+  updateAtRest: () => updateAtRest(),
   // A window's connection ended: the pinned views it leased wait for a claim, then close (#392, view-host.ts)
-  onClientGone: (client) => {
+  clientGone: (client) => {
     apps.views.holderGone(client)
     // The folders only that window had open stop being watched (#842 item 6)
     mgr.projects.files.forgetWatchHolder(client)
@@ -664,19 +578,6 @@ const server = new HostServer({
     // A hub that offered on that connection is not reachable until it offers again (#550)
     hubs.gone(client)
   },
-  // Every HTTP route sits behind this secret (transport/http.ts)
-  http: { secret: httpSecret, routes: apps.views.routes },
-  // Which build this is and where it came from, in every hello_ok (#280, keeper-link.ts)
-  build: hostUpdates.build,
-  // Whether it runs with administrator rights, for a hub linked to it (#702); asked once below
-  elevated: () => elevated,
-  // Which Windows logon it runs in, for a hub linked to it (#1224); asked with the elevation
-  logon: () => logon,
-  handover: () => handover,
-  // The turns this host continued after an update cut them, for a linked hub's callers (#1618)
-  updateContinued: () => mgr.tenure.updateContinued(),
-  // A stop that drains first waits for running RPCs, within a bound (`host.stop {ifIdle}`, drain.ts)
-  drain: hostDrain,
 })
 // From here on what services send reaches the server: its replay buffer, then whoever connects
 screens.open((f) => server.pushTerminal(f))
