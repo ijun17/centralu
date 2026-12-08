@@ -203,7 +203,7 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
 async function appAgent(tool: ToolName, appProjectId: string | null, appId: string): Promise<string> {
   const adapter = adapters.get(tool)!
   adapter.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
-  vi.spyOn(mgr.mail, 'appMail').mockReturnValue('m_task')
+  vi.spyOn(mgr.mail.view, 'appMail').mockReturnValue('m_task')
   const { sessionId } = await mgr.appSessions.startAppAgent({ app: { projectId: appProjectId, appId }, appName: `App ${appId}`, tool, task: 'look around', callers: [{ kind: 'person' }] })
   return sessionId
 }

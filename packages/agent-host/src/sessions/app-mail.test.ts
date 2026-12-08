@@ -4,7 +4,7 @@ import type { AppToolResult } from '../adapters/contract.js'
 import type { ExternalApps } from '../apps/external/runtime.js'
 import { PROJECT_APPS, plantApp, until } from '../apps/external/test-helpers.js'
 import type { Store } from '../dev-services/store.js'
-import type { HostMail } from '../mail/host-mail.js'
+import type { HostMail } from '../mail/port.js'
 import type { createRpcHandler } from '../rpc.js'
 import { brokerSaid, brokerWorld, type BrokerWorld, type FakeAdapter } from './app-broker.test-helpers.js'
 import { MAIL_HOST } from './host-mail.test-helpers.js'
@@ -139,7 +139,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
 
   it("the app's other mail needs no reply and does not say it started the session (notify, design §12)", async () => {
     const s = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude' })) as SessionInfo
-    const id = mgr.mail.appMail({ projectId, appId: 'notes' }, s.id, { text: 'Merge queue: merged #77.', needsReply: false })
+    const id = mgr.mail.view.appMail({ projectId, appId: 'notes' }, s.id, { text: 'Merge queue: merged #77.', needsReply: false })
     const sent = await until(() => claude.handles.get(s.id)?.sent ?? [], (x) => x.length > 0)
     expect(sent[0]).toContain(`[Centralu] Mail from the app "notes". It needs no reply. Id: ${id}\n> Merge queue: merged #77.`)
   })

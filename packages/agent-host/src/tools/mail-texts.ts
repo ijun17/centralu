@@ -1,7 +1,6 @@
 import { offersChoices, offersNoChoices, oneLineText } from '@cc/protocol'
 import { CENTRALU, isPerson } from '../kernel/address.js'
-import type { MailTexts, StopReason } from '../mail/mail-texts.js'
-import type { ReaderMail, MailView, Refusal } from '../mail/port.js'
+import type { MailTexts, StopReason, ReaderMail, MailView, Refusal } from '../mail/port.js'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { toolRefusal } from './answer.js'
 import { call, FILL } from '../kernel/call-shape.js'

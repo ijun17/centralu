@@ -1,7 +1,7 @@
 import { HubMethods, LinkedApproveResult, type LinkedAppNoticeParams, type LinkedApproveParams } from '@cc/protocol'
 import { insideProjectRefusal, type ExternalApps } from '../apps/external/runtime.js'
 import { sessionAddress } from '../kernel/address.js'
-import type { Mailbox } from '../mail/mailbox.js'
+import type { Mailbox } from '../mail/port.js'
 import { startingHub } from './starting-hub.js'
 import { LinkedAppCalls } from './linked-app-calls.js'
 import { readCall, type ReverseCallTable } from './reverse-calls.js'

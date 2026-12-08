@@ -19,10 +19,7 @@ import { attachInlineViews } from './inline-views.js'
 import { OriginPorts, parsePortBook, type PortBook } from './views/origin-ports.js'
 import { UserAppAdoption, adoptedProjectOf, adoptedUserApp } from './user-app-adoption.js'
 import { HostSessionManager } from './host-session-manager.js'
-import { MailPerson, personSessions } from './mail/person.js'
-import { hostMail, mailReverse, mailSessionsOf } from './mail/host-mail.js'
 import { PERSON } from './kernel/address.js'
-import { mailPeers } from './mail/mail-peers.js'
 import { recordStartingHub } from './links/starting-hub.js'
 import { readAppOff } from './sessions/app-access.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
@@ -467,11 +464,11 @@ const userAppAdoption = new UserAppAdoption({
  * The mailbox (docs/plans/mailbox.md, M3a): messages addressed to parties, the reach and the one hold, the turns and guards, the delivery that
  * wakes a receiver with its mail and the version-1 tool mapped onto the message service. Delivery starts once the host is ready (below).
  */
-const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: hubSelfId(store), texts: MAIL_TEXTS })
-mgr.mail.useMail(hostMailbox.hooks)
+const hostMailbox = mgr.mail.hostMail(store, mgr.mail.mailSessionsOf(mgr), { hostId: hubSelfId(store), texts: MAIL_TEXTS })
+mgr.mail.view.useMail(hostMailbox.hooks)
 // The person's side of the mailbox (design §8): the window reads and writes mail through the host's one mailbox
-const mailPerson = new MailPerson(hostMailbox.mailbox, store.mailbox, {
-  session: personSessions((id) => {
+const mailPerson = new mgr.mail.MailPerson(hostMailbox.mailbox, store.mailbox, {
+  session: mgr.mail.personSessions((id) => {
     const s = mgr.table.sessionInfo(id)
     return s ? { name: s.name, state: s.state } : undefined
   }, hostMailbox),
@@ -698,7 +695,7 @@ const hubs: LinkedHubs = new LinkedHubs({
 // What a linked machine may call on this hub (#550): mail and apps put theirs in the link's table
 const reverseCalls = new ReverseCallTable()
 // Every session on a machine mails every session this hub reaches, and finds them (#2067, docs/plans/linked-mail.md §5 to §8)
-mailReverse(reverseCalls, hostMailbox.across)
+mgr.mail.mailReverse(reverseCalls, hostMailbox.across)
 appsReverse(reverseCalls, {
   calls: hubAppCalls(externalApps, {
     selfName: hubName,
@@ -733,6 +730,7 @@ const links = new Links(linkDepsFor(store, {
   onOfferAnswered: appsBackOn(linkedApps, { hubs, answered: () => hostMailbox.across.changed() }),
   // What the person asked for here and a machine did not do (#2330) reaches them as Centralu's notice in the Inbox
   tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
+  mailSwitch: mgr.mail,
   // When agents compact, how deep and how many: this hub's settings govern the machines it links (#1376, #2621)
   hubSettings: () => hubOffer(mgr.prefs),
   // Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop
@@ -741,7 +739,7 @@ const links = new Links(linkDepsFor(store, {
 }))
 // Mail across linked machines (#2067 items 2 and 3): the machines this host links, and the hubs that link it
 hostMailbox.across.usePeers(
-  mailPeers({ hostId: hubSelfId(store), selfName: hubName, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id), hubs, settings: store.settings }),
+  mgr.mail.mailPeers({ hostId: hubSelfId(store), selfName: hubName, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id), hubs, settings: store.settings }),
 )
 // The hosts whose apps a session here uses (#1938): this hub's machines, and the hub that started a session here
 linkedApps.usePeers(appsPeers({ machines: links, hubs, settings: store.settings }), appsBackNotice(hostMailbox.mailbox, hubSelfId(store)))

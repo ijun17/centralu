@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { oldWake, type OldWakeItem } from '../mail/old-wake.test-helpers.js'
+import { oldWake, type OldWakeItem } from '../mail/mail.test-helpers.js'
 import { stripMailWakes } from './wake-text.js'
 
 const T1 = 'hub-aaaaaaaa.t_01J00000000000000000000001'

@@ -38,7 +38,7 @@ export function commandRig<C extends string>(mgr: () => SessionManager, about: s
  * notice tells once the person answers (the call itself answers at once that it asked)
  */
 export async function centraluOutcome(mgr: SessionManager, sessionId: string, input: { action: string; args?: Record<string, unknown> }) {
-  const notice = vi.spyOn(mgr.mail, 'notice')
+  const notice = vi.spyOn(mgr.mail.view, 'notice')
   try {
     const first = await mgr.assistantSlot.runCentraluTool(sessionId, 'centralu', input)
     if (!first.text.startsWith('Asked the person ')) return first

@@ -3,7 +3,7 @@
  * wait for the resume, so the delivery looks again when it ends, and sends nothing from the leaving host.
  */
 import { describe, expect, it } from 'vitest'
-import { MailNotAtRest } from '../mail/delivery.js'
+import { DELIVERY_STEPS, MailNotAtRest } from '../mail/mail.test-helpers.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
 
 function world() {
@@ -29,6 +29,7 @@ function world() {
     record: { closeStream: () => {} },
     cardRests: { turnAsked: () => {} },
     apps: { rootAppsNotice: () => null },
+    mail: DELIVERY_STEPS,
   }
   const sessionEvents = new SessionEvents(host as unknown as SessionEventsHost)
   Object.assign(sessionEvents, { onEvent: (e: unknown) => void events.push(e) })

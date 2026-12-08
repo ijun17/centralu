@@ -151,14 +151,14 @@ describe('the quality check of a change', () => {
     // This repository's tooling/modules.js: its STRICT modules' index.ts, never an open module's or one not sealed yet
     const doors = sealedFrontDoors(process.cwd())
     const door = (m: string) => `packages/agent-host/src/${m}/index.ts`
-    const [archive, cards, mail, kernel] = [door('sessions/archive'), door('sessions/cards'), door('mail'), door('kernel')] as const
-    expect([archive, cards, mail, kernel].map((door) => doors.has(door))).toEqual([true, true, false, false])
+    const [archive, cards, tools, kernel] = [door('sessions/archive'), door('sessions/cards'), door('tools'), door('kernel')] as const
+    expect([archive, cards, tools, kernel].map((door) => doors.has(door))).toEqual([true, true, false, false])
     const wire = `export function wire(deps: { host: string }): { host: string } {\n  return { host: deps.host.trim() }\n}\n`
-    const head = { [archive]: wire, [cards]: wire, [mail]: wire, [kernel]: wire, 'packages/agent-host/src/links/other.ts': wire }
+    const head = { [archive]: wire, [cards]: wire, [tools]: wire, [kernel]: wire, 'packages/agent-host/src/links/other.ts': wire }
     const added = (path: string) => ({ changed: [{ status: 'A' as const, path }], diff: diffAdding({ [path]: [1, 3] }) })
     expect(run({ head, doors, ...added(cards) }).findings).toEqual([])
-    const unsealed = run({ head, doors, ...added(mail) })
-    expect(unsealed.findings).toEqual([`${mail}:1 defines wire, which ${kernel}:1, packages/agent-host/src/links/other.ts:1 already defines. Import that one (docs/reuse-index.md lists the shared helpers), or name this one for what it does differently.`])
+    const unsealed = run({ head, doors, ...added(tools) })
+    expect(unsealed.findings).toEqual([`${tools}:1 defines wire, which ${kernel}:1, packages/agent-host/src/links/other.ts:1 already defines. Import that one (docs/reuse-index.md lists the shared helpers), or name this one for what it does differently.`])
     expect(unsealed.likeness.sameNameHelpers).toEqual({ 'packages/agent-host': 1 })
   })
 

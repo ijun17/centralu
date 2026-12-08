@@ -2,7 +2,7 @@ import type { SessionCore } from '../session-core.js'
 import type { SessionInfo } from '@cc/protocol'
 import { busyWith, errorMessage } from '@cc/protocol'
 import type { HandOverScope } from '../../dev-services/store/mailbox.js'
-import type { HandedOverMessage } from '../../mail/handoff.js'
+import type { HandedOverMessage } from '../../mail/port.js'
 import type { SessionAppWiring } from '../session-app-wiring.js'
 import type { HandedOffBy, MovedCan, MovedChild, MovedState, SessionTexts } from '../session-texts.js'
 

@@ -5,6 +5,7 @@ import { Links } from './links.js'
 import { storeMirror, storeRegistry } from './stored.js'
 import { nothingOwed } from './links-world.test-helpers.js'
 import type { Tunnel } from './tunnel.js'
+import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 
 /**
  * How often the hub tries a machine it cannot reach (#1134): from 2 s, doubling, up to 5 minutes. A laptop that is closed, or a
@@ -36,6 +37,7 @@ describe('a linked machine that cannot be reached (#1134)', () => {
     const at: number[] = []
     // No `retryMs`: the backoff the host runs with
     const links = new Links({
+      mailSwitch: MAIL_SWITCH,
       hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
       broadcast: () => {},
       terminal: () => {},

@@ -7,7 +7,7 @@ import { Store } from '../dev-services/store.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
-import type { HostMail } from '../mail/host-mail.js'
+import type { HostMail } from '../mail/port.js'
 import { wireHostMail } from './host-mail.test-helpers.js'
 
 /**
@@ -173,7 +173,7 @@ export async function crossWorld(): Promise<CrossWorld> {
 
 /** Mail from `callerId` to `childId` that needs its reply (`MailSessionsView.mailTask`): its message id */
 export function giveTask(mgr: HostSessionManager, callerId: string, childId: string, text: string): string {
-  const r = mgr.mail.mailTask(callerId, mgr.table.sessionInfo(childId)!, text)
+  const r = mgr.mail.view.mailTask(callerId, mgr.table.sessionInfo(childId)!, text)
   if ('error' in r) throw new Error(r.error)
   return r.messageId
 }

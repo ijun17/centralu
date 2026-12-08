@@ -29,11 +29,11 @@ import { TOKEN, cleanups, folder, lineFor as worldLine, nothingOwed, runCleanups
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { LinkedHubs } from './linked-hubs.js'
 import { hubSelfId } from './self-id.js'
-import { mailPeers } from '../mail/mail-peers.js'
+import { mailPeers, MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 import { reverseTable } from './reverse-link.test-helpers.js'
 import { recordStartingHub } from './starting-hub.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
-import type { HostMail } from '../mail/host-mail.js'
+import type { HostMail } from '../mail/port.js'
 import type { HubMailParams } from '@cc/protocol'
 import { sessionAddress } from '../kernel/address.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
@@ -191,6 +191,7 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
   const registry = storeRegistry(store)
   if (add && !registry.list().length) registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
   const links = new Links({
+    mailSwitch: MAIL_SWITCH,
     hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
     broadcast: (e) => {
       server.broadcast(e)
@@ -682,6 +683,7 @@ describe('a hub linked to another host (#82)', () => {
     const registry = storeRegistry(store)
     registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
     const links = new Links({
+      mailSwitch: MAIL_SWITCH,
       hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
       broadcast: () => {},
       terminal: () => {},
@@ -703,6 +705,7 @@ describe('a hub linked to another host (#82)', () => {
   it("gives a new machine an id that is never the label this hub's own sessions go under on its machines", () => {
     const store = new Store()
     const links = new Links({
+      mailSwitch: MAIL_SWITCH,
       hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
       broadcast: () => {},
       terminal: () => {},
@@ -737,6 +740,7 @@ describe('a hub linked to another host (#82)', () => {
       const statuses: string[] = []
       const logs: string[] = []
       const links = new Links({
+        mailSwitch: MAIL_SWITCH,
         hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
         broadcast: (e) => {
           if (e.type === 'machine_status') statuses.push(e.machine.status)
@@ -811,6 +815,7 @@ describe('a hub linked to another host (#82)', () => {
       const registry = storeRegistry(store)
       registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
       const links: Links = new Links({
+        mailSwitch: MAIL_SWITCH,
         hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
         broadcast: (e) => {
           if (e.type !== 'machine_status') return
@@ -1103,6 +1108,7 @@ describe('a hub linked to another host (#82)', () => {
       registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
       const statuses: string[] = []
       const links = new Links({
+        mailSwitch: MAIL_SWITCH,
         hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
         broadcast: (e) => {
           if (e.type === 'machine_status') statuses.push(e.machine.status)
@@ -1235,6 +1241,7 @@ describe('a machine whose Node is below the floor (#699)', () => {
     storeRegistry(store).add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: o.remote ?? { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
     const logs: string[] = []
     const links = new Links({
+      mailSwitch: MAIL_SWITCH,
       hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: o.dev === true },
       broadcast: () => {},
       terminal: () => {},
@@ -2617,8 +2624,8 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const records = () => JSON.parse(hub.store.settings.appSetting('remote_agents') ?? '[]') as { sessionId: string; callerId: string }[]
     // What Centralu tells h1: a start behind a card answers at once and its end comes as this notice (design §3, §12)
     const told: string[] = []
-    const tell = hub.mgr.mail.notice.bind(hub.mgr.mail)
-    vi.spyOn(hub.mgr.mail, 'notice').mockImplementation((id, text) => (id === 'h1' && told.push(text), tell(id, text)))
+    const tell = hub.mgr.mail.view.notice.bind(hub.mgr.mail)
+    vi.spyOn(hub.mgr.mail.view, 'notice').mockImplementation((id, text) => (id === 'h1' && told.push(text), tell(id, text)))
     /**
      * A start through the sessions port (design §10) on the machine, read as it ended: at once, or by the notice that follows its card. `sessionId`: the
      * child's whole id, the record the hub keeps of it; `notice`: its Note line

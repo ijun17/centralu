@@ -33,7 +33,7 @@ export const MODULES = [
   { id: 'sessions/remote', home: 'src/sessions/remote/', testDoor: ['src/sessions/remote/linked-reader.test-helpers.ts'] },
   { id: 'projects', home: 'src/projects/', testDoor: ['src/projects/projects.test-helpers.ts'] },
   { id: 'projects/workspace', home: 'src/projects/workspace/' },
-  { id: 'mail', home: 'src/mail/' },
+  { id: 'mail', home: 'src/mail/', testDoor: ['src/mail/mail.test-helpers.ts'] },
   { id: 'apps', home: 'src/apps/', also: ['app-runtime/src/'], files: ['src/app-change-events.ts', 'src/app-home-view.ts', 'src/app-list-events.ts', 'src/app-permission-book.ts', 'src/app-run-ledger.ts', 'src/app-view-source.ts', 'src/inline-views.ts', 'src/links/apps-across.ts', 'src/links/linked-app-calls.ts', 'src/links/linked-apps.ts', 'src/links/linked-views.ts', 'src/rpc/apps/rpc.ts', 'src/sessions/app-access.ts', 'src/sessions/app-call-bounds.ts', 'src/sessions/app-lookup.ts', 'src/sessions/app-results.ts', 'src/sessions/app-sessions.ts', 'src/sessions/app-upkeep-flow.ts', 'src/sessions/linked-session-apps.ts', 'src/sessions/session-apps.ts', 'src/user-app-adoption.ts', 'src/view-handover.ts', 'src/views/csp.ts', 'src/views/drag-relay.ts', 'src/views/home-view.ts', 'src/views/origin-ports.ts', 'src/views/proxy-page.ts', 'src/views/view-document.ts', 'src/views/view-host.ts'] },
   { id: 'machines', home: 'src/machines/', files: ['src/links/autostart.ts', 'src/links/dev-build.ts', 'src/links/hub-auto.ts', 'src/links/install.ts', 'src/links/linked-machine-ops.ts', 'src/links/links-registry.ts', 'src/links/remote-dev.ts', 'src/links/remote-install.mjs', 'src/links/ssh-config.ts', 'src/links/update.ts', 'src/rpc/machines/rpc.ts', 'src/sessions/machine-flow.ts', 'src/this-machine.ts'] },
   { id: 'preferences', home: 'src/preferences/', files: ['src/links/hub-settings.ts', 'src/rpc/preferences/rpc.ts', 'src/sessions/opened-settings.ts', 'src/sessions/preferences-coverage.ts', 'src/sessions/preferences-flow.ts', 'src/sessions/ui-preferences.ts', 'src/themes.ts'] },
@@ -47,7 +47,7 @@ export const MODULES = [
 ]
 
 /** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */
-export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace']
+export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail']
 
 /**
  * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; one with `to`, its

@@ -3,11 +3,11 @@
  * more work through the link, as agent_session's send was), and with no link to it the send is refused at once, never as a session this host never had (`unknown`) or one in the archive (`gone`) while it is alive there.
  * The mailbox itself never writes to another computer's session (`elsewhere`). Delivery over a real link: links/linked-mail-across.test.ts.
  */
-import { mailInput } from '../mail/mail-tool.test-helpers.js'
+import { mailInput } from '../mail/mail.test-helpers.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import type { HostMail } from '../mail/host-mail.js'
+import type { HostMail } from '../mail/port.js'
 import { scriptedAdapters } from '../links/scripted-agent.test-helpers.js'
 import { addressOf as addr, wireHostMail } from './host-mail.test-helpers.js'
 import { HostSessionManager } from '../host-session-manager.js'

@@ -1,10 +1,9 @@
-import type { MailSessionsView } from '../mail/mail-sessions.js'
 import type { UiPreferenceStore } from '../sessions/ui-preferences.js'
 import type { AgentTools, AppsPort, LevelsAllowed, SessionCore, SessionsPort } from '../sessions/port.js'
 import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { CentraluTools, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../adapters/contract/tool-contract.js'
-import type { MailPort } from '../mail/port.js'
+import type { MailPort, MailSessionsView, SessionMail } from '../mail/port.js'
 import type { GuideSeats } from './app-guide.js'
 import type { SessionCards } from '../sessions/cards/index.js'
 import type { ToolContext } from './context.js'
@@ -22,6 +21,7 @@ export type SessionToolsHost = Pick<SessionCore, 'meta'> & Pick<UiPreferenceStor
   readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
   /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
   mailPort: () => MailPort | null
+  readonly mail: Pick<SessionMail, 'bodyRefusal'>
   /** The Assistant's centralu commands (sessions/assistant/assistant-seat.ts) */
   centraluToolsFor: (sessionId: string) => CentraluTools
 }
@@ -86,7 +86,7 @@ export class SessionTools implements AgentTools {
     if (!role) return null
     const cards = { raised: (fn: () => void) => this.host.hostCards.watchRaised(sessionId, fn), notice: (text: string) => this.host.notice(sessionId, text) }
     const me = { id: sessionId, projectId: this.host.meta.get(sessionId)?.projectId ?? null }
-    return { sessionId, role, me, mail: this.host.mailPort(), ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, cards, ...call }
+    return { sessionId, role, me, mail: this.host.mailPort(), bodyRefusal: this.host.mail.bodyRefusal, ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, cards, ...call }
   }
 }
 

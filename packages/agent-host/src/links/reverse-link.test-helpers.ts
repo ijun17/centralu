@@ -10,7 +10,7 @@ import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { ReverseCallTable } from './reverse-calls.js'
 import type { ReverseCalls } from './link-deps.js'
 import { appsReverse } from './apps-across.js'
-import { mailReverse } from '../mail/host-mail.js'
+import { mailReverse, mailPeers, MailPerson, personSessions, MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 import { Router } from './router.js'
 import { DirectTunnel } from './tunnel.js'
 import { hubSelfId } from './self-id.js'
@@ -19,9 +19,7 @@ import { ScriptedAdapter, scriptedAdapters } from './scripted-agent.test-helpers
 import { TOKEN, cleanups, folder, lineFor, seedSession } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { fixtureGit, namedFolder } from '../temp-dir.test-helpers.js'
-import { mailPeers } from '../mail/mail-peers.js'
-import type { HostMail } from '../mail/host-mail.js'
-import { MailPerson, personSessions } from '../mail/person.js'
+import type { HostMail } from '../mail/port.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import { recordStartingHub, startedFromHubKey } from './starting-hub.js'
 import { appsBackNotice, appsBackOn, appsPeers, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from './apps-across.js'
@@ -278,6 +276,7 @@ export async function hubHost(
               : {}),
         }
   const links = new Links({
+    mailSwitch: MAIL_SWITCH,
     hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
     broadcast: (e) => {
       server.broadcast(e)

@@ -6,7 +6,7 @@ import { inTurn } from '../idle.js'
 import type { TurnWait } from './turn-wait.js'
 import type { AppMessageSource, AppViewPlace } from './session-texts.js'
 import type { SessionCards } from './cards/index.js'
-import type { MailSessionsHost } from '../mail/mail-sessions.js'
+import type { MailSessionsHost } from '../mail/port.js'
 import type { SessionEventsHost } from './session-events.js'
 
 /**

@@ -1,5 +1,4 @@
 import { sessionReads } from './session-reads.js'
-import { MailNotAtRest } from '../mail/delivery.js'
 import { InterruptionWatch, type InterruptionWatchHost } from './interruption-watch.js'
 import { TurnContinue } from './turn-continue.js'
 import { apiAnswers } from './api-answers.js'
@@ -20,7 +19,7 @@ import type { AgentTools, AppsPort, SessionsPort } from './ports.js'
 import type { MailPort } from '../mail/port.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
-import { MailSessionsView, type MailSessionsHost } from '../mail/mail-sessions.js'
+import { wire as wireMail, type MailSessionsHost, type SessionMail } from '../mail/index.js'
 import { TurnInputs, type TurnInputsHost } from './turn-inputs.js'
 import { SessionProcesses, type SessionProcessesHost } from './session-processes.js'
 import { HostTenure, type HostTenureHost } from './host-tenure.js'
@@ -171,7 +170,7 @@ export class SessionManager {
   /** What a session's tool says, received and settled, and what goes into its conversation (session-events.ts) */
   readonly events: SessionEvents
   /** The mailbox's view of the sessions: its hooks, whether a session can take mail now, stop notices, seat rules (mail-sessions.ts) */
-  readonly mail: MailSessionsView
+  readonly mail: SessionMail
   /** What goes into a session's turn from outside its tool: messages, approvals, answers, a Stop, and the waits on a turn (turn-inputs.ts) */
   readonly inputs: TurnInputs
   /** A session's process: woken, switched, put to sleep, restarted, and whether it is idle (session-processes.ts) */
@@ -260,7 +259,7 @@ export class SessionManager {
         session: (id) => this.meta.get(id),
         idle: (id) => this.processes.sessionIdle(id),
         running: (id) => this.handles.has(id),
-        ready: (id) => this.mail.takesTurn(id),
+        ready: (id) => this.mail.view.takesTurn(id),
         command: (id, tool, focus) => {
           const handle = this.handles.get(id)
           if (handle?.compactCommand) return handle.compactCommand(focus)
@@ -269,21 +268,21 @@ export class SessionManager {
         send: (id, text) => this.events.sendCompact(id, text),
         // An ordinary turn of the session's own, in Centralu's channel with no user row; a session with no process is woken for it
         sendThen: (id, text, line, label) =>
-          this.events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => this.tenure.disposing, atRest: () => this.mail.takesTurn(id) }),
+          this.events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => this.tenure.disposing, atRest: () => this.mail.view.takesTurn(id) }),
         // What waits to start a turn behind the compact turn: what the tool holds (a tool that cannot say answers null) and mail waiting for the session
         queued: (id) => {
           const held = this.handles.get(id)?.queuedInputs?.()
-          const mail = this.mail.hooks?.waiting?.(id) ?? false
+          const mail = this.mail.view.hooks?.waiting?.(id) ?? false
           return mail || (held === undefined ? null : held > 0)
         },
-        warnCycles: (id, count) => this.mail.hooks?.compactCycles?.(id, count),
+        warnCycles: (id, count) => this.mail.view.hooks?.compactCycles?.(id, count),
         nudge: (id, text) => this.handles.get(id)?.nudge?.(text) ?? false,
         notice: compactNotice,
       },
       nudges: {
         session: (id) => this.meta.get(id),
         // Every session has the sessions tool, whose compact action this nudges toward
-        hasCompactTool: (id) => this.mail.canReadMail(id),
+        hasCompactTool: (id) => this.mail.view.canReadMail(id),
       },
     })
     this.externals = new ExternalConversations(this.parts())
@@ -295,7 +294,7 @@ export class SessionManager {
     this.worktree = wireWorktree({ host: this.parts() })
     this.starts = new SessionStarts(this.parts())
     this.events = new SessionEvents(this.parts())
-    this.mail = new MailSessionsView(this.parts())
+    this.mail = wireMail({ host: this.parts() })
     this.inputs = new TurnInputs(this.parts())
     this.processes = new SessionProcesses(this.parts())
     this.turnContinue = new TurnContinue({
@@ -332,7 +331,7 @@ export class SessionManager {
           })
           // Stopped or taken over while it waited: nothing was sent, and nothing failed
           .catch((err: unknown) => {
-            if (!(err instanceof MailNotAtRest)) throw err
+            if (!(err instanceof this.mail.MailNotAtRest)) throw err
           })
       },
     })
@@ -463,8 +462,8 @@ export class SessionManager {
         return self.adapters
       },
       interrupt: (id) => self.inputs.interrupt(id),
-      mailPort: () => self.mail.hooks?.mail ?? null,
-      roleMoved: (toId) => self.mail.hooks?.roleMoved?.(toId),
+      mailPort: () => self.mail.view.hooks?.mail ?? null,
+      roleMoved: (toId) => self.mail.view.hooks?.roleMoved?.(toId),
       compactEvent: (e, ended) => {
         try {
           self.context.selfCompaction.observe(e, ended)
@@ -493,14 +492,14 @@ export class SessionManager {
       isAppAgentSession: (m) => self.apps.isAppAgentSession(m),
       presetAsks: (...a) => self.presetAsks(...a),
       backgroundTasksKey: (...a) => self.launches.backgroundTasksKey(...a),
-      mailTask: (...a) => self.mail.mailTask(...a),
-      appMail: (...a) => self.mail.appMail(...a),
+      mailTask: (...a) => self.mail.view.mailTask(...a),
+      appMail: (...a) => self.mail.view.appMail(...a),
       stoppedBy: (id, by) => {
-        const address = self.mail.addressOf(by)
-        if (address) self.mail.stoppedBy(id, address)
+        const address = self.mail.view.addressOf(by)
+        if (address) self.mail.view.stoppedBy(id, address)
       },
       get linkedMail() {
-        return self.mail.linkedMail
+        return self.mail.view.linkedMail
       },
       get cacheLedger() {
         return self.cacheLedger
@@ -579,26 +578,26 @@ export class SessionManager {
       firstTool: (...a) => self.toolRegistry.firstTool(...a),
       mailPoke: (id) => {
         try {
-          self.mail.hooks?.sessionChanged(id)
+          self.mail.view.hooks?.sessionChanged(id)
         } catch (e) {
           console.error(`[mail] ${id.slice(0, 8)}: ${errorMessage(e)}`)
         }
       },
-      mailStopped: (id, why, error) => self.mail.mailStopped(id, why, error),
-      mailTurnEnded: (id) => self.mail.mailTurnEnded(id),
-      mailRuns: (id) => self.mail.mailRuns(id),
+      mailStopped: (id, why, error) => self.mail.view.mailStopped(id, why, error),
+      mailTurnEnded: (id) => self.mail.view.mailTurnEnded(id),
+      mailRuns: (id) => self.mail.view.mailRuns(id),
       mailWork: (id) => {
         try {
-          return self.mail.hooks?.openWork?.(id) ?? []
+          return self.mail.view.hooks?.openWork?.(id) ?? []
         } catch (e) {
           console.error(`[mail] ${id.slice(0, 8)}: its open work could not be read (${errorMessage(e)})`)
           return null
         }
       },
-      mailHandOver: (...a) => self.mail.hooks?.handOver?.(...a) ?? [],
+      mailHandOver: (...a) => self.mail.view.hooks?.handOver?.(...a) ?? [],
       mailHandOverPreview: (from, to) => {
         try {
-          return self.mail.hooks?.handOverPreview?.(from, to) ?? []
+          return self.mail.view.hooks?.handOverPreview?.(from, to) ?? []
         } catch (e) {
           console.error(`[mail] ${from.slice(0, 8)}: what a handoff would move could not be read (${errorMessage(e)})`)
           return null
@@ -606,7 +605,7 @@ export class SessionManager {
       },
       mailGone: (id, how) => {
         try {
-          self.mail.hooks?.sessionGone(id, how)
+          self.mail.view.hooks?.sessionGone(id, how)
         } catch (e) {
           // The trash move has happened and is not undone by the mailbox: the delivery sweep moves the work on at its next run
           console.error(`[mail] ${id.slice(0, 8)}: the work it held could not be moved on (${errorMessage(e)}); the next sweep does it`)
@@ -754,8 +753,8 @@ export class SessionManager {
         return self.store
       },
       sweepOrphanHandoffNotes: (...a) => self.handoffs.handoffNotes.sweepOrphanHandoffNotes(...a),
-      notice: (...a) => self.mail.notice(...a),
-      tellStart: (callerId, told) => self.mail.notice(callerId, self.wiring.texts.parts.startTexts.told(told)),
+      notice: (...a) => self.mail.view.notice(...a),
+      tellStart: (callerId, told) => self.mail.view.notice(callerId, self.wiring.texts.parts.startTexts.told(told)),
       ...self.wiring.texts.parts,
       roleOf: (...a) => self.tools.roleOf(...a),
       toolLabel: (...a) => self.toolRegistry.toolLabel(...a),
@@ -855,7 +854,7 @@ export class SessionManager {
 
   /** The sessions port (design §10): this computer's sessions and the linked machines', one port over both */
   private sessionsPort(): SessionsPort {
-    return this.remote.across({ reader: () => this.linkedReader, sessionTexts: this.wiring.texts.parts.sessionTexts, noLinks: this.wiring.texts.parts.remoteTexts.noLinks, address: (id) => this.mail.addressOf(id) })
+    return this.remote.across({ reader: () => this.linkedReader, sessionTexts: this.wiring.texts.parts.sessionTexts, noLinks: this.wiring.texts.parts.remoteTexts.noLinks, address: (id) => this.mail.view.addressOf(id) })
   }
 
   /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */

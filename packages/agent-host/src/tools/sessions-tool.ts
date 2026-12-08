@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { AgentDifficulty, isInTurn } from '@cc/protocol'
 import type { ActOutcome, StartOpts, StartOutcome } from '../sessions/port.js'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
-import { bodyRefusal } from '../mail/rules.js'
 import { mailTooLong } from './mail-texts.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolDone, toolRefusal } from './answer.js'
@@ -59,7 +58,7 @@ async function startAnswer(r: StartOutcome, project: string | undefined, ctx: To
 /** sessions start: a child session on a task, which never waits */
 async function startSession(args: StartOpts, ctx: ToolContext): Promise<ToolOutput> {
   // The task goes as mail: one the mailbox would refuse is refused before anything is made (owner 12-05 Q2)
-  const tooLong = bodyRefusal(args.task)
+  const tooLong = ctx.bodyRefusal(args.task)
   if (tooLong) return mailTooLong('started', tooLong.limit)
   return startAnswer(await ctx.sessions.start(ctx.sessionId, args, roleOfCtx(ctx).startsIn === 'any'), args.project?.trim(), ctx)
 }

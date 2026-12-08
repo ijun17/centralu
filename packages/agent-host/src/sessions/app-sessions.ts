@@ -15,8 +15,7 @@ import {
 } from '../dev-services/git.js'
 import { isInside } from '../dev-services/path-guard.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { bodyRefusal } from '../mail/rules.js'
-import { MailRefused } from '../mail/port.js'
+import { MailRefused, type SessionMail } from '../mail/port.js'
 
 /** Why app check has no app to check, as an agent reads it; the MCP module words it (`APP_CHECK_TEXTS`, tools/app-call-texts.ts) */
 export type AppCheckTexts = {
@@ -49,6 +48,8 @@ export type AppSessionsHost = {
   readonly meta: ReadonlyMap<string, Readonly<SessionInfo>>
   rename: (sessionId: string, name: string) => void
   readonly store: Store
+  /** The mailbox's limit on a body, as a start's task goes as mail */
+  readonly mail: Pick<SessionMail, 'bodyRefusal'>
 }
 
 /**
@@ -143,7 +144,7 @@ export class AppSessions {
    */
   async startAppAgent(req: AgentRunRequest): Promise<AgentRunResult> {
     // The task goes as mail: one the mailbox would refuse is refused before anything is made, in the mailbox's words
-    const tooLong = bodyRefusal(req.task)
+    const tooLong = this.host.mail.bodyRefusal(req.task)
     if (tooLong) throw new MailRefused(tooLong)
     const adapter = this.host.adapters.get(req.tool)
     if (!adapter) throw new Error(`${req.tool} is not an agent this Centralu has, so ${req.appName}'s request cannot run`)

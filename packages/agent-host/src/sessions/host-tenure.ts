@@ -13,7 +13,7 @@ import type { SessionCards } from './cards/index.js'
 import type { SessionRemote } from './remote/port.js'
 import type { ExternalConversations } from './external-conversations.js'
 import { withHubMark } from '../links/starting-hub.js'
-import type { MailSessionsHost, MailSessionsView } from '../mail/mail-sessions.js'
+import type { MailSessionsHost, SessionMail } from '../mail/port.js'
 import type { MergeChecks } from './merge-checks.js'
 import type { RestartPolicy } from './restart-policy.js'
 import type { SessionContext } from './context/port.js'
@@ -42,7 +42,7 @@ export type HostTenureHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit
     readonly files: ProjectFiles
     readonly hostCards: Pick<SessionCards['hostCards'], 'endHostAsks'>
     readonly inputs: TurnInputs
-    readonly mail: MailSessionsView
+    readonly mail: Pick<SessionMail, 'view'>
     readonly merges: MergeChecks
     readonly processes: SessionProcesses
     readonly record: SessionRecord
@@ -97,7 +97,7 @@ export class HostTenure {
     this.host.emit(change)
     this.host.children.turnEnded(m.id)
     // Centralu cut this turn and could not continue it: the mailbox decides what that ends (a cut of the host's ends no reply owed, `stopReason`)
-    this.host.mail.mailStopped(m.id, 'uncontinued')
+    this.host.mail.view.mailStopped(m.id, 'uncontinued')
   }
 
   /**

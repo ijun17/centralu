@@ -1,6 +1,17 @@
 import type { MailChoices } from '@cc/protocol'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
+import type { MailAcross } from './across.js'
+import type { MailNotAtRest } from './delivery.js'
+import type { mailLine } from './frame.js'
+import type { hostMail, mailReverse, mailSessionsOf } from './host-mail.js'
+import type { isHubSender } from './hub-sender.js'
+import type { takeInput } from './mail-accept.js'
+import type { mailPeers } from './mail-peers.js'
+import type { MailSessionsHost, MailSessionsView } from './mail-sessions.js'
+import type { mailSwitchRollbackText, rollbackCrossesMailSwitch } from './mail-switch.js'
+import type { MailPerson, personSessions } from './person.js'
+import type { bodyRefusal } from './rules.js'
 
 /* The mailbox port (design §10): local-mail.ts and remote-mail.ts implement it; a refusal is `MailRefused` with facts the MCP module words */
 
@@ -64,4 +75,38 @@ export type MailPort = {
 export type MailImpl = {
   send(caller: string, mail: { to: string; via?: string; text: string; needsReply: boolean; choices?: readonly string[] }): Promise<{ id: string; to: string }>
   reply: MailPort['reply']
+}
+
+export type { LinkedMail } from './across-core.js'
+export type { MailDeliveryOptions, MailInput } from './delivery.js'
+export type { HandedOverMessage } from './handoff.js'
+export type { HostMail } from './host-mail.js'
+export type { Mailbox } from './mailbox.js'
+export type { AppMail } from './mail-reads.js'
+export type { MailHooks, MailSessionTexts } from './mail-sessions.js'
+export type { MailTexts, StopReason } from './mail-texts.js'
+export type { MailAcross, MailNotAtRest, MailPerson, MailSessionsHost, MailSessionsView }
+
+/** What `wire()` is handed: the manager, as the mailbox's view of the sessions reaches it */
+export type MailDeps = { readonly host: MailSessionsHost }
+
+/**
+ * The mail as the host takes it (docs/architecture.md §2), built once by `wire()`: the mailbox's view of the sessions, what the
+ * assembly builds the host's mail with, and the rules and steps of mail the sessions and the tools apply
+ */
+export type SessionMail = {
+  readonly view: MailSessionsView
+  readonly hostMail: typeof hostMail
+  readonly mailSessionsOf: typeof mailSessionsOf
+  readonly mailReverse: typeof mailReverse
+  readonly mailPeers: typeof mailPeers
+  readonly MailPerson: typeof MailPerson
+  readonly personSessions: typeof personSessions
+  readonly MailNotAtRest: typeof MailNotAtRest
+  readonly takeInput: typeof takeInput
+  readonly mailLine: typeof mailLine
+  readonly isHubSender: typeof isHubSender
+  readonly bodyRefusal: typeof bodyRefusal
+  readonly rollbackCrossesMailSwitch: typeof rollbackCrossesMailSwitch
+  readonly mailSwitchRollbackText: typeof mailSwitchRollbackText
 }

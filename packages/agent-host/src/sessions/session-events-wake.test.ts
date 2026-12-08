@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InputObserver, SessionHandle } from '../adapters/contract.js'
-import { MAIL_ACCEPT_MS } from '../mail/mail-accept.js'
+import { DELIVERY_STEPS, MAIL_ACCEPT_MS } from '../mail/mail.test-helpers.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
 
 function world(handle: Partial<SessionHandle>, state = 'idle') {
@@ -23,6 +23,7 @@ function world(handle: Partial<SessionHandle>, state = 'idle') {
     record: { closeStream: () => {} },
     cardRests: { turnAsked: () => {} },
     apps: { rootAppsNotice: () => null },
+    mail: DELIVERY_STEPS,
     meta: new Map([['s1', { id: 's1', state }]]),
     reports: { inputEnded: () => false, stopSettling: () => {}, turnStopped: () => {} },
     children: { dropContinuedCut: () => {} },

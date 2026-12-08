@@ -18,6 +18,7 @@ import { scriptedAdapters } from './scripted-agent.test-helpers.js'
 import { TOKEN, cleanups, folder, lineFor, nothingOwed, runCleanups, seedSession } from './links-world.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
+import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 
 /**
  * Auto reconnect (#1341, owner decision 2026-10-20), a switch per linked machine and on by default. On: the hub connects
@@ -108,6 +109,7 @@ async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
   const tunnels: Tunnel[] = []
   const events: NormalizedEvent[] = []
   const deps: LinkDeps = {
+    mailSwitch: MAIL_SWITCH,
     hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
     broadcast: (e) => {
       events.push(e)

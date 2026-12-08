@@ -119,7 +119,7 @@ describe('the one mailbox port', () => {
       assistantAddress: () => null,
       address: (id) => (id === 'm1.w' ? FAR : addr(id)),
       // Mail `b` sent reads as sent from the linked computer's session when `farB` is set
-      records: { message: (id) => { const m = w.records.message(id); return m && farB.on && m.sender === B ? { ...m, sender: FAR } : m }, recipient: (id, r) => w.records.recipient(id, r),
+      records: { message: (id) => { const m = w.records.message(id); return m && farB.on && m.sender === B ? { ...m, sender: FAR } : m }, recipient: (id, r) => w.records.recipient(id, r), roleVia: w.records.roleVia,
         // Mail sent to `b` reads as sent to the linked computer's session when `farB` is set
         recipients: (id) => w.records.recipients(id).map((r) => (farB.on && r.recipient === B ? { ...r, recipient: FAR } : r)) },
       across: { foreign: (a) => a === FAR, parentHost: () => 'hub-bbbbbbbb', personTarget: () => null, shownAddress: () => null },

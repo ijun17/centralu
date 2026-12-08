@@ -15,12 +15,9 @@ import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.j
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { MailNotAtRest, type MailInput } from '../mail/delivery.js'
-import { mailLine } from '../mail/frame.js'
-import { takeInput } from '../mail/mail-accept.js'
+import type { MailInput, SessionMail } from '../mail/port.js'
 import { stopOf, type StopWhy } from './interruptions.js'
 import type { AppMessageSource, AppViewPlace, SessionTexts } from './session-texts.js'
-import { isHubSender } from '../mail/hub-sender.js'
 import { truncate } from './external-conversations.js'
 import { labelOf } from './transcript-view.js'
 import type { InterruptionWatch } from './interruption-watch.js'
@@ -56,6 +53,8 @@ export type SessionEventsHost = Pick<SessionCore, 'dropHandle' | 'emit' | 'handl
   Pick<SessionStartsHost, 'apps' | 'cardRests' | 'launches' | 'openSession' | 'tools'> & {
     /** Whether the session's tool reads the context size with every request, so a turn needs no estimate of it (`contextAtRequest`) */
     contextAtRequest(sessionId: string): boolean
+    /** The steps of a delivery that are mail's: who the hub's Assistant is, the input taken, the line it leaves, the stop when a turn began */
+    readonly mail: Pick<SessionMail, 'isHubSender' | 'takeInput' | 'mailLine' | 'MailNotAtRest'>
     /** Sessions whose hub task's input is tracked (`sendFromHub`): its own turn takes the depth mark down, no other */
     readonly interruptions: InterruptionWatch
     /** A stopped turn waiting for its cause to clear to be continued (turn-continue.ts) */
@@ -565,7 +564,7 @@ export class SessionEvents {
       : fromScript ? this.host.sessionTexts.scriptMessageFrame(fromScript.credential, text)
       // A hub's Assistant directs as this host's own does (`sendFromHub`)
       : relayed && from && relayedText !== undefined ? relayedText
-      : from && (relayed || (this.host.tools.directs(sessionId) && !this.host.tools.directs(from.sessionId) && !isHubSender(from.sessionId)))
+      : from && (relayed || (this.host.tools.directs(sessionId) && !this.host.tools.directs(from.sessionId) && !this.host.mail.isHubSender(from.sessionId)))
         ? this.host.sessionTexts.sessionMessage(from)
         : null
     // Only the sender's own words carry its files: a framed or swapped text never names them, as it never names the words
@@ -619,7 +618,7 @@ export class SessionEvents {
     // Asked again after every wait and right before the send: what was true when the delivery began may not be (§4.2, §7.1)
     const clear = () => {
       if (gate.leaving()) throw rpcError('Centralu is restarting: the mail waits for the next host')
-      if (!gate.atRest()) throw new MailNotAtRest()
+      if (!gate.atRest()) throw new this.host.mail.MailNotAtRest()
     }
     if (input.quiet) {
       const restarting = this.host.restartPolicy.deferredRestarts.get(sessionId)
@@ -634,7 +633,7 @@ export class SessionEvents {
       const { h: handle } = await this.awake(sessionId, clear)
       // A turn is asked for now, whether or not the tool announces it before its first card (`CardRests`)
       this.host.cardRests.turnAsked(sessionId)
-      await takeInput(handle, this.withRootAppsNotice(sessionId, input.text).input, { ...(late ? { late } : {}), ...(input.id ? { id: input.id } : {}), ...(input.taken ? { taken: input.taken } : {}) })
+      await this.host.mail.takeInput(handle, this.withRootAppsNotice(sessionId, input.text).input, { ...(late ? { late } : {}), ...(input.id ? { id: input.id } : {}), ...(input.taken ? { taken: input.taken } : {}) })
     }
     /*
      * A Continue the tool took as a second update's stop began (#1626) is left to the host after it: that stop lists the turn again and the
@@ -650,7 +649,7 @@ export class SessionEvents {
     // A delivery's line counts the messages it opens to, so the window can fold it open to them (#2333), one list for both (`mailLine`): not the
     // one just shown as its sender's message, which would be counted and opened a second time; a delivery of that alone leaves no line. An
     // update's or a compaction's line stands for no messages
-    const { line, mail } = input.listed ? mailLine(input.listed, shown ? input.shown?.messageId : undefined) : { line: input.line, mail: [] }
+    const { line, mail } = input.listed ? this.host.mail.mailLine(input.listed, shown ? input.shown?.messageId : undefined) : { line: input.line, mail: [] }
     if (line) this.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: input.label ?? 'mail', ...(input.audience ? { audience: input.audience } : {}), text: line, ...(mail.length ? { mail } : {}) })
   }
 

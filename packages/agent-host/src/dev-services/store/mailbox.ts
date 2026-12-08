@@ -229,6 +229,14 @@ export class MailboxRecords {
 
   constructor(private readonly db: Database.Database) {}
 
+  /** `ROLE_VIA`, for the mail that writes it: the mail takes the store's interface, not its code */
+  readonly roleVia = ROLE_VIA
+
+  /** Whether `e` is this store's `MailTargetMissing`, which a write throws for a reply whose target is not stored */
+  isTargetMissing(e: unknown): e is MailTargetMissing {
+    return e instanceof MailTargetMissing
+  }
+
   /** One unit of work. `immediate`, so a read then write cannot interleave with another writer */
   transaction<T>(fn: () => T): T {
     return this.db.transaction(fn).immediate()

@@ -17,7 +17,7 @@ import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from '.
 import { attachmentBytes } from '../../dev-services/attachments.js'
 import { rpcError, Starred } from '../../kernel/rpc-error.js'
 import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.js'
-import type { HandedOverMessage } from '../../mail/handoff.js'
+import type { HandedOverMessage } from '../../mail/port.js'
 import type { TurnContinue } from '../turn-continue.js'
 import type { WakeRefused } from '../session-texts.js'
 import type { RunningConfig, SessionCore } from '../session-core.js'

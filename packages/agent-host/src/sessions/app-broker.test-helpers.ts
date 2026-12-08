@@ -15,7 +15,7 @@ import { HostSessionManager } from '../host-session-manager.js'
 import { appNameOf } from './session-apps.js'
 import { FIXTURE_APP, type PlantKit } from './session-apps.test-helpers.js'
 import { wireHostMail } from './host-mail.test-helpers.js'
-import type { HostMail } from '../mail/host-mail.js'
+import type { HostMail } from '../mail/port.js'
 
 /**
  * A test world that follows an app's mediation (M4 D) all the way through the manager — a real

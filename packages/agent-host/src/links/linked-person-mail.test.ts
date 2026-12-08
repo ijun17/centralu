@@ -3,12 +3,10 @@ import { runCleanups } from './links-world.test-helpers.js'
 import { C1, H1, W1, hubHost, machineHost, remoteChild } from './reverse-link.test-helpers.js'
 import { startedByHubKey } from './starting-hub.js'
 import { PERSON, PERSON_ID, sessionAddress } from '../kernel/address.js'
-import { MailAcross } from '../mail/across.js'
+import { MailAcross, mailPeers, MailPerson, personSessions } from '../mail/mail.test-helpers.js'
 import { LinkedHubs, MAIL_HUBS_KEY } from './linked-hubs.js'
-import { mailPeers } from '../mail/mail-peers.js'
 import { appsPeers } from './apps-across.js'
 import { LinkedApps } from './linked-apps.js'
-import { MailPerson, personSessions } from '../mail/person.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**

@@ -334,7 +334,7 @@ describe('starting another agent in the same project', () => {
     // The task is mail (design §5.3): one that cannot be written leaves the session the caller's, and says how to send the task again
     it('a task that could not be mailed answers the mail error as it is, and the session made stays (owner 12-05 Q2)', async () => {
       const s = await session()
-      vi.spyOn(w.mgr.mail, 'mailTask').mockReturnValue({ error: 'the mailbox is closed' })
+      vi.spyOn(w.mgr.mail.view, 'mailTask').mockReturnValue({ error: 'the mailbox is closed' })
       const r = await w.mgr.children.start(s, { task: 'never given' })
       expect(childrenOf(s)).toHaveLength(1)
       expect(r).toEqual({ ok: false, error: 'the mailbox is closed' })

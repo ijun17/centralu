@@ -1,4 +1,4 @@
-import { mailInput } from '../mail/mail-tool.test-helpers.js'
+import { mailInput } from '../mail/mail.test-helpers.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption, PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'

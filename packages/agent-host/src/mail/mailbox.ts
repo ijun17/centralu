@@ -1,13 +1,12 @@
 import type { MailChoices } from '@cc/protocol'
-import {
-  MailTargetMissing,
-  type MailFacts,
-  type MailKind,
-  type MailRow,
-  type MailboxRecords,
-  type NewMail,
-  type NewRecipient,
-  type StoredMail,
+import type {
+  MailFacts,
+  MailKind,
+  MailRow,
+  MailboxRecords,
+  NewMail,
+  NewRecipient,
+  StoredMail,
 } from '../dev-services/store/mailbox.js'
 import { CENTRALU, PERSON, isPerson, parseAddress, senderKind, sessionAddress } from '../kernel/address.js'
 import { Handoffs } from './handoff.js'
@@ -156,7 +155,7 @@ export class Mailbox {
         rows,
       )
     } catch (e) {
-      if (e instanceof MailTargetMissing) throw refuse('unknown_message', this.opts.texts.unknownMessage(e.replyTo))
+      if (this.records.isTargetMissing(e)) throw refuse('unknown_message', this.opts.texts.unknownMessage(e.replyTo))
       throw e
     }
     if (!stored.duplicate) this.changes.queue({ messageId: stored.id, rootId: stored.rootId, recipients: rows.map((r) => r.recipient), arrived: true })

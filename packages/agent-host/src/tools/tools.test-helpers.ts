@@ -1,5 +1,6 @@
 import type { CentraluTools } from '../adapters/contract.js'
 import type { MailPort } from '../mail/port.js'
+import { bodyRefusal } from '../mail/mail.test-helpers.js'
 import type { AppsPort, SessionsPort } from '../sessions/port.js'
 import type { ToolContext } from './context.js'
 import { roleOf } from './roles.js'
@@ -90,6 +91,7 @@ export function contextFor(sessionId: string, w: ReturnType<typeof world>, given
     role: roleOf(me?.isAssistant === true),
     me: { id: sessionId, projectId },
     mail: given.mail ?? null,
+    bodyRefusal,
     sessions: { ...sessionsOf(sessions), directory: w.dir },
     apps: recorded<AppsPort>(given.apps ?? {}, calls),
     ops: given.ops ?? recorded<CentraluTools>({}, calls),

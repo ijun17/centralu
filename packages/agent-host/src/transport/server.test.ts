@@ -12,7 +12,7 @@ import { sessionToken } from './session-token.js'
 import { DEV_TAB_TRUST_MS, DevTabs } from './dev-tabs.js'
 import { hostProof } from './host-proof.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { refuse } from '../mail/rules.js'
+import { refuse } from '../mail/mail.test-helpers.js'
 import { METHOD_RIGHTS } from '../rpc.js'
 
 const TOKEN = 'test-token'

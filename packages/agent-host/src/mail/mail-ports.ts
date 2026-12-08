@@ -1,5 +1,4 @@
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
-import { ROLE_VIA } from '../dev-services/store/mailbox.js'
 import { PERSON } from '../kernel/address.js'
 import type { MailAcross } from './across.js'
 import type { LocalMail } from './local-mail.js'
@@ -14,7 +13,7 @@ export type MailPortsHost = {
   caller(sessionId: string): MailCaller | undefined
   assistantAddress(): string | null
   address(sessionId: string): string
-  records: Pick<MailboxRecords, 'message' | 'recipient' | 'recipients'>
+  records: Pick<MailboxRecords, 'message' | 'recipient' | 'recipients' | 'roleVia'>
   /** Absent when this host links no computer */
   across?: Pick<MailAcross, 'foreign' | 'personTarget' | 'parentHost' | 'shownAddress'>
 }
@@ -41,7 +40,7 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
     if (to === 'assistant') {
       const a = host.assistantAddress()
       if (!a) throw new MailRefused({ why: 'cannot_write', to: 'assistant', reason: 'gone' })
-      return { impl: local, to: a, via: ROLE_VIA }
+      return { impl: local, to: a, via: host.records.roleVia }
     }
     if (to === 'parent') {
       const c = host.caller(caller)

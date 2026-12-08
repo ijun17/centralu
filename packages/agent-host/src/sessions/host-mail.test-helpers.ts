@@ -6,10 +6,9 @@ import type { Store } from '../dev-services/store.js'
 import { MAIL_TEXTS } from '../tools/mail-texts.js'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { sessionAddress } from '../kernel/address.js'
-import type { MailDeliveryOptions } from '../mail/delivery.js'
-import { hostMail, mailSessionsOf, type HostMail } from '../mail/host-mail.js'
+import type { MailDeliveryOptions, HostMail, MailHooks } from '../mail/port.js'
+import { hostMail, mailSessionsOf } from '../mail/mail.test-helpers.js'
 import type { SessionManager } from './manager.js'
-import type { MailHooks } from '../mail/mail-sessions.js'
 
 export const MAIL_HOST = 'hub-aaaaaaaa'
 /** A session's mail address on the test host */
@@ -31,7 +30,7 @@ export function wireHostMail(
     ...(opts.now ? { now: opts.now } : {}),
     delivery: { schedule: () => () => {}, ...opts.delivery },
   })
-  mgr.mail.useMail({ ...m.hooks, ...opts.hooks })
+  mgr.mail.view.useMail({ ...m.hooks, ...opts.hooks })
   // Running, as after the host's ready line: a session's task is mail, which only a running delivery gives it
   m.delivery.start()
   return m

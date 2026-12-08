@@ -1,6 +1,6 @@
 import type { SeatTexts } from '../sessions/assistant/index.js'
 import type { LocalPortsTexts } from '../sessions/port.js'
-import type { MailSessionTexts } from '../mail/mail-sessions.js'
+import type { MailSessionTexts } from '../mail/port.js'
 import type { UpdatesAskedTexts } from '../sessions/updates-asked.js'
 import { questionWithdrawn } from '../kernel/tool-answers.js'
 import { NO_MACHINE_LINKED, noMachineCalled } from './centralu/words.js'

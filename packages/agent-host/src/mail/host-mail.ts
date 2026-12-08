@@ -49,7 +49,7 @@ export type HostMailSessions = {
 export type MailSessionsSource = {
   readonly table: Pick<SessionTable, 'sessionInfo' | 'listSessions' | 'assistantId'>
   readonly record: Pick<SessionRecord, 'labelOf'>
-  readonly mail: Pick<MailSessionsView, 'mailSessions' | 'onLinkedMachine'>
+  readonly mail: { readonly view: Pick<MailSessionsView, 'mailSessions' | 'onLinkedMachine'> }
   readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'projectTrusted'> }
   readonly apps: Pick<SessionAppWiring, 'appsHub'>
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'sharedId'> }
@@ -62,9 +62,9 @@ export function mailSessionsOf(mgr: MailSessionsSource): HostMailSessions {
     labelOf: (s) => mgr.record.labelOf(s),
     listSessions: () => mgr.table.listSessions(),
     assistantId: () => mgr.table.assistantId(),
-    mailSessions: () => mgr.mail.mailSessions(),
+    mailSessions: () => mgr.mail.view.mailSessions(),
     projectTrusted: (projectId) => mgr.projects.registry.projectTrusted(projectId),
-    onLinkedMachine: (id) => mgr.mail.onLinkedMachine(id),
+    onLinkedMachine: (id) => mgr.mail.view.onLinkedMachine(id),
     appName: (app) => mgr.apps.appsHub?.rt.list().find((a) => !a.machine && sameApp(a, app))?.name ?? undefined,
     sharedId: (word) => mgr.remote.linkedHost.sharedId(word),
   }
@@ -78,7 +78,7 @@ export type HostMail = {
   reach: MailReach
   delivery: MailDelivery
   mailbox: Mailbox
-  /** What the manager hears through `mgr.mail.useMail` */
+  /** What the manager hears through `mgr.mail.view.useMail` */
   hooks: MailHooks
   /** The step after the host's ready line: a store change made without its copy is told the person, then delivery starts. By then the host this one replaced is gone, so only one host delivers */
   afterReady(): void

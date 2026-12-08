@@ -14,7 +14,7 @@ import { rpcError } from '../kernel/rpc-error.js'
 import { AppAccess, writeAppOff, type AttachTexts } from './app-access.js'
 import type { AppCallTexts } from './app-results.js'
 import type { AppSessions } from './app-sessions.js'
-import type { AppMail } from '../mail/mail-reads.js'
+import type { AppMail } from '../mail/port.js'
 import type { SessionCards } from './cards/index.js'
 import type { RestartHost } from './restart-policy.js'
 import { APP_NAMES_PREFIX, SessionAppsHub, type LinkedApprove } from './session-apps.js'
@@ -42,7 +42,7 @@ export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEv
     defaultToolFor: (projectId: string | null) => ToolName | null
     readonly appSessions: Pick<AppSessions, 'appHostData' | 'startAppAgent' | 'archiveAppAgent'>
     /** Mail from an app to a session, and what an app reads of its mail (design §7, §12): `MailSessionsView` */
-    readonly mail: AppMail
+    readonly mail: { readonly view: AppMail }
     readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
     /** `AssistantProposals.migrateApprovedMcpServers`, typed here: sessions/assistant/rpc.ts imports back into this file through the MCP tools */
     migrateApprovedMcpServers: (rt: ExternalApps) => void
@@ -86,9 +86,9 @@ export class SessionAppWiring {
       appNotice: async (sessionId, text, app) => {
         const linked = this.linkedNotice?.(sessionId, text, app)
         if (linked) return linked
-        this.host.mail.appMail({ projectId: app.projectId, appId: app.appId }, sessionId, { text, needsReply: false })
+        this.host.mail.view.appMail({ projectId: app.projectId, appId: app.appId }, sessionId, { text, needsReply: false })
       },
-      appAnswers: (app, mailId) => this.host.mail.appAnswers(app, mailId),
+      appAnswers: (app, mailId) => this.host.mail.view.appAnswers(app, mailId),
       appArchive: (app, sessionId) => this.host.appSessions.archiveAppAgent(app, sessionId),
     }
   }
@@ -127,7 +127,7 @@ export class SessionAppWiring {
     await hub.opts.linked?.refresh(m.id, LINKED_FRESH_MS, undefined, hostId)
     const key = { id: m.id, kind: m.kind, projectId: m.projectId }
     if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this app')
-    this.host.mail.appMail(ref, m.id, { text: p.text, needsReply: false })
+    this.host.mail.view.appMail(ref, m.id, { text: p.text, needsReply: false })
   }
   useExternalApps(rt: ExternalApps, opts?: Omit<ConstructorParameters<typeof SessionAppsHub>[1], 'onDemand' | 'texts' | 'runStatus'>): void {
     this.appAccess?.dispose()

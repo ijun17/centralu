@@ -8,8 +8,8 @@ import { tmpdir } from 'node:os'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import type { InputObserver } from '../adapters/contract.js'
 import { PERSON } from '../kernel/address.js'
-import type { HostMail } from '../mail/host-mail.js'
-import { MAIL_ACCEPT_MS } from '../mail/mail-accept.js'
+import type { HostMail } from '../mail/port.js'
+import { MAIL_ACCEPT_MS } from '../mail/mail.test-helpers.js'
 import { FakeHandle, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
@@ -87,7 +87,7 @@ describe('a session at rest is woken by mail', () => {
     Object.assign(w.adapter.capabilities, { backgroundTasks: true })
     const worker = await create()
     expect(await w.mgr.processes.sleepSession(worker.id)).toBe(true)
-    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toEqual({ kind: 'ready', live: false, quiet: false })
+    expect(w.mgr.mail.view.mailSessions().receiver(worker.id)).toEqual({ kind: 'ready', live: false, quiet: false })
     personTask(worker.id, 'wake up')
     await due(worker.id)
     expect(handleOf(worker.id).sent.some((t) => t.includes('> wake up'))).toBe(true)
@@ -151,7 +151,7 @@ describe('the mail tool of the Assistant', () => {
 describe('what a session is to the delivery', () => {
   it('working is a turn, a standing card a card, a turn’s end is ready for its next message, gone is gone, idle is ready with whether it is live and takes quiet input', async () => {
     const s = await create()
-    const port = w.mgr.mail.mailSessions()
+    const port = w.mgr.mail.view.mailSessions()
     expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: false })
     ;(w.adapter as { quietInput?: boolean }).quietInput = true
     expect(port.receiver(s.id)).toEqual({ kind: 'ready', live: true, quiet: true })
@@ -174,11 +174,11 @@ describe('what a session is to the delivery', () => {
     const before = h.sent.length
     await w.mgr.tenure.disposeAll()
     const input = { text: 'mail', quiet: false, line: '✉ 1 message' }
-    await expect(w.mgr.mail.mailSessions().deliver(worker.id, input)).rejects.toThrow()
-    await expect(w.mgr.mail.mailSessions().deliver(worker.id, { ...input, quiet: true })).rejects.toThrow()
+    await expect(w.mgr.mail.view.mailSessions().deliver(worker.id, input)).rejects.toThrow()
+    await expect(w.mgr.mail.view.mailSessions().deliver(worker.id, { ...input, quiet: true })).rejects.toThrow()
     expect(h.sent.length).toBe(before)
     // And it says it is not at rest, so the delivery does not even try
-    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toEqual({ kind: 'busy', why: 'turn' })
+    expect(w.mgr.mail.view.mailSessions().receiver(worker.id)).toEqual({ kind: 'busy', why: 'turn' })
   })
 
   it('a failure the tool tells after the wait for it ran out reaches the delivery, through the manager’s port', async () => {
@@ -193,7 +193,7 @@ describe('what a session is to the delivery', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       const late = vi.fn()
-      const delivered = w.mgr.mail.mailSessions().deliver(worker.id, { text: 'mail', quiet: false, line: '✉ 1 message' }, late)
+      const delivered = w.mgr.mail.view.mailSessions().deliver(worker.id, { text: 'mail', quiet: false, line: '✉ 1 message' }, late)
       await vi.advanceTimersByTimeAsync(MAIL_ACCEPT_MS + 1_000)
       await delivered
       observer.fail(new Error('the session closed with it queued'))
@@ -212,9 +212,9 @@ describe('mail to a session at its usage limit or signed out', () => {
     handleOf(worker.id).send('go')
     w.mgr.events.onEvent({ type: 'state_change', sessionId: worker.id, state: 'limited' })
     expect(w.mgr.table.sessionInfo(worker.id)?.state).toBe('limited')
-    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toMatchObject({ kind: 'ready' })
+    expect(w.mgr.mail.view.mailSessions().receiver(worker.id)).toMatchObject({ kind: 'ready' })
     w.mgr.events.onEvent({ type: 'error', sessionId: worker.id, error: { code: 'not_logged_in', message: 'Not signed in.', retryable: false } })
-    expect(w.mgr.mail.mailSessions().receiver(worker.id)).toMatchObject({ kind: 'ready' })
+    expect(w.mgr.mail.view.mailSessions().receiver(worker.id)).toMatchObject({ kind: 'ready' })
     personTask(worker.id, 'land it')
     await due(worker.id)
     expect(handleOf(worker.id).sent.some((t) => t.includes('> land it'))).toBe(true)

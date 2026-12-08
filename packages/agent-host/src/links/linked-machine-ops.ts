@@ -7,7 +7,6 @@ import type { LinkInstaller } from './link-deps.js'
 import { LinkedMachineConnection } from './linked-machine-connection.js'
 import { belowFloor, NodeTooOld, switchedSentence, updateNodeSentence } from './node-floor.js'
 import { installVersion, type InstallVersion } from './registry.js'
-import { mailSwitchRollbackText, rollbackCrossesMailSwitch } from '../mail/mail-switch.js'
 import { RemoteClient } from './remote-client.js'
 import { lastLine, npmInstall, sshFailure, parseRevoke, revokeCommand, type RemoteCommand, type RemoteRun } from './tunnel.js'
 import { rollbackRemote, uninstallRemote, updateRemote, type HostControl, type UpdateStep } from './update.js'
@@ -554,7 +553,7 @@ export class LinkedMachine extends LinkedMachineConnection {
     const { current, previous } = this.installed ?? {}
     if (!current || !previous) return `There is no earlier version installed on ${this.name} to go back to`
     // Across the mail switch it would strand the mail waiting there (docs/plans/mailbox.md D28)
-    if (rollbackCrossesMailSwitch(current.version, previous.version)) return mailSwitchRollbackText(this.name, previous.version, current.version)
+    if (this.deps.mailSwitch.rollbackCrossesMailSwitch(current.version, previous.version)) return this.deps.mailSwitch.mailSwitchRollbackText(this.name, previous.version, current.version)
     return { current, previous }
   }
 

@@ -1,5 +1,5 @@
 import type { CentraluTools } from '../adapters/contract.js'
-import type { MailPort } from '../mail/port.js'
+import type { MailPort, SessionMail } from '../mail/port.js'
 import type { AppsPort, SessionsPort } from '../sessions/port.js'
 import type { GuideSeats } from './app-guide.js'
 import { ROLES, type Role, type RoleName, type Seat } from './roles.js'
@@ -15,6 +15,8 @@ export type ToolContext = {
   me: Seat
   /** null in a host that has no mailbox */
   mail: MailPort | null
+  /** The mailbox's limit on a body: a start's task goes as mail, so it is refused before a session is made for it */
+  bodyRefusal: SessionMail['bodyRefusal']
   sessions: SessionsPort
   apps: AppsPort
   ops: CentraluTools

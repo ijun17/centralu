@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import type { SessionInfo } from '@cc/protocol'
-import type { HostMail } from '../mail/host-mail.js'
+import type { HostMail } from '../mail/port.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
@@ -26,7 +26,7 @@ describe('deleting a session while it holds work in the mailbox', () => {
   it('a mailbox that fails does not undo the move to the trash, and says so', async () => {
     const worker = await create()
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-    world.mgr.mail.useMail({
+    world.mgr.mail.view.useMail({
       sessionGone: () => {
         throw new Error('disk full')
       },
@@ -71,7 +71,7 @@ describe('archiving a session that looks idle', () => {
   it('asks when the mailbox cannot be read, since what it holds there is not known', async () => {
     const worker = await create()
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-    world.mgr.mail.useMail({
+    world.mgr.mail.view.useMail({
       sessionGone: () => {},
       openWork: () => {
         throw new Error('database is locked')

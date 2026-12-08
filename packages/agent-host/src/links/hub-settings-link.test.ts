@@ -12,6 +12,7 @@ import { storeMirror, storeRegistry } from './stored.js'
 import { scriptedAdapters } from './scripted-agent.test-helpers.js'
 import { TOKEN, cleanups, folder, lineFor, nothingOwed, runCleanups, seedSession } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
+import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 
 /**
  * The agent settings a hub governs on a linked machine (`HUB_SETTINGS`): when agents compact (#1376), depth and ceiling (#2621).
@@ -51,6 +52,7 @@ async function hubHost(machinePort: number, prefs: UiPreferencesPatch = {}) {
   const registry = storeRegistry(store)
   registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
   const links = new Links({
+    mailSwitch: MAIL_SWITCH,
     hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
     broadcast: (e) => {
       server.broadcast(e)
@@ -190,6 +192,7 @@ async function meshHost() {
   const registry = storeRegistry(store)
   const ports = new Map<string, number>()
   const links = new Links({
+    mailSwitch: MAIL_SWITCH,
     hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
     broadcast: (e) => server.broadcast(e),
     terminal: (f) => server.pushTerminal(f),

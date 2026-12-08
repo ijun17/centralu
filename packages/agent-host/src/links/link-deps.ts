@@ -83,6 +83,8 @@ export type LinkDeps = {
    * do (#2330)
    */
   tellPerson: (text: string, key: string) => void
+  /** Mail's rule that a rollback does not go back across the release its tables changed in (docs/plans/mailbox.md D28), and its refusal: the links know no mail */
+  mailSwitch: { rollbackCrossesMailSwitch(current: string, previous: string): boolean; mailSwitchRollbackText(machine: string, previous: string, current: string): string }
   log?: (line: string) => void
   /**
    * The hub's session a linked machine's session is a child of (#1038), by hub-side id; none when no session here started it.

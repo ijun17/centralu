@@ -2,6 +2,7 @@ import type { CentraluTools, SessionApps, SessionAppTools, SessionToolCalls } fr
 import { runTool, servedTools } from '../../tools/runner.js'
 import type { SessionDirectory } from '../../kernel/session-ref.js'
 import type { MailPort } from '../../mail/port.js'
+import { bodyRefusal } from '../../mail/mail.test-helpers.js'
 import type { AppsPort, SessionsPort } from '../../sessions/port.js'
 
 /**
@@ -97,7 +98,7 @@ export function toolCallsOver(ports: Ports, o: { sessionId?: string; dir?: Sessi
     role: 'session',
     served: () => servedTools('session'),
     run: (name, input, call) =>
-      runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, mail: ports.mail ?? null, sessions, apps, ops: (ports.ops ?? {}) as CentraluTools, guide: () => ({ assistant: [], session: [] }), ...call }, name, input),
+      runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, mail: ports.mail ?? null, bodyRefusal, sessions, apps, ops: (ports.ops ?? {}) as CentraluTools, guide: () => ({ assistant: [], session: [] }), ...call }, name, input),
   }
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { HostMail } from '../mail/host-mail.js'
+import type { HostMail } from '../mail/port.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf } from './host-mail.test-helpers.js'
 

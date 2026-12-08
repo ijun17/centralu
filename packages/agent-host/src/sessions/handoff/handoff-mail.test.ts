@@ -1,4 +1,4 @@
-import { mailInput } from '../../mail/mail-tool.test-helpers.js'
+import { mailInput } from '../../mail/mail.test-helpers.js'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

@@ -18,7 +18,7 @@ import type { SessionSettings } from './session-settings.js'
 import type { SessionStarts } from './session-start.js'
 import type { TurnContinue } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
-import type { MailSessionsView } from '../mail/mail-sessions.js'
+import type { MailSessionsView } from '../mail/port.js'
 import type { SessionRemote } from './remote/port.js'
 /** What the sessions' handlers are given: each member they call, typed by its owner; the hubs' offers; the sleeper */
 type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
@@ -28,7 +28,7 @@ type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
     readonly inputs: Pick<TurnInputs, 'interrupt' | 'send'>
     readonly layout: Pick<SessionLayout, 'reorderSessions'>
     readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
-    readonly mail: Pick<MailSessionsView, 'stoppedBy'>
+    readonly mail: { readonly view: Pick<MailSessionsView, 'stoppedBy'> }
     readonly processes: Pick<SessionProcesses, 'restartSession' | 'resumeSession' | 'switchTool'>
     readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'searchMessages'>
     readonly sessionSettings: Pick<SessionSettings, 'clearBackgroundTasks' | 'clearError' | 'markRead' | 'rename' | 'stopBackgroundTask' | 'updateSettings'>
@@ -95,7 +95,7 @@ export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
     route: session(),
     // `by`: a session on a hub stopped it (`LinkedSessions.interrupt`), which its stop notice names (W19)
     handler: async (p, { mgr }) => {
-      if (p.by) mgr.mail.stoppedBy(p.sessionId, p.by)
+      if (p.by) mgr.mail.view.stoppedBy(p.sessionId, p.by)
       return ack(mgr.inputs.interrupt(p.sessionId))
     },
   }),

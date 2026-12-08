@@ -88,6 +88,7 @@ function directEndpoint(target: string): { port: number; protocolVersion: number
 
 const hubVersion = values['hub-version']
 const links = new Links({
+  mailSwitch: mgr.mail,
   hub: hubVersion ? { version: hubVersion, protocolVersion: PROTOCOL_VERSION, dev: false } : { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: true },
   broadcast: (e) => server.broadcast(e),
   terminal: (f) => server.pushTerminal(f),
