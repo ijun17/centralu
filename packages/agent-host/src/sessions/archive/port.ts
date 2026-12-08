@@ -3,6 +3,7 @@ import type { ArchiveHere } from '../ports.js'
 import type { HousekeepingAnswer, HousekeepingFlow, HousekeepingTexts } from './housekeeping-flow.js'
 import type { SessionTrash, SessionTrashHost } from './session-trash.js'
 import type { StarHost } from './starred.js'
+import type { SessionProjects } from '../../projects/port.js'
 import type { ArchiveTexts, EmptyFailure, TrashAnswer, TrashFlow, TrashFlowHost } from './trash-flow.js'
 
 export type { ArchiveTexts, EmptyFailure, HousekeepingAnswer, HousekeepingTexts, TrashAnswer }
@@ -50,6 +51,6 @@ export type SessionArchive = {
 
 /** What the module is built from: the session manager's members it reaches, read when used, and the words of the housekeeping answers */
 export type ArchiveDeps = {
-  readonly host: SessionTrashHost & TrashFlowHost & StarHost
+  readonly host: SessionTrashHost & TrashFlowHost & StarHost & { readonly projects: Pick<SessionProjects, 'readProjects' | 'findProject'> }
   readonly housekeepingTexts: HousekeepingTexts
 }

@@ -1,7 +1,8 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
-import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from '../apps/app-lookup.js'
+import { findApp, onMachine, type LookupTexts } from '../apps/app-lookup.js'
+import { findProject, readProjects, type Projects } from './project-find.js'
 import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { plainQuoted } from '../kernel/tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc, withWindow } from '../sessions/window-rpc.js'
@@ -263,7 +264,7 @@ export class TrustFlow {
     const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
     let pool = apps
     if (named?.trim()) {
-      const found = findApp(apps, all, named, project, this.texts)
+      const found = findApp(apps, all, named, project, this.texts, findProject)
       if ('error' in found) return { ok: false, error: found.error }
       pool = [found.app]
     } else if (project?.trim()) {
@@ -303,7 +304,7 @@ export class TrustFlow {
   /** The app a caller names, with the projects it was found among and its label */
   private async namedApp(rpc: WindowRpc, named: string, project: string | undefined): Promise<{ error: string } | { a: ExternalAppInfo; all: Projects; label: string }> {
     const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
-    const found = findApp(apps, all, named, project, this.texts)
+    const found = findApp(apps, all, named, project, this.texts, findProject)
     return 'error' in found ? found : { a: found.app, all, label: appPlaceLabel(found.app, all) }
   }
 

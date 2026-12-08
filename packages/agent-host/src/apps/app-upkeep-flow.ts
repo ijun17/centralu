@@ -1,7 +1,8 @@
 import { ASSISTANT_CHANGE, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
 import type { AppUpkeepRequest } from '../adapters/contract.js'
 import type { AskChange } from '../sessions/port.js'
-import { findApp, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
+import { findApp, onMachine, type LookupTexts } from './app-lookup.js'
+import type { Projects, SessionProjects } from '../projects/port.js'
 import { appPlaceLabel, shown } from '../kernel/place-labels.js'
 import { callWindow, type WindowRpc, withWindow } from '../sessions/window-rpc.js'
 
@@ -40,7 +41,7 @@ export type AppUpkeepTexts = LookupTexts & {
 }
 
 /** What the app upkeep commands reach of the session manager: its cards, and the words of their answers */
-export type AppUpkeepFlowHost = { readonly askChange: AskChange; readonly appUpkeepTexts: AppUpkeepTexts }
+export type AppUpkeepFlowHost = { readonly askChange: AskChange; readonly appUpkeepTexts: AppUpkeepTexts; readonly projects: Pick<SessionProjects, 'readProjects' | 'findProject'> }
 
 /** An app as the window's calls name it: its id, its project (null for a user-folder app), and its machine when it is a linked one's */
 type Ref = { appId: string; projectId: string | null; machine?: string }
@@ -72,8 +73,8 @@ export class AppUpkeepFlow {
 
   async run(sessionId: string, req: AppUpkeepRequest, signal?: AbortSignal): Promise<AppUpkeepAnswer> {
     return withWindow(this.rpc, this.texts.noWindow, async (rpc) => {
-      const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
-      const found = findApp(apps, all, req.app, req.project, this.texts, this.texts.findHint)
+      const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), this.host.projects.readProjects(rpc)])
+      const found = findApp(apps, all, req.app, req.project, this.texts, this.host.projects.findProject, this.texts.findHint)
       if ('error' in found) return { ok: false, error: found.error }
       const app = found.app
       const label = appPlaceLabel(app, all)

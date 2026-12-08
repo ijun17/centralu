@@ -2,6 +2,7 @@ import type { listedProject } from './listed-project.js'
 import type { ProjectCreation, ProjectCreationHost } from './project-creation.js'
 import type { ProjectDeletion, ProjectDeletionHost } from './project-deletion.js'
 import type { projectsHome } from './project-folder.js'
+import type { findProject, readProjects } from './project-find.js'
 import type { projectNamed } from './project-lookup.js'
 import type { matchProjects } from './project-match.js'
 import type { ProjectRegistry, ProjectRegistryHost } from './project-registry.js'
@@ -9,6 +10,7 @@ import type { TrustFlow, TrustFlowHost } from './trust-flow.js'
 import type { ProjectFilesHost, ProjectWorkspace } from './workspace/port.js'
 
 export type { FolderRefused, ProjectCreationTexts } from './project-creation.js'
+export type { ProjectFindTexts, Projects } from './project-find.js'
 export type { ProjectChoice, ProjectLookupTexts } from './project-lookup.js'
 export type { ProjectRegistryTexts } from './project-registry.js'
 export type { ApprovalRuleRow, LimitValue, RuleOwners, TrustAnswer, TrustRequest, TrustTexts } from './trust-flow.js'
@@ -30,6 +32,9 @@ export type SessionProjects = {
   readonly projectNamed: typeof projectNamed
   readonly matchProjects: typeof matchProjects
   readonly projectsHome: typeof projectsHome
+  /** The window's lists of projects and machines, and a project in them by the words the model gives (the Assistant's commands) */
+  readonly readProjects: typeof readProjects
+  readonly findProject: typeof findProject
 }
 
 /** What deleting a project may do to its folder (#1301, `UserAppAdoption.outlook`) */

@@ -19,6 +19,6 @@ export function wire(deps: ArchiveDeps): SessionArchive {
     asking: (askHost) => new TrashFlow({ archiveTexts: deps.host.archiveTexts, meta: new Map(), hostCards: { askHost } }),
     trash,
     trashFlow,
-    housekeepingFlow: new HousekeepingFlow(deps.housekeepingTexts),
+    housekeepingFlow: new HousekeepingFlow(deps.housekeepingTexts, deps.host),
   }
 }

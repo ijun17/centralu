@@ -1,6 +1,7 @@
 import { HIDDEN_CHARS, SessionId, type RpcResult, type SessionInfo } from '@cc/protocol'
 import type { HousekeepingRequest } from '../../adapters/contract.js'
-import { findProject, readProjects, type LookupTexts } from '../../apps/app-lookup.js'
+import type { LookupTexts } from '../../apps/app-lookup.js'
+import type { SessionProjects } from '../../projects/port.js'
 import { projectPlace } from '../../kernel/place-labels.js'
 import { callWindow, issuesOf, type WindowRpc, withWindow } from '../window-rpc.js'
 import { refusedReason } from '../../kernel/rpc-error.js'
@@ -64,7 +65,10 @@ const NAME_MAX = 120
 export class HousekeepingFlow {
   private rpc: WindowRpc | null = null
 
-  constructor(private readonly texts: HousekeepingTexts) {}
+  constructor(
+    private readonly texts: HousekeepingTexts,
+    private readonly host: { readonly projects: Pick<SessionProjects, 'readProjects' | 'findProject'> },
+  ) {}
 
   useRpc(rpc: WindowRpc): void {
     this.rpc = rpc
@@ -161,8 +165,8 @@ export class HousekeepingFlow {
   }
 
   private async gitStatus(rpc: WindowRpc, named: string): Promise<HousekeepingAnswer> {
-    const all = await readProjects(rpc)
-    const found = findProject(all, named, this.texts)
+    const all = await this.host.projects.readProjects(rpc)
+    const found = this.host.projects.findProject(all, named, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const p = found.project
     const [status, origin] = await Promise.all([callWindow(rpc, 'projects.gitStatus', { projectId: p.id }), callWindow(rpc, 'projects.origin', { projectId: p.id }).catch(() => null)])
@@ -173,8 +177,8 @@ export class HousekeepingFlow {
     const q = query.trim()
     if (!q) return { ok: false, error: this.texts.queryMissing }
     if (HIDDEN_CHARS.test(q)) return { ok: false, error: this.texts.queryHidden }
-    const all = await readProjects(rpc)
-    const found = findProject(all, named, this.texts)
+    const all = await this.host.projects.readProjects(rpc)
+    const found = this.host.projects.findProject(all, named, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const n = Math.min(Math.max(Math.trunc(limit ?? 20), 1), 50)
     const hits = await callWindow(rpc, 'files.search', { projectId: found.project.id, query: q, limit: n })

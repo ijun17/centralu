@@ -2,6 +2,7 @@ import { listedProject } from './listed-project.js'
 import { ProjectCreation } from './project-creation.js'
 import { ProjectDeletion } from './project-deletion.js'
 import { projectsHome } from './project-folder.js'
+import { findProject, readProjects } from './project-find.js'
 import { projectNamed } from './project-lookup.js'
 import { matchProjects } from './project-match.js'
 import { ProjectRegistry } from './project-registry.js'
@@ -11,7 +12,7 @@ import type { ProjectsDeps, SessionProjects } from './port.js'
 
 export type {
   ApprovalRuleRow, FolderRefused, LimitValue, ProjectChoice, ProjectCreation, ProjectCreationHost, ProjectCreationTexts, ProjectDeletion, ProjectDeletionHost,
-  ProjectLookupTexts, ProjectRegistry, ProjectRegistryHost, ProjectRegistryTexts, ProjectsDeps, RuleOwners, SessionProjects, TrustAnswer, TrustFlow, TrustFlowHost,
+  ProjectFindTexts, ProjectLookupTexts, ProjectRegistry, ProjectRegistryHost, ProjectRegistryTexts, ProjectsDeps, Projects, RuleOwners, SessionProjects, TrustAnswer, TrustFlow, TrustFlowHost,
   TrustRequest, TrustTexts,
 } from './port.js'
 export { DECLARATIONS } from './rpc.js'
@@ -31,5 +32,7 @@ export function wire(deps: ProjectsDeps): SessionProjects {
     projectNamed,
     matchProjects,
     projectsHome,
+    readProjects,
+    findProject,
   }
 }
