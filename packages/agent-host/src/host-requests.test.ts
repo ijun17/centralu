@@ -40,7 +40,7 @@ function harness(opts: { trash?: TrashedSession[]; canShow?: boolean; limits?: H
   const trustedDevs = new Map<string, true | undefined>()
   const requests = new HostRequests({
     emit: (e) => events.push(e),
-    trashFlow: (ask) => ARCHIVE.asking(ask),
+    trashFlow: (ask, rpc) => ARCHIVE.asking(ask, rpc),
     canShow: () => canShow,
     // The host's sessions by name: "named" has one, "unnamed" has none, "long" is all format characters
     sessionName: (id) => ({ named: 'Assistant', long: String.fromCharCode(0x202e).repeat(200) })[id] ?? null,

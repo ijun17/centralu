@@ -111,6 +111,8 @@ export function contextFor(sessionId: string, w: ReturnType<typeof world>, given
     trust: recorded<ToolContext['trust']>({}, calls),
     preferences: recorded<ToolContext['preferences']>({}, calls),
     appUpkeep: recorded<ToolContext['appUpkeep']>({}, calls),
+    archive: recorded<ToolContext['archive']>({}, calls),
+    housekeeping: recorded<ToolContext['housekeeping']>({}, calls),
     appsModule: TOOL_APPS,
     sessions: { ...sessionsOf(sessions), directory: w.dir },
     apps: recorded<AppsPort>(given.apps ?? {}, calls),

@@ -68,10 +68,9 @@ describe('the star', () => {
 
   // Another computer's Assistant reached through a link (a hub's star on it) is refused there by the fact, worded here (design §10)
   it("answers a star on an Assistant by its fact, in the tools' words", async () => {
-    const flow = mgr.archive.housekeepingFlow
-    flow.useRpc((method, params) => rpc(method, params, true))
+    mgr.useWindowRpc((method, params) => rpc(method, params, true))
     const worker = await create(false)
-    expect(await flow.run(worker.id, { action: 'star_session', sessionId: (await mgr.assistantSlot.assistant()).id, starred: true })).toEqual({
+    expect(await mgr.archive.housekeepingFlow.star(worker.id, (await mgr.assistantSlot.assistant()).id, true)).toEqual({
       ok: false, error: 'The Assistant is never starred; nothing changed.',
     })
   })

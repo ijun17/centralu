@@ -47,8 +47,6 @@ beforeEach(() => {
     sessionTexts: SESSION_TEXTS,
     projectLookupTexts: PROJECT_LOOKUP_TEXTS,
     machineRequest: vi.fn(),
-    trashRequest: vi.fn(),
-    housekeepingRequest: vi.fn(),
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
   }
 })
@@ -113,13 +111,6 @@ describe('the scope of a seat', () => {
     expect(seatTarget(host, 'orch', 'far')).toEqual({ ok: false, refused: { why: 'remote' } })
     expect(seatTarget(host, 'orch', 'a')).toEqual({ ok: true, target: meta.get('a') })
   })
-
-  it('reaches the housekeeping commands (#1219)', async () => {
-    host.housekeepingRequest = vi.fn(async () => ({ ok: true as const, text: 'reached the flow' }))
-    expect(await seatTools(host, 'orch').housekeeping!({ action: 'agent_status' })).toEqual({ ok: true, text: 'reached the flow' })
-    expect(host.housekeepingRequest).toHaveBeenCalledWith('orch', { action: 'agent_status' })
-  })
-
 })
 
 describe('a session reads and recalls itself as it does any other session (owner 12-05, B-13)', () => {

@@ -3,7 +3,6 @@ import type { ToolOutput } from '../../adapters/contract/tool-contract.js'
 import { action, type ActionSpec } from '../action-tool.js'
 import type { CallArgs } from '../../kernel/call-shape.js'
 import type { ToolContext } from '../context.js'
-import type { HousekeepingRequest, TrashRequest } from '../../adapters/contract.js'
 import type { ProposalAnswer } from '../../sessions/assistant/port.js'
 import { proposalAnswer } from './words.js'
 import type { MachineRequest } from '../../machines/port.js'
@@ -98,6 +97,4 @@ export function answered(pending: Promise<FlowAnswer> | undefined, missing: stri
 }
 
 /** The commands answered by a flow, one per flow the session's operations run */
-export const housekeepingFlow = (req: HousekeepingRequest, ctx: ToolContext) => answered(ctx.ops.housekeeping?.(req, ctx.signal), 'This session cannot do this housekeeping.')
-export const trashFlow = (req: TrashRequest, ctx: ToolContext) => answered(ctx.ops.trash?.(req, ctx.signal), 'This session cannot manage the session archive.')
 export const machineFlow = (req: MachineRequest, ctx: ToolContext) => answered(ctx.ops.machine?.(req, ctx.signal), 'This session cannot change linked machines.')

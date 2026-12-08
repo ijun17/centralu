@@ -5,7 +5,7 @@ import type { TrashedRun, TrashedSession, TrashedSubagentSteps } from '@cc/proto
 import { bytesText } from '../../kernel/bytes-text.js'
 import type { ArchiveTexts, EmptyFailure } from '../../sessions/archive/index.js'
 import { cardWithdrawn, counted, cardDenied, withoutStop } from '../../kernel/tool-answers.js'
-import { trashFlow, command } from './command.js'
+import { flowAnswer, command } from './command.js'
 import { rows } from './projects.js'
 import { dayText } from '../../timing.js'
 import { NO_WINDOW, notListed } from './words.js'
@@ -23,34 +23,34 @@ export const ARCHIVE = [
     name: 'list_archive',
     about: 'Lists the session archive: archived sessions, kept app runs, archived subagent steps, and sessions whose subagent steps could be archived.',
     args: z.object({}),
-    run: (_a, ctx) => trashFlow({ action: 'list' }, ctx),
+    run: (_a, ctx) => flowAnswer(ctx.archive.list()),
   }),
   command('archive', {
     name: 'restore_subagent_steps',
     about: "Puts a session's archived subagent steps back under their cards. No card.",
     asks: (a) => `to restore ${trustedJsonText(a.sessionId)}`,
     args: z.object({ sessionId: ARCHIVED_ID }),
-    run: ({ sessionId }, ctx) => trashFlow({ action: 'restore_steps', sessionId: sessionId.trim() }, ctx),
+    run: ({ sessionId }, ctx) => flowAnswer(ctx.archive.restoreSteps(sessionId.trim())),
   }),
   command('archive', {
     name: 'archive_subagent_steps',
     about: "Archives a live session's subagent steps (its conversation stays); restore_subagent_steps brings them back. No card.",
     args: z.object({ sessionId: ARCHIVED_ID }),
-    run: ({ sessionId }, ctx) => trashFlow({ action: 'archive_steps', sessionId: sessionId.trim() }, ctx),
+    run: ({ sessionId }, ctx) => flowAnswer(ctx.archive.archiveSteps(sessionId.trim())),
   }),
   command('archive', {
     name: 'delete_archived',
     about: 'Deletes one archived session, or (what "steps") its archived subagent steps, for good. The person approves a card naming what goes first.',
     asks: (a) => `to delete ${trustedJsonText(a.sessionId)} from the archive`,
     args: z.object({ sessionId: ARCHIVED_ID, what: WHAT }),
-    run: ({ sessionId, what }, ctx) => trashFlow({ action: 'delete', sessionId: sessionId.trim(), what: what ?? 'session' }, ctx),
+    run: ({ sessionId, what }, ctx) => flowAnswer(ctx.archive.deleteArchived(ctx.sessionId, sessionId.trim(), what ?? 'session', ctx.signal)),
   }),
   command('archive', {
     name: 'delete_all_archived',
     about: 'Deletes everything listed in the session archive for good, kept app runs included. The person approves a card naming what goes first.',
     asks: () => 'to empty the archive',
     args: z.object({}),
-    run: (_a, ctx) => trashFlow({ action: 'empty' }, ctx),
+    run: (_a, ctx) => flowAnswer(ctx.archive.emptyArchive(ctx.sessionId, ctx.signal)),
   }),
 ]
 

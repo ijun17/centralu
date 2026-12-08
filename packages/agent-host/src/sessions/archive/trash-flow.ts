@@ -1,15 +1,12 @@
 import { ASSISTANT_CHANGE, errorMessage, SessionId, type TrashedRun, type TrashedSession, type TrashedSubagentSteps, type SessionInfo } from '@cc/protocol'
-import type { TrashRequest } from '../../adapters/contract.js'
 import { askChange, type ChangeAsker } from '../change-card.js'
 import { bytesText } from '../../kernel/bytes-text.js'
 import { counted } from '../../kernel/tool-answers.js'
 import { shown } from '../../kernel/place-labels.js'
-import { callWindow, issuesOf, type WindowRpc } from '../window-rpc.js'
+import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../window-rpc.js'
 import { isStarred, refusedReason } from '../../kernel/rpc-error.js'
 import type { SessionTrash } from './session-trash.js'
 import type { ArchiveHere } from '../ports.js'
-
-export type { TrashRequest }
 
 export type TrashAnswer = { ok: true; text: string } | { ok: false; error: string }
 
@@ -49,8 +46,12 @@ export type ArchiveTexts = {
   archivesUnreached(names: readonly string[]): string
 }
 
-/** What the session archive commands reach of the session manager: its cards */
-export type TrashFlowHost = { readonly hostCards: ChangeAsker; readonly archiveTexts: ArchiveTexts } & { readonly meta: ReadonlyMap<string, Pick<SessionInfo, 'name'>> }
+/** The window's calls the session archive commands make, and no others */
+export type TrashMethod = 'trash.list' | 'trash.restoreSubagentSteps' | 'subagents.usage' | 'subagents.trash' | 'trash.purge' | 'trash.purgeSubagentSteps' | 'trash.purgeRuns'
+type Calls = WindowCalls<TrashMethod>
+
+/** What the session archive commands reach of the session manager: the window and its cards */
+export type TrashFlowHost = { readonly window: WindowPort<TrashMethod>; readonly hostCards: ChangeAsker;readonly archiveTexts: ArchiveTexts } & { readonly meta: ReadonlyMap<string, Pick<SessionInfo, 'name'>> }
 
 /** Whether a trashed row is still what a card named: unchanged in what goes with it */
 function sameRow(a: TrashedSession, b: TrashedSession): boolean {
@@ -69,60 +70,56 @@ function sameRow(a: TrashedSession, b: TrashedSession): boolean {
  * is not called, for that reason: it takes everything there is).
  */
 export class TrashFlow {
-  private rpc: WindowRpc | null = null
-
   constructor(
     private readonly host: TrashFlowHost,
     /** The move to the session archive, which refuses a starred session (`Starred`): the one star check. None in the window's purge-only flow */
     private readonly trash?: Pick<SessionTrash, 'trashSession'>,
   ) {}
 
-  useRpc(rpc: WindowRpc): void {
-    this.rpc = rpc
-  }
-
   private get texts(): ArchiveTexts {
     return this.host.archiveTexts
   }
 
-  async run(sessionId: string, req: TrashRequest, signal?: AbortSignal): Promise<TrashAnswer> {
-    const rpc = this.rpc
-    if (!rpc) return { ok: false, error: this.texts.noWindow }
-    try {
-      // The window's own check of an id, said before the session archive is read to look for it
-      if (req.action === 'restore_steps' || req.action === 'delete') {
-        const id = SessionId.safeParse(req.sessionId)
-        if (!id.success) return { ok: false, error: issuesOf(id.error) }
-      }
-      switch (req.action) {
-        case 'list':
-          return await this.list(rpc)
-        case 'restore_steps':
-          await callWindow(rpc, 'trash.restoreSubagentSteps', { sessionId: req.sessionId })
-          return { ok: true, text: this.texts.stepsRestored(req.sessionId) }
-        case 'archive_steps': {
-          const r = await callWindow(rpc, 'subagents.trash', { sessionId: req.sessionId })
-          return { ok: true, text: this.texts.stepsArchived({ sessionId: req.sessionId, steps: r.steps, bytes: r.bytes }) }
-        }
-        case 'delete':
-          return await this.delete(rpc, sessionId, req.sessionId, req.what, signal)
-        case 'empty':
-          return await this.empty(rpc, sessionId, signal)
-      }
-    } catch (e) {
-      // The window's own sentence (owner 12-05: a steps restore, a delete or the archive steps' refusal is a rare admin error, not a fact)
-      return { ok: false, error: errorMessage(e) }
-    }
+  /**
+   * A command against the window: refused without one, and a thrown error answered with the window's own sentence (owner 12-05: a
+   * steps restore, a delete or the archive steps' refusal is a rare admin error, not a fact)
+   */
+  private windowed(run: (call: Calls) => Promise<TrashAnswer>): Promise<TrashAnswer> {
+    return withWindow(this.host.window(), this.texts.noWindow, run)
   }
 
-  private async read(rpc: WindowRpc): Promise<Trash> {
-    const t = await callWindow(rpc, 'trash.list', {})
+  /** The window's own check of an id, said before the session archive is read to look for it */
+  private badId(id: string): TrashAnswer | null {
+    const checked = SessionId.safeParse(id)
+    return checked.success ? null : { ok: false, error: issuesOf(checked.error) }
+  }
+
+  private async read(call: Calls): Promise<Trash> {
+    const t = await call('trash.list', {})
     return { sessions: t.sessions, runs: t.runs, steps: t.subagentSteps ?? [], bytes: t.bytes, unreached: t.unreached ?? [] }
   }
 
-  private async list(rpc: WindowRpc): Promise<TrashAnswer> {
-    const [trash, held] = await Promise.all([this.read(rpc), callWindow(rpc, 'subagents.usage', {}).catch(() => null)])
-    return { ok: true, text: this.texts.listed(trash, held) }
+  list(): Promise<TrashAnswer> {
+    return this.windowed(async (call) => {
+      const [trash, held] = await Promise.all([this.read(call), call('subagents.usage', {}).catch(() => null)])
+      return { ok: true, text: this.texts.listed(trash, held) }
+    })
+  }
+
+  restoreSteps(sessionId: string): Promise<TrashAnswer> {
+    return this.windowed(async (call) => {
+      const bad = this.badId(sessionId)
+      if (bad) return bad
+      await call('trash.restoreSubagentSteps', { sessionId })
+      return { ok: true, text: this.texts.stepsRestored(sessionId) }
+    })
+  }
+
+  archiveSteps(sessionId: string): Promise<TrashAnswer> {
+    return this.windowed(async (call) => {
+      const r = await call('subagents.trash', { sessionId })
+      return { ok: true, text: this.texts.stepsArchived({ sessionId, steps: r.steps, bytes: r.bytes }) }
+    })
   }
 
   /**
@@ -148,8 +145,18 @@ export class TrashFlow {
     return { state: 'done' }
   }
 
-  private async delete(rpc: WindowRpc, caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<TrashAnswer> {
-    const trash = await this.read(rpc)
+  /** delete_archived: an archived session, or a session's archived subagent steps, for good after the person's card */
+  deleteArchived(caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<TrashAnswer> {
+    return this.windowed(async (call) => this.badId(id) ?? (await this.delete(call, caller, id, what, signal)))
+  }
+
+  /** delete_all_archived: what the session archive holds now, for good after the person's card */
+  emptyArchive(caller: string, signal?: AbortSignal): Promise<TrashAnswer> {
+    return this.windowed((call) => this.empty(call, caller, signal))
+  }
+
+  private async delete(call: Calls, caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<TrashAnswer> {
+    const trash = await this.read(call)
     if (what === 'steps') {
       const t = trash.steps.find((x) => x.sessionId === id)
       if (!t) return { ok: false, error: this.texts.noStepsToDelete(id) }
@@ -161,7 +168,7 @@ export class TrashFlow {
       )
       if (refused) return { ok: false, error: refused }
       // Only the steps archived up to the entry the card named: later ones are not deleted unseen
-      await callWindow(rpc, 'trash.purgeSubagentSteps', { sessionId: id, upTo: t.deletedAt })
+      await call('trash.purgeSubagentSteps', { sessionId: id, upTo: t.deletedAt })
       return { ok: true, text: this.texts.stepsDeleted(t.name) }
     }
     const s = trash.sessions.find((x) => x.id === id)
@@ -174,12 +181,12 @@ export class TrashFlow {
       signal,
     )
     if (refused) return { ok: false, error: refused }
-    await callWindow(rpc, 'trash.purge', { sessionId: id })
+    await call('trash.purge', { sessionId: id })
     return { ok: true, text: this.texts.deleted({ name: s.name, id }) }
   }
 
-  private async empty(rpc: WindowRpc, caller: string, signal?: AbortSignal): Promise<TrashAnswer> {
-    const named = await this.read(rpc)
+  private async empty(call: Calls, caller: string, signal?: AbortSignal): Promise<TrashAnswer> {
+    const named = await this.read(call)
     if (!named.sessions.length && !named.runs.length && !named.steps.length) {
       return { ok: true, text: this.texts.alreadyEmpty(named.unreached) }
     }
@@ -198,7 +205,7 @@ export class TrashFlow {
     if (refused) return { ok: false, error: refused }
 
     // Only what the card named and is still there: one added meanwhile stays
-    const now = await this.read(rpc)
+    const now = await this.read(call)
     const nowById = new Map(now.sessions.map((s) => [s.id, s]))
     const gone: string[] = []
     const failed: EmptyFailure[] = []
@@ -210,7 +217,7 @@ export class TrashFlow {
         continue
       }
       try {
-        await callWindow(rpc, 'trash.purge', { sessionId: s.id })
+        await call('trash.purge', { sessionId: s.id })
         deleted++
       } catch (e) {
         failed.push({ what: 'session', name: s.name, error: errorMessage(e) })
@@ -223,7 +230,7 @@ export class TrashFlow {
     for (const r of named.runs) if (nowRuns.has(r.runId)) byMachine.set(r.machine ?? undefined, [...(byMachine.get(r.machine ?? undefined) ?? []), r.runId])
     for (const [machine, runIds] of byMachine) {
       try {
-        await callWindow(rpc, 'trash.purgeRuns', { runIds, ...(machine ? { machine } : {}) })
+        await call('trash.purgeRuns', { runIds, ...(machine ? { machine } : {}) })
         runsDeleted += runIds.length
       } catch (e) {
         failed.push({ what: 'runs', ...(machine ? { machine } : {}), error: errorMessage(e) })
@@ -233,13 +240,13 @@ export class TrashFlow {
     for (const t of named.steps) {
       if (!now.steps.some((x) => x.sessionId === t.sessionId)) continue
       try {
-        await callWindow(rpc, 'trash.purgeSubagentSteps', { sessionId: t.sessionId, upTo: t.deletedAt })
+        await call('trash.purgeSubagentSteps', { sessionId: t.sessionId, upTo: t.deletedAt })
         stepsDeleted++
       } catch (e) {
         failed.push({ what: 'steps', name: t.name, error: errorMessage(e) })
       }
     }
-    const left = (await this.read(rpc).catch(() => null)) ?? now
+    const left = (await this.read(call).catch(() => null)) ?? now
     return { ok: true, text: this.texts.emptied({ sessions: deleted, runs: runsDeleted, steps: stepsDeleted, gone, failed, left }) }
   }
 

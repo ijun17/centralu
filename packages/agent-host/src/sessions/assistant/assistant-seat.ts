@@ -1,15 +1,12 @@
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import type { ProjectLookupTexts, ProjectRegistry, SessionProjects } from '../../projects/port.js'
-import type { HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../../adapters/contract.js'
+import type { LinkedSessions, CentraluTools } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
 import type { SessionTexts } from '../session-texts.js'
 import type { MachineAnswer, MachineRequest } from '../../machines/port.js'
 import { staleSessionHint } from '../stale-session-id.js'
 import { readable } from '../session-reads.js'
 import type { SessionCore } from '../session-core.js'
-
-/** What the session archive's and the housekeeping commands answer: the text the agent reads, or its error */
-type ArchiveAnswer = { ok: true; text: string } | { ok: false; error: string }
 
 /**
  * What the Centralu tools reach of the session manager (#428): its sessions and store, who owns whose work, and
@@ -26,10 +23,6 @@ export type AssistantSeatHost = Pick<ProjectRegistry, 'projectTrusted'> & { read
   emit(e: NormalizedEvent): void
   /** The machine commands (#1219): `MachineFlow.run`, with the Assistant as the session its cards stand in */
   machineRequest(sessionId: string, req: MachineRequest, signal?: AbortSignal): Promise<MachineAnswer>
-  /** The session archive commands (#1219): `TrashFlow.run`, with the Assistant as the session its cards stand in */
-  trashRequest(sessionId: string, req: TrashRequest, signal?: AbortSignal): Promise<ArchiveAnswer>
-  /** The housekeeping and read commands (#1219): `HousekeepingFlow.run`, with the Assistant as the caller */
-  housekeepingRequest(sessionId: string, req: HousekeepingRequest): Promise<ArchiveAnswer>
 }
 
 /** The session an Assistant acts on (handoff_session, #694): one of this computer's in its view, or why not (itself, a linked machine's, unknown) */
@@ -62,12 +55,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
 
     // Changes to the linked machines (#1219), behind the person's card where they change a machine or this computer's reach
     machine: async (req, signal) => host.machineRequest(assistantId, req, signal),
-
-    // The session archive (#1219): deleting for good waits for the person's card
-    trash: async (req, signal) => host.trashRequest(assistantId, req, signal),
-
-    // Housekeeping and reads (#1219): none asks
-    housekeeping: async (req) => host.housekeepingRequest(assistantId, req),
 
 
   }

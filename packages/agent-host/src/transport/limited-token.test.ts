@@ -254,7 +254,7 @@ describe('a limited call that asks the person, over the sockets (#1405 slice 3)'
     const purged: string[] = []
     const requests: HostRequests = new HostRequests({
       emit: (e) => srv.broadcast(e),
-      trashFlow: (ask) => ARCHIVE.asking(ask),
+      trashFlow: (ask, rpc) => ARCHIVE.asking(ask, rpc),
       canShow: () => srv.showsHostRequests(),
       rpc: async (method, params) => {
         if (method === 'trash.list') return { sessions: [{ id: 's1', name: 'Fix the parser', tool: 'claude', project: null, deletedAt: 1, messages: 2, bytes: 10, conversationFile: 'keep' }], runs: [], bytes: 10 }

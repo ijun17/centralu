@@ -1,15 +1,15 @@
 import type { ChangeAsker } from '../change-card.js'
 import type { ArchiveHere } from '../ports.js'
-import type { HousekeepingAnswer, HousekeepingFlow, HousekeepingTexts } from './housekeeping-flow.js'
+import type { WindowRpc } from '../window-rpc.js'
+import type { HousekeepingAnswer, HousekeepingFlow, HousekeepingFlowHost, HousekeepingMethod, HousekeepingTexts } from './housekeeping-flow.js'
 import type { SessionTrash, SessionTrashHost } from './session-trash.js'
 import type { StarHost } from './starred.js'
-import type { SessionProjects } from '../../projects/port.js'
-import type { ArchiveTexts, EmptyFailure, TrashAnswer, TrashFlow, TrashFlowHost } from './trash-flow.js'
+import type { ArchiveTexts, EmptyFailure, TrashAnswer, TrashFlow, TrashFlowHost, TrashMethod } from './trash-flow.js'
 
-export type { ArchiveTexts, EmptyFailure, HousekeepingAnswer, HousekeepingTexts, TrashAnswer }
+export type { ArchiveTexts, EmptyFailure, HousekeepingAnswer, HousekeepingFlow, HousekeepingMethod, HousekeepingTexts, TrashAnswer, TrashMethod }
 
 /** The session archive's commands with their answers worded: the Assistant's, and the purge-only flow of a host request */
-export type ArchiveCommands = Pick<TrashFlow, 'useRpc' | 'run'>
+export type ArchiveCommands = Pick<TrashFlow, 'list' | 'restoreSteps' | 'archiveSteps' | 'deleteArchived' | 'emptyArchive'>
 
 /** The session archive, the purge and the person's star (docs/architecture.md §2), as the other modules take them from `wire()` */
 export type SessionArchive = {
@@ -21,8 +21,11 @@ export type SessionArchive = {
   archived(): ReturnType<SessionTrash['listTrash']>
   /** The person's star on a session; the same twice changes nothing */
   star(sessionId: string, on: boolean): void
-  /** The archive commands asking through `askHost`: a host request's card, for the window's own purge commands, which name no calling session */
-  asking(askHost: ChangeAsker['askHost']): ArchiveCommands
+  /**
+   * The archive commands asking through `askHost` and calling the window through `rpc`: a host request's card and its own
+   * call, for the window's own purge commands, which name no calling session
+   */
+  asking(askHost: ChangeAsker['askHost'], rpc: WindowRpc): ArchiveCommands
   readonly trash: Pick<
     SessionTrash,
     | 'archiveBusy'
@@ -46,11 +49,11 @@ export type SessionArchive = {
   /** The Assistant's session archive commands */
   readonly trashFlow: ArchiveCommands
   /** The Assistant's housekeeping and read commands */
-  readonly housekeepingFlow: Pick<HousekeepingFlow, 'useRpc' | 'run'>
+  readonly housekeepingFlow: HousekeepingFlow
 }
 
 /** What the module is built from: the session manager's members it reaches, read when used, and the words of the housekeeping answers */
 export type ArchiveDeps = {
-  readonly host: SessionTrashHost & TrashFlowHost & StarHost & { readonly projects: Pick<SessionProjects, 'readProjects' | 'findProject'> }
+  readonly host: SessionTrashHost & TrashFlowHost & StarHost & HousekeepingFlowHost
   readonly housekeepingTexts: HousekeepingTexts
 }

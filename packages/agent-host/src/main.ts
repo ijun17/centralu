@@ -758,7 +758,7 @@ const devTabs = launch.startedByServe || launch.serveState ? undefined : new Dev
  */
 const requests: HostRequests = new HostRequests({
   emit: (e) => events.push(e),
-  trashFlow: (askHost) => mgr.archive.asking(askHost),
+  trashFlow: (askHost, rpc) => mgr.archive.asking(askHost, rpc),
   rpc: (method, params, ctx) => hostDrain.track(`request ${method}`, () => router.handle(method, params, ctx)),
   canShow: (): boolean => server.showsHostRequests(),
   // Which session a session credential's card says asked (#1405)

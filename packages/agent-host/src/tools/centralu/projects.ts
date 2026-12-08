@@ -9,7 +9,7 @@ import { nothingWas } from '../project-texts.js'
 import { projectPlace, shown, shownPath } from '../../kernel/place-labels.js'
 import { call, FILL } from '../../kernel/call-shape.js'
 import { projectLabel } from '../../kernel/session-ref.js'
-import { flowAnswer, housekeepingFlow, command } from './command.js'
+import { flowAnswer, command } from './command.js'
 
 /*
  * Projects: making and adding them, their trust, and reading one's files and git. The card is the permission for a new
@@ -94,13 +94,13 @@ export const PROJECTS = [
     name: 'project_git_status',
     about: "Says a project's branch, how many files changed and its origin. Reads only.",
     args: z.object({ project: PROJECT }),
-    run: ({ project }, ctx) => housekeepingFlow({ action: 'git_status', project }, ctx),
+    run: ({ project }, ctx) => flowAnswer(ctx.housekeeping.gitStatus(project)),
   }),
   command('projects', {
     name: 'search_project_files',
     about: "Finds files of a project by part of their name, as the composer's @ does. Reads only.",
     args: z.object({ project: PROJECT, query: z.string(), limit: z.number().int().optional().describe('1 to 50; 20 by default.') }),
-    run: ({ project, query, limit }, ctx) => housekeepingFlow({ action: 'search_files', project, query, ...(limit !== undefined ? { limit } : {}) }, ctx),
+    run: ({ project, query, limit }, ctx) => flowAnswer(ctx.housekeeping.searchFiles(project, query, limit)),
   }),
 ]
 

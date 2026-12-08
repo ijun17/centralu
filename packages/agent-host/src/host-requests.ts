@@ -216,16 +216,16 @@ export class HostRequests {
   ): Promise<unknown> {
     /** How the card ended, once one was raised: the flow says only that it did not run */
     const asked: Ended[] = []
-    const flow = this.deps.trashFlow(async (_caller, detail, cardSignal): Promise<HostAskAnswer> => {
-      const answer = await this.card(method, 'raw' in detail ? detail.raw : '', from, cardSignal ?? signal)
-      asked.push(answer)
-      return answer.decision
-    })
     let purged = 0
     /** The sessions whose purge failed, by the names the trash gave them, as `trash.empty` answers them */
     const failed: { sessionId: string; name: string; error: string }[] = []
     const names = new Map<string, string>()
-    flow.useRpc(async (m, p) => {
+    const asker = async (_caller: string, detail: { raw: string }, cardSignal?: AbortSignal): Promise<HostAskAnswer> => {
+      const answer = await this.card(method, detail.raw, from, cardSignal ?? signal)
+      asked.push(answer)
+      return answer.decision
+    }
+    const flow = this.deps.trashFlow(asker, async (m, p) => {
       try {
         const r = await this.deps.rpc(m, p)
         if (m === 'trash.list') for (const row of listed(r)) names.set(row.id, row.name)
@@ -239,7 +239,7 @@ export class HostRequests {
         throw e
       }
     })
-    const answer = await flow.run('', req, signal)
+    const answer = await (req.action === 'delete' ? flow.deleteArchived('', req.sessionId, req.what, signal) : flow.emptyArchive('', signal))
     if (!answer.ok) {
       // Not asked at all (nothing to delete, a bad id), or asked and not allowed, or allowed and then changed meanwhile
       const ended = asked.at(-1)

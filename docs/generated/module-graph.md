@@ -92,7 +92,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | sessions/remote | 1 |
 | mail | window | 1 |
 | mcp | apps | 7 |
-| mcp | base/agents | 24 |
+| mcp | base/agents | 23 |
 | mcp | base/kernel | 95 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 1 |
@@ -103,7 +103,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | preferences | 4 |
 | mcp | projects | 7 |
 | mcp | sessions | 11 |
-| mcp | sessions/archive | 5 |
+| mcp | sessions/archive | 6 |
 | mcp | sessions/assistant | 3 |
 | mcp | sessions/cards | 1 |
 | mcp | sessions/context | 1 |
@@ -163,16 +163,16 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | usage | 3 |
 | sessions | window | 2 |
 | sessions/archive | apps | 2 |
-| sessions/archive | base/agents | 4 |
+| sessions/archive | base/agents | 2 |
 | sessions/archive | base/kernel | 10 |
 | sessions/archive | base/lifecycle | 1 |
 | sessions/archive | base/link | 1 |
 | sessions/archive | base/os | 4 |
 | sessions/archive | base/store | 2 |
 | sessions/archive | mail | 1 |
-| sessions/archive | projects | 2 |
+| sessions/archive | projects | 1 |
 | sessions/archive | sessions | 14 |
-| sessions/archive | window | 3 |
+| sessions/archive | window | 5 |
 | sessions/assistant | apps | 2 |
 | sessions/assistant | base/agents | 2 |
 | sessions/assistant | base/kernel | 3 |
@@ -307,7 +307,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions | assembly | 28 |
 | module-front-door | sessions | mcp | 24 |
 | module-front-door | sessions | window | 50 |
-| module-front-door | sessions/archive | window | 3 |
+| module-front-door | sessions/archive | window | 5 |
 | module-front-door | sessions/assistant | mcp | 4 |
 | module-front-door | sessions/assistant | window | 2 |
 | module-front-door | sessions/cards | window | 1 |
@@ -395,6 +395,7 @@ other's port is no cycle.
 | mcp | projects port | 7 |
 | mcp | sessions | 6 |
 | mcp | sessions port | 11 |
+| mcp | sessions/archive port | 1 |
 | mcp | sessions/assistant port | 3 |
 | mcp | sessions/context port | 1 |
 | mcp | sessions/handoff port | 1 |
@@ -433,10 +434,10 @@ other's port is no cycle.
 | sessions | sessions/worktree port | 2 |
 | sessions | updates port | 2 |
 | sessions | usage | 3 |
-| sessions | window | 11 |
+| sessions | window | 12 |
 | sessions port | sessions | 15 |
-| sessions/archive port | projects port | 1 |
 | sessions/archive port | sessions | 6 |
+| sessions/archive port | window | 1 |
 | sessions/assistant port | sessions | 3 |
 | sessions/cards port | sessions | 3 |
 | sessions/children port | sessions | 2 |

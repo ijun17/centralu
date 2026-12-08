@@ -55,28 +55,6 @@ export type PreferenceChanges = {
   deleteThemeFile?: string
 }
 
-/** One request of the Assistant's session archive commands (#1219), as the tool runner reads its arguments */
-export type TrashRequest =
-  | { action: 'list' }
-  | { action: 'restore_steps'; sessionId: string }
-  | { action: 'archive_steps'; sessionId: string }
-  | { action: 'delete'; sessionId: string; what: 'session' | 'steps' }
-  | { action: 'empty' }
-
-/**
- * One request of the Assistant's housekeeping and read commands (#1219, fourth slice), as the tool runner reads its
- * arguments: renaming a session, clearing its ended background tasks, and reading how the agent CLIs stand, a project's git
- * state and its files. None asks.
- */
-export type HousekeepingRequest =
-  | { action: 'rename_session'; sessionId: string; name: string }
-  | { action: 'clear_background_tasks'; sessionId: string }
-  | { action: 'star_session'; sessionId: string; starred: boolean }
-  | { action: 'agent_status'; tool?: string }
-  | { action: 'agent_models'; tool: string }
-  | { action: 'git_status'; project: string }
-  | { action: 'search_files'; project: string; query: string; limit?: number }
-
 /** What `set_agent_limits` changes (#1219): the person's limit on how deep sessions start agents */
 export type AgentLimitChanges = {
   /** The levels of sessions, the first included (2..4, owner 12-05 Q4) */
@@ -423,11 +401,4 @@ export type CentraluTools = {
    * The answer is the text the model reads. Absent on seats that cannot.
    */
   machine?(req: MachineRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
-  /**
-   * The session archive (#1219): list it, restore a session or its subagent steps, move a session's subagent steps to it; deleting
-   * for good, one item or all of it, waits for the person's card naming what goes. Absent on seats that cannot.
-   */
-  trash?(req: TrashRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
-  /** The housekeeping and read commands (#1219, fourth slice) */
-  housekeeping?(req: HousekeepingRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
 }

@@ -7,7 +7,7 @@ import { counted } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
 import { sessionNamed } from '../context.js'
 import { sessionLabel, shortId } from '../../kernel/session-ref.js'
-import { housekeepingFlow, command } from './command.js'
+import { flowAnswer, command } from './command.js'
 import { acrossRefused } from '../remote-texts.js'
 import { handoffRefused } from '../handoff-texts.js'
 import { NO_WINDOW, notListed, notPlain, unreachableNow } from './words.js'
@@ -46,25 +46,25 @@ export const SESSIONS = [
     name: 'rename_session',
     about: "Renames a session, as the window's rename does; renaming it back sets the old name. Acts at once.",
     args: z.object({ sessionId: SESSION_ID, name: z.string().describe('The new name, one line.') }),
-    run: ({ sessionId, name }, ctx) => housekeepingFlow({ action: 'rename_session', sessionId, name }, ctx),
+    run: ({ sessionId, name }, ctx) => flowAnswer(ctx.housekeeping.rename(ctx.sessionId, sessionId, name)),
   }),
   command('sessions', {
     name: 'star',
     about: "Marks a session with the person's star, as the window's Star does: it stays on top of its project's list, and no session archives it until it is unstarred. Acts at once.",
     args: z.object({ sessionId: SESSION_ID }),
-    run: ({ sessionId }, ctx) => housekeepingFlow({ action: 'star_session', sessionId, starred: true }, ctx),
+    run: ({ sessionId }, ctx) => flowAnswer(ctx.housekeeping.star(ctx.sessionId, sessionId, true)),
   }),
   command('sessions', {
     name: 'unstar',
     about: 'Takes the star off a session, so it can be archived. Acts at once.',
     args: z.object({ sessionId: SESSION_ID }),
-    run: ({ sessionId }, ctx) => housekeepingFlow({ action: 'star_session', sessionId, starred: false }, ctx),
+    run: ({ sessionId }, ctx) => flowAnswer(ctx.housekeeping.star(ctx.sessionId, sessionId, false)),
   }),
   command('sessions', {
     name: 'clear_background_tasks',
     about: "Takes the ended background jobs off a session's list. Jobs still running stay. Acts at once.",
     args: z.object({ sessionId: SESSION_ID }),
-    run: ({ sessionId }, ctx) => housekeepingFlow({ action: 'clear_background_tasks', sessionId }, ctx),
+    run: ({ sessionId }, ctx) => flowAnswer(ctx.housekeeping.clearTasks(sessionId)),
   }),
   command('sessions', {
     name: 'handoff_session',

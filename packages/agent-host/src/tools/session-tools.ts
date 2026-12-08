@@ -32,6 +32,8 @@ export type SessionToolsHost = Pick<SessionCore, 'meta'> & Pick<UiPreferenceStor
   readonly projectCreation: ToolContext['projects']
   readonly trust: ToolContext['trust']
   readonly preferences: { readonly flow: ToolContext['preferences'] }
+  readonly archiveCommands: ToolContext['archive']
+  readonly housekeeping: ToolContext['housekeeping']
   /** The Assistant's centralu commands (sessions/assistant/assistant-seat.ts) */
   centraluToolsFor: (sessionId: string) => CentraluTools
 }
@@ -96,7 +98,7 @@ export class SessionTools implements AgentTools {
     if (!role) return null
     const cards = { raised: (fn: () => void) => this.host.hostCards.watchRaised(sessionId, fn), notice: (text: string) => this.host.notice(sessionId, text) }
     const me = { id: sessionId, projectId: this.host.meta.get(sessionId)?.projectId ?? null }
-    return { sessionId, role, me, mail: this.host.mailPort(), bodyRefusal: this.host.mail.bodyRefusal, machines: { list: () => this.host.machineList(), osOf: this.host.machines.osOf }, usage: this.host.usage, appsModule: this.host.appsModule, updates: this.host.updates.asked, proposals: this.host.proposals, handoff: this.host.handoffs, projects: this.host.projectCreation, trust: this.host.trust, preferences: this.host.preferences.flow, appUpkeep: this.host.appsModule.upkeep, ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, cards, ...call }
+    return { sessionId, role, me, mail: this.host.mailPort(), bodyRefusal: this.host.mail.bodyRefusal, machines: { list: () => this.host.machineList(), osOf: this.host.machines.osOf }, usage: this.host.usage, appsModule: this.host.appsModule, updates: this.host.updates.asked, proposals: this.host.proposals, handoff: this.host.handoffs, projects: this.host.projectCreation, trust: this.host.trust, preferences: this.host.preferences.flow, appUpkeep: this.host.appsModule.upkeep, archive: this.host.archiveCommands, housekeeping: this.host.housekeeping, ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, cards, ...call }
   }
 }
 

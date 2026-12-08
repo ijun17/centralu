@@ -10,6 +10,7 @@ import type { SessionAssistant } from '../sessions/assistant/port.js'
 import type { SessionHandoff } from '../sessions/handoff/port.js'
 import type { ProjectCreation, TrustFlow } from '../projects/port.js'
 import type { HostPreferences } from '../preferences/port.js'
+import type { ArchiveCommands, HousekeepingFlow } from '../sessions/archive/port.js'
 import type { GuideSeats } from './app-guide.js'
 import { ROLES, type Role, type RoleName, type Seat } from './roles.js'
 import { resolve, unresolvedText, type SessionRow } from '../kernel/session-ref.js'
@@ -46,6 +47,10 @@ export type ToolContext = {
   preferences: HostPreferences['flow']
   /** The app upkeep commands: an app's versions, runs, errors and usage, restarting, checking and removing it */
   appUpkeep: HostApps['upkeep']
+  /** The session archive commands: listing it, subagent steps in and out, and deleting for good behind the person's card */
+  archive: ArchiveCommands
+  /** The housekeeping and read commands: a session's name, star and ended tasks, the agent CLIs, a project's git state and files */
+  housekeeping: HousekeepingFlow
   sessions: SessionsPort
   apps: AppsPort
   ops: CentraluTools

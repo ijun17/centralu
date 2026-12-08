@@ -4,7 +4,7 @@ import type { UsageWindow } from '@cc/protocol'
 import type { HousekeepingTexts } from '../../sessions/archive/index.js'
 import { plainQuoted, withoutStop } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
-import { flowAnswer, housekeepingFlow, command } from './command.js'
+import { flowAnswer, command } from './command.js'
 
 /*
  * Updates: Centralu's own, and the agent CLIs it runs (which are installed, which models they offer, moving idle
@@ -58,13 +58,13 @@ export const UPDATES = [
     name: 'agent_status',
     about: 'Says which agent CLIs are installed and logged in on this computer, with their plan and limits. Reads only.',
     args: z.object({ tool: z.string().optional().describe('Only this tool, as it is named here.') }),
-    run: ({ tool }, ctx) => housekeepingFlow({ action: 'agent_status', ...(tool?.trim() ? { tool: tool.trim() } : {}) }, ctx),
+    run: ({ tool }, ctx) => flowAnswer(ctx.housekeeping.agentStatus(tool)),
   }),
   command('updates', {
     name: 'agent_models',
     about: 'Lists the models an agent CLI offers, with the efforts each takes (the ids update_session_settings accepts). Reads only.',
     args: z.object({ tool: z.string().describe('The tool, as agent_status names it.') }),
-    run: ({ tool }, ctx) => housekeepingFlow({ action: 'agent_models', tool }, ctx),
+    run: ({ tool }, ctx) => flowAnswer(ctx.housekeeping.agentModels(tool)),
   }),
 ]
 
