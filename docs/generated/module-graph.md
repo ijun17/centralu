@@ -110,7 +110,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | updates | 2 |
 | mcp | usage | 1 |
 | preferences | apps | 1 |
-| preferences | base/agents | 2 |
+| preferences | base/agents | 1 |
 | preferences | base/kernel | 5 |
 | preferences | base/link | 2 |
 | preferences | base/os | 2 |
@@ -120,7 +120,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | sessions | 1 |
 | preferences | window | 2 |
 | projects | apps | 4 |
-| projects | base/agents | 3 |
+| projects | base/agents | 2 |
 | projects | base/kernel | 13 |
 | projects | base/lifecycle | 2 |
 | projects | base/link | 1 |

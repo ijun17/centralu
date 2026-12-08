@@ -1,5 +1,4 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
-import type { AgentLimitChanges } from '../adapters/contract.js'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
 import type { LookupTexts, HostApps } from '../apps/port.js'
 import { findProject, readProjects, type Projects } from './project-find.js'
@@ -9,6 +8,12 @@ import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sess
 import { refusedReason } from '../kernel/rpc-error.js'
 
 export type TrustAnswer = { ok: true; text: string } | { ok: false; error: string }
+
+/** What `set_agent_limits` changes (#1219): the person's limit on how deep sessions start agents */
+export type AgentLimitChanges = {
+  /** The levels of sessions, the first included (2..4, owner 12-05 Q4) */
+  levels: number
+}
 
 /** One rule as Settings lists it */
 export type ApprovalRuleRow = RpcResult<'approvals.rules'>[number]

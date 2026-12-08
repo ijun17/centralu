@@ -1,9 +1,43 @@
-import { HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
-import type { PreferenceChanges } from '../adapters/contract.js'
+import { HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, type LineHeight, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 
 export type PreferencesAnswer = { ok: true; text: string } | { ok: false; error: string }
+
+/** What `set_preferences` changes (#1219, preferences and the session archive): each field is one setting the window offers; absent means leave it */
+export type PreferenceChanges = {
+  /** A theme by id or name; it sets the dark or the light side by the theme's base, and shows that side */
+  theme?: string
+  textSize?: number
+  bodyFont?: string
+  codeFont?: string
+  lineHeight?: LineHeight
+  /** Minutes of quiet before an idle session sleeps, or 'never' */
+  idleSleepMinutes?: number | 'never'
+  /** "Automatic updates" (2026-10-20): checking, and installing and applying when idle, as one setting */
+  autoUpdate?: boolean
+  moveIdleSessionsToNewAgentCli?: boolean
+  /** "Send with Ctrl+Enter instead of Enter" (#1219, fourth slice): a way of typing, kept on the host with the other screen preferences */
+  sendWithModifierEnter?: boolean
+  /** "Continue after a usage limit resets" and "Continue when the network is back" (#1415): this computer continues such stops by itself */
+  continueAfterLimit?: boolean
+  continueOnNetwork?: boolean
+  /** The sidebar groups to fold or unfold (#666), by the session whose children they hide: a way of looking, nothing more */
+  foldedGroups?: { fold?: string[]; unfold?: string[] }
+  /**
+   * The notification switches (#1306), the ones to change. The "error" and "every session finished" ones are gone from the
+   * product (2026-10-20): no field, though the stored record keeps them for older builds
+   */
+  notifications?: { approval?: boolean; done?: boolean; whenFocused?: boolean; sound?: boolean }
+  /** When agents compact by themselves (#1376): whether Centralu sets it, and the share of the model's window; the ones to change */
+  autoCompact?: { controlled?: boolean; share?: number; idleShare?: number; nudge?: boolean; nudgeFirst?: number; nudgeSecond?: number | null }
+  /** The model and effort start_agent runs per tool and difficulty (#729); null clears one. The ones to change, merged into the saved map */
+  agentModels?: Record<string, Partial<Record<'light' | 'standard' | 'heavy', { model: string; effort?: string } | null>>>
+  /** Writes a theme file as Settings does (`themes.save`): no id makes a new file named after the theme, an id replaces that file. It does not pick the theme; `theme` does */
+  themeFile?: { id?: string; name: string; base: 'dark' | 'light'; tokens: Record<string, string> }
+  /** Removes a theme file by id (it is kept in the folder's `.removed/`); a side that showed it goes back to its preset */
+  deleteThemeFile?: string
+}
 
 /** A theme the person can pick: a preset, or a theme file that reads cleanly */
 export type ThemeChoice = { id: string; name: string; base: 'dark' | 'light'; file: boolean }
