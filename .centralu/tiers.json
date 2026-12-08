@@ -90,6 +90,10 @@
       "tier": "deep",
       "paths": [
         "packages/agent-host/src/links/**",
+        "packages/agent-host/src/links/mail-peers.test.ts",
+        "packages/agent-host/src/links/mail-peers.ts",
+        "packages/agent-host/src/links/mail-switch.test.ts",
+        "packages/agent-host/src/links/mail-switch.ts",
         "packages/agent-host/src/sessions/remote/linked-sessions.test.ts",
         "packages/agent-host/src/sessions/remote/linked-sessions.ts",
         "packages/agent-host/src/sessions/remote/linked-host.ts",
