@@ -76,7 +76,7 @@ const CASES: { name: string; paths: string[]; tier: string; rule: string | null;
     tier: 'deep',
     rule: 'trust',
   },
-  { name: 'the session manager\'s linked-machine side (#1143)', paths: ['packages/agent-host/src/sessions/linked-host.ts'], tier: 'deep', rule: 'processes' },
+  { name: 'the session manager\'s linked-machine side (#1143)', paths: ['packages/agent-host/src/sessions/remote/linked-host.ts'], tier: 'deep', rule: 'processes' },
   { name: 'the session layout and the tool registry (#1143)', paths: ['packages/agent-host/src/sessions/session-layout.ts', 'packages/agent-host/src/sessions/tool-registry.ts'], tier: 'light', rule: null },
   { name: 'the host\'s transport', paths: ['packages/agent-host/src/transport/http.ts'], tier: 'deep', rule: 'transport' },
   { name: 'the desktop capabilities', paths: ['apps/desktop/src-tauri/capabilities/default.json'], tier: 'deep', rule: 'desktop-permissions' },

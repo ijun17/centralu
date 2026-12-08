@@ -11,7 +11,7 @@ import type { HostMail } from '../mail/host-mail.js'
 import { scriptedAdapters } from '../links/scripted-agent.test-helpers.js'
 import { addressOf as addr, wireHostMail } from './host-mail.test-helpers.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { REMOTE_AGENTS_KEY } from './remote-agents.js'
+import { REMOTE_AGENTS_KEY } from './remote/remote-agents.js'
 
 const CHILD = { sessionId: 'm1.c1', callerId: 'h1', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'api', startedAt: 1, sent: 'TASK' }
 

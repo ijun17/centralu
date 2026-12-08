@@ -10,7 +10,7 @@ import { recordUpdateCut, UpdateResumeLists, type UpdateResumeFolder } from '../
 import { stoppedAtUpdate, type Stopped } from '../lifecycle/update-stopped.js'
 import { refusedWith } from '../kernel/rpc-error.js'
 import type { SessionCards } from './cards/index.js'
-import type { RemoteAgents } from './remote-agents.js'
+import type { RemoteAgents } from './remote/remote-agents.js'
 import type { ExternalConversations } from './external-conversations.js'
 import { withHubMark } from '../links/starting-hub.js'
 import type { MailSessionsHost, MailSessionsView } from './mail-sessions.js'

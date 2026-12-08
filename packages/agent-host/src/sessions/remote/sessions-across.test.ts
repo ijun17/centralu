@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { LinkedSessions } from '../adapters/contract.js'
-import { START_TEXTS } from '../tools/start-texts.js'
-import { PROJECT_LOOKUP_TEXTS } from '../tools/project-texts.js'
-import type { LocalPortsHost } from './local-ports.js'
+import type { LinkedSessions } from '../../adapters/contract.js'
+import { START_TEXTS } from '../../tools/start-texts.js'
+import { PROJECT_LOOKUP_TEXTS } from '../../tools/project-texts.js'
+import type { LocalPortsHost } from '../local-ports.js'
 import { sessionsAcross, type AcrossHost } from './sessions-across.js'
 
 /**

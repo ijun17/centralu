@@ -5,7 +5,7 @@ import type { AcrossFact } from '../kernel/across-fact.js'
 import { Store } from '../dev-services/store.js'
 import { localSessions, type LocalPortsHost } from './local-ports.js'
 import type { ActOutcome, SessionsImpl } from './ports.js'
-import { remoteSessions } from './remote-sessions.js'
+import { remoteSessions } from './remote/remote-sessions.js'
 import { Qualifier } from '../links/qualifier.js'
 
 /**

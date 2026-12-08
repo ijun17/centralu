@@ -1,6 +1,6 @@
 import type { RpcHandler, RoutedMachine } from './router.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
-import { linkedSessions } from './linked-sessions.js'
+import { linkedSessions } from '../sessions/remote/linked-sessions.js'
 import { linkPort } from './link-port.js'
 
 /** The linked machines' reader with the texts the host plugs in (main.ts) */

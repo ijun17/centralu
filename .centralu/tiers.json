@@ -90,9 +90,9 @@
       "tier": "deep",
       "paths": [
         "packages/agent-host/src/links/**",
-        "packages/agent-host/src/links/linked-sessions.test.ts",
-        "packages/agent-host/src/links/linked-sessions.ts",
-        "packages/agent-host/src/sessions/linked-host.ts",
+        "packages/agent-host/src/sessions/remote/linked-sessions.test.ts",
+        "packages/agent-host/src/sessions/remote/linked-sessions.ts",
+        "packages/agent-host/src/sessions/remote/linked-host.ts",
         "packages/agent-host/src/keeper-link.ts",
         "packages/agent-host/src/keeper-control.ts",
         "packages/agent-host/src/lifecycle/**",

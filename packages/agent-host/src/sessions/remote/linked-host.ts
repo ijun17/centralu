@@ -1,11 +1,11 @@
-import type { OrchestratedSession, RecallHit } from '../adapters/contract.js'
+import type { OrchestratedSession, RecallHit } from '../../adapters/contract.js'
 import type { RemoteAgents } from './remote-agents.js'
 import { isAssistantOrCoordinator } from '@cc/protocol'
-import { rpcError } from '../kernel/rpc-error.js'
-import { budgetOf } from './session-lines.js'
+import { rpcError } from '../../kernel/rpc-error.js'
+import { budgetOf } from '../session-lines.js'
 import type { LinkedEvent } from './remote-agents.js'
-import { localDirectory, type LocalPortsHost } from './local-ports.js'
-import { resolve, type SessionRow } from '../kernel/session-ref.js'
+import { localDirectory, type LocalPortsHost } from '../local-ports.js'
+import { resolve, type SessionRow } from '../../kernel/session-ref.js'
 
 /** The most a hub's Assistant reads of this host in one call (`hostReader`, #82): above the tools' default of 40 lines, below a whole store over the link */
 const HOST_READ_MAX_LINES = 200

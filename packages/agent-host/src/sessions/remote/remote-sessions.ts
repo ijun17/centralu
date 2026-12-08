@@ -1,11 +1,11 @@
-import type { AcrossRefusal, LinkedSessions, RecallHit } from '../adapters/contract.js'
-import { listedSession, shortId, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
-import { startOutcome } from './local-ports.js'
+import type { AcrossRefusal, LinkedSessions, RecallHit } from '../../adapters/contract.js'
+import { listedSession, shortId, type SessionDirectory, type SessionRow } from '../../kernel/session-ref.js'
+import { startOutcome } from '../local-ports.js'
 import type { RemoteAgents } from './remote-agents.js'
-import type { ActOutcome, SessionsImpl } from './ports.js'
-import type { SessionTexts } from './session-texts.js'
-import { readArgsOf } from './session-lines.js'
-import { qualify, splitQualified } from '../links/link-port.js'
+import type { ActOutcome, SessionsImpl } from '../ports.js'
+import type { SessionTexts } from '../session-texts.js'
+import { readArgsOf } from '../session-lines.js'
+import { qualify, splitQualified } from '../../links/link-port.js'
 
 /** What the linked machines' sessions are reached through: the links, the hub's record of the children it started there, and the words a read marks with */
 export type RemoteSessionsHost = {

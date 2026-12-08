@@ -215,9 +215,6 @@ packages/agent-host/src/links/linked-machine-connection.ts @typescript-eslint/no
 packages/agent-host/src/links/linked-machine-connection.ts @typescript-eslint/no-unsafe-type-assertion 6
 packages/agent-host/src/links/linked-machine-ops.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/links/linked-machine-ops.ts @typescript-eslint/no-unsafe-type-assertion 6
-packages/agent-host/src/links/linked-sessions.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/links/linked-sessions.ts @typescript-eslint/no-base-to-string 1
-packages/agent-host/src/links/linked-sessions.ts @typescript-eslint/no-unsafe-type-assertion 6
 packages/agent-host/src/links/links.test.ts @typescript-eslint/await-thenable 9
 packages/agent-host/src/links/links.test.ts @typescript-eslint/no-base-to-string 2
 packages/agent-host/src/links/links.test.ts @typescript-eslint/no-floating-promises 1
@@ -309,8 +306,11 @@ packages/agent-host/src/sessions/preferences-flow.ts @typescript-eslint/no-non-n
 packages/agent-host/src/sessions/preferences-flow.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/sessions/project-consent.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/project-creation.ts @typescript-eslint/no-unsafe-type-assertion 6
-packages/agent-host/src/sessions/remote-agents.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/sessions/remote-agents.ts @typescript-eslint/no-unsafe-type-assertion 2
+packages/agent-host/src/sessions/remote/linked-sessions.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
+packages/agent-host/src/sessions/remote/linked-sessions.ts @typescript-eslint/no-base-to-string 1
+packages/agent-host/src/sessions/remote/linked-sessions.ts @typescript-eslint/no-unsafe-type-assertion 6
+packages/agent-host/src/sessions/remote/remote-agents.ts @typescript-eslint/no-unnecessary-type-assertion 1
+packages/agent-host/src/sessions/remote/remote-agents.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/sessions/session-apps.ts @typescript-eslint/no-non-null-assertion 9
 packages/agent-host/src/sessions/session-apps.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/sessions/session-events.ts @typescript-eslint/consistent-type-assertions 1

@@ -1,6 +1,6 @@
-import { declare, type Declaration } from '../../declare.js'
-import type { WholeHostContext } from '../../whole-host.js'
-import { HUB } from '../../../links/routes.js'
+import { declare, type Declaration } from '../../rpc/declare.js'
+import type { WholeHostContext } from '../../rpc/whole-host.js'
+import { HUB } from '../../links/routes.js'
 
 /** The RPC methods of sessions/remote (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
