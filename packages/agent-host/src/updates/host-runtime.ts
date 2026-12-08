@@ -1,7 +1,7 @@
 import { APP_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import type { ActivitySnapshot } from '../idle.js'
+import { updateAtRest as updateAtRestOf, type ActivitySnapshot } from '../idle.js'
 import type { ToolQueries } from '../sessions/port.js'
 import { AgentVersionService, type AgentVersionDeps } from './agent-versions.js'
 import { hostBuild, startActivityReport } from './keeper-link.js'
@@ -36,7 +36,11 @@ export type UpdatesHostDeps = {
     hear(listener: (e: NormalizedEvent) => void): void
   }
   /** An agent's update_centralu, which checks, installs and applies through what is made here */
-  asked: Pick<UpdatesAsked, 'updates' | 'updateApply'>
+  asked: Pick<UpdatesAsked, 'updates' | 'updateApply' | 'updateAtRest'>
+  /** What is running right now, for the one idle rule (`hostBusy`, idle.ts) */
+  activity: () => ActivitySnapshot
+  /** Whether the host drains to stop: no update starts by itself then */
+  drain: { readonly draining: boolean }
 }
 
 /** The host's updates: its own, the agent CLIs', an agent's "Apply now", and what a stop for an update leaves the next host */
@@ -87,6 +91,14 @@ export function updatesHost(deps: UpdatesHostDeps) {
    */
   const apply = new UpdateApplyBroker({ push, windows: deps.windows, status: () => updates.current() })
   deps.asked.updateApply = apply
+  /**
+   * Whether the person's Automatic updates are on and the host is idle (#1509): applying an update then is what the host does by
+   * itself, so the cards that guard it (an agent's `update_centralu` apply, a script's `updates.apply`) are not raised. `besides`
+   * is the session asking, whose own turn is not counted (`hostBusyBesides`). Never while the host drains to stop
+   */
+  const updateAtRest = (besides?: string): boolean =>
+    updateAtRestOf({ automatic: autoApply.read(), draining: deps.drain.draining, activity: deps.activity(), ...(besides !== undefined ? { besides } : {}) })
+  deps.asked.updateAtRest = updateAtRest
   /*
    * The installed agent CLIs, and moving idle sessions onto them (#297). "Move idle sessions to a newly installed agent
    * CLI" is on unless the person turned it off (the owner's decision, 2026-10-05): a restart only happens when nothing in
@@ -117,10 +129,9 @@ export function updatesHost(deps: UpdatesHostDeps) {
     agentVersions,
     /** Which build this is and where it came from, in every hello_ok (#280, keeper-link.ts) */
     build: thisBuild,
-    /** Whether the person's Automatic updates are on */
-    autoApply: () => autoApply.read(),
+    updateAtRest,
     /** Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop */
-    machinesFollow: (draining: boolean) => hubUpdatesMachines({ build, current: APP_VERSION, autoApply: autoApply.read(), draining }),
+    machinesFollow: () => hubUpdatesMachines({ build, current: APP_VERSION, autoApply: autoApply.read(), draining: deps.drain.draining }),
     /** The terminals and Run commands a linked hub's update ended come back (#1902), before any screen asks for them */
     restartEnded,
     /** What an update's stop ends besides the turns, written down for the host that starts next (#1618) */

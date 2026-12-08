@@ -22,20 +22,20 @@ The window layer owns each method's declared rights; the judging is the transpor
 | apps | window | 2 |
 | assembly | apps | 1 |
 | assembly | base/agents | 3 |
-| assembly | base/kernel | 1 |
-| assembly | base/lifecycle | 20 |
+| assembly | base/kernel | 3 |
+| assembly | base/lifecycle | 22 |
 | assembly | base/link | 1 |
-| assembly | base/os | 4 |
-| assembly | base/store | 2 |
-| assembly | base/transport | 3 |
+| assembly | base/os | 5 |
+| assembly | base/store | 3 |
+| assembly | base/transport | 5 |
 | assembly | machines | 1 |
 | assembly | mail | 1 |
-| assembly | mcp | 12 |
+| assembly | mcp | 3 |
 | assembly | preferences | 1 |
 | assembly | projects | 1 |
-| assembly | sessions | 4 |
-| assembly | terminal | 1 |
-| assembly | updates | 2 |
+| assembly | sessions | 3 |
+| assembly | terminal | 2 |
+| assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 3 |
 | base/agents | base/kernel | 57 |
@@ -282,7 +282,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | apps | assembly | 1 |
 | module-front-door | apps | mcp | 4 |
 | module-front-door | apps | window | 6 |
-| module-front-door | assembly | mcp | 12 |
+| module-front-door | assembly | mcp | 3 |
 | module-front-door | assembly | window | 3 |
 | module-front-door | base/agents | mcp | 19 |
 | module-front-door | base/agents | window | 1 |

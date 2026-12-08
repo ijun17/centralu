@@ -256,9 +256,7 @@ packages/agent-host/src/machines/ssh-config.ts @typescript-eslint/no-non-null-as
 packages/agent-host/src/machines/ssh-config.ts @typescript-eslint/no-unsafe-assignment 1
 packages/agent-host/src/machines/ssh-config.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/machines/update.ts @typescript-eslint/no-unsafe-type-assertion 6
-packages/agent-host/src/main.ts @typescript-eslint/no-unsafe-type-assertion 5
-packages/agent-host/src/main.ts @typescript-eslint/restrict-template-expressions 2
-packages/agent-host/src/main.ts @typescript-eslint/unbound-method 6
+packages/agent-host/src/main.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/preferences/preferences-flow.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/preferences/preferences-flow.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/preferences/themes.ts @typescript-eslint/no-unsafe-type-assertion 1

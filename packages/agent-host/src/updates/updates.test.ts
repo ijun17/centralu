@@ -1313,9 +1313,9 @@ describe('the hub updating its linked machines (hubUpdatesMachines)', () => {
     expect(hubUpdatesMachines({ ...on, autoApply: false })).toBe(false)
     expect(hubUpdatesMachines({ ...on, draining: true })).toBe(false)
     const host = readFileSync(new URL('./host-runtime.ts', import.meta.url), 'utf8')
-    expect(host).toContain('machinesFollow: (draining: boolean) => hubUpdatesMachines({ build, current: APP_VERSION,')
-    const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
-    expect(main).toContain('autoUpdate: () => hostUpdates.machinesFollow(hostDrain.draining),')
+    expect(host).toContain('machinesFollow: () => hubUpdatesMachines({ build, current: APP_VERSION, autoApply: autoApply.read(), draining: deps.drain.draining }),')
+    const assembly = readFileSync(new URL('../assembly.ts', import.meta.url), 'utf8')
+    expect(assembly).toContain('autoUpdate: () => hostUpdates.machinesFollow(),')
   })
 })
 

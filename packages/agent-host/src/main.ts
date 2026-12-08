@@ -1,35 +1,27 @@
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { readHandedToken } from './lifecycle/handed-token.js'
-import { MAIL_TEXTS } from './tools/mail-texts.js'
 import { StartSequence, refuse } from './lifecycle/start.js'
 import { parseArgs } from 'node:util'
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mkdirSync, writeSync } from 'node:fs'
-import { APP_VERSION, errorMessage, PROTOCOL_VERSION, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
-import { activityCounts, updateAtRest as updateAtRestOf, type ActivitySnapshot } from './idle.js'
+import { errorMessage, type NormalizedEvent } from '@cc/protocol'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
-import { DEFAULT_ALLOWED_ORIGINS, parseAllowedOrigins, type HostServer } from './transport/server.js'
+import type { HostServer } from './transport/server.js'
 import { deriveHttpSecret } from './transport/http.js'
-import { wireHost } from './assembly.js'
-import type { LinkedSessions } from './adapters/contract.js'
-import type { WindowRpc } from './sessions/window-rpc.js'
+import { assemble, link, type AssembleDeps } from './assembly.js'
 import { PERSON } from './kernel/address.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
-import { windowHost } from './rpc/host-runtime.js'
 import { wire as wireTerminal } from './terminal/index.js'
 import { ensureToolPath } from './env-path.js'
-import { copySwapMayPrompt, familyOf, installedCopyPath } from './os.js'
-import { sleepOverrideFrom } from './sessions/sleep.js'
-import type { AgentVersionService } from './updates/index.js'
+import { copySwapMayPrompt } from './os.js'
 import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
 import { hostLogPath, startupBanner, teeStderrToFile } from './log-file.js'
 import { hostDrain } from './drain.js'
 import { realOs } from './os/real.js'
 import { assistantFolderMove, moveAssistantFolders, stoppedNotice, withdrawFolderMoveNotices, type MoveOutcome } from './lifecycle/folder-move.js'
-import { createStopGate } from './lifecycle/stop-gate.js'
 import { runGit, stopGitChildren } from './dev-services/git-exec.js'
 import { stopsSettled, warmProcessTable } from './os/kill-tree.js'
 import { Gate } from './lifecycle/gate.js'
@@ -37,15 +29,14 @@ import { Shutdown, stopPlan } from './lifecycle/shutdown.js'
 import { crashRecorder, holdSignals, wireEndings } from './lifecycle/endings.js'
 import { SystemEndNotice, askSystemStopping } from './lifecycle/system-end.js'
 import { clearStoppedMark, markQuit, takeSystemEnd, updateResumeFolder, writeSystemEnd } from './lifecycle/stopped-mark.js'
-import { bridgeAddress, ControlChannel, viewPort } from './transport/keeper-control.js'
+import { ControlChannel } from './transport/keeper-control.js'
 import { endHeld } from './lifecycle/keeper-held.js'
 import { keeperHeldIo } from './keeper/children-client.js'
-import { hubSelfId } from './links/self-id.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
 import { raceTimeout } from './timing.js'
 
 /**
- * Agent Host entry point.
+ * Agent Host entry point, and the host's start and stop order: the services are made by the assembly (assembly.ts).
  * dev: run directly with `pnpm host`. prod: started by the keeper or the window (docs/architecture.md §4)
  *
  * The start follows `START_ORDER` (lifecycle/start.ts), and each step below is marked with
@@ -291,6 +282,7 @@ try {
   refuse(err.message)
   process.exit(1)
 }
+start.at('adapters')
 /*
  * What the host opens for the person stays outside its work job (lifecycle/work-job.ts): on Windows the terminal broker,
  * which is outside the job, starts it (Antigravity's sign-in page, review of #1685). Without a broker there is no job of
@@ -328,72 +320,35 @@ start.at('services')
  */
 const screens = new Gate<Parameters<HostServer['pushTerminal']>[0]>()
 const events = new Gate<NormalizedEvent>()
-
-/**
- * What the sessions reach once it is made below: the window's calls through the router, the links, the reader over them, and the
- * agent CLIs' installed versions
- */
-const late: { window?: WindowRpc; machineList?: () => MachineInfo[]; reader?: LinkedSessions; versions?: AgentVersionService } = {}
-/*
- * The manager is told the host's own address as a function: the bridge of an adapter that cannot
- * attach a tool in-process connects back through it, and the port is only known after listen().
- */
+/** The port listen takes: the bridge of an adapter that cannot attach a tool in-process connects back through it */
 let port: number | undefined
-const mgr = wireHost({
+// The services, made by the assembly (assembly.ts) over what the steps above hold
+const assembleDeps: AssembleDeps = {
   store,
   adapters,
-  emit: events.push,
-  endpoint: (sessionId) => bridgeAddress(launch.frontDoor, port, token, sessionId),
+  launch,
+  build: BUILD,
+  token,
+  httpSecret,
+  port: Number(values.port),
+  listening: () => port,
+  events: events.push,
+  screens: screens.push,
+  terminal: terminalModule,
   keeperOpts: {
     ...(updateResume ? { updateResume } : {}),
     // The last host recorded that the system was ending (#1397)
     ...(systemEnd ? { systemEnd } : {}),
   },
-  window: () => late.window ?? null,
-  linkedReader: () => late.reader ?? null,
-  machineList: () => late.machineList?.() ?? [],
-  versionHint: (tool) => late.versions?.installedNow(tool) ?? null,
-  sleepOverrideMs: sleepOverrideFrom(process.env.CC_SLEEP_AFTER_MS),
-})
-mgr.restore()
-// A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests
-mgr.projects.creation.useProjectsHome(() => mgr.projects.projectsHome())
-// The escape hatch for the origin allow list — the rejection log states exactly the value to put
-// here. An app view's proxy uses the same list too: only a parent able to connect over WebSocket
-// can ever render a view
-const allowedOrigins = parseAllowedOrigins(process.env.CC_HOST_ALLOWED_ORIGINS) ?? [...DEFAULT_ALLOWED_ORIGINS]
-// The external app runtime (M4 A, B): the apps, their views, the user-folder apps' adoption (apps/host-runtime.ts)
-const apps = mgr.appsModule.runtime({
-  store,
-  dataRoot: dataRoot(),
-  push: events.push,
-  sessions: mgr.apps,
-  projects: mgr.projects.registry,
-  views: { secret: httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, port), call: (method, params) => router.handle(method, params) },
-})
-/*
- * The mailbox (docs/plans/mailbox.md, M3a): messages addressed to parties, the reach and the one hold, the turns and guards, the delivery that
- * wakes a receiver with its mail and the version-1 tool mapped onto the message service. Delivery starts once the host is ready (below).
- */
-const hostMailbox = mgr.mail.host({ store, sessions: mgr, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: events.push })
-// Terminal and command output can arrive before the server exists: a restarted one writes as it starts (HO11, lifecycle/gate.ts); the Run button's commands (#60) ride the same frame lane
-const { terminals, commandRuns } = terminalModule.services(screens.push)
-// The host's updates (updates/host-runtime.ts): its own, the agent CLIs', an agent's "Apply now"; the server is made below
-const hostUpdates = mgr.updatesModule.host({
-  store,
-  adapters,
-  push: events.push,
   env: process.env,
-  build: BUILD,
-  startedBy: launch.startedBy,
-  keeperSource: launch.keeperSource,
-  installedCopy: installedCopyPath(),
-  family: familyOf(),
-  windows: () => server.clientCount,
-  sessions: mgr,
-  asked: mgr.updatesAsked,
-})
+  dataRoot: dataRoot(),
+  themesFolder: join(dataRoot(), 'themes'),
+  drain: hostDrain,
+}
+const host = assemble(assembleDeps)
+const { mgr, apps, hostMailbox, terminals, commandRuns, hostUpdates, themes, activity } = host
 const { updates, agentVersions } = hostUpdates
+const { sleeper } = mgr
 // The terminals and Run commands a linked hub's update ended come back (#1902), before any screen asks for them
 hostUpdates.restartEnded(mgr.tenure.takeUpdateEnded(), {
   projectFolders: new Set(store.projects.listProjects().map((p) => mgr.projects.registry.cwdOf(p.id))),
@@ -401,13 +356,8 @@ hostUpdates.restartEnded(mgr.tenure.takeUpdateEnded(), {
   runs: commandRuns,
   log: (line) => console.error(line),
 }, realOs())
-// Custom themes are files in <data>/themes, watched so a hand edit shows up live (#312, themes.ts)
-const themes = mgr.preferences.themes(join(dataRoot(), 'themes'), () => events.push({ type: 'themes_changed' }))
 await themes.start().catch((e: Error) => console.error(`[themes] the themes folder is unavailable: ${e.message}`))
-
-late.versions = agentVersions
-// Idle sessions go to sleep (#568, sessions/sleep.ts); `CC_SLEEP_AFTER_MS` sets a shorter quiet period over the setting, for probes and tests
-const { sleeper, signIns } = mgr
+// `CC_SLEEP_AFTER_MS` sets a shorter quiet period over the setting, for probes and tests (#568, sessions/sleep.ts)
 if (process.env.CC_SLEEP_AFTER_MS) console.error(`[agent-host] idle sessions sleep after ${sleeper.afterMs() ?? 'never'} ms (CC_SLEEP_AFTER_MS)`)
 /*
  * `host.stop` (`centralu serve --stop`). The server listens before the endings are wired below, so
@@ -456,128 +406,18 @@ const systemEndingTold = (cancelled: boolean): void => {
   }
 }
 control?.on('system-ending', (m) => systemEndingTold(m.cancelled === true))
+
 /*
- * Linked machines (#82, machines/host-runtime.ts): the machines this host links, the hubs that link it, and what a machine may call
- * here. The router stands in front of the RPC handler and sends a call that names another machine's session, project or terminal
- * there; with no machine linked it passes everything through. The links start after listen (below)
+ * Linked machines (#82, docs/plans/remote-hub.md): this host is the hub for its own UI, and reaches the hosts of other machines the
+ * person linked, each over the person's own ssh. Made here with the window's door over them; they start after listen (below), so a
+ * slow ssh never holds up the window
  */
-/** This computer's name as a linked machine shows who sent its session an instruction (`MacBook-Pro`, not `.local`) */
-const hubName = (): string => hostname().replace(/\.local$/i, '') || 'a linked computer'
-const { hubs, reverseCalls, links, reader } = mgr.machines.host({
-  store,
-  hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: BUILD === 'dev' },
-  push: events.push,
-  terminal: screens.push,
-  log: (line) => console.error(line),
-  selfName: hubName,
-  callClient: (client, method, params, opts) => server.call(client, method, params, opts),
-  call: (method, params) => router.handle(method, params),
-  sessions: { remote: mgr.remote, layout: mgr.layout, texts: mgr.parts.sessionTexts, listedProject: mgr.projects.listedProject },
-  mailSwitch: mgr.mail,
-  onOfferAnswered: (linkedHubs) => apps.backOn({ hubs: linkedHubs, answered: () => hostMailbox.across.changed() }),
-  tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
-  hubSettings: () => mgr.preferences.hubOffer(mgr.prefs),
-  autoUpdate: () => hostUpdates.machinesFollow(hostDrain.draining),
-})
-// Mail across linked machines (#2067 items 2 and 3): the machines this host links, and the hubs that link it
-hostMailbox.linked({ reverse: reverseCalls, selfName: hubName, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id), hubs, settings: store.settings })
-// A project's app used across the machines (#1938): the hosts whose apps a session here uses, and what they may call on this hub
-apps.across({
-  machines: links,
-  hubs,
-  reverse: reverseCalls,
-  mailbox: hostMailbox.mailbox,
-  hostId: hubSelfId(store),
-  selfName: hubName,
-  // The project a started agent works for: its parent's, from this hub's own record of it
-  parentProject: (id) => {
-    const parent = mgr.remote.linkedHost.remoteAgentParent(id)
-    return parent ? (mgr.table.sessionInfo(parent)?.projectId ?? null) : null
-  },
-})
-// The Assistant reaches every linked machine's sessions too (#82 phase 4), reads the list Settings shows (#1220), and the window's own calls, for its settings commands (#1219)
-late.reader = reader
-late.machineList = () => links.list()
-late.window = (method, params) => router.handle(method, params)
-/**
- * What is running right now, for the one idle rule (`hostBusy`, idle.ts). The keeper's idle exit,
- * the switch's question and applying an update when idle (#352) all read it through the activity
- * report. The session list carries what the rule reads besides the state: pending approvals and
- * questions, and background tasks (#290). Moving one session to a new agent CLI (#297) uses the
- * per-session rule instead (`sessionIdle`, through the manager).
- */
-const activity = (): ActivitySnapshot => ({
-  sessions: mgr.table.listSessions(),
-  terminals: terminals.liveCount(),
-  commandRuns: commandRuns.liveCount(),
-})
-/**
- * Whether the person's Automatic updates are on and the host is idle (#1509): applying an update then is what the host does by
- * itself, so the cards that guard it (an agent's `update_centralu` apply, a script's `updates.apply`) are not raised. `besides`
- * is the session asking, whose own turn is not counted (`hostBusyBesides`). Never while the host drains to stop
- */
-const updateAtRest = (besides?: string): boolean =>
-  updateAtRestOf({ automatic: hostUpdates.autoApply(), draining: hostDrain.draining, activity: activity(), ...(besides !== undefined ? { besides } : {}) })
-mgr.updatesAsked.updateAtRest = updateAtRest
-// The window's door (rpc/host-runtime.ts): the router in front of the handlers, the server, and the calls waiting for the person
-const { router, server, elevation } = windowHost({
-  members: mgr,
-  adapters,
-  services: {
-    signIns,
-    // A deleted project gives back the user-folder app it had become, once no archived session names it (#1204)
-    settleDeletedProjects: () => apps.adoption.settle(),
-    // And what a delete may do to the folder, for the dialog that asks (#1301)
-    deleteOutlook: (projectId) => apps.adoption.outlook(projectId),
-    themes,
-    terminals,
-    updates,
-    agentVersions,
-    sleeper,
-    commands: commandRuns,
-    externalApps: apps.externalApps,
-    views: apps.views,
-    inlineViews: apps.inlineViews,
-    machines: links,
-    stopHost: launch.startedByServe && !launch.underKeeper ? (o) => stopFromRequest(o) : undefined,
-    // `host.stop {ifIdle}`: the check and the refusal of new calls in one step (#1224, lifecycle/stop-gate.ts)
-    stopGate: launch.startedByServe && !launch.underKeeper ? createStopGate({ drain: hostDrain, activity: () => activityCounts(activity()) }) : undefined,
-    systemEnding: systemEndingTold,
-    activity: () => activityCounts(activity()),
-    updateApply: hostUpdates.apply,
-    hubs,
-    mailAcross: hostMailbox.across,
-    // This machine's project apps used by its hub's sessions (#1938)
-    appsAcross: apps.machineCalls,
-    mailPerson: hostMailbox.person,
-  },
-  store,
-  emit: events.push,
-  links,
-  drain: hostDrain,
-  launch,
-  server: {
-    port: Number(values.port),
-    token,
-    allowedOrigins,
-    // Every HTTP route sits behind this secret (transport/http.ts)
-    http: { secret: httpSecret, routes: apps.views.routes },
-    // Which build this is and where it came from, in every hello_ok (#280, keeper-link.ts)
-    build: hostUpdates.build,
-    // The turns this host continued after an update cut them, for a linked hub's callers (#1618)
-    updateContinued: () => mgr.tenure.updateContinued(),
-  },
-  updateAtRest: () => updateAtRest(),
-  // A window's connection ended: the pinned views it leased wait for a claim, then close (#392, view-host.ts)
-  clientGone: (client) => {
-    apps.views.holderGone(client)
-    // The folders only that window had open stop being watched (#842 item 6)
-    mgr.projects.files.forgetWatchHolder(client)
-    // A window told to relaunch closing is its relaunch; one that had not answered is one less to wait for (#665)
-    hostUpdates.apply.clientGone(client)
-    // A hub that offered on that connection is not reachable until it offers again (#550)
-    hubs.gone(client)
-  },
+start.at('links')
+const { links, server, elevation } = link(host, assembleDeps, {
+  // `MacBook-Pro`, not `.local`
+  selfName: () => hostname().replace(/\.local$/i, '') || 'a linked computer',
+  stopHost: launch.startedByServe && !launch.underKeeper ? (o) => stopFromRequest(o) : undefined,
+  systemEnding: systemEndingTold,
 })
 // From here on what services send reaches the server: its replay buffer, then whoever connects
 screens.open((f) => server.pushTerminal(f))

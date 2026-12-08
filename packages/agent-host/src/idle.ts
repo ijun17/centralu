@@ -23,6 +23,11 @@ export type ActivitySnapshot = {
   commandRuns: number
 }
 
+/** What is running right now, for the one idle rule (`hostBusy`); the session list carries the approvals, questions and background tasks (#290) */
+export function activityOf(parts: { sessions: { listSessions(): IdleActivity[] }; terminals: { liveCount(): number }; commandRuns: { liveCount(): number } }): () => ActivitySnapshot {
+  return () => ({ sessions: parts.sessions.listSessions(), terminals: parts.terminals.liveCount(), commandRuns: parts.commandRuns.liveCount() })
+}
+
 /** Whether one live session holds something a person would lose; a session with no process holds nothing (#290) */
 function sessionBusy(s: IdleActivity): boolean {
   return s.live === true && !atRest(s)

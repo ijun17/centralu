@@ -1,23 +1,31 @@
+import { APP_VERSION, PROTOCOL_VERSION, type MachineInfo, type NormalizedEvent, type ToolName } from '@cc/protocol'
+import type { AgentAdapter, LinkedSessions } from './adapters/contract.js'
+import type { Store } from './dev-services/store.js'
+import type { Drain } from './drain.js'
+import { activityCounts, activityOf } from './idle.js'
+import { PERSON } from './kernel/address.js'
+import { later } from './kernel/later.js'
+import type { LaunchEnv } from './lifecycle/launch-env.js'
+import { createStopGate } from './lifecycle/stop-gate.js'
+import { hubSelfId } from './links/self-id.js'
+import { wire as wireApps, type HostApps } from './apps/index.js'
+import { wire as wireMachines, type HostMachines } from './machines/index.js'
+import { wire as wireMail, type SessionMail } from './mail/index.js'
+import { wire as wirePreferences, type HostPreferences, type UiPreferenceStore } from './preferences/index.js'
+import { wire as wireProjects, type SessionProjects } from './projects/index.js'
+import { windowHost, type WindowHost } from './rpc/host-runtime.js'
 import { wire as wireSessions } from './sessions/index.js'
 import type { SessionsDeps, SessionsModule, SessionsModules } from './sessions/port.js'
-import { wire as wireProjects, type SessionProjects } from './projects/index.js'
-import { wire as wireUsage, type HostUsage } from './usage/index.js'
-import { wire as wirePreferences, type HostPreferences, type UiPreferenceStore } from './preferences/index.js'
-import { wire as wireUpdates, type HostUpdates, type UpdatesAsked } from './updates/index.js'
-import { wire as wireMachines, type HostMachines } from './machines/index.js'
-import { wire as wireApps, type HostApps } from './apps/index.js'
-import { wire as wireMail, type SessionMail } from './mail/index.js'
+import type { WindowRpc } from './sessions/window-rpc.js'
+import type { HostTerminal } from './terminal/index.js'
+import { HOST_TEXTS } from './tools/host-texts.js'
+import { MAIL_TEXTS } from './tools/mail-texts.js'
 import { SessionTools } from './tools/session-tools.js'
-import { START_TEXTS } from './tools/start-texts.js'
-import { REMOTE_START_TEXTS } from './tools/remote-texts.js'
-import { ARCHIVE_TEXTS } from './tools/centralu/archive.js'
-import { MACHINE_TEXTS } from './tools/centralu/machines.js'
-import { APP_UPKEEP_ALL_TEXTS, HOUSEKEEPING_TEXTS, PREFERENCES_ALL_TEXTS, TRUST_TEXTS } from './tools/centralu/texts.js'
-import { COMPACT_TEXTS } from './tools/compact-texts.js'
-import { SESSION_TEXTS } from './tools/session-texts.js'
-import { PROJECT_CREATION_TEXTS, PROJECT_LOOKUP_TEXTS, REGISTRY_TEXTS } from './tools/project-texts.js'
-import { APP_CALL_TEXTS, APP_CHECK_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from './tools/app-call-texts.js'
-import { LOCAL_PORTS_TEXTS, MAIL_SESSION_TEXTS, UPDATES_ASKED_TEXTS } from './tools/seat-texts.js'
+import { bridgeAddress, viewPort } from './transport/keeper-control.js'
+import { DEFAULT_ALLOWED_ORIGINS, parseAllowedOrigins } from './transport/server.js'
+import { familyOf, installedCopyPath } from './os.js'
+import { wire as wireUpdates, type AgentVersionService, type HostUpdates, type UpdatesAsked } from './updates/index.js'
+import { wire as wireUsage, type HostUsage } from './usage/index.js'
 
 /** What the host is built with: the sessions module's own, as the MCP module (its words and tools) is plugged in here */
 export type HostDeps = Omit<SessionsDeps<SessionTools>, 'texts' | 'tools' | 'modules'>
@@ -29,7 +37,7 @@ export type Host = SessionsModule<SessionTools> & {
   readonly preferences: HostPreferences
   /** The screen's preferences and workspace layout (ui-preferences.ts) */
   readonly prefs: UiPreferenceStore
-  readonly updatesModule: HostUpdates
+  readonly updates: HostUpdates
   /** An agent's update_centralu: check, install and apply, behind its preset and the person's card (updates-asked.ts) */
   readonly updatesAsked: UpdatesAsked
   readonly machines: HostMachines
@@ -42,35 +50,7 @@ export type Host = SessionsModule<SessionTools> & {
  * the modules built over the sessions' parts, which the sessions reach in turn
  */
 export function wireHost(deps: HostDeps): Host {
-  const sessions: SessionsModule<SessionTools> = wireSessions({
-    ...deps,
-    texts: {
-      parts: {
-        startTexts: START_TEXTS,
-        remoteTexts: REMOTE_START_TEXTS,
-        sessionTexts: SESSION_TEXTS,
-        projectLookupTexts: PROJECT_LOOKUP_TEXTS,
-        creationTexts: PROJECT_CREATION_TEXTS,
-        registryTexts: REGISTRY_TEXTS,
-        updatesTexts: UPDATES_ASKED_TEXTS,
-        mailSessionTexts: MAIL_SESSION_TEXTS,
-        localPortsTexts: LOCAL_PORTS_TEXTS,
-        appCallTexts: APP_CALL_TEXTS,
-        attachTexts: ATTACH_TEXTS,
-        appCheckTexts: APP_CHECK_TEXTS,
-        runStatusSpec: RUN_STATUS_SPEC,
-        archiveTexts: ARCHIVE_TEXTS,
-        trustTexts: TRUST_TEXTS,
-        appUpkeepTexts: APP_UPKEEP_ALL_TEXTS,
-        preferencesTexts: PREFERENCES_ALL_TEXTS,
-        machineTexts: MACHINE_TEXTS,
-      },
-      housekeeping: HOUSEKEEPING_TEXTS,
-      compact: COMPACT_TEXTS,
-    },
-    tools: (parts, ports) => new SessionTools(parts, ports),
-    modules: () => modules,
-  })
+  const sessions: SessionsModule<SessionTools> = wireSessions({ ...deps, texts: HOST_TEXTS, tools: (parts, ports) => new SessionTools(parts, ports), modules: () => modules })
   const { store, adapters } = deps
   const { parts, table, toolRegistry } = sessions
   const modules: SessionsModules = {
@@ -95,10 +75,207 @@ export function wireHost(deps: HostDeps): Host {
     usage: modules.usage,
     preferences: modules.preferences,
     prefs: modules.preferences.store,
-    updatesModule: modules.updates,
+    updates: modules.updates,
     updatesAsked: modules.updates.asked,
     machines: modules.machines,
     appsModule: modules.apps,
     mail: modules.mail,
   })
+}
+
+/** What the start hands the assembly (main.ts): what only it holds, made in the steps before the services */
+export type AssembleDeps = {
+  store: Store
+  adapters: Map<ToolName, AgentAdapter>
+  launch: LaunchEnv
+  /** This build's commit, `dev` from source */
+  build: string
+  /** The WebSocket token, and the HTTP door's secret (M4 P-2) */
+  token: string
+  httpSecret: string
+  /** The port asked for (`--port`), and the one listen took: unknown until then */
+  port: number
+  listening: () => number | undefined
+  /** Where what the services say goes: held until the server exists, then through it (HO11, lifecycle/gate.ts) */
+  events: (e: NormalizedEvent) => void
+  screens: (frame: { terminalId: string; data?: string; exitCode?: number | null }) => void
+  terminal: HostTerminal
+  keeperOpts: HostDeps['keeperOpts']
+  env: Record<string, string | undefined>
+  /** The data folder (`CC_DATA_DIR`) and its themes folder, and the drain a stop waits on (drain.ts) */
+  dataRoot: string
+  themesFolder: string
+  drain: Drain
+}
+
+/** The services the assembly makes, which the start starts and the shutdown stops */
+export type Assembled = ReturnType<typeof assemble>
+
+/** The services (`services`, lifecycle/start.ts): the modules, made over the sessions, and what each makes with what only the start holds */
+export function assemble(deps: AssembleDeps) {
+  const { store, adapters, launch, env } = deps
+  const window = later<WindowRpc>('the window RPC')
+  const reader = later<LinkedSessions>('the linked machines reader')
+  const machineList = later<() => MachineInfo[]>('the linked machines list')
+  const versions = later<AgentVersionService>('the agent CLI versions')
+  const door = later<WindowHost>("the window's door")
+  const mgr = wireHost({
+    store,
+    adapters,
+    emit: deps.events,
+    // The bridge of an adapter that cannot attach a tool in-process connects back through the host's address, known after listen
+    endpoint: (sessionId) => bridgeAddress(launch.frontDoor, deps.listening(), deps.token, sessionId),
+    keeperOpts: deps.keeperOpts,
+    window: () => window.peek() ?? null,
+    linkedReader: () => reader.peek() ?? null,
+    machineList: () => machineList.peek()?.() ?? [],
+    versionHint: (tool) => versions.peek()?.installedNow(tool) ?? null,
+    sleepAfterMs: env.CC_SLEEP_AFTER_MS,
+  })
+  mgr.restore()
+  // A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests
+  mgr.projects.creation.useProjectsHome(() => mgr.projects.projectsHome())
+  // The origin allow list's escape hatch: the rejection log states the value to put here. An app view's proxy uses the same list
+  const allowedOrigins = parseAllowedOrigins(env.CC_HOST_ALLOWED_ORIGINS) ?? [...DEFAULT_ALLOWED_ORIGINS]
+  // The external app runtime (M4 A, B): the apps, their views, the user-folder apps' adoption
+  const apps = mgr.appsModule.runtime({
+    store,
+    dataRoot: deps.dataRoot,
+    push: deps.events,
+    sessions: mgr.apps,
+    projects: mgr.projects.registry,
+    views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, deps.listening()), call: (method, params) => door.get().router.handle(method, params) },
+  })
+  // The mailbox (docs/plans/mailbox.md, M3a); its delivery starts once the host is ready
+  const hostMailbox = mgr.mail.host({ store, sessions: mgr, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events })
+  // Terminal and command output can arrive before the server exists: a restarted one writes as it starts; the Run button's commands (#60) ride the same lane
+  const { terminals, commandRuns } = deps.terminal.services(deps.screens)
+  const activity = activityOf({ sessions: mgr.table, terminals, commandRuns })
+  // The host's updates: its own, the agent CLIs', an agent's "Apply now"
+  const hostUpdates = mgr.updates.host({
+    store,
+    adapters,
+    push: deps.events,
+    env,
+    build: deps.build,
+    startedBy: launch.startedBy,
+    keeperSource: launch.keeperSource,
+    installedCopy: installedCopyPath(),
+    family: familyOf(),
+    windows: () => door.get().server.clientCount,
+    sessions: mgr,
+    asked: mgr.updatesAsked,
+    activity,
+    drain: deps.drain,
+  })
+  versions.set(hostUpdates.agentVersions)
+  // Custom themes are files in <data>/themes, watched so a hand edit shows up live (#312, themes.ts)
+  const themes = mgr.preferences.themes(deps.themesFolder, () => deps.events({ type: 'themes_changed' }))
+  return { mgr, apps, hostMailbox, terminals, commandRuns, hostUpdates, themes, activity, allowedOrigins, late: { window, reader, machineList, door } }
+}
+
+/** What only the start holds for the links and the window's door: the computer's name, and how a request stops this host */
+export type LinkDeps = {
+  /** This computer's name as a linked machine shows who sent its session an instruction */
+  selfName: () => string
+  /** `host.stop` (`centralu serve --stop`); absent where it would only be started again */
+  stopHost: ((o: { forUpdate: boolean }) => void) | undefined
+  /** What `host.systemEnding` tells (#1970) */
+  systemEnding: (cancelled: boolean) => void
+}
+
+/** The links and the window's door (`links`, lifecycle/start.ts): the machines this host links, the hubs that link it, and the server */
+export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
+  const { mgr, apps, hostMailbox, hostUpdates, activity } = host
+  const { store, launch } = deps
+  const linked = mgr.machines.host({
+    store,
+    hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: deps.build === 'dev' },
+    push: deps.events,
+    terminal: deps.screens,
+    log: (line) => console.error(line),
+    selfName: o.selfName,
+    callClient: (client, method, params, opts) => host.late.door.get().server.call(client, method, params, opts),
+    call: (method, params) => host.late.door.get().router.handle(method, params),
+    sessions: { remote: mgr.remote, layout: mgr.layout, texts: mgr.parts.sessionTexts, listedProject: mgr.projects.listedProject },
+    mailSwitch: mgr.mail,
+    onOfferAnswered: (hubs) => apps.backOn({ hubs, answered: () => hostMailbox.across.changed() }),
+    tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
+    hubSettings: () => mgr.preferences.hubOffer(mgr.prefs),
+    autoUpdate: () => hostUpdates.machinesFollow(),
+  })
+  const { hubs, reverseCalls, links } = linked
+  // Mail across linked machines (#2067 items 2 and 3): the machines this host links, and the hubs that link it
+  hostMailbox.linked({ reverse: reverseCalls, selfName: o.selfName, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id), hubs, settings: store.settings })
+  // A project's app used across the machines (#1938); a started agent works for its parent's project, from this hub's record of it
+  apps.across({
+    machines: links,
+    hubs,
+    reverse: reverseCalls,
+    mailbox: hostMailbox.mailbox,
+    hostId: hubSelfId(store),
+    selfName: o.selfName,
+    parentProject: (id) => mgr.table.sessionInfo(mgr.remote.linkedHost.remoteAgentParent(id) ?? '')?.projectId ?? null,
+  })
+  const door = windowHost({
+    members: mgr,
+    adapters: deps.adapters,
+    services: {
+      signIns: mgr.signIns,
+      // A deleted project gives back the user-folder app it had become (#1204), and what a delete may do to the folder (#1301)
+      settleDeletedProjects: () => apps.adoption.settle(),
+      deleteOutlook: (projectId) => apps.adoption.outlook(projectId),
+      themes: host.themes,
+      terminals: host.terminals,
+      updates: hostUpdates.updates,
+      agentVersions: hostUpdates.agentVersions,
+      sleeper: mgr.sleeper,
+      commands: host.commandRuns,
+      externalApps: apps.externalApps,
+      views: apps.views,
+      inlineViews: apps.inlineViews,
+      machines: links,
+      stopHost: o.stopHost,
+      // `host.stop {ifIdle}`: the check and the refusal of new calls in one step (#1224, lifecycle/stop-gate.ts)
+      stopGate: launch.startedByServe && !launch.underKeeper ? createStopGate({ drain: deps.drain, activity: () => activityCounts(activity()) }) : undefined,
+      systemEnding: o.systemEnding,
+      activity: () => activityCounts(activity()),
+      updateApply: hostUpdates.apply,
+      hubs,
+      mailAcross: hostMailbox.across,
+      // This machine's project apps used by its hub's sessions (#1938)
+      appsAcross: apps.machineCalls,
+      mailPerson: hostMailbox.person,
+    },
+    store,
+    emit: deps.events,
+    links,
+    drain: deps.drain,
+    launch,
+    server: {
+      port: deps.port,
+      token: deps.token,
+      allowedOrigins: host.allowedOrigins,
+      // Every HTTP route sits behind this secret (transport/http.ts)
+      http: { secret: deps.httpSecret, routes: apps.views.routes },
+      // Which build this is and where it came from, in every hello_ok (#280, keeper-link.ts)
+      build: hostUpdates.build,
+      // The turns this host continued after an update cut them, for a linked hub's callers (#1618)
+      updateContinued: () => mgr.tenure.updateContinued(),
+    },
+    updateAtRest: () => hostUpdates.updateAtRest(),
+    // A closed window's pinned views wait for a claim (#392), its folders are not watched (#842), its relaunch answer is in (#665), its hub is away (#550)
+    clientGone: (client) => {
+      apps.views.holderGone(client)
+      mgr.projects.files.forgetWatchHolder(client)
+      hostUpdates.apply.clientGone(client)
+      hubs.gone(client)
+    },
+  })
+  host.late.door.set(door)
+  // The Assistant reaches every linked machine's sessions (#82 phase 4), reads the list Settings shows (#1220), and the window's own calls (#1219)
+  host.late.reader.set(linked.reader)
+  host.late.machineList.set(() => links.list())
+  host.late.window.set((method, params) => door.router.handle(method, params))
+  return { links, ...door }
 }

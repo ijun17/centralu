@@ -25,7 +25,7 @@ import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
 import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, type SessionAssistant } from './assistant/index.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
-import { parseSleepSetting, SessionSleeper, storedSleepSetting } from './sleep.js'
+import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSetting } from './sleep.js'
 import { ToolSignIns } from '../tool-sign-ins.js'
 import type { HostUsage } from '../usage/port.js'
 import { worktreesFolder } from '../data-dir.js'
@@ -115,8 +115,8 @@ export type SessionsDeps<T extends AgentTools = AgentTools> = SessionsWiring<T> 
    * process the next host adopts does not report again
    */
   versionHint?: (tool: ToolName) => string | null
-  /** `CC_SLEEP_AFTER_MS` as read (`sleepOverrideFrom`): a shorter quiet period before an idle session sleeps, over the setting, for probes and tests */
-  sleepOverrideMs?: number | null
+  /** `CC_SLEEP_AFTER_MS` as set: a shorter quiet period before an idle session sleeps, over the setting, for probes and tests */
+  sleepAfterMs?: string
 }
 
 /** What the MCP module reads of the sessions besides the hosts below: the mail port its `mail` tool calls */
@@ -686,7 +686,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep,
     readAfterMinutes: () => parseSleepSetting(store.settings.appSetting(SLEEP_AFTER_KEY)),
     writeAfterMinutes: (minutes) => store.settings.setAppSetting(SLEEP_AFTER_KEY, storedSleepSetting(minutes)),
-    overrideMs: deps.sleepOverrideMs ?? null,
+    overrideMs: sleepOverrideFrom(deps.sleepAfterMs),
   })
   // A turn that found its tool signed out tells every window's tool line at once (tool-sign-ins.ts)
   const signIns = new ToolSignIns(deps.emit, (sessionId) => table.sessionInfo(sessionId)?.tool)
