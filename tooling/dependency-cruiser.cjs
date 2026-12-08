@@ -13,7 +13,7 @@ const APP_CONTRACT = '^packages/agent-host/src/apps/contract(\\.test)?\\.ts$'
 const APP_RUNTIME = '^packages/agent-host/src/apps/external/'
 // One pattern, not a list: tooling/module-move.ts judges each pattern of a rule on its own
 const APP_CALLERS =
-  '^packages/agent-host/src/((rpc/)?(sessions|dev-services|adapters|projects|mail|machines|preferences|updates|usage)/|apps/(app-access|app-call-bounds|app-lookup|app-results|app-sessions|app-upkeep-flow|linked-session-apps|session-apps)(\\.test|\\.test-helpers)?\\.ts$)'
+  '^packages/agent-host/src/((rpc/)?(sessions|dev-services|adapters|projects|mail|machines|preferences|updates|usage|terminal)/|apps/(app-access|app-call-bounds|app-lookup|app-results|app-sessions|app-upkeep-flow|linked-session-apps|session-apps)(\\.test|\\.test-helpers)?\\.ts$)'
 /**
  * The host's dev tools: they never ship (the bundle is built from src/main.ts and copies only files of src/), so they may
  * take a module's inner files, as e2e, which is not cruised at all, does
