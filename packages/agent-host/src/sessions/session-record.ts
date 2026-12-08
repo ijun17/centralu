@@ -29,6 +29,7 @@ import {
 } from '../dev-services/message-image.js'
 import { saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
 import type { RunningConfig, SessionCore } from './session-core.js'
+import { windowAround } from './snippet.js'
 
 /**
  * Interval for flushing to disk during streaming (#66).
@@ -337,6 +338,17 @@ export class SessionRecord {
     if (!stripped) return first
     const fallbackAbs = resolveWrittenPath(stripped, cwd)
     return fallbackAbs === null ? first : readMessageImage(fallbackAbs)
+  }
+
+  /**
+   * Search for the command palette. The store now returns the whole body, so **it is cut down to one
+   * line right here** (the palette only ever shows one line). The Assistant's recall cuts a much
+   * wider window from that same body — how much is needed is up to whoever is using it.
+   */
+  searchMessages(query: string, limit?: number) {
+    return this.host.store
+      .messages.searchMessages(query, limit)
+      .map((h) => ({ sessionId: h.sessionId, seq: h.seq, snippet: windowAround(h.body, query, 60) }))
   }
 
   /**

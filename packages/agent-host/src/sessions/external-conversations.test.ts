@@ -7,7 +7,7 @@ import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import { openCodeProfile } from '../adapters/opencode/index.js'
 import { Store } from '../dev-services/store.js'
 import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
-import { rowWrites } from './session-core.js'
+import { SessionTable } from './session-core.js'
 
 /*
  * The tools' own conversations on their own (#428): which live session holds one, whether one is gone, and when the
@@ -55,7 +55,7 @@ function host(): ExternalConversationsHost {
   return {
     store,
     meta,
-    ...rowWrites(meta),
+    writeSession: new SessionTable().writeSession,
     handles,
     adapters,
     emit: () => {},

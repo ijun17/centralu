@@ -5,7 +5,7 @@ import { applyBackgroundTasks, oneLineText } from '@cc/protocol'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { RestartHost } from './restart-policy.js'
-import type { SessionEventsHost } from './session-events.js'
+import type { SessionEvents, SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { SessionStartsHost } from './session-start.js'
 import type { WorktreeHost } from './worktree/index.js'
@@ -20,7 +20,7 @@ export type SessionSettingsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' 
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
   Pick<SessionRecordHost, 'cacheLedger' | 'sessionOf'> &
-  Pick<SessionEventsHost, 'requireHandle'> &
+  Pick<SessionEventsHost, 'requireHandle'> & { readonly events: Pick<SessionEvents, 'settleState'> } &
   Pick<WorktreeHost, 'resuming'> & {
     /** Why a tool cannot run the session under a preset, or null (`SessionProcesses.toolRefusal`) */
     readonly processes: Pick<SessionProcesses, 'toolRefusal'>
@@ -201,6 +201,22 @@ export class SessionSettings {
     this.host.store.sessions.upsertSession(m)
     // auto:false: the person set it, which blocks the next auto-name
     this.host.emit({ type: 'session_title', sessionId, title: next, auto: false })
+  }
+
+  /**
+   * Done on a session in error (#1549): the person has read why, and nothing is left to do about the mark. It goes to `idle`
+   * (the table allows error → idle) through the statement a resume makes, so every window hears it and a new error marks the
+   * session again. The error line stays in the conversation; nothing is stopped or sent. Its last answer is read, so a stopped
+   * turn that waits unread in the inbox goes too.
+   */
+  clearError(sessionId: string, seq: number): { cleared: boolean; newer: boolean } {
+    const m = this.host.sessionOf(sessionId)
+    // Only the error the person saw: a newer row (another error after a Continue, say) is theirs to read first
+    const newer = m.state === 'error' && m.lastSeq > seq
+    const cleared = m.state === 'error' && !newer
+    if (cleared) this.host.events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'error_cleared' })
+    this.markRead(sessionId, seq)
+    return { cleared, newer }
   }
 
   markRead(sessionId: string, seq: number): void {

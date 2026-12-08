@@ -1,7 +1,8 @@
 import type { SessionInfo } from '@cc/protocol'
+import type { SessionHandle } from '../adapters/contract.js'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { rowWrites, type SessionCore } from './session-core.js'
+import { SessionTable, type SessionCore } from './session-core.js'
 
 /** The most members the core gives the modules it wires: a new one is a change of what the core is (session-core.ts) */
 const MOST_MEMBERS = 15
@@ -42,27 +43,40 @@ function moduleWrites(core: Pick<SessionCore, 'meta' | 'writeSession'>, sessionI
   core.writeSession(m, { name: 'renamed' })
 }
 
-describe('the core\'s rows', () => {
-  const row = (id: string) => ({ id, name: id }) as SessionInfo
+describe('the core\'s rows (SessionTable)', () => {
+  const row = (id: string, over: Partial<SessionInfo> = {}) => ({ id, name: id, kind: 'worker', ...over }) as SessionInfo
   const two = () => {
-    const meta = new Map([['a', row('a')], ['b', row('b')]])
-    return { meta, core: { meta, ...rowWrites(meta) } }
+    const table = new SessionTable()
+    table.putSession(row('a', { agentVersion: '1' }))
+    table.putSession(row('b', { agentVersion: '2', kind: 'assistant' }))
+    return table
   }
 
   it('changes a field on the row every module holds, never a copy', () => {
-    const { meta, core } = two()
-    const held = meta.get('a')!
-    moduleWrites(core, 'a')
+    const table = two()
+    const held = table.meta.get('a')!
+    moduleWrites(table, 'a')
     expect(held.name).toBe('renamed')
-    expect(meta.get('a')).toBe(held)
+    expect(table.meta.get('a')).toBe(held)
   })
 
   it('takes a row in, lets one go, and keeps the sidebar order', () => {
-    const { meta, core } = two()
-    core.putSession(row('c'))
-    core.orderSessions(['c', 'b', 'a'])
-    expect([...meta.keys()]).toEqual(['c', 'b', 'a'])
-    core.dropSession('b')
-    expect([...meta.keys()]).toEqual(['c', 'a'])
+    const table = two()
+    table.putSession(row('c'))
+    table.orderSessions(['c', 'b', 'a'])
+    expect([...table.meta.keys()]).toEqual(['c', 'b', 'a'])
+    table.dropSession('b')
+    expect([...table.meta.keys()]).toEqual(['c', 'a'])
+  })
+
+  it('lists a session live while it has a process, with the version that process runs, and names the Assistant', () => {
+    const table = two()
+    table.handles.set('a', {} as SessionHandle)
+    expect(table.listSessions().map(({ id, live, agentVersion }) => ({ id, live, agentVersion }))).toEqual([
+      { id: 'a', live: true, agentVersion: '1' },
+      { id: 'b', live: false, agentVersion: null },
+    ])
+    expect(table.sessionInfo('a')).toBe(table.meta.get('a'))
+    expect(table.assistantId()).toBe('b')
   })
 })

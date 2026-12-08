@@ -1,4 +1,3 @@
-import { windowAround } from './snippet.js'
 import { sessionReads } from './session-reads.js'
 import { MailNotAtRest } from '../mail/delivery.js'
 import { InterruptionWatch, type InterruptionWatchHost } from './interruption-watch.js'
@@ -36,7 +35,6 @@ import { LinkedHost, type LinkedHostHost } from './linked-host.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
 import { CacheLedger } from './cache-ledger.js'
 import { UsageRecorder } from './usage-recorder.js'
-import { usageHistory } from './usage-history.js'
 import { worktreesFolder } from '../data-dir.js'
 import type {
   MachineInfo,
@@ -45,7 +43,6 @@ import type {
   SessionInfo,
   ToolName,
   UsageHistory,
-  UsageHistoryBy,
 } from '@cc/protocol'
 import {
   asksAbout,
@@ -54,7 +51,6 @@ import {
   autoContinueOf,
   withoutToolRecord,
   errorMessage,
-  isAssistantKind,
 } from '@cc/protocol'
 import { labelOf } from './transcript-view.js'
 import type { AgentAdapter, LinkedSessions, CentraluTools, SessionHandle, SessionReads } from '../adapters/contract.js'
@@ -67,13 +63,13 @@ import { inTurn } from '../idle.js'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import type { SystemEnd } from '../lifecycle/system-end.js'
 import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
-import { gitWorktreeDirty } from '../dev-services/git-worktree.js'
 import { gitBranchPr, type BranchPr } from '../dev-services/git-pr.js'
 import { ProjectFiles } from '../dev-services/project-files.js'
 import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './handoff/index.js'
 import { wire as wireChildren, type ChildrenDeps, type SessionChildren } from './children/index.js'
 import { RemoteAgents } from './remote-agents.js'
-import { rowWrites, type SessionCore } from './session-core.js'
+import { SessionTable, type SessionCore } from './session-core.js'
+import { ProjectDeletion, type ProjectDeletionHost } from './project-deletion.js'
 import type { RemoteAgentsHost } from './remote-agents.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { wire as wireWorktree, type SessionWorktree, type WorktreeHost, type WorktreeStatus } from './worktree/index.js'
@@ -100,20 +96,19 @@ export type ManagerWiring = {
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
 export type ManagerParts = ToolsParts & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
-  SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost
+  SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
 
 /**
  * Session lifecycle plus persistence. Adapters hold no state (docs/agent-host/adapters/contract.md), so all state
  * tracking and storage happens here.
  */
 export class SessionManager {
-  private handles = new Map<string, SessionHandle>()
+  /** The sessions this host knows and their live processes (`SessionTable`, the core's) */
+  readonly table = new SessionTable()
+  private readonly handles = this.table.handles
   /** The sessions port the MCP module calls (design §10): this computer's sessions and the linked machines' */
   readonly sessions: SessionsPort
-  /** Every session this host knows, in sidebar order; never replaced, so a module may read it through `parts()` */
-  private readonly meta = new Map<string, SessionInfo>()
-  /** The one place a module changes a row of `meta` (`SessionCore`) */
-  private readonly rows = rowWrites(this.meta)
+  private readonly meta = this.table.meta
   /** Every model request's cache figures over the last day, per tool (docs/agent-host/prompt-cache.md); read by `usageFor` */
   private readonly cacheLedger = new CacheLedger(Date.now(), (tool) => this.adapters.get(tool)?.cacheBilling ?? 'anthropic')
   /** The same requests summed per hour and kept, with the limit windows' readings (docs/agent-host/usage.md "Usage over time") */
@@ -128,6 +123,8 @@ export class SessionManager {
   readonly cards: SessionCards
   /** The registered projects: rows, folders, trust, `ProjectInfo` and the settings kept on them (project-registry.ts) */
   readonly projectRegistry: ProjectRegistry
+  /** Deleting a project: its sessions to the archive, then its row, apps and folder watchers (project-deletion.ts) */
+  readonly projectDeletion: ProjectDeletion
   /** What a session's process is launched with: setting files, read grants, the Assistant's memory and skills (launch-inputs.ts) */
   private readonly launchInputs: LaunchInputs
   /** The sidebar order of sessions and the grid's panels (session-layout.ts) */
@@ -244,6 +241,7 @@ export class SessionManager {
     })
     this.toolRegistry = new ToolRegistry(this.parts())
     this.projectRegistry = new ProjectRegistry(this.parts())
+    this.projectDeletion = new ProjectDeletion(this.parts())
     this.launchInputs = new LaunchInputs(this.parts())
     this.layout = new SessionLayout(this.parts())
     this.linkedHost = new LinkedHost(this.parts())
@@ -319,7 +317,7 @@ export class SessionManager {
     this.turnContinue = new TurnContinue({
       texts: this.wiring.texts.parts.sessionTexts,
       meta: this.meta,
-      writeSession: this.rows.writeSession,
+      writeSession: this.table.writeSession,
       leaving: () => this.tenure.disposing,
       compactTurn: (id) => this.context.selfCompaction.compactTurn(id),
       running: (id) => this.handles.has(id),
@@ -411,66 +409,12 @@ export class SessionManager {
     this.archive.housekeepingFlow.useRpc(rpc)
   }
 
-  /**
-   * Sessions the store moved into a project behind the manager's back (#1141: a user-folder app's sessions, when its
-   * folder became a project in place, after this manager loaded them). The loaded copies follow, and each window hears
-   * the session again (`session_created`, which a window applies to a session it already holds when the project
-   * differs). A live handle's attachment is moved as well, so a session that outlived the move (kept across a host
-   * swap) is still given its own app.
-   */
-  sessionsMovedToProject(sessionIds: readonly string[], projectId: string): void {
-    for (const id of sessionIds) {
-      const m = this.meta.get(id)
-      if (!m || m.projectId === projectId) continue
-      const moved = { ...m, projectId }
-      this.meta.set(id, moved)
-      // A live handle's app attachment follows too (a session kept running across a swap): it gets its own app again at once
-      this.apps.appsHub?.sessionMoved(id, projectId)
-      this.emit({ type: 'session_created', sessionId: id, session: moved })
-    }
-    // The names sessions saw the app under, and what they attached, moved to its new key in the store (#1141, #1205):
-    // both are read again
-    this.apps.appAccess?.reload()
-    this.apps.appsHub?.reloadNames()
+  sessionsMovedToProject(...a: Parameters<ProjectRegistry['sessionsMovedToProject']>): void {
+    this.projectRegistry.sessionsMovedToProject(...a)
   }
 
-  /**
-   * Deletes a project (this is a **delete**, not an unregister).
-   *
-   * Files are left untouched — removing a folder only ever happens through the OS trash, and that
-   * is the shell's (Rust's) job, which the caller finishes **before** this command. Why the order
-   * runs that direction: the only place the path is known is this DB row, so deleting the row first
-   * would leave nowhere to ask what to discard. Conversely, if the session archive step fails, this ends
-   * having deleted nothing.
-   *
-   * Sessions go straight through `trashSession` — **its sessions go to the session archive (#204), not with the
-   * project.** The
-   * owner's rule is that a conversation leaves the store only from Settings, and deleting a project destroyed every
-   * one of its conversations at once — the largest loss one click could cause. The process is stopped and
-   * `session_deleted` is sent on the way, as for one session; writing that again here would drift one day.
-   * Nothing is marked for removal with them: the tool's conversation files and the worktrees stay even when the
-   * trash is emptied, because nobody was asked about them (a worktree also holds work not merged yet — the same
-   * call the session dialog makes by leaving it by default). Restoring one of them registers the folder again.
-   *
-   * Trying to delete a manager that still has children first would be blocked by #69's protection.
-   * So deletion goes **leaves first**.
-   */
-  async deleteProject(projectId: string): Promise<void> {
-    // Mail its sessions sent or were sent goes with them (§7.7)
-    const mine = [...this.meta.values()].filter((s) => s.projectId === projectId)
-    const leavesFirst = [...mine].sort(
-      (a, b) => Number(!!b.parentSessionId) - Number(!!a.parentSessionId),
-    )
-    for (const s of leavesFirst) await this.trash.trashWithProject(s.id).catch(() => {})
-    const row = this.projectRegistry.projectRow(projectId)
-    const root = row?.path
-    this.store.trash.deleteProject(projectId)
-    // Every window but the caller's reads the projects again, and so does a hub this machine is linked to (#2330): it kept the row
-    if (row) this.emit({ type: 'projects_changed' })
-    // Its apps' secrets too, as their grants above (#1141): a project id is never reused, so nobody could read them again
-    this.apps.appsHub?.rt.forgetProject(projectId)
-    // What was held for the project's folder goes with it (#392): its watchers and its `@` file index
-    this.files.forgetProject(projectId, root)
+  deleteProject(projectId: string): Promise<void> {
+    return this.projectDeletion.deleteProject(projectId)
   }
 
   /** How many of a project's directories are watched (tests) */
@@ -478,24 +422,8 @@ export class SessionManager {
     return this.files.watchedDirCount(projectId)
   }
 
-  /**
-   * Project trust (M4 A-2, plan decision 3). The app runtime reads it fresh from the store every
-   * time, so telling it to rescan is the RPC layer's job (this layer does not know about the runtime).
-   *
-   * Trust decides which setting files a session reads (Claude `settingSources`, Codex `repoFilesConfig`), and a
-   * live process keeps the ones it started with (#663). The flag is part of the launch-settings fingerprint, so a
-   * change goes through the same safety restart as any other launch-settings change (#656): an idle session of the
-   * project restarts now, one in a turn at the end of the turn, background work or not, and the conversation says
-   * why. The flag is written before this returns; the promise settles when the idle restarts are done.
-   */
   setProjectTrusted(projectId: string, trusted: boolean): Promise<void> {
-    const was = this.projectRegistry.projectRow(projectId)?.trusted
-    if (!this.store.projects.setProjectTrusted(projectId, trusted)) {
-      throw rpcError(`Project not found: ${projectId}`)
-    }
-    // Every window re-reads the project: the trust mark, the ⋯ menu and the project's apps follow the host (#719)
-    if (was !== trusted) this.emit({ type: 'projects_changed' })
-    return this.launches.refreshLaunchSettings(projectId, true)
+    return this.projectRegistry.setProjectTrusted(projectId, trusted)
   }
 
   /** The linked machines' sessions, for the Assistant's and a trusted reader's reading tools (#82 phase 4, #984). None without links */
@@ -508,11 +436,7 @@ export class SessionManager {
 
 
   listSessions(): SessionInfo[] {
-    return [...this.meta.values()].map((s) => {
-      const live = this.handles.has(s.id)
-      // The CLI version belongs to the process (#297): without one there is no version to compare
-      return { ...s, live, agentVersion: live ? (s.agentVersion ?? null) : null }
-    })
+    return this.table.listSessions()
   }
 
   stopSelfCompaction(): void {
@@ -529,8 +453,8 @@ export class SessionManager {
 
 
   /** A session that is here (not in the trash), as the mailbox's relations read it (#1347); undefined for one that is gone */
-  sessionInfo(id: string): SessionInfo | undefined {
-    return this.meta.get(id)
+  sessionInfo(id: string): Readonly<SessionInfo> | undefined {
+    return this.table.sessionInfo(id)
   }
 
   /** Active sessions running in the same directory (the basis for FR-2's concurrent-session warning) */
@@ -598,14 +522,8 @@ export class SessionManager {
   }
 
   /** `usage.history` (docs/agent-host/usage.md "Usage over time"): what this host stored of the limit windows and of the tokens per hour */
-  usageHistory(p: { from: string; to: string; groupBy: 'day' | 'hour'; by: UsageHistoryBy; tool?: ToolName }): UsageHistory {
-    this.usageRecorder.flush() // what is still in memory counts too
-    const projects = new Map(this.store.projects.listProjects().map((x) => [x.id, x.name]))
-    return usageHistory(
-      this.store.usage,
-      { from: Date.parse(p.from), to: Date.parse(p.to), groupBy: p.groupBy, by: p.by, ...(p.tool ? { tool: p.tool } : {}) },
-      { session: (id) => this.meta.get(id)?.name ?? this.store.trash.trashedSession(id)?.session.name, project: (id) => projects.get(id) },
-    )
+  usageHistory(...a: Parameters<ToolQueries['usageHistory']>): UsageHistory {
+    return this.toolQueries.usageHistory(...a)
   }
 
   /** A project's working directory. Used by the terminal to decide its own key (cwd) */
@@ -645,31 +563,12 @@ export class SessionManager {
     return this.context.autoCompactPlan(this.sessionOf(sessionId))
   }
 
-  /** The material needed to decide whether a worktree can be deleted. null if this is not a worktree session
-   */
-  async worktreeStatus(
-    sessionId: string,
-  ): Promise<WorktreeStatus | null> {
-    const m = this.meta.get(sessionId)
-    if (!m?.worktree) return null
-    // A failed read is not a clean worktree: the delete dialog then warns instead of removing quietly (#850 review)
-    const state = await gitWorktreeDirty(this.files.workspace(m.projectId, m.worktree.path).git).catch(() => ({
-      dirty: true,
-      changedFiles: 0,
-      unknown: true as const,
-    }))
-    return { ...m.worktree, ...state }
+  worktreeStatus(sessionId: string): Promise<WorktreeStatus | null> {
+    return this.worktree.worktrees.worktreeStatus(sessionId)
   }
 
-  /**
-   * Search for the command palette. The store now returns the whole body, so **it is cut down to one
-   * line right here** (the palette only ever shows one line). The Assistant's recall cuts a much
-   * wider window from that same body — how much is needed is up to whoever is using it.
-   */
   searchMessages(query: string, limit?: number) {
-    return this.store
-      .messages.searchMessages(query, limit)
-      .map((h) => ({ sessionId: h.sessionId, seq: h.seq, snippet: windowAround(h.body, query, 60) }))
+    return this.record.searchMessages(query, limit)
   }
 
   private partsHost: ManagerParts | undefined
@@ -852,6 +751,9 @@ export class SessionManager {
       get files() {
         return self.files
       },
+      get projectRegistry() {
+        return self.projectRegistry
+      },
       get selfCompaction() {
         return self.context.selfCompaction
       },
@@ -893,7 +795,18 @@ export class SessionManager {
       get meta() {
         return self.meta
       },
-      ...this.rows,
+      putSession: self.table.putSession,
+      writeSession: self.table.writeSession,
+      dropSession: self.table.dropSession,
+      orderSessions: self.table.orderSessions,
+      refreshLaunchSettings: (...a) => self.launches.refreshLaunchSettings(...a),
+      appSessionMoved: (sessionId, projectId) => self.apps.appsHub?.sessionMoved(sessionId, projectId),
+      appNamesMoved: () => {
+        self.apps.appAccess?.reload()
+        self.apps.appsHub?.reloadNames()
+      },
+      trashWithProject: (sessionId) => self.archive.trash.trashWithProject(sessionId),
+      forgetProjectApps: (projectId) => self.apps.appsHub?.rt.forgetProject(projectId),
       get trash() {
         return self.trash
       },
@@ -1055,7 +968,7 @@ export class SessionManager {
 
   /** The Assistant's session id, or none while it has not been made (#1447: `mail send to "assistant"`) */
   assistantId(): string | null {
-    return [...this.meta.values()].find((m) => isAssistantKind(m.kind))?.id ?? null
+    return this.table.assistantId()
   }
 
   /** The tools given to an Assistant (FR-11), built over this manager (`assistant-seat.ts`) */
@@ -1159,21 +1072,8 @@ export class SessionManager {
     return this.archive.trash
   }
 
-  /**
-   * Done on a session in error (#1549): the person has read why, and nothing is left to do about the mark. It goes to `idle`
-   * (the table allows error → idle) through the statement a resume makes, so every window hears it and a new error marks the
-   * session again. The error line stays in the conversation; nothing is stopped or sent. Its last answer is read, so a stopped
-   * turn that waits unread in the inbox goes too.
-   */
   clearError(sessionId: string, seq: number): { cleared: boolean; newer: boolean } {
-    const m = this.meta.get(sessionId)
-    if (!m) throw sessionNotFound(sessionId)
-    // Only the error the person saw: a newer row (another error after a Continue, say) is theirs to read first
-    const newer = m.state === 'error' && m.lastSeq > seq
-    const cleared = m.state === 'error' && !newer
-    if (cleared) this.events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'error_cleared' })
-    this.sessionSettings.markRead(sessionId, seq)
-    return { cleared, newer }
+    return this.sessionSettings.clearError(sessionId, seq)
   }
 
 

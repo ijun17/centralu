@@ -9,12 +9,15 @@ import {
   type SessionInfo,
   type UsageSnapshot,
   type ToolName,
+  type UsageHistory,
+  type UsageHistoryBy,
 } from '@cc/protocol'
 import { notLoggedInHere, ownLimits, type AgentAdapter, type LimitsAnswer, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { withTimeout } from '../timing.js'
 import { isFromTheFuture } from '../kernel/usage-clock.js'
 import type { SessionCore } from './session-core.js'
+import { usageHistory } from './usage-history.js'
 
 /** How long one read of a tool's model list may run, whoever waits on it (#660) */
 const MODEL_LIST_READ_MS = 60_000
@@ -102,6 +105,17 @@ export class ToolQueries {
       }
     }
     return cached ? { ready: true, commands: cached } : { ready: false, commands: [] }
+  }
+
+  /** `usage.history` (docs/agent-host/usage.md "Usage over time"): what this host stored of the limit windows and of the tokens per hour */
+  usageHistory(p: { from: string; to: string; groupBy: 'day' | 'hour'; by: UsageHistoryBy; tool?: ToolName }): UsageHistory {
+    this.host.usageRecorder.flush() // what is still in memory counts too
+    const projects = new Map(this.host.store.projects.listProjects().map((x) => [x.id, x.name]))
+    return usageHistory(
+      this.host.store.usage,
+      { from: Date.parse(p.from), to: Date.parse(p.to), groupBy: p.groupBy, by: p.by, ...(p.tool ? { tool: p.tool } : {}) },
+      { session: (id) => this.host.meta.get(id)?.name ?? this.host.store.trash.trashedSession(id)?.session.name, project: (id) => projects.get(id) },
+    )
   }
 
   /**

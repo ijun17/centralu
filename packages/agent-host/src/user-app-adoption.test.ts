@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sessionLiveDefaults, type NormalizedEvent, type ProjectInfo, type ToolName } from '@cc/protocol'
+import { sessionLiveDefaults, type NormalizedEvent, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
 import { returnAppFiles } from './apps/external/carry.js'
 import { ExternalApps, MANIFEST_FILE } from './apps/external/runtime.js'
@@ -57,6 +57,8 @@ const grant = (capability: string) => ({ capability, text: `may ${capability}`, 
 let emitted: NormalizedEvent[] = []
 /** The builder's handle, live across the move (as one kept running across a host swap is): what its app attachment sees */
 let liveBuilder: { current(): { server: string }[] } | null = null
+/** The builder's loaded row as a turn would hold it, taken before the adoption moves it */
+let heldBuilder: Readonly<SessionInfo> | undefined
 
 function makeRuntime(): void {
   rt = new ExternalApps({
@@ -128,6 +130,7 @@ beforeEach(async () => {
   // A running host has read the sessions' attachments already: what the adoption carries must not be hidden behind that read
   const access = (mgr as unknown as { apps: { appAccess: { attached(id: string): unknown[] } } }).apps.appAccess
   expect(access.attached('orch')).toEqual([])
+  heldBuilder = mgr.table.meta.get('builder')
   expect(await adoption.run()).toBe(2)
 })
 
@@ -210,6 +213,11 @@ describe('a user-folder app becomes a project in place', () => {
     // Its handle, live across the move, is given the project's apps, the app among them as the project's root app
     expect(liveBuilder!.current().map((x) => x.server)).toEqual(['app-notes'])
     expect(JSON.parse(store.settings.appSetting('apps.builders')!)).toEqual({ [OLD]: 'builder', [newKey()]: 'builder' })
+  })
+
+  it('moves the loaded builder on the row a turn holding it has, not a copy the table holds instead', () => {
+    expect(mgr.table.meta.get('builder')).toBe(heldBuilder)
+    expect(heldBuilder?.projectId).toBe(project()!.id)
   })
 
   it('rewrites the attachments sessions made to it', () => {

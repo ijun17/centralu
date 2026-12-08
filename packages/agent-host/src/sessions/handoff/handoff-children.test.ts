@@ -235,7 +235,7 @@ describe('a handoff moves the live children to the new session (#693)', () => {
      */
     const parent = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'auto' })).id
     const other = (await h.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
-    h.mgr.sessionInfo(other)!.parentSessionId = parent
+    h.mgr.table.writeSession(h.mgr.sessionInfo(other)!, { parentSessionId: parent })
     h.mgr.rename(other, 'Docs')
     await h.mgr.inputs.send(other, 'tidy the docs')
     await eventually(() => h.mgr.listSessions().find((s) => s.id === other)?.state === 'working')

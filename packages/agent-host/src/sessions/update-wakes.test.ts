@@ -11,7 +11,7 @@ import { HostSessionManager } from '../host-session-manager.js'
 import { TurnContinue, UPDATE_SLOT_MS, UPDATE_WAKES_AT_ONCE } from './turn-continue.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
-import { rowWrites } from './session-core.js'
+import { SessionTable } from './session-core.js'
 
 /**
  * The sessions an update's stop left wake a few at a time (#1913): with forty sessions all forty woke together, each one's first request
@@ -132,7 +132,7 @@ function engine(n: number) {
   const sent: string[] = []
   const steps: string[] = []
   const engine = new TurnContinue({
-    texts: SESSION_TEXTS, meta, ...rowWrites(meta), leaving: () => false, compactTurn: () => false, running: () => true, settings: () => ({ network: true, limit: true }), reachable: async () => true,
+    texts: SESSION_TEXTS, meta, writeSession: new SessionTable().writeSession, leaving: () => false, compactTurn: () => false, running: () => true, settings: () => ({ network: true, limit: true }), reachable: async () => true,
     note: () => {}, changed: () => {}, updateStep: (c, step) => void steps.push(`${c.sessionId}:${step}`),
     send: async (id, _note, gate) => {
       sent.push(id)

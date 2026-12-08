@@ -74,7 +74,7 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'cr
     opts: { tool?: ToolName; instructions?: string },
     signal?: AbortSignal,
   ): Promise<HandoffResult>
-  /** usage_history (§6.2): `SessionManager.usageHistory` */
+  /** usage_history (§6.2): `ToolQueries.usageHistory` */
   usageHistory(p: { from: string; to: string; groupBy: 'day' | 'hour'; by: UsageHistoryBy }): UsageHistory
 }
 

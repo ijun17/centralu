@@ -1,4 +1,4 @@
-import type { NormalizedEvent, PermissionPreset, SessionInfo } from '@cc/protocol'
+import { isAssistantKind, type NormalizedEvent, type PermissionPreset, type SessionInfo } from '@cc/protocol'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 
@@ -31,17 +31,40 @@ export type SessionCore = {
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
 }
 
-/** `SessionCore`'s writes over the core's map, in place (#1143): a turn, a wake or a check holding a row saves that object */
-export function rowWrites(meta: Map<string, SessionInfo>): Pick<SessionCore, 'putSession' | 'writeSession' | 'dropSession' | 'orderSessions'> {
-  return {
-    putSession: (info) => void meta.set(info.id, info),
-    writeSession: (m, fields) => void Object.assign(m, fields),
-    dropSession: (sessionId) => void meta.delete(sessionId),
-    orderSessions: (ids) => {
-      const rank = new Map(ids.map((id, i) => [id, i]))
-      const sorted = [...meta].sort((a, b) => (rank.get(a[0]) ?? 0) - (rank.get(b[0]) ?? 0))
-      meta.clear()
-      for (const [id, m] of sorted) meta.set(id, m)
-    },
+/**
+ * The sessions this host knows and their live processes, which the session core owns: the rows, read by every module and changed
+ * only through the writes `SessionCore` names, and what the windows, the mail and the host read of them
+ */
+export class SessionTable {
+  private readonly rows = new Map<string, SessionInfo>()
+  readonly meta: SessionCore['meta'] = this.rows
+  readonly handles: SessionCore['handles'] = new Map()
+  readonly putSession: SessionCore['putSession'] = (info) => void this.rows.set(info.id, info)
+  /** In place (#1143): a turn, a wake or a check holding a row saves that object */
+  readonly writeSession: SessionCore['writeSession'] = (m, fields) => void Object.assign(m, fields)
+  readonly dropSession: SessionCore['dropSession'] = (sessionId) => void this.rows.delete(sessionId)
+  readonly orderSessions: SessionCore['orderSessions'] = (ids) => {
+    const rank = new Map(ids.map((id, i) => [id, i]))
+    const sorted = [...this.rows].sort((a, b) => (rank.get(a[0]) ?? 0) - (rank.get(b[0]) ?? 0))
+    this.rows.clear()
+    for (const [id, m] of sorted) this.rows.set(id, m)
+  }
+
+  /** Every session as the windows list it: live while it has a process, with the CLI version that process runs (#297) */
+  listSessions(): SessionInfo[] {
+    return [...this.rows.values()].map((s) => {
+      const live = this.handles.has(s.id)
+      return { ...s, live, agentVersion: live ? (s.agentVersion ?? null) : null }
+    })
+  }
+
+  /** A session that is here (not in the trash); undefined for one that is gone (#1347) */
+  sessionInfo(sessionId: string): Readonly<SessionInfo> | undefined {
+    return this.rows.get(sessionId)
+  }
+
+  /** The Assistant's session, null on a host without one */
+  assistantId(): string | null {
+    return [...this.rows.values()].find((m) => isAssistantKind(m.kind))?.id ?? null
   }
 }

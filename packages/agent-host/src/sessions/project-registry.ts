@@ -20,7 +20,13 @@ export type ProjectRegistryTexts = {
  * What the project registry reaches of the session manager (#1143), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type ProjectRegistryHost = Pick<SessionCore, 'store' | 'emit'> & Pick<ProjectFiles, 'workspace'> & {
+export type ProjectRegistryHost = Pick<SessionCore, 'emit' | 'meta' | 'store' | 'writeSession'> & Pick<ProjectFiles, 'workspace'> & {
+  /** `LaunchRecords.refreshLaunchSettings`, typed here: launch-records.ts imports back into this file */
+  refreshLaunchSettings: (projectId?: string, trustChange?: boolean) => Promise<void>
+  /** A live session's app attachment follows its move (`SessionAppsHub.sessionMoved`), typed here: the projects module does not import apps */
+  appSessionMoved: (sessionId: string, projectId: string) => void
+  /** The names sessions saw apps under, and what they attached, read again after a move (#1141, #1205) */
+  appNamesMoved: () => void
   /** `ToolRegistry.firstTool`, typed here: tool-registry.ts imports back into this file */
   firstTool: (preferred?: ToolName | null) => ToolName | null
   readonly registryTexts: ProjectRegistryTexts
@@ -235,5 +241,40 @@ export class ProjectRegistry {
     if (!(await gitValidBranchName(branch))) throw rpcError(`Not a branch name: ${branch}`)
     this.host.store.projects.setWorktreeTrunk(projectId, branch)
     this.host.emit({ type: 'projects_changed' })
+  }
+
+  /**
+   * Project trust (M4 A-2). The app runtime reads it from the store, so the RPC layer tells it to rescan. Trust decides which
+   * setting files a session reads, which a live process keeps (#663): the flag is in the launch-settings fingerprint, so a change
+   * restarts the project's sessions as any launch-settings change does (#656), idle ones now, one in a turn at its end. The flag
+   * is written before this returns; the promise settles when the idle restarts are done.
+   */
+  setProjectTrusted(projectId: string, trusted: boolean): Promise<void> {
+    const was = this.projectRow(projectId)?.trusted
+    if (!this.host.store.projects.setProjectTrusted(projectId, trusted)) {
+      throw rpcError(`Project not found: ${projectId}`)
+    }
+    // Every window re-reads the project: the trust mark, the ⋯ menu and the project's apps follow the host (#719)
+    if (was !== trusted) this.host.emit({ type: 'projects_changed' })
+    return this.host.refreshLaunchSettings(projectId, true)
+  }
+
+  /**
+   * Sessions the store moved into a project behind the manager's back (#1141: a user-folder app's sessions, when its
+   * folder became a project in place, after this manager loaded them). The loaded rows follow, and each window hears
+   * the session again (`session_created`, which a window applies to a session it already holds when the project
+   * differs). A live handle's attachment is moved as well, so a session that outlived the move (kept across a host
+   * swap) is still given its own app.
+   */
+  sessionsMovedToProject(sessionIds: readonly string[], projectId: string): void {
+    for (const id of sessionIds) {
+      const m = this.host.meta.get(id)
+      if (!m || m.projectId === projectId) continue
+      this.host.writeSession(m, { projectId })
+      // A live handle's app attachment follows too (a session kept running across a swap): it gets its own app again at once
+      this.host.appSessionMoved(id, projectId)
+      this.host.emit({ type: 'session_created', sessionId: id, session: m })
+    }
+    this.host.appNamesMoved()
   }
 }

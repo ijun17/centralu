@@ -99,6 +99,9 @@ function childFolders(dir: string): string[] {
   }
 }
 
+/** A worktree session's worktree as the delete dialog reads it (`agents.worktreeStatus`) */
+export type WorktreeStatus = { path: string; branch: string; dirty: boolean; changedFiles: number; more?: true; unknown?: true }
+
 /**
  * What the worktree code reaches of the session manager (#428), typed as the manager declares each member. The
  * manager builds it with getters for its fields, so each is read when used, never kept.
@@ -514,6 +517,19 @@ export class WorktreeSessions {
 
   /** Prevent a send/resume from racing the snapshot and worktree removal: the child, by id, and its worktree folder */
   readonly worktreeCleanup = new Map<string, string>()
+
+  /** The material needed to decide whether a worktree can be deleted. null if this is not a worktree session */
+  async worktreeStatus(sessionId: string): Promise<WorktreeStatus | null> {
+    const m = this.host.meta.get(sessionId)
+    if (!m?.worktree) return null
+    // A failed read is not a clean worktree: the delete dialog then warns instead of removing quietly (#850)
+    const state = await gitWorktreeDirty(this.host.workspace(m.projectId, m.worktree.path).git).catch(() => ({
+      dirty: true,
+      changedFiles: 0,
+      unknown: true as const,
+    }))
+    return { ...m.worktree, ...state }
+  }
 
   /**
    * Whether a cleanup under way holds this session still (#647): the child whose worktree goes, and every session whose
