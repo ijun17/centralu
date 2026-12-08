@@ -1,13 +1,16 @@
 import type { SessionCore } from './session-core.js'
 import { taskMailOf } from './start-facts.js'
 import type { ChildRunResult, SessionReads, StartAgentOpts } from '../adapters/contract.js'
-import { isAssistantKind, type SessionInfo } from '@cc/protocol'
+import { errorMessage, isAssistantKind, type SessionInfo, type SettingsApplied } from '@cc/protocol'
 import { listedSession, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
 import { labelOf } from './transcript-view.js'
 import type { AppAccess, AppSessions } from '../apps/port.js'
 import type { SessionContext } from './context/port.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
-import type { ActOutcome, AppsPort, ArchiveHere, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
+import type { ActOutcome, AppsPort, ArchiveHere, SettingsChange, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
+import { staleSessionHint } from './stale-session-id.js'
+import { hinted, readable } from './session-reads.js'
+import type { SessionTexts } from './session-texts.js'
 import { readArgsOf } from './session-lines.js'
 
 /*
@@ -30,6 +33,9 @@ export type LocalPortsHost = Pick<SessionCore, 'meta' | 'store'> & {
   readonly context: Pick<SessionContext, 'compact'>
   /** Stops a session's turn, as the person's Stop does */
   interrupt: (sessionId: string) => void
+  /** `SessionSettings.updateSettings`, by the hand that asked */
+  updateSettings(sessionId: string, s: SettingsChange, by: 'person' | 'assistant'): Promise<SessionInfo & { applied: SettingsApplied }>
+  readonly sessionTexts: Pick<SessionTexts, 'staleId'>
 }
 
 /** This computer's sessions (design §10): one implementation of the sessions, with what only this computer has (its archive, its handoffs, compaction) */
@@ -56,6 +62,21 @@ export function localSessions(host: LocalPortsHost): LocalSessions {
     stop: (caller, sessionId) => act(host, caller, sessionId, 'stop'),
     archive: (caller, sessionId) => act(host, caller, sessionId, 'delete'),
     compact: (caller, focus, then) => host.context.compact(caller, focus, then),
+    updateSettings: async (caller, sessionId, s) => {
+      if (sessionId === caller) return { ok: false, error: host.localPortsTexts.ownSettings }
+      const target = host.meta.get(sessionId)
+      if (!target || !readable(target)) return { ok: false, error: hinted(host.localPortsTexts.noSuchSession(sessionId), staleSessionHint(host, sessionId, readable, () => true, 'act')) }
+      /*
+       * A running turn is never blocked (#164): the change applies once it ends, as the person's own does. It is broadcast as this
+       * hand's (#30), so the screen toasts it: to the person, a value another hand changed looks like one that changed by itself
+       */
+      try {
+        const info = await host.updateSettings(sessionId, s, 'assistant')
+        return { ok: true, ...(info.applied === 'after_turn' ? { deferred: true } : {}) }
+      } catch (e) {
+        return { ok: false, error: errorMessage(e) }
+      }
+    },
   }
 }
 
@@ -149,6 +170,8 @@ export type LocalPortsTexts = {
   notStopped: string
   notRunningHere: string
   callerGoneLower: string
+  ownSettings: string
+  noSuchSession(id: string): string
 }
 
 

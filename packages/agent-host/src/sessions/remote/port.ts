@@ -13,7 +13,7 @@ export type SessionRemote = {
   readonly linkedHost: LinkedHost
   readonly remoteAgents: RemoteAgents
   /** The sessions port over this host and the linked machines (`sessionsAcross`), with the children above */
-  across(remoteHost: Omit<RemoteSessionsHost, 'remote'>): SessionsPort
+  across(remoteHost: Omit<RemoteSessionsHost, 'remote' | 'emit'>): SessionsPort
   /** The reads and acts on the linked machines' sessions, through the links' port (`linkedSessions`) */
   reader: typeof linkedSessions
 }

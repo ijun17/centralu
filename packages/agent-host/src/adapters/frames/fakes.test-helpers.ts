@@ -94,6 +94,7 @@ export function toolCallsOver(ports: Ports, o: { sessionId?: string; dir?: Sessi
     start: s.start ?? missing('start'),
     stop: s.stop ?? missing('stop'),
     archive: s.archive ?? missing('archive'),
+    updateSettings: s.updateSettings ?? missing('updateSettings'),
     compact: s.compact ?? missing('compact'),
   }
   const apps: AppsPort = { live: a.live ?? (() => null), find: a.find ?? missing('find'), reach: a.reach ?? missing('reach'), check: a.check ?? missing('check') }

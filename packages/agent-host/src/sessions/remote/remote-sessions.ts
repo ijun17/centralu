@@ -1,3 +1,4 @@
+import type { NormalizedEvent } from '@cc/protocol'
 import type { AcrossRefusal, LinkedSessions, RecallHit } from '../../adapters/contract.js'
 import { listedSession, shortId, type SessionDirectory, type SessionRow } from '../../kernel/session-ref.js'
 import { startOutcome } from '../local-ports.js'
@@ -16,6 +17,7 @@ export type RemoteSessionsHost = {
   readonly noLinks: string
   /** A session's mail address here, which a stop it makes on a machine is told by (W19); undefined while mail is not wired */
   address(sessionId: string): string | undefined
+  emit(e: NormalizedEvent): void
 }
 
 /**
@@ -111,6 +113,15 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
       if (!r.ok) return 'starred' in r ? { state: 'starred' } : refused(r)
       host.remote().archived(sessionId)
       return { state: 'done', session }
+    },
+    // Changed there, through the router, as the window's own call would (#82 phase 4); the trace here is the same as a local change's
+    updateSettings: async (_caller, sessionId, s) => {
+      const reader = host.reader()
+      if (!reader) return { ok: false, error: host.noLinks }
+      const r = await reader.updateSettings(sessionId, s)
+      if (!r.ok) return r
+      host.emit({ type: 'settings_changed', sessionId, model: r.info.model, effort: r.info.effort, verbosity: r.info.verbosity, serviceTier: r.info.serviceTier })
+      return { ok: true, ...(r.info.applied === 'after_turn' ? { deferred: true } : {}) }
     },
   }
 }

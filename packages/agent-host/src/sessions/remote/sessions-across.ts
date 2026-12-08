@@ -45,6 +45,7 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, remoteHost: Re
     read: (caller, sessionId, o) => of(sessionId).read(caller, sessionId, o),
     stop: (caller, sessionId) => of(sessionId).stop(caller, sessionId),
     archive: (caller, sessionId) => of(sessionId).archive(caller, sessionId),
+    updateSettings: (caller, sessionId, s) => of(sessionId).updateSettings(caller, sessionId, s),
     start: async (caller, o, anywhere) => {
       const me = host.meta.get(caller)
       const held = me && levelRefusal(me, host.uiPreferences())

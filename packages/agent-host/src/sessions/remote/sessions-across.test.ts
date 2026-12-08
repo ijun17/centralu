@@ -30,7 +30,7 @@ describe('a start through the sessions port', () => {
       startTexts: START_TEXTS,
       startAgent,
     } as unknown as AcrossHost & LocalPortsHost
-    const port = sessionsAcross(host, { reader: () => reader as LinkedSessions, remote: () => ({ start: remoteStart, archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: () => '', notTrusted: '' }, noLinks: 'no links', address: () => undefined })
+    const port = sessionsAcross(host, { reader: () => reader as LinkedSessions, remote: () => ({ start: remoteStart, archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: () => '', notTrusted: '' }, noLinks: 'no links', address: () => undefined, emit: () => {} })
     return { port, startAgent, remoteStart, started: () => startAgent.mock.calls.length + remoteStart.mock.calls.length }
   }
   const PLACES = {

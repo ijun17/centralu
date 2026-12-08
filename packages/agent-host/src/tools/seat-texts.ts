@@ -11,8 +11,6 @@ import { CALLER_GONE, nothingWas } from './project-texts.js'
 export const SEAT_TEXTS: SeatTexts = {
   noMachineLinked: (nothing) => nothingWas(nothing, `${NO_MACHINE_LINKED}; leave machine out`),
   noMachineNamed: (named, nothing) => nothingWas(nothing, `${noMachineCalled(named)}, and leaving machine out means this computer`),
-  ownSettings: 'The person changes its own settings',
-  noSuchSession: (id) => `No such session: ${id}`,
 }
 
 export const UPDATES_ASKED_TEXTS: UpdatesAskedTexts = {
@@ -34,4 +32,6 @@ export const LOCAL_PORTS_TEXTS: LocalPortsTexts = {
   notStopped: 'it could not be stopped.',
   notRunningHere: 'it is not running here.',
   callerGoneLower: 'this session is gone.',
+  ownSettings: 'The person changes its own settings',
+  noSuchSession: (id) => `No such session: ${id}`,
 }

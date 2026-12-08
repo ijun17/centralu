@@ -31,7 +31,7 @@ export const SESSIONS = [
       verbosity: z.string().nullable().optional().describe('Response length (Codex only). If null, the default.'),
     }),
     run: async (args, ctx) => {
-      const r = await ctx.ops.updateSessionSettings(args.sessionId, {
+      const r = await ctx.sessions.updateSettings(ctx.sessionId, args.sessionId, {
         ...(args.model !== undefined ? { model: args.model } : {}),
         ...(args.effort !== undefined ? { effort: args.effort } : {}),
         ...(args.verbosity !== undefined ? { verbosity: args.verbosity } : {}),

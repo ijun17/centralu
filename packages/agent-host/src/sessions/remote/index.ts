@@ -13,7 +13,7 @@ export function wire(deps: RemoteDeps): SessionRemote {
   return {
     linkedHost: new LinkedHost(deps.host),
     remoteAgents,
-    across: (remoteHost) => sessionsAcross(deps.host, { ...remoteHost, remote: () => remoteAgents }),
+    across: (remoteHost) => sessionsAcross(deps.host, { ...remoteHost, remote: () => remoteAgents, emit: (e) => deps.host.emit(e) }),
     reader: linkedSessions,
   }
 }

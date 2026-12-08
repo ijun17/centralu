@@ -805,6 +805,7 @@ export class SessionManager {
       uiPreferences: (...a) => self.prefs.uiPreferences(...a),
       untilWakeWithdrawn: (...a) => self.processes.untilWakeWithdrawn(...a),
       machineList: () => self.machineList(),
+      updateSettings: (...a) => self.sessionSettings.updateSettings(...a),
       get updateApplyConsents() {
         return self.updatesAsked.updateApplyConsents
       },
@@ -856,7 +857,6 @@ export class SessionManager {
         return parts.projectLookupTexts
       },
       linkedReader: () => this.linkedReader,
-      updateSettings: (sessionId, settings, by) => this.sessionSettings.updateSettings(sessionId, settings, by),
       createProjectAsked: (sessionId, spec, signal) => this.projects.creation.createProjectAsked(sessionId, spec, signal),
       createProjectOnMachine: (sessionId, reader, machine, spec, signal) => this.projects.creation.createProjectOnMachine(sessionId, reader, machine, spec, signal),
       addFolderAsked: (sessionId, path, signal) => this.projects.creation.addFolderAsked(sessionId, path, signal),

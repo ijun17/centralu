@@ -49,7 +49,10 @@ export type StartPlace = { here: { id: string; name: string } | null; there?: Li
 export type Sidebar = { projects: ProjectRow[]; sessions: ListedSession[] }
 
 /** One implementation of the sessions (design §10): local-ports.ts or remote-sessions.ts, made one port by sessions-across.ts */
-export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive'> & {
+export type SettingsChange = { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null }
+export type SettingsChanged = { ok: boolean; error?: string; deferred?: boolean; said?: AcrossFact }
+
+export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive' | 'updateSettings'> & {
   sidebar(): Promise<Sidebar>
   /** Its hits, one list per store, each in its own rank: ranks of two stores do not compare */
   recall(caller: string, text: string, limit?: number): Promise<{ lists: RecallHit[][]; notSearched?: AcrossFact[] }>
@@ -66,6 +69,8 @@ export type SessionsPort = {
   stop(caller: string, sessionId: string): Promise<ActOutcome>
   archive(caller: string, sessionId: string): Promise<ActOutcome>
   compact(caller: string, focus?: string, then?: string): CompactOutcome
+  /** A session's settings (#30), here or on its machine; no preset in `SettingsChange`, so none approves for another; never the caller's own */
+  updateSettings(caller: string, sessionId: string, s: SettingsChange): Promise<SettingsChanged>
 }
 
 export type AppsFound =

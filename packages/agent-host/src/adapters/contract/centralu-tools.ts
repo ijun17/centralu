@@ -448,19 +448,6 @@ export type SessionReads = {
 
 export type CentraluTools = {
   /**
-   * Changes a session's performance settings (#30).
-   *
-   * **The permission preset not existing on this type is itself the decision.** If the
-   * assistant could switch a preset to auto, the rule "cannot approve on someone else's
-   * behalf" would collapse through a back door — this blocks it by making it inexpressible,
-   * rather than by checking the field and rejecting it.
-   * A change is announced to the screen as an event — no silent, untraceable settings change.
-   */
-  updateSessionSettings(
-    sessionId: string,
-    s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null },
-  ): Promise<{ ok: boolean; error?: string; /** takes effect once the running turn ends (#164) */ deferred?: boolean; said?: AcrossFact }>
-  /**
    * Makes a new project — an empty folder, or a clone of `source`, by default in this computer's `~/Centralu` — **only once
    * the person approves the card it raises** (#515). The card stands in the calling session's approval slot with the full path on it, and
    * the call waits for the answer, so the model learns whether the project exists and where. `signal` is the tool

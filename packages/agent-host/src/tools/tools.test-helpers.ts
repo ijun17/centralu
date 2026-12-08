@@ -120,5 +120,6 @@ const sessionsOf = (p: SessionsPort): SessionsPort => ({
   start: (...a) => p.start(...a),
   stop: (...a) => p.stop(...a),
   archive: (...a) => p.archive(...a),
+  updateSettings: (...a) => p.updateSettings(...a),
   compact: (...a) => p.compact(...a),
 })

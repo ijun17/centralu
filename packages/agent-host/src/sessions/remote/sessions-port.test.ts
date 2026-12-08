@@ -84,6 +84,7 @@ function remoteWorld(): World {
     sessionTexts: { notReadable: (id) => `Not a session you can read: ${id}`, notTrusted: ' (not trusted)' },
     noLinks: 'no links',
     address: () => undefined,
+    emit: () => {},
   })
   return { impl, ids: { worker: 'm1.w', assistant: 'm1.a', kept: 'm1.k' }, stopped: () => stopped, archived: () => archived, keptRefused: { state: 'refused', said: KEPT } }
 }
@@ -143,6 +144,7 @@ describe("the linked machines' sessions, past what the port holds in common", ()
       sessionTexts: { notReadable: (id) => `Not a session you can read: ${id}`, notTrusted: ' (not trusted)' },
       noLinks: 'no links',
       address: () => undefined,
+      emit: () => {},
     })
     return { impl, forgotten }
   }
@@ -171,7 +173,7 @@ describe("the linked machines' sessions, past what the port holds in common", ()
   })
 
   it('says no machine is linked when none is', async () => {
-    const impl = remoteSessions({ reader: () => null, remote: () => ({ start: vi.fn(), archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: (id) => id, notTrusted: '' }, noLinks: 'no links', address: () => undefined })
+    const impl = remoteSessions({ reader: () => null, remote: () => ({ start: vi.fn(), archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: (id) => id, notTrusted: '' }, noLinks: 'no links', address: () => undefined, emit: () => {} })
     expect(await impl.stop('h1', 'm1.c')).toEqual({ state: 'refused', text: 'no links' })
     expect(await impl.archive('h1', 'm1.c')).toEqual({ state: 'refused', text: 'no links' })
   })
@@ -212,6 +214,7 @@ describe("a linked machine's sessions, one tree for the window and the agents", 
     sessionTexts: { notReadable: (id) => id, notTrusted: '' },
     noLinks: 'no links',
     address: () => undefined,
+    emit: () => {},
   })
 
   it('gives each the parent the window gives it from the same list', async () => {

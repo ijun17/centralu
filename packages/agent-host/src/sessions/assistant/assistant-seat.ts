@@ -1,5 +1,4 @@
-import { errorMessage } from '@cc/protocol'
-import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName } from '@cc/protocol'
+import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { ProjectCreation, ProjectLookupTexts, ProjectRegistry, SessionProjects, TrustAnswer, TrustRequest } from '../../projects/port.js'
 import type { HandoffRefused, HandoffResult, HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
@@ -8,7 +7,7 @@ import type { MachineAnswer, MachineRequest } from '../../machines/port.js'
 import type { PreferencesAnswer, PreferencesRequest } from '../../preferences/port.js'
 import type { AppUpkeepAnswer, AppUpkeepRequest } from '../../apps/port.js'
 import { staleSessionHint } from '../stale-session-id.js'
-import { hinted, readable } from '../session-reads.js'
+import { readable } from '../session-reads.js'
 import type { SessionCore } from '../session-core.js'
 
 /** The seat's refusals an agent reads, which the MCP module words (`SEAT_TEXTS`, tools/seat-texts.ts) */
@@ -19,8 +18,6 @@ export type SeatTexts = {
   /** create_project's or add_project's machine refusal, whole: `nothing` is what was not done */
   noMachineLinked(nothing: 'added' | 'made'): string
   noMachineNamed(named: string, nothing: 'added' | 'made'): string
-  ownSettings: string
-  noSuchSession(id: string): string
 }
 
 /**
@@ -37,11 +34,6 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'cr
   /** The links to other machines, once wired (`useLinkedReader`), else null */
   linkedReader(): LinkedSessions | null
   emit(e: NormalizedEvent): void
-  updateSettings(
-    sessionId: string,
-    s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null; permissionPreset?: PermissionPreset },
-    by: 'person' | 'assistant',
-  ): Promise<SessionInfo & { applied: SettingsApplied }>
   /** The machine commands (#1219): `MachineFlow.run`, with the Assistant as the session its cards stand in */
   machineRequest(sessionId: string, req: MachineRequest, signal?: AbortSignal): Promise<MachineAnswer>
   /** The preference commands (#1219): `PreferencesFlow.run`, with the Assistant as the session its card stands in */
@@ -89,43 +81,8 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
     const reader = linked()
     return reader?.machineOf(id) ? reader : null
   }
-  const scopeError = (id: string, doing: 'send' | 'act' = 'act') => hinted(host.seatTexts.noSuchSession(id), staleSessionHint(host, id, readable, () => true, doing))
 
   const tools: CentraluTools = {
-    updateSessionSettings: async (sessionId, s) => {
-      if (sessionId === assistantId) {
-        // Changing its own settings restarts its own process — that would be suicide in the middle of a
-        // tool call
-        return { ok: false, error: host.seatTexts.ownSettings }
-      }
-      const remote = remoteOf(sessionId)
-      if (remote) {
-        // Changed there, through the router, as the window's own call would (#82 phase 4); the trace is the same
-        const r = await remote.updateSettings(sessionId, s)
-        if (!r.ok) return r
-        host.emit({ type: 'settings_changed', sessionId, model: r.info.model, effort: r.info.effort, verbosity: r.info.verbosity, serviceTier: r.info.serviceTier })
-        return { ok: true, ...(r.info.applied === 'after_turn' ? { deferred: true } : {}) }
-      }
-      const target = host.meta.get(sessionId)
-      if (!target || !readable(target)) return { ok: false, error: scopeError(sessionId) }
-      /*
-       * A running turn is never blocked (#164) — applying a change used to mean an immediate
-       * restart, which killed an in-progress turn, and that is why `working` was refused
-       * (`waiting_approval` was missed). Now that updateSettings defers to the end of the turn, this
-       * follows the same rule as the person's own path.
-       */
-      try {
-        /*
-         * **A settings change must never happen without a trace** (#30). `updateSettings` broadcasts it, marked as
-         * this hand's: the screen toasts it, since to the person's eyes a value changed by a hand other than their
-         * own is identical to a value quietly changing on its own.
-         */
-        const info = await host.updateSettings(sessionId, s, 'assistant')
-        return { ok: true, ...(info.applied === 'after_turn' ? { deferred: true } : {}) }
-      } catch (e) {
-        return { ok: false, error: errorMessage(e) }
-      }
-    },
 
 
 

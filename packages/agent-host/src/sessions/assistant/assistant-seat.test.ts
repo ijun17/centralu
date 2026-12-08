@@ -45,7 +45,6 @@ beforeEach(() => {
     projects: PROJECT_HELPERS,
     linkedReader: () => linked,
     emit: vi.fn(),
-    updateSettings: vi.fn(),
     sessionTexts: SESSION_TEXTS,
     seatTexts: SEAT_TEXTS,
     projectLookupTexts: PROJECT_LOOKUP_TEXTS,
