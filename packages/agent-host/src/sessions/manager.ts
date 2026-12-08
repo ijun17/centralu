@@ -83,7 +83,7 @@ export type ManagerWiring = {
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'>; readonly proposals: SessionAssistant['proposals'] } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'>; readonly proposals: SessionAssistant['proposals']; machineList(): MachineInfo[] } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
 
 /**
@@ -804,6 +804,7 @@ export class SessionManager {
       },
       uiPreferences: (...a) => self.prefs.uiPreferences(...a),
       untilWakeWithdrawn: (...a) => self.processes.untilWakeWithdrawn(...a),
+      machineList: () => self.machineList(),
       get updateApplyConsents() {
         return self.updatesAsked.updateApplyConsents
       },
@@ -860,7 +861,6 @@ export class SessionManager {
       createProjectOnMachine: (sessionId, reader, machine, spec, signal) => this.projects.creation.createProjectOnMachine(sessionId, reader, machine, spec, signal),
       addFolderAsked: (sessionId, path, signal) => this.projects.creation.addFolderAsked(sessionId, path, signal),
       addFolderOnMachine: (sessionId, reader, machine, path, signal) => this.projects.creation.addFolderOnMachine(sessionId, reader, machine, path, signal),
-      machineList: () => this.machineList(),
       machineRequest: (sessionId, req, signal) => this.machines.flow.run(sessionId, req, signal),
       preferencesRequest: (sessionId, req, signal) => this.preferences.flow.run(sessionId, req, signal),
       trashRequest: (sessionId, req, signal) => this.archive.trashFlow.run(sessionId, req, signal),

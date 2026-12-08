@@ -21,9 +21,9 @@ export const MACHINES = [
     about: 'Lists the linked machines: name, status, OS and shell, and whether each reconnects by itself (Auto reconnect).',
     args: z.object({}),
     run: (_a, ctx) => {
-      const machines = ctx.ops.listMachines?.() ?? []
+      const machines = ctx.machines.list()
       if (!machines.length) return { text: `${NO_MACHINE_LINKED}. The person links one in Settings, Machines.` }
-      return { text: `${machines.map((m) => machineLine(m, ctx.osOf(m))).join('\n')}\nPass a machine's name as machine to create_project or add_project.` }
+      return { text: `${machines.map((m) => machineLine(m, ctx.machines.osOf(m))).join('\n')}\nPass a machine's name as machine to create_project or add_project.` }
     },
   }),
   command('machines', {

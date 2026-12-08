@@ -1,3 +1,4 @@
+import type { MachineInfo } from '@cc/protocol'
 import type { CentraluTools } from '../adapters/contract.js'
 import type { MailPort } from '../mail/port.js'
 import { bodyRefusal } from '../mail/mail.test-helpers.js'
@@ -86,6 +87,7 @@ export type GivenPorts = {
   usage?: Pick<ToolContext['usage'], 'historyFor'>
   updates?: ToolContext['updates']
   proposals?: ToolContext['proposals']
+  machines?: MachineInfo[]
 }
 
 /** A call's context for `sessionId`, its role read from the world's row */
@@ -98,7 +100,7 @@ export function contextFor(sessionId: string, w: ReturnType<typeof world>, given
     me: { id: sessionId, projectId },
     mail: given.mail ?? null,
     bodyRefusal,
-    osOf,
+    machines: { list: () => given.machines ?? [], osOf },
     usage: { ...TOOL_USAGE, ...given.usage },
     updates: given.updates ?? recorded<ToolContext['updates']>({}, calls),
     proposals: given.proposals ?? recorded<ToolContext['proposals']>({}, calls),

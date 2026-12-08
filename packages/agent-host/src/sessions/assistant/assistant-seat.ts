@@ -1,5 +1,5 @@
 import { errorMessage } from '@cc/protocol'
-import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName } from '@cc/protocol'
+import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName } from '@cc/protocol'
 import type { ProjectCreation, ProjectLookupTexts, ProjectRegistry, SessionProjects, TrustAnswer, TrustRequest } from '../../projects/port.js'
 import type { HandoffRefused, HandoffResult, HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
@@ -42,8 +42,6 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'cr
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null; permissionPreset?: PermissionPreset },
     by: 'person' | 'assistant',
   ): Promise<SessionInfo & { applied: SettingsApplied }>
-  /** The linked machines as `machines.list` answers them (#1220), once wired (`useMachineList`); empty without links */
-  machineList(): MachineInfo[]
   /** The machine commands (#1219): `MachineFlow.run`, with the Assistant as the session its cards stand in */
   machineRequest(sessionId: string, req: MachineRequest, signal?: AbortSignal): Promise<MachineAnswer>
   /** The preference commands (#1219): `PreferencesFlow.run`, with the Assistant as the session its card stands in */
@@ -150,8 +148,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
       return host.addFolderAsked(assistantId, spec.path, signal)
     },
 
-    // The linked machines (#1220): the list Settings shows, read only
-    listMachines: () => host.machineList(),
 
     // Changes to the linked machines (#1219), behind the person's card where they change a machine or this computer's reach
     machine: async (req, signal) => host.machineRequest(assistantId, req, signal),

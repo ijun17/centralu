@@ -1,3 +1,4 @@
+import type { MachineInfo } from '@cc/protocol'
 import type { CentraluTools } from '../adapters/contract.js'
 import type { HostApps } from '../apps/port.js'
 import type { MailPort, SessionMail } from '../mail/port.js'
@@ -22,8 +23,8 @@ export type ToolContext = {
   mail: MailPort | null
   /** The mailbox's limit on a body: a start's task goes as mail, so it is refused before a session is made for it */
   bodyRefusal: SessionMail['bodyRefusal']
-  /** The OS and shell the hub reaches a machine with, in words, for list_machines */
-  osOf: HostMachines['osOf']
+  /** list_machines: the linked machines as Settings lists them, and the OS and shell the hub reaches each with, in words */
+  machines: { list(): MachineInfo[]; osOf: HostMachines['osOf'] }
   /** usage_history's answer, and the row sums its text takes */
   usage: Pick<HostUsage, 'addRow' | 'tokensOf' | 'historyFor'>
   /** What the app tool reads of apps: an app by its name, why one cannot be reached or asked, where apps live, and the run_status tool's name */

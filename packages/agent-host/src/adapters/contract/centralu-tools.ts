@@ -3,7 +3,6 @@ import type {
   GitSource,
   Interruption,
   LineHeight,
-  MachineInfo,
   RpcResult,
   SessionInfo,
   PermissionPreset,
@@ -482,8 +481,6 @@ export type CentraluTools = {
     spec: { path: string; machine?: string },
     signal?: AbortSignal,
   ): Promise<{ ok: true; projectId: string; name: string; path: string; machine?: string } | { ok: false; error: string } | AcrossRefusal>
-  /** The linked machines as `machines.list` answers (#1220, the list_machines command); absent on seats that cannot */
-  listMachines?(): MachineInfo[]
   /**
    * A change to the linked machines (#1219, the machine commands): add, install or update Centralu, remove, reconnect,
    * Auto reconnect, start at boot. Those that change a machine or this computer's reach wait for the person's card.

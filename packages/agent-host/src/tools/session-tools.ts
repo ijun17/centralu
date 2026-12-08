@@ -1,6 +1,6 @@
 import type { UiPreferenceStore } from '../preferences/port.js'
 import type { AgentTools, AppsPort, LevelsAllowed, SessionCore, SessionsPort } from '../sessions/port.js'
-import { isAssistantKind, type SessionInfo } from '@cc/protocol'
+import { isAssistantKind, type MachineInfo, type SessionInfo } from '@cc/protocol'
 import type { CentraluTools, SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../adapters/contract/tool-contract.js'
 import type { MailPort, MailSessionsView, SessionMail } from '../mail/port.js'
@@ -22,7 +22,8 @@ export type SessionToolsHost = Pick<SessionCore, 'meta'> & Pick<UiPreferenceStor
   /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
   mailPort: () => MailPort | null
   readonly mail: Pick<SessionMail, 'bodyRefusal'>
-  readonly machines: Pick<ToolContext, 'osOf'>
+  readonly machines: Pick<ToolContext['machines'], 'osOf'>
+  machineList(): MachineInfo[]
   readonly usage: ToolContext['usage']
   readonly appsModule: ToolContext['appsModule']
   readonly updates: { readonly asked: ToolContext['updates'] }
@@ -91,7 +92,7 @@ export class SessionTools implements AgentTools {
     if (!role) return null
     const cards = { raised: (fn: () => void) => this.host.hostCards.watchRaised(sessionId, fn), notice: (text: string) => this.host.notice(sessionId, text) }
     const me = { id: sessionId, projectId: this.host.meta.get(sessionId)?.projectId ?? null }
-    return { sessionId, role, me, mail: this.host.mailPort(), bodyRefusal: this.host.mail.bodyRefusal, osOf: this.host.machines.osOf, usage: this.host.usage, appsModule: this.host.appsModule, updates: this.host.updates.asked, proposals: this.host.proposals, ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, cards, ...call }
+    return { sessionId, role, me, mail: this.host.mailPort(), bodyRefusal: this.host.mail.bodyRefusal, machines: { list: () => this.host.machineList(), osOf: this.host.machines.osOf }, usage: this.host.usage, appsModule: this.host.appsModule, updates: this.host.updates.asked, proposals: this.host.proposals, ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, cards, ...call }
   }
 }
 

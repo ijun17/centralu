@@ -53,7 +53,6 @@ beforeEach(() => {
     createProjectOnMachine: vi.fn(),
     addFolderAsked: vi.fn(),
     addFolderOnMachine: vi.fn(),
-    machineList: vi.fn(() => []),
     machineRequest: vi.fn(),
     preferencesRequest: vi.fn(),
     trashRequest: vi.fn(),
