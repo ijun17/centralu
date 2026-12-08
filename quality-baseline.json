@@ -20,8 +20,8 @@
       "clones": 16,
       "duplicatedPercent": 0.29,
       "similarFunctions": 4,
-      "sameNameHelpers": 59,
-      "prosePairs": 67,
+      "sameNameHelpers": 58,
+      "prosePairs": 66,
       "classListPairs": 0
     },
     "packages/common": {
@@ -77,18 +77,18 @@
   },
   "hubs": {
     "fanOut": {
-      "packages/agent-host/src/main.ts": 83,
-      "packages/agent-host/src/sessions/manager.ts": 62,
+      "packages/agent-host/src/main.ts": 52,
+      "packages/agent-host/src/sessions/manager.ts": 53,
       "packages/ui/src/app/App.tsx": 40,
       "packages/ui/src/features/settings/Settings.tsx": 39,
       "packages/platform/src/mock/index.ts": 39,
       "packages/ui/src/features/files/fileIcon.ts": 38,
       "packages/agent-host/src/rpc.ts": 29,
-      "packages/agent-host/src/sessions/session-start.ts": 27,
+      "packages/agent-host/src/sessions/session-start.ts": 26,
       "packages/protocol/src/client.ts": 34,
       "packages/protocol/src/index.ts": 34,
       "packages/agent-host/src/apps/external/runtime.ts": 32,
-      "packages/agent-host/src/sessions/session-events.ts": 27,
+      "packages/agent-host/src/sessions/session-events.ts": 26,
       "packages/agent-host/src/adapters/codex/session.ts": 28,
       "packages/ui/src/store/store.ts": 29,
       "packages/agent-host/src/adapters/claude/index.ts": 26
