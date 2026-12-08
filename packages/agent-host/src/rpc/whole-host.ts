@@ -1,6 +1,7 @@
 import type { HostSessionManager } from '../host-session-manager.js'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { UiCrash } from '../ui-crash-log.js'
+import type { DeleteOutlook } from '../projects/port.js'
 import type { TerminalService } from '../dev-services/terminal.js'
 import type { CommandRunner } from '../dev-services/commands.js'
 import type { UpdateService } from '../updates.js'
@@ -39,7 +40,7 @@ export type RpcServices = {
   /** A deleted project's user-folder app gets its folder back once nothing archived names it (#1204, `UserAppAdoption.settle`) */
   settleDeletedProjects?: () => Promise<void>
   /** What deleting a project may do to its folder (#1301, `UserAppAdoption.outlook`); absent: nothing does */
-  deleteOutlook?: (projectId: string) => Promise<'stays' | 'may_move' | 'around_may_move' | 'unsure'>
+  deleteOutlook?: DeleteOutlook
   terminals?: TerminalService
   updates?: UpdateService
   commands?: CommandRunner

@@ -4,6 +4,7 @@ import { START_TEXTS } from '../../tools/start-texts.js'
 import { PROJECT_LOOKUP_TEXTS } from '../../tools/project-texts.js'
 import type { LocalPortsHost } from '../local-ports.js'
 import { sessionsAcross, type AcrossHost } from './sessions-across.js'
+import { PROJECT_HELPERS } from '../../projects/projects.test-helpers.js'
 
 /**
  * The one start every start goes through (design §10): the caller's level is checked there once, whichever implementation the start then
@@ -24,6 +25,7 @@ describe('a start through the sessions port', () => {
       store: { projects: { listProjects: () => [{ id: 'p1', name: 'shop' }] } },
       linkedReader: reader as LinkedSessions,
       projectLookupTexts: PROJECT_LOOKUP_TEXTS,
+      projects: PROJECT_HELPERS,
       uiPreferences: () => ({}),
       startTexts: START_TEXTS,
       startAgent,

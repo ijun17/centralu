@@ -557,7 +557,7 @@ describe('when the tool cannot find the conversation', () => {
   it("reads no tool's list of past conversations in a project no longer trusted (#2643)", async () => {
     const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
-    await m.projectRegistry.setProjectTrusted(p.id, false)
+    await m.projects.registry.setProjectTrusted(p.id, false)
     expect(await call('agents.listExternalSessions', { projectId: p.id, tool: 'claude' })).toMatchObject({ supported: false })
   })
 
@@ -569,7 +569,7 @@ describe('when the tool cannot find the conversation', () => {
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     const before = m.table.listSessions().find((x) => x.id === s.id)!
-    await m.projectRegistry.setProjectTrusted(p.id, false)
+    await m.projects.registry.setProjectTrusted(p.id, false)
 
     await expect(call('agents.switchTool', { sessionId: s.id, tool: 'codex' })).rejects.toThrow(/is not trusted/)
     expect(m.table.listSessions().find((x) => x.id === s.id)).toMatchObject({ tool: 'claude', externalId: before.externalId })

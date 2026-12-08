@@ -106,7 +106,7 @@ beforeEach(() => {
   events = []
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
   mgr = new HostSessionManager(store, agents, (e) => events.push(e))
-  mgr.projectCreation.useProjectsHome(() => centralu)
+  mgr.projects.creation.useProjectsHome(() => centralu)
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)
 })

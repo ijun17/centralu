@@ -1,11 +1,10 @@
 import type { UiPreferenceStore } from '../ui-preferences.js'
 import type { StartTexts } from '../start-facts.js'
 import type { LinkedSessions } from '../../adapters/contract.js'
-import { matchProjects } from '../../projects/project-match.js'
 import { levelRefusal } from '../levels.js'
 import type { SessionsPort, StartOutcome, StartPlace } from '../ports.js'
 import { localSessions, type LocalPortsHost } from '../local-ports.js'
-import { projectNamed, type ProjectLookupTexts } from '../../projects/project-lookup.js'
+import type { ProjectLookupTexts, SessionProjects } from '../../projects/port.js'
 import { remoteSessions, type RemoteSessionsHost } from './remote-sessions.js'
 import { takeInTurns } from '../snippet.js'
 
@@ -15,6 +14,7 @@ export type AcrossHost = Pick<UiPreferenceStore, 'uiPreferences'> & { readonly s
   readonly store: { projects: { listProjects(): readonly { id: string; name: string }[] } }
   readonly linkedReader: LinkedSessions | null
   readonly projectLookupTexts: ProjectLookupTexts
+  readonly projects: Pick<SessionProjects, 'projectNamed' | 'matchProjects'>
 }
 
 /**
@@ -68,8 +68,8 @@ async function placeOf(host: AcrossHost, caller: string, ref: string | undefined
   const projects = host.store.projects.listProjects()
   const mine = projects.find((p) => p.id === own)
   const ownPlace = mine ? { id: mine.id, name: mine.name } : null
-  if (!ref || (ownPlace && matchProjects(ref, [{ ...ownPlace, machine: null, machineId: null }]).length)) return { here: ownPlace, anywhere }
-  const named = await projectNamed(ref, projects, host.linkedReader, host.projectLookupTexts)
+  if (!ref || (ownPlace && host.projects.matchProjects(ref, [{ ...ownPlace, machine: null, machineId: null }]).length)) return { here: ownPlace, anywhere }
+  const named = await host.projects.projectNamed(ref, projects, host.linkedReader, host.projectLookupTexts)
   if (!named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
   if ('there' in named) return { here: anywhere ? null : ownPlace, there: named.there, anywhere }
   if (!anywhere && named.here.id !== own) return { state: 'refused', text: host.startTexts.otherProject(named.here.name) }

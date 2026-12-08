@@ -1099,7 +1099,7 @@ describe('worktree sessions', () => {
    * different branch — the baseline is not whatever HEAD happens to be, as its meaning would quietly shift.
    */
   it('a merge is still detected even when the root sits on another branch, as long as the trunk is fixed (#76)', async () => {
-    await wtMgr.projectRegistry.setWorktreeTrunk(project.id, 'main')
+    await wtMgr.projects.registry.setWorktreeTrunk(project.id, 'main')
     const worked = (await wtRpc('agents.createSession', {
       projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'feat/trunked',
     })) as SessionInfo
@@ -1131,7 +1131,7 @@ describe('worktree sessions', () => {
     writeFileSync(join(repo, '.env.local'), 'SECRET=1\n')
     writeFileSync(join(repo, '.DS_Store'), 'junk\n')
 
-    const entries = await wtMgr.files.gitIgnoredEntries(project.id)
+    const entries = await wtMgr.projects.files.gitIgnoredEntries(project.id)
     const paths = entries.map((e) => e.path)
 
     expect(paths).toContain('node_modules/') // One line, not its individual files.
@@ -1366,7 +1366,7 @@ describe('after the worktree manager (#561 part 3)', () => {
     // The manager's own verbs are gone
     expect(await m2.assistantSlot.runCentraluTool(OLD_MGR, 'propose_worktree_session', { branch: 'feat/x' })).toMatchObject({ isError: true, text: expect.stringMatching(/^No tool "propose_worktree_session"/) })
     // The trunk its slot held is still the project's
-    expect((await m2.projectRegistry.listProjects()).find((x) => x.id === p.id)?.worktreeManager?.baseBranch).toBe('main')
+    expect((await m2.projects.registry.listProjects()).find((x) => x.id === p.id)?.worktreeManager?.baseBranch).toBe('main')
 
     await expect(m2.archive.trash.trashSession(OLD_MGR)).resolves.toBeUndefined()
     expect(m2.table.listSessions().some((s) => s.id === WT_A)).toBe(true)

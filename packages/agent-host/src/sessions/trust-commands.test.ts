@@ -185,8 +185,8 @@ describe('set_project_trust', () => {
     it('refuses before any card when the machine could not list its apps: the card could not name what trusting covers', async () => {
       const p = await project('Silent', { app: { uses: { agent: true } } })
       onMachine(p)
-      const inner = mgr as unknown as { trustFlow: { rpc: (m: string, q: unknown) => Promise<unknown> } }
-      const routed = inner.trustFlow.rpc
+      const inner = mgr.projects.trust as unknown as { rpc: (m: string, q: unknown) => Promise<unknown> }
+      const routed = inner.rpc
       mgr.useWindowRpc(async (method, params) => {
         if (method === 'apps.list' && (params as { machine?: string }).machine === 'm1') throw new Error('the machine dropped the call')
         return routed(method, params)

@@ -149,7 +149,7 @@ function host(o: { updateResume?: UpdateResumeFolder } = {}) {
 
 async function parentAndChild(h: ReturnType<typeof host>) {
   const project = await trustedProject(h.mgr, root)
-  h.mgr.projectRegistry.setProjectTrusted(project.id, true)
+  h.mgr.projects.registry.setProjectTrusted(project.id, true)
   const parent = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
   const started = await h.mgr.children.start(parent, { task: 'fix the sidebar indent' })
   if (!started.ok) throw new Error(started.error)

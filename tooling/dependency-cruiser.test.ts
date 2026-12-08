@@ -14,7 +14,7 @@ import { moduleCycles, readCruise } from './module-graph.js'
 import { virtualFileLinter } from './eslint-virtual.test-helpers.js'
 
 // Read past Vite's copy of the CommonJS exports, which keeps their enumerable part only
-const { moduleRules, remoteThroughLinkPort }: typeof config = createRequire(import.meta.url)('./dependency-cruiser.cjs')
+const { moduleRules, noCircular, remoteThroughLinkPort }: typeof config = createRequire(import.meta.url)('./dependency-cruiser.cjs')
 let dir = ''
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -158,6 +158,27 @@ describe('remote-through-link-port', () => {
   it('refuses sessions/remote a links file past the port, and lets it take the port and the routes', async () => {
     expect(await remoteFindings(['src/links/router.ts'])).toEqual(['error src/sessions/remote/probe.ts -> src/links/router.ts'])
     expect(await remoteFindings(['src/links/link-port.ts', 'src/links/routes.ts'])).toEqual([])
+  })
+})
+
+describe('no-circular', () => {
+  const map = moduleMap({ modules: MODULES })
+  /** Whether the cycle is refused (the cruiser names it from one of its files or more) */
+  async function refused(files: Record<string, string>): Promise<boolean> {
+    const output = await cruiseTree(Object.fromEntries(Object.entries(files).map(([p, t]) => [h(p), t])), () => noCircular(map))
+    return output.summary.violations.length > 0
+  }
+
+  it("skips a cycle through a module's port by a type-only import", async () => {
+    expect(await refused({ 'src/a/inner.ts': "import type { P } from '../b/port'\nexport const v = 1\nexport type Q = P\n", 'src/b/port.ts': "import type { R } from './inner'\nexport type P = R\n", 'src/b/inner.ts': "import { v } from '../a/inner'\nexport type R = typeof v\n" })).toBe(false)
+  })
+
+  it('refuses a type-only cycle that passes no port', async () => {
+    expect(await refused({ 'src/a/inner.ts': "import type { R } from '../b/inner'\nexport type Q = R\n", 'src/b/inner.ts': "import type { Q } from '../a/inner'\nexport type R = Q\n" })).toBe(true)
+  })
+
+  it('refuses a cycle through a port whose imports are all values: it runs when the files load', async () => {
+    expect(await refused({ 'src/a/inner.ts': "import { p } from '../b/port'\nexport const v = p\n", 'src/b/port.ts': "import { v } from '../a/inner'\nexport const p = v\n" })).toBe(true)
   })
 })
 

@@ -44,7 +44,7 @@ async function rig(o: { deps?: Partial<LinkDeps> } = {}) {
   await connected(hub)
   expect(await view(hub).projects()).toContain('m1.p-remote')
   expect(await view(hub).sessions()).toContain(`m1.${W1}`)
-  const folder = machine.mgr.projectRegistry.projectRow('p-remote')!.path
+  const folder = machine.mgr.projects.registry.projectRow('p-remote')!.path
   const there = {
     projects: () => machine.store.projects.listProjects().map((p) => p.id),
     archived: () => machine.store.trash.listTrash().map((t) => `${t.id} of ${t.record.projectName}`).sort(),
@@ -141,7 +141,7 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     const { machine, hub, lines, there, stopMachine } = await rig()
     await stopMachine()
     await hub.router.handle('projects.delete', { projectId: 'm1.p-remote' }, WINDOW)
-    await machine.mgr.projectDeletion.deleteProject('p-remote')
+    await machine.mgr.projects.deletion.deleteProject('p-remote')
     await machine.bounce()
     await connected(hub)
     expect(there.archived()).toEqual([`${W1} of remote-project`])
@@ -256,7 +256,7 @@ describe('a project deleted on a linked machine itself (#2330)', () => {
   it('is said to the hub, whose windows read the projects again', async () => {
     const { machine, hub } = await rig()
     const told = vi.spyOn(hub.server, 'broadcast')
-    await machine.mgr.projectDeletion.deleteProject('p-remote')
+    await machine.mgr.projects.deletion.deleteProject('p-remote')
     await eventually(() => told.mock.calls.some(([e]) => e.type === 'projects_changed'))
     expect(await view(hub).projects()).toEqual(['p-hub'])
   })
@@ -271,9 +271,9 @@ describe('a project deleted on a linked machine itself (#2330)', () => {
       else if (e.type === 'session_deleted') said.push(`session_deleted ${e.sessionId}`)
     })
     cleanups.push(() => mgr.tenure.disposeAll())
-    await mgr.projectDeletion.deleteProject('p1')
+    await mgr.projects.deletion.deleteProject('p1')
     expect(said).toEqual(['session_deleted s1', 'projects_changed with 0 projects'])
-    await mgr.projectDeletion.deleteProject('p1')
+    await mgr.projects.deletion.deleteProject('p1')
     expect(said).toHaveLength(2)
   })
 })

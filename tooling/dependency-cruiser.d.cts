@@ -8,5 +8,7 @@ declare const config: {
   moduleRules(map: ModuleMap, files: string[]): IForbiddenRuleType[]
   /** sessions/remote's rule that it takes the links through their port only */
   remoteThroughLinkPort(map: ModuleMap, files: string[]): IForbiddenRuleType
+  /** The file cycles refused: all but those through a module's port.ts with a type-only step */
+  noCircular(map: ModuleMap): IForbiddenRuleType[]
 }
 export = config

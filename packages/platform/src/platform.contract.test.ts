@@ -1090,7 +1090,7 @@ describe('Platform contract: tool call from a screen (web + real host + real app
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
     const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    const project = await mgr.projectCreation.addProject(projRoot)
+    const project = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const changes = broadcastAppChanges((e) => server.broadcast(e))
     const rt = new ExternalApps({
@@ -1172,7 +1172,7 @@ describe('Platform contract: external app list (web + real host)', () => {
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
     const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    const project = await mgr.projectCreation.addProject(projRoot)
+    const project = await mgr.projects.creation.addProject(projRoot)
     const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()
     const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
@@ -1185,7 +1185,7 @@ describe('Platform contract: external app list (web + real host)', () => {
       await waitFor(() => platform.agents.listSessions().then(() => true).catch(() => false))
       expect((await platform.apps.list()).map((a) => [a.appId, a.projectId, a.status])).toEqual([['notes', project.id, 'untrusted']])
 
-      await mgr.projectRegistry.setProjectTrusted(project.id, true)
+      await mgr.projects.registry.setProjectTrusted(project.id, true)
       rt.refresh()
       await waitFor(() => heard.includes('external_apps_changed'))
       expect((await platform.apps.list()).find((a) => a.appId === 'notes')?.status).toBe('stopped')
@@ -1223,7 +1223,7 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
     const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    const project = await mgr.projectCreation.addProject(projRoot)
+    const project = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const rt = new ExternalApps({
       projects: () => store.projects.projectRoots(),
@@ -1294,7 +1294,7 @@ describe('Platform contract: app secrets (web + real host)', () => {
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
     const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    const project = await mgr.projectCreation.addProject(projRoot)
+    const project = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()

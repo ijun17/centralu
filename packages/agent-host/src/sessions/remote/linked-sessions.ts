@@ -3,7 +3,7 @@ import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type Orche
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
 import type { SessionTexts } from '../session-texts.js'
-import { listedProject } from '../../projects/listed-project.js'
+import type { SessionProjects } from '../../projects/port.js'
 import { readHubAuto } from '../../links/hub-auto.js'
 import { LOOKUP_MS, awayFact, findMachine, qualifiedMachine, type LinkPort, type MachineRead, type MirroredMachine } from '../../links/link-port.js'
 import { asObj, isObj, tryParseJson, trustedJsonText } from '../../kernel/json-value.js'
@@ -90,9 +90,9 @@ export function linkedSessions(
   port: LinkPort,
   /**
    * How long resolving a project name waits for one machine's project list (`lookupMs`; tests shorten it), and the words of a read cut to fit,
-   * which the host plugs in (design §10: the lower modules get their texts from the host's wiring)
+   * which the host plugs in (design §10: the lower modules get their texts from the host's wiring), and how a session's project is listed
    */
-  options: { lookupMs?: number; texts: Pick<SessionTexts, 'machineReadStopped'> },
+  options: { lookupMs?: number; texts: Pick<SessionTexts, 'machineReadStopped'>; listedProject: SessionProjects['listedProject'] },
 ): LinkedSessions {
   const lookupMs = options.lookupMs ?? LOOKUP_MS
   const machines = () => port.mirror()
@@ -216,7 +216,7 @@ export function linkedSessions(
       out.push({
         sessionId: m.q.id(s.id),
         name: oneLineText(s.name),
-        project: listedProject(projectIdOf(s), (id) => projects.get(id)),
+        project: options.listedProject(projectIdOf(s), (id) => projects.get(id)),
         state: oneLineText(s.state, 40),
         tool: oneLineText(s.tool, 40),
         preview: '',
@@ -475,7 +475,7 @@ export function linkedSessions(
       const m = found.machine
       const s = (m.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === found.id)
       if (!isObj(s)) return null
-      const projectName = listedProject(projectIdOf(s), (id) => {
+      const projectName = options.listedProject(projectIdOf(s), (id) => {
         const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === id)
         return isObj(p) ? oneLineText(p.name) : undefined
       })

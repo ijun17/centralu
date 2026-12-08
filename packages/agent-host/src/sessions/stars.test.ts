@@ -122,7 +122,7 @@ describe('a starred session is not archived until its star is off', () => {
 
   it('goes with its project when the project is removed: that is not an archive (provisional, owner question Q1)', async () => {
     const s = await create(true)
-    await mgr.projectDeletion.deleteProject(project.id)
+    await mgr.projects.deletion.deleteProject(project.id)
     expect(mgr.table.sessionInfo(s.id)).toBeUndefined()
   })
 })

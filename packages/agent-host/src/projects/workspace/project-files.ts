@@ -32,9 +32,9 @@ import type { Store } from '../../dev-services/store.js'
  * module never imports `sessions/`: the manager answers each with what it holds, read when called, never kept.
  */
 export type ProjectFilesHost = {
-  /** A project's folder; throws `Project not found` for one that is not registered (the manager's `cwdOf`) */
+  /** A project's folder; throws `Project not found` for one that is not registered (the registry's `cwdOf`) */
   rootOf(projectId: string | null): string
-  /** Whether the project is trusted (#407), read fresh on every call (the manager's `projectTrusted`) */
+  /** Whether the project is trusted (#407), read fresh on every call (the registry's `projectTrusted`) */
   trusted(projectId: string | null): boolean
   /** A session the manager holds now: its name on a commit, its worktree as a file link's folder */
   session(sessionId: string): Pick<SessionInfo, 'name' | 'projectId' | 'worktree'> | undefined

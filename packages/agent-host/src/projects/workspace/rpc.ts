@@ -1,81 +1,84 @@
 import { declare, ack, type Declaration } from '../../rpc/declare.js'
-import type { WholeHostContext } from '../../rpc/whole-host.js'
+import type { SessionProjects } from '../port.js'
 import { project, projectInfo } from '../../links/routes.js'
 
 /** The RPC methods of projects/workspace (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+/** What the handlers reach: the project's git panel and files, and its git status as the registry reads it */
+type WorkspaceContext = { mgr: { readonly projects: Pick<SessionProjects, 'files'> & { readonly registry: Pick<SessionProjects['registry'], 'projectGitStatus'> } } }
+
+export const DECLARATIONS: readonly Declaration<WorkspaceContext>[] = [
   declare('git.status', {
     // Git and files in a project: what the OS user does with git and a shell anyway
     rights: 'everyday',
     route: project(),
-    handler: async (p, { mgr }) => mgr.files.gitStatusFiles(p.projectId),
+    handler: async (p, { mgr }) => mgr.projects.files.gitStatusFiles(p.projectId),
   }),
   declare('git.diff', {
     rights: 'everyday',
     route: project(),
     handler: async ({ projectId, path, staged }, { mgr }) => {
-      return mgr.files.gitDiff(projectId, path, staged)
+      return mgr.projects.files.gitDiff(projectId, path, staged)
     },
   }),
   declare('git.log', {
     rights: 'everyday',
     route: project(),
     handler: async ({ projectId, limit }, { mgr }) => {
-      return mgr.files.gitLog(projectId, limit)
+      return mgr.projects.files.gitLog(projectId, limit)
     },
   }),
   declare('git.commitDetail', {
     rights: 'everyday',
     route: project(),
     handler: async ({ projectId, sha }, { mgr }) => {
-      return mgr.files.gitCommitDetail(projectId, sha)
+      return mgr.projects.files.gitCommitDetail(projectId, sha)
     },
   }),
   declare('git.branches', {
     rights: 'everyday',
     route: project(),
-    handler: async (p, { mgr }) => mgr.files.gitBranches(p.projectId),
+    handler: async (p, { mgr }) => mgr.projects.files.gitBranches(p.projectId),
   }),
   declare('git.ignoredEntries', {
     rights: 'everyday',
     route: project(),
-    handler: async (p, { mgr }) => mgr.files.gitIgnoredEntries(p.projectId),
+    handler: async (p, { mgr }) => mgr.projects.files.gitIgnoredEntries(p.projectId),
   }),
   declare('git.checkout', {
     rights: 'everyday',
     route: project(),
     handler: async ({ projectId, branch, dryRun }, { mgr }) => {
-      return mgr.files.gitCheckout(projectId, branch, dryRun)
+      return mgr.projects.files.gitCheckout(projectId, branch, dryRun)
     },
   }),
   declare('git.stage', {
     rights: 'everyday',
     route: project(),
-    handler: async ({ projectId, paths, unstage }, { mgr }) => ack(await mgr.files.gitStage(projectId, paths, unstage)),
+    handler: async ({ projectId, paths, unstage }, { mgr }) => ack(await mgr.projects.files.gitStage(projectId, paths, unstage)),
   }),
   declare('git.commit', {
     rights: 'everyday',
     route: project(),
     handler: async ({ projectId, message }, { mgr }) => {
-      return mgr.files.gitCommit(projectId, message)
+      return mgr.projects.files.gitCommit(projectId, message)
     },
   }),
   declare('git.push', {
     rights: 'everyday',
     route: project(),
-    handler: async (p, { mgr }) => mgr.files.gitPush(p.projectId),
+    handler: async (p, { mgr }) => mgr.projects.files.gitPush(p.projectId),
   }),
   declare('git.cancel', {
     rights: 'everyday',
     route: project(),
-    handler: async (p, { mgr }) => mgr.files.gitCancel(p.projectId),
+    handler: async (p, { mgr }) => mgr.projects.files.gitCancel(p.projectId),
   }),
   declare('fs.listDir', {
     rights: 'everyday',
     route: project(),
     handler: async ({ projectId, path }, { mgr }) => {
-      return mgr.files.listDir(projectId, path)
+      return mgr.projects.files.listDir(projectId, path)
     },
   }),
   declare('fs.watch', {
@@ -83,7 +86,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     route: project(),
     handler: async ({ projectId, paths }, { mgr }, ctx) => {
       // Each window's set is its own, and the watchers are the union (#842 item 6)
-      return { watched: mgr.files.watchDirs(projectId, paths, ctx?.client) }
+      return { watched: mgr.projects.files.watchDirs(projectId, paths, ctx?.client) }
     },
   }),
   declare('fs.readFile', {
@@ -91,42 +94,42 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     // The session whose folder the file is in (#1209) is that machine's too
     route: project(undefined, (p, q) => ({ ...p, sessionId: q.stripMaybe(p.sessionId, 'The session the file belongs to') })),
     handler: async ({ projectId, path, sessionId }, { mgr }) => {
-      return mgr.files.readTextFile(projectId, path, sessionId)
+      return mgr.projects.files.readTextFile(projectId, path, sessionId)
     },
   }),
   declare('fs.move', {
     rights: 'everyday',
     route: project(),
     handler: async ({ projectId, from, toDir }, { mgr }) => {
-      return mgr.files.moveEntry(projectId, from, toDir)
+      return mgr.projects.files.moveEntry(projectId, from, toDir)
     },
   }),
   declare('fs.importFile', {
     rights: 'everyday',
     route: project(),
     handler: async ({ projectId, toDir, name, dataBase64 }, { mgr }) => {
-      return mgr.files.importFile(projectId, toDir, name, dataBase64)
+      return mgr.projects.files.importFile(projectId, toDir, name, dataBase64)
     },
   }),
   declare('fs.resolve', {
     rights: 'everyday',
     route: { kind: 'noRemote', key: 'projectId' },
     handler: async ({ projectId, path, purpose, sessionId }, { mgr }) => {
-      return { path: await mgr.files.resolveFile(projectId, path, purpose, sessionId) }
+      return { path: await mgr.projects.files.resolveFile(projectId, path, purpose, sessionId) }
     },
   }),
   declare('files.search', {
     rights: 'everyday',
     route: project(),
     handler: async ({ projectId, query, limit }, { mgr }) => {
-      return mgr.files.workspace(projectId).search(query, limit)
+      return mgr.projects.files.workspace(projectId).search(query, limit)
     },
   }),
   declare('projects.gitStatus', {
     rights: 'everyday',
     route: project(projectInfo),
     handler: async ({ projectId }, { mgr }) => {
-      return mgr.projectRegistry.projectGitStatus(projectId)
+      return mgr.projects.registry.projectGitStatus(projectId)
     },
   }),
 ]

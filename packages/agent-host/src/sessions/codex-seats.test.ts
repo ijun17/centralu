@@ -91,7 +91,7 @@ beforeEach(async () => {
   rt.refresh()
   mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   // Where an app made without a project goes (#1141): this test's ~/Centralu
-  mgr.projectCreation.useProjectsHome(() => join(root, 'Centralu'))
+  mgr.projects.creation.useProjectsHome(() => join(root, 'Centralu'))
   mgr.prLookup = async () => null
   mgr.apps.useExternalApps(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })

@@ -7,7 +7,6 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { projectsHome } from '../projects/project-folder.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { itSymlink } from '../link.test-helpers.js'
@@ -39,7 +38,7 @@ beforeEach(() => {
   const adapters = new Map<ToolName, CrossAdapter>([['claude', claude]])
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
   mgr = new HostSessionManager(store, agents, (e) => events.push(e))
-  mgr.projectCreation.useProjectsHome(() => projectsHome(process.platform, home, { USERPROFILE: home }))
+  mgr.projects.creation.useProjectsHome(() => mgr.projects.projectsHome(process.platform, home, { USERPROFILE: home }))
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)
 })
@@ -122,7 +121,7 @@ describe('projects.create', () => {
 
   it('is refused without a parent on a host that was given no default location — a test never writes in a real home', async () => {
     const bare = new HostSessionManager(store, new Map(), () => {})
-    await expect(bare.projectCreation.createProject('x')).rejects.toThrow(/no default location/)
+    await expect(bare.projects.creation.createProject('x')).rejects.toThrow(/no default location/)
     await bare.tenure.disposeAll()
   })
 

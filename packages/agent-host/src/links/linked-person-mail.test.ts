@@ -40,7 +40,7 @@ function personOf(hub: Hub): MailPerson {
 async function rig() {
   const machine = await machineHost({ sessions: ['w1', 'c1'], fromHub: ['c1'], mail: true })
   const hub = await hubHost(machine.port, { mail: true, children: [remoteChild('c1')] })
-  await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
+  await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.mailHubs().length === 1 && machine.hubs.mailHubs()[0]!.you === 'm1')
   machine.store.settings.setAppSetting(startedByHubKey(C1), JSON.stringify({ id: hub.id, name: hub.name }))

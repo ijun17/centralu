@@ -22,7 +22,7 @@ async function linked() {
   // Its copy in the machine's checkout gives the name `w1` calls; the hub's runs (reverse-app-calls.test.ts)
   machine.apps!.plant(kit, 'p-remote', 'board')
   const hub = await hubHost(machine.port, { apps: true, children: [remoteChild('w1')] })
-  await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
+  await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
   hub.apps!.plant(kit, 'p-hub', 'board')
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.appsPeer(hub.id)?.answers === true)

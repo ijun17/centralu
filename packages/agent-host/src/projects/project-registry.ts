@@ -1,4 +1,4 @@
-import type { ProjectFiles } from './workspace/project-files.js'
+import type { ProjectFiles } from './workspace/port.js'
 import { basename } from 'node:path'
 import type { NormalizedEvent, ProjectInfo, SavedCommand, SessionInfo, ToolName } from '@cc/protocol'
 import { gitSummary } from '../dev-services/git.js'

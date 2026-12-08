@@ -901,7 +901,7 @@ describe('starting another agent in the same project', () => {
 
   it('a session of an untrusted project cannot start agents: no card, nothing started', async () => {
     const s = await session()
-    await w.mgr.projectRegistry.setProjectTrusted(w.caller.id, false)
+    await w.mgr.projects.registry.setProjectTrusted(w.caller.id, false)
     const r = await w.mgr.children.start(s, { task: 'x' })
     expect(!r.ok && r.error).toContain('not trusted')
     expect(agentCard(s)).toBeUndefined()

@@ -1,4 +1,4 @@
-import type { ProjectRegistry } from '../projects/project-registry.js'
+import type { ProjectRegistry, SessionProjects } from '../projects/port.js'
 import type { SessionCore } from './session-core.js'
 import type { SessionTexts } from './session-texts.js'
 import { parseJson } from '../kernel/json.js'
@@ -30,6 +30,7 @@ export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
  */
 export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEvent' | 'store'> &
   Pick<ProjectRegistry, 'trustGate'> &
+  { readonly projects: Pick<SessionProjects, 'matchProjects'> } &
   { readonly sessionTexts: SessionTexts } &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
@@ -181,6 +182,7 @@ export class SessionAppWiring {
         return { id: m.id, kind: m.kind, projectId: m.projectId }
       },
       projects: () => this.host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name })),
+      matchProjects: this.host.projects.matchProjects,
       ...(opts?.toolListWaitMs !== undefined ? { toolListWaitMs: opts.toolListWaitMs } : {}),
     })
     /*

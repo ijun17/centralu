@@ -33,7 +33,7 @@ async function world(o: { hubApps?: boolean; mail?: true } = {}) {
   const machine = await machineHost({ sessions: ['w1', 'w2', 'w3'], apps: true, ...(o.mail ? { mail: o.mail } : {}) })
   machine.apps!.plant(kit, 'p-remote', 'board')
   const hub = await hubHost(machine.port, { ...(o.hubApps !== false ? { apps: true } : {}), ...(o.mail ? { mail: o.mail } : {}), children: [child] })
-  await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
+  await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
   hub.apps?.plant(kit, 'p-hub', 'board')
   await eventually(() => hub.machine().status === 'connected')
   if (o.hubApps !== false) await eventually(() => machine.hubs.appsPeer(hub.id)?.answers === true)
@@ -119,7 +119,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     [
       'its project there is no longer trusted',
       async (hub: World['hub']) => {
-        await hub.mgr.projectRegistry.setProjectTrusted('p-hub', false)
+        await hub.mgr.projects.registry.setProjectTrusted('p-hub', false)
         hub.apps!.rt.refresh()
       },
     ],

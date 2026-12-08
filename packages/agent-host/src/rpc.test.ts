@@ -52,8 +52,6 @@ const WHOLE_HOST_CONTEXT = [
   'agent-host/src/rpc/machines/rpc.ts',
   'agent-host/src/rpc/mail/rpc.ts',
   'agent-host/src/rpc/preferences/rpc.ts',
-  'agent-host/src/projects/rpc.ts',
-  'agent-host/src/projects/workspace/rpc.ts',
   'agent-host/src/rpc/terminal/rpc.ts',
   'agent-host/src/rpc/tools.ts',
   'agent-host/src/rpc/updates/rpc.ts',
@@ -281,7 +279,7 @@ describe('agents.detect and the setup actions', () => {
 /** Parameters are parsed once, in the dispatcher: a call that fails validation answers the schema's own error and runs nothing */
 describe('parameters at the boundary', () => {
   const calls: string[] = []
-  const mgr = { inputs: { interrupt: () => void calls.push('interrupt') }, projectRegistry: { listProjects: () => [] } } as unknown as HostSessionManager
+  const mgr = { inputs: { interrupt: () => void calls.push('interrupt') }, projects: { registry: { listProjects: () => [] } } } as unknown as HostSessionManager
   const rpc = createRpcHandler(mgr, new Map())
   const messageOf = (schemaName: 'agents.interrupt', params: unknown) => {
     const r = RpcMethods[schemaName].params.safeParse(params)

@@ -1,5 +1,5 @@
 import type { HousekeepingTexts } from '../../sessions/archive/index.js'
-import type { TrustTexts } from '../../projects/trust-flow.js'
+import type { TrustTexts } from '../../projects/port.js'
 import { cardDenied, cardWithdrawn } from '../../kernel/tool-answers.js'
 import type { AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
 import { APP_TRUST_TEXTS, APP_UPKEEP_TEXTS } from './app-texts.js'

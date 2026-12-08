@@ -1,18 +1,34 @@
 import { declare, ack, type Declaration } from '../rpc/declare.js'
-import type { WholeHostContext } from '../rpc/whole-host.js'
+import type { CommandRunner } from '../dev-services/commands.js'
+import type { TerminalService } from '../dev-services/terminal.js'
+import type { ExternalApps } from '../apps/external/runtime.js'
+import type { DeleteOutlook, SessionProjects } from './port.js'
 import { project, MERGE, fields, projectInfo } from '../links/routes.js'
 import { isObj } from '../kernel/json-value.js'
 import { RpcMethods } from '@cc/protocol'
 
 /** The RPC methods of projects (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+/**
+ * What the handlers reach: the projects, and what a project's add, delete or trust change tells besides (the services of
+ * rpc/whole-host.ts `RpcServices` it names; that file takes the assembly, which builds this module)
+ */
+type ProjectsContext = {
+  mgr: { readonly projects: Pick<SessionProjects, 'registry' | 'creation' | 'deletion' | 'files'> }
+  externalApps?: Pick<ExternalApps, 'refresh'>
+  terminals?: Pick<TerminalService, 'closeCwd'>
+  commands?: Pick<CommandRunner, 'stopCwd' | 'stopDropped'>
+  settleDeletedProjects?: () => Promise<void>
+  deleteOutlook?: DeleteOutlook
+}
+
+export const DECLARATIONS: readonly Declaration<ProjectsContext>[] = [
   declare('projects.add', {
     rights: 'asks',
     route: { kind: 'machine', result: projectInfo },
     // The Assistant's add_project registers through the same `addProject` and apps refresh (#1220, `registerFolder`)
     handler: async (p, { mgr, externalApps }) => {
-      const info = await mgr.projectCreation.addProject(p.path)
+      const info = await mgr.projects.creation.addProject(p.path)
       externalApps?.refresh()
       return info
     },
@@ -21,14 +37,14 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     rights: 'everyday',
     // What a folder there is (#1220), read by that machine's host; a project already kept for it named in the hub's terms
     route: { kind: 'machine', result: fields({ project: (p, q) => (isObj(p) ? { ...p, id: q.maybeId(p.id) } : p) }) },
-    handler: async (p, { mgr }) => mgr.projectCreation.inspectFolder(p.path),
+    handler: async (p, { mgr }) => mgr.projects.creation.inspectFolder(p.path),
   }),
   declare('projects.create', {
     rights: 'asks',
     // Made by the host of the machine the project lives on, in its own home and path terms (#515)
     route: { kind: 'machine', result: projectInfo },
     handler: async ({ name, parent, source }, { mgr, externalApps }) => {
-      const info = await mgr.projectCreation.createProject(name, parent, source)
+      const info = await mgr.projects.creation.createProject(name, parent, source)
       externalApps?.refresh()
       return info
     },
@@ -37,7 +53,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     rights: 'everyday',
     route: { kind: 'machine' },
     handler: async ({ name, parent, source }, { mgr }) => {
-      return mgr.projectCreation.projectCreatePreview(name, parent, source)
+      return mgr.projects.creation.projectCreatePreview(name, parent, source)
     },
   }),
   declare('projects.delete', {
@@ -52,11 +68,11 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
        */
       let cwd: string | null = null
       try {
-        cwd = mgr.projectRegistry.cwdOf(projectId)
+        cwd = mgr.projects.registry.cwdOf(projectId)
       } catch {
         // No such project — nothing to clean up
       }
-      await mgr.projectDeletion.deleteProject(projectId)
+      await mgr.projects.deletion.deleteProject(projectId)
       if (cwd !== null) {
         terminals?.closeCwd(cwd)
         commands?.stopCwd(cwd)
@@ -79,7 +95,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     route: project(),
     handler: async ({ projectId, trusted }, { mgr, externalApps }) => {
       // The toggle answers at once; the project's idle sessions restart behind it (#663)
-      void mgr.projectRegistry.setProjectTrusted(projectId, trusted).catch((err) => console.error('[sessions] restarting for a trust change failed:', err))
+      void mgr.projects.registry.setProjectTrusted(projectId, trusted).catch((err) => console.error('[sessions] restarting for a trust change failed:', err))
       externalApps?.refresh()
       return { ok: true as const }
     },
@@ -87,7 +103,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
   declare('projects.reorder', {
     rights: 'everyday',
     route: MERGE,
-    handler: async (p, { mgr }) => mgr.projectRegistry.reorderProjects(p.orderedIds),
+    handler: async (p, { mgr }) => mgr.projects.registry.reorderProjects(p.orderedIds),
   }),
   declare('projects.setCommands', {
     rights: 'asks',
@@ -95,25 +111,25 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     handler: async ({ projectId, commands: saved }, { commands, mgr }) => {
       // A run whose command leaves the list loses the only Stop on screen: it ends first, or the list stays (#2472).
       // Trimmed, as the registry stores a command
-      await commands?.stopDropped(mgr.projectRegistry.cwdOf(projectId), new Set(saved.map((c) => c.command.trim())))
-      return mgr.projectRegistry.setProjectCommands(projectId, saved)
+      await commands?.stopDropped(mgr.projects.registry.cwdOf(projectId), new Set(saved.map((c) => c.command.trim())))
+      return mgr.projects.registry.setProjectCommands(projectId, saved)
     },
   }),
   declare('projects.setWorktreeSetup', {
     rights: 'asks',
     route: project(),
-    handler: async ({ projectId, setup }, { mgr }) => ack(mgr.projectRegistry.setWorktreeSetup(projectId, setup)),
+    handler: async ({ projectId, setup }, { mgr }) => ack(mgr.projects.registry.setWorktreeSetup(projectId, setup)),
   }),
   declare('projects.list', {
     rights: 'everyday',
     route: MERGE,
     raw: true,
-    handler: async (_p: unknown, { mgr }) => mgr.projectRegistry.listProjects(),
+    handler: async (_p: unknown, { mgr }) => mgr.projects.registry.listProjects(),
   }),
   declare('projects.origin', {
     rights: 'everyday',
     // A remote address, nothing of this machine's ids in it
     route: project(),
-    handler: async (p, { mgr }) => ({ origin: await mgr.files.projectOrigin(p.projectId) }),
+    handler: async (p, { mgr }) => ({ origin: await mgr.projects.files.projectOrigin(p.projectId) }),
   }),
 ]

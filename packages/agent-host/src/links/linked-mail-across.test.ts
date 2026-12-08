@@ -34,7 +34,7 @@ const replyTo = (host: Hub | Machine, to: string, mailId: string) => host.store.
 async function rig(o: { hubName?: string } = {}) {
   const machine = await machineHost({ sessions: ['w1', 'c1'], fromHub: ['c1'], mail: true })
   const hub = await hubHost(machine.port, { mail: true, children: [remoteChild('c1')], ...(o.hubName ? { name: o.hubName } : {}) })
-  await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
+  await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.mailHubs().length === 1 && machine.hubs.mailHubs()[0]!.you === 'm1')
   // Mail to the machine goes once it answered the hub's offer on this connection
@@ -176,7 +176,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
   // Design §5.7: only new mail to a session of an untrusted project fails, with its reason; mail out of one is sent as any
   it('mail to a session of an untrusted project across is refused with the reason, and mail out of it goes', async () => {
     const { machine, hub } = await rig()
-    await machine.mgr.projectRegistry.setProjectTrusted('p-remote', false)
+    await machine.mgr.projects.registry.setProjectTrusted('p-remote', false)
     expect((await tool(machine, W1, 'send', { to: `hub-mac.${H1}`, text: 'hello', needsReply: true })).text).toMatch(/^Sent to /)
     const r = await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'hello back', needsReply: true })
     expect(r).toEqual({ text: expect.stringMatching(/^Not sent: ".+" \(m1\.[0-9a-f]{8}\) is in a project the person does not trust on Remote box\.$/), isError: true })

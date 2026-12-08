@@ -1,15 +1,12 @@
 import { errorMessage } from '@cc/protocol'
 import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName, UpdateStatus, UsageHistory, UsageHistoryBy } from '@cc/protocol'
-import type { ProjectLookupTexts } from '../../projects/project-lookup.js'
+import type { ProjectCreation, ProjectLookupTexts, ProjectRegistry, SessionProjects, TrustAnswer, TrustRequest } from '../../projects/port.js'
 import type { HandoffRefused, HandoffResult, HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
 import type { AssistantProposals } from './assistant-proposals.js'
-import type { ProjectCreation } from '../../projects/project-creation.js'
-import type { ProjectRegistry } from '../../projects/project-registry.js'
 import type { SessionTexts } from '../session-texts.js'
 import type { MachineAnswer, MachineRequest } from '../machine-flow.js'
 import type { PreferencesAnswer, PreferencesRequest } from '../preferences-flow.js'
-import type { TrustAnswer, TrustRequest } from '../../projects/trust-flow.js'
 import type { AppUpkeepAnswer, AppUpkeepRequest } from '../app-upkeep-flow.js'
 import { staleSessionHint } from '../stale-session-id.js'
 import { hinted, readable } from '../session-reads.js'
@@ -37,6 +34,7 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'cr
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
   readonly store: Store
   readonly meta: SessionCore['meta']
+  readonly projects: Pick<SessionProjects, 'listedProject'>
   readonly proposals: Pick<AssistantProposals, 'proposeMcpServer' | 'proposeSkill'>
   /** The links to other machines, once wired (`useLinkedReader`), else null */
   linkedReader(): LinkedSessions | null

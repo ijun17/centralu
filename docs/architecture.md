@@ -162,7 +162,7 @@ on the map's `STRICT` list (a base layer's reach up: the `BLIND` list, whole or 
   modules pass each other) and `index.ts` (those types, `wire()` and the module's RPC declarations, `DECLARATIONS`, which
   `rpc.ts` gathers; lint refuses `export *` and anything else there). A test outside the module keeps to it too; a test that
   starts the whole host takes the assembly's test builder, `host-session-manager.ts`, and one outside a module may take the
-  test helpers the module names (`testDoor`: the session core's three, the linked machines' reader of sessions/remote). The files that build a module (`builtBy`: for the
+  test helpers the module names (`testDoor`: the session core's three, the linked machines' reader of sessions/remote, the projects' helpers and registry). The files that build a module (`builtBy`: for the
   session core, `sessions/manager.ts` and `main.ts`) reach inside it until the assembly is one place. The base layers have no
   front door: what they hold is shared small types and helpers.
 - `sub-module-siblings`: a sub-module uses its parent freely; its siblings reach it only through the parent.
@@ -171,7 +171,9 @@ on the map's `STRICT` list (a base layer's reach up: the `BLIND` list, whole or 
 - `base-blind-to-modules` (for the store, `store-blind-to-modules`): a base layer takes no module above it.
 
 A cycle between modules counts each module's `port.ts` as a node of its own, so two modules using each other's port (a
-session sends mail, mail wakes a session) is no cycle; a sub-module counts as its parent. `docs/generated/module-graph.md`
+session sends mail, mail wakes a session) is no cycle; a sub-module counts as its parent. The file rule `no-circular` skips a
+cycle through a module's `port.ts` that has a type-only import, and refuses one whose imports are all values, which runs when
+its files load. `docs/generated/module-graph.md`
 (`pnpm docs:modules`) lists the imports between modules, the rules' findings and the cycles: a test fails while it is stale
 or when a row grows past main's.
 

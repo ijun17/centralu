@@ -3,7 +3,7 @@ import type { LaunchDemands, ToolName } from '@cc/protocol'
 import { launchRefusal } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { registeredTool } from '../adapters/registry.js'
-import type { ProjectRegistry } from '../projects/project-registry.js'
+import type { ProjectRegistry } from '../projects/port.js'
 
 /**
  * What the tool registry reaches of the session manager (#1143), typed as the manager declares each member. The

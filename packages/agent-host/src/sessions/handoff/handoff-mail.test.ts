@@ -57,8 +57,8 @@ type Host = ReturnType<typeof host>
 
 /** A parent in a trusted project that may start agents without a card */
 async function parentOf(h: Host) {
-  const project = await h.mgr.projectCreation.addProject(root)
-  await h.mgr.projectRegistry.setProjectTrusted(project.id, true)
+  const project = await h.mgr.projects.creation.addProject(root)
+  await h.mgr.projects.registry.setProjectTrusted(project.id, true)
   const parent = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
   h.mgr.sessionSettings.rename(parent, 'Planner')
   return { project: project.id, parent }

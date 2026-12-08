@@ -56,7 +56,7 @@ const store = new Store(values.db!)
 const adapters = values.agent === 'replay' ? replayAdapters() : scriptedAdapters()
 const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e), () => null)
 // A new project's ~/Centralu (#515) is the one in this host's temporary HOME, never the home of whoever runs the suite
-mgr.projectCreation.useProjectsHome(() => projectsHome(process.platform, process.env.HOME!))
+mgr.projects.creation.useProjectsHome(() => projectsHome(process.platform, process.env.HOME!))
 let up = false
 const toScreens = (f: Parameters<HostServer['pushTerminal']>[0]) => {
   if (up) server.pushTerminal(f)

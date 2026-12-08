@@ -14,7 +14,7 @@ import {
 import { asObj } from '../../kernel/json-value.js'
 import type { Store } from '../../dev-services/store.js'
 import { gitSummary, gitRevParse, type GitIn } from '../../dev-services/git.js'
-import type { ProjectFiles } from '../../projects/workspace/project-files.js'
+import type { ProjectFiles } from '../../projects/workspace/port.js'
 import {
   gitBranchDelete,
   gitWorktreeAdd,

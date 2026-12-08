@@ -32,13 +32,13 @@ describe('auto Centralu boundaries (#603)', () => {
     w.mgr.children.start(id, { task: 'check' })
 
   it("does not open the project-trust gate under auto: trust is the person's alone (#2643)", async () => {
-    await w.mgr.projectRegistry.setProjectTrusted(w.caller.id, false)
+    await w.mgr.projects.registry.setProjectTrusted(w.caller.id, false)
     // Until its row is saved, a new session's preset is only in `starting` (#1638)
     w.mgr.apps.starting.set('unborn-auto', { permissionPreset: 'auto', role: 'session' })
     const refusal = `Project "${w.caller.name}" is not trusted, so attaching apps is refused — the person can trust it from the project menu. ${ASK_THE_PERSON}`
-    expect(w.mgr.projectRegistry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBe(refusal)
-    await w.mgr.projectRegistry.setProjectTrusted(w.caller.id, true)
-    expect(w.mgr.projectRegistry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBeNull()
+    expect(w.mgr.projects.registry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBe(refusal)
+    await w.mgr.projects.registry.setProjectTrusted(w.caller.id, true)
+    expect(w.mgr.projects.registry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBeNull()
   })
 
   /*

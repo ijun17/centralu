@@ -93,8 +93,8 @@ const named = (name: string) => mgr.table.listSessions().filter((s) => s.name ==
  * A target within the Assistant's preset goes without a card (#1509); one above it asks
  */
 async function world(preset: 'ask' | 'auto' = 'ask', targetPreset: 'ask' | 'auto' = 'ask') {
-  const project = await mgr.projectCreation.addProject(root)
-  mgr.projectRegistry.setProjectTrusted(project.id, true)
+  const project = await mgr.projects.creation.addProject(root)
+  mgr.projects.registry.setProjectTrusted(project.id, true)
   const target = (await mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: targetPreset, model: 'opus' })).id
   mgr.sessionSettings.rename(target, 'Long run')
   await mgr.inputs.send(target, 'Build the parser')

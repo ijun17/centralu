@@ -81,6 +81,20 @@ function moduleRules(map, files) {
 }
 
 /**
+ * Cycles between files. Each module's port.ts is a node of its own (docs/architecture.md §2), so a cycle through one is
+ * skipped; one whose imports are all values runs when its files load, and is refused through a port too. The cruiser judges a
+ * cycle's steps one condition at a time, so the skip cannot ask that the step into the port be the type-only one: a cycle
+ * through a port with any type-only step is skipped (dependency-cruiser.test.ts holds the three cases)
+ */
+function noCircular(map) {
+  const ports = exactly(map.modules.filter((m) => m.home && !m.open).map((m) => map.doorOf(m.id)[0]))
+  return [
+    { name: 'no-circular', severity: 'error', from: {}, to: { circular: true, viaOnly: { pathNot: ports } } },
+    { name: 'no-circular', severity: 'error', from: {}, to: { circular: true, via: { path: ports }, viaOnly: { dependencyTypesNot: ['type-only'] } } },
+  ]
+}
+
+/**
  * sessions/remote reaches the links through their port only (links/link-port.ts): an act through the router's rewrite, a read
  * in a machine's terms. Its declaration names a route (links/routes.ts), as every module's does
  */
@@ -99,7 +113,7 @@ module.exports = {
   forbidden: [
     ...moduleRules(MAP, hostFiles()),
     remoteThroughLinkPort(MAP, hostFiles()),
-    { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
+    ...noCircular(MAP),
     {
       name: 'no-orphans',
       comment: 'A file nobody uses gets deleted. The only exception is something used in a way other than an import.',
@@ -283,3 +297,4 @@ module.exports = {
 // For the rules' tests, out of the copy dependency-cruiser clones (a function cannot be cloned)
 Object.defineProperty(module.exports, 'moduleRules', { value: moduleRules, enumerable: false })
 Object.defineProperty(module.exports, 'remoteThroughLinkPort', { value: remoteThroughLinkPort, enumerable: false })
+Object.defineProperty(module.exports, 'noCircular', { value: noCircular, enumerable: false })

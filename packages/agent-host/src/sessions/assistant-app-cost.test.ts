@@ -9,6 +9,7 @@ import type { Obj } from '../kernel/json-value.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
 import { servedDefinitions } from '../tools/tool-cost.js'
 import { APP_CALL_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
+import { PROJECT_HELPERS } from '../projects/projects.test-helpers.js'
 
 /**
  * What a session's tool list costs as it gets more apps (#1205, #2231). Since #1141 every trusted project's root app was its
@@ -87,6 +88,7 @@ function world(rootApps: number, extra: FakeApp[] = []): World {
       throw new Error('the Assistant passed the project-trust gate')
     },
     projects: () => projects,
+    matchProjects: PROJECT_HELPERS.matchProjects,
   }))
   const w = { hub, access, apps, projects }
   worlds.push(w)

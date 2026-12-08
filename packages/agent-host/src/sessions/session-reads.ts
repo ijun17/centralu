@@ -1,9 +1,8 @@
-import type { ProjectRegistry } from '../projects/project-registry.js'
+import type { ProjectRegistry, SessionProjects } from '../projects/port.js'
 import type { SessionTexts } from './session-texts.js'
 import { blockedOnQuestion, isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { RecallHit, SessionReads } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import { listedProject } from '../projects/listed-project.js'
 import { staleSessionHint } from './stale-session-id.js'
 import { dedupeNearbyHits, windowAround, windowAroundLines } from './snippet.js'
 import { asPredecessor, budgetOf, fitLines, sessionLines, type SessionLine } from './session-lines.js'
@@ -24,6 +23,7 @@ export type SessionReadsHost = Pick<ProjectRegistry, 'projectTrusted'> &
   {
     readonly store: Store
     readonly meta: SessionCore['meta']
+    readonly projects: Pick<SessionProjects, 'listedProject'>
   }
 
 /**
@@ -46,7 +46,7 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
   /** Said on every row of a project nobody trusted (#984): its text may be planted */
   const NOT_TRUSTED = host.sessionTexts.notTrusted
   const markedProject = (projectId: string | null, names: Map<string, string>) =>
-    listedProject(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && !host.projectTrusted(projectId) ? NOT_TRUSTED : '')
+    host.projects.listedProject(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && !host.projectTrusted(projectId) ? NOT_TRUSTED : '')
   const untrustedMark = () => (id: string) => !host.projectTrusted(id)
   const readError = (id: string) => hinted(host.sessionTexts.notReadable(id), staleSessionHint(host, id, readable, () => true, 'read'))
 

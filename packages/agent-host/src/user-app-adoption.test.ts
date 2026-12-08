@@ -79,7 +79,7 @@ function startHost(): void {
   emitted = []
   mgr = new HostSessionManager(store, new Map<ToolName, AgentAdapter>(), (e) => emitted.push(e))
   mgr.apps.useExternalApps(rt)
-  adoption = new UserAppAdoption({ rt, store, sessionsMoved: (ids, pid) => mgr.projectRegistry.sessionsMovedToProject(ids, pid), changed: () => changed++ })
+  adoption = new UserAppAdoption({ rt, store, sessionsMoved: (ids, pid) => mgr.projects.registry.sessionsMovedToProject(ids, pid), changed: () => changed++ })
 }
 
 beforeEach(async () => {
@@ -259,7 +259,7 @@ describe('a user-folder app becomes a project in place', () => {
     const before = { projects: store.projects.listProjects().length, adopted: store.settings.appSetting(ADOPTED_USER_APPS_KEY) }
     expect(await adoption.run()).toBe(0)
     expect(store.projects.listProjects()).toHaveLength(before.projects)
-    await mgr.projectDeletion.deleteProject(project()!.id)
+    await mgr.projects.deletion.deleteProject(project()!.id)
     rt.refresh()
     expect(await adoption.run()).toBe(0)
     expect(project()).toBeUndefined()
@@ -268,7 +268,7 @@ describe('a user-folder app becomes a project in place', () => {
   })
 
   it('a different folder made later under the same name is a new app, and is registered', async () => {
-    await mgr.projectDeletion.deleteProject(project()!.id)
+    await mgr.projects.deletion.deleteProject(project()!.id)
     rmSync(appDir(), { recursive: true })
     plantUserApp('notes')
     rt.refresh()
@@ -282,7 +282,7 @@ describe('a user-folder app becomes a project in place', () => {
    * deleted project's and left it out. Windows and macOS do not hand the id out again at once, so the reuse is made here
    */
   it("a folder made later under the same name is new even when it has the old folder's file id, as on ext4", async () => {
-    await mgr.projectDeletion.deleteProject(project()!.id)
+    await mgr.projects.deletion.deleteProject(project()!.id)
     // The deleted project's folder stays out
     rt.refresh()
     expect(await adoption.run()).toBe(0)
@@ -310,7 +310,7 @@ describe('a user-folder app becomes a project in place', () => {
     expect(rt.runs(old).map((r) => r.id)).toEqual(rt.runs(now).map((r) => r.id))
     expect(rt.resolve({ projectId: null, appId: 'helper' })).toEqual({ projectId: store.projects.listProjects().find((p) => p.name === 'helper')!.id, appId: 'helper' })
     // Deleting the project ends it
-    await mgr.projectDeletion.deleteProject(now.projectId)
+    await mgr.projects.deletion.deleteProject(now.projectId)
     rt.refresh()
     expect(rt.exists(old)).toBe(false)
     expect(rt.resolve(old)).toEqual(old)
@@ -600,7 +600,7 @@ describe('a deleted project gives its folder back', () => {
     const pid = helperProject()
     mkdirSync(join(dataRoot, 'app-data', pid, 'helper'), { recursive: true })
     writeFileSync(join(dataRoot, 'app-data', pid, 'helper', 'state.json'), 'project data')
-    await mgr.projectDeletion.deleteProject(pid)
+    await mgr.projects.deletion.deleteProject(pid)
     rt.refresh()
     // Another folder of the same name, made by hand meanwhile, with data of its own: it carries no mark of the adoption
     rmSync(helperDir(), { recursive: true })
@@ -623,7 +623,7 @@ describe('a deleted project gives its folder back', () => {
     const retrying = new UserAppAdoption({ rt, store, sessionsMoved: () => {}, changed: () => {}, retryMs: 20 })
     // The session archive folder cannot be made (a file holds its name): the folder cannot move, as one in use on Windows cannot
     writeFileSync(join(dataRoot, 'app-trash'), 'in the way')
-    await mgr.projectDeletion.deleteProject(helperProject())
+    await mgr.projects.deletion.deleteProject(helperProject())
     rt.refresh()
     expect(await retrying.run()).toBe(0)
     expect(existsSync(join(helperDir(), MANIFEST_FILE))).toBe(true)
@@ -636,7 +636,7 @@ describe('a deleted project gives its folder back', () => {
   it('does nothing before the host is ready; its first run, once ready, gives back what is waiting', async () => {
     // A new host on its way up: a swap may still hand back to the build serving now, so nothing moves yet
     const early = new UserAppAdoption({ rt, store, sessionsMoved: () => {}, changed: () => {} })
-    await mgr.projectDeletion.deleteProject(helperProject())
+    await mgr.projects.deletion.deleteProject(helperProject())
     rt.refresh()
     await early.settle()
     expect(existsSync(join(helperDir(), MANIFEST_FILE))).toBe(true)

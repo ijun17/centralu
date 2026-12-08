@@ -31,7 +31,7 @@ export const MODULES = [
   { id: 'sessions/worktree', home: 'src/sessions/worktree/' },
   { id: 'sessions/assistant', home: 'src/sessions/assistant/' },
   { id: 'sessions/remote', home: 'src/sessions/remote/', testDoor: ['src/sessions/remote/linked-reader.test-helpers.ts'] },
-  { id: 'projects', home: 'src/projects/' },
+  { id: 'projects', home: 'src/projects/', testDoor: ['src/projects/projects.test-helpers.ts'] },
   { id: 'projects/workspace', home: 'src/projects/workspace/' },
   { id: 'mail', home: 'src/mail/', files: ['src/links/mail-peers.ts', 'src/links/mail-switch.ts', 'src/rpc/mail/rpc.ts', 'src/sessions/hub-sender.ts', 'src/sessions/mail-accept.ts', 'src/sessions/mail-sessions.ts'] },
   { id: 'apps', home: 'src/apps/', also: ['app-runtime/src/'], files: ['src/app-change-events.ts', 'src/app-home-view.ts', 'src/app-list-events.ts', 'src/app-permission-book.ts', 'src/app-run-ledger.ts', 'src/app-view-source.ts', 'src/inline-views.ts', 'src/links/apps-across.ts', 'src/links/linked-app-calls.ts', 'src/links/linked-apps.ts', 'src/links/linked-views.ts', 'src/rpc/apps/rpc.ts', 'src/sessions/app-access.ts', 'src/sessions/app-call-bounds.ts', 'src/sessions/app-lookup.ts', 'src/sessions/app-results.ts', 'src/sessions/app-sessions.ts', 'src/sessions/app-upkeep-flow.ts', 'src/sessions/linked-session-apps.ts', 'src/sessions/session-apps.ts', 'src/user-app-adoption.ts', 'src/view-handover.ts', 'src/views/csp.ts', 'src/views/drag-relay.ts', 'src/views/home-view.ts', 'src/views/origin-ports.ts', 'src/views/proxy-page.ts', 'src/views/view-document.ts', 'src/views/view-host.ts'] },
@@ -47,7 +47,7 @@ export const MODULES = [
 ]
 
 /** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */
-export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant']
+export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace']
 
 /**
  * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; one with `to`, its

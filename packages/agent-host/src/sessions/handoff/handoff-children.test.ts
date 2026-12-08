@@ -53,8 +53,8 @@ function host(updateResume?: UpdateResumeFolder) {
 
 /** A parent in a trusted project that may start agents without a card */
 async function parentOf(h: ReturnType<typeof host>, preset: 'ask' | 'auto' = 'ask') {
-  const project = await h.mgr.projectCreation.addProject(root)
-  h.mgr.projectRegistry.setProjectTrusted(project.id, true)
+  const project = await h.mgr.projects.creation.addProject(root)
+  h.mgr.projects.registry.setProjectTrusted(project.id, true)
   const parent = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: preset })).id
   h.mgr.sessionSettings.rename(parent, 'Planner')
   return { project: project.id, parent }
@@ -227,8 +227,8 @@ describe('a handoff moves the live children to the new session (#693)', () => {
 
   it('says in the note what the new session can do with a session it did not start', async () => {
     const h = host()
-    const project = await h.mgr.projectCreation.addProject(root)
-    h.mgr.projectRegistry.setProjectTrusted(project.id, true)
+    const project = await h.mgr.projects.creation.addProject(root)
+    h.mgr.projects.registry.setProjectTrusted(project.id, true)
     /*
      * A session under it that it did not start: a row an older build's worktree manager left (#561 part 3). Before #1948 an auto session also
      * reached one by agent_session send; mail to a session it did not start is mail now (docs/plans/mailbox.md §10.6.6)

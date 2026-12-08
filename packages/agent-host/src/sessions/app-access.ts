@@ -6,8 +6,7 @@ import type { AppSessionKey, OnDemandApps, SessionAppsHub } from './session-apps
 import { withTimeout } from '../timing.js'
 import type { SettingsRecords } from '../dev-services/store/settings.js'
 import { LinkedApps } from '../links/linked-apps.js'
-import { matchProjects } from '../projects/project-match.js'
-import type { ProjectChoice } from '../projects/project-lookup.js'
+import type { ProjectChoice, SessionProjects } from '../projects/port.js'
 
 /**
  * Apps beyond a session's own project, on demand (#371 part A): `app` find and an `app` call. A session reaches further
@@ -55,6 +54,8 @@ export type AppAccessDeps = {
   /** The session as decision 4 sees it, or null for one that gets no apps at all (a session an app stood up) */
   session(sessionId: string): AppSessionKey | null
   projects(): readonly { id: string; name: string }[]
+  /** A project named by a start, among a linked machine's (`matchProjects`) */
+  matchProjects: SessionProjects['matchProjects']
   /** How long to wait for an app's tool list when it is attached (the hub's own cap by default) */
   toolListWaitMs?: number
 }
@@ -288,7 +289,7 @@ export class AppAccess implements OnDemandApps {
        * as a start names it (`matchProjects`): `<machine>/<project>`, its qualified id, or its name alone when no other machine has one
        */
       const p = this.deps.projects().find((x) => x.id === project) ?? this.deps.projects().find((x) => x.name === project)
-      const there = p ? [] : matchProjects(project, this.deps.hub.opts.linked?.projects(sessionId) ?? [])
+      const there = p ? [] : this.deps.matchProjects(project, this.deps.hub.opts.linked?.projects(sessionId) ?? [])
       if (there.length > 1) {
         return { ok: false, error: this.deps.texts.appProjectAmbiguous(project, there.map((t) => ({ name: t.name, id: t.id, machine: t.machine }))) }
       }

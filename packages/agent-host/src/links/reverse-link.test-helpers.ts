@@ -154,7 +154,7 @@ export async function machineHost(
     })
   let server: HostServer = serve(0)
   const port = await server.listen()
-  await host.mgr.projectRegistry.setProjectTrusted('p-remote', true)
+  await host.mgr.projects.registry.setProjectTrusted('p-remote', true)
   let closed = false
   const close = async () => {
     if (closed) return

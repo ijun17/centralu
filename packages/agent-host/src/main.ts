@@ -80,7 +80,6 @@ import { LinkedHubs } from './links/linked-hubs.js'
 import { ReverseCallTable } from './links/reverse-calls.js'
 import { LinkedApps } from './links/linked-apps.js'
 import { appsBackNotice, appsBackOn, appsPeers, appsReverse, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from './links/apps-across.js'
-import { projectsHome } from './projects/project-folder.js'
 import { flagSetting } from './dev-services/store/settings.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
 import { PtyBroker, brokerPtyModule, personOpener } from './dev-services/broker-pty.js'
@@ -413,7 +412,7 @@ const mgr = new HostSessionManager(
   },
 )
 // A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests
-mgr.projectCreation.useProjectsHome(() => projectsHome())
+mgr.projects.creation.useProjectsHome(() => mgr.projects.projectsHome())
 /*
  * The external app runtime (M4 A). Startup **only scans** — an app process starts only the first
  * time it is needed (performance budget: zero app processes at idle, even with 5 apps installed).
@@ -461,7 +460,7 @@ const projectNameHere = (id: string): string => store.projects.listProjects().fi
 const userAppAdoption = new UserAppAdoption({
   rt: externalApps,
   store,
-  sessionsMoved: (ids, projectId) => mgr.projectRegistry.sessionsMovedToProject(ids, projectId),
+  sessionsMoved: (ids, projectId) => mgr.projects.registry.sessionsMovedToProject(ids, projectId),
   changed: () => events.push({ type: 'projects_changed' }),
 })
 /*
@@ -485,7 +484,7 @@ const terminals = new TerminalService(screens.push, ptyBroker ? brokerPtyModule(
 const commandRuns = new CommandRunner(screens.push)
 // The terminals and Run commands a linked hub's update ended come back (#1902), before any screen asks for them
 restartEnded(mgr.tenure.takeUpdateEnded(), {
-  projectFolders: new Set(store.projects.listProjects().map((p) => mgr.projectRegistry.cwdOf(p.id))),
+  projectFolders: new Set(store.projects.listProjects().map((p) => mgr.projects.registry.cwdOf(p.id))),
   terminals,
   runs: commandRuns,
   log: (line) => console.error(line),
@@ -752,7 +751,7 @@ mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
 // Grid panels of a linked machine's apps are kept while that machine, and a project app's project, are known (#82)
 mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
 // The Assistant reaches every linked machine's sessions too, each through its own machine (#82 phase 4)
-mgr.useLinkedReader((texts) => mgr.remote.reader(linkPort(() => links.all(), (method, params) => router.handle(method, params)), { texts }))
+mgr.useLinkedReader((texts) => mgr.remote.reader(linkPort(() => links.all(), (method, params) => router.handle(method, params)), { texts, listedProject: mgr.projects.listedProject }))
 // The Assistant's list_machines reads the list Settings shows (#1220)
 mgr.useMachineList(() => links.list())
 // And changes them, behind the person's card where it matters (#1219)
@@ -911,7 +910,7 @@ const server = new HostServer({
   onClientGone: (client) => {
     views.holderGone(client)
     // The folders only that window had open stop being watched (#842 item 6)
-    mgr.files.forgetWatchHolder(client)
+    mgr.projects.files.forgetWatchHolder(client)
     // A window told to relaunch closing is its relaunch; one that had not answered is one less to wait for (#665)
     updateApply.clientGone(client)
     // A hub that offered on that connection is not reachable until it offers again (#550)

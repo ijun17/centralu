@@ -7,7 +7,7 @@ import type { SessionInfo } from '@cc/protocol'
 import { Store } from '../../dev-services/store.js'
 import { canonicalPath } from '../../dev-services/path-guard.js'
 import { WorktreeSessions, type WorktreeHost } from './worktree-sessions.js'
-import { ProjectRegistry } from '../../projects/project-registry.js'
+import { registryOver } from '../../projects/projects.test-helpers.js'
 import { ASK_THE_PERSON } from '../../tools/start-texts.js'
 import { REGISTRY_TEXTS } from '../../tools/project-texts.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
@@ -64,7 +64,7 @@ describe('before anything is checked out', () => {
     const dir = repo('untrusted')
     const asked: string[] = []
     // The manager's gate over this test's store, which has no project p1 registered: not trusted
-    const registry = new ProjectRegistry({ store, registryTexts: REGISTRY_TEXTS, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never)
+    const registry = registryOver({ store, registryTexts: REGISTRY_TEXTS, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never)
     const wt = new WorktreeSessions(hostWith({
       workspace: workspaceOf(false),
       trustGate: (...a) => registry.trustGate(...a),

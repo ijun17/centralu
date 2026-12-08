@@ -306,7 +306,7 @@ describe('a hub linked to another host (#82)', () => {
     const remote = await remoteHost()
     const remoteProject = await trustedProject(remote.mgr, folder())
     const hub = await hubHost(() => lineFor(remote.port))
-    await hub.mgr.projectCreation.addProject(folder())
+    await hub.mgr.projects.creation.addProject(folder())
     await eventually(() => status(hub) === 'connected')
     const u = await ui(hub.port)
 
@@ -2468,7 +2468,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     await eventually(() => answered(s.id, 'hello there'))
 
     // By name: the machine's project is found by the name its window shows; one name on two machines is not guessed
-    const name = (await remote.mgr.projectRegistry.listProjects()).find((p) => p.id === 'p-remote')!.name
+    const name = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === 'p-remote')!.name
     expect((await tool('sessions', 'start', { project: name, task: 'and another' })).text).toMatch(/^Started .+ \(m1\.[0-9a-f]{8}\)/)
     hub.store.projects.addProject({ id: 'p-dup', path: folder(), name })
     const both = await tool('sessions', 'start', { project: name, task: 'a third' })
@@ -2480,10 +2480,10 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('makes an empty project in its default location on a machine at once, trusted there; one in a parent asks on a card that names the machine (#2643)', async () => {
     const { tool, remote, hub } = await rig()
     const home = folder()
-    remote.mgr.projectCreation.useProjectsHome(() => home)
+    remote.mgr.projects.creation.useProjectsHome(() => home)
     const r = await tool('centralu', 'create_project', { name: 'fresh', machine: 'Remote box' })
     expect(r.text).toMatch(/^Made the project fresh \(p_[0-9a-f]{8}\) on Remote box, an empty folder at ".+"\./)
-    expect((await remote.mgr.projectRegistry.listProjects()).find((p) => p.path === join(home, 'fresh'))?.trusted).toBe(true)
+    expect((await remote.mgr.projects.registry.listProjects()).find((p) => p.path === join(home, 'fresh'))?.trusted).toBe(true)
     expect(hub.store.projects.listProjects().some((p) => p.path === join(home, 'fresh'))).toBe(false)
 
     const parent = folder()
@@ -2492,10 +2492,10 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const card = hub.mgr.table.listSessions().find((s) => s.id === HUB_ORCH)!.pendingApproval!
     expect(card.detail).toEqual({ kind: 'project_create', name: 'inside', path: join(parent, 'inside'), machine: 'Remote box' })
     // Nothing is made before the answer
-    expect((await remote.mgr.projectRegistry.listProjects()).some((p) => p.path === join(parent, 'inside'))).toBe(false)
+    expect((await remote.mgr.projects.registry.listProjects()).some((p) => p.path === join(parent, 'inside'))).toBe(false)
     await hub.mgr.inputs.respondApproval(HUB_ORCH, card.requestId, 'deny')
     expect((await pending).text).toMatch(/did not approve/)
-    expect((await remote.mgr.projectRegistry.listProjects()).some((p) => p.path === join(parent, 'inside'))).toBe(false)
+    expect((await remote.mgr.projects.registry.listProjects()).some((p) => p.path === join(parent, 'inside'))).toBe(false)
 
     // Under auto too: the folder would be trusted there, in a place the model chose
     await hub.mgr.sessionSettings.updateSettings(HUB_ORCH, { permissionPreset: 'auto' })
@@ -2600,7 +2600,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     hubStore.projects.addProject({ id: 'p-hub', path: checkout('https://github.com/me/app'), name: 'app' })
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     const hub = await hubHost(() => lineFor(remote.port), hubStore, true, {}, { mail: true })
-    await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
     await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesMail === true)
     const card = () => hub.mgr.table.listSessions().find((s) => s.id === 'h1')?.pendingApproval
     // The start's card: a notice to h1 (a child's W19) starts a turn of its own, whose command card is let through first
@@ -2636,7 +2636,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     }
     const agent = (sessionId: string) => hub.mgr.assistantSlot.runCentraluTool('h1', 'sessions', { action: 'archive', args: { sessionId } })
     // As the machine names its projects (the folder's name), which is what the hub reads
-    const nameOf = async (id: string) => (await remote.mgr.projectRegistry.listProjects()).find((p) => p.id === id)!.name
+    const nameOf = async (id: string) => (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === id)!.name
     /** The newest mail that needs a reply the machine's session `id` was given, as its mailbox there has it: its task (design §6) */
     const taskOf = (id: string) => remoteStore.mailbox.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).find((m) => m.needsReply)
     return { remote, remoteStore, hub, card, answer, start, agent, records, nameOf, taskOf }
@@ -2674,7 +2674,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     // The machine starts no session in a project it does not trust (#2643): no card is raised for a start it refuses
     it("in a project the machine does not trust, raises no card and starts nothing, the machine's switch on", async () => {
       const { remote, hub, card, start } = await rig()
-      await remote.mgr.projectRegistry.setProjectTrusted('p-app', false)
+      await remote.mgr.projects.registry.setProjectTrusted('p-app', false)
       await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
       const r = await start()
       expect(card()).toBeFalsy()
@@ -2815,11 +2815,11 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
   it('starts it in a new worktree there, on the branch the card names', async () => {
     const { remote, answer, start } = await rig()
     // That machine's own rule: a worktree is made only in a project trusted there
-    await remote.mgr.projectRegistry.setProjectTrusted('p-app', false)
+    await remote.mgr.projects.registry.setProjectTrusted('p-app', false)
     const refused = start({ worktree: true })
     await answer('allow')
     expect(await refused).toMatchObject({ ok: false, error: expect.stringContaining('in a project the person does not trust on Remote box') })
-    await remote.mgr.projectRegistry.setProjectTrusted('p-app', true)
+    await remote.mgr.projects.registry.setProjectTrusted('p-app', true)
     const call = start({ worktree: true })
     const { branch } = ((await answer('allow')).detail as { worktree: { branch: string } }).worktree
     const r = await call
@@ -3052,7 +3052,7 @@ describe('add_project and list_machines on a linked machine (#1220)', () => {
     const { remote, hub, orc } = await linked()
     const dir = folder()
     writeFileSync(join(dir, 'notes.txt'), 'a file')
-    const kept = await remote.mgr.projectCreation.addProject(join(dir))
+    const kept = await remote.mgr.projects.creation.addProject(join(dir))
     for (const [path, reason] of [
       [join(dir, 'nowhere'), /^Nothing was added: nothing is at .* on Remote box/],
       [join(dir, 'notes.txt'), /is a file, not a folder/],
@@ -3074,7 +3074,7 @@ describe('add_project and list_machines on a linked machine (#1220)', () => {
     const call = addProject(hub, orc.id, { path: site, machine: 'Remote box' })
     await eventually(() => !!addCard(hub, orc.id))
     // Someone added it there meanwhile: that machine's projects.add would hand back the project it already has
-    const meanwhile = await remote.mgr.projectCreation.addProject(site)
+    const meanwhile = await remote.mgr.projects.creation.addProject(site)
     hub.mgr.inputs.respondApproval(orc.id, addCard(hub, orc.id)!.requestId, 'allow')
     const r = await call
     expect(r.isError).toBe(true)
@@ -3153,7 +3153,7 @@ describe('the machine commands on a real hub (#1219)', () => {
     await eventually(() => status(hub) === 'connected')
     const u = await ui(hub.port)
     expect((await u.call('projects.list')).length).toBe(1)
-    const here = await hub.mgr.projectCreation.addProject(folder())
+    const here = await hub.mgr.projects.creation.addProject(folder())
     const orc = await hub.mgr.assistantSlot.assistant()
     const call = run(hub, orc.id, 'remove_machine', { machine: 'Remote box' })
     await eventually(() => !!machineCard(hub, orc.id))

@@ -238,7 +238,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
       const apps = requireExternalApps(externalApps)
       // A user-folder app, or a root app outside git (#1141): the copies Centralu keeps. Otherwise git's history
       if (apps.keepsVersions({ appId, projectId })) return { kind: 'snapshots' as const, snapshots: apps.snapshots({ appId, projectId }).map(({ stamp: _stamp, depth: _depth, ...s }) => s) }
-      const project = (await mgr.projectRegistry.listProjects()).find((x) => x.id === projectId)
+      const project = (await mgr.projects.registry.listProjects()).find((x) => x.id === projectId)
       const app = apps.list().find((a) => sameApp(a, { appId, projectId }))
       if (!project || !app) throw rpcError(noSuchAppText({ projectId, appId }))
       const { repo, commits } = await gitLogFolder(project.path, app.dir, 20)

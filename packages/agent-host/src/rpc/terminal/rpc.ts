@@ -33,19 +33,19 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     rights: 'everyday',
     route: { kind: 'machine' },
     raw: true,
-    handler: async (_p: unknown, { mgr }) => findStrays(mgr.projectRegistry.folderRoots(), process.pid),
+    handler: async (_p: unknown, { mgr }) => findStrays(mgr.projects.registry.folderRoots(), process.pid),
   }),
   declare('processes.stop', {
     rights: 'everyday',
     route: { kind: 'machine' },
-    handler: async (p, { mgr }) => stopStrays(p.pids, mgr.projectRegistry.folderRoots(), process.pid),
+    handler: async (p, { mgr }) => stopStrays(p.pids, mgr.projects.registry.folderRoots(), process.pid),
   }),
   declare('terminal.list', {
     rights: 'everyday',
     route: project(fields({ terminals: each(terminal) })),
     handler: async ({ projectId }, { mgr, terminals }) => {
       // A terminal's key is the **directory**, not the project (preparation for worktrees)
-      const cwd = mgr.projectRegistry.cwdOf(projectId)
+      const cwd = mgr.projects.registry.cwdOf(projectId)
       return { terminals: requireTerminals(terminals).list(cwd).map(toInfo) }
     },
   }),
@@ -53,7 +53,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     rights: 'everyday',
     route: project(terminal),
     handler: async ({ projectId, cols, rows }, { terminals, mgr }) => {
-      return toInfo(requireTerminals(terminals).create(mgr.projectRegistry.cwdOf(projectId), cols, rows))
+      return toInfo(requireTerminals(terminals).create(mgr.projects.registry.cwdOf(projectId), cols, rows))
     },
   }),
   declare('terminal.close', {
@@ -89,32 +89,32 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     route: project(run),
     // Runner for frequently used commands (#60) — the same cwd rule as the terminal (preparation for worktrees)
     handler: async ({ projectId, command, cols, rows }, { commands, mgr }) => {
-      const { history: _h, ...rest } = requireCommands(commands).run(mgr.projectRegistry.cwdOf(projectId), command, cols, rows)
+      const { history: _h, ...rest } = requireCommands(commands).run(mgr.projects.registry.cwdOf(projectId), command, cols, rows)
       return rest
     },
   }),
   declare('commands.stop', {
     rights: 'everyday',
     route: project(),
-    handler: async ({ projectId, command }, { commands, mgr }) => ack(requireCommands(commands).stop(mgr.projectRegistry.cwdOf(projectId), command)),
+    handler: async ({ projectId, command }, { commands, mgr }) => ack(requireCommands(commands).stop(mgr.projects.registry.cwdOf(projectId), command)),
   }),
   declare('commands.state', {
     rights: 'everyday',
     route: project(fields({ runs: each(run) })),
     handler: async ({ projectId }, { commands, mgr }) => {
-      return { runs: requireCommands(commands).state(mgr.projectRegistry.cwdOf(projectId)) }
+      return { runs: requireCommands(commands).state(mgr.projects.registry.cwdOf(projectId)) }
     },
   }),
   declare('commands.log', {
     rights: 'everyday',
     route: project(fields({ run })),
     handler: async ({ projectId, command }, { commands, mgr }) => {
-      return { run: requireCommands(commands).log(mgr.projectRegistry.cwdOf(projectId), command) }
+      return { run: requireCommands(commands).log(mgr.projects.registry.cwdOf(projectId), command) }
     },
   }),
   declare('commands.resize', {
     rights: 'everyday',
     route: project(),
-    handler: async ({ projectId, command, cols, rows }, { commands, mgr }) => ack(requireCommands(commands).resize(mgr.projectRegistry.cwdOf(projectId), command, cols, rows)),
+    handler: async ({ projectId, command, cols, rows }, { commands, mgr }) => ack(requireCommands(commands).resize(mgr.projects.registry.cwdOf(projectId), command, cols, rows)),
   }),
 ]

@@ -4,7 +4,7 @@ import { gitRemoteKey, presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDe
 import type { ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession } from '../../adapters/contract.js'
 import { readJsonObjects } from '../../kernel/json.js'
 import { agentStartGateError, type AgentStartGateHost } from '../agent-start-gates.js'
-import type { ProjectFiles } from '../../projects/workspace/project-files.js'
+import type { ProjectFiles } from '../../projects/workspace/port.js'
 import type { SessionCore } from '../session-core.js'
 import type { UiPreferenceStore } from '../ui-preferences.js'
 import type { StartOpts, StartPlace } from '../ports.js'

@@ -7,10 +7,9 @@ import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
 import { MachineFlow, type MachineFlowHost } from './machine-flow.js'
 import { PreferencesFlow, type PreferencesFlowHost } from './preferences-flow.js'
-import { TrustFlow, type TrustFlowHost } from '../projects/trust-flow.js'
+import { wire as wireProjects, type ProjectCreationHost, type ProjectDeletionHost, type ProjectRegistryHost, type SessionProjects, type TrustFlowHost } from '../projects/index.js'
 import { AppUpkeepFlow, type AppUpkeepFlowHost } from './app-upkeep-flow.js'
 import type { WindowRpc } from './window-rpc.js'
-import { ProjectCreation, type ProjectCreationHost } from '../projects/project-creation.js'
 import { UpdatesAsked, type UpdatesAskedHost } from './updates-asked.js'
 import { UiPreferenceStore, type UiPreferenceStoreHost } from './ui-preferences.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
@@ -27,7 +26,6 @@ import { SessionProcesses, type SessionProcessesHost } from './session-processes
 import { HostTenure, type HostTenureHost } from './host-tenure.js'
 import { wire as wireContext, type CompactTexts, type SessionContext } from './context/index.js'
 import { ToolRegistry, type ToolRegistryHost } from './tool-registry.js'
-import { ProjectRegistry, type ProjectRegistryHost } from '../projects/project-registry.js'
 import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
 import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, type SeatTexts, type SessionAssistant } from './assistant/index.js'
@@ -61,12 +59,9 @@ import { inTurn } from '../idle.js'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import type { SystemEnd } from '../lifecycle/system-end.js'
 import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
-import { gitBranchPr, type BranchPr } from '../projects/workspace/git-pr.js'
-import { ProjectFiles } from '../projects/workspace/project-files.js'
 import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './handoff/index.js'
 import { wire as wireChildren, type ChildrenDeps, type SessionChildren } from './children/index.js'
 import { SessionTable, type SessionCore } from './session-core.js'
-import { ProjectDeletion, type ProjectDeletionHost } from '../projects/project-deletion.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { wire as wireWorktree, type SessionWorktree, type WorktreeHost } from './worktree/index.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
@@ -111,16 +106,15 @@ export class SessionManager {
   private readonly usageRecorder: UsageRecorder
   /** The compaction and the context meter (sessions/context): where agents compact, a session's own request, the context notices */
   readonly context: SessionContext
-  /** A project's git panel, file tree and file operations (dev-services/project-files.ts); the RPC router calls it directly */
-  readonly files: ProjectFiles
+  /**
+   * The projects (projects/): the registry, adding and making one, deleting one, the Assistant's trust commands, the git panel
+   * and files (projects/workspace), and the helpers the core reads them with
+   */
+  readonly projects: SessionProjects
   /** The agent tools this host runs: the default one, labels, accounts, whether one can start now (tool-registry.ts) */
   readonly toolRegistry: ToolRegistry
   /** The cards the host raises in a session's approval slot, the rests they were raised in, and the remembered approvals (sessions/cards) */
   readonly cards: SessionCards
-  /** The registered projects: rows, folders, trust, `ProjectInfo` and the settings kept on them (project-registry.ts) */
-  readonly projectRegistry: ProjectRegistry
-  /** Deleting a project: its sessions to the archive, then its row, apps and folder watchers (project-deletion.ts) */
-  readonly projectDeletion: ProjectDeletion
   /** What a session's process is launched with: setting files, read grants, the Assistant's memory and skills (launch-inputs.ts) */
   private readonly launchInputs: LaunchInputs
   /** The sidebar order of sessions and the grid's panels (session-layout.ts) */
@@ -144,13 +138,9 @@ export class SessionManager {
   readonly launches: LaunchRecords
   /** Whether worktree branches have landed on their trunk, by git or by their PR (merge-checks.ts) */
   readonly merges: MergeChecks
-  /** A project added or made here, and the Assistant's create_project (project-creation.ts) */
-  readonly projectCreation: ProjectCreation
   readonly machineFlow: MachineFlow
   /** The Assistant's get_preferences and set_preferences (preferences-flow.ts) */
   private readonly preferencesFlow: PreferencesFlow
-  /** The Assistant's trust commands (trust-flow.ts) */
-  private readonly trustFlow: TrustFlow
   /** The Assistant's app upkeep commands (app-upkeep-flow.ts) */
   private readonly appUpkeepFlow: AppUpkeepFlow
   /** An agent's update_centralu: check, install and apply, behind its preset and the person's card (updates-asked.ts) */
@@ -228,17 +218,17 @@ export class SessionManager {
   ) {
     this.worktreeRoot = keeperOpts.worktreeRoot ?? worktreesFolder()
     this.tenure = new HostTenure(this.parts())
-    this.files = new ProjectFiles({
-      rootOf: (projectId) => this.projectRegistry.cwdOf(projectId),
-      trusted: (projectId) => this.projectRegistry.projectTrusted(projectId),
-      session: (sessionId) => this.meta.get(sessionId),
-      store,
-      // `this.emit` is wrapped below; looked up when a change goes out, not now
-      emit: (e) => this.emit(e),
+    this.projects = wireProjects({
+      host: this.parts(),
+      files: {
+        session: (sessionId) => this.meta.get(sessionId),
+        store,
+        // `this.emit` is wrapped below; looked up when a change goes out, not now
+        emit: (e) => this.emit(e),
+      },
     })
+    this.prLookup = this.projects.branchPr
     this.toolRegistry = new ToolRegistry(this.parts())
-    this.projectRegistry = new ProjectRegistry(this.parts())
-    this.projectDeletion = new ProjectDeletion(this.parts())
     this.launchInputs = new LaunchInputs(this.parts())
     this.layout = new SessionLayout(this.parts())
     this.remote = wireRemote({ host: this.parts() })
@@ -253,10 +243,8 @@ export class SessionManager {
     this.apps = new SessionAppWiring(this.parts())
     this.prefs = new UiPreferenceStore(this.parts())
     this.updatesAsked = new UpdatesAsked(this.parts())
-    this.projectCreation = new ProjectCreation(this.parts())
     this.machineFlow = new MachineFlow(this.parts())
     this.preferencesFlow = new PreferencesFlow(this.parts())
-    this.trustFlow = new TrustFlow(this.parts())
     this.appUpkeepFlow = new AppUpkeepFlow(this.parts())
     this.merges = new MergeChecks(this.parts())
     this.launches = new LaunchRecords(this.parts())
@@ -395,7 +383,7 @@ export class SessionManager {
   useWindowRpc(rpc: WindowRpc): void {
     this.preferencesFlow.useRpc(rpc)
     this.archive.trashFlow.useRpc(rpc)
-    this.trustFlow.useRpc(rpc)
+    this.projects.trust.useRpc(rpc)
     this.appUpkeepFlow.useRpc(rpc)
     this.archive.housekeepingFlow.useRpc(rpc)
   }
@@ -453,7 +441,7 @@ export class SessionManager {
   private cwdFor(m: SessionInfo): string {
     const stored = this.store.sessions.sessionCwd(m.id)
     if (stored) return stored
-    const derived = m.worktree?.path ?? this.projectRegistry.cwdOf(m.projectId)
+    const derived = m.worktree?.path ?? this.projects.registry.cwdOf(m.projectId)
     this.store.sessions.setSessionCwd(m.id, derived)
     return derived
   }
@@ -567,7 +555,7 @@ export class SessionManager {
       },
       createSession: (...a) => self.starts.createSession(...a),
       cwdFor: (...a) => self.cwdFor(...a),
-      cwdOf: (...a) => self.projectRegistry.cwdOf(...a),
+      cwdOf: (...a) => self.projects.registry.cwdOf(...a),
       defaultToolFor: (...a) => self.toolRegistry.defaultToolFor(...a),
       get remoteAgents() {
         return self.remote.remoteAgents
@@ -627,7 +615,7 @@ export class SessionManager {
       forgetCommits: (...a) => self.events.forgetCommits(...a),
       handoffNoteBytes: (...a) => self.handoffs.noteBytes(...a),
       writeHandoffNote: (...a) => self.handoffs.writeNote(...a),
-      workspace: (...a) => self.files.workspace(...a),
+      workspace: (...a) => self.projects.files.workspace(...a),
       handleSink: () => self.processes.handleSink(),
       get processes() {
         return self.processes
@@ -639,10 +627,13 @@ export class SessionManager {
         return self.merges
       },
       get files() {
-        return self.files
+        return self.projects.files
       },
       get projectRegistry() {
-        return self.projectRegistry
+        return self.projects.registry
+      },
+      get projects() {
+        return self.projects
       },
       get selfCompaction() {
         return self.context.selfCompaction
@@ -727,10 +718,10 @@ export class SessionManager {
       get prCheckedAt() {
         return self.merges.prCheckedAt
       },
-      projectInfo: (...a) => self.projectRegistry.projectInfo(...a),
-      projectRow: (...a) => self.projectRegistry.projectRow(...a),
-      projectTrusted: (...a) => self.projectRegistry.projectTrusted(...a),
-      trustGate: (...a) => self.projectRegistry.trustGate(...a),
+      projectInfo: (...a) => self.projects.registry.projectInfo(...a),
+      projectRow: (...a) => self.projects.registry.projectRow(...a),
+      projectTrusted: (...a) => self.projects.registry.projectTrusted(...a),
+      trustGate: (...a) => self.projects.registry.trustGate(...a),
       get record() {
         return self.record
       },
@@ -781,7 +772,7 @@ export class SessionManager {
       get trashing() {
         return self.archive.trash.trashing
       },
-      trunkOf: (...a) => self.projectRegistry.trunkOf(...a),
+      trunkOf: (...a) => self.projects.registry.trunkOf(...a),
       turnRunning: (...a) => self.inputs.turnRunning(...a),
       get turnObservers() {
         return self.inputs.turnObservers
@@ -817,6 +808,7 @@ export class SessionManager {
   private seat(): AssistantSeatHost {
     const parts = this.parts()
     const proposals = () => this.assistantSlot.proposals
+    const projects = () => this.projects
     return (this.seatHost ??= {
       get store() {
         return parts.store
@@ -835,21 +827,24 @@ export class SessionManager {
       get sessionTexts() {
         return parts.sessionTexts
       },
+      get projects() {
+        return projects()
+      },
       get projectLookupTexts() {
         return parts.projectLookupTexts
       },
       updateCentraluAsked: (...a) => this.updatesAsked.updateCentraluAsked(...a),
       linkedReader: () => this.linkedReader,
       updateSettings: (sessionId, settings, by) => this.sessionSettings.updateSettings(sessionId, settings, by),
-      createProjectAsked: (sessionId, spec, signal) => this.projectCreation.createProjectAsked(sessionId, spec, signal),
-      createProjectOnMachine: (sessionId, reader, machine, spec, signal) => this.projectCreation.createProjectOnMachine(sessionId, reader, machine, spec, signal),
-      addFolderAsked: (sessionId, path, signal) => this.projectCreation.addFolderAsked(sessionId, path, signal),
-      addFolderOnMachine: (sessionId, reader, machine, path, signal) => this.projectCreation.addFolderOnMachine(sessionId, reader, machine, path, signal),
+      createProjectAsked: (sessionId, spec, signal) => this.projects.creation.createProjectAsked(sessionId, spec, signal),
+      createProjectOnMachine: (sessionId, reader, machine, spec, signal) => this.projects.creation.createProjectOnMachine(sessionId, reader, machine, spec, signal),
+      addFolderAsked: (sessionId, path, signal) => this.projects.creation.addFolderAsked(sessionId, path, signal),
+      addFolderOnMachine: (sessionId, reader, machine, path, signal) => this.projects.creation.addFolderOnMachine(sessionId, reader, machine, path, signal),
       machineList: () => this.machineList(),
       machineRequest: (sessionId, req, signal) => this.machineFlow.run(sessionId, req, signal),
       preferencesRequest: (sessionId, req, signal) => this.preferencesFlow.run(sessionId, req, signal),
       trashRequest: (sessionId, req, signal) => this.archive.trashFlow.run(sessionId, req, signal),
-      trustRequest: (sessionId, req, signal) => this.trustFlow.run(sessionId, req, signal),
+      trustRequest: (sessionId, req, signal) => this.projects.trust.run(sessionId, req, signal),
       appUpkeepRequest: (sessionId, req, signal) => this.appUpkeepFlow.run(sessionId, req, signal),
       housekeepingRequest: (sessionId, req) => this.archive.housekeepingFlow.run(sessionId, req),
       handoff: (callerId, target, opts, signal) => this.handoffs.handoffFlow.handoff(callerId, target, opts, signal),
@@ -905,7 +900,7 @@ export class SessionManager {
    * measure it — a test swaps this field out instead. prPollMs is also a field for the same reason (a test
    * sets it to 0).
    */
-  prLookup: (projectCwd: string, branch: string, signal?: AbortSignal) => Promise<BranchPr | 'unavailable' | null> = gitBranchPr
+  prLookup: SessionProjects['branchPr']
   prPollMs = 120_000
 
   private sessionOf(sessionId: string): Readonly<SessionInfo> {

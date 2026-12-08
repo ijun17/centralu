@@ -641,7 +641,7 @@ describe('the person’s Disconnect and Connect (#1134)', () => {
   it('disconnects it without unlinking it and connects it again, whatever the switch says', async () => {
     for (const autoReconnect of [true, false]) {
       const remote = await remoteHost()
-      const p = await remote.mgr.projectCreation.addProject(folder())
+      const p = await remote.mgr.projects.creation.addProject(folder())
       const hub = await hubHost(() => lineFor(remote.port), { autoReconnect })
       await eventually(() => hub.row().status === 'connected')
 
@@ -784,7 +784,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     hubStore.projects.addProject({ id: 'p-hub', path: checkout('https://github.com/me/app'), name: 'app' })
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     const hub = await hubHost(() => lineFor(remote.port), { store: hubStore, ...(o.deps ? { deps: o.deps } : {}) })
-    await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
     await eventually(() => hub.row().status === 'connected')
     if (o.off !== false) {
       await hub.call('machines.setAutoReconnect', { machineId: 'm1', autoReconnect: false })
@@ -792,7 +792,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
       await eventually(() => hub.row().status === 'unreachable')
     }
     const opens = hub.tunnel().opens
-    const name = (await remote.mgr.projectRegistry.listProjects()).find((p) => p.id === 'p-app')!.name
+    const name = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === 'p-app')!.name
     const reader = linkedReader(() => hub.links.all(), (method, params) => hub.call(method, params))
     return { remote, hub, opens, name, reader }
   }
@@ -1061,7 +1061,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
     hubStore.projects.addProject({ id: 'p-hub', path: checkout('https://github.com/me/app'), name: 'app' })
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     const hub = await hubHost(() => lineFor(remote.port), { store: hubStore, deps: { retryMs: [60_000, 300_000] } })
-    await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
     await eventually(() => hub.row().status === 'connected')
     hub.tunnel().unreachable = true
     hub.tunnel().drop()
@@ -1140,7 +1140,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       tunnel: (line) => Object.assign(new ControlledTunnel(line), { unreachable: true }),
       deps: { retryMs: [60_000, 300_000] },
     })
-    await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
     // sessions start gives its task as mail
     wireHostMail(hub.mgr, hubStore)
     await eventually(() => hub.row().status === 'away')

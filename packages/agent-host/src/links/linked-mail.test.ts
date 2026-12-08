@@ -111,7 +111,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     await eventually(() => hub.machine().status === 'connected')
     await eventually(() => offered(machine))
     // Work given to another computer waits for the person to trust the project
-    await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
     expect(await hub.mgr.sessions.start(H1, { task: 'say hello', machine: 'Remote box' }, false)).toEqual({ state: 'waiting' })
     await hub.answer('allow')
     await eventually(() => hub.store.settings.appSetting('remote_agents')?.includes(`"callerId":"${H1}"`) === true)

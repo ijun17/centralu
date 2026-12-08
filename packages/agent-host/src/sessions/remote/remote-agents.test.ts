@@ -11,7 +11,8 @@ import { SLOW } from '../../../../../tooling/test-timing.js'
 import { RemoteAgents, type RemoteAgentsHost } from './remote-agents.js'
 import type { StartPlace } from '../ports.js'
 import { REGISTRY_TEXTS } from '../../tools/project-texts.js'
-import { ProjectRegistry, type ProjectRegistryHost } from '../../projects/project-registry.js'
+import type { ProjectRegistryHost } from '../../projects/port.js'
+import { registryOver } from '../../projects/projects.test-helpers.js'
 
 /** The task mail's link dropped */
 const DROPPED: AcrossFact = { fact: 'away', computer: 'Box' }
@@ -114,7 +115,7 @@ function agents(): RemoteAgents {
     ...more,
   } as unknown as RemoteAgentsHost
   // The manager's project-trust gate over this host's store and its `auto` (#2159)
-  const registry = new ProjectRegistry(host as unknown as ProjectRegistryHost)
+  const registry = registryOver(host as unknown as ProjectRegistryHost)
   const ra = new RemoteAgents(Object.assign(host, { trustGate: (...a: Parameters<typeof registry.trustGate>) => registry.trustGate(...a) }))
   ra.restore()
   return ra

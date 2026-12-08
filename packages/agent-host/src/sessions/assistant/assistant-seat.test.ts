@@ -16,6 +16,7 @@ import { trustedProject } from '../trusted-project.test-helpers.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
 import { SEAT_TEXTS } from '../../tools/seat-texts.js'
 import { PROJECT_LOOKUP_TEXTS } from '../../tools/project-texts.js'
+import { PROJECT_HELPERS } from '../../projects/projects.test-helpers.js'
 
 /*
  * The Centralu tools over a host of fakes (#428): the scope each seat sees, and the ownership a send leaves. The
@@ -41,6 +42,7 @@ beforeEach(() => {
   host = {
     store,
     meta,
+    projects: PROJECT_HELPERS,
     proposals: { proposeMcpServer: vi.fn(), proposeSkill: vi.fn() },
     linkedReader: () => linked,
     emit: vi.fn(),

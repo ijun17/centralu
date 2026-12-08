@@ -346,7 +346,7 @@ describe('project trust changes restart live sessions (#663)', () => {
     const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
 
-    await mgr.projectRegistry.setProjectTrusted(project.id, false)
+    await mgr.projects.registry.setProjectTrusted(project.id, false)
 
     expect(old.disposed).toBe(true)
     // Stopped, not replaced: its restart is refused
@@ -361,7 +361,7 @@ describe('project trust changes restart live sessions (#663)', () => {
     const old = adapter.handleOf(session.id)!
     await rpc('agents.send', { sessionId: session.id, text: 'work' })
 
-    await mgr.projectRegistry.setProjectTrusted(project.id, false)
+    await mgr.projects.registry.setProjectTrusted(project.id, false)
     expect(old.disposed).toBe(false)
 
     old.finishTurn()
@@ -390,7 +390,7 @@ describe('project trust changes restart live sessions (#663)', () => {
     const bystander = await mgr.starts.createSession({ projectId: other.id, cwd: other.path, tool: 'claude', permissionPreset: 'ask' })
     const handle = adapter.handleOf(bystander.id)!
 
-    await mgr.projectRegistry.setProjectTrusted(project.id, false)
+    await mgr.projects.registry.setProjectTrusted(project.id, false)
 
     expect(handle.disposed).toBe(false)
     expect(adapter.handleOf(bystander.id)).toBe(handle)

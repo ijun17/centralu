@@ -8,6 +8,7 @@ import type { Obj } from '../kernel/json-value.js'
 import { SessionAppsHub, type AppSessionKey } from './session-apps.js'
 import { attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
 import { APP_CALL_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
+import { PROJECT_HELPERS } from '../projects/projects.test-helpers.js'
 
 /**
  * Apps beyond a session's own project, on demand (#371 part A) — against a real runtime and real app
@@ -51,6 +52,7 @@ function newAccess(boundaryOpen?: () => boolean): AppAccess {
     trustGate: (_id, projectId) => (projects.find((p) => p.id === projectId)?.trusted || boundaryOpen?.() ? null : `Project "${projectId}" is not trusted`),
     session: (id) => sessions.get(id) ?? null,
     projects: () => projects,
+    matchProjects: PROJECT_HELPERS.matchProjects,
     toolListWaitMs: 10_000,
   })
 }

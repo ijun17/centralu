@@ -28,7 +28,7 @@ describe('session creation failure', () => {
     const mgr = new HostSessionManager(store, new Map([['claude', failingAdapter]]), () => {})
     await trustedProject(mgr, tmpdir())
 
-    const project = (await mgr.projectRegistry.listProjects())[0]!
+    const project = (await mgr.projects.registry.listProjects())[0]!
     await expect(
       mgr.starts.createSession({ projectId: project.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' }),
     ).rejects.toThrow('Could not start')
@@ -42,7 +42,7 @@ describe('session creation failure', () => {
     const store = new Store()
     const mgr = new HostSessionManager(store, new Map([['claude', failingAdapter]]), () => {})
     await trustedProject(mgr, tmpdir())
-    const project = (await mgr.projectRegistry.listProjects())[0]!
+    const project = (await mgr.projects.registry.listProjects())[0]!
     await expect(
       mgr.starts.createSession({ projectId: project.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' }),
     ).rejects.toThrow('Native CLI binary')

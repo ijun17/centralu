@@ -9,7 +9,7 @@ type WorktreeContext = {
   mgr: {
     readonly worktree: { readonly worktrees: Pick<SessionWorktree['worktrees'], 'worktreeStatus'> }
     /** `ProjectRegistry.setWorktreeTrunk`, typed here: project-registry.ts imports back into this module */
-    readonly projectRegistry: { setWorktreeTrunk(projectId: string, baseBranch: string): Promise<void> }
+    readonly projects: { readonly registry: { setWorktreeTrunk(projectId: string, baseBranch: string): Promise<void> } }
   }
 }
 
@@ -22,6 +22,6 @@ export const DECLARATIONS: readonly Declaration<WorktreeContext>[] = [
   declare('worktrees.setTrunk', {
     rights: 'everyday',
     route: project(),
-    handler: async ({ projectId, baseBranch }, { mgr }) => ack(await mgr.projectRegistry.setWorktreeTrunk(projectId, baseBranch)),
+    handler: async ({ projectId, baseBranch }, { mgr }) => ack(await mgr.projects.registry.setWorktreeTrunk(projectId, baseBranch)),
   }),
 ]
