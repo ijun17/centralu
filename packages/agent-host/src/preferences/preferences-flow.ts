@@ -1,8 +1,7 @@
 import { HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, type LineHeight, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
-
-export type PreferencesAnswer = { ok: true; text: string } | { ok: false; error: string }
+import type { FlowAnswer } from '../kernel/tool-answers.js'
 
 /** What `set_preferences` changes (#1219, preferences and the session archive): each field is one setting the window offers; absent means leave it */
 export type PreferenceChanges = {
@@ -162,12 +161,12 @@ export class PreferencesFlow {
   }
 
   /** A command against the window: refused without one, a thrown error answered with its message */
-  private windowed(run: (call: Calls) => Promise<PreferencesAnswer>): Promise<PreferencesAnswer> {
+  private windowed(run: (call: Calls) => Promise<FlowAnswer>): Promise<FlowAnswer> {
     return withWindow(this.host.window(), this.texts.noWindow, run)
   }
 
   /** Every setting Settings shows, one line each; a part the host cannot read says so, and the rest still answers */
-  get(themeFile?: string): Promise<PreferencesAnswer> {
+  get(themeFile?: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const [prefs, themes, sleep, updates, versions] = await Promise.allSettled([
         call('prefs.get', {}),
@@ -186,7 +185,7 @@ export class PreferencesFlow {
     })
   }
 
-  set(sessionId: string, changes: PreferenceChanges, signal?: AbortSignal): Promise<PreferencesAnswer> {
+  set(sessionId: string, changes: PreferenceChanges, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       // Everything that can be known first is refused before anything changes
       const patch: Record<string, unknown> = {}
@@ -492,7 +491,7 @@ export class PreferencesFlow {
   }
 
   /** The session header's action: idle sessions on an older agent CLI restart on the installed one, and the busy ones are named */
-  applyVersions(): Promise<PreferencesAnswer> {
+  applyVersions(): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       // An agent asks, not the person's own button: a session that spoke within the last minute keeps its turn (the window's button waits for nothing)
       const r = await call('agents.applyVersions', { keepQuiet: true })

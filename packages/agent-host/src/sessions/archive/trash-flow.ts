@@ -1,14 +1,12 @@
 import { ASSISTANT_CHANGE, errorMessage, SessionId, type TrashedRun, type TrashedSession, type TrashedSubagentSteps, type SessionInfo } from '@cc/protocol'
 import { askChange, type ChangeAsker } from '../change-card.js'
 import { bytesText } from '../../kernel/bytes-text.js'
-import { counted } from '../../kernel/tool-answers.js'
+import { type FlowAnswer, counted } from '../../kernel/tool-answers.js'
 import { shown } from '../../kernel/place-labels.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../window-rpc.js'
 import { isStarred, refusedReason } from '../../kernel/rpc-error.js'
 import type { SessionTrash } from './session-trash.js'
 import type { ArchiveHere } from '../ports.js'
-
-export type TrashAnswer = { ok: true; text: string } | { ok: false; error: string }
 
 /** What the session archive held, read through the window's `trash.list` (all linked machines merged, the unreached named) */
 export type Trash = { sessions: TrashedSession[]; runs: TrashedRun[]; steps: TrashedSubagentSteps[]; bytes: number; unreached: { name: string }[] }
@@ -84,12 +82,12 @@ export class TrashFlow {
    * A command against the window: refused without one, and a thrown error answered with the window's own sentence (owner 12-05: a
    * steps restore, a delete or the archive steps' refusal is a rare admin error, not a fact)
    */
-  private windowed(run: (call: Calls) => Promise<TrashAnswer>): Promise<TrashAnswer> {
+  private windowed(run: (call: Calls) => Promise<FlowAnswer>): Promise<FlowAnswer> {
     return withWindow(this.host.window(), this.texts.noWindow, run)
   }
 
   /** The window's own check of an id, said before the session archive is read to look for it */
-  private badId(id: string): TrashAnswer | null {
+  private badId(id: string): FlowAnswer | null {
     const checked = SessionId.safeParse(id)
     return checked.success ? null : { ok: false, error: issuesOf(checked.error) }
   }
@@ -99,14 +97,14 @@ export class TrashFlow {
     return { sessions: t.sessions, runs: t.runs, steps: t.subagentSteps ?? [], bytes: t.bytes, unreached: t.unreached ?? [] }
   }
 
-  list(): Promise<TrashAnswer> {
+  list(): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const [trash, held] = await Promise.all([this.read(call), call('subagents.usage', {}).catch(() => null)])
       return { ok: true, text: this.texts.listed(trash, held) }
     })
   }
 
-  restoreSteps(sessionId: string): Promise<TrashAnswer> {
+  restoreSteps(sessionId: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const bad = this.badId(sessionId)
       if (bad) return bad
@@ -115,7 +113,7 @@ export class TrashFlow {
     })
   }
 
-  archiveSteps(sessionId: string): Promise<TrashAnswer> {
+  archiveSteps(sessionId: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const r = await call('subagents.trash', { sessionId })
       return { ok: true, text: this.texts.stepsArchived({ sessionId, steps: r.steps, bytes: r.bytes }) }
@@ -146,16 +144,16 @@ export class TrashFlow {
   }
 
   /** delete_archived: an archived session, or a session's archived subagent steps, for good after the person's card */
-  deleteArchived(caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<TrashAnswer> {
+  deleteArchived(caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<FlowAnswer> {
     return this.windowed(async (call) => this.badId(id) ?? (await this.delete(call, caller, id, what, signal)))
   }
 
   /** delete_all_archived: what the session archive holds now, for good after the person's card */
-  emptyArchive(caller: string, signal?: AbortSignal): Promise<TrashAnswer> {
+  emptyArchive(caller: string, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.windowed((call) => this.empty(call, caller, signal))
   }
 
-  private async delete(call: Calls, caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<TrashAnswer> {
+  private async delete(call: Calls, caller: string, id: string, what: 'session' | 'steps', signal?: AbortSignal): Promise<FlowAnswer> {
     const trash = await this.read(call)
     if (what === 'steps') {
       const t = trash.steps.find((x) => x.sessionId === id)
@@ -185,7 +183,7 @@ export class TrashFlow {
     return { ok: true, text: this.texts.deleted({ name: s.name, id }) }
   }
 
-  private async empty(call: Calls, caller: string, signal?: AbortSignal): Promise<TrashAnswer> {
+  private async empty(call: Calls, caller: string, signal?: AbortSignal): Promise<FlowAnswer> {
     const named = await this.read(call)
     if (!named.sessions.length && !named.runs.length && !named.steps.length) {
       return { ok: true, text: this.texts.alreadyEmpty(named.unreached) }

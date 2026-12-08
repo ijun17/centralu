@@ -6,7 +6,7 @@ import type { MachineFlow, MachineFlowHost, osOf } from './machine-flow.js'
 export type { MachineDeps } from './linked-machine-life.js'
 export type { Links } from './links-registry.js'
 export type { MachinesHost, MachinesHostDeps } from './host-runtime.js'
-export type { MachineAnswer, MachineFlowHost, MachineSpec, MachineTexts } from './machine-flow.js'
+export type { MachineFlowHost, MachineSpec, MachineTexts } from './machine-flow.js'
 
 /** What the `machines.*` methods need from the hub's links (machines/links-registry.ts) */
 export type MachinesPort = {

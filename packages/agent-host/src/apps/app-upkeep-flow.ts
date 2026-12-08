@@ -4,8 +4,7 @@ import { onMachine, type FindApp, type LookupTexts } from './app-lookup.js'
 import type { Projects, SessionProjects } from '../projects/port.js'
 import { appPlaceLabel, shown } from '../kernel/place-labels.js'
 import { type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
-
-export type AppUpkeepAnswer = { ok: true; text: string } | { ok: false; error: string }
+import type { FlowAnswer } from '../kernel/tool-answers.js'
 
 /** A kept version of a user-folder app, as `apps.versions` lists it */
 type Snapshot = Extract<RpcResult<'apps.versions'>, { kind: 'snapshots' }>['snapshots'][number]
@@ -90,7 +89,7 @@ export class AppUpkeepFlow {
   }
 
   /** A command on the app `named` (in `project`) names: refused without the window, or when no app or several match */
-  private onApp(named: string, project: string | undefined, run: (call: Calls, f: Found) => Promise<AppUpkeepAnswer>): Promise<AppUpkeepAnswer> {
+  private onApp(named: string, project: string | undefined, run: (call: Calls, f: Found) => Promise<FlowAnswer>): Promise<FlowAnswer> {
     return withWindow(this.host.window(), this.texts.noWindow, async (call) => {
       const [apps, all] = await Promise.all([call('apps.list', {}), this.projects.readProjects(call)])
       const found = this.findApp(apps, all, named, project, this.texts, this.texts.findHint)
@@ -113,11 +112,11 @@ export class AppUpkeepFlow {
     return this.texts.busy(label, open.length, [...new Set(open.map((r) => r.tool))].slice(0, 5))
   }
 
-  versions(named: string, project?: string): Promise<AppUpkeepAnswer> {
+  versions(named: string, project?: string): Promise<FlowAnswer> {
     return this.onApp(named, project, async (call, { label, ref }) => ({ ok: true, text: this.texts.versions(label, await call('apps.versions', ref)) }))
   }
 
-  restoreVersion(named: string, project: string | undefined, id: string): Promise<AppUpkeepAnswer> {
+  restoreVersion(named: string, project: string | undefined, id: string): Promise<FlowAnswer> {
     return this.onApp(named, project, async (call, { app, label, ref }) => {
       if (app.projectId) return { ok: false, error: this.texts.restoreProject(label) }
       const v = await call('apps.versions', ref)
@@ -130,7 +129,7 @@ export class AppUpkeepFlow {
     })
   }
 
-  restart(caller: string, named: string, project?: string): Promise<AppUpkeepAnswer> {
+  restart(caller: string, named: string, project?: string): Promise<FlowAnswer> {
     return this.onApp(named, project, async (call, { label, ref }) => {
       const busy = await this.callsInProgress(call, caller, label, ref)
       if (busy) return { ok: false, error: busy }
@@ -139,7 +138,7 @@ export class AppUpkeepFlow {
     })
   }
 
-  check(caller: string, named: string, project?: string): Promise<AppUpkeepAnswer> {
+  check(caller: string, named: string, project?: string): Promise<FlowAnswer> {
     return this.onApp(named, project, async (call, { app, label, ref }) => {
       if (app.machine) return { ok: false, error: this.texts.checkRemote(label) }
       const busy = await this.callsInProgress(call, caller, label, ref)
@@ -148,22 +147,22 @@ export class AppUpkeepFlow {
     })
   }
 
-  runs(named: string, project?: string, limit?: number): Promise<AppUpkeepAnswer> {
+  runs(named: string, project?: string, limit?: number): Promise<FlowAnswer> {
     return this.onApp(named, project, async (call, { all, label, ref }) => {
       const n = Math.min(Math.max(Math.trunc(limit ?? 20), 1), 100)
       return { ok: true, text: this.texts.runs(label, await call('apps.runs', { ...ref, limit: n }), all) }
     })
   }
 
-  errors(named: string, project?: string): Promise<AppUpkeepAnswer> {
+  errors(named: string, project?: string): Promise<FlowAnswer> {
     return this.onApp(named, project, async (call, { label, ref }) => ({ ok: true, text: this.texts.errors(label, await call('apps.errors', ref)) }))
   }
 
-  usage(named: string, project?: string): Promise<AppUpkeepAnswer> {
+  usage(named: string, project?: string): Promise<FlowAnswer> {
     return this.onApp(named, project, async (call, { label, ref }) => ({ ok: true, text: this.texts.usage(label, await call('apps.usage', ref)) }))
   }
 
-  remove(caller: string, named: string, project?: string, signal?: AbortSignal): Promise<AppUpkeepAnswer> {
+  remove(caller: string, named: string, project?: string, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.onApp(named, project, async (call, { app, all, label }) => {
       if (app.projectId) return { ok: false, error: this.texts.removeProject(label) }
       const where = app.machine ? `on ${shown(all.machines.get(app.machine) ?? app.machine)}` : "in Centralu's data folder here"

@@ -9,7 +9,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | From | To | Imports |
 |---|---|---|
 | apps | base/agents | 6 |
-| apps | base/kernel | 29 |
+| apps | base/kernel | 30 |
 | apps | base/lifecycle | 13 |
 | apps | base/link | 14 |
 | apps | base/os | 19 |
@@ -87,7 +87,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | window | 1 |
 | mcp | apps | 7 |
 | mcp | base/agents | 22 |
-| mcp | base/kernel | 95 |
+| mcp | base/kernel | 96 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
@@ -106,7 +106,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | usage | 1 |
 | preferences | apps | 1 |
 | preferences | base/agents | 1 |
-| preferences | base/kernel | 5 |
+| preferences | base/kernel | 6 |
 | preferences | base/link | 2 |
 | preferences | base/os | 2 |
 | preferences | base/store | 1 |
@@ -159,7 +159,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | window | 3 |
 | sessions/archive | apps | 2 |
 | sessions/archive | base/agents | 2 |
-| sessions/archive | base/kernel | 10 |
+| sessions/archive | base/kernel | 11 |
 | sessions/archive | base/lifecycle | 1 |
 | sessions/archive | base/link | 1 |
 | sessions/archive | base/os | 4 |

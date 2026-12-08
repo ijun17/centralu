@@ -4,8 +4,7 @@ import type { SessionProjects } from '../../projects/port.js'
 import { projectPlace } from '../../kernel/place-labels.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../window-rpc.js'
 import { refusedReason } from '../../kernel/rpc-error.js'
-
-export type HousekeepingAnswer = { ok: true; text: string } | { ok: false; error: string }
+import type { FlowAnswer } from '../../kernel/tool-answers.js'
 
 /** The window's calls the housekeeping commands make, and no others */
 export type HousekeepingMethod =
@@ -85,7 +84,7 @@ export class HousekeepingFlow {
   ) {}
 
   /** A command against the window: refused without one, a thrown error answered with its message */
-  private windowed(run: (call: Calls) => Promise<HousekeepingAnswer>): Promise<HousekeepingAnswer> {
+  private windowed(run: (call: Calls) => Promise<FlowAnswer>): Promise<FlowAnswer> {
     return withWindow(this.host.window(), this.texts.noWindow, run)
   }
 
@@ -100,7 +99,7 @@ export class HousekeepingFlow {
     return { row }
   }
 
-  rename(caller: string, id: string, name: string): Promise<HousekeepingAnswer> {
+  rename(caller: string, id: string, name: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const next = name.trim()
       if (!next) return { ok: false, error: this.texts.nameMissing }
@@ -118,7 +117,7 @@ export class HousekeepingFlow {
   }
 
   /** The person's star on a session (#2633): the same twice answers that it already is */
-  star(caller: string, id: string, starred: boolean): Promise<HousekeepingAnswer> {
+  star(caller: string, id: string, starred: boolean): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const found = await this.session(call, caller, id)
       if ('error' in found) return { ok: false, error: found.error }
@@ -134,7 +133,7 @@ export class HousekeepingFlow {
     })
   }
 
-  clearTasks(id: string): Promise<HousekeepingAnswer> {
+  clearTasks(id: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const found = await this.session(call, '', id)
       if ('error' in found) return { ok: false, error: found.error }
@@ -146,7 +145,7 @@ export class HousekeepingFlow {
     })
   }
 
-  agentStatus(tool?: string): Promise<HousekeepingAnswer> {
+  agentStatus(tool?: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const only = tool?.trim()
       const statuses = (await call('agents.detect', {})).filter((s) => !only || s.name === only)
@@ -160,7 +159,7 @@ export class HousekeepingFlow {
     })
   }
 
-  agentModels(tool: string): Promise<HousekeepingAnswer> {
+  agentModels(tool: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const name = tool.trim()
       if (!name) return { ok: false, error: this.texts.toolMissing }
@@ -168,7 +167,7 @@ export class HousekeepingFlow {
     })
   }
 
-  gitStatus(named: string): Promise<HousekeepingAnswer> {
+  gitStatus(named: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const all = await this.host.projects.readProjects(call)
       const found = this.host.projects.findProject(all, named, this.texts)
@@ -179,7 +178,7 @@ export class HousekeepingFlow {
     })
   }
 
-  searchFiles(named: string, query: string, limit?: number): Promise<HousekeepingAnswer> {
+  searchFiles(named: string, query: string, limit?: number): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const q = query.trim()
       if (!q) return { ok: false, error: this.texts.queryMissing }

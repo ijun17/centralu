@@ -5,6 +5,7 @@ import type { CallArgs } from '../../kernel/call-shape.js'
 import type { ToolContext } from '../context.js'
 import type { ProposalAnswer } from '../../sessions/assistant/port.js'
 import { proposalAnswer } from './words.js'
+import type { FlowAnswer } from '../../kernel/tool-answers.js'
 
 /*
  * One command of the Assistant's `centralu` tool (docs/agent-host/tool-profiles.md "The centralu tool"): an action like
@@ -80,9 +81,6 @@ function asksOf<S extends z.ZodRawShape>(schema: z.ZodObject<S>, asks: (args: z.
     return given.success ? asks(given.data) : null
   }
 }
-
-/** What the operations behind whole areas answer: their own text, or why nothing changed */
-type FlowAnswer = { ok: true; text: string } | { ok: false; error: string }
 
 /** A command answered by a flow that writes its own text (machines, trust, the archive…) */
 export async function flowAnswer(pending: Promise<FlowAnswer>): Promise<ToolOutput> {

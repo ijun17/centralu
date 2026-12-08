@@ -3,7 +3,7 @@ import { HIDDEN_CHARS, errorMessage, MACHINE_CHANGE, turnsRunning, type HostActi
 import { raceTimeout } from '../timing.js'
 import type { AskChange } from '../sessions/port.js'
 import { later } from '../kernel/later.js'
-import { plainQuoted, withoutStop } from '../kernel/tool-answers.js'
+import { type FlowAnswer, plainQuoted, withoutStop } from '../kernel/tool-answers.js'
 
 /**
  * What the Assistant's machine commands reach of the hub's links (#1219), the same calls the window's `machines.*`
@@ -47,13 +47,11 @@ export type MachineOps = {
   sshHosts(): Promise<SshHostList>
 }
 
-export type MachineAnswer = { ok: true; text: string } | { ok: false; error: string }
-
 /** add_machine's arguments: the ssh target, and the name and WSL distro when given */
 export type MachineSpec = { sshTarget: string; name?: string; wslDistro?: string }
 
 /** A command that did nothing: why, as one sentence */
-const notDone = (error: string): MachineAnswer => ({ ok: false, error: `${withoutStop(error)}.` })
+const notDone = (error: string): FlowAnswer => ({ ok: false, error: `${withoutStop(error)}.` })
 
 /** What `machines.activity` counts, as an answer names it */
 export type Activity = HostActivity
@@ -137,19 +135,19 @@ export class MachineFlow {
   }
 
   /** A command's answer: what it did, then the machine as it is now */
-  private done(text: string, m: MachineInfo): MachineAnswer {
+  private done(text: string, m: MachineInfo): FlowAnswer {
     return { ok: true, text: this.texts.done(text, m, osOf(m)) }
   }
 
   /** A command over the links: refused without them, a thrown error answered as not done */
-  private linked(run: (ops: MachineOps) => Promise<MachineAnswer>): Promise<MachineAnswer> {
+  private linked(run: (ops: MachineOps) => Promise<FlowAnswer>): Promise<FlowAnswer> {
     const ops = this.ops.peek()
     if (!ops) return Promise.resolve({ ok: false, error: this.texts.noLinks })
     return run(ops).catch((e: unknown) => notDone(errorMessage(e)))
   }
 
   /** A command on the machine `machine` names, by id or by its name */
-  private onMachine(machine: string, run: (ops: MachineOps, m: MachineInfo) => Promise<MachineAnswer>): Promise<MachineAnswer> {
+  private onMachine(machine: string, run: (ops: MachineOps, m: MachineInfo) => Promise<FlowAnswer>): Promise<FlowAnswer> {
     return this.linked(async (ops) => {
       const m = this.named(ops, machine)
       return typeof m === 'string' ? { ok: false, error: m } : run(ops, m)
@@ -157,17 +155,17 @@ export class MachineFlow {
   }
 
   /** add_machine */
-  add(sessionId: string, spec: MachineSpec, signal?: AbortSignal): Promise<MachineAnswer> {
+  add(sessionId: string, spec: MachineSpec, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.linked((ops) => this.link(ops, sessionId, spec, signal))
   }
 
   /** list_ssh_hosts: the hosts of the person's ssh config, each with the machines linked through it: what add_machine can be given (#1219) */
-  sshHosts(): Promise<MachineAnswer> {
+  sshHosts(): Promise<FlowAnswer> {
     return this.linked(async (ops) => ({ ok: true, text: this.texts.sshHosts(await ops.sshHosts()) }))
   }
 
   /** reconnect_machine: opens the link again, behind the person's card where it undoes their choice or starts Centralu there */
-  reconnect(sessionId: string, machine: string, signal?: AbortSignal): Promise<MachineAnswer> {
+  reconnect(sessionId: string, machine: string, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.onMachine(machine, async (ops, m) => {
       // Already connected: there is nothing to reconnect, so nothing is asked and nothing is done (#1341)
       if (m.status === 'connected') return this.done(this.texts.alreadyConnected(m), m)
@@ -206,7 +204,7 @@ export class MachineFlow {
   }
 
   /** set_machine_auto_reconnect: turning it back on undoes the person's choice, and asks */
-  autoReconnect(sessionId: string, machine: string, on: boolean, signal?: AbortSignal): Promise<MachineAnswer> {
+  autoReconnect(sessionId: string, machine: string, on: boolean, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.onMachine(machine, async (ops, m) => {
       // Turning it back on undoes the person's choice (#1341): asked. Turning it off, or on where it already is, is not
       if (on && !m.autoReconnect) {
@@ -223,7 +221,7 @@ export class MachineFlow {
   }
 
   /** install_machine: installs or updates Centralu there, behind the person's card unless the hub's automatic updates cover it */
-  install(sessionId: string, machine: string, action: 'install' | 'update', signal?: AbortSignal): Promise<MachineAnswer> {
+  install(sessionId: string, machine: string, action: 'install' | 'update', signal?: AbortSignal): Promise<FlowAnswer> {
     return this.onMachine(machine, async (ops, m) => {
       const why = ops.installRefusal(m.id, action)
       if (why) return notDone(why)
@@ -277,7 +275,7 @@ export class MachineFlow {
   }
 
   /** disconnect_machine: closes the link, as the row's Disconnect does, with no card */
-  disconnect(machine: string): Promise<MachineAnswer> {
+  disconnect(machine: string): Promise<FlowAnswer> {
     return this.onMachine(machine, async (ops, m) => {
       // The row's Disconnect does not ask. Undoing it does (reconnect above), so this only narrows what the person has connected
       if (m.status === 'disconnected') return this.done(this.texts.alreadyDisconnected(m), m)
@@ -286,7 +284,7 @@ export class MachineFlow {
   }
 
   /** machine_activity: what an update would stop there */
-  activity(machine: string): Promise<MachineAnswer> {
+  activity(machine: string): Promise<FlowAnswer> {
     return this.onMachine(machine, async (ops, m) => {
       const a = await ops.activity(m.id)
       return { ok: true, text: a ? this.texts.activity(m, a) : this.texts.activityUnknown(m) }
@@ -294,7 +292,7 @@ export class MachineFlow {
   }
 
   /** rollback_machine: one step back, behind the person's card */
-  rollback(sessionId: string, machine: string, signal?: AbortSignal): Promise<MachineAnswer> {
+  rollback(sessionId: string, machine: string, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.onMachine(machine, async (ops, m) => {
       const previous = m.install?.previous
       const nm = plainQuoted(m.name)
@@ -316,7 +314,7 @@ export class MachineFlow {
   }
 
   /** uninstall_machine: what this computer installed there goes, behind the person's card */
-  uninstall(sessionId: string, machine: string, signal?: AbortSignal): Promise<MachineAnswer> {
+  uninstall(sessionId: string, machine: string, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.onMachine(machine, async (ops, m) => {
       const installed = m.install?.current
       const nm = plainQuoted(m.name)
@@ -337,7 +335,7 @@ export class MachineFlow {
   }
 
   /** set_machine_autostart: whether Centralu starts there at boot, behind the person's card */
-  autostart(sessionId: string, machine: string, on: boolean, signal?: AbortSignal): Promise<MachineAnswer> {
+  autostart(sessionId: string, machine: string, on: boolean, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.onMachine(machine, async (ops, m) => {
       const refused = await this.ask(
         sessionId,
@@ -354,7 +352,7 @@ export class MachineFlow {
   }
 
   /** remove_machine: this computer forgets the machine, behind the person's card */
-  remove(sessionId: string, machine: string, signal?: AbortSignal): Promise<MachineAnswer> {
+  remove(sessionId: string, machine: string, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.onMachine(machine, async (ops, m) => {
       const refused = await this.ask(
         sessionId,
@@ -388,7 +386,7 @@ export class MachineFlow {
    * The shell follows what answered, as the Add machine dialog's rows do: a Unix shell, Windows (PowerShell), or a WSL
    * distro of that Windows when one is named.
    */
-  private async link(ops: MachineOps, sessionId: string, req: MachineSpec, signal?: AbortSignal): Promise<MachineAnswer> {
+  private async link(ops: MachineOps, sessionId: string, req: MachineSpec, signal?: AbortSignal): Promise<FlowAnswer> {
     const target = req.sshTarget.trim()
     const t = this.texts
     const bad = HIDDEN_CHARS.test(req.sshTarget) ? t.hidden('ssh target') : notTarget(target) ? t.notTarget(target) : HIDDEN_CHARS.test(req.name ?? '') ? t.hidden('name') : HIDDEN_CHARS.test(req.wslDistro ?? '') ? t.hidden('WSL distro') : null

@@ -2,6 +2,8 @@ import type { z } from 'zod'
 import { oneLineText } from '@cc/protocol'
 import type { AppToolResult, AppToolSpec, ToolOutput } from '../adapters/contract.js'
 
+/** What a module's command answers (machines, preferences, trust, archive, housekeeping, app upkeep): what it did, or why not */
+export type FlowAnswer = { ok: true; text: string } | { ok: false; error: string }
 
 /**
  * A name as one quoted line for a card the person reads before deleting or a line the model reads (#1219): every control and

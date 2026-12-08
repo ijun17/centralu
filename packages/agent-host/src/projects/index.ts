@@ -12,7 +12,7 @@ import type { ProjectsDeps, SessionProjects } from './port.js'
 
 export type {
   ApprovalRuleRow, FolderRefused, LimitValue, ProjectChoice, ProjectCreation, ProjectCreationHost, ProjectCreationTexts, ProjectDeletion, ProjectDeletionHost,
-  ProjectFindTexts, ProjectLookupTexts, ProjectRegistry, ProjectRegistryHost, ProjectRegistryTexts, ProjectsDeps, Projects, RuleOwners, SessionProjects, TrustAnswer, TrustFlow, TrustFlowHost,
+  ProjectFindTexts, ProjectLookupTexts, ProjectRegistry, ProjectRegistryHost, ProjectRegistryTexts, ProjectsDeps, Projects, RuleOwners, SessionProjects, TrustFlow, TrustFlowHost,
   TrustMethod, TrustTexts,
 } from './port.js'
 export { DECLARATIONS } from './rpc.js'

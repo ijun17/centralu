@@ -3,11 +3,9 @@ import type { AskChange, LevelsAllowed } from '../sessions/port.js'
 import type { LookupTexts, HostApps } from '../apps/port.js'
 import { findProject, readProjects, type Projects } from './project-find.js'
 import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
-import { plainQuoted } from '../kernel/tool-answers.js'
+import { type FlowAnswer, plainQuoted } from '../kernel/tool-answers.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 import { refusedReason } from '../kernel/rpc-error.js'
-
-export type TrustAnswer = { ok: true; text: string } | { ok: false; error: string }
 
 /** What `set_agent_limits` changes (#1219): the person's limit on how deep sessions start agents */
 export type AgentLimitChanges = {
@@ -154,13 +152,13 @@ export class TrustFlow {
   }
 
   /** A command against the window: refused without one, a thrown error answered with its message */
-  private windowed(run: (call: Calls) => Promise<TrustAnswer>): Promise<TrustAnswer> {
+  private windowed(run: (call: Calls) => Promise<FlowAnswer>): Promise<FlowAnswer> {
     return withWindow(this.host.window(), this.texts.noWindow, run)
   }
 
   // ── Projects ──
 
-  listProjects(): Promise<TrustAnswer> {
+  listProjects(): Promise<FlowAnswer> {
     return this.windowed(async (call) => ({ ok: true, text: this.texts.projects(await readProjects(call)) }))
   }
 
@@ -178,7 +176,7 @@ export class TrustFlow {
     }
   }
 
-  projectTrust(caller: string, named: string, trusted: boolean, signal?: AbortSignal): Promise<TrustAnswer> {
+  projectTrust(caller: string, named: string, trusted: boolean, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const all = await readProjects(call)
       const found = findProject(all, named, this.texts)
@@ -212,7 +210,7 @@ export class TrustFlow {
    * project's sessions read the person's own settings only (`settingSourcesFor`), so the project's own deny rules and
    * the hooks that block tools stop applying to its agents, `auto` sessions included; and its idle sessions restart.
    */
-  private async untrust(call: Calls, caller: string, p: ProjectInfo, label: string, all: Projects, signal?: AbortSignal): Promise<TrustAnswer> {
+  private async untrust(call: Calls, caller: string, p: ProjectInfo, label: string, all: Projects, signal?: AbortSignal): Promise<FlowAnswer> {
     const question = [
       `Take trust away from the project ${shown(p.name)}${whereText(p, all.machines)} at ${shownPath(p.path)}?`,
       "Its apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.",
@@ -241,7 +239,7 @@ export class TrustFlow {
     return { all, sessions: new Map(sessions.map((s) => [s.id, s.name])) }
   }
 
-  listRules(named?: string): Promise<TrustAnswer> {
+  listRules(named?: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const [rules, o] = await Promise.all([this.rules(call), this.owners(call)])
       if (!named?.trim()) return { ok: true, text: this.texts.rules({ rules, owners: o, of: null }) }
@@ -251,7 +249,7 @@ export class TrustFlow {
     })
   }
 
-  removeRule(id: number): Promise<TrustAnswer> {
+  removeRule(id: number): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const [rules, o] = await Promise.all([this.rules(call), this.owners(call)])
       const rule = rules.find((r) => r.id === id)
@@ -273,7 +271,7 @@ export class TrustFlow {
   // imported app is enabled by trusting its project), so trusting is `set_project_trust`. What is left: the answers the
   // person gave to an app's capability questions (no longer asked, #2633 Q4: a deny still refuses).
 
-  listAppGrants(named?: string, project?: string): Promise<TrustAnswer> {
+  listAppGrants(named?: string, project?: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const [apps, all] = await Promise.all([call('apps.list', {}), readProjects(call)])
       let pool = apps
@@ -296,7 +294,7 @@ export class TrustFlow {
    * Forgetting an allow changes nothing (an allow decides nothing, #2633 Q4), so it acts at once. Forgetting a deny widens:
    * what the app declares then runs unasked, so it waits for the person, on the card every widening raises.
    */
-  forgetAnswer(caller: string, named: string, project: string | undefined, capability: string, signal?: AbortSignal): Promise<TrustAnswer> {
+  forgetAnswer(caller: string, named: string, project: string | undefined, capability: string, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const found = await this.namedApp(call, named, project)
       if ('error' in found) return { ok: false, error: found.error }
@@ -331,7 +329,7 @@ export class TrustFlow {
   // It bounds what agents do and cost, the Assistant's own children included, so every
   // change asks, either way: the card names each limit with what it is and what it becomes.
 
-  setLimits(caller: string, changes: AgentLimitChanges, signal?: AbortSignal): Promise<TrustAnswer> {
+  setLimits(caller: string, changes: AgentLimitChanges, signal?: AbortSignal): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       // The stored preference counts the levels below the first
       const patch: Record<string, unknown> = { agentDepth: changes.levels - 1 }

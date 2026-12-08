@@ -5,7 +5,7 @@ import { TrashFlow } from './trash-flow.js'
 import { windowCalls } from '../window-rpc.js'
 import type { ArchiveDeps, SessionArchive } from './port.js'
 
-export type { ArchiveCommands, ArchiveDeps, ArchiveTexts, EmptyFailure, HousekeepingAnswer, HousekeepingFlow, HousekeepingMethod, HousekeepingTexts, SessionArchive, TrashAnswer, TrashMethod } from './port.js'
+export type { ArchiveCommands, ArchiveDeps, ArchiveTexts, EmptyFailure, HousekeepingFlow, HousekeepingMethod, HousekeepingTexts, SessionArchive, TrashMethod } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
 /** The session archive, the purge and the person's star, built once for the host (docs/architecture.md §2) */
