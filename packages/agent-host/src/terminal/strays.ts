@@ -7,7 +7,7 @@ import { hasPs } from '../os.js'
 import { execText } from '../os/exec.js'
 import { KILL_GRACE_MS } from '../os/kill-tree.js'
 import { environmentValues } from '../os/process-env.js'
-import { ancestors, descendants } from './proc-table.js'
+import { ancestors, descendants } from '../dev-services/proc-table.js'
 
 /**
  * A leftover process still running from our folder (user request, 2026-09-07). **Why (measured 2026-09-07):** a dev

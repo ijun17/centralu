@@ -127,10 +127,6 @@ packages/agent-host/src/data-dir.test.ts
 packages/agent-host/src/data-dir.ts
 packages/agent-host/src/dev-services/attachments.test.ts
 packages/agent-host/src/dev-services/attachments.ts
-packages/agent-host/src/dev-services/broker-pty.test.ts
-packages/agent-host/src/dev-services/broker-pty.ts
-packages/agent-host/src/dev-services/commands.test.ts
-packages/agent-host/src/dev-services/commands.ts
 packages/agent-host/src/dev-services/data-folder.test.ts
 packages/agent-host/src/dev-services/entry-sizes.test.ts
 packages/agent-host/src/dev-services/entry-sizes.ts
@@ -160,7 +156,6 @@ packages/agent-host/src/dev-services/path-guard.ts
 packages/agent-host/src/dev-services/planted-repo.test-helpers.ts
 packages/agent-host/src/dev-services/process-tree.test-helpers.test.ts
 packages/agent-host/src/dev-services/process-tree.test-helpers.ts
-packages/agent-host/src/dev-services/pty-broker.mjs
 packages/agent-host/src/dev-services/schema-doc.test.ts
 packages/agent-host/src/dev-services/schema-doc.ts
 packages/agent-host/src/dev-services/store-asked-by.test.ts
@@ -175,8 +170,6 @@ packages/agent-host/src/dev-services/store-usage.test.ts
 packages/agent-host/src/dev-services/store.test.ts
 packages/agent-host/src/dev-services/store.ts
 packages/agent-host/src/dev-services/store/rows.test.ts
-packages/agent-host/src/dev-services/strays.test.ts
-packages/agent-host/src/dev-services/strays.ts
 packages/agent-host/src/dev-services/watch.test.ts
 packages/agent-host/src/dev-services/watch.ts
 packages/agent-host/src/external-app-runs.test.ts
@@ -307,6 +300,13 @@ packages/agent-host/src/sessions/worktree/worktree-sessions.test.ts
 packages/agent-host/src/sessions/worktree/worktree-sessions.ts
 packages/agent-host/src/temp-dir.test-helpers.ts
 packages/agent-host/src/temp-dir.test.ts
+packages/agent-host/src/terminal/broker-pty.test.ts
+packages/agent-host/src/terminal/broker-pty.ts
+packages/agent-host/src/terminal/commands.test.ts
+packages/agent-host/src/terminal/commands.ts
+packages/agent-host/src/terminal/pty-broker.mjs
+packages/agent-host/src/terminal/strays.test.ts
+packages/agent-host/src/terminal/strays.ts
 packages/agent-host/src/transport/limited-token.test.ts
 packages/agent-host/src/transport/server.test.ts
 packages/agent-host/src/transport/server.ts

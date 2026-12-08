@@ -9,7 +9,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { TerminalService } from '../src/dev-services/terminal.js'
+import { TerminalService } from '../src/terminal/terminal.js'
 
 const cwd = mkdtempSync(join(tmpdir(), 'cc-term-smoke-'))
 writeFileSync(join(cwd, 'MARKER.txt'), 'x')

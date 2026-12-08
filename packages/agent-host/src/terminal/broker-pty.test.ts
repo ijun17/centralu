@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { PtyBroker, brokerPath, brokerPtyModule, openForPerson, parseBrokerEvent, personOpener } from './broker-pty.js'
 import type { Pty, PtyModule } from './pty-slot.js'
 import { TerminalService } from './terminal.js'
-import { cleanUp, plantTreeScript, settle, treePids } from './process-tree.test-helpers.js'
+import { cleanUp, plantTreeScript, settle, treePids } from '../dev-services/process-tree.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 
 /*

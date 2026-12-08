@@ -1,11 +1,11 @@
-import { declare, ack, type Declaration } from '../declare.js'
-import type { WholeHostContext } from '../whole-host.js'
-import { project, fields, each, terminal, run } from '../../links/routes.js'
+import { declare, ack, type Declaration } from '../rpc/declare.js'
+import type { WholeHostContext } from '../rpc/whole-host.js'
+import { project, fields, each, terminal, run } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
-import { rpcError } from '../../kernel/rpc-error.js'
-import { findStrays, stopStrays } from '../../dev-services/strays.js'
-import type { TerminalHandle, TerminalService } from '../../dev-services/terminal.js'
-import type { CommandRunner } from '../../dev-services/commands.js'
+import { rpcError } from '../kernel/rpc-error.js'
+import { findStrays, stopStrays } from './strays.js'
+import type { TerminalHandle, TerminalService } from './terminal.js'
+import type { CommandRunner } from './commands.js'
 
 /** The RPC methods of terminal (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 

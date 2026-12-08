@@ -17,7 +17,7 @@ import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
-import { findStrays, markOwnChildren, stopStrays } from '../src/dev-services/strays.js'
+import { findStrays, markOwnChildren, stopStrays } from '../src/terminal/strays.js'
 const require = createRequire(import.meta.url)
 const pty = require('node-pty')
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

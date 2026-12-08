@@ -69,7 +69,7 @@ export const OS_LAYER = [
   // One variable of another process's environment, and only that one: the leftover finder's owner mark (#1898)
   'packages/agent-host/src/os/process-env.ts',
   // The terminal's and the Run button's shell
-  'packages/agent-host/src/dev-services/terminal.ts',
+  'packages/agent-host/src/terminal/terminal.ts',
   // How Claude Code is started on Windows (#353)
   'packages/agent-host/src/adapters/claude/exe-link.ts',
   // A program Centralu installs and runs from its own folder (#59, Google's Antigravity agent): which build this machine

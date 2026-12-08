@@ -39,7 +39,7 @@ export const MODULES = [
   { id: 'preferences', home: 'src/preferences/', testDoor: ['src/preferences/preferences.test-helpers.ts'] },
   { id: 'updates', home: 'src/updates/', testDoor: ['src/updates/updates.test-helpers.ts'] },
   { id: 'usage', home: 'src/usage/', testDoor: ['src/usage/usage.test-helpers.ts'] },
-  { id: 'terminal', home: 'src/terminal/', files: ['src/dev-services/broker-pty.ts', 'src/dev-services/commands.ts', 'src/dev-services/pty-broker.mjs', 'src/dev-services/pty-slot.ts', 'src/dev-services/strays.ts', 'src/dev-services/terminal.ts', 'src/rpc/terminal/rpc.ts'] },
+  { id: 'terminal', home: 'src/terminal/' },
   { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/declare.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/routes-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
   { id: 'mcp', home: 'src/tools/' },
   // The tests that start the whole host take the assembly through its test builder only, so no coupling hides in a test

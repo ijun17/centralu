@@ -45,7 +45,7 @@ await bundleHostScript({ root: ROOT, outfile: join(OUT, 'main.mjs'), buildId: BU
 cpSync(join(ROOT, 'packages/protocol/src/schema/schema.sql'), join(OUT, 'schema.sql'))
 // The terminal broker (dev-services/pty-broker.mjs, #1067): `brokerPath` looks beside main.mjs. Its one import, node-pty,
 // resolves against the host folder's node_modules, as main.mjs's does
-cpSync(join(ROOT, 'packages/agent-host/src/dev-services/pty-broker.mjs'), join(OUT, 'pty-broker.mjs'))
+cpSync(join(ROOT, 'packages/agent-host/src/terminal/pty-broker.mjs'), join(OUT, 'pty-broker.mjs'))
 /*
  * The stdio bridge for the Codex assistant. Codex launches it directly with `node <path>`, so it
  * stays one plain `.mjs` file next to the host, but it is **bundled**, with `ws` inside.
