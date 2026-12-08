@@ -138,7 +138,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | base/lifecycle | 4 |
 | projects/workspace | base/link | 1 |
 | projects/workspace | base/os | 22 |
-| projects/workspace | projects | 1 |
 | projects/workspace | window | 2 |
 | sessions | apps | 9 |
 | sessions | base/agents | 28 |
@@ -288,7 +287,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | (none) | apps | 21 |
 | module-front-door | (none) | machines | 1 |
 | module-front-door | (none) | mcp | 8 |
-| module-front-door | (none) | projects | 1 |
 | module-front-door | (none) | projects/workspace | 19 |
 | module-front-door | (none) | terminal | 4 |
 | module-front-door | (none) | updates | 4 |
@@ -353,7 +351,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | preferences | window | 4 |
 | module-front-door | projects | apps | 3 |
 | module-front-door | projects | mcp | 1 |
-| module-front-door | projects | projects/workspace | 12 |
+| module-front-door | projects | projects/workspace | 13 |
 | module-front-door | projects | window | 3 |
 | module-front-door | projects/workspace | window | 2 |
 | module-front-door | sessions | apps | 55 |

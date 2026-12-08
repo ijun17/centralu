@@ -1,29 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { cloneArgs, cloneEnv, cloneFailure } from './project-clone.js'
-
-/**
- * The parts of a clone (#515) that a local test server cannot show: a clone run with no terminal fails the same with or
- * without the prompt settings, so what keeps it from asking, on a machine where something could answer, is pinned
- * here. The end-to-end clone is `sessions/clone-project.test.ts`.
- */
-describe('a clone asks nobody', () => {
-  it('turns off git\'s prompt, every askpass helper and Git Credential Manager\'s window, and ssh\'s questions', () => {
-    expect(cloneEnv({})).toEqual({
-      GIT_TERMINAL_PROMPT: '0',
-      GIT_ASKPASS: '',
-      SSH_ASKPASS: '',
-      SSH_ASKPASS_REQUIRE: 'never',
-      GCM_INTERACTIVE: 'never',
-      GIT_SSH_COMMAND: 'ssh -o BatchMode=yes',
-    })
-  })
-
-  it("leaves the person's own ssh command alone", () => {
-    expect(cloneEnv({ GIT_SSH_COMMAND: 'ssh -i ~/.ssh/work' })).not.toHaveProperty('GIT_SSH_COMMAND')
-    expect(cloneEnv({ GIT_SSH: 'plink' })).not.toHaveProperty('GIT_SSH_COMMAND')
-    expect(cloneEnv({}, true)).not.toHaveProperty('GIT_SSH_COMMAND')
-  })
-})
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fixtureGit, namedFolder, tempRoot } from '../temp-dir.test-helpers.js'
+import { runGit } from './git-exec.js'
+import { cloneArgs, cloneFailure } from './project-clone.js'
 
 describe('the clone command', () => {
   it('ends options before the address, clones no submodules, and allows neither ext:: nor file://', () => {
@@ -54,5 +32,38 @@ describe('why a clone failed, in one sentence', () => {
     expect(cloneFailure({ code: 'ENOENT' }, url)).toMatch(/git is not installed/)
     expect(cloneFailure({ timedOut: true, killed: true, signal: 'SIGKILL' }, url)).toMatch(/longer than 10 minutes/)
     expect(cloneFailure({ stderr: 'fatal: something else\n' }, url)).toBe('git clone failed: something else')
+  })
+})
+
+// #982: what reads a clone's stderr matches English, which `runGit` keeps git to (git-exec-run.test.ts)
+describe("a clone's failure under a translated git (#982)", () => {
+  let root: string
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  const german = () => {
+    vi.stubEnv('LC_ALL', 'de_DE.UTF-8')
+    vi.stubEnv('LANG', 'de_DE.UTF-8')
+    vi.stubEnv('LANGUAGE', 'de')
+  }
+
+  /*
+   * Fails without the fix only where git is translated and a German locale is installed (Homebrew's git on macOS);
+   * CI's runners have neither, and there it passes either way. The guard everywhere is git-exec-run.test.ts's locale test.
+   */
+  it('names the missing branch of a clone under a German locale (meaningful only where git is translated)', async () => {
+    root = tempRoot('cc-git-locale-')
+    const source = namedFolder(root, 'source')
+    fixtureGit(source, ['init', '-q'])
+    fixtureGit(source, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'one'])
+    german()
+    // `cloneArgs` refuses a local source (`protocol.file.allow=never`); the failure and its reading are the same
+    const failed = await runGit(root, ['clone', '--branch', 'nope', '--', source, namedFolder(root, 'into')], { allowRepoPrograms: true }).then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect(failed).not.toBeNull()
+    expect(cloneFailure(failed, source, 'nope')).toBe('The repository has no branch "nope".')
   })
 })

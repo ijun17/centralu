@@ -293,3 +293,21 @@ export async function streamGit(
   if (r.code === 0) return rest.length > 0 && onEntry(rest) ? 'stopped' : 'done'
   throw Object.assign(new Error(message || `Git exited with ${r.code ?? r.signal}`), { code: r.code, stderr: message })
 }
+
+/**
+ * The settings that keep a clone from asking anyone anything: no terminal prompt, no askpass helper (git's or ssh's; git
+ * skips an empty one), Git Credential Manager (Windows' default helper) with what it has saved and no window, and ssh in
+ * batch mode unless the person set their own ssh command (`GIT_SSH_COMMAND`, `GIT_SSH` or `core.sshCommand`): then
+ * theirs, as they set it
+ */
+export function cloneEnv(env: NodeJS.ProcessEnv = process.env, ownSshCommand = false): Record<string, string> {
+  const out: Record<string, string> = {
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_ASKPASS: '',
+    SSH_ASKPASS: '',
+    SSH_ASKPASS_REQUIRE: 'never',
+    GCM_INTERACTIVE: 'never',
+  }
+  if (!env.GIT_SSH_COMMAND && !env.GIT_SSH && !ownSshCommand) out.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes'
+  return out
+}

@@ -1,6 +1,6 @@
 import { durationText } from '../timing.js'
 import { execFailure } from './exec-error.js'
-import { runGit } from './git-exec.js'
+import { cloneEnv, runGit } from './git-exec.js'
 import { rpcError } from '../kernel/rpc-error.js'
 
 /**
@@ -16,28 +16,6 @@ import { rpcError } from '../kernel/rpc-error.js'
 
 /** How long a clone may take before it is stopped and its folder removed */
 const CLONE_TIMEOUT_MS = 10 * 60_000
-
-/**
- * The settings that keep a clone from asking anyone anything:
- *
- *   GIT_TERMINAL_PROMPT=0         git does not ask for a user name or password on a terminal
- *   GIT_ASKPASS, SSH_ASKPASS ''   no helper program is asked either (git skips an empty one)
- *   SSH_ASKPASS_REQUIRE=never     nor does ssh
- *   GCM_INTERACTIVE=never         Git Credential Manager (Windows' default helper) uses what it has saved, no window
- *   GIT_SSH_COMMAND               `ssh -o BatchMode=yes`, unless the person set their own ssh command (`GIT_SSH_COMMAND`,
- *                                 `GIT_SSH` or `core.sshCommand`): then theirs, as they set it
- */
-export function cloneEnv(env: NodeJS.ProcessEnv = process.env, ownSshCommand = false): Record<string, string> {
-  const out: Record<string, string> = {
-    GIT_TERMINAL_PROMPT: '0',
-    GIT_ASKPASS: '',
-    SSH_ASKPASS: '',
-    SSH_ASKPASS_REQUIRE: 'never',
-    GCM_INTERACTIVE: 'never',
-  }
-  if (!env.GIT_SSH_COMMAND && !env.GIT_SSH && !ownSshCommand) out.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes'
-  return out
-}
 
 /**
  * No `--recurse-submodules`: their addresses are the repository's to choose, past the one the person approved. `ext::`

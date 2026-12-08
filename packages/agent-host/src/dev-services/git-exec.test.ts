@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { runGit } from './git-exec.js'
+import { cloneEnv, runGit } from './git-exec.js'
 import { __forgetPrograms } from '../tool-launch.js'
 
 // That no other file starts git itself is the lint rule `guard/git-start` (tooling/eslint-guards.js, #1606)
@@ -77,5 +77,29 @@ describe.skipIf(process.platform !== 'win32')('git that is not installed', () =>
     vi.stubEnv('NoDefaultCurrentDirectoryInExePath', undefined)
     __forgetPrograms()
     await expect(runGit(project, ['status'])).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+})
+
+/**
+ * The parts of a clone (#515) that a local test server cannot show: a clone run with no terminal fails the same with or
+ * without the prompt settings, so what keeps it from asking, on a machine where something could answer, is pinned
+ * here. The end-to-end clone is `sessions/clone-project.test.ts`.
+ */
+describe('a clone asks nobody', () => {
+  it('turns off git\'s prompt, every askpass helper and Git Credential Manager\'s window, and ssh\'s questions', () => {
+    expect(cloneEnv({})).toEqual({
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_ASKPASS: '',
+      SSH_ASKPASS: '',
+      SSH_ASKPASS_REQUIRE: 'never',
+      GCM_INTERACTIVE: 'never',
+      GIT_SSH_COMMAND: 'ssh -o BatchMode=yes',
+    })
+  })
+
+  it("leaves the person's own ssh command alone", () => {
+    expect(cloneEnv({ GIT_SSH_COMMAND: 'ssh -i ~/.ssh/work' })).not.toHaveProperty('GIT_SSH_COMMAND')
+    expect(cloneEnv({ GIT_SSH: 'plink' })).not.toHaveProperty('GIT_SSH_COMMAND')
+    expect(cloneEnv({}, true)).not.toHaveProperty('GIT_SSH_COMMAND')
   })
 })
