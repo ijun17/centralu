@@ -20,15 +20,13 @@ import { recordStartingHub } from './links/starting-hub.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from './rpc.js'
-import { TerminalService } from './terminal/terminal.js'
-import { CommandRunner } from './terminal/commands.js'
+import { wire as wireTerminal, type PtyBroker } from './terminal/index.js'
 import { ensureToolPath } from './env-path.js'
 import { copySwapMayPrompt, familyOf, installedCopyPath } from './os.js'
 import { ToolSignIns } from './tool-sign-ins.js'
 import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSetting } from './sessions/sleep.js'
 import type { AgentVersionService } from './updates/index.js'
 import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
-import { markOwnChildren } from './terminal/strays.js'
 import { hostLogPath, startupBanner, teeStderrToFile } from './log-file.js'
 import { hostDrain } from './drain.js'
 import { HostRequests } from './host-requests.js'
@@ -55,7 +53,6 @@ import { linkDepsFor, storeProjectOrder } from './links/stored.js'
 import { LinkedHubs } from './links/linked-hubs.js'
 import { ReverseCallTable } from './links/reverse-calls.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
-import { PtyBroker, brokerPtyModule, personOpener } from './terminal/broker-pty.js'
 import { detectToken } from './elevation.js'
 import { raceTimeout } from './timing.js'
 
@@ -81,10 +78,11 @@ const launch = takeLaunchEnv()
  * host's work: their broker is started first, so it is outside the job (dev-services/broker-pty.ts). Asked now, so the
  * PowerShell it takes runs while the store opens; awaited at `work job`, before anything else is started.
  */
+const terminalModule = wireTerminal()
 let ptyBroker: PtyBroker | null = null
 if (workJobWanted()) {
   try {
-    ptyBroker = PtyBroker.start()
+    ptyBroker = terminalModule.PtyBroker.start()
   } catch (err) {
     // Terminals then start in the host, inside the job: they work, but what is started there ends with the host
     console.error(`[agent-host] ${(err as Error).message}; terminals start in the host`)
@@ -190,7 +188,7 @@ function defaultDbPath(): string {
 }
 const dbPath = values.memory ? ':memory:' : (values.db ?? defaultDbPath())
 // What this host starts carries its mark from here on, the one the leftover finder knows it by (#1898)
-markOwnChildren(dbPath)
+terminalModule.markOwnChildren(dbPath)
 /*
  * The data folder is its owner's only (#838), before the store or the log opens a file in it. Only the data folder
  * itself: a `--db` elsewhere (a test's temp folder, a folder of the person's) is left as it is.
@@ -318,7 +316,7 @@ try {
  * which is outside the job, starts it (Antigravity's sign-in page, review of #1685). Without a broker there is no job of
  * the host's either (or terminals start in the host too, and so does this)
  */
-const adapters = createAdapters({ ...personOpener(ptyBroker), claudeUserSettings: !values['without-user-settings'], git: runGit })
+const adapters = createAdapters({ ...terminalModule.personOpener(ptyBroker), claudeUserSettings: !values['without-user-settings'], git: runGit })
 
 /*
  * The Assistant's folders take their new names, with each tool's records of them, before any session is restored (#2532,
@@ -452,9 +450,9 @@ const mailPerson = new mgr.mail.MailPerson(hostMailbox.mailbox, store.mailbox, {
 })
 hostMailbox.mailbox.onChange((c) => events.push(mailPerson.changeEvent(c)))
 // Terminal and command output can arrive before the server exists: a restarted one writes as it starts (HO11, lifecycle/gate.ts)
-const terminals = new TerminalService(screens.push, ptyBroker ? brokerPtyModule(ptyBroker) : undefined)
+const terminals = new terminalModule.TerminalService(screens.push, ptyBroker ? terminalModule.brokerPtyModule(ptyBroker) : undefined)
 // Runner for frequently used commands (#60) — its output rides the same frame lane as the terminal
-const commandRuns = new CommandRunner(screens.push)
+const commandRuns = new terminalModule.CommandRunner(screens.push)
 // The terminals and Run commands a linked hub's update ended come back (#1902), before any screen asks for them
 mgr.updatesModule.restartEnded(mgr.tenure.takeUpdateEnded(), {
   projectFolders: new Set(store.projects.listProjects().map((p) => mgr.projects.registry.cwdOf(p.id))),

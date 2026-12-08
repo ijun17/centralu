@@ -28,7 +28,8 @@ agent-host/src/
 ├─ apps/                # apps: the session side, the app views (the view host, its CSP, the proxy page, drag relay, open views across a stop for an update); external/: manifest, discovery, runs, broker, capabilities (apps/README.md)
 ├─ links/               # linked machines (#82): links, the remote client
 ├─ machines/            # linked machines: install and update over ssh
-├─ dev-services/        # git/fs/store, terminals, commands (not dev-only — it is where messages live, store-migrations.md)
+├─ dev-services/        # git/fs/store (not dev-only — it is where messages live, store-migrations.md)
+├─ terminal/            # the terminals and the Run button's commands, the broker that starts terminals outside the host's work job (#1067), leftover processes (strays.ts)
 ├─ drain.ts             # a stop's wait for calls
 ├─ log-file.ts          # tees stderr to ~/.centralu/host.log (stdout is reserved, see below)
 ├─ env-path.ts          # PATH augmentation — a GUI app inherits no login-shell PATH

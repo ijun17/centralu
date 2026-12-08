@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { CommandRunner } from '../terminal/commands.js'
-import { TerminalService } from '../terminal/terminal.js'
+import { CommandRunner, TerminalService } from '../terminal/terminal.test-helpers.js'
 import { memoryOs } from '../os/memory.js'
 import { memoryUpdateFolder } from './update-resume.test-helpers.js'
 import { recordUpdateCut, recordUpdateEnded, UpdateResumeLists } from './update-resume.js'

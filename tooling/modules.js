@@ -39,7 +39,7 @@ export const MODULES = [
   { id: 'preferences', home: 'src/preferences/', testDoor: ['src/preferences/preferences.test-helpers.ts'] },
   { id: 'updates', home: 'src/updates/', testDoor: ['src/updates/updates.test-helpers.ts'] },
   { id: 'usage', home: 'src/usage/', testDoor: ['src/usage/usage.test-helpers.ts'] },
-  { id: 'terminal', home: 'src/terminal/' },
+  { id: 'terminal', home: 'src/terminal/', testDoor: ['src/terminal/terminal.test-helpers.ts'] },
   { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/declare.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/routes-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
   { id: 'mcp', home: 'src/tools/' },
   // The tests that start the whole host take the assembly through its test builder only, so no coupling hides in a test
@@ -47,7 +47,7 @@ export const MODULES = [
 ]
 
 /** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */
-export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps', 'machines', 'preferences', 'updates', 'usage']
+export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps', 'machines', 'preferences', 'updates', 'usage', 'terminal']
 
 /**
  * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; the rest's is a

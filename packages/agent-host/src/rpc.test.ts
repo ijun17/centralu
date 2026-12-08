@@ -48,7 +48,6 @@ describe('agents.updateSettings — no field leaks', () => {
  */
 const WHOLE_HOST_CONTEXT = [
   'agent-host/src/rpc/host.ts',
-  'agent-host/src/terminal/rpc.ts',
   'agent-host/src/rpc/tools.ts',
   'agent-host/src/rpc/window.ts',
 ]

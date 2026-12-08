@@ -207,7 +207,7 @@ describe('an address opened for the person through the broker', () => {
     }
     // The host hands it to the registry; dropped there, a sign-in would open from inside the job again
     const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
-    expect(main).toContain('const adapters = createAdapters({ ...personOpener(ptyBroker),')
+    expect(main).toContain('const adapters = createAdapters({ ...terminalModule.personOpener(ptyBroker),')
   })
 })
 

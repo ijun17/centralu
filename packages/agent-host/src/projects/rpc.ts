@@ -1,6 +1,5 @@
 import { declare, ack, type Declaration } from '../rpc/declare.js'
-import type { CommandRunner } from '../terminal/commands.js'
-import type { TerminalService } from '../terminal/terminal.js'
+import type { CommandRunner, TerminalService } from '../terminal/index.js'
 import type { ExternalApps } from '../apps/port.js'
 import type { DeleteOutlook, SessionProjects } from './port.js'
 import { project, MERGE, fields, projectInfo } from '../links/routes.js'

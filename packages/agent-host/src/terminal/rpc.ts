@@ -1,13 +1,23 @@
 import { declare, ack, type Declaration } from '../rpc/declare.js'
-import type { WholeHostContext } from '../rpc/whole-host.js'
 import { project, fields, each, terminal, run } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import { findStrays, stopStrays } from './strays.js'
 import type { TerminalHandle, TerminalService } from './terminal.js'
 import type { CommandRunner } from './commands.js'
+import type { SessionProjects } from '../projects/port.js'
 
 /** The RPC methods of terminal (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
+
+/**
+ * What the handlers reach: the projects' folders, the terminals and the Run button's commands (the services of rpc/whole-host.ts
+ * `RpcServices` it names; main.ts makes them)
+ */
+type TerminalContext = {
+  mgr: { readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'folderRoots' | 'cwdOf'> } }
+  terminals?: TerminalService
+  commands?: CommandRunner
+}
 
 /** Internal handle → protocol shape (history is rendered as a fresh snapshot each time) */
 const toInfo = (h: TerminalHandle) => ({
@@ -18,17 +28,17 @@ const toInfo = (h: TerminalHandle) => ({
   alive: h.alive,
 })
 
-const requireTerminals = (terminals: WholeHostContext['terminals']): TerminalService => {
+const requireTerminals = (terminals: TerminalContext['terminals']): TerminalService => {
   if (!terminals) throw rpcError('Terminals are unavailable')
   return terminals
 }
 
-const requireCommands = (commands: WholeHostContext['commands']): CommandRunner => {
+const requireCommands = (commands: TerminalContext['commands']): CommandRunner => {
   if (!commands) throw rpcError('Command runs are unavailable')
   return commands
 }
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+export const DECLARATIONS: readonly Declaration<TerminalContext>[] = [
   declare('processes.strays', {
     rights: 'everyday',
     route: { kind: 'machine' },
