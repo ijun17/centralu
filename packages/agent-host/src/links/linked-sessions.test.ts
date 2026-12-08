@@ -13,6 +13,7 @@ import { hiddenKind } from './linked-machine-connection.js'
 import { linkedReader } from './linked-reader.test-helpers.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
 import { linkedSessions } from './linked-sessions.js'
+import { linkPort } from './link-port.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { Qualifier } from './qualifier.js'
 import type { RoutedMachine } from './router.js'
@@ -273,7 +274,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(read.lines.at(-1)).toBe(lines.at(-1))
     expect(read.lines[0]).toContain('27 older lines of this read are not shown')
     // Its words are the ones the host plugs in (design §10), not the tools' own
-    const plugged = await linesRead(linkedSessions(() => [older], undefined, { texts: { machineReadStopped: ({ count }) => `plugged ${count}` } }).read('m1.w1', 40, { tools: 'none', maxChars: 5000 }))
+    const plugged = await linesRead(linkedSessions(linkPort(() => [older]), { texts: { machineReadStopped: ({ count }) => `plugged ${count}` } }).read('m1.w1', 40, { tools: 'none', maxChars: 5000 }))
     expect(plugged.lines[0]).toContain('plugged 27')
     // Without a budget given it is the default one, 12,000 characters
     const dflt = await linesRead(linkedReader(() => [older]).read('m1.w1'))

@@ -3,22 +3,15 @@ import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type Orche
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../sessions/session-lines.js'
 import type { SessionTexts } from '../sessions/session-texts.js'
-import { askHubAuto } from './hub-auto.js'
-import { findMachine, qualifiedMachine } from './machine-ids.js'
 import { listedProject } from '../sessions/listed-project.js'
-import { LOOKUP_MS, awayFact, settleForCall } from './machine-reach.js'
-import type { RoutedMachine, RpcHandler } from './router.js'
+import { readHubAuto } from './hub-auto.js'
+import { LOOKUP_MS, awayFact, findMachine, qualifiedMachine, type LinkPort, type MachineRead, type MirroredMachine } from './link-port.js'
 import { asObj, isObj, tryParseJson, trustedJsonText } from '../kernel/json-value.js'
 import { durationText, withTimeout } from '../timing.js'
 import { isStarred, reasonWord, refusedReason, rpcError } from '../kernel/rpc-error.js'
 
 /** A machine's last-known session row's project id, which arrives unchecked */
 const projectIdOf = (s: Record<string, unknown>): string | null => (typeof s.projectId === 'string' ? s.projectId : null)
-
-/** Without a router (the reading tests), nothing that acts is reachable */
-const notRouted: RpcHandler = async (method) => {
-  throw rpcError(`${method} cannot reach a linked machine here`)
-}
 
 /**
  * The linked machines' sessions as the hub's Assistant reads them (#82 phase 4, docs/plans/remote-hub.md §12).
@@ -76,7 +69,7 @@ function cause(err: unknown): string {
  * cause is what the agent needs (owner 12-05 Q2: a failure answers the error as it is): the one the machine's error carries (`data.cause`, a
  * start's), else the error's own text
  */
-function acrossFailure(m: RoutedMachine, err: unknown): AcrossFact {
+function acrossFailure(m: MirroredMachine, err: unknown): AcrossFact {
   const e = asObj(err)
   const data = asObj(e.data)
   const reason = refusedReason(err)
@@ -89,13 +82,12 @@ function acrossFailure(m: RoutedMachine, err: unknown): AcrossFact {
 }
 
 /**
- * `route` is the hub's router (`router.ts`): a call in the hub's terms, sent to the machine its ids name and answered
- * qualified. The reads go to each machine directly; acting on a session or a project goes through the router, so it is
- * the same call, with the same rewriting, that the hub's window makes.
+ * The links through their port (`LinkPort`): the reads go to each machine directly, in its terms (`MirroredMachine.ask`); acting on
+ * a session or a project goes through the router (`LinkPort.call`), so it is the same call, with the same rewriting, that the hub's
+ * window makes.
  */
 export function linkedSessions(
-  machines: () => Iterable<RoutedMachine>,
-  route: RpcHandler = notRouted,
+  port: LinkPort,
   /**
    * How long resolving a project name waits for one machine's project list (`lookupMs`; tests shorten it), and the words of a read cut to fit,
    * which the host plugs in (design §10: the lower modules get their texts from the host's wiring)
@@ -103,13 +95,18 @@ export function linkedSessions(
   options: { lookupMs?: number; texts: Pick<SessionTexts, 'machineReadStopped'> },
 ): LinkedSessions {
   const lookupMs = options.lookupMs ?? LOOKUP_MS
-  const owner = (qualifiedId: string): RoutedMachine | null => qualifiedMachine(machines(), qualifiedId)?.machine ?? null
-  const machineById = (id: string): RoutedMachine | null => findMachine(machines(), id)
+  const machines = () => port.mirror()
+  const machineById = (id: string): MirroredMachine | null => findMachine(machines(), id)
+  /** The machine a qualified id names, with the id inside it; null for the hub's own */
+  const at = (qualifiedId: string): { machine: MirroredMachine; id: string } | null => qualifiedMachine(machines(), qualifiedId)
+  const owner = (qualifiedId: string): MirroredMachine | null => at(qualifiedId)?.machine ?? null
   const refusal = (said: AcrossFact): AcrossRefusal => ({ ok: false, said })
-  /** The router's call on a machine tried first if it is down (`settleForCall`); its failure as a fact */
-  const attempt = async <T>(m: RoutedMachine, run: () => Promise<T>): Promise<({ ok: true } & T) | AcrossRefusal> => {
-    await settleForCall(m)
-    if (!m.reachable) return refusal(awayFact(m))
+  /** The router's call on a machine tried first if it is down (`LinkPort.reach`); its failure as a fact */
+  const attempt = async <T>(m: MirroredMachine, run: () => Promise<T>): Promise<({ ok: true } & T) | AcrossRefusal> => {
+    const reached = await port.reach(m.id)
+    // Unlinked since it was found: refused as away, as a machine that went down is
+    if (!reached) return refusal(awayFact(m))
+    if ('away' in reached) return refusal(reached.away)
     try {
       return { ok: true, ...(await run()) }
     } catch (err) {
@@ -120,12 +117,12 @@ export function linkedSessions(
    * The machine an id names, or the refusal that none of the linked machines does (by a session's id, a project's id, or a
    * machine's own): `find` for a method that checks at its top, `via` to make the call as an `attempt`
    */
-  const reaching = (find: (id: string) => RoutedMachine | null, none: (id: string) => AcrossFact) => {
-    const found = (id: string): readonly [RoutedMachine, null] | readonly [null, AcrossRefusal] => {
+  const reaching = (find: (id: string) => MirroredMachine | null, none: (id: string) => AcrossFact) => {
+    const found = (id: string): readonly [MirroredMachine, null] | readonly [null, AcrossRefusal] => {
       const m = find(id)
       return m ? [m, null] : [null, refusal(none(id))]
     }
-    const via = async <T>(id: string, run: (m: RoutedMachine) => Promise<T>) => {
+    const via = async <T>(id: string, run: (m: MirroredMachine) => Promise<T>) => {
       const [m, refused] = found(id)
       return m ? attempt(m, () => run(m)) : refused
     }
@@ -139,16 +136,16 @@ export function linkedSessions(
   const [findProject, viaProject] = reaching(owner, () => ({ fact: 'no_project' }))
   const [findMachineRef, viaMachine] = reaching(machineById, (id) => ({ fact: 'unlinked', computer: id }))
   /** A project a machine made or added, read with the method's result schema: an answer that does not parse is `unreadable` */
-  const projectMade = (method: 'projects.create' | 'projects.add', r: ({ ok: true; raw: unknown; m: RoutedMachine }) | AcrossRefusal) => {
+  const projectMade = (method: 'projects.create' | 'projects.add', r: ({ ok: true; raw: unknown; m: MirroredMachine }) | AcrossRefusal) => {
     if (!r.ok) return r
     const p = RpcMethods[method].result.safeParse(r.raw)
     if (!p.success) return refusal({ fact: 'unreadable', computer: r.m.name })
     return { ok: true as const, projectId: p.data.id, name: oneLineText(p.data.name), path: onePath(p.data.path) }
   }
   /** A machine's answer within `lookupMs` (#700): past it, an error that says so (`notWithin`) */
-  const boundedAsk = (m: RoutedMachine, method: string, params: unknown): Promise<unknown> => withTimeout(m.call(method, params), lookupMs, notWithin)
+  const boundedAsk = (m: MirroredMachine, method: MachineRead, params: unknown): Promise<unknown> => withTimeout(m.ask(method, params), lookupMs, notWithin)
   /** A project row a machine answered, in the hub's terms; null when it is not a project row */
-  const projectOf = (m: RoutedMachine, raw: unknown): LinkedProject | null => {
+  const projectOf = (m: MirroredMachine, raw: unknown): LinkedProject | null => {
     const p = m.q.project(raw)
     if (!isObj(p) || typeof p.id !== 'string' || typeof p.path !== 'string' || !SessionId.safeParse(p.id).success) return null
     const tool = ToolName.nullable().safeParse(p.defaultTool ?? null)
@@ -165,11 +162,11 @@ export function linkedSessions(
   }
 
   /** A machine's projects as the headers mirror last held them, in the hub's terms */
-  const lastProjects = (m: RoutedMachine): LinkedProject[] =>
+  const lastProjects = (m: MirroredMachine): LinkedProject[] =>
     (m.lastKnown('projects') ?? []).map((raw) => projectOf(m, raw)).filter((p): p is LinkedProject => p !== null)
 
   /** The machine's rows as it answered them, in the hub's terms. A row that does not parse, or whose id is not an id, is left out */
-  const rows = (m: RoutedMachine, answer: unknown): OrchestratedSession[] => {
+  const rows = (m: MirroredMachine, answer: unknown): OrchestratedSession[] => {
     if (!Array.isArray(answer)) return []
     const out: OrchestratedSession[] = []
     // How a turn was cut short is not in a row the machine answers; the headers it pushed carry it
@@ -196,7 +193,7 @@ export function linkedSessions(
   }
 
   /** Each session's `interruption` as the machine's headers last held it, by its own id (#2146) */
-  const interruptions = (m: RoutedMachine): Map<string, Interruption> => {
+  const interruptions = (m: MirroredMachine): Map<string, Interruption> => {
     const out = new Map<string, Interruption>()
     for (const s of m.lastKnown('sessions') ?? []) {
       if (!isObj(s) || typeof s.id !== 'string') continue
@@ -210,7 +207,7 @@ export function linkedSessions(
    * What the hub last knew of a machine it cannot ask: the headers mirror, the same rows its window keeps (§5). No
    * preview: the mirror holds headers only
    */
-  const lastKnown = (m: RoutedMachine): OrchestratedSession[] => {
+  const lastKnown = (m: MirroredMachine): OrchestratedSession[] => {
     const projects = new Map<string, string>()
     for (const p of m.lastKnown('projects') ?? []) if (isObj(p) && typeof p.id === 'string') projects.set(p.id, oneLineText(p.name))
     const out: OrchestratedSession[] = []
@@ -235,7 +232,7 @@ export function linkedSessions(
    * held, each project marked `away` with why. `tried`: a call just tried to connect it, so one still connecting is away
    * too, with that said: the act that follows has waited for it already
    */
-  const projectsOf = async (m: RoutedMachine, tried = false): Promise<Listed> => {
+  const projectsOf = async (m: MirroredMachine, tried = false): Promise<Listed> => {
     const away: Listed['away'] = []
     /** What the headers mirror last held of the machine's projects, each marked with why it could not be asked */
     const mirrored = (said: AcrossFact): LinkedProject[] => {
@@ -253,13 +250,13 @@ export function linkedSessions(
     }
   }
   /** Whether `ref` names machine `m`: `<machine>/<name>` by its name or id, or a qualified id (`<machine id>.<id>`) */
-  const qualifiedWith = (m: RoutedMachine, ref: string): boolean => {
+  const qualifiedWith = (m: MirroredMachine, ref: string): boolean => {
     const slash = ref.indexOf('/')
     const prefix = slash > 0 ? ref.slice(0, slash).trim().toLowerCase() : null
     return prefix === m.id || prefix === m.name.toLowerCase() || ref.startsWith(`${m.id}.`)
   }
   /** Whether the project wanted as `need` is on machine `m`, as far as the mirror tells: its machine is named, or a project of it by that id or name */
-  const needs = (m: RoutedMachine, need: ProjectNeed): boolean => {
+  const needs = (m: MirroredMachine, need: ProjectNeed): boolean => {
     if (need.machineId === m.id) return true
     const ref = need.ref?.trim()
     if (!ref) return false
@@ -275,11 +272,11 @@ export function linkedSessions(
    * wait, and what the person can do about a typo is the same either way
    */
   const guessed = new Map<string, { at: number; wait: Promise<void> | null }>()
-  const guess = async (m: RoutedMachine): Promise<void> => {
+  const guess = async (m: MirroredMachine): Promise<void> => {
     const g = guessed.get(m.id)
-    if (g && Date.now() - g.at < (m.callWindowMs ?? 0)) return g.wait ?? undefined
+    if (g && Date.now() - g.at < m.callWindowMs) return g.wait ?? undefined
     const entry: { at: number; wait: Promise<void> | null } = { at: Date.now(), wait: null }
-    entry.wait = settleForCall(m).finally(() => {
+    entry.wait = port.reach(m.id).then(() => undefined).finally(() => {
       entry.wait = null
     })
     guessed.set(m.id, entry)
@@ -306,13 +303,13 @@ export function linkedSessions(
     const anyDown = !!need?.anyDown && bare
     const prior = need?.prior
     if (prior && !anyDown) return prior
-    const named = (m: RoutedMachine): boolean => !!need && needs(m, need)
+    const named = (m: MirroredMachine): boolean => !!need && needs(m, need)
     const wanted = all.filter((m) => !m.reachable && (anyDown || named(m)))
     // A machine the act needs is listed after its attempt, once: the others are listed meanwhile
     const parts = await Promise.all(
       all.map(async (m): Promise<Listed> => {
         if (wanted.includes(m)) {
-          await (anyDown && !named(m) ? guess(m) : settleForCall(m))
+          await (anyDown && !named(m) ? guess(m) : port.reach(m.id))
           return projectsOf(m, true)
         }
         if (prior) return { projects: prior.projects.filter((p) => p.machineId === m.id), away: prior.away.filter((a) => a.machineId === m.id) }
@@ -326,7 +323,7 @@ export function linkedSessions(
 
     async updateSettings(sessionId, s) {
       // The machine refuses a session it hides from the hub (its Assistant) as one it does not share (`directedFromHub`)
-      const r = await viaSession(sessionId, async (m) => ({ raw: await route('agents.updateSettings', { sessionId, ...s, by: 'assistant' }), m }))
+      const r = await viaSession(sessionId, async (m) => ({ raw: await port.call('agents.updateSettings', { sessionId, ...s, by: 'assistant' }), m }))
       if (!r.ok) return r
       // The machine's answer, read with the method's result schema (data from outside the process)
       const info = RpcMethods['agents.updateSettings'].result.safeParse(r.raw)
@@ -341,7 +338,7 @@ export function linkedSessions(
       const tool = opts.tool ?? project.defaultTool
       if (!tool) return refusal({ fact: 'no_tool', computer: m.name })
       const made = await attempt(m, async () => ({
-        raw: await route('agents.createSession', {
+        raw: await port.call('agents.createSession', {
           projectId: project.id,
           cwd: project.path,
           tool,
@@ -360,20 +357,20 @@ export function linkedSessions(
       if (!info.success) return refusal({ fact: 'unreadable', computer: m.name })
       const { id, name, permissionPreset, worktreeBase } = info.data
       return attempt(m, async () => {
-        if (opts.name) await route('sessions.rename', { sessionId: id, name: opts.name })
+        if (opts.name) await port.call('sessions.rename', { sessionId: id, name: opts.name })
         return { sessionId: id, name: opts.name ?? name, preset: permissionPreset, ...(worktreeBase ? { worktreeBase: oneLineText(worktreeBase) } : {}) }
       })
     },
 
     async hubAuto(machineId) {
       // Within the lookup bound like the reads here: a machine that never answers is a refusal, not a call that waits for the client's own limit
-      const r = await viaMachine(machineId, async (m) => ({ state: await askHubAuto((method, params) => boundedAsk(m, method, params)), machine: m.name }))
+      const r = await viaMachine(machineId, async (m) => ({ state: await readHubAuto((method, params) => boundedAsk(m, method, params)), machine: m.name }))
       if (!r.ok) return r
       return { ok: true, allowed: r.state === 'on' }
     },
 
     origin(project) {
-      return viaProject(project.id, async (m) => ({ raw: await route('projects.origin', { projectId: project.id }), m })).then((r) => {
+      return viaProject(project.id, async (m) => ({ raw: await port.call('projects.origin', { projectId: project.id }), m })).then((r) => {
         if (!r.ok) return r
         // The machine's answer, read with the method's result schema: one that does not parse is `unreadable`, not "no origin"
         const read = RpcMethods['projects.origin'].result.safeParse(r.raw)
@@ -383,7 +380,7 @@ export function linkedSessions(
 
     interrupt(sessionId, by) {
       return viaSession(sessionId, async () => {
-        await route('agents.interrupt', { sessionId, ...(by ? { by } : {}) })
+        await port.call('agents.interrupt', { sessionId, ...(by ? { by } : {}) })
         return {}
       })
     },
@@ -392,7 +389,7 @@ export function linkedSessions(
       let starred = false
       const r = await viaSession(sessionId, async () => {
         try {
-          await route('agents.deleteSession', { sessionId })
+          await port.call('agents.deleteSession', { sessionId })
         } catch (e) {
           // The fact, not the machine's sentence: the hub words it (W24)
           if (!isStarred(e)) throw e
@@ -416,7 +413,7 @@ export function linkedSessions(
     async previewProject(machineId, spec) {
       const [m, refused] = findMachineRef(machineId)
       if (!m) return refused
-      const r = await attempt(m, async () => ({ raw: await route('projects.createPreview', { ...spec, machine: m.id }) }))
+      const r = await attempt(m, async () => ({ raw: await port.call('projects.createPreview', { ...spec, machine: m.id }) }))
       if (!r.ok) return r
       const preview = RpcMethods['projects.createPreview'].result.safeParse(r.raw)
       if (!preview.success) return refusal({ fact: 'unreadable', computer: m.name })
@@ -428,13 +425,13 @@ export function linkedSessions(
     },
 
     async createProject(machineId, spec) {
-      return projectMade('projects.create', await viaMachine(machineId, async (m) => ({ raw: await route('projects.create', { ...spec, machine: m.id }), m })))
+      return projectMade('projects.create', await viaMachine(machineId, async (m) => ({ raw: await port.call('projects.create', { ...spec, machine: m.id }), m })))
     },
 
     async inspectFolder(machineId, path) {
       const [m, refused] = findMachineRef(machineId)
       if (!m) return refused
-      const r = await attempt(m, async () => ({ raw: await route('projects.inspect', { path, machine: m.id }) }))
+      const r = await attempt(m, async () => ({ raw: await port.call('projects.inspect', { path, machine: m.id }) }))
       if (!r.ok) return r
       const facts = RpcMethods['projects.inspect'].result.safeParse(r.raw)
       if (!facts.success) return refusal({ fact: 'unreadable', computer: m.name })
@@ -446,15 +443,15 @@ export function linkedSessions(
     },
 
     async addProject(machineId, path) {
-      return projectMade('projects.add', await viaMachine(machineId, async (m) => ({ raw: await route('projects.add', { path, machine: m.id }), m })))
+      return projectMade('projects.add', await viaMachine(machineId, async (m) => ({ raw: await port.call('projects.add', { path, machine: m.id }), m })))
     },
 
     readerFacts(sessionId) {
-      const at = qualifiedMachine(machines(), sessionId)
-      if (!at) return null
-      const m = at.machine
+      const found = at(sessionId)
+      if (!found) return null
+      const m = found.machine
       // A session the window does not show is read too (`unshown`, #1941); an Assistant never
-      const s = (m.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === at.id) ?? m.unshown?.(at.id)
+      const s = (m.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === found.id) ?? m.unshown(found.id)
       if (!isObj(s) || isAssistantKind(s.kind)) return null
       const projectId = projectIdOf(s)
       if (projectId === null) return { trusted: true }
@@ -464,7 +461,7 @@ export function linkedSessions(
 
     mirrored() {
       return [...machines()].flatMap((m) =>
-        [...(m.lastKnown('sessions') ?? []), ...(m.allUnshown?.() ?? [])].flatMap((s) =>
+        [...(m.lastKnown('sessions') ?? []), ...(m.allUnshown())].flatMap((s) =>
           isObj(s) && typeof s.id === 'string'
             ? [{ id: m.q.id(s.id), name: oneLineText(s.name), project: typeof s.projectId === 'string' ? s.projectId : null, state: oneLineText(s.state, 40), machine: m.name, isAssistant: isAssistantKind(s.kind), startedBy: typeof s.askedBy === 'string' ? m.q.id(s.askedBy) : null, parentSessionId: typeof s.parentSessionId === 'string' ? m.q.id(s.parentSessionId) : null, ...(s.starred === true ? { starred: true } : {}), ...(typeof s.lastActive === 'number' ? { lastActive: s.lastActive } : {}) }]
             : [],
@@ -473,10 +470,10 @@ export function linkedSessions(
     },
 
     describe(sessionId) {
-      const at = qualifiedMachine(machines(), sessionId)
-      if (!at) return null
-      const m = at.machine
-      const s = (m.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === at.id)
+      const found = at(sessionId)
+      if (!found) return null
+      const m = found.machine
+      const s = (m.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === found.id)
       if (!isObj(s)) return null
       const projectName = listedProject(projectIdOf(s), (id) => {
         const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === id)
@@ -509,7 +506,7 @@ export function linkedSessions(
       const r = await viaSession(
         sessionId,
         async (m): Promise<{ state: string; lines: string[]; name?: string; trusted: boolean } | { unreadable: string }> => {
-          const answer = await m.call('host.readSession', {
+          const answer = await m.ask('host.readSession', {
             sessionId: m.q.strip(sessionId, 'The session'),
             ...(limit !== undefined ? { limit } : {}),
             ...(opts?.around !== undefined ? { around: opts.around } : {}),

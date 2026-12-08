@@ -74,6 +74,8 @@ export async function cruiseHost(): Promise<{ imports: Import[]; findings: Findi
 
 /** The module rules tooling/dependency-cruiser.cjs makes from tooling/modules.js */
 export const MODULE_RULES = new Set(['module-front-door', 'sub-module-siblings', 'store-through-repositories', 'store-blind-to-modules', 'base-blind-to-modules'])
+/** The rules tooling/dependency-cruiser.cjs makes from the module map, which a move keeps true by itself */
+export const MAP_RULES = new Set([...MODULE_RULES, 'remote-through-link-port'])
 
 export function readCruise(result: ICruiseResult): { imports: Import[]; findings: Finding[] } {
   const imports = result.modules.flatMap((m) => m.dependencies.map((d) => ({ from: m.source, to: d.resolved })))

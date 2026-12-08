@@ -89,6 +89,11 @@ describe('module-move', () => {
     }
   })
 
+  it('leaves a rule the module map makes, whose paths the cruise makes again after the move', async () => {
+    plant({ 'tooling/dependency-cruiser.cjs': "module.exports = { forbidden: [{ name: 'remote-through-link-port', from: { path: '^packages/agent-host/src/a\\\\.ts$' }, to: {} }] }\n" })
+    expect((await planMove(repo, ['k'])).problems).toEqual([])
+  })
+
   it('stops and names a folder pattern it cannot fix, an OS-layer glob or a dependency-cruiser regex', async () => {
     plant({
       'tooling/os-layer.js': `export const PLATFORM_MODULES = ['${H}/*.ts']\n`,

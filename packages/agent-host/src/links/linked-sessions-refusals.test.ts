@@ -61,6 +61,19 @@ describe('an id no linked machine owns', () => {
   })
 })
 
+describe('a machine unlinked between its lookup and the act', () => {
+  it('is refused as away, and nothing is routed', async () => {
+    let looked = 0
+    const routed: string[] = []
+    const reader = linkedReader(() => (looked++ === 0 ? [m1] : []), async (method) => {
+      routed.push(method)
+      return {}
+    })
+    expect(await reader.interrupt('m1.s1')).toEqual({ ok: false, said: expect.objectContaining({ fact: 'away', computer: 'Box' }) })
+    expect(routed).toEqual([])
+  })
+})
+
 // A machine's refusal of a new project reaches the hub in that machine's own sentence (owner 12-05: a rare admin error is not a fact)
 describe("a machine's new project refusal", () => {
   it("is the machine's sentence, at the preview and after it", async () => {

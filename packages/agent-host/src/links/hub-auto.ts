@@ -7,7 +7,14 @@ import { asObj } from '../kernel/json-value.js'
  */
 export type HubAuto = 'on' | 'off'
 
+/** A machine's answer to either call, as the setting it says */
+const hubAutoSaid = (answer: unknown): HubAuto => (asObj(answer).allowed === true ? 'on' : 'off')
+
+/** The read alone, for a call that only reads (`MirroredMachine.ask`, links/link-port.ts) */
+export async function readHubAuto(read: (method: 'host.hubAuto', params: unknown) => Promise<unknown>): Promise<HubAuto> {
+  return hubAutoSaid(await read('host.hubAuto', {}))
+}
+
 export async function askHubAuto(call: (method: string, params: unknown) => Promise<unknown>, allowed?: boolean): Promise<HubAuto> {
-  const r = asObj(await (allowed === undefined ? call('host.hubAuto', {}) : call('host.setHubAuto', { allowed })))
-  return r.allowed === true ? 'on' : 'off'
+  return allowed === undefined ? readHubAuto(call) : hubAutoSaid(await call('host.setHubAuto', { allowed }))
 }

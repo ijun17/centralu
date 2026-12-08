@@ -79,9 +79,25 @@ function moduleRules(map, files) {
   return rules
 }
 
+/**
+ * sessions/remote reaches the links through their port only (links/link-port.ts): an act through the router's rewrite, a read
+ * in a machine's terms. Its declaration names a route (links/routes.ts), as every module's does
+ */
+function remoteThroughLinkPort(map, files) {
+  const of = (id) => files.filter((f) => map.moduleOf(f) === id)
+  return {
+    name: 'remote-through-link-port',
+    comment: 'sessions/remote takes the links through links/link-port.ts only.',
+    severity: 'error',
+    from: { path: exactly(of('sessions/remote')), pathNot: TEST },
+    to: { path: exactly(of('base/link')), pathNot: exactly([`${HOST}src/links/link-port.ts`, `${HOST}src/links/routes.ts`]) },
+  }
+}
+
 module.exports = {
   forbidden: [
     ...moduleRules(MAP, hostFiles()),
+    remoteThroughLinkPort(MAP, hostFiles()),
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
     {
       name: 'no-orphans',
@@ -265,3 +281,4 @@ module.exports = {
 }
 // For the rules' tests, out of the copy dependency-cruiser clones (a function cannot be cloned)
 Object.defineProperty(module.exports, 'moduleRules', { value: moduleRules, enumerable: false })
+Object.defineProperty(module.exports, 'remoteThroughLinkPort', { value: remoteThroughLinkPort, enumerable: false })

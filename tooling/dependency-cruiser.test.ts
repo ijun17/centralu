@@ -9,12 +9,12 @@ import { dirname, join } from 'node:path'
 import { cruise, type ICruiseResult, type IForbiddenRuleType } from 'dependency-cruiser'
 import { afterEach, describe, expect, it } from 'vitest'
 import config from './dependency-cruiser.cjs'
-import { HOST, moduleMap, type Blind, type Module } from './modules.js'
+import { HOST, MAP, moduleMap, type Blind, type Module } from './modules.js'
 import { moduleCycles, readCruise } from './module-graph.js'
 import { virtualFileLinter } from './eslint-virtual.test-helpers.js'
 
 // Read past Vite's copy of the CommonJS exports, which keeps their enumerable part only
-const { moduleRules }: typeof config = createRequire(import.meta.url)('./dependency-cruiser.cjs')
+const { moduleRules, remoteThroughLinkPort }: typeof config = createRequire(import.meta.url)('./dependency-cruiser.cjs')
 let dir = ''
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -138,6 +138,21 @@ describe('store-blind-to-modules and base-blind-to-modules', () => {
       'base-blind-to-modules error src/os/p.ts -> src/a/x/f.ts',
       'base-blind-to-modules warn src/os/p.ts -> src/b/inner.ts',
     ])
+  })
+})
+
+describe('remote-through-link-port', () => {
+  // On the real module map, so a renamed sessions/remote or base/link fails here rather than leaving the rule empty
+  async function remoteFindings(imports: string[]): Promise<string[]> {
+    const files: Record<string, string> = Object.fromEntries(imports.map((t) => [h(t), leaf]))
+    files[h('src/sessions/remote/probe.ts')] = imports.map((to, i) => `import { v as v${i} } from '../../${to.slice('src/'.length).replace(/\.ts$/, '')}'\n`).join('') + leaf
+    const output = await cruiseTree(files, (paths) => [remoteThroughLinkPort(MAP, paths)])
+    return output.summary.violations.map((v) => `${v.rule.severity} ${v.from.slice(HOST.length)} -> ${v.to.slice(HOST.length)}`)
+  }
+
+  it('refuses sessions/remote a links file past the port, and lets it take the port and the routes', async () => {
+    expect(await remoteFindings(['src/links/router.ts'])).toEqual(['error src/sessions/remote/probe.ts -> src/links/router.ts'])
+    expect(await remoteFindings(['src/links/link-port.ts', 'src/links/routes.ts'])).toEqual([])
   })
 })
 

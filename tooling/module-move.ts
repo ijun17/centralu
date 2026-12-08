@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join, posix, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { RULES_FILE, globMatches, tierChanges } from './module-move-tier.mjs'
-import { MODULE_RULES } from './module-graph.js'
+import { MAP_RULES } from './module-graph.js'
 import { DURATIONS, formatDurations, parseDurations } from './os-tests.js'
 import type { ModuleMap } from './modules.js'
 
@@ -220,7 +220,7 @@ export async function planMove(root: string, ids: readonly string[]): Promise<Mo
   const cruiser: unknown = createRequire(join(root, 'tooling/'))('./dependency-cruiser.cjs')
   const regexes = (Array.isArray(fields(cruiser).forbidden) ? [fields(cruiser).forbidden].flat() : []).flatMap((rule: unknown) => {
     const r = fields(rule)
-    if (typeof r.name !== 'string' || MODULE_RULES.has(r.name)) return []
+    if (typeof r.name !== 'string' || MAP_RULES.has(r.name)) return []
     const sides = { from: fields(r.from), to: fields(r.to) }
     return [sides.from, sides.to].flatMap((side) =>
       [...strings(side.path), ...strings(side.pathNot)].map((p) => ({ where: `tooling/dependency-cruiser.cjs ${String(r.name)}: ${p}`, test: (x: string) => new RegExp(p).test(x), rule: side === sides.to ? sides : undefined })),
