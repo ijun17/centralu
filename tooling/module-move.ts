@@ -154,18 +154,24 @@ function durationsText(text: string): string {
 const GUARDS_FILE = 'tooling/eslint-guards.js'
 const quoted = (list: string) => [...list.matchAll(/'([^']+)'/g)].map((m) => m[1] ?? '')
 
-/** A host folder a move makes joins the folders guard/comments reads (`COMMENTS_SWEPT_HOST_FOLDERS`), as the ones it came from are */
-function sweepNewFolders(text: string, host: string, renames: ReadonlyMap<string, string>): string {
+/**
+ * The host folders guard/comments reads (`COMMENTS_SWEPT_HOST_FOLDERS`, `COMMENTS_UNSWEPT_HOST_FOLDERS`) follow the move: one it
+ * makes joins the swept ones, as the ones it came from are, and one it empties leaves its list, as the folder leaves the disk
+ */
+function sweepNewFolders(text: string, host: string, renames: ReadonlyMap<string, string>, tracked: readonly string[]): string {
   const swept = /(export const COMMENTS_SWEPT_HOST_FOLDERS = \[)([^\]]*)\]/.exec(text)
-  const unswept = /export const COMMENTS_UNSWEPT_HOST_FOLDERS = \[([^\]]*)\]/.exec(text)
+  const unswept = /(export const COMMENTS_UNSWEPT_HOST_FOLDERS = \[)([^\]]*)\]/.exec(text)
   if (!swept || !unswept) return text
-  const known = new Set([...quoted(swept[2] ?? ''), ...quoted(unswept[1] ?? '')])
   const src = `${host}src/`
-  const made = [...renames.values()].filter((p) => p.startsWith(src)).map((p) => p.slice(src.length).split('/')).filter((parts) => parts.length > 1).map((parts) => parts[0] ?? '')
-  const added = made.filter((folder) => !known.has(folder))
-  if (added.length === 0) return text
-  const all = [...new Set([...quoted(swept[2] ?? ''), ...added])].sort()
-  return text.replace(swept[0], `${swept[1]}${all.map((f) => `'${f}'`).join(', ')}]`)
+  const foldersOf = (paths: readonly string[]) => new Set(paths.filter((p) => p.startsWith(src)).map((p) => p.slice(src.length).split('/')).filter((parts) => parts.length > 1).map((parts) => parts[0] ?? ''))
+  const was = foldersOf(tracked)
+  const now = foldersOf(tracked.map((f) => renames.get(f) ?? f))
+  const known = new Set([...quoted(swept[2] ?? ''), ...quoted(unswept[2] ?? '')])
+  const kept = (list: string) => quoted(list).filter((f) => now.has(f) || !was.has(f))
+  const sweptNow = [...new Set([...kept(swept[2] ?? ''), ...[...now].filter((f) => !known.has(f))])].sort()
+  const unsweptNow = kept(unswept[2] ?? '')
+  const listed = (head: string, list: string[]) => `${head}${list.map((f) => `'${f}'`).join(', ')}]`
+  return text.replace(swept[0], listed(swept[1] ?? '', sweptNow)).replace(unswept[0], listed(unswept[1] ?? '', unsweptNow))
 }
 
 export async function planMove(root: string, ids: readonly string[]): Promise<MovePlan> {
@@ -194,7 +200,7 @@ export async function planMove(root: string, ids: readonly string[]): Promise<Mo
       next = [...lines.filter((l) => l.startsWith('#')), ...lines.filter((l) => !l.startsWith('#')).sort()].join('\n') + '\n'
     }
     if (f === DURATIONS && next !== text) next = durationsText(next)
-    if (f === GUARDS_FILE) next = sweepNewFolders(next, host, renames)
+    if (f === GUARDS_FILE) next = sweepNewFolders(next, host, renames, tracked)
     if (f === 'tooling/modules.js') for (const id of ids) next = next.replace(new RegExp(`(\\{ id: '${id}',[^\\n]*?), files: \\[[^\\]]*\\]`), '$1')
     if (next !== text || renames.has(f)) writes.set(moved(f), next)
   }

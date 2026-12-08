@@ -73,17 +73,19 @@ describe('module-move', () => {
     expect(read('tooling/modules.js')).toContain("  { id: 'k', home: 'src/k/' },\n")
     expect(JSON.parse(read('.centralu/tiers.json')).rules[0].paths).toEqual([`${H}/c.ts`, `${H}/k/a.ts`])
     expect(read('.github/workflows/build.yml')).toContain(`          ${H}/old/\n          tooling/x\n          ${H}/k/b.test\n`)
-    // The test times kept sorted as their writer leaves them; the folder the move made is read by guard/comments as its source was
+    // The test times kept sorted as their writer leaves them; the folder the move made is read by guard/comments as its source
+    // was, and the folder it emptied leaves the list
     expect(read('tooling/test-durations.json')).toBe(formatDurations({ [`${H}/c.test.ts`]: 1, [`${H}/k/b.test.ts`]: 3, [`${H}/m.test.ts`]: 2 }, 'a run'))
-    expect(read('tooling/eslint-guards.js')).toContain("COMMENTS_SWEPT_HOST_FOLDERS = ['k', 'old']")
+    expect(read('tooling/eslint-guards.js')).toContain("COMMENTS_SWEPT_HOST_FOLDERS = ['k']")
     // All of it staged, nothing left in the working tree
     expect(git('status', '--porcelain').split('\n').filter((l) => l !== '' && l[1] !== ' ')).toEqual([])
   })
 
-  it('leaves the folders guard/comments reads as they are when the move makes none, swept or not', async () => {
+  it('leaves the folders guard/comments reads as they are when the move makes and empties none, swept or not', async () => {
     for (const lists of ["['k', 'old']\nexport const COMMENTS_UNSWEPT_HOST_FOLDERS = []", "['old']\nexport const COMMENTS_UNSWEPT_HOST_FOLDERS = ['k']"]) {
       const text = `export const COMMENTS_SWEPT_HOST_FOLDERS = ${lists}\n`
-      plant({ 'tooling/eslint-guards.js': text })
+      // old/ keeps a file, so the move empties no folder
+      plant({ 'tooling/eslint-guards.js': text, [`${H}/old/stays.ts`]: 'export const s = 1\n' })
       expect((await planMove(repo, ['k'])).writes.get('tooling/eslint-guards.js')).toBeUndefined()
       rmSync(repo, { recursive: true, force: true })
     }
