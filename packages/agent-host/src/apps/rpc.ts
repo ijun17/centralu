@@ -3,7 +3,7 @@ import { notSwitchedOn } from '../transport/method-rights.js'
 import { session, project, view, app, HUB, MERGE, each, appInfo } from '../links/routes.js'
 import type { AppsAcrossDoor } from './port.js'
 import { RpcMethods, noSuchAppText, sameApp, type LinkedAppNoticeParams } from '@cc/protocol'
-import { rpcError } from '../kernel/rpc-error.js'
+import { rpcError, requireService } from '../kernel/rpc-error.js'
 import { gitLogFolder } from '../dev-services/git.js'
 import { resultText } from './external/runtime.js'
 import { openHomeView } from './app-home-view.js'
@@ -34,15 +34,9 @@ type AppsContext = {
   appsAcross?: AppsAcrossDoor
 }
 
-const requireExternalApps = (externalApps: AppsContext['externalApps']): ExternalApps => {
-  if (!externalApps) throw rpcError('External apps are unavailable')
-  return externalApps
-}
+const requireExternalApps = (externalApps: AppsContext['externalApps']): ExternalApps => requireService(externalApps, 'External apps are unavailable')
 
-const requireViews = (views: AppsContext['views']): ViewHost => {
-  if (!views) throw rpcError('App views are unavailable')
-  return views
-}
+const requireViews = (views: AppsContext['views']): ViewHost => requireService(views, 'App views are unavailable')
 
 /** The hub that offered apps on the connection a call came in on, and what answers it there (#1938) */
 const appsHub = ({ hubs, appsAcross }: AppsContext, ctx: CallContext | undefined) => {

@@ -3,7 +3,7 @@ import type { MachinesPort } from '../machines/port.js'
 import { switchedOn, applyAsks } from '../transport/method-rights.js'
 import { HUB, fields, each, id } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
-import { rpcError } from '../kernel/rpc-error.js'
+import { requireService } from '../kernel/rpc-error.js'
 import type { AgentVersionService } from './agent-versions.js'
 import type { UpdateApplyBroker } from './update-apply.js'
 import type { UpdateService } from './updates.js'
@@ -21,15 +21,9 @@ type UpdatesContext = {
   machines?: Pick<MachinesPort, 'followHub'>
 }
 
-const requireAgentVersions = (agentVersions: UpdatesContext['agentVersions']): AgentVersionService => {
-  if (!agentVersions) throw rpcError('Agent version checks are unavailable')
-  return agentVersions
-}
+const requireAgentVersions = (agentVersions: UpdatesContext['agentVersions']): AgentVersionService => requireService(agentVersions, 'Agent version checks are unavailable')
 
-const requireUpdates = (updates: UpdatesContext['updates']): UpdateService => {
-  if (!updates) throw rpcError('Update checks are unavailable')
-  return updates
-}
+const requireUpdates = (updates: UpdatesContext['updates']): UpdateService => requireService(updates, 'Update checks are unavailable')
 
 export const DECLARATIONS: readonly Declaration<UpdatesContext>[] = [
   declare('agents.versions', {

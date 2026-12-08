@@ -1,7 +1,7 @@
 import { declare, ack, type Declaration } from '../rpc/declare.js'
 import { project, fields, each, terminal, run } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
-import { rpcError } from '../kernel/rpc-error.js'
+import { rpcError, requireService } from '../kernel/rpc-error.js'
 import { findStrays, stopStrays } from './strays.js'
 import type { TerminalHandle, TerminalService } from './terminal.js'
 import type { CommandRunner } from './commands.js'
@@ -28,15 +28,9 @@ const toInfo = (h: TerminalHandle) => ({
   alive: h.alive,
 })
 
-const requireTerminals = (terminals: TerminalContext['terminals']): TerminalService => {
-  if (!terminals) throw rpcError('Terminals are unavailable')
-  return terminals
-}
+const requireTerminals = (terminals: TerminalContext['terminals']): TerminalService => requireService(terminals, 'Terminals are unavailable')
 
-const requireCommands = (commands: TerminalContext['commands']): CommandRunner => {
-  if (!commands) throw rpcError('Command runs are unavailable')
-  return commands
-}
+const requireCommands = (commands: TerminalContext['commands']): CommandRunner => requireService(commands, 'Command runs are unavailable')
 
 export const DECLARATIONS: readonly Declaration<TerminalContext>[] = [
   declare('processes.strays', {

@@ -9,7 +9,7 @@ import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
 import type { AppAccess, AppCallTexts, AppRef, AppSessions, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, HostApps, SessionAppsHub } from '../apps/port.js'
-import { rpcError } from '../kernel/rpc-error.js'
+import { requireService, rpcError } from '../kernel/rpc-error.js'
 import type { AppMail } from '../mail/port.js'
 import type { SessionCards } from './cards/index.js'
 import type { RestartHost } from './restart-policy.js'
@@ -263,13 +263,11 @@ export class SessionAppWiring {
   }
 
   requireAppAccess(): AppAccess {
-    if (!this.appAccess) throw rpcError('External apps are unavailable')
-    return this.appAccess
+    return requireService(this.appAccess, 'External apps are unavailable')
   }
 
   requireAppsHub(): SessionAppsHub {
-    if (!this.appsHub) throw rpcError('External apps are unavailable')
-    return this.appsHub
+    return requireService(this.appsHub, 'External apps are unavailable')
   }
 
   /** App attachment for a single handle — passed to the adapter, and closed together whenever the adapter

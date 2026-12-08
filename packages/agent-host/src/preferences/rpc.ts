@@ -3,7 +3,7 @@ import type { MachinesPort } from '../machines/port.js'
 import { prefsWiden } from '../transport/method-rights.js'
 import { HUB } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
-import { rpcError } from '../kernel/rpc-error.js'
+import { requireService } from '../kernel/rpc-error.js'
 import { setPreferences } from './hub-settings.js'
 import type { ThemeFiles } from './themes.js'
 import type { UiPreferenceStore } from './ui-preferences.js'
@@ -21,10 +21,7 @@ type PreferencesContext = {
   machines?: Pick<MachinesPort, 'linksMachines' | 'offerHubSettings'>
 }
 
-const requireThemes = (themes: PreferencesContext['themes']): ThemeFiles => {
-  if (!themes) throw rpcError('Theme files are unavailable')
-  return themes
-}
+const requireThemes = (themes: PreferencesContext['themes']): ThemeFiles => requireService(themes, 'Theme files are unavailable')
 
 export const DECLARATIONS: readonly Declaration<PreferencesContext>[] = [
   declare('prefs.get', {

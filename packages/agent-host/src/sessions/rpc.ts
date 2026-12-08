@@ -4,7 +4,7 @@ import { presetAbove, createAbove } from '../transport/method-rights.js'
 import { session, project, MERGE, sessionInfo, sessionResult, messages, type ScriptTextCall } from '../links/routes.js'
 import { isObj } from '../kernel/json-value.js'
 import { RpcMethods } from '@cc/protocol'
-import { rpcError } from '../kernel/rpc-error.js'
+import { requireService } from '../kernel/rpc-error.js'
 import { scriptLabel } from '../transport/script-label.js'
 import type { CallContext } from '../transport/server.js'
 import type { SessionSleeper } from './sleep.js'
@@ -38,10 +38,7 @@ type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
 
 /** The RPC methods of sessions (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
-const requireSleeper = (sleeper: RpcServices['sleeper']): SessionSleeper => {
-  if (!sleeper) throw rpcError('Putting sessions to sleep is unavailable on this host')
-  return sleeper
-}
+const requireSleeper = (sleeper: RpcServices['sleeper']): SessionSleeper => requireService(sleeper, 'Putting sessions to sleep is unavailable on this host')
 
 /**
  * Who wrote a call's text when a script (the limited credential) made it (§8.1, #1468): its label, from the connection and

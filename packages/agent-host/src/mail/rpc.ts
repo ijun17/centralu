@@ -1,6 +1,6 @@
 import { declare, type Declaration } from '../rpc/declare.js'
 import { HUB } from '../links/routes.js'
-import { rpcError } from '../kernel/rpc-error.js'
+import { rpcError, requireService } from '../kernel/rpc-error.js'
 import type { MailAcross } from './across.js'
 import type { MailPerson } from './person.js'
 import type { CallContext } from '../transport/server.js'
@@ -17,10 +17,7 @@ type MailContext = {
   hubs?: { on?(client: number): { id: string; name: string } | undefined }
 }
 
-const requireMail = (mail: MailContext['mailPerson']): NonNullable<MailContext['mailPerson']> => {
-  if (!mail) throw rpcError('The mailbox is unavailable on this host')
-  return mail
-}
+const requireMail = (mail: MailContext['mailPerson']): NonNullable<MailContext['mailPerson']> => requireService(mail, 'The mailbox is unavailable on this host')
 
 /** The hub that offered on the calling connection (`host.hubOffer`), with the mail across hosts, or a refusal saying what only it `does` */
 function offeredHub({ hubs, mailAcross }: MailContext, ctx: CallContext | undefined, does: string) {

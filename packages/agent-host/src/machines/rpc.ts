@@ -2,7 +2,7 @@ import { declare, type Declaration } from '../rpc/declare.js'
 import { updateAsks } from '../transport/method-rights.js'
 import { HUB } from '../links/routes.js'
 import { RpcMethods, hubAutoOf, type HubOffer } from '@cc/protocol'
-import { rpcError } from '../kernel/rpc-error.js'
+import { requireService } from '../kernel/rpc-error.js'
 import type { MailAcross } from '../mail/port.js'
 import type { UiPreferenceStore } from '../preferences/port.js'
 import type { AppsAcrossDoor } from '../apps/port.js'
@@ -22,10 +22,7 @@ type MachinesContext = {
   appsAcross?: AppsAcrossDoor
 }
 
-const requireMachines = (machines: MachinesContext['machines']): MachinesPort => {
-  if (!machines) throw rpcError('Linked machines are unavailable on this host')
-  return machines
-}
+const requireMachines = (machines: MachinesContext['machines']): MachinesPort => requireService(machines, 'Linked machines are unavailable on this host')
 
 export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
   declare('machines.list', {
