@@ -14,6 +14,7 @@ import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, p
 import { DEFAULT_ALLOWED_ORIGINS, HostServer, parseAllowedOrigins } from './transport/server.js'
 import { deriveHttpSecret } from './transport/http.js'
 import type { PortBook, ViewHost } from './apps/index.js'
+import type { MachineDeps } from './machines/index.js'
 import { HostSessionManager } from './host-session-manager.js'
 import { PERSON } from './kernel/address.js'
 import { recordStartingHub } from './links/starting-hub.js'
@@ -54,9 +55,6 @@ import { restartEnded } from './lifecycle/update-ended.js'
 import { bridgeAddress, ControlChannel, viewPort } from './keeper-control.js'
 import { endHeld } from './lifecycle/keeper-held.js'
 import { keeperHeldIo } from './keeper/children-client.js'
-import { installScript, remoteRuntime } from './machines/install.js'
-import { Links } from './machines/links-registry.js'
-import type { MachineDeps } from './machines/linked-machine-life.js'
 import { hubOffer } from './links/hub-settings.js'
 import { linkPort } from './links/link-port.js'
 import { Router } from './links/router.js'
@@ -696,7 +694,7 @@ mgr.appsModule.appsReverse(reverseCalls, {
   notice: (machine, p) => mgr.apps.linkedNoticeIn(machine.id, p),
   approve: (machine, p, signal) => mgr.apps.linkedApproveIn(machine, p, signal),
 })
-const links = new Links(linkDepsFor(store, {
+const links = mgr.machines.links(linkDepsFor(store, {
   hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: BUILD === 'dev' },
   // The Assistant also hears a machine's events: a report it asked for waits on a turn there (#82 phase 4)
   broadcast: (e) => {
@@ -704,7 +702,7 @@ const links = new Links(linkDepsFor(store, {
     mgr.remote.linkedHost.observeLinked(e)
   },
   terminal: screens.push,
-  installer: { runtime: remoteRuntime, script: installScript },
+  installer: mgr.machines.installer,
   log: (line) => console.error(line),
   // A child start_agent started on a machine names the session here that started it as its `askedBy` (#1038); the window draws it in that machine's project and points to it from that session (#1416)
   ownerOf: (sessionId) => mgr.remote.linkedHost.remoteAgentParent(sessionId),
@@ -736,11 +734,11 @@ mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
 // Grid panels of a linked machine's apps are kept while that machine, and a project app's project, are known (#82)
 mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
 // The Assistant reaches every linked machine's sessions too, each through its own machine (#82 phase 4)
-mgr.useLinkedReader((texts) => mgr.remote.reader(linkPort(() => links.all(), (method, params) => router.handle(method, params)), { texts, listedProject: mgr.projects.listedProject }))
+mgr.useLinkedReader((texts) => mgr.remote.reader(linkPort(() => links.all(), (method, params) => router.handle(method, params)), { texts, listedProject: mgr.projects.listedProject, readHubAuto: mgr.machines.readHubAuto }))
 // The Assistant's list_machines reads the list Settings shows (#1220)
 mgr.useMachineList(() => links.list())
 // And changes them, behind the person's card where it matters (#1219)
-mgr.machineFlow.useOps(links)
+mgr.machines.flow.useOps(links)
 // And the window's own calls, for its settings commands: the same router the window's socket reaches (#1219)
 mgr.useWindowRpc((method, params) => router.handle(method, params))
 /**

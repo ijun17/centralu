@@ -63,8 +63,8 @@ async function findings(importer: string, imports: string[], { strict = [] as st
   const targets = ['src/a/inner.ts', 'src/a/port.ts', 'src/a/index.ts', 'src/a/x/f.ts', 'src/a/y/g.ts', 'src/a/y/port.ts', 'src/b/inner.ts', 'src/store/s.ts', 'src/os/o.ts', 'src/builder.ts', 'src/main.ts']
   const files: Record<string, string> = Object.fromEntries(targets.map((t) => [h(t), leaf]))
   const rel = (to: string) => {
-    const up = importer.split('/').length - 2
-    return `${up === 0 ? './' : '../'.repeat(up)}${to.slice('src/'.length).replace(/\.ts$/, '')}`
+    const r = posix.relative(posix.dirname(importer), to).replace(/\.ts$/, '')
+    return r.startsWith('.') ? r : `./${r}`
   }
   files[h(importer)] = imports.map((to, i) => (typeOnly ? `import type { v as v${i} } from '${rel(to)}'\n` : `import { v as v${i} } from '${rel(to)}'\n`)).join('') + leaf
   const map = moduleMap({ modules: MODULES, strict, blind })
@@ -97,6 +97,12 @@ describe('module-front-door', () => {
   it('lets the files that build a module reach inside it, and no other file of the assembly', async () => {
     expect(await findings('src/main.ts', ['src/a/inner.ts'], { strict: ['a'] })).toEqual([])
     expect(await findings('src/builder.ts', ['src/a/inner.ts'], { strict: ['a'] })).toEqual(['module-front-door error src/builder.ts -> src/a/inner.ts'])
+  })
+
+  it("lets the dev tools take a module's inner file: they never ship", async () => {
+    expect(await findings('scripts/tool.ts', ['src/a/inner.ts'], { strict: ['a'] })).toEqual([])
+    expect(await findings('scripts/tool.test.ts', ['src/a/inner.ts'], { strict: ['a'] })).toEqual([])
+    expect(await findings('src/b/inner2.ts', ['src/a/inner.ts'], { strict: ['a'] })).toEqual(['module-front-door error src/b/inner2.ts -> src/a/inner.ts'])
   })
 
   it('refuses the parent reaching into a sub-module past its port', async () => {

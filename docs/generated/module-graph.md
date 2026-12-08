@@ -14,8 +14,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | apps | base/link | 11 |
 | apps | base/os | 19 |
 | apps | base/store | 6 |
-| apps | base/transport | 3 |
-| apps | machines | 1 |
+| apps | base/transport | 4 |
 | apps | mail | 2 |
 | apps | projects | 4 |
 | apps | projects/workspace | 1 |
@@ -29,7 +28,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | base/os | 5 |
 | assembly | base/store | 3 |
 | assembly | base/transport | 3 |
-| assembly | machines | 4 |
+| assembly | machines | 2 |
 | assembly | mail | 2 |
 | assembly | mcp | 12 |
 | assembly | preferences | 4 |
@@ -73,15 +72,14 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/transport | base/lifecycle | 4 |
 | machines | base/agents | 1 |
 | machines | base/kernel | 9 |
-| machines | base/lifecycle | 6 |
-| machines | base/link | 27 |
-| machines | base/os | 3 |
-| machines | base/store | 2 |
+| machines | base/lifecycle | 5 |
+| machines | base/link | 25 |
+| machines | base/os | 2 |
 | machines | base/transport | 1 |
-| machines | mail | 1 |
-| machines | preferences | 1 |
+| machines | mail | 2 |
+| machines | preferences | 2 |
 | machines | sessions | 1 |
-| machines | window | 2 |
+| machines | window | 1 |
 | mail | apps | 2 |
 | mail | base/agents | 2 |
 | mail | base/kernel | 31 |
@@ -100,7 +98,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
 | mcp | base/transport | 2 |
-| mcp | machines | 2 |
+| mcp | machines | 3 |
 | mcp | mail | 7 |
 | mcp | preferences | 4 |
 | mcp | projects | 7 |
@@ -259,7 +257,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | window | base/lifecycle | 2 |
 | window | base/link | 6 |
 | window | base/transport | 9 |
-| window | machines | 1 |
+| window | machines | 2 |
 | window | mail | 2 |
 | window | preferences | 2 |
 | window | projects | 2 |
@@ -280,16 +278,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 
 | Rule | From | To | Imports |
 |---|---|---|---|
-| module-front-door | (none) | machines | 1 |
-| module-front-door | (none) | mcp | 8 |
-| module-front-door | (none) | terminal | 4 |
+| module-front-door | (none) | terminal | 2 |
 | module-front-door | (none) | updates | 4 |
-| module-front-door | (none) | window | 11 |
+| module-front-door | (none) | window | 8 |
 | module-front-door | apps | assembly | 1 |
-| module-front-door | apps | machines | 1 |
 | module-front-door | apps | mcp | 4 |
 | module-front-door | apps | window | 6 |
-| module-front-door | assembly | machines | 4 |
 | module-front-door | assembly | mcp | 12 |
 | module-front-door | assembly | preferences | 4 |
 | module-front-door | assembly | terminal | 4 |
@@ -302,17 +296,15 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | base/kernel | mcp | 1 |
 | module-front-door | base/lifecycle | terminal | 3 |
 | module-front-door | base/lifecycle | updates | 3 |
-| module-front-door | base/link | machines | 18 |
 | module-front-door | base/link | preferences | 1 |
 | module-front-door | base/link | updates | 3 |
 | module-front-door | base/link | window | 7 |
 | module-front-door | base/transport | mcp | 2 |
 | module-front-door | base/transport | window | 5 |
-| module-front-door | machines | preferences | 1 |
-| module-front-door | machines | window | 2 |
+| module-front-door | machines | preferences | 2 |
+| module-front-door | machines | window | 1 |
 | module-front-door | mail | mcp | 2 |
 | module-front-door | mail | window | 1 |
-| module-front-door | mcp | machines | 2 |
 | module-front-door | mcp | preferences | 4 |
 | module-front-door | mcp | updates | 1 |
 | module-front-door | mcp | usage | 1 |
@@ -324,14 +316,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | projects | window | 3 |
 | module-front-door | projects/workspace | window | 1 |
 | module-front-door | sessions | assembly | 28 |
-| module-front-door | sessions | machines | 1 |
 | module-front-door | sessions | mcp | 24 |
 | module-front-door | sessions | preferences | 3 |
 | module-front-door | sessions | updates | 17 |
 | module-front-door | sessions | usage | 5 |
 | module-front-door | sessions | window | 49 |
 | module-front-door | sessions/archive | window | 3 |
-| module-front-door | sessions/assistant | machines | 1 |
 | module-front-door | sessions/assistant | mcp | 5 |
 | module-front-door | sessions/assistant | preferences | 1 |
 | module-front-door | sessions/assistant | window | 2 |
@@ -343,7 +333,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions/handoff | mcp | 1 |
 | module-front-door | sessions/handoff | updates | 4 |
 | module-front-door | sessions/handoff | window | 1 |
-| module-front-door | sessions/remote | machines | 1 |
 | module-front-door | sessions/remote | mcp | 8 |
 | module-front-door | sessions/remote | preferences | 2 |
 | module-front-door | sessions/remote | window | 1 |
@@ -357,13 +346,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | usage | mcp | 1 |
 | module-front-door | usage | window | 2 |
 | module-front-door | window | assembly | 2 |
-| module-front-door | window | machines | 1 |
 | module-front-door | window | mcp | 2 |
 | module-front-door | window | preferences | 2 |
 | module-front-door | window | terminal | 3 |
 | module-front-door | window | updates | 4 |
 | module-front-door | window | usage | 1 |
-| store-through-repositories | machines | base/store | 2 |
 | store-through-repositories | updates | base/store | 1 |
 | store-through-repositories | usage | base/store | 2 |
 
@@ -375,7 +362,6 @@ other's port is no cycle.
 | From | To | Imports |
 |---|---|---|
 | apps | apps port | 1 |
-| apps | machines | 1 |
 | apps | mail port | 2 |
 | apps | projects port | 4 |
 | apps | projects/workspace port | 1 |
@@ -383,7 +369,7 @@ other's port is no cycle.
 | apps | window | 2 |
 | apps port | apps | 26 |
 | assembly | apps | 2 |
-| assembly | machines | 4 |
+| assembly | machines | 2 |
 | assembly | mail | 1 |
 | assembly | mail port | 1 |
 | assembly | mcp | 12 |
@@ -413,10 +399,12 @@ other's port is no cycle.
 | base/store | base/os | 5 |
 | base/transport | base/kernel | 5 |
 | base/transport | base/lifecycle | 4 |
-| machines | mail port | 1 |
-| machines | preferences | 1 |
+| machines | machines port | 2 |
+| machines | mail port | 2 |
+| machines | preferences | 2 |
 | machines | sessions port | 1 |
-| machines | window | 2 |
+| machines | window | 1 |
+| machines port | machines | 5 |
 | mail | apps port | 2 |
 | mail | mail port | 15 |
 | mail | projects port | 1 |
@@ -426,7 +414,7 @@ other's port is no cycle.
 | mail | window | 1 |
 | mail port | mail | 16 |
 | mcp | apps port | 8 |
-| mcp | machines | 2 |
+| mcp | machines port | 3 |
 | mcp | mail port | 7 |
 | mcp | preferences | 4 |
 | mcp | projects port | 7 |
@@ -449,7 +437,7 @@ other's port is no cycle.
 | projects port | projects/workspace port | 1 |
 | projects/workspace port | projects | 2 |
 | sessions | apps port | 8 |
-| sessions | machines | 2 |
+| sessions | machines port | 2 |
 | sessions | mail port | 9 |
 | sessions | mcp | 2 |
 | sessions | preferences | 6 |
@@ -486,6 +474,7 @@ other's port is no cycle.
 | window | apps port | 1 |
 | window | assembly | 2 |
 | window | machines | 1 |
+| window | machines port | 1 |
 | window | mail | 1 |
 | window | mail port | 1 |
 | window | preferences | 2 |

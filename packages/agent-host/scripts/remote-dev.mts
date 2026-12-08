@@ -2,14 +2,14 @@
  * `pnpm remote-dev <machine> --ref <commit> --repo <working copy there> [--allow-dirty]` (#1036): puts a dev build of the
  * host, made on a linked machine from one commit of a working copy there, on that machine, and switches to it through
  * the update's own steps. `machines.rollback` (Settings → Machines, "Roll back") returns to the release it replaced.
- * What it does and what it refuses: packages/agent-host/src/machines/remote-dev.ts and dev-build.ts,
+ * What it does and what it refuses: packages/agent-host/scripts/remote-dev.ts and dev-build.ts,
  * docs/plans/remote-hub.md §10.11.
  *
  * Reads the hub's store from `CC_DATA_DIR` (else `~/.centralu`, or `~/.centralu-dev` under `CC_DEV=1`), read only; `--data <folder>` names another.
  */
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { hubDataDir, remoteDev } from '../src/machines/remote-dev.js'
+import { hubDataDir, remoteDev } from './remote-dev.js'
 
 const USAGE = `pnpm remote-dev <machine> --ref <commit> --repo <path of the working copy there> [--allow-dirty] [--data <hub data folder>]
 

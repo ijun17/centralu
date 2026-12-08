@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { UNLINK_EFFECT, type MachineInfo } from '@cc/protocol'
-import { osOf, type MachineTexts } from '../../machines/machine-flow.js'
+import type { MachineTexts } from '../../machines/port.js'
 import { cardWithdrawn, plainQuoted, cardDenied, withoutStop } from '../../kernel/tool-answers.js'
 import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
 import { machineFlow, command } from './command.js'
@@ -23,7 +23,7 @@ export const MACHINES = [
     run: (_a, ctx) => {
       const machines = ctx.ops.listMachines?.() ?? []
       if (!machines.length) return { text: `${NO_MACHINE_LINKED}. The person links one in Settings, Machines.` }
-      return { text: `${machines.map(machineLine).join('\n')}\nPass a machine's name as machine to create_project or add_project.` }
+      return { text: `${machines.map((m) => machineLine(m, ctx.osOf(m))).join('\n')}\nPass a machine's name as machine to create_project or add_project.` }
     },
   }),
   command('machines', {
@@ -130,9 +130,9 @@ const MACHINE_STATUS: Record<string, string> = {
  * One linked machine for list_machines (#1220) and every machine command's answer (#1219): its name as the person
  * gave it (quoted, since it is theirs), status, OS and shell, and whether it reconnects by itself (#1341).
  */
-export function machineLine(m: MachineInfo): string {
+export function machineLine(m: MachineInfo, os: string): string {
   const connect = m.autoReconnect ? 'auto reconnect on' : 'auto reconnect off (only the person connects it again)'
-  return `- ${trustedJsonText(m.name)} [${m.id}]: ${MACHINE_STATUS[m.status] ?? m.status}; ${osOf(m)}; ${connect}`
+  return `- ${trustedJsonText(m.name)} [${m.id}]: ${MACHINE_STATUS[m.status] ?? m.status}; ${os}; ${connect}`
 }
 
 /** A machine's name as one quoted line: it is the person's text */
@@ -142,7 +142,7 @@ const shownVersion = (version: string): string => plainQuoted(version, 80)
 
 /** The machine commands' answers (design §10), from the facts the flow passes (sessions/machine-flow.ts) */
 export const MACHINE_TEXTS: MachineTexts = {
-  done: (text, m) => `${text}\nNow:\n${machineLine(m)}`,
+  done: (text, m, os) => `${text}\nNow:\n${machineLine(m, os)}`,
   noLinks: 'This computer links no machines here.',
   notNamed: (ref) => `${noMachineCalled(ref)}.`,
   alreadyConnected: (m) => `${m.name} is already connected; nothing was done.`,

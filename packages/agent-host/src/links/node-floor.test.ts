@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { belowFloor, floorOf, isHostCrash, switchedSentence, updateNodeSentence } from './node-floor.js'
-import { nodeFloor } from '../machines/install.js'
+import { nodeFloor } from '../machines/machines.test-helpers.js'
 // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { belowFloor as launcherBelowFloor, floorOf as launcherFloorOf } from '../../../../packaging/npm/centralu/bin/node-floor.mjs'
 

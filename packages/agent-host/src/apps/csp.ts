@@ -1,5 +1,5 @@
 import { isIP } from 'node:net'
-import { isThisMachineHost } from '../machines/this-machine.js'
+import { isThisMachineHost } from '../transport/this-machine.js'
 
 /**
  * The CSP for an app view: it reaches only what the app declared in `_meta.ui.csp`; with no declaration the spec's (SEP-1865)

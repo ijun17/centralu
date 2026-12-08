@@ -60,7 +60,7 @@ export type Activity = HostActivity
  */
 export type MachineTexts = {
   /** A command's answer: what it did, then the machine as it is now */
-  done(text: string, m: MachineInfo): string
+  done(text: string, m: MachineInfo, os: string): string
   noLinks: string
   notNamed(ref: string): string
   alreadyConnected(m: MachineInfo): string
@@ -134,7 +134,7 @@ export class MachineFlow {
 
   /** A command's answer: what it did, then the machine as it is now */
   private done(text: string, m: MachineInfo): MachineAnswer {
-    return { ok: true, text: this.texts.done(text, m) }
+    return { ok: true, text: this.texts.done(text, m, osOf(m)) }
   }
 
   useOps(ops: MachineOps): void {

@@ -249,7 +249,7 @@ packages/agent-host/src/log-file.test.ts @typescript-eslint/no-unnecessary-type-
 packages/agent-host/src/log-file.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/log-file.ts @typescript-eslint/no-unsafe-type-assertion 4
 packages/agent-host/src/machines/autostart.ts @typescript-eslint/no-unsafe-type-assertion 2
-packages/agent-host/src/machines/dev-build.ts @typescript-eslint/no-unsafe-type-assertion 1
+packages/agent-host/scripts/dev-build.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/machines/install.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/machines/install.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/machines/linked-machine-ops.ts @typescript-eslint/no-non-null-assertion 2
@@ -258,8 +258,8 @@ packages/agent-host/src/machines/machine-flow.ts @typescript-eslint/no-unsafe-ty
 packages/agent-host/src/machines/ssh-config.ts @typescript-eslint/no-non-null-assertion 13
 packages/agent-host/src/machines/ssh-config.ts @typescript-eslint/no-unsafe-assignment 1
 packages/agent-host/src/machines/ssh-config.ts @typescript-eslint/no-unsafe-type-assertion 3
-packages/agent-host/src/machines/this-machine.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/machines/this-machine.ts @typescript-eslint/no-unsafe-type-assertion 3
+packages/agent-host/src/transport/this-machine.ts @typescript-eslint/no-unnecessary-type-assertion 1
+packages/agent-host/src/transport/this-machine.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/machines/update.ts @typescript-eslint/no-unsafe-type-assertion 6
 packages/agent-host/src/main.ts @typescript-eslint/no-unsafe-type-assertion 5
 packages/agent-host/src/main.ts @typescript-eslint/restrict-template-expressions 2

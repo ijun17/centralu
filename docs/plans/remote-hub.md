@@ -1104,7 +1104,7 @@ issue, the smallest, puts a dev build on the machine from one git commit, with n
 
     pnpm remote-dev <machine> --ref <commit> --repo <working copy there> [--allow-dirty]
 
-- **A maintainer's command on the hub, not an RPC** (`packages/agent-host/scripts/remote-dev.mts`, `links/remote-dev.ts`).
+- **A maintainer's command on the hub, not an RPC** (`packages/agent-host/scripts/remote-dev.mts`, `scripts/remote-dev.ts`).
   It finds the machine in the hub's store (read only: id, name or ssh target), resolves `--ref` in the hub's working
   copy to all 40 digits, and reaches the machine over the link's own ssh. Agents and linked machines gain nothing.
 - **Checked before anything stops** (`devBuild` in `remote-install.mjs`, run there on the Node `current` runs on):

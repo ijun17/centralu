@@ -22,6 +22,7 @@ export type SessionToolsHost = Pick<SessionCore, 'meta'> & Pick<UiPreferenceStor
   /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
   mailPort: () => MailPort | null
   readonly mail: Pick<SessionMail, 'bodyRefusal'>
+  readonly machines: Pick<ToolContext, 'osOf'>
   readonly appsModule: ToolContext['appsModule']
   /** The Assistant's centralu commands (sessions/assistant/assistant-seat.ts) */
   centraluToolsFor: (sessionId: string) => CentraluTools
@@ -87,7 +88,7 @@ export class SessionTools implements AgentTools {
     if (!role) return null
     const cards = { raised: (fn: () => void) => this.host.hostCards.watchRaised(sessionId, fn), notice: (text: string) => this.host.notice(sessionId, text) }
     const me = { id: sessionId, projectId: this.host.meta.get(sessionId)?.projectId ?? null }
-    return { sessionId, role, me, mail: this.host.mailPort(), bodyRefusal: this.host.mail.bodyRefusal, appsModule: this.host.appsModule, ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, cards, ...call }
+    return { sessionId, role, me, mail: this.host.mailPort(), bodyRefusal: this.host.mail.bodyRefusal, osOf: this.host.machines.osOf, appsModule: this.host.appsModule, ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, cards, ...call }
   }
 }
 

@@ -6,7 +6,7 @@ import type { ToolContext } from '../context.js'
 import type { CentraluTools, HousekeepingRequest, ProposalAnswer, TrashRequest } from '../../adapters/contract.js'
 import { proposalAnswer } from './words.js'
 import type { AppUpkeepRequest } from '../../apps/port.js'
-import type { MachineRequest } from '../../machines/machine-flow.js'
+import type { MachineRequest } from '../../machines/port.js'
 import type { PreferencesRequest } from '../../sessions/preferences-flow.js'
 import type { TrustRequest } from '../../projects/port.js'
 

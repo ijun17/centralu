@@ -13,15 +13,15 @@ import { HostSessionManager } from '../host-session-manager.js'
 import type { StartOpts } from '../sessions/port.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
-import { Links } from '../machines/links-registry.js'
-import type { MachineDeps } from '../machines/linked-machine-life.js'
+import { Links } from '../machines/machines.test-helpers.js'
+import type { MachineDeps } from '../machines/machines.test-helpers.js'
 import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { fakeRegistry } from './fake-registry.test-helpers.js'
 import { Router } from './router.js'
 import { DirectTunnel, HostWorksOnStore, StartedNotServing, type ConnectionLine, type HostStart, type Tunnel } from './tunnel.js'
 import { credentialCheck, usedEvent, verifierOf, type FullCredential, type ListedCredential, type CredentialsReport, type CredentialsRead } from '../lifecycle/serve-credentials.js'
 import { NodeTooOld } from './node-floor.js'
-import { switchStatusCommand } from '../machines/update.js'
+import { switchStatusCommand } from '../machines/machines.test-helpers.js'
 import { storeMirror, storeRegistry } from './stored.js'
 import { ScriptedAdapter, scriptedAdapters } from './scripted-agent.test-helpers.js'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
@@ -51,7 +51,7 @@ const RELEASE = '0.1.0-beta.90'
 /** `nodeFloor()` of the host's copy of the npm manifest, which a test can make unreadable */
 const flags = vi.hoisted(() => ({ floorBroken: false }))
 vi.mock('../machines/install.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../machines/install.js')>()
+  const actual = await importOriginal<typeof import('../machines/machines.test-helpers.js')>()
   return {
     ...actual,
     nodeFloor: () => {
@@ -215,7 +215,7 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
   mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
   // As main.ts wires it: the Assistant's list_machines reads what machines.list answers (#1220)
   mgr.useMachineList(() => links.list())
-  mgr.machineFlow.useOps(links)
+  mgr.machines.flow.useOps(links)
   const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
   const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })
   const port = await server.listen()

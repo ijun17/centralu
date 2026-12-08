@@ -1,19 +1,32 @@
 import { declare, type Declaration } from '../rpc/declare.js'
-import type { WholeHostContext } from '../rpc/whole-host.js'
 import { updateAsks } from '../transport/method-rights.js'
 import { HUB } from '../links/routes.js'
-import { RpcMethods, hubAutoOf } from '@cc/protocol'
+import { RpcMethods, hubAutoOf, type HubOffer } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
-import type { MachinesPort } from '../rpc/whole-host.js'
+import type { MailAcross } from '../mail/port.js'
+import type { UiPreferenceStore } from '../sessions/ui-preferences.js'
+import type { MachinesPort } from './port.js'
 
 /** The RPC methods of machines (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
-const requireMachines = (machines: WholeHostContext['machines']): MachinesPort => {
+/**
+ * What the handlers reach: the links, the hubs that offered on a connection, whether mail and apps cross, and this host's
+ * preferences (the services of rpc/whole-host.ts `RpcServices` it names; that file takes the assembly, which builds this module)
+ */
+type MachinesContext = {
+  mgr: { readonly prefs: Pick<UiPreferenceStore, 'setUiPreferences' | 'uiPreferences'> }
+  machines?: MachinesPort
+  hubs?: { offer(client: number, o: HubOffer): void; appsOn?(client: number): { id: string; name: string } | undefined }
+  mailAcross?: Pick<MailAcross, 'hostId'>
+  appsAcross?: object
+}
+
+const requireMachines = (machines: MachinesContext['machines']): MachinesPort => {
   if (!machines) throw rpcError('Linked machines are unavailable on this host')
   return machines
 }
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
   declare('machines.list', {
     rights: 'everyday',
     route: HUB,

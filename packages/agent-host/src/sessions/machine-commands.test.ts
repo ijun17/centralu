@@ -8,7 +8,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
-import type { MachineOps } from '../machines/machine-flow.js'
+import type { MachineOps } from '../machines/machines.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
@@ -199,7 +199,7 @@ beforeEach(() => {
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
   mgr = new HostSessionManager(store, agents, () => {})
   ops = fakeOps()
-  mgr.machineFlow.useOps(ops.ops)
+  mgr.machines.flow.useOps(ops.ops)
   mgr.useMachineList(() => ops.ops.list())
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)

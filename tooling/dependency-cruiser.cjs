@@ -14,6 +14,11 @@ const APP_RUNTIME = '^packages/agent-host/src/apps/external/'
 // One pattern, not a list: tooling/module-move.ts judges each pattern of a rule on its own
 const APP_CALLERS =
   '^packages/agent-host/src/((rpc/)?(sessions|dev-services|adapters|projects|mail|machines)/|apps/(app-access|app-call-bounds|app-lookup|app-results|app-sessions|app-upkeep-flow|linked-session-apps|session-apps)(\\.test|\\.test-helpers)?\\.ts$)'
+/**
+ * The host's dev tools: they never ship (the bundle is built from src/main.ts and copies only files of src/), so they may
+ * take a module's inner files, as e2e, which is not cruised at all, does
+ */
+const DEV_TOOLS = '^packages/agent-host/scripts/'
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** One pattern for exactly these paths, grouped by folder (one long alternation makes the cruise three times slower) */
 function exactly(paths) {
@@ -52,7 +57,9 @@ function moduleRules(map, files) {
     const strict = severity(map.strict.includes(m.id))
     if (!m.open) {
       const inside = exactly([...within(m.id), ...(m.builtBy ?? []).map((p) => HOST + p)])
-      const doors = m.testDoor ? [[map.doorOf(m.id), { pathNot: [inside, TEST] }], [map.doorOf(m.id, true), { path: TEST, pathNot: inside }]] : [[map.doorOf(m.id), { pathNot: inside }]]
+      const doors = m.testDoor
+        ? [[map.doorOf(m.id), { pathNot: [inside, TEST, DEV_TOOLS] }], [map.doorOf(m.id, true), { path: TEST, pathNot: [inside, DEV_TOOLS] }]]
+        : [[map.doorOf(m.id), { pathNot: [inside, DEV_TOOLS] }]]
       for (const [door, from] of doors) {
         rules.push({
           name: 'module-front-door',

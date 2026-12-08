@@ -5,18 +5,18 @@ import Module from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { removeTree } from '../temp-dir.test-helpers.js'
+import { removeTree } from '../src/temp-dir.test-helpers.js'
 import { PROTOCOL_VERSION } from '@cc/protocol'
-import { Store } from '../dev-services/store.js'
+import { Store } from '../src/dev-services/store.js'
 import { isDevVersion } from './dev-build.js'
-import { fakeRegistry, fakeServe, linuxRemote, type FakePackage, type FakeRegistry, type NodeArchive } from '../links/fake-registry.test-helpers.js'
-import { installRemote, installScript, type RemoteRuntime } from './install.js'
+import { fakeRegistry, fakeServe, linuxRemote, type FakePackage, type FakeRegistry, type NodeArchive } from '../src/links/fake-registry.test-helpers.js'
+import { installRemote, installScript, type RemoteRuntime } from '../src/machines/install.js'
 import { findMachine, remoteDev, resolveCommit } from './remote-dev.js'
-import { storeRegistry } from '../links/stored.js'
-import { connectionCommand, parseConnectionLine, SshTunnel, type RemoteSpec } from '../links/tunnel.js'
-import { rollbackRemote, type HostControl } from './update.js'
-import { WIN_NODE_FILE, WIN_NODE_V, windowsNodeZip, windowsPackages, windowsRemoteEnv, windowsRemoteSsh, windowsRuntime, nodeWithoutEnv, SWITCH_MARK } from '../links/windows-remote.test-helpers.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
+import { storeRegistry } from '../src/links/stored.js'
+import { connectionCommand, parseConnectionLine, SshTunnel, type RemoteSpec } from '../src/links/tunnel.js'
+import { rollbackRemote, type HostControl } from '../src/machines/update.js'
+import { WIN_NODE_FILE, WIN_NODE_V, windowsNodeZip, windowsPackages, windowsRemoteEnv, windowsRemoteSsh, windowsRuntime, nodeWithoutEnv, SWITCH_MARK } from '../src/links/windows-remote.test-helpers.js'
+import { SLOW } from '../../../tooling/test-timing.js'
 
 /**
  * A dev build of the host on a linked machine from a git commit (#1036, `pnpm remote-dev`): the checks and the build
@@ -26,7 +26,7 @@ import { SLOW } from '../../../../tooling/test-timing.js'
  * `CC_BUNDLE_OUT`, or fails when `FAKE_BUILD_FAILS` is set.
  */
 
-const SERVE_MJS = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packaging/npm/centralu/bin/serve.mjs')
+const SERVE_MJS = resolve(dirname(fileURLToPath(import.meta.url)), '../../../packaging/npm/centralu/bin/serve.mjs')
 const SERVE_SHIM = `export { managedLauncherScript } from ${JSON.stringify(pathToFileURL(SERVE_MJS).href)}\n`
 /** The real `installInfo`, so the connection line's `install` (and a dev build's `source` in it) is the launcher's own */
 const INSTALL_INFO = pathToFileURL(resolve(dirname(SERVE_MJS), 'serve-install.mjs')).href
@@ -85,7 +85,7 @@ describe('remote-install.mjs: a dev build from a commit (#1036)', () => {
   const NODE = '24.21.0'
 
   beforeAll(async () => {
-    mod = (await import(pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'remote-install.mjs')).href)) as DevModule
+    mod = (await import(pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), '../src/machines/remote-install.mjs')).href)) as DevModule
   })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 

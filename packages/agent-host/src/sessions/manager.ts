@@ -4,7 +4,7 @@ import { TurnContinue } from './turn-continue.js'
 import { apiAnswers } from './api-answers.js'
 import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
-import { MachineFlow, type MachineFlowHost } from '../machines/machine-flow.js'
+import { wire as wireMachines, type HostMachines, type MachineFlowHost } from '../machines/index.js'
 import { PreferencesFlow, type PreferencesFlowHost } from './preferences-flow.js'
 import { wire as wireProjects, type ProjectCreationHost, type ProjectDeletionHost, type ProjectRegistryHost, type SessionProjects, type TrustFlowHost } from '../projects/index.js'
 import type { WindowRpc } from './window-rpc.js'
@@ -84,7 +84,7 @@ export type ManagerWiring = {
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & { readonly appsModule: HostApps } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
 
 /**
@@ -136,7 +136,7 @@ export class SessionManager {
   readonly launches: LaunchRecords
   /** Whether worktree branches have landed on their trunk, by git or by their PR (merge-checks.ts) */
   readonly merges: MergeChecks
-  readonly machineFlow: MachineFlow
+  readonly machines: HostMachines
   /** The Assistant's get_preferences and set_preferences (preferences-flow.ts) */
   private readonly preferencesFlow: PreferencesFlow
   /** The Assistant's app upkeep commands (app-upkeep-flow.ts) */
@@ -241,7 +241,7 @@ export class SessionManager {
     this.apps = new SessionAppWiring(this.parts())
     this.prefs = new UiPreferenceStore(this.parts())
     this.updatesAsked = new UpdatesAsked(this.parts())
-    this.machineFlow = new MachineFlow(this.parts())
+    this.machines = wireMachines({ host: this.parts() })
     this.preferencesFlow = new PreferencesFlow(this.parts())
     this.appsModule = wireApps({ host: this.parts() })
     this.merges = new MergeChecks(this.parts())
@@ -483,6 +483,9 @@ export class SessionManager {
       },
       get appsModule() {
         return self.appsModule
+      },
+      get machines() {
+        return self.machines
       },
       get apps() {
         return self.apps
@@ -841,7 +844,7 @@ export class SessionManager {
       addFolderAsked: (sessionId, path, signal) => this.projects.creation.addFolderAsked(sessionId, path, signal),
       addFolderOnMachine: (sessionId, reader, machine, path, signal) => this.projects.creation.addFolderOnMachine(sessionId, reader, machine, path, signal),
       machineList: () => this.machineList(),
-      machineRequest: (sessionId, req, signal) => this.machineFlow.run(sessionId, req, signal),
+      machineRequest: (sessionId, req, signal) => this.machines.flow.run(sessionId, req, signal),
       preferencesRequest: (sessionId, req, signal) => this.preferencesFlow.run(sessionId, req, signal),
       trashRequest: (sessionId, req, signal) => this.archive.trashFlow.run(sessionId, req, signal),
       trustRequest: (sessionId, req, signal) => this.projects.trust.run(sessionId, req, signal),

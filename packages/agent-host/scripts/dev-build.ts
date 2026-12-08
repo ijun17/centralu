@@ -1,7 +1,7 @@
 import { isLocalBuildVersion, type InstalledVersion } from '@cc/protocol'
 import { hostname } from 'node:os'
-import { installCommand, readStep, type InstallResult } from './install.js'
-import { handOver, type HostControl } from './update.js'
+import { installCommand, readStep, type InstallResult } from '../src/machines/install.js'
+import { handOver, type HostControl } from '../src/machines/update.js'
 
 /**
  * A dev build of the host on a linked machine, from a git commit (#1036, docs/plans/remote-hub.md §10.11): the way to try an

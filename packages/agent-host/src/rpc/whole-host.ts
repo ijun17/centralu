@@ -20,19 +20,13 @@ import type {
 } from '../apps/port.js'
 import type { ThemeFiles } from '../themes.js'
 import type { MailPerson, MailAcross } from '../mail/port.js'
+import type { MachinesPort } from '../machines/port.js'
 import type { CredentialsReport } from '../lifecycle/serve-credentials.js'
 import type {
   HostActivity,
   HostHandover,
   HubOffer,
   LinkedAppNoticeParams,
-  MachineAutostartResult,
-  MachineInfo,
-  MachineInstallResult,
-  MachineProbe,
-  MachineUninstallResult,
-  RemoteShell,
-  SshHostList,
   ToolName,
 } from '@cc/protocol'
 
@@ -93,10 +87,7 @@ export type RpcServices = {
   }
   /** Mail across linked machines (#2067 item 2, mail/across.ts), from the hub that offered on that connection only; absent: refused */
   mailAcross?: Pick<MailAcross, 'fromHub' | 'rows' | 'moveFromHub' | 'hostId'>
-  /**
-   * This host's project apps used by the hub's sessions, from the hub that offered apps on that connection only, and a hub's
-   * app's notice to a session here that called it (#1938, docs/plans/remote-hub.md §13); absent: refused
-   */
+  /** This host's project apps used by the hub's sessions, from the hub that offered apps on that connection only, and a hub's app's notice to a session here that called it (#1938, docs/plans/remote-hub.md §13); absent: refused */
   appsAcross?: { calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>; notice(hub: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void> }
   /** The person's side of the mailbox (#1347, mail/person.ts); without it this host has no Inbox mail */
   mail?: MailPerson
@@ -106,45 +97,7 @@ export type RpcServices = {
   serveCredentials?: (nonce?: string) => CredentialsReport | null
 }
 
-/** What the `machines.*` methods need from the hub's links (links/links-registry.ts) */
-export type MachinesPort = {
-  list(): MachineInfo[]
-  add(spec: { name: string; sshTarget: string; shell: RemoteShell; wslDistro?: string | null; command?: string | null; dataDir?: string | null }): MachineInfo
-  remove(id: string): Promise<void>
-  reconnect(id: string, opts?: { start?: boolean }): MachineInfo
-  /** Closes the link until the person connects it again (#1134) */
-  disconnect(id: string): Promise<MachineInfo>
-  /** One of the machine's other full credentials withdrawn there (#1405) */
-  revokeCredential(id: string, credentialId: string): Promise<MachineInfo>
-  /** Auto reconnect on or off (#1341) */
-  setAutoReconnect(id: string, autoReconnect: boolean): MachineInfo
-  acceptVersions(id: string): MachineInfo
-  install(id: string): Promise<MachineInstallResult>
-  /** `unasked`: no one approved it, automatic updates cover it (#1508); it stops no session it cannot see */
-  update(id: string, opts?: { when?: 'idle' | 'now'; unasked?: boolean }): Promise<MachineInstallResult>
-  /** Ends an update's wait for the sessions there to finish (#1399) */
-  cancelUpdate(id: string): MachineInfo
-  rollback(id: string): Promise<MachineInstallResult>
-  uninstall(id: string): Promise<MachineUninstallResult>
-  /** The ssh config's hosts, and what one target runs (#514) */
-  sshHosts(): Promise<SshHostList>
-  probe(sshTarget: string): Promise<MachineProbe>
-  /** Tells every connected machine the agent settings this hub governs (`HUB_SETTINGS`); best effort, a machine from before one keeps its own */
-  offerHubSettings?(): Promise<void>
-  /** Whether this host links any machine, started or not */
-  linksMachines?(): boolean
-  autostart(id: string, on?: boolean): Promise<MachineAutostartResult>
-  activity(id: string): Promise<HostActivity | null>
-  /** That machine's "Allow auto from a linked computer", read or set over the link (#1273) */
-  hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'unreachable'>
-  /** Every connected machine on an older release starts following this hub's version (#1508), as automatic updates went on */
-  followHub?(): void
-}
-
-/**
- * What a handler is given (docs/architecture.md §2): for now the whole bag every handler shared. Each module's step narrows its
- * own; rpc.test.ts lists the declaration files that still take it, a list that only shrinks
- */
+/** What a handler is given (docs/architecture.md §2): for now the whole bag every handler shared. Each module's step narrows its own; rpc.test.ts lists the declaration files that still take it, a list that only shrinks */
 export type WholeHostContext = RpcServices & {
   mgr: HostSessionManager
   adapters: Map<ToolName, AgentAdapter>
