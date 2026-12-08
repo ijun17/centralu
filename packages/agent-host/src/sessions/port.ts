@@ -13,6 +13,7 @@ export type { ToolQueries } from './tool-queries.js'
 export type { ToolRegistry } from './tool-registry.js'
 export type { SessionCore, SessionTable } from './session-core.js'
 export type { SessionEvents } from './session-events.js'
+export type { SessionLayout } from './session-layout.js'
 export type { SessionRecord } from './session-record.js'
 export type {
   AppMessageSource,

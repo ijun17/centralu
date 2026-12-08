@@ -41,26 +41,15 @@ describe('agents.updateSettings — no field leaks', () => {
   })
 })
 
-/**
- * The declaration files whose handlers still take the whole bag (rpc/whole-host.ts `WholeHostContext`): each module's step
- * narrows its own and takes it off this list, which only shrinks, to none at the plan's W3. Written as full paths, which a module
- * move rewrites when it takes a declaration file home
- */
-const WHOLE_HOST_CONTEXT = [
-  'agent-host/src/rpc/host.ts',
-  'agent-host/src/rpc/tools.ts',
-  'agent-host/src/rpc/window.ts',
-]
-
 describe('the declarations', () => {
-  it('lists every declaration file whose handlers take the whole bag, and no other', () => {
+  it('takes no whole bag: each declaration file names what its handlers reach of the host', () => {
     const src = fileURLToPath(new URL('.', import.meta.url))
     const declaring = readdirSync(src, { recursive: true, encoding: 'utf8' })
       .map((f) => f.replaceAll('\\', '/'))
       .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
       .filter((f) => readFileSync(join(src, f), 'utf8').includes('  declare('))
     expect(declaring.length).toBeGreaterThan(0)
-    expect(declaring.filter((f) => readFileSync(join(src, f), 'utf8').includes('WholeHostContext')).map((f) => `agent-host/src/${f}`).sort()).toEqual([...WHOLE_HOST_CONTEXT].sort())
+    expect(declaring.filter((f) => readFileSync(join(src, f), 'utf8').includes('WholeHostContext'))).toEqual([])
   })
 })
 

@@ -1,10 +1,19 @@
 import { declare, ack, type Declaration } from './declare.js'
-import type { WholeHostContext } from './whole-host.js'
+import type { RpcServices } from './whole-host.js'
+import type { UiCrash } from '../ui-crash-log.js'
+import type { UiPreferenceStore } from '../preferences/port.js'
+import type { SessionLayout } from '../sessions/port.js'
 import { HUB } from '../links/routes.js'
 
 /** The RPC methods of window (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+/** What the handlers reach of the host: the host requests (`RpcServices`), the crash log, the workspace and the grid */
+type WindowContext = Pick<RpcServices, 'requests'> & {
+  reportUiCrash: (c: UiCrash) => void
+  mgr: { readonly prefs: Pick<UiPreferenceStore, 'saveWorkspace' | 'loadWorkspace'>; readonly layout: Pick<SessionLayout, 'grid' | 'setGridView'> }
+}
+
+export const DECLARATIONS: readonly Declaration<WindowContext>[] = [
   declare('requests.list', {
     rights: 'everyday',
     // The hub's own windows answer the hub's own host (#665); a linked machine's events never ask them

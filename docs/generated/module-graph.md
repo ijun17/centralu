@@ -262,10 +262,10 @@ The window layer owns each method's declared rights; the judging is the transpor
 | window | base/transport | 9 |
 | window | machines | 2 |
 | window | mail | 2 |
-| window | preferences | 2 |
+| window | preferences | 3 |
 | window | projects | 2 |
 | window | projects/workspace | 1 |
-| window | sessions | 2 |
+| window | sessions | 4 |
 | window | sessions/archive | 2 |
 | window | sessions/assistant | 1 |
 | window | sessions/cards | 2 |
@@ -433,7 +433,7 @@ other's port is no cycle.
 | sessions | updates port | 2 |
 | sessions | usage | 3 |
 | sessions | window | 12 |
-| sessions port | sessions | 15 |
+| sessions port | sessions | 16 |
 | sessions/archive port | sessions | 6 |
 | sessions/archive port | window | 1 |
 | sessions/assistant port | sessions | 3 |
@@ -466,11 +466,11 @@ other's port is no cycle.
 | window | mail | 1 |
 | window | mail port | 1 |
 | window | preferences | 1 |
-| window | preferences port | 1 |
+| window | preferences port | 2 |
 | window | projects | 2 |
 | window | projects port | 1 |
 | window | sessions | 10 |
-| window | sessions port | 1 |
+| window | sessions port | 3 |
 | window | terminal | 2 |
 | window | updates | 1 |
 | window | updates port | 1 |

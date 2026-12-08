@@ -1,5 +1,5 @@
 import { declare, ack, type Declaration } from './declare.js'
-import type { WholeHostContext } from './whole-host.js'
+import type { RpcServices } from './whole-host.js'
 import { HUB } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -9,7 +9,10 @@ import { rpcError } from '../kernel/rpc-error.js'
  * base layer takes no module. What the limited credential may do with each, how it reaches a linked machine, and its handler
  */
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+/** What the handlers reach of the host: its lifecycle and transport services (`RpcServices`) */
+type HostContext = Pick<RpcServices, 'activity' | 'serveCredentials' | 'stopHost' | 'stopGate' | 'handover' | 'systemEnding' | 'devTabs'>
+
+export const DECLARATIONS: readonly Declaration<HostContext>[] = [
   declare('host.activity', {
     rights: 'everyday',
     // The hub's own answer; a hub asks a remote's through `machines.activity`

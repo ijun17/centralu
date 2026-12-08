@@ -1,24 +1,32 @@
 import { declare, type Declaration } from './declare.js'
-import type { WholeHostContext } from './whole-host.js'
+import type { ToolName } from '@cc/protocol'
+import type { RpcServices } from './whole-host.js'
+import type { ToolQueries } from '../sessions/port.js'
 import { session, HUB } from '../links/routes.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { setupOf } from '../tool-sign-ins.js'
-import type { ToolSetupControl } from '../adapters/contract.js'
+import type { AgentAdapter, ToolSetupControl } from '../adapters/contract.js'
 
 /**
  * The RPC methods of the agent CLIs, base/agents (docs/architecture.md §2): declared in the window layer, as a base layer takes no
  * module. What the limited credential may do with each, how it reaches a linked machine, and its handler
  */
 
+/** What the handlers reach of the host: the adapters, the sign-ins a detect tells (`RpcServices`), and what the host asks a tool outside a turn */
+type ToolsContext = Pick<RpcServices, 'signIns'> & {
+  adapters: ReadonlyMap<ToolName, AgentAdapter>
+  mgr: { readonly toolQueries: Pick<ToolQueries, 'listCommands' | 'listModels'> }
+}
+
 /** A tool's own install and sign-in (#59); a tool installed and signed in from a terminal says so */
-const toolSetup = (adapters: WholeHostContext['adapters'], tool: string): ToolSetupControl => {
+const toolSetup = (adapters: ToolsContext['adapters'], tool: string): ToolSetupControl => {
   const a = adapters.get(tool)
   if (!a) throw rpcError(`Unknown tool: ${tool}`, 'tool_not_installed')
   if (!a.setup) throw rpcError(`${a.descriptor.label} is installed and signed in from a terminal: ${a.descriptor.install}`, 'refused')
   return a.setup
 }
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
   declare('agents.capabilities', {
     rights: 'everyday',
     route: { kind: 'machine' },

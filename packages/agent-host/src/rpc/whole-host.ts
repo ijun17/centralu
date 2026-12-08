@@ -96,7 +96,7 @@ export type RpcServices = {
   serveCredentials?: (nonce?: string) => CredentialsReport | null
 }
 
-/** What a handler is given (docs/architecture.md §2): for now the whole bag every handler shared. Each module's step narrows its own; rpc.test.ts lists the declaration files that still take it, a list that only shrinks */
+/** What the handler table is given (docs/architecture.md §2): every declaration names the part of it its handlers reach, and none takes it whole (rpc.test.ts) */
 export type WholeHostContext = RpcServices & {
   mgr: HostSessionManager
   adapters: Map<ToolName, AgentAdapter>
