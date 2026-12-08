@@ -94,13 +94,23 @@ describe('module-move', () => {
     expect((await planMove(repo, ['k'])).problems).toEqual([])
   })
 
+  it('lets a moved file leave the platform modules, and says so; one that would enter them stops', async () => {
+    plant({ 'tooling/os-layer.js': `export const PLATFORM_MODULES = ['${H}/*.ts']\n` })
+    const leaving = await planMove(repo, ['k'])
+    expect(leaving.problems).toEqual([])
+    expect(leaving.covered).toEqual([`tooling/os-layer.js PLATFORM_MODULES: ${H}/*.ts no longer matches ${H}/k/a.ts: it leaves the permission, which local/platform-checks judges there`])
+    rmSync(repo, { recursive: true, force: true })
+    plant({ 'tooling/os-layer.js': `export const PLATFORM_MODULES = ['${H}/k/**']\n` })
+    expect((await planMove(repo, ['k'])).problems).toContain(`tooling/os-layer.js PLATFORM_MODULES: ${H}/k/** did not match ${H}/a.ts, and matches ${H}/k/a.ts`)
+  })
+
   it('stops and names a folder pattern it cannot fix, an OS-layer glob or a dependency-cruiser regex', async () => {
     plant({
-      'tooling/os-layer.js': `export const PLATFORM_MODULES = ['${H}/*.ts']\n`,
+      'tooling/os-layer.js': `export const OS_GLOBS = ['${H}/*.ts']\n`,
       'tooling/dependency-cruiser.cjs': "module.exports = { forbidden: [{ name: 'some-rule', from: { path: '^packages/agent-host/src/[ac]\\\\.ts$' }, to: {} }] }\n",
     })
     expect((await planMove(repo, ['k'])).problems).toEqual([
-      `tooling/os-layer.js PLATFORM_MODULES: ${H}/*.ts matched ${H}/a.ts, and does not match ${H}/k/a.ts`,
+      `tooling/os-layer.js OS_GLOBS: ${H}/*.ts matched ${H}/a.ts, and does not match ${H}/k/a.ts`,
       `tooling/dependency-cruiser.cjs some-rule: ^packages/agent-host/src/[ac]\\.ts$ matched ${H}/a.ts, and does not match ${H}/k/a.ts`,
     ])
   })

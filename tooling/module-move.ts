@@ -24,7 +24,10 @@ const SPECIFIER = /(['"`])(\.\.?\/[^'"`\n$]*?)\1/g
 /** What a specifier's extension names in the source tree: `./x.js` is `x.ts` */
 const SOURCE_OF: Record<string, string[]> = { '.js': ['.ts', '.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] }
 
-/** `covered`: a moved file a rule's `to` side now matches and did not, which nothing its `from` side imports, so no verdict changes */
+/**
+ * `covered`: a moved file a rule's `to` side now matches and did not, which nothing its `from` side imports, so no verdict changes;
+ * and a moved file that leaves a PLATFORM_MODULES glob, which only takes a permission away (local/platform-checks judges it where it lands)
+ */
 export type MovePlan = { renames: Map<string, string>; writes: Map<string, string>; problems: string[]; covered: string[] }
 
 const isModuleList = (x: unknown): x is { MAP: ModuleMap; HOST: string } => typeof x === 'object' && x !== null && 'MAP' in x && 'HOST' in x && typeof x.HOST === 'string'
@@ -215,7 +218,7 @@ export async function planMove(root: string, ids: readonly string[]): Promise<Mo
   // A folder pattern that matched a moved file and no longer does, or the other way, which a path written out cannot fix
   const osLayer: unknown = await import(pathToFileURL(join(root, 'tooling/os-layer.js')).href)
   const globs = Object.entries(fields(osLayer)).flatMap(([name, v]) =>
-    (Array.isArray(v) ? strings(v) : []).filter((g) => /[*{]/.test(g)).map((g) => ({ where: `tooling/os-layer.js ${name}: ${g}`, test: (p: string) => globMatches(g, p) })),
+    (Array.isArray(v) ? strings(v) : []).filter((g) => /[*{]/.test(g)).map((g) => ({ where: `tooling/os-layer.js ${name}: ${g}`, test: (p: string) => globMatches(g, p), permission: name === 'PLATFORM_MODULES' })),
   )
   const cruiser: unknown = createRequire(join(root, 'tooling/'))('./dependency-cruiser.cjs')
   const regexes = (Array.isArray(fields(cruiser).forbidden) ? [fields(cruiser).forbidden].flat() : []).flatMap((rule: unknown) => {
@@ -229,9 +232,13 @@ export async function planMove(root: string, ids: readonly string[]): Promise<Mo
   // The files that import `file`, by their paths after the move: the import graph of the moved commit
   const importersOf = (file: string) => [...before].filter(([f, text]) => CODE.test(f) && [...text.matchAll(SPECIFIER)].some((m) => fileOf(f, m[2] ?? '', files) === file)).map(([f]) => moved(f))
   const covered = new Set<string>()
-  for (const { where, test, rule } of [...globs.map((g) => ({ ...g, rule: undefined })), ...regexes]) {
+  for (const { where, test, rule, permission } of [...globs.map((g) => ({ ...g, rule: undefined })), ...regexes.map((r) => ({ ...r, permission: false }))]) {
     for (const [o, n] of renames) {
       if (test(o) === test(n)) continue
+      if (permission && test(o)) {
+        covered.add(`${where} no longer matches ${n}: it leaves the permission, which local/platform-checks judges there`)
+        continue
+      }
       // A rule's `to` side that now matches a moved file changes no verdict while nothing its `from` side matches imports the file;
       // judged only for a rule this script reads whole (`readWhole`), else it stops as for any other pattern
       if (rule && readWhole(rule) && !sideMatches(rule.to, o) && sideMatches(rule.to, n)) {
