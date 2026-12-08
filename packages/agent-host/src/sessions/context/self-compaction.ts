@@ -2,6 +2,7 @@ import { durationText } from '../../timing.js'
 import type { AutoCompact, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import { inTurn, type SessionIdle } from '../../idle.js'
 import type { StoredThen, ThenKeep, ThenStage } from './then-keep.js'
+import { HOUR_MS } from '../../kernel/time-constants.js'
 
 /**
  * Compacting at the turn's end (#1451; rules and measured runs: docs/agent-host/context-compaction.md). The CLI's own auto
@@ -117,7 +118,7 @@ const REFUSED_AGAIN_TOKENS = 2_000
  * A kept `then` older than this is not sent by the host that finds it. A compact is stale after `COMPACT_STALE_MS`, and a swap or a restart
  * with a wake takes minutes: an hour covers a long outage, and cuts what a rollback to an older build left for a newer one to find days later
  */
-export const THEN_KEEP_MS = 60 * 60_000
+export const THEN_KEEP_MS = HOUR_MS
 
 export type SelfCompactionHost = {
   /** The words of the session's answers and notes (`COMPACT_TEXTS`, tools/compact-texts.ts) */

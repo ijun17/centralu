@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { SettingAccess } from '../dev-services/store/settings.js'
 import { NOT_REACHABLE } from './machine-reach.js'
 import { labelHere } from './machine-ids.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 /** A linked host whose apps a session here may use */
 export type AppsPeer = {
@@ -60,12 +61,12 @@ const KeptMailHubs = z.array(z.object({ id: z.string().min(1).max(200), name: z.
  * away, so mail to the person names it as away meanwhile, which is the right answer for one that is only off. 30 days
  * outlasts a hub computer left off over a holiday or a long trip, and stops naming one that is gone within a month
  */
-const KEPT_MAIL_HUB_MS = 30 * 24 * 60 * 60_000
+const KEPT_MAIL_HUB_MS = 30 * DAY_MS
 /**
  * How often the hubs that take mail are written again while one is connected: a host that ends without its connections
  * ending (a crash, a power cut) then finds them up within a day of its end, not as of their last offer
  */
-const STAMP_MS = 24 * 60 * 60_000
+const STAMP_MS = DAY_MS
 
 export class LinkedHubs {
   private hubs = new Map<string, Hub>()

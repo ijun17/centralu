@@ -11,19 +11,20 @@ import type { SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { inTurn } from '../idle.js'
 import type { RunningConfig, SessionCore } from './session-core.js'
+import { HOUR_MS } from '../kernel/time-constants.js'
 
 /**
  * How long an adopted session whose background work is unknown (#648, no record from the previous host) may stay quiet
  * before it is taken as holding nothing: until then it is never put to sleep. Two hours is past any quiet a person
  * leaves a running dev server in while still at the machine, and short of keeping a forgotten session awake all night.
  */
-const BACKGROUND_UNKNOWN_MAX_MS = 2 * 60 * 60 * 1000
+const BACKGROUND_UNKNOWN_MAX_MS = 2 * HOUR_MS
 
 /**
  * How long a restart that changes nothing about safety (a model, an app set) waits for the session's background work
  * to end before it is applied anyway (#648). A safety change does not wait at all (`applyDeferredRestart`).
  */
-const BACKGROUND_HOLD_MAX_MS = 60 * 60 * 1000
+const BACKGROUND_HOLD_MAX_MS = HOUR_MS
 
 /**
  * What the restart policy reaches of the session manager (#428), typed as the manager declares each member. The

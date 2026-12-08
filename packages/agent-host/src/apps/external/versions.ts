@@ -16,6 +16,7 @@ import { removeDataQuietly, removeDataSync } from '../../dev-services/data-folde
 import { realOs } from '../../os/real.js'
 import { folderFingerprint, walkCode } from './fingerprint.js'
 import { APP_FOLDER_DEPTH } from './folder-walk.js'
+import { HOUR_MS } from '../../kernel/time-constants.js'
 
 /**
  * Versioning for apps outside git (M4 E-1; what is kept, when, and a restore: docs/apps/handing-over.md "Versions (E-1)"): a
@@ -53,7 +54,7 @@ export type Snapshot = {
 }
 
 /** How long a `.tmp-*` capture folder may sit untouched before `prune` sweeps it */
-const STALE_TMP_MS = 60 * 60_000
+const STALE_TMP_MS = HOUR_MS
 
 /** How deep a version captured before the depth was recorded walked (the fingerprint's old cap) */
 const LEGACY_DEPTH = 8

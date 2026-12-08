@@ -38,6 +38,7 @@ import type { HostMail } from '../mail/port.js'
 import type { HubMailParams } from '@cc/protocol'
 import { sessionAddress } from '../kernel/address.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 /** The version the hub and its hosts are in these tests: a source tree carries the placeholder 0.0.0-dev (#1501), older than every release */
 const RELEASE = '0.1.0-beta.90'
@@ -3328,8 +3329,7 @@ describe('machines.revokeCredential (#1405)', () => {
   it('keeps a withdrawal for a host that does not say its ids, 20 days on', async () => {
     const remote = await remoteHost(0, new Store(), { credentials: () => ({ credentials: [own, { ...cred('aaaa1111', 'agent-script'), gone: true }] }) })
     const store = new Store()
-    const day = 24 * 60 * 60 * 1000
-    store.settings.setAppSetting('links.revoked.m1', JSON.stringify({ aaaa1111: Date.now() - 20 * day }))
+    store.settings.setAppSetting('links.revoked.m1', JSON.stringify({ aaaa1111: Date.now() - 20 * DAY_MS }))
     const line = () => lineFor(remote.port, { credential: 'cccc3333', pairedAs: 'hub:hub-mac-0123abcd', others: [] })
     const hub = await hubHost(line, store, true, { credentialsMs: 20 })
     await eventually(() => hub.links.list()[0]!.otherCredentials !== null)

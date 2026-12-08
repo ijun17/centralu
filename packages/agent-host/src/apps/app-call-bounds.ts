@@ -3,6 +3,8 @@
  * caller's side of those (apps/linked-apps.ts). A leaf, so both sides import them without a cycle through session-apps.ts.
  */
 
+import { HOUR_MS } from '../kernel/time-constants.js'
+
 /**
  * The upper bound on how long we wait when an app whose tool list is unknown has to be spun up to find out. The Claude CLI
  * calls `tools/list` for every attached server as it starts a session, and Codex waits for the bridge's `tools/list` as it
@@ -17,7 +19,7 @@ export const TOOL_LIST_WAIT_MS = 15_000
  * `run_status` within a few minutes; anything older is answered from the record (status and reason) only, without the result
  * body.
  */
-export const DETACHED_KEEP_MS = 60 * 60_000
+export const DETACHED_KEEP_MS = HOUR_MS
 /**
  * A tool the host adds to every app proxy server (A-5), to check the status and result of a call already handed back early. It
  * only reads (`readOnlyHint`), so no preset asks about it (decision 5); if the app has a tool of the same name the host's own

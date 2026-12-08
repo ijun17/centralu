@@ -9,6 +9,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { Adapter } from './turn-continue.test-helpers.js'
 import { MAX_FAILED_PROBES, MAX_TRIES, PROBE_STEPS_MS, RESET_MARGIN_MS, STAGGER_MS, TICK_MS } from './turn-continue.js'
+import { HOUR_MS } from '../kernel/time-constants.js'
 
 /**
  * A turn the network or a usage limit stopped is continued by the host once the cause clears (#1415, #2238): the stop stays a stop
@@ -213,12 +214,11 @@ describe('a turn a usage limit stopped (#1415)', () => {
   }
 
   it('is continued at the reset and its margin, not before', async () => {
-    const hour = 60 * 60_000
-    const { a, id, handle } = await limited(hour)
+    const { a, id, handle } = await limited(HOUR_MS)
     const wait = a.session(id).interruption
     expect(wait).toMatchObject({ reason: 'limit', autoContinue: { tries: 0 } })
-    expect(wait!.autoContinue!.at).toBe(Date.now() + hour + RESET_MARGIN_MS)
-    await vi.advanceTimersByTimeAsync(hour + RESET_MARGIN_MS - TICK_MS)
+    expect(wait!.autoContinue!.at).toBe(Date.now() + HOUR_MS + RESET_MARGIN_MS)
+    await vi.advanceTimersByTimeAsync(HOUR_MS + RESET_MARGIN_MS - TICK_MS)
     expect(handle.sent).toEqual([])
     await vi.advanceTimersByTimeAsync(TICK_MS)
     expect(handle.sent).toEqual([LIMIT_NOTE])
@@ -228,22 +228,21 @@ describe('a turn a usage limit stopped (#1415)', () => {
   })
 
   it(`after ${MAX_TRIES.limit} continues that hit the limit again, the stop keeps its reset and says Centralu gave up (#2360)`, async () => {
-    const hour = 60 * 60_000
-    const { a, id, handle } = await limited(hour)
+    const { a, id, handle } = await limited(HOUR_MS)
     for (let i = 1; i <= MAX_TRIES.limit; i++) {
-      await vi.advanceTimersByTimeAsync(hour + RESET_MARGIN_MS)
+      await vi.advanceTimersByTimeAsync(HOUR_MS + RESET_MARGIN_MS)
       expect(handle.sent).toHaveLength(i)
-      handle.emit({ type: 'limit_reached', sessionId: id, resumeAt: new Date(Date.now() + hour).toISOString(), windowMins: 300 })
+      handle.emit({ type: 'limit_reached', sessionId: id, resumeAt: new Date(Date.now() + HOUR_MS).toISOString(), windowMins: 300 })
       handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: "You've hit your session limit · resets 1:20am", retryable: true } })
     }
-    const reset = Date.now() + hour
+    const reset = Date.now() + HOUR_MS
     expect(a.session(id).interruption).toMatchObject({ reason: 'limit', resetAt: reset, gaveUpAfter: MAX_TRIES.limit })
     expect(a.session(id).interruption?.autoContinue).toBeUndefined()
     expect(lines(id, 'continue').at(-1)?.text).toBe('The usage limit reset, so Centralu continued this turn.')
     // A later report at rest moves the reset; the stop still says it was given up
-    handle.emit({ type: 'limit_reached', sessionId: id, resumeAt: new Date(reset + hour).toISOString(), windowMins: 300 })
-    expect(a.session(id).interruption).toMatchObject({ resetAt: reset + hour, gaveUpAfter: MAX_TRIES.limit })
-    await vi.advanceTimersByTimeAsync(3 * hour)
+    handle.emit({ type: 'limit_reached', sessionId: id, resumeAt: new Date(reset + HOUR_MS).toISOString(), windowMins: 300 })
+    expect(a.session(id).interruption).toMatchObject({ resetAt: reset + HOUR_MS, gaveUpAfter: MAX_TRIES.limit })
+    await vi.advanceTimersByTimeAsync(3 * HOUR_MS)
     expect(handle.sent).toHaveLength(MAX_TRIES.limit)
   })
 

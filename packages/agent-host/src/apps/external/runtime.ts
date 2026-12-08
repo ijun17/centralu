@@ -72,6 +72,7 @@ export type { AppCaller, AppCallOutcome, ExternalAppsDeps, RuntimeTiming } from 
 import { invalidReason, keepsVersions, newEntry, resetLife, type AppEntry, type Blocker, type Scope } from './app-entry.js'
 import { DEFAULT_TIMING, type AppCaller, type AppCallOutcome, type ExternalAppsDeps, type RuntimeTiming } from './runtime-types.js'
 import { offRefusal } from './unusable.js'
+import { DAY_MS } from '../../kernel/time-constants.js'
 
 /** Joins together the text parts of a result (`app-calls.ts`) — leaves through this door */
 export { resultText } from './app-calls.js'
@@ -240,7 +241,7 @@ export class ExternalApps {
     const none = { runs: 0, durationMs: 0, tokens: null }
     const ledger = this.deps.runs
     return {
-      day: ledger?.agentUse(ref.projectId, ref.appId, now - 24 * 60 * 60 * 1000) ?? none,
+      day: ledger?.agentUse(ref.projectId, ref.appId, now - DAY_MS) ?? none,
       month: ledger?.agentUse(ref.projectId, ref.appId, now - RUN_RETENTION_MS) ?? none,
     }
   }

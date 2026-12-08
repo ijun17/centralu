@@ -6,6 +6,7 @@ import { parseJson } from '../../kernel/json.js'
 import { MailFacts, RELEASE_WHY, type HandledWhy, type ReleaseWhy } from './mail-facts.js'
 import { oneRow } from './rows.js'
 import { oldSettled } from './old-mail-words.js'
+import { DAY_MS } from '../../kernel/time-constants.js'
 
 /*
  * Mail without threads (#1684, docs/plans/mailbox.md §5, §6, store step v65): messages addressed to parties, and each
@@ -127,8 +128,7 @@ export type MailboxSweepLimits = {
   batch: number
 }
 
-const DAY = 24 * 60 * 60 * 1000
-export const MAILBOX_RETENTION: MailboxSweepLimits = { waitingMs: 180 * DAY, settledMs: 30 * DAY, readNoticeMs: 14 * DAY, batch: 500 }
+export const MAILBOX_RETENTION: MailboxSweepLimits = { waitingMs: 180 * DAY_MS, settledMs: 30 * DAY_MS, readNoticeMs: 14 * DAY_MS, batch: 500 }
 
 type MailSql = {
   id: string

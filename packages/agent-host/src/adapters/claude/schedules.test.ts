@@ -3,6 +3,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { sessionIdle } from '../../idle.js'
 import { ClaudeBackgroundTracker, ClaudeStreamNormalizer } from './normalize.js'
 import { sdk } from './sdk-message.test-helpers.js'
+import { MINUTE_MS } from '../../kernel/time-constants.js'
 
 /**
  * Claude Code's timers as background work (#568): `/loop`'s wake-ups (`ScheduleWakeup`) and scheduled prompts
@@ -10,7 +11,6 @@ import { sdk } from './sdk-message.test-helpers.js'
  * session's background tasks, and the session is not idle (`sessionIdle`) while one is pending.
  */
 
-const MIN = 60_000
 const call = (id: string, name: string, input: Record<string, unknown>) => ({
   type: 'assistant',
   parent_tool_use_id: null,
@@ -46,7 +46,7 @@ describe('a /loop wake-up', () => {
     expect(idleWith(live)).toBe(false)
     expect(t.nextDue()).toBe(now + 600_000)
 
-    now += 10 * MIN
+    now += 10 * MINUTE_MS
     expect(liveOf(t.tick())).toEqual([])
     expect(t.nextDue()).toBeNull()
   })

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { localUsageReader, softRead } from './usage-read.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 /** A read whose end the test decides, so no wall-clock wait is needed */
 function gate<T>() {
@@ -226,12 +227,12 @@ describe('a usage read that is a command run (#1623)', () => {
     const read = vi.fn(() => g.promise)
     const ask = softRead({ read, fallback: () => 'none', freshMs: 60_000, failMs: 1000, softMs: 5, now: () => clock })
     // A day old: not fresh, so it is read again, but the asker does not wait for that (nor get the empty fallback)
-    expect(await ask({ seed: { value: 'kept', at: clock - 86_400_000 } })).toEqual(answer('kept', true))
+    expect(await ask({ seed: { value: 'kept', at: clock - DAY_MS } })).toEqual(answer('kept', true))
     expect(read).toHaveBeenCalledTimes(1)
     g.resolve('new')
     await vi.waitFor(async () => expect(await ask()).toEqual(answer('new')))
     // The process's own answer wins over a seed offered later
-    expect(await ask({ seed: { value: 'kept', at: clock - 86_400_000 } })).toEqual(answer('new'))
+    expect(await ask({ seed: { value: 'kept', at: clock - DAY_MS } })).toEqual(answer('new'))
   })
 
   it('settles a stale answer: waits for the refresh behind it and answers what it read, final, with no polling', async () => {
@@ -281,7 +282,7 @@ describe('a usage read that is a command run (#1623)', () => {
   it('keeps the seed when the read behind it fails', async () => {
     const clock = 1_000_000
     const ask = softRead({ read: async () => Promise.reject(new Error('boom')), fallback: () => 'none', freshMs: 60_000, failMs: 1000, softMs: 5, now: () => clock })
-    expect(await ask({ seed: { value: 'kept', at: clock - 86_400_000 } })).toEqual(answer('kept', true))
+    expect(await ask({ seed: { value: 'kept', at: clock - DAY_MS } })).toEqual(answer('kept', true))
     await vi.waitFor(async () => expect(await ask()).toEqual(answer('kept')))
   })
 

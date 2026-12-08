@@ -25,6 +25,7 @@ import { PROBLEM, REPLAYED, replayAdapters } from '../adapters/frames/replay-age
 import { temporaryFolder } from '../adapters/frames/replay.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { MINUTE_MS } from '../kernel/time-constants.js'
 
 /**
  * Putting idle sessions to sleep (#568): a session quiet for the set time, holding nothing a person would lose, has
@@ -32,14 +33,13 @@ import { trustedProject } from './trusted-project.test-helpers.js'
  */
 
 const IDLE: SessionIdle = { idle: true }
-const MIN = 60_000
 
 describe('the rule, as data', () => {
-  const base = { live: true, supported: true, idle: IDLE, waitsOn: 0, quietFor: 15 * MIN, afterMs: 15 * MIN }
+  const base = { live: true, supported: true, idle: IDLE, waitsOn: 0, quietFor: 15 * MINUTE_MS, afterMs: 15 * MINUTE_MS }
 
   it('sleeps a live, idle session of a tool that may sleep, once it has been quiet for the set time', () => {
     expect(sleepDecision(base)).toEqual({ sleep: true })
-    expect(sleepDecision({ ...base, quietFor: 15 * MIN - 1 })).toEqual({ sleep: false, why: 'recent' })
+    expect(sleepDecision({ ...base, quietFor: 15 * MINUTE_MS - 1 })).toEqual({ sleep: false, why: 'recent' })
   })
 
   it('keeps awake what a person would lose, and what is about to be answered', () => {
@@ -96,13 +96,13 @@ describe('the sleeper', () => {
     f.add('a')
     f.add('b')
     const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: () => true, now: clock })
-    now += 10 * MIN
+    now += 10 * MINUTE_MS
     sleeper.observe({ type: 'message_delta', sessionId: 'b', role: 'assistant', text: 'still here' })
-    now += 5 * MIN - 1
+    now += 5 * MINUTE_MS - 1
     expect(await sleeper.sweep()).toEqual([])
     now += 1
     expect(await sleeper.sweep()).toEqual(['a'])
-    now += 10 * MIN
+    now += 10 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual(['b'])
     // Asleep is not slept again
     expect(await sleeper.sweep()).toEqual([])
@@ -118,7 +118,7 @@ describe('the sleeper', () => {
     f.rows.get('turn')!.idle = { idle: false, reason: 'turn' }
     f.rows.get('parent')!.waitsOn = ['child']
     const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: (tool) => tool === 'claude', now: clock })
-    now += 60 * MIN
+    now += 60 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual([])
     expect(sleeper.decide(f.rows.get('codex')!.s)).toEqual({ sleep: false, why: 'unsupported' })
     f.rows.get('parent')!.waitsOn = []
@@ -132,10 +132,10 @@ describe('the sleeper', () => {
     const saved: (number | null)[] = []
     const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: () => true, now: clock, readAfterMinutes: () => 30, writeAfterMinutes: (m) => saved.push(m) })
     expect(sleeper.policy()).toEqual({ afterMinutes: 30 })
-    now += 20 * MIN
+    now += 20 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual([])
     expect(sleeper.setAfterMinutes(null)).toEqual({ afterMinutes: null })
-    now += 600 * MIN
+    now += 600 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual([])
     sleeper.setAfterMinutes(5)
     expect(saved).toEqual([null, 5])
@@ -331,7 +331,7 @@ describe('a session put to sleep, on the manager', () => {
     const b = await idleSession()
     const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, canSleep: (tool) => !!adapter.capabilities.sleep && tool === 'claude', now: () => now })
     for (const e of events) sleeper.observe(e)
-    now += 15 * MIN
+    now += 15 * MINUTE_MS
     adapter.created.find((h) => h.sessionId === b)!.emit({ type: 'session_title', sessionId: b, title: 'still in use', auto: true })
     sleeper.observe(events.at(-1)!)
     expect(await sleeper.sweep()).toEqual([a])
@@ -432,7 +432,7 @@ describe('a Codex session, on the recording of a real app-server (#2027)', () =>
 
       let now = 0
       const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep, now: () => now })
-      now += DEFAULT_SLEEP_AFTER_MINUTES * MIN
+      now += DEFAULT_SLEEP_AFTER_MINUTES * MINUTE_MS
       expect(await sleeper.sweep()).toEqual([id])
       expect(events).toContainEqual({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
       expect(mgr.table.listSessions().find((s) => s.id === id)!.live).toBe(false)

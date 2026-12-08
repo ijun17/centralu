@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CacheLedger, DEFAULT_TTL_MS, isRebuild, REBUILD_MIN_TOKENS, REBUILD_SHARE } from './cache-ledger.js'
-import { HOUR_MS } from '../kernel/time-constants.js'
+import { HOUR_MS, MINUTE_MS } from '../kernel/time-constants.js'
 
 // 15:00 local, so "today" reaches back fifteen hours and "last 5 h" five
 const NOW = new Date(2026, 9, 12, 15, 0).getTime()
@@ -120,7 +120,6 @@ describe('CacheLedger', () => {
  * request and this one, strongest evidence first, then the idle time against the lifetime the API reported.
  */
 describe('CacheLedger rebuild causes', () => {
-  const MIN = 60_000
   const rebuild = { inputTokens: 5, cacheReadTokens: 0, cacheCreationTokens: 30_000 }
   const ordinary = { inputTokens: 5, cacheReadTokens: 30_000, cacheCreationTokens: 500 }
   const causes = (l: CacheLedger) => l.stats('claude', nameOf, NOW).windows[0]!.rebuildCauses
@@ -128,13 +127,13 @@ describe('CacheLedger rebuild causes', () => {
   it('names the first request of a new session a cold start', () => {
     const l = new CacheLedger(NOW - HOUR_MS)
     l.note('a', 'cold_start')
-    l.record('claude', 'a', rebuild, NOW - 10 * MIN)
+    l.record('claude', 'a', rebuild, NOW - 10 * MINUTE_MS)
     expect(causes(l)).toEqual({ cold_start: 1 })
   })
 
   it("names a session's first request seen by this host, with nothing noted, a new process (a restart or a host swap)", () => {
     const l = new CacheLedger(NOW - HOUR_MS)
-    l.record('claude', 'a', rebuild, NOW - 10 * MIN)
+    l.record('claude', 'a', rebuild, NOW - 10 * MINUTE_MS)
     expect(causes(l)).toEqual({ new_process: 1 })
   })
 
@@ -142,29 +141,29 @@ describe('CacheLedger rebuild causes', () => {
     const order = ['new_process', 'model_change', 'compaction', 'thread_restart', 'instructions', 'launch_settings'] as const
     for (let i = 0; i < order.length; i++) {
       const l = new CacheLedger(NOW - HOUR_MS)
-      l.record('claude', 'a', ordinary, NOW - 20 * MIN)
+      l.record('claude', 'a', ordinary, NOW - 20 * MINUTE_MS)
       // Everything weaker than order[i] is noted too, and a long idle gap on top
       for (const c of order.slice(i).reverse()) l.note('a', c)
-      l.record('claude', 'a', rebuild, NOW - 1 * MIN)
+      l.record('claude', 'a', rebuild, NOW - 1 * MINUTE_MS)
       expect(causes(l), order[i]).toEqual({ [order[i]!]: 1 })
     }
   })
 
   it('uses a note once: the next rebuild is judged on its own', () => {
     const l = new CacheLedger(NOW - HOUR_MS)
-    l.record('claude', 'a', ordinary, NOW - 30 * MIN)
+    l.record('claude', 'a', ordinary, NOW - 30 * MINUTE_MS)
     l.note('a', 'model_change')
-    l.record('claude', 'a', ordinary, NOW - 29 * MIN) // not a rebuild, and the note is gone with it
-    l.record('claude', 'a', rebuild, NOW - 28 * MIN)
+    l.record('claude', 'a', ordinary, NOW - 29 * MINUTE_MS) // not a rebuild, and the note is gone with it
+    l.record('claude', 'a', rebuild, NOW - 28 * MINUTE_MS)
     expect(causes(l)).toEqual({ unknown: 1 })
   })
 
   it("keeps a subagent's requests apart: its first is a subagent start, and it does not take the session's notes", () => {
     const l = new CacheLedger(NOW - HOUR_MS)
-    l.record('claude', 'a', ordinary, NOW - 30 * MIN)
+    l.record('claude', 'a', ordinary, NOW - 30 * MINUTE_MS)
     l.note('a', 'compaction')
-    l.record('claude', 'a', { ...rebuild, agent: 'tu1' }, NOW - 29 * MIN)
-    l.record('claude', 'a', rebuild, NOW - 28 * MIN)
+    l.record('claude', 'a', { ...rebuild, agent: 'tu1' }, NOW - 29 * MINUTE_MS)
+    l.record('claude', 'a', rebuild, NOW - 28 * MINUTE_MS)
     expect(causes(l)).toEqual({ subagent: 1, compaction: 1 })
   })
 
@@ -176,25 +175,25 @@ describe('CacheLedger rebuild causes', () => {
       ['1h', 61, 'expired'],
     ] as const) {
       const l = new CacheLedger(NOW - 3 * HOUR_MS)
-      l.record('claude', 'a', { ...ordinary, cacheTtl: ttl }, NOW - (idleMin + 1) * MIN)
-      l.record('claude', 'a', rebuild, NOW - 1 * MIN)
+      l.record('claude', 'a', { ...ordinary, cacheTtl: ttl }, NOW - (idleMin + 1) * MINUTE_MS)
+      l.record('claude', 'a', rebuild, NOW - 1 * MINUTE_MS)
       expect(causes(l), `${ttl} after ${idleMin} min`).toEqual({ [cause]: 1 })
     }
   })
 
   it('remembers the lifetime from the last request that reported one, when later ones wrote nothing', () => {
     const l = new CacheLedger(NOW - 3 * HOUR_MS)
-    l.record('claude', 'a', { ...ordinary, cacheTtl: '1h' }, NOW - 50 * MIN)
-    l.record('claude', 'a', { inputTokens: 5, cacheReadTokens: 30_000, cacheCreationTokens: 0 }, NOW - 40 * MIN)
-    l.record('claude', 'a', rebuild, NOW - 1 * MIN) // 39 min idle, inside the hour
+    l.record('claude', 'a', { ...ordinary, cacheTtl: '1h' }, NOW - 50 * MINUTE_MS)
+    l.record('claude', 'a', { inputTokens: 5, cacheReadTokens: 30_000, cacheCreationTokens: 0 }, NOW - 40 * MINUTE_MS)
+    l.record('claude', 'a', rebuild, NOW - 1 * MINUTE_MS) // 39 min idle, inside the hour
     expect(causes(l)).toEqual({ unknown: 1 })
   })
 
   it('without a reported lifetime, says "probably expired" past five minutes, swept across the line', () => {
     for (let idleSec = 240; idleSec <= 360; idleSec += 10) {
       const l = new CacheLedger(NOW - HOUR_MS)
-      l.record('codex', 'a', { inputTokens: 1_000, cacheReadTokens: 30_000 }, NOW - 10 * MIN - idleSec * 1000)
-      l.record('codex', 'a', { inputTokens: 30_000, cacheReadTokens: 1_000 }, NOW - 10 * MIN)
+      l.record('codex', 'a', { inputTokens: 1_000, cacheReadTokens: 30_000 }, NOW - 10 * MINUTE_MS - idleSec * 1000)
+      l.record('codex', 'a', { inputTokens: 30_000, cacheReadTokens: 1_000 }, NOW - 10 * MINUTE_MS)
       const w = l.stats('codex', nameOf, NOW).windows[0]!
       expect(w.rebuildCauses, `${idleSec}s`).toEqual({ [idleSec * 1000 > DEFAULT_TTL_MS ? 'probably_expired' : 'unknown']: 1 })
     }
@@ -203,13 +202,13 @@ describe('CacheLedger rebuild causes', () => {
   it('reports the shortest and longest idle time before the rebuilds put down to expiry, and counts causes per session', () => {
     const l = new CacheLedger(NOW - 4 * HOUR_MS)
     l.record('claude', 'a', { ...ordinary, cacheTtl: '5m' }, NOW - 3 * HOUR_MS)
-    l.record('claude', 'a', rebuild, NOW - 3 * HOUR_MS + 12 * MIN)
-    l.record('claude', 'a', rebuild, NOW - 3 * HOUR_MS + 76 * MIN)
+    l.record('claude', 'a', rebuild, NOW - 3 * HOUR_MS + 12 * MINUTE_MS)
+    l.record('claude', 'a', rebuild, NOW - 3 * HOUR_MS + 76 * MINUTE_MS)
     l.note('a', 'model_change')
-    l.record('claude', 'a', rebuild, NOW - 3 * HOUR_MS + 77 * MIN)
+    l.record('claude', 'a', rebuild, NOW - 3 * HOUR_MS + 77 * MINUTE_MS)
     const w = l.stats('claude', nameOf, NOW).windows[0]!
     expect(w.rebuildCauses).toEqual({ expired: 2, model_change: 1 })
-    expect(w.expiredIdleMs).toEqual({ min: 12 * MIN, max: 64 * MIN })
+    expect(w.expiredIdleMs).toEqual({ min: 12 * MINUTE_MS, max: 64 * MINUTE_MS })
     expect(w.sessions[0]!.rebuildCauses).toEqual({ expired: 2, model_change: 1 })
   })
 

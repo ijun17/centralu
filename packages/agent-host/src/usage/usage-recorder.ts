@@ -1,7 +1,7 @@
 import { errorMessage, type RequestInput, type ToolName, type UsageSnapshot } from '@cc/protocol'
 import type { StoredWindow, UsageBucket, UsageRecords } from '../dev-services/store/usage-history.js'
 import { paidTokens, type Counted } from './cache-ledger.js'
-import { HOUR_MS, hourFloor } from '../kernel/time-constants.js'
+import { DAY_MS, hourFloor } from '../kernel/time-constants.js'
 
 /**
  * Keeps usage over time (docs/agent-host/usage.md "Usage over time"): the requests `CacheLedger` counts, summed into hourly buckets and
@@ -127,10 +127,10 @@ export class UsageRecorder {
   /** Drops what is older than the keeping time. Once a day at most unless `force` */
   prune(force = false): void {
     const now = this.now()
-    if (!force && now - this.lastPrune < 24 * HOUR_MS) return
+    if (!force && now - this.lastPrune < DAY_MS) return
     this.lastPrune = now
     try {
-      this.usage.prune(now - KEEP_DAYS * 24 * HOUR_MS)
+      this.usage.prune(now - KEEP_DAYS * DAY_MS)
     } catch (err) {
       console.error(`[usage] could not prune: ${errorMessage(err)}`)
     }

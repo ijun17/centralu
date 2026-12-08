@@ -3,7 +3,7 @@ import { Store } from '../dev-services/store.js'
 import type { UsageBucket } from '../dev-services/store/usage-history.js'
 import { addRow, historyRows, MAX_KEYS, NO_PROJECT_KEY, OTHERS_KEY, tokensOf, usageHistory } from './usage-history.js'
 import { usageHistoryText } from '../tools/centralu/limits.js'
-import { HOUR_MS } from '../kernel/time-constants.js'
+import { DAY_MS, HOUR_MS } from '../kernel/time-constants.js'
 
 // 09:00 local on a day, so the hours below stay inside one local day
 const DAY = new Date(2026, 9, 12, 0, 0).getTime()
@@ -25,7 +25,7 @@ describe('historyRows (docs/agent-host/usage.md "Usage over time")', () => {
     const days = historyRows(buckets, { groupBy: 'day', by: 'session' }, names)
     expect(days.map((r) => [r.period, r.key, r.name, r.requests, r.inputTokens, r.cacheReadTokens, r.rebuilds])).toEqual([
       [new Date(DAY).toISOString(), 'a', 'Session A', 3, 11, 999, 1],
-      [new Date(DAY + 24 * HOUR_MS).toISOString(), 'b', 'Session B', 1, 7, 0, 0],
+      [new Date(DAY + DAY_MS).toISOString(), 'b', 'Session B', 1, 7, 0, 0],
     ])
     expect(days[0]!.rebuildCauses).toEqual({ expired: 1 })
     const hours = historyRows(buckets, { groupBy: 'hour', by: 'session' }, names)
@@ -77,7 +77,7 @@ describe('usageHistory for one tool', () => {
     const w = { id: 'w', scope: null, label: 'W', percent: 1, resetsAt: null }
     store.usage.addReadings(DAY + 9 * HOUR_MS, 'claude', 'x', [w])
     store.usage.addReadings(DAY + 9 * HOUR_MS, 'codex', 'y', [w])
-    const range = { from: DAY, to: DAY + 24 * HOUR_MS, groupBy: 'day' as const, by: 'session' as const }
+    const range = { from: DAY, to: DAY + DAY_MS, groupBy: 'day' as const, by: 'session' as const }
     const codex = usageHistory(store.usage, { ...range, tool: 'codex' }, names)
     expect(codex.rows.map((r) => r.key)).toEqual(['b'])
     expect(codex.readings.map((r) => r.tool)).toEqual(['codex'])
@@ -95,7 +95,7 @@ describe('usageHistoryText', () => {
     store.usage.addBuckets([bucket({ input: 100, cacheRead: 900, output: 50, rebuilds: 2, requests: 4 }), bucket({ sessionId: 'b', input: 5 })])
     store.usage.addReadings(DAY, 'claude', 'x', [{ id: 'w', scope: null, label: 'Weekly', percent: 30, resetsAt: Date.parse('2026-10-15T00:00:00Z') }])
     store.usage.addReadings(DAY + HOUR_MS, 'claude', 'x', [{ id: 'w', scope: null, label: 'Weekly', percent: 41, resetsAt: Date.parse('2026-10-15T00:00:00Z') }])
-    const text = usageHistoryText(usageHistory(store.usage, { from: DAY, to: DAY + 24 * HOUR_MS, groupBy: 'day', by: 'session' }, names), 7, { addRow, tokensOf })
+    const text = usageHistoryText(usageHistory(store.usage, { from: DAY, to: DAY + DAY_MS, groupBy: 'day', by: 'session' }, names), 7, { addRow, tokensOf })
     expect(text).toContain('- Session A: 1.1k tokens (in 100, cache read 900, cache write 0, out 50), cache hit 90%, 4 requests, 2 rebuilds')
     expect(text.indexOf('Session A')).toBeLessThan(text.indexOf('Session B'))
     expect(text).toContain('Limit claude Weekly: 30% → 41% over 2 readings, resets 2026-10-15 00:00 UTC')
@@ -104,7 +104,7 @@ describe('usageHistoryText', () => {
   it('prints n/a for output when the tool reported none (Claude), not 0', () => {
     const store = new Store()
     store.usage.addBuckets([bucket({ input: 100, output: 0 })])
-    const text = usageHistoryText(usageHistory(store.usage, { from: DAY, to: DAY + 24 * HOUR_MS, groupBy: 'day', by: 'session' }, names), 7, { addRow, tokensOf })
+    const text = usageHistoryText(usageHistory(store.usage, { from: DAY, to: DAY + DAY_MS, groupBy: 'day', by: 'session' }, names), 7, { addRow, tokensOf })
     expect(text).toContain('out n/a')
     expect(text).not.toContain('out 0')
   })

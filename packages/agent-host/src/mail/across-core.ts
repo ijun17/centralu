@@ -8,6 +8,7 @@ import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
 import type { RefComputers } from './shown-ids.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 /**
  * What mail across a link (`MailAcross`, across.ts) is built on: where an address is and how the other side names it, the one call to the other side and
@@ -91,7 +92,7 @@ const sameMessage = (a: Unsure['fields'], b: Unsure['fields']): boolean =>
   a.text === b.text && a.replyTo === b.replyTo && a.needsReply === b.needsReply && (a.urgent ?? false) === (b.urgent ?? false)
 
 /** How long, and how many, unsure sends are kept: a copy is kept for one only while it is likely to be heard of */
-const UNSURE_MS = 24 * 60 * 60_000
+const UNSURE_MS = DAY_MS
 const UNSURE_MAX = 500
 
 /** What a send across keeps in its copy here: the fields that cross, and that its sender marked it as a question (#2348, `MailFacts.question`), which only this side reads */

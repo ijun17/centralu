@@ -2,6 +2,7 @@ import { sameApp } from '@cc/protocol'
 import { createHash } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
 import type { AgentUse } from '@cc/protocol'
+import { DAY_MS } from '../../kernel/time-constants.js'
 
 /**
  * The shape and rules of the run ledger (M4 A-6).
@@ -13,7 +14,7 @@ import type { AgentUse } from '@cc/protocol'
  */
 
 /** The retention period — on every startup, anything older than this is pruned */
-export const RUN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+export const RUN_RETENTION_MS = 30 * DAY_MS
 /** How many failures per app keep their original text */
 const FAILURES_KEPT = 20
 /** The length of the argument summary — one line in the runs screen */

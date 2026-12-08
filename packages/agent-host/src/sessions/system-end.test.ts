@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SYSTEM_END_LEAD_MS, SYSTEM_END_TAIL_MS, type SystemEnd } from '../lifecycle/system-end.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { HostSessionManager } from '../host-session-manager.js'
+import { HOUR_MS } from '../kernel/time-constants.js'
 
 /*
  * #1397: a shutdown, restart or sign-out ends the agents' processes. Codex's app-servers got the system's termination and exited 0
@@ -10,8 +11,6 @@ import { HostSessionManager } from '../host-session-manager.js'
  */
 
 const T0 = 1_800_000_000_000
-const MIN = 60_000
-const HOUR = 60 * MIN
 
 let w: CrossWorld
 const later: HostSessionManager[] = []
@@ -58,7 +57,7 @@ async function lastHost(crashedAt: number, o: { queued?: boolean } = {}) {
 
 /** The start after, an hour on: `systemEnd` is what the last host's record said, or `null` when it said nothing of the system */
 function nextStart(systemEnd: SystemEnd | null) {
-  vi.setSystemTime(T0 + HOUR)
+  vi.setSystemTime(T0 + HOUR_MS)
   const mgr = new HostSessionManager(w.store, w.adapters, () => {}, undefined, systemEnd ? { systemEnd } : {})
   mgr.prLookup = async () => null
   later.push(mgr)
@@ -99,7 +98,7 @@ describe('a session the system ended under the host (#1397)', () => {
   })
 
   it('is a crash when the agent exited well before the system ended', async () => {
-    const { crashed, inTurn } = await lastHost(T0 - HOUR / 2)
+    const { crashed, inTurn } = await lastHost(T0 - HOUR_MS / 2)
     const b = nextStart({ at: T0 })
     expect(info(b, crashed)).toMatchObject({ state: 'error', interruption: null })
     expect(rowsOf(crashed).at(-1)).toContain('adapter_crashed')
@@ -117,7 +116,7 @@ describe('a session the system ended under the host (#1397)', () => {
   it('is a quit for a turn with rows from after that end: a later host, of a build that reads no record, ran it', async () => {
     const { inTurn } = await lastHost(T0 + 5_000)
     // The record's end is two hours before the turn's rows
-    expect(info(nextStart({ at: T0 - 2 * HOUR }), inTurn).interruption).toMatchObject({ reason: 'quit' })
+    expect(info(nextStart({ at: T0 - 2 * HOUR_MS }), inTurn).interruption).toMatchObject({ reason: 'quit' })
     expect(info(nextStart({ at: T0 - SYSTEM_END_TAIL_MS }), inTurn).interruption).toMatchObject({ reason: 'quit' })
   })
 

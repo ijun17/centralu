@@ -14,6 +14,7 @@ import type { RemoteClient } from '../links/remote-client.js'
 import { credentialsOf, HostWorksOnStore, shimNames, StartedNotServing, SwitchUnderWay, thisHubName, type ConnectionLine, type Endpoint, type HostStart, type RemoteAutostart, type RemoteCredential, type RemoteInstall, type Tunnel } from '../links/tunnel.js'
 import { readSwitchStatus, switchResult, type SwitchState } from './update.js'
 import { acceptanceKey, compareVersions, mayConnect } from '../links/versions.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 /**
  * A linked machine's life over its link (linked-machine-connection.ts), which knows no machine: its credentials there, starting a host
@@ -48,7 +49,7 @@ const OTHER_CREDENTIALS_SHOWN = 32
  * it first found the credential withdrawn, and that is the first report after the withdrawal, which may be long after
  * the person's act when no hub reads. This is for a host never read again, so that a withdrawal is not kept for good
  */
-const REVOKED_KEPT_MS = 60 * 24 * 60 * 60 * 1000
+const REVOKED_KEPT_MS = 60 * DAY_MS
 
 /** A credential as the row shows one that is held: without the mark of one withdrawn */
 const withoutGone = ({ gone: _gone, ...c }: RemoteCredential): RemoteCredential => c

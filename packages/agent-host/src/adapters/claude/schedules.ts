@@ -1,12 +1,13 @@
 import type { BackgroundTask } from '@cc/protocol'
 import { isObj } from '../../kernel/json-value.js'
 import { contentBlocks, str, type Json } from './json.js'
+import { DAY_MS } from '../../kernel/time-constants.js'
 
 /** Claude Code's scheduling tools (sdk-tools.d.ts, SDK 0.3.263): the timers they set live in the CLI's process */
 const SCHEDULE_TOOLS: ReadonlySet<string> = new Set(['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList'])
 
 /** A recurring CronCreate job auto-expires after seven days (sdk-tools.d.ts `CronCreateInput.recurring`) */
-const CRON_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000
+const CRON_EXPIRY_MS = 7 * DAY_MS
 /** ScheduleWakeup's delay is clamped to [60, 3600] s by the runtime (sdk-tools.d.ts `ScheduleWakeupInput.delaySeconds`) */
 const WAKEUP_MAX_S = 3600
 

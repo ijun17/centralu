@@ -8,13 +8,13 @@ import { trustedProject } from '../trusted-project.test-helpers.js'
 import { settingThenKeep } from './then-keep.js'
 import { COMPACT_TEXTS, compactAnswer } from '../../tools/compact-texts.js'
 import { COMPACT_FLOOR_TOKENS, COMPACT_LABELS, IDLE_COMPACT_MINUTES, SelfCompaction, THEN_KEEP_MS, THEN_QUEUE_MAX_MS, THEN_SETTLE_MS, WARN_COMPACT_CYCLES_PER_HOUR, type SelfCompactionHost } from './self-compaction.js'
+import { MINUTE_MS } from '../../kernel/time-constants.js'
 
 /**
  * Compacting at a turn's end (#1451): the agent's compact_self, and a session at rest over the lower share. The first
  * part reads the rule on a fake host and clock; the second runs it through a real session manager.
  */
 
-const MIN = 60_000
 
 function info(over: Partial<SessionInfo> = {}): SessionInfo {
   return { id: 's1', tool: 'claude', state: 'waiting_input', live: true, context: { used: 150_000, window: 200_000, exactness: 'exact' }, ...over } as SessionInfo
@@ -315,7 +315,7 @@ describe('compact_self (#1451)', () => {
     w.endTurn()
     expect(w.sent).toEqual([])
     // And it no longer blocks the resting compaction
-    w.state.now += 10 * MIN
+    w.state.now += 10 * MINUTE_MS
     expect(w.c.sweep()).toEqual(['s1'])
 
     // The card closes and the session stays at rest: the request is judged on the size the turn had
@@ -374,7 +374,7 @@ describe('compact_self (#1451)', () => {
     expect(err).not.toHaveBeenCalled()
     c.state.running = true
     c.c.sweep()
-    c.state.now += 10 * MIN
+    c.state.now += 10 * MINUTE_MS
     // Nothing is pending any more: the request did not wait for the next turn to be spent
     expect(c.c.sweep()).toEqual(['s1'])
     err.mockRestore()
@@ -426,7 +426,7 @@ describe('compact_self (#1451)', () => {
     err.mockRestore()
     // Not blocked for good: a session at rest is tried again
     w.state.failSend = false
-    w.state.now += (IDLE_COMPACT_MINUTES + 1) * MIN
+    w.state.now += (IDLE_COMPACT_MINUTES + 1) * MINUTE_MS
     expect(w.c.sweep()).toEqual(['s1'])
   })
 })
@@ -568,11 +568,11 @@ describe('compact_self then (#2024)', () => {
 
     const w = world()
     asked(w, undefined, 'next')
-    w.state.now += 29 * MIN
+    w.state.now += 29 * MINUTE_MS
     w.c.sweep()
     await settled()
     expect(w.thens).toEqual([])
-    w.state.now += 2 * MIN
+    w.state.now += 2 * MINUTE_MS
     w.c.sweep()
     await settled()
     expect(w.thens).toEqual([[ 's1', expect.stringMatching(/did not compact the conversation \(the tool never reported the compaction\)/) ]])
@@ -1262,9 +1262,9 @@ describe('compact_self then (#2024)', () => {
       const w = world()
       w.startTurn()
       answered(w.c, 's1', undefined, 'next')
-      w.state.now += 20 * MIN
+      w.state.now += 20 * MINUTE_MS
       w.endTurn()
-      expect(stored(w)).toMatchObject({ stage: 'sent', at: 1_000_000 + 20 * MIN })
+      expect(stored(w)).toMatchObject({ stage: 'sent', at: 1_000_000 + 20 * MINUTE_MS })
     })
 
     it('clears what a swap would find of a session when it is deleted', () => {
@@ -1371,7 +1371,7 @@ describe('compact_self then (#2024)', () => {
       for (let i = 0; i < 3; i++) await cycle(next)
       expect(next.warned).toEqual([['s1', 7]])
       // An hour later the earlier ones no longer count
-      next.state.now += 61 * MIN
+      next.state.now += 61 * MINUTE_MS
       await cycle(next)
       expect(next.warned).toEqual([['s1', 7]])
     })
@@ -1480,7 +1480,7 @@ describe('compact_self then (#2024)', () => {
       w.startTurn()
       w.emit({ ...compaction, trigger: 'auto' })
       w.endTurn(undefined, 'none')
-      w.state.now += 30 * MIN
+      w.state.now += 30 * MINUTE_MS
       expect(w.c.sweep()).toEqual([])
       w.read(150_000)
       expect(w.c.sweep()).toEqual(['s1'])
@@ -1513,7 +1513,7 @@ describe('a session at rest over the lower share (#1451)', () => {
     w.endTurn()
     return w
   }
-  const later = (w: ReturnType<typeof world>, minutes: number) => void (w.state.now += minutes * MIN)
+  const later = (w: ReturnType<typeof world>, minutes: number) => void (w.state.now += minutes * MINUTE_MS)
 
   it('is compacted after 10 minutes at rest, once it is over 30% of the window and the floor', () => {
     const w = resting()
@@ -2002,12 +2002,12 @@ describe('on the session manager (#1451)', () => {
     await world.rpc('agents.updateSettings', { sessionId: id, model: 'sonnet' })
     const now = world.adapter.last!
     world.mgr.context.start()
-    await vi.advanceTimersByTimeAsync(30 * MIN)
+    await vi.advanceTimersByTimeAsync(30 * MINUTE_MS)
     expect(now.sent).not.toContain('/compact')
     expect(h.sent).not.toContain('/compact')
     // The new model's reading gives its window: the same size is now over the share
     now.emitContext(150_000, 200_000)
-    await vi.advanceTimersByTimeAsync(12 * MIN)
+    await vi.advanceTimersByTimeAsync(12 * MINUTE_MS)
     expect(now.sent).toContain('/compact')
   })
 
@@ -2016,9 +2016,9 @@ describe('on the session manager (#1451)', () => {
     const { id, h } = await session()
     h.finishTurn()
     world.mgr.context.start()
-    await vi.advanceTimersByTimeAsync((IDLE_COMPACT_MINUTES - 1) * MIN)
+    await vi.advanceTimersByTimeAsync((IDLE_COMPACT_MINUTES - 1) * MINUTE_MS)
     expect(h.sent).toEqual(['hello'])
-    await vi.advanceTimersByTimeAsync(2 * MIN)
+    await vi.advanceTimersByTimeAsync(2 * MINUTE_MS)
     expect(h.sent).toEqual(['hello', '/compact'])
     expect(world.mgr.table.listSessions().find((s) => s.id === id)).toBeDefined()
 
@@ -2029,7 +2029,7 @@ describe('on the session manager (#1451)', () => {
     h.finishTurn()
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
     h.finishTurn()
-    await vi.advanceTimersByTimeAsync(30 * MIN)
+    await vi.advanceTimersByTimeAsync(30 * MINUTE_MS)
     expect(h.sent).toEqual(['hello', '/compact'])
   })
 })

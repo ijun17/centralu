@@ -11,6 +11,7 @@ import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
 import { HostSessionManager } from './host-session-manager.js'
 import { createRpcHandler } from './rpc.js'
+import { DAY_MS } from './kernel/time-constants.js'
 
 /**
  * The run record (M4 A-6) — a real app process, a real store, the same seam host's main uses
@@ -184,10 +185,9 @@ describe('cleanup at startup', () => {
   })
 
   it('a record older than 30 days and its original text are swept, while what is within that window remains', () => {
-    const day = 24 * 60 * 60 * 1000
-    store.appRuns.beginAppRun(row('old', Date.now() - 31 * day, 'error'))
-    store.appRuns.keepAppRunFailure({ runId: 'old', projectId: 'p1', appId: 'notes', args: '{}', result: null, createdAt: Date.now() - 31 * day }, 20)
-    store.appRuns.beginAppRun(row('recent', Date.now() - 29 * day))
+    store.appRuns.beginAppRun(row('old', Date.now() - 31 * DAY_MS, 'error'))
+    store.appRuns.keepAppRunFailure({ runId: 'old', projectId: 'p1', appId: 'notes', args: '{}', result: null, createdAt: Date.now() - 31 * DAY_MS }, 20)
+    store.appRuns.beginAppRun(row('recent', Date.now() - 29 * DAY_MS))
     make()
     expect(runs().map((r) => r.id)).toEqual(['recent'])
   })

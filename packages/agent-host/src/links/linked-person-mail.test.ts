@@ -7,6 +7,7 @@ import { MailAcross, mailPeers, MailPerson, personSessions } from '../mail/mail.
 import { LinkedHubs, MAIL_HUBS_KEY } from './linked-hubs.js'
 import { appsPeers, LinkedApps } from '../apps/apps.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 /**
  * A linked machine's session writes to the person, who works in the hub's window (#1987): the hub writes it to its person, the
@@ -196,17 +197,16 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
   it('30 days count from when the link was last up, not the offer, and a hub down that long is forgotten while running too', () => {
     vi.useFakeTimers()
     try {
-      const day = 24 * 60 * 60_000
       const s = settings(null)
       const h = hubs(s)
       h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, mail: true, you: 'm1' })
-      vi.advanceTimersByTime(20 * day)
+      vi.advanceTimersByTime(20 * DAY_MS)
       h.gone(1)
-      vi.advanceTimersByTime(20 * day)
+      vi.advanceTimersByTime(20 * DAY_MS)
       // Up until 20 days ago: still known, here and at the next start
       expect(h.mailHubs().map((x) => x.id)).toEqual(['hub-a'])
       expect(hubs(s).mailHubs().map((x) => x.id)).toEqual(['hub-a'])
-      vi.advanceTimersByTime(11 * day)
+      vi.advanceTimersByTime(11 * DAY_MS)
       expect(h.mailHubs()).toEqual([])
       expect(h.peer('hub-a')).toBeUndefined()
       expect(hubs(s).mailHubs()).toEqual([])
@@ -257,12 +257,11 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
   it('the daily write stamps the connected hubs only: a kept hub that is away keeps when it was last up', () => {
     vi.useFakeTimers()
     try {
-      const day = 24 * 60 * 60_000
-      const keptAt = Date.now() - 10 * day
+      const keptAt = Date.now() - 10 * DAY_MS
       const s = settings(JSON.stringify([{ id: 'hub-k', name: 'Old desk', you: 'm1', at: keptAt }]))
       const h = hubs(s)
       h.offer(1, { hub: { id: 'hub-b', name: 'Laptop' }, mail: true, you: 'm1' })
-      vi.advanceTimersByTime(day)
+      vi.advanceTimersByTime(DAY_MS)
       const written = JSON.parse(s.kept.get(MAIL_HUBS_KEY)!) as { id: string; at: number }[]
       expect(written.map((x) => [x.id, x.at])).toEqual([['hub-k', keptAt], ['hub-b', Date.now()]])
     } finally {
