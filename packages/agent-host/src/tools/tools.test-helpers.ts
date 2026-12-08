@@ -3,7 +3,7 @@ import type { MailPort } from '../mail/port.js'
 import { bodyRefusal } from '../mail/mail.test-helpers.js'
 import { TOOL_APPS } from '../apps/apps.test-helpers.js'
 import { osOf } from '../machines/machines.test-helpers.js'
-import { addRow, tokensOf } from '../usage/usage.test-helpers.js'
+import { TOOL_USAGE } from '../usage/usage.test-helpers.js'
 import type { AppsPort, SessionsPort } from '../sessions/port.js'
 import type { ToolContext } from './context.js'
 import { roleOf } from './roles.js'
@@ -83,6 +83,7 @@ export type GivenPorts = {
   sessions?: Partial<Record<Exclude<keyof SessionsPort, 'directory'>, (...a: never[]) => unknown>>
   mail?: MailPort | null
   apps?: Partial<Record<keyof AppsPort, (...a: never[]) => unknown>>
+  usage?: Pick<ToolContext['usage'], 'historyFor'>
 }
 
 /** A call's context for `sessionId`, its role read from the world's row */
@@ -96,7 +97,7 @@ export function contextFor(sessionId: string, w: ReturnType<typeof world>, given
     mail: given.mail ?? null,
     bodyRefusal,
     osOf,
-    usage: { addRow, tokensOf },
+    usage: { ...TOOL_USAGE, ...given.usage },
     appsModule: TOOL_APPS,
     sessions: { ...sessionsOf(sessions), directory: w.dir },
     apps: recorded<AppsPort>(given.apps ?? {}, calls),

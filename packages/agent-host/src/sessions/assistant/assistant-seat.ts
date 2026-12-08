@@ -1,5 +1,5 @@
 import { errorMessage } from '@cc/protocol'
-import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName, UpdateStatus, UsageHistory, UsageHistoryBy } from '@cc/protocol'
+import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName, UpdateStatus } from '@cc/protocol'
 import type { ProjectCreation, ProjectLookupTexts, ProjectRegistry, SessionProjects, TrustAnswer, TrustRequest } from '../../projects/port.js'
 import type { HandoffRefused, HandoffResult, HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
@@ -11,7 +11,6 @@ import type { AppUpkeepAnswer, AppUpkeepRequest } from '../../apps/port.js'
 import { staleSessionHint } from '../stale-session-id.js'
 import { hinted, readable } from '../session-reads.js'
 import type { SessionCore } from '../session-core.js'
-import { HOUR_MS } from '../../kernel/time-constants.js'
 
 /** The seat's refusals an agent reads, which the MCP module words (`SEAT_TEXTS`, tools/seat-texts.ts) */
 /** What the session archive's and the housekeeping commands answer: the text the agent reads, or its error */
@@ -73,8 +72,6 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'cr
     opts: { tool?: ToolName; instructions?: string },
     signal?: AbortSignal,
   ): Promise<HandoffResult>
-  /** usage_history (§6.2): `ToolQueries.usageHistory` */
-  usageHistory(p: { from: string; to: string; groupBy: 'day' | 'hour'; by: UsageHistoryBy }): UsageHistory
 }
 
 /**
@@ -194,10 +191,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
     // App upkeep (#1219): removing an app waits for the person's card
     appUpkeep: async (req, signal) => host.appUpkeepRequest(assistantId, req, signal),
 
-    usageHistory: async ({ days, by }) => {
-      const now = Date.now()
-      return host.usageHistory({ from: new Date(now - days * 24 * HOUR_MS).toISOString(), to: new Date(now + HOUR_MS).toISOString(), groupBy: 'day', by })
-    },
     // A handoff (#694) of a session of this computer in its view. The rest of the rule (which sessions, mid-turn, the person's card) is HandoffFlow's
     handoffSession: async (spec, signal) => {
       const id = spec.sessionId

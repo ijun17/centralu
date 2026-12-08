@@ -22,8 +22,8 @@ export type ToolContext = {
   bodyRefusal: SessionMail['bodyRefusal']
   /** The OS and shell the hub reaches a machine with, in words, for list_machines */
   osOf: HostMachines['osOf']
-  /** The row sums usage_history's text takes */
-  usage: Pick<HostUsage, 'addRow' | 'tokensOf'>
+  /** usage_history's answer, and the row sums its text takes */
+  usage: Pick<HostUsage, 'addRow' | 'tokensOf' | 'historyFor'>
   /** What the app tool reads of apps: an app by its name, why one cannot be reached or asked, where apps live, and the run_status tool's name */
   appsModule: Pick<HostApps, 'namedApp' | 'appsNotAsked' | 'offRefusal' | 'insideProjectRefusal' | 'appPlaces' | 'RUN_STATUS_TOOL'>
   sessions: SessionsPort

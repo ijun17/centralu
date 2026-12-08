@@ -64,7 +64,6 @@ beforeEach(() => {
     housekeepingRequest: vi.fn(),
     handoff: vi.fn(async () => ({ ok: false as const, refused: { why: 'failed' as const, error: 'reached the flow' } })),
     handoffRefused: (_caller, _target, refused) => ({ ok: false, refused }),
-    usageHistory: vi.fn(() => ({ by: 'session' as const, readings: [], rows: [] })),
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
   }
 })

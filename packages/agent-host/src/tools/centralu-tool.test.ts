@@ -4,6 +4,8 @@ import type { CentraluTools } from '../adapters/contract.js'
 import { COMMANDS, runCentralu } from './centralu-tool.js'
 import { AREAS } from './centralu/command.js'
 import { ASSISTANT, contextFor, world } from './tools.test-helpers.js'
+import type { HistoryRequest } from '../usage/index.js'
+import { DAY_MS, HOUR_MS } from '../kernel/time-constants.js'
 
 /*
  * The Assistant's commands (the `centralu` tool, docs/agent-host/tool-profiles.md "The centralu tool"): how they are
@@ -20,6 +22,12 @@ function fakeTools() {
 
 const toolsWith = (partial: Partial<CentraluTools>) => partial as CentraluTools
 const run = (tools: CentraluTools, name: string, args: unknown = {}) => runCentralu(contextFor(ASSISTANT, world(), { ops: tools }, [], null), name, args)
+/** usage_history over a fake usage history, and the days and grouping each call asked it for */
+function usageHistory() {
+  const asked: { days: number; by: string }[] = []
+  const historyFor = vi.fn((p: HistoryRequest) => (asked.push({ days: (Date.parse(p.to) - Date.parse(p.from) - HOUR_MS) / DAY_MS, by: p.by }), { by: 'session' as const, readings: [], rows: [] }))
+  return { asked, run: (args: unknown = {}) => runCentralu(contextFor(ASSISTANT, world(), { usage: { historyFor } }, [], null), 'usage_history', args) }
+}
 
 describe('find and help', () => {
   it('finds commands by any of a list of words, best first, with the call that runs the first', async () => {
@@ -110,10 +118,10 @@ describe('a run', () => {
   })
 
   it('takes null and a blank for an optional field as left out, as a Codex model means it', async () => {
-    const usageHistory = vi.fn(async () => ({ by: 'session' as const, readings: [], rows: [] }))
-    const r = await run(toolsWith({ usageHistory }), 'usage_history', { days: null, by: '' })
+    const history = usageHistory()
+    const r = await history.run({ days: null, by: '' })
     expect(r.isError).toBeFalsy()
-    expect(usageHistory).toHaveBeenCalledWith({ days: 7, by: 'session' })
+    expect(history.asked).toEqual([{ days: 7, by: 'session' }])
   })
 })
 
@@ -166,23 +174,18 @@ describe('update_centralu', () => {
 
 describe('usage_history (docs/agent-host/usage.md "Usage over time")', () => {
   it('asks the host for the last days by what was asked, within 1 to 90 days, and answers in words', async () => {
-    const usageHistory = vi.fn(async (_spec: { days: number; by: string }) => ({ by: 'session' as const, readings: [], rows: [] }))
-    const tools = toolsWith({ usageHistory })
-    expect((await run(tools, 'usage_history', {})).text).toContain('Usage over the last 7 days on this computer, by session')
-    await run(tools, 'usage_history', { days: 30, by: 'model' })
-    await run(tools, 'usage_history', { days: 500 })
+    const history = usageHistory()
+    expect((await history.run({})).text).toContain('Usage over the last 7 days on this computer, by session')
+    await history.run({ days: 30, by: 'model' })
+    await history.run({ days: 500 })
     // An unknown grouping does not match the command's schema and never reaches the host
-    expect((await run(tools, 'usage_history', { by: 'nonsense' })).isError).toBe(true)
-    await run(tools, 'usage_history', { days: -3 })
-    expect(usageHistory.mock.calls.map((c) => c[0])).toEqual([
+    expect((await history.run({ by: 'nonsense' })).isError).toBe(true)
+    await history.run({ days: -3 })
+    expect(history.asked).toEqual([
       { days: 7, by: 'session' },
       { days: 30, by: 'model' },
       { days: 90, by: 'session' },
       { days: 1, by: 'session' },
     ])
-  })
-
-  it('says so when the session cannot read the history', async () => {
-    expect(await run(toolsWith({}), 'usage_history', {})).toEqual({ text: 'This session cannot read the usage history.', isError: true })
   })
 })

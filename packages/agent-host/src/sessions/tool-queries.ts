@@ -1,4 +1,4 @@
-import type { CacheLedger, HostUsage, UsageRecorder } from '../usage/index.js'
+import type { CacheLedger, UsageRecorder } from '../usage/index.js'
 import { remember } from './folder-cache.js'
 import {
   errorMessage,
@@ -8,8 +8,6 @@ import {
   type SessionInfo,
   type UsageSnapshot,
   type ToolName,
-  type UsageHistory,
-  type UsageHistoryBy,
 } from '@cc/protocol'
 import { notLoggedInHere, ownLimits, type AgentAdapter, type LimitsAnswer, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
@@ -41,7 +39,6 @@ export type ToolQueriesHost = {
   readonly adapters: Map<string, AgentAdapter>
   readonly cacheLedger: CacheLedger
   readonly usageRecorder: UsageRecorder
-  readonly usage: Pick<HostUsage, 'history'>
   cwdFor: (m: SessionInfo) => string
   readonly handles: ReadonlyMap<string, SessionHandle>
   readonly meta: SessionCore['meta']
@@ -106,16 +103,6 @@ export class ToolQueries {
     return cached ? { ready: true, commands: cached } : { ready: false, commands: [] }
   }
 
-  /** `usage.history` (docs/agent-host/usage.md "Usage over time"): what this host stored of the limit windows and of the tokens per hour */
-  usageHistory(p: { from: string; to: string; groupBy: 'day' | 'hour'; by: UsageHistoryBy; tool?: ToolName }): UsageHistory {
-    this.host.usageRecorder.flush() // what is still in memory counts too
-    const projects = new Map(this.host.store.projects.listProjects().map((x) => [x.id, x.name]))
-    return this.host.usage.history(
-      this.host.store.usage,
-      { from: Date.parse(p.from), to: Date.parse(p.to), groupBy: p.groupBy, by: p.by, ...(p.tool ? { tool: p.tool } : {}) },
-      { session: (id) => this.host.meta.get(id)?.name ?? this.host.store.trash.trashedSession(id)?.session.name, project: (id) => projects.get(id) },
-    )
-  }
 
   /**
    * Account usage and limits (FR-9).

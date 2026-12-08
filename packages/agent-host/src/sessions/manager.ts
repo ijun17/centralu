@@ -83,7 +83,7 @@ export type ManagerWiring = {
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'history' | 'addRow' | 'tokensOf'> } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'> } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
 
 /**
@@ -101,7 +101,7 @@ export class SessionManager {
    * The usage (usage/): every model request's cache figures over the last day, per tool (docs/agent-host/prompt-cache.md), read by
    * `usageFor`; the same requests summed per hour and kept, with the limit windows' readings (docs/agent-host/usage.md "Usage over time")
    */
-  private readonly usage: HostUsage
+  readonly usage: HostUsage
   /** The compaction and the context meter (sessions/context): where agents compact, a session's own request, the context notices */
   readonly context: SessionContext
   /**
@@ -240,6 +240,10 @@ export class SessionManager {
       billingOf: (tool) => this.adapters.get(tool)?.cacheBilling ?? 'anthropic',
       usage: store.usage,
       accountOf: async (tool) => (await this.toolRegistry.accountFor(tool)).fingerprint ?? '',
+      names: () => {
+        const projects = new Map(store.projects.listProjects().map((x) => [x.id, x.name]))
+        return { session: (id) => this.meta.get(id)?.name ?? store.trash.trashedSession(id)?.session.name, project: (id) => projects.get(id) }
+      },
     })
     this.startUsageHistory()
     this.handoffs = wireHandoff({ host: this.parts() })
@@ -870,7 +874,6 @@ export class SessionManager {
       housekeepingRequest: (sessionId, req) => this.archive.housekeepingFlow.run(sessionId, req),
       handoff: (callerId, target, opts, signal) => this.handoffs.handoffFlow.handoff(callerId, target, opts, signal),
       handoffRefused: (...a) => this.handoffs.refused(...a),
-      usageHistory: (p) => this.toolQueries.usageHistory(p),
     })
   }
 
