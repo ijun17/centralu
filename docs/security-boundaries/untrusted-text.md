@@ -18,7 +18,7 @@ one session reaching another session's prompt is the privilege path it closed. S
   context and the report-back, the handoff record and handoff note, the Assistant's memory, an app
   agent's final answer, the UI's history pages (`messages.load`, `trash.read`). Each of these also names the fields it
   copies (`summary.title`, the string `summary`, `text`), so a leak would take both layers failing.
-- **Events leave the host as their card.** `withoutToolRecord` is applied where every event leaves `SessionManager`,
+- **Events leave the host as their card.** `withoutToolRecord` is applied where every event leaves the sessions module (`sessions/wire.ts`),
   before the WebSocket broadcast, its reconnect buffer and the in-process app observers.
 - **The search index holds none of it.** Only what the person and the agents said, and the agents' reasoning, are
   indexed (`INDEXED_KINDS` in `dev-services/store/search-index.ts`) — not tool calls, and not their output — so neither `sessions find` nor the palette

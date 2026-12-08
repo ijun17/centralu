@@ -78,7 +78,7 @@ Its `apply` action (#665) relaunches the person's window into the installed buil
 preset (`PRESET_ASKS.updateApply`): `auto` applies, `ask` asks on every call until "always" (kept
 apart from check and install). The window still makes every check its "Apply now"
 makes, so an agent can only ask for what the person could click. `ask` asks no card while the person's Automatic updates are
-on and nothing but the caller's own turn is running (#1509, `UpdatesAsked.updateAtRest`, main.ts `updateAtRest`): the window's own
+on and nothing but the caller's own turn is running (#1509, `UpdatesAsked.updateAtRest`, `updates/host-runtime.ts` `updateAtRest`): the window's own
 auto-apply would relaunch at that moment. It is judged after a window said it is ready and again right before the relaunch (`update_apply_go.unasked`, on which the window also waits
 out someone typing, as its own auto-apply does), and remembers nothing, except that a card-free relaunch that failed brings the card back for that installed version, for every session, so an agent cannot retry it in a loop with no one asked.
 

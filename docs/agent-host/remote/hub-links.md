@@ -5,7 +5,7 @@ machines and shows their sessions and projects as its own ([plans/remote-hub.md]
 side is [protocol.md](../../protocol.md) §6). Hosts talk only to hosts: the window still talks to one host, and each machine
 stays the one writer of its own store. The code is `packages/agent-host/src/links/` (the link) and `packages/agent-host/src/machines/` (the machine over it).
 
-**The pieces, as `main.ts` wires them.**
+**The pieces, as `machines/host-runtime.ts` wires them.**
 
 | Piece | File | What it does |
 |---|---|---|

@@ -2,7 +2,7 @@
 
 "Open" means the calling session's own `auto` preset opens that permission boundary (#603): which of Centralu's own
 actions it opens is the one table `PRESET_ASKS` ([presets.md](presets.md)), read at call time by
-`SessionManager.presetAsks` (a session still starting by the preset it was created with, #2159; project trust through
+`presetAsks` (`sessions/wire.ts`) (a session still starting by the preset it was created with, #2159; project trust through
 `ProjectRegistry.trustGate`); auto allowances are logged, and nothing is remembered. The role table's rules
 ([tool-matrix.md](tool-matrix.md)), same-project scope, valid inputs, and the target's own preset still
 apply. The person's own bypass under `ask` does not open host boundaries.

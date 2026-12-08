@@ -2,8 +2,8 @@
 
 ```
 agent-host/src/
-├─ main.ts              # CLI (--port --token --db --watch-parent --memory; --without-user-settings for a script's host only; --standby refused), the wiring of the
-│                       #   services, each start step marked against lifecycle/start.ts's START_ORDER
+├─ main.ts              # CLI (--port --token --db --watch-parent --memory; --without-user-settings for a script's host only; --standby refused), the start and stop
+│                       #   order, each start step marked against lifecycle/start.ts's START_ORDER; the services are made by assembly.ts
 ├─ lifecycle/           # the process's start and ending (runtime-unification.md step 3):
 │                       #   launch-env (variables read once, deleted), start (the order as data,
 │                       #   the final refusal), gate (nothing to a screen before the server),
@@ -23,7 +23,7 @@ agent-host/src/
 │  ├─ registry.ts       # the tool → adapter map
 │  ├─ claude/           # based on the Claude Agent SDK (incl. centralu-mcp.ts)
 │  └─ codex/            # app-server JSON-RPC client (written here, incl. the stdio bridge)
-├─ sessions/            # SessionManager and the parts moved out of it: starts, levels, handoff, the session archive (`archive/session-trash.ts`),
+├─ sessions/            # the sessions module (built by wire.ts) and its parts: starts, levels, handoff, the session archive (`archive/session-trash.ts`),
 │                       #   session apps (folder-structure.md §1); Centralu's tools are tools/
 ├─ apps/                # apps: the session side, the app views (the view host, its CSP, the proxy page, drag relay, open views across a stop for an update); external/: manifest, discovery, runs, broker, capabilities (apps/README.md)
 ├─ links/               # linked machines (#82): links, the remote client

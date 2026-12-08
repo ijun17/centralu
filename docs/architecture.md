@@ -152,7 +152,7 @@ listed by name until the module's step moves it with `pnpm module-move <id>`, wh
 
 | Layer | Modules |
 |---|---|
-| Outer | `window` (the window's RPC and the rights each method declares), `mcp` (the agents' tools), `assembly` (`main.ts`, the manager's wiring) |
+| Outer | `window` (the window's RPC and the rights each method declares), `mcp` (the agents' tools), `assembly` (`assembly.ts`, the one place the modules are wired; `main.ts`, the start and stop order; `test-host.ts`, its test builder) |
 | Domain | `sessions` with its sub-modules `context`, `archive`, `handoff`, `children`, `cards`, `worktree`, `assistant`, `remote`; `projects` with `workspace`; `mail`; `apps`; `machines`; `preferences`; `updates`; `usage`; `terminal` |
 | Base | `base/agents` (the CLI adapters), `base/store`, `base/os`, `base/transport` (with the judging of the limited credential's rights, `transport/method-rights.ts`), `base/lifecycle`, `base/link` (connection, mirror and reach: `links/`), `base/kernel` (small files every layer uses) |
 
@@ -161,9 +161,8 @@ on the map's `STRICT` list (a base layer's reach up: the `BLIND` list, whole or 
 - `module-front-door`: another module takes a module through its front door only, its home's `port.ts` (the types two
   modules pass each other) and `index.ts` (those types, `wire()` and the module's RPC declarations, `DECLARATIONS`, which
   `rpc.ts` gathers; lint refuses `export *` and anything else there). A test outside the module keeps to it too; a test that
-  starts the whole host takes the assembly's test builder, `host-session-manager.ts`, and one outside a module may take the
-  test helpers the module names (`testDoor`: the session core's three, the linked machines' reader of sessions/remote, the projects' helpers and registry, mail's test helpers, apps' test helpers, machines' test helpers, preferences' test helpers, updates' test helpers, usage's test helpers, terminal's test helpers). The files that build a module (`builtBy`: for the
-  session core, `sessions/manager.ts` and `main.ts`) reach inside it until the assembly is one place. The base layers have no
+  starts the whole host takes the assembly's test builder, `testHost()` (`test-host.ts`), and one outside a module may take the
+  test helpers the module names (`testDoor`: the session core's four, the linked machines' reader of sessions/remote, the projects' helpers, mail's test helpers, apps' test helpers, machines' test helpers, preferences' test helpers, updates' test helpers, usage's test helpers, terminal's test helpers). The assembly (`assembly.ts`) takes every module through its door too: each step of it is a module's `wire()` or a function a wire offers (lint), and each `wire()` takes a type its `port.ts` names (`tooling/modules.test.ts`). The base layers have no
   front door: what they hold is shared small types and helpers.
 - `sub-module-siblings`: a sub-module uses its parent freely; its siblings reach it only through the parent.
 - `store-through-repositories`: a module takes the store's types, the interfaces it is handed, never its code; the assembly
@@ -180,10 +179,9 @@ or when a row grows past main's.
 **Each RPC method is declared once, by the module that owns it** (`declare(method, { rights, route, handler })`,
 `agent-host/src/rpc/declare.ts`): what the limited credential may do with it (judged by `transport/method-rights.ts`), how it
 reaches a linked machine (the kinds in `links/routes.ts`), and its handler. `rpc.ts` gathers the declarations into the rights
-and routes tables, which main.ts gives the transport and the router, so neither base layer takes a module. A test holds the
+and routes tables, which the window's door (`rpc/host-runtime.ts`) gives the transport and the router, so neither base layer takes a module. A test holds the
 declarations to the protocol's methods, one each, and `guard/rpc-declarations` refuses rights, or a function kept under a
-method's name, anywhere else. A handler takes, for now, the whole bag of the host's services (`WholeHostContext`); each
-module's step narrows its own, and `rpc.test.ts` lists the files that still take it. The two tables are written out in
+method's name, anywhere else. Each declaration names the part of the host its handlers reach (`HostContext`, `ToolsContext`, `WindowContext`, a module's own), and `rpc.test.ts` holds that none takes the whole host (`WholeHostContext`). The two tables are written out in
 `docs/generated/method-rights.md` and `docs/generated/routes.md`, so a changed right or route shows in a review as a change
 of those documents.
 

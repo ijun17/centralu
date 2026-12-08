@@ -90,7 +90,7 @@ at a time per machine, and the remote's `install.lock` guards the files.
 | After | Success: the switcher prunes what neither pointer nor the switch's runner names. Failure: the end of `host.log`, `serve --stop` again, the old pointers back (none, after a first update over an npm install: then the launcher goes too), the old version started if one was running, and the call fails with that sentence. That stop is for an update too: the turns the new host had not continued, and those it was running, stay listed for the version put back (one from before #1618 ignores the list) | Failure: the same, towards the version it left | The link opens again and finds what is left (an npm install, or nothing) |
 
 **Following the hub** (#1508, owner 2026-10-24). While the hub's "Automatic updates" are on (`updates.autoApply`;
-`MachineDeps.autoUpdate`, which main.ts reads as off while the hub drains to stop), a linked machine on an older release
+`MachineDeps.autoUpdate`, which the updates module reads as off while the hub drains to stop (`machinesFollow`)), a linked machine on an older release
 of the hub's channel follows the hub's version with no one's click: one switch covers both. The condition is
 `LinkedMachine.followsHub` and lives there only: automatic updates on, the hub can update the machine (`operationRefusal`),
 the person did not remove what the hub installed there, neither side runs a local build (`<base>.local.N`), and

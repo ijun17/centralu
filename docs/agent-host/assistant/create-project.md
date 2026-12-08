@@ -24,7 +24,7 @@ the mock shows too). It is made on first use.
 | `~/Centralu`, not the Desktop (owner, 2026-10-12; the first build of #515 used the Desktop) | No permission prompt: on macOS the Desktop is a protected folder, and the first look into it (typing a name in the dialog) asked for access in Centralu's name; a folder of the home is not protected. Visible: it is found in Finder or Explorer, where a person looks for their work. One rule everywhere: no Desktop known-folder lookup (PowerShell on Windows, XDG on Linux), and a WSL distro or a server, which have no Desktop, get the same folder as a laptop |
 | Apart from the data folder (`~/.centralu`) | The data folder is the app's and an uninstall may remove it; projects are the person's work and must not go with it |
 
-The host only has a default location when `main.ts` wires one in (`ProjectCreation.useProjectsHome`); without it a
+The host only has a default location when the assembly wires one in (`assembly.ts`) (`ProjectCreation.useProjectsHome`); without it a
 call with no `parent` is refused. That is what keeps tests and the linked-hosts e2e (which give a temporary `HOME`'s
 `Centralu`) out of the home of whoever runs them.
 
@@ -75,14 +75,13 @@ a folder, and nothing named the machines. Both are commands of the `centralu` to
    `added` (additive), and a window asks about the project's trust as it does for a folder the person added.
 
 A machine on a Centralu from before `projects.inspect` is named as too old, before any card. `list_machines` answers one
-line per machine from what `machines.list` answers (`SessionManager.useMachineList`, wired to `links.list()` in
-`main.ts`): its name, status, OS and shell (from the shell the hub reaches it with), and whether it reconnects by itself
+line per machine from what `machines.list` answers (`SessionsDeps.machineList`, wired to `links.list()` in `assembly.ts`): its name, status, OS and shell (from the shell the hub reaches it with), and whether it reconnects by itself
 (Auto reconnect, `MachineInfo.autoReconnect`, #1341).
 
 **Managing the linked machines** (#1219, second slice). The Assistant's `centralu` commands `add_machine { sshTarget, name?,
 wslDistro? }`, `install_machine { machine, action: install | update }`, `remove_machine`, `reconnect_machine`,
 `set_machine_auto_reconnect { on }` and `set_machine_autostart { on }` make the calls the Machines screen makes on the
-hub's links (`MachineFlow`, `machines/machine-flow.ts`, wired by `mgr.machineFlow.useOps(links)` in main.ts).
+hub's links (`MachineFlow`, `machines/machine-flow.ts`, wired by `flow.useOps(links)` in `machines/host-runtime.ts`).
 `add_machine` connects nowhere before the person's card (security review of #1238): the target is resolved with `ssh -G`
 (`Links.resolve`; no connection, no key loaded) and the card shows the host, user and port ssh would use, and its
 ProxyCommand or ProxyJump when one is set. After Allow one BatchMode ssh probes what runs there (`machines.probe`); a

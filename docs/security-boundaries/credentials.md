@@ -54,8 +54,7 @@ a test holds the declarations to the protocol's methods, so a method added to th
 
 The full list, method by method, is [generated/method-rights.md](../generated/method-rights.md), written from the declarations by
 `pnpm docs:rights` and checked by a test. A method whose answer depends on its parameters reads them as sent, before they
-are parsed, and asks when it cannot read them. One reads the host's state too, through `RightsHost`, which main.ts
-gives the server (a server given none asks): `machines.update` runs without a card when the hub's automatic updates are
+are parsed, and asks when it cannot read them. One reads the host's state too, through `RightsHost`, which the window's door (`rpc/host-runtime.ts`) gives the server (a server given none asks): `machines.update` runs without a card when the hub's automatic updates are
 on, `when` is `idle` or absent, and the machine runs an older release of the hub's channel that the update brings to the
 hub's own version (#1508, owner 2026-10-24; `LinkedMachine.followsHub`, the one place the condition lives, which the
 Assistant's `install_machine` reads too). The person already chose that with "Automatic updates", which brings the

@@ -126,7 +126,9 @@ centralu/
 │     └─ src/                   # each file is in one module (tooling/modules.js, architecture.md §2): a module's home
 │        │                      #   folder holds port.ts (the types other modules take), index.ts (those and wire())
 │        │                      #   and its inner files; a file not home yet is listed by name until `pnpm module-move`
-│        ├─ main.ts             # CLI entry (--port, --token, --db; --standby is refused, #1895)
+│        ├─ main.ts             # CLI entry (--port, --token, --db; --standby is refused, #1895), and the start and stop order
+│        ├─ assembly.ts         # the one assembly: the modules' wires, called in order
+│        ├─ test-host.ts        # the assembly's test builder (testHost())
 │        ├─ lifecycle/          # a start's steps, the readiness gate, shutdown and endings
 │        ├─ transport/          # WS server, session handshake, the event log
 │        ├─ adapters/           # claude/, codex/ + the common adapter contract (contract.ts); each tool's usage
@@ -145,20 +147,44 @@ centralu/
 │        │                      #   history-events, background-events (#843); surface-read and surface-drift read and
 │        │                      #   compare what a tool offers (#270): each tool's surface.ts fills the contract in, with
 │        │                      #   its surface-baseline.ts beside it, and surface-fixtures/ holds the recorded inputs
-│        ├─ sessions/           # SessionManager (manager.ts) and the parts moved out of it (#428): the session ports (ports, local-ports; remote-sessions and remote-agents for linked machines, sessions-across), a start (start-agent-flow, its gates in agent-start-gates, the model, effort and worktree-branch checks in agent-choices, start-facts, start-agent-terms; levels), session-core (what the core gives the modules it wires), child-ownership, handoff-flow, handoff-children, handoff-notes, session-trash, trash-flow, starred, host-cards, change-card, card-rest, interruptions, interruption-watch, sleep, turn-wait, turn-answer, turn-inputs, turn-continue, mail-sessions, mail-accept, session-texts, session-reads, session-lines, linked-host, assistant-seat, assistant-slot, restart-policy, worktree-sessions, transcript-view, assistant-proposals, launch-records, merge-checks, project-creation, project-lookup, updates-asked, ui-preferences, session-app-wiring, session-start, session-events, session-processes, tool-registry, approval-rules, project-registry, launch-inputs, session-layout, session-settings, session-facts (#1143); the session apps (session-apps, app-access, app-sessions, linked-session-apps)
+│        ├─ kernel/             # what every module stands on and none owns, with no state: ids, uuid, json, quoting, session-ref (short ids,
+│        │                      #   labels, resolving), find, notice, rpc-error, later (a value made after its reader), time-constants, zip
+│        ├─ os/                 # the OS layer the host is given (port.ts `Os`; real.ts on the machine, memory.ts in tests, rules.ts pure):
+│        │                      #   processes, kill-tree, process-table, copy, write-file-whole (platform-abstraction.md)
+│        ├─ rpc/                # the RPC methods the base layers cannot declare, as a base layer takes no module: declare.ts (one
+│        │                      #   method: its rights, route and handler), the window's (window.ts), the host's own (host.ts), the agent
+│        │                      #   CLIs' (tools.ts); whole-host.ts the services a host has; a module declares its own in its rpc.ts
+│        ├─ sessions/           # the sessions module, built by wire.ts (#428): its ports (port, ports, local-ports), the core (session-core,
+│        │                      #   session-processes, session-start, session-events, session-record, session-reads, session-settings,
+│        │                      #   session-layout, session-facts), a start (start-agent, agent-start-gates, start-facts, launch-inputs,
+│        │                      #   launch-records, levels), turns (turn-wait, turn-answer, turn-inputs, turn-continue, interruptions, sleep),
+│        │                      #   host-tenure (restore and stop), merge-checks, tool-registry, session-app-wiring, and what it is handed of
+│        │                      #   the other modules (other-modules, module-hosts); its sub-modules, each with port.ts and index.ts: archive/,
+│        │                      #   assistant/, cards/, children/, context/, handoff/, remote/ (the linked machines' sessions), worktree/
+│        ├─ projects/           # the projects: registry, creation, lookup, find, match, clone, deletion, folder, trust-flow; workspace/ is a
+│        │                      #   project's git panel, file tree and file operations (project-files, git-pr)
 │        ├─ tools/              # the tools every session's agent is served (agent-host/tool-profiles.md): action-tool (one spec per tool:
 │        │                      #   description, schema, help, wrong calls), answer (done, refuse, quote, asked, call), roles (the role
-│        │                      #   table), session-ref (short ids, labels, resolving), find, context, runner (the one door), session-tools (what a session's calls run with), start-texts, system-prompt;
-│        │                      #   mail-tool, sessions-tool, app-tool, centralu-tool
-│        ├─ mail/               # the mailbox's model (#1347, plans/mailbox.md): messages.ts is MessageService (send, read, settle, hold,
-│        │                      #   drain, sweep) over the message tables; host-mail.ts wires it with reach, turns, delivery and the tool;
-│        │                      #   person.ts is the person's window; frame.ts is the wake frame; rules, address and ids are what they stand on
-│        ├─ apps/external/      # external apps (apps/README.md): runtime.ts is the one door (ExternalApps); the parts moved out of it (#850): runtime-types, app-entry, app-lifecycle, app-calls, change-reflector, app-check, app-folders, error-log, app-start-env (an app's start environment and secrets), app-resources (its resources and home view); and placement, folder-walk, discovery, manifest, desk/broker, capabilities, runs, handover/imports/versions
-│        ├─ views/              # app views: the view host, its CSP, the proxy page
-│        ├─ links/              # linked machines (#82): links.ts is the door (re-exports); one machine's connection and its operations, the registry of links, the remote client, install and update over ssh
+│        │                      #   table), context, runner (the one door), session-tools (what a session's calls run with), start-texts;
+│        │                      #   mail-tool, sessions-tool, app-tool, centralu-tool; centralu/ the Assistant's commands, by module
+│        ├─ mail/               # the mailbox (#1347, plans/mailbox.md): mailbox.ts (send, read, settle, hold, drain, sweep) over the
+│        │                      #   message tables; host-mail.ts wires it with reach, turns, delivery and the tool; person.ts is the
+│        │                      #   person's window; frame.ts is the wake frame; mail-sessions and mail-accept what it reads of the sessions;
+│        │                      #   across, remote-mail and hub-sender mail between machines
+│        ├─ apps/               # the apps: views (view-host, csp, proxy-page, inline-views), the session apps (session-apps, app-access,
+│        │                      #   app-sessions, linked-session-apps), a linked machine's apps (linked-apps, apps-across), user-app-adoption
+│        │  └─ external/       # external apps (apps/README.md): runtime.ts is the one door (ExternalApps); the parts moved out of it (#850): runtime-types, app-entry, app-lifecycle, app-calls, change-reflector, app-check, app-folders, error-log, app-start-env (an app's start environment and secrets), app-resources (its resources and home view); and placement, folder-walk, discovery, manifest, desk/broker, capabilities, runs, handover, versions
+│        ├─ links/              # linked machines' connections (#82): links.ts is the door; one machine's connection, the registry of links,
+│        │                      #   the remote client, the router and routes, the tunnel
+│        ├─ machines/           # the linked machines as the person manages them: links-registry, linked-machine-life and -ops, machine-flow
+│        │                      #   (the Assistant's commands), install and update over ssh (remote-install.mjs runs there), autostart, hub-auto
+│        ├─ preferences/        # the person's preferences: ui-preferences, hub-settings, themes, opened-settings, preferences-flow
+│        ├─ updates/            # Centralu's update and the agent CLIs' versions: updates, update-apply, update-switches, updates-asked,
+│        │                      #   agent-versions, keeper-link
+│        ├─ usage/              # token usage: usage-recorder, usage-history, cache-ledger, cache-cost
+│        ├─ terminal/           # the terminals and the frequently used commands (#60): terminal, commands, pty-broker, strays
 │        ├─ dev-services/       # despite the name, the prod path (agent-host/store-migrations.md): git, fs, store (sqlite),
-│        │                      #   the watcher, terminals and commands; project-files: a project's git panel, file
-│        │                      #   tree and file operations as the manager passes them on (#1143)
+│        │                      #   the watcher, file search, attachments
 │        │  └─ store/           # what `Store` (store.ts) is made of; it opens the file, runs migrations and passes each call on
 │        │     ├─ migrations/   # the step list, in files by version range; index.ts holds the rule a new step follows
 │        │     ├─ migrate-runner.ts  reader-gate.ts   # what `Store` extends: the runner, the min-reader gate

@@ -2,7 +2,7 @@
 
 **Preferences** (#1219, with the session archive). `get_preferences` and `set_preferences` are commands of the Assistant's `centralu` tool
 (`PreferencesFlow`, `preferences/preferences-flow.ts`). They make the window's own calls through the router
-(`SessionManager.useWindowRpc`, wired in main.ts to `router.handle`; `callWindow` in `sessions/window-rpc.ts` checks
+(`SessionsDeps.window`, wired in `assembly.ts` to `router.handle`; `callWindow` in `sessions/window-rpc.ts` checks
 the params with the method's schema and reads the answer with its result schema, and only the methods named in
 `WINDOW_METHODS` are callable), so the host checks them as it checks the window.
 

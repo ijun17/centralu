@@ -138,7 +138,7 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | Word | The two meanings |
 |---|---|
 | Handoff | A session handing its work to a successor (§1.1). Open views passed to the next host are the **view handover** |
-| Manager | `SessionManager`, the host's class that runs every session; before #561 part 3 also the worktree manager, a role folded into ordinary sessions (a session now starts and owns its worktree agents) |
+| Manager | The sessions module (`sessions/wire.ts`), which runs every session; before #561 part 3 also the worktree manager, a role folded into ordinary sessions (a session now starts and owns its worktree agents) |
 | Delegate | The consent kind `delegate` was the **caller's** side of a session's start in another project; with only the Assistant starting there (owner 12-05 B-21) it lets nothing, and a stored one is not listed |
 | Capability | `AdapterCapabilities`: what an agent tool supports; an app's capability: what it may ask the broker for |
 | Commands | Slash commands a tool offers (`agents.commands`); a project's saved commands (`projects.commands`), run as **command runs** in a pty |

@@ -114,7 +114,7 @@ within 5 s, says so. Then the caller's own preset decides, as for every Centralu
 is logged, `ask` raises a card (`PRESET_ASKS.updateApply`; its "always" covers applying for that session only, apart
 from check and install), an agent an app started is refused before any window is
 asked. `ask` raises no card while the person's Automatic updates are on and the host is idle apart from the caller's own
-turn (#1509, owner 2026-10-24: the window's own auto-apply would relaunch at that moment; `updateAtRest` in main.ts,
+turn (#1509, owner 2026-10-24: the window's own auto-apply would relaunch at that moment; `updateAtRest` in `updates/host-runtime.ts`,
 `hostBusyBesides` in `idle.ts`). That is judged in the consent step, after a window said it is ready, and again after the second ask of the
 windows, right before `update_apply_go`, which then carries `unasked` (additive): the window waits out someone typing
 (`TYPING_QUIET_MS`) as its own automatic apply does, and reports that instead of relaunching. Nothing is remembered, except that a card-free relaunch that failed brings the card back for that installed version, for every session, so an agent cannot retry it in a loop with no one asked. The limited credential's `updates.apply` reads the same state (`RightsHost.updateAtRest`). After consent the windows are asked again, since a card can stand for minutes, and `update_apply_go` names the
@@ -201,8 +201,7 @@ terminal once; that goes through a shell and works while the app is open.
 now": a live session working, waiting for an approval or on a question, or running background work that counts as
 activity (#290); an open terminal; a running project command. A session whose turn has finished (`waiting_input`, what
 `turn_complete` leaves until the next message) is idle: its answer is stored. A waiting
-question is counted by `pendingQuestions`, not by the state. The snapshot is `activity()` in `main.ts`, with the
-manager's session list, which carries pending approvals and questions and background tasks. The keeper reads it through the activity report ([keeper.md](keeper.md)) for its idle exit;
+question is counted by `pendingQuestions`, not by the state. The snapshot is `activityOf` in `idle.ts`, with the sessions' list, which carries pending approvals and questions and background tasks. The keeper reads it through the activity report ([keeper.md](keeper.md)) for its idle exit;
 the window gets it from the keeper's view for the switch's question and for applying an update when idle. An open
 terminal counts even at a prompt: the host cannot tell an idle shell from one running a command, so the automatic mode
 waits for terminals to close. Moving one session to a newly installed agent CLI (#297) uses the same file's narrower

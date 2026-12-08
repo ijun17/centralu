@@ -14,7 +14,7 @@ messages that repeat its usage; Codex from `last` in `thread/tokenUsage/updated`
 notification whose `total` has not moved (a repeat). `tokens` stays the running reading it always
 was. A Claude subagent's request counts too, carried on a `usage_update` that repeats the parent's
 last reading, so the subagent's tokens never stand in for the parent's figures (#98).
-`SessionManager` hands each request to `CacheLedger` (`usage/cache-ledger.ts`), and
+The sessions module hands each request to `CacheLedger` (`usage/cache-ledger.ts`), and
 `agents.usage` answers with `cache: CacheStats` summed at the moment it is asked. A linked
 machine's host counts its own, and the hub qualifies the session ids in its answer.
 
