@@ -44,6 +44,8 @@ export type ToolContext = {
   trust: TrustFlow
   /** get_preferences, set_preferences and apply_agent_versions, through the window's own calls */
   preferences: HostPreferences['flow']
+  /** The app upkeep commands: an app's versions, runs, errors and usage, restarting, checking and removing it */
+  appUpkeep: HostApps['upkeep']
   sessions: SessionsPort
   apps: AppsPort
   ops: CentraluTools

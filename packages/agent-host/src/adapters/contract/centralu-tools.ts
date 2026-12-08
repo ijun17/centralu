@@ -64,15 +64,6 @@ export type TrashRequest =
   | { action: 'empty' }
 
 /**
- * One request of the Assistant's app upkeep commands (#1219, fourth slice), as the tool runner reads its arguments: looking
- * after an app the way its screens in the window do. Removing waits for the person's card; the rest read or undo themselves.
- */
-export type AppUpkeepRequest =
-  | { action: 'versions' | 'check' | 'errors' | 'usage' | 'restart' | 'remove'; app: string; project?: string }
-  | { action: 'restore_version'; app: string; project?: string; id: string }
-  | { action: 'runs'; app: string; project?: string; limit?: number }
-
-/**
  * One request of the Assistant's housekeeping and read commands (#1219, fourth slice), as the tool runner reads its
  * arguments: renaming a session, clearing its ended background tasks, and reading how the agent CLIs stand, a project's git
  * state and its files. None asks.
@@ -439,6 +430,4 @@ export type CentraluTools = {
   trash?(req: TrashRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
   /** The housekeeping and read commands (#1219, fourth slice) */
   housekeeping?(req: HousekeepingRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
-  /** The app upkeep commands (#1219, fourth slice) */
-  appUpkeep?(req: AppUpkeepRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
 }

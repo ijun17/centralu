@@ -1,12 +1,9 @@
 import { ASSISTANT_CHANGE, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
-import type { AppUpkeepRequest } from '../adapters/contract.js'
 import type { AskChange } from '../sessions/port.js'
 import { findApp, onMachine, type LookupTexts } from './app-lookup.js'
 import type { Projects, SessionProjects } from '../projects/port.js'
 import { appPlaceLabel, shown } from '../kernel/place-labels.js'
-import { callWindow, windowCalls, type WindowRpc, withWindow } from '../sessions/window-rpc.js'
-
-export type { AppUpkeepRequest }
+import { type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 
 export type AppUpkeepAnswer = { ok: true; text: string } | { ok: false; error: string }
 
@@ -40,11 +37,29 @@ export type AppUpkeepTexts = LookupTexts & {
   removed(label: string, machine: string | null): string
 }
 
-/** What the app upkeep commands reach of the session manager: its cards, and the words of their answers */
-export type AppUpkeepFlowHost = { readonly askChange: AskChange; readonly appUpkeepTexts: AppUpkeepTexts; readonly projects: Pick<SessionProjects, 'readProjects' | 'findProject'> }
+/** The window's calls the app upkeep commands make, and no others */
+export type AppUpkeepMethod =
+  | 'projects.list'
+  | 'machines.list'
+  | 'apps.list'
+  | 'apps.versions'
+  | 'apps.restoreVersion'
+  | 'apps.restart'
+  | 'apps.check'
+  | 'apps.runs'
+  | 'apps.errors'
+  | 'apps.usage'
+  | 'apps.remove'
+type Calls = WindowCalls<AppUpkeepMethod>
+
+/** What the app upkeep commands reach of the session manager: the window, its cards, and the words of their answers */
+export type AppUpkeepFlowHost = { readonly window: WindowPort<AppUpkeepMethod>; readonly askChange: AskChange; readonly appUpkeepTexts: AppUpkeepTexts; readonly projects: Pick<SessionProjects, 'readProjects' | 'findProject'> }
 
 /** An app as the window's calls name it: its id, its project (null for a user-folder app), and its machine when it is a linked one's */
 type Ref = { appId: string; projectId: string | null; machine?: string }
+
+/** The app a command names, with the projects it was found among, its label and its reference */
+type Found = { app: ExternalAppInfo; all: Projects; label: string; ref: Ref }
 
 /**
  * The Assistant's app upkeep commands (#1219, fourth slice): the calls the window's app screens make to look after an
@@ -59,51 +74,20 @@ type Ref = { appId: string; projectId: string | null; machine?: string }
  * refuses a project app (git withdraws that one).
  */
 export class AppUpkeepFlow {
-  private rpc: WindowRpc | null = null
-
   constructor(private readonly host: AppUpkeepFlowHost) {}
 
   private get texts(): AppUpkeepTexts {
     return this.host.appUpkeepTexts
   }
 
-  useRpc(rpc: WindowRpc): void {
-    this.rpc = rpc
-  }
-
-  async run(sessionId: string, req: AppUpkeepRequest, signal?: AbortSignal): Promise<AppUpkeepAnswer> {
-    return withWindow(this.rpc, this.texts.noWindow, async (rpc) => {
-      const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), this.host.projects.readProjects(windowCalls(rpc))])
-      const found = findApp(apps, all, req.app, req.project, this.texts, this.host.projects.findProject, this.texts.findHint)
+  /** A command on the app `named` (in `project`) names: refused without the window, or when no app or several match */
+  private onApp(named: string, project: string | undefined, run: (call: Calls, f: Found) => Promise<AppUpkeepAnswer>): Promise<AppUpkeepAnswer> {
+    return withWindow(this.host.window(), this.texts.noWindow, async (call) => {
+      const [apps, all] = await Promise.all([call('apps.list', {}), this.host.projects.readProjects(call)])
+      const found = findApp(apps, all, named, project, this.texts, this.host.projects.findProject, this.texts.findHint)
       if ('error' in found) return { ok: false, error: found.error }
       const app = found.app
-      const label = appPlaceLabel(app, all)
-      const ref = { appId: app.appId, projectId: app.projectId, ...onMachine(app) }
-      switch (req.action) {
-        case 'versions':
-          return this.versions(rpc, label, ref)
-        case 'restore_version':
-          return this.restoreVersion(rpc, app, label, ref, req.id)
-        case 'restart': {
-          const busy = await this.callsInProgress(rpc, sessionId, label, ref)
-          if (busy) return { ok: false, error: busy }
-          await callWindow(rpc, 'apps.restart', ref)
-          return { ok: true, text: this.texts.restarted(label) }
-        }
-        case 'check': {
-          const busy = app.machine ? null : await this.callsInProgress(rpc, sessionId, label, ref)
-          if (busy) return { ok: false, error: busy }
-          return this.check(rpc, app, label)
-        }
-        case 'runs':
-          return this.runs(rpc, label, ref, req.limit, all)
-        case 'errors':
-          return this.errors(rpc, label, ref)
-        case 'usage':
-          return this.usage(rpc, label, ref)
-        case 'remove':
-          return this.remove(rpc, sessionId, app, label, all, signal)
-      }
+      return run(call, { app, all, label: appPlaceLabel(app, all), ref: { appId: app.appId, projectId: app.projectId, ...onMachine(app) } })
     })
   }
 
@@ -113,57 +97,76 @@ export class AppUpkeepFlow {
    * app; an Assistant restarting the project board while it drives the merge queue is not that. Read from the run history
    * (`apps.runs`), where a call in progress is a run that is still `running`
    */
-  private async callsInProgress(rpc: WindowRpc, caller: string, label: string, ref: Ref): Promise<string | null> {
-    const runs = await callWindow(rpc, 'apps.runs', { ...ref, limit: 50 })
+  private async callsInProgress(call: Calls, caller: string, label: string, ref: Ref): Promise<string | null> {
+    const runs = await call('apps.runs', { ...ref, limit: 50 })
     const open = runs.filter((r) => r.status === 'running' && r.kind === 'tool' && r.callerSessionId !== caller)
     if (!open.length) return null
     return this.texts.busy(label, open.length, [...new Set(open.map((r) => r.tool))].slice(0, 5))
   }
 
-  private async versions(rpc: WindowRpc, label: string, ref: Ref): Promise<AppUpkeepAnswer> {
-    return { ok: true, text: this.texts.versions(label, await callWindow(rpc, 'apps.versions', ref)) }
+  versions(named: string, project?: string): Promise<AppUpkeepAnswer> {
+    return this.onApp(named, project, async (call, { label, ref }) => ({ ok: true, text: this.texts.versions(label, await call('apps.versions', ref)) }))
   }
 
-  private async restoreVersion(rpc: WindowRpc, app: ExternalAppInfo, label: string, ref: Ref, id: string): Promise<AppUpkeepAnswer> {
-    if (app.projectId) return { ok: false, error: this.texts.restoreProject(label) }
-    const v = await callWindow(rpc, 'apps.versions', ref)
-    if (v.kind !== 'snapshots') return { ok: false, error: this.texts.noSnapshots(label) }
-    const target = v.snapshots.find((s) => s.id === id.trim())
-    if (!target) return { ok: false, error: this.texts.noVersion(label, id.trim()) }
-    if (target.current) return { ok: true, text: this.texts.alreadyVersion(label) }
-    await callWindow(rpc, 'apps.restoreVersion', { ...ref, id: target.id })
-    return { ok: true, text: this.texts.restored(label, target) }
+  restoreVersion(named: string, project: string | undefined, id: string): Promise<AppUpkeepAnswer> {
+    return this.onApp(named, project, async (call, { app, label, ref }) => {
+      if (app.projectId) return { ok: false, error: this.texts.restoreProject(label) }
+      const v = await call('apps.versions', ref)
+      if (v.kind !== 'snapshots') return { ok: false, error: this.texts.noSnapshots(label) }
+      const target = v.snapshots.find((s) => s.id === id.trim())
+      if (!target) return { ok: false, error: this.texts.noVersion(label, id.trim()) }
+      if (target.current) return { ok: true, text: this.texts.alreadyVersion(label) }
+      await call('apps.restoreVersion', { ...ref, id: target.id })
+      return { ok: true, text: this.texts.restored(label, target) }
+    })
   }
 
-  private async check(rpc: WindowRpc, app: ExternalAppInfo, label: string): Promise<AppUpkeepAnswer> {
-    if (app.machine) return { ok: false, error: this.texts.checkRemote(label) }
-    return { ok: true, text: this.texts.checked(label, await callWindow(rpc, 'apps.check', { appId: app.appId, projectId: app.projectId })) }
+  restart(caller: string, named: string, project?: string): Promise<AppUpkeepAnswer> {
+    return this.onApp(named, project, async (call, { label, ref }) => {
+      const busy = await this.callsInProgress(call, caller, label, ref)
+      if (busy) return { ok: false, error: busy }
+      await call('apps.restart', ref)
+      return { ok: true, text: this.texts.restarted(label) }
+    })
   }
 
-  private async runs(rpc: WindowRpc, label: string, ref: Ref, limit: number | undefined, all: Projects): Promise<AppUpkeepAnswer> {
-    const n = Math.min(Math.max(Math.trunc(limit ?? 20), 1), 100)
-    return { ok: true, text: this.texts.runs(label, await callWindow(rpc, 'apps.runs', { ...ref, limit: n }), all) }
+  check(caller: string, named: string, project?: string): Promise<AppUpkeepAnswer> {
+    return this.onApp(named, project, async (call, { app, label, ref }) => {
+      if (app.machine) return { ok: false, error: this.texts.checkRemote(label) }
+      const busy = await this.callsInProgress(call, caller, label, ref)
+      if (busy) return { ok: false, error: busy }
+      return { ok: true, text: this.texts.checked(label, await call('apps.check', { appId: app.appId, projectId: app.projectId })) }
+    })
   }
 
-  private async errors(rpc: WindowRpc, label: string, ref: Ref): Promise<AppUpkeepAnswer> {
-    return { ok: true, text: this.texts.errors(label, await callWindow(rpc, 'apps.errors', ref)) }
+  runs(named: string, project?: string, limit?: number): Promise<AppUpkeepAnswer> {
+    return this.onApp(named, project, async (call, { all, label, ref }) => {
+      const n = Math.min(Math.max(Math.trunc(limit ?? 20), 1), 100)
+      return { ok: true, text: this.texts.runs(label, await call('apps.runs', { ...ref, limit: n }), all) }
+    })
   }
 
-  private async usage(rpc: WindowRpc, label: string, ref: Ref): Promise<AppUpkeepAnswer> {
-    return { ok: true, text: this.texts.usage(label, await callWindow(rpc, 'apps.usage', ref)) }
+  errors(named: string, project?: string): Promise<AppUpkeepAnswer> {
+    return this.onApp(named, project, async (call, { label, ref }) => ({ ok: true, text: this.texts.errors(label, await call('apps.errors', ref)) }))
   }
 
-  private async remove(rpc: WindowRpc, caller: string, app: ExternalAppInfo, label: string, all: Projects, signal?: AbortSignal): Promise<AppUpkeepAnswer> {
-    if (app.projectId) return { ok: false, error: this.texts.removeProject(label) }
-    const where = app.machine ? `on ${shown(all.machines.get(app.machine) ?? app.machine)}` : "in Centralu's data folder here"
-    const question = [
-      `Remove the app ${appPlaceLabel(app, all)}?`,
-      `Its folder moves to app-trash/ ${where}, kept and not deleted, and the app is detached from every session it was attached to, so its tools vanish from them.`,
-      'Anything that calls it stops working until it is put back. Moving the folder back from app-trash/ by hand restores it as an ordinary user-folder app: if it was imported and had not been reviewed, that waiting review is forgotten.',
-    ].join('\n')
-    const refused = await this.host.askChange({ sessionId: caller, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.removeDenied, withdrawn: this.texts.removeWithdrawn } })
-    if (refused) return { ok: false, error: refused }
-    await callWindow(rpc, 'apps.remove', { appId: app.appId, projectId: null, ...onMachine(app) })
-    return { ok: true, text: this.texts.removed(label, app.machine ? (all.machines.get(app.machine) ?? app.machine) : null) }
+  usage(named: string, project?: string): Promise<AppUpkeepAnswer> {
+    return this.onApp(named, project, async (call, { label, ref }) => ({ ok: true, text: this.texts.usage(label, await call('apps.usage', ref)) }))
+  }
+
+  remove(caller: string, named: string, project?: string, signal?: AbortSignal): Promise<AppUpkeepAnswer> {
+    return this.onApp(named, project, async (call, { app, all, label }) => {
+      if (app.projectId) return { ok: false, error: this.texts.removeProject(label) }
+      const where = app.machine ? `on ${shown(all.machines.get(app.machine) ?? app.machine)}` : "in Centralu's data folder here"
+      const question = [
+        `Remove the app ${appPlaceLabel(app, all)}?`,
+        `Its folder moves to app-trash/ ${where}, kept and not deleted, and the app is detached from every session it was attached to, so its tools vanish from them.`,
+        'Anything that calls it stops working until it is put back. Moving the folder back from app-trash/ by hand restores it as an ordinary user-folder app: if it was imported and had not been reviewed, that waiting review is forgotten.',
+      ].join('\n')
+      const refused = await this.host.askChange({ sessionId: caller, about: ASSISTANT_CHANGE, question, signal, refusals: { denied: this.texts.removeDenied, withdrawn: this.texts.removeWithdrawn } })
+      if (refused) return { ok: false, error: refused }
+      await call('apps.remove', { appId: app.appId, projectId: null, ...onMachine(app) })
+      return { ok: true, text: this.texts.removed(label, app.machine ? (all.machines.get(app.machine) ?? app.machine) : null) }
+    })
   }
 }

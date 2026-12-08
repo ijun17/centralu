@@ -22,7 +22,7 @@ import { ViewHost } from './view-host.js'
 import type { AppsDeps, HostApps } from './port.js'
 
 export type {
-  AppAccess, AppCallTexts, AppCheckTexts, AppPlaces, AppRef, AppsDeps, AppSessionKey, AppSessions, AppSessionsHost, AppUpkeepAnswer, AppUpkeepFlow, AppUpkeepFlowHost, AppUpkeepRequest, AppUpkeepTexts, AttachRefused, AttachTexts, BrokerHost, ExternalApps, InlineViews, LinkedAppCalls, LinkedApprove, LinkedApps, LookupTexts, NotAttachable, OriginPorts, PortBook, RuntimeTiming, HostApps, SessionAppsHub, UserAppAdoption, ViewHost,
+  AppAccess, AppCallTexts, AppCheckTexts, AppPlaces, AppRef, AppsDeps, AppSessionKey, AppSessions, AppSessionsHost, AppUpkeepAnswer, AppUpkeepFlow, AppUpkeepFlowHost, AppUpkeepMethod, AppUpkeepTexts, AttachRefused, AttachTexts, BrokerHost, ExternalApps, InlineViews, LinkedAppCalls, LinkedApprove, LinkedApps, LookupTexts, NotAttachable, OriginPorts, PortBook, RuntimeTiming, HostApps, SessionAppsHub, UserAppAdoption, ViewHost,
 } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 

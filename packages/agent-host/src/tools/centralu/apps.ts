@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
-import { flowAnswer, upkeepFlow, command, proposal } from './command.js'
+import { flowAnswer, command, proposal } from './command.js'
 
 /*
  * Apps: their upkeep (versions, restarts, runs, errors, removal) and their grants. Reads and what undoes itself act at once;
@@ -11,57 +11,56 @@ const APP = z.string().describe('Its id or name.')
 const PROJECT = z.string().optional().describe("The project whose app it is, by name or id; needed only when two projects' apps share a name.")
 
 /** The project field when given, for the flows that take it */
-const inProject = (project: string | undefined) => (trimmed(project) ? { project: trimmed(project) } : {})
 
 export const APPS = [
   command('apps', {
     name: 'list_app_versions',
     about: "Lists an app's kept versions (a user-folder app's snapshots, or a project app's recent commits, which are git's).",
     args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => upkeepFlow({ action: 'versions', app, ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.versions(app, trimmed(project))),
   }),
   command('apps', {
     name: 'restore_app_version',
     about: 'Restores a user-folder app to a kept version; the code it replaces is kept as a version first, so it can be undone. Acts at once.',
     args: z.object({ app: APP, project: PROJECT, id: z.string().describe('The id list_app_versions gives.') }),
-    run: ({ app, project, id }, ctx) => upkeepFlow({ action: 'restore_version', app, id, ...inProject(project) }, ctx),
+    run: ({ app, project, id }, ctx) => flowAnswer(ctx.appUpkeep.restoreVersion(app, trimmed(project), id)),
   }),
   command('apps', {
     name: 'restart_app',
     about: 'Stops an app (a call in progress ends) and clears its failures; it starts again the first time something calls it. Acts at once.',
     args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => upkeepFlow({ action: 'restart', app, ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.restart(ctx.sessionId, app, trimmed(project))),
   }),
   command('apps', {
     name: 'check_app',
     about: "Restarts an app on its files and reports the problems with its manifest, tools and screens, as a session's app check does.",
     args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => upkeepFlow({ action: 'check', app, ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.check(ctx.sessionId, app, trimmed(project))),
   }),
   command('apps', {
     name: 'list_app_runs',
     about: "Lists an app's recent runs: tool calls to it and what it asked of Centralu, with status, caller and how it was called.",
     args: z.object({ app: APP, project: PROJECT, limit: z.number().int().optional().describe('1 to 100; 20 by default.') }),
-    run: ({ app, project, limit }, ctx) => upkeepFlow({ action: 'runs', app, ...inProject(project), ...(limit !== undefined ? { limit } : {}) }, ctx),
+    run: ({ app, project, limit }, ctx) => flowAnswer(ctx.appUpkeep.runs(app, trimmed(project), limit)),
   }),
   command('apps', {
     name: 'list_app_errors',
     about: "Lists an app's recent errors since the host started, with the last lines of its standard error (the app's own words, quoted as data).",
     args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => upkeepFlow({ action: 'errors', app, ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.errors(app, trimmed(project))),
   }),
   command('apps', {
     name: 'app_usage',
     about: 'Says how much agent use an app requested over the last day and the last 30 days.',
     args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => upkeepFlow({ action: 'usage', app, ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.usage(app, trimmed(project))),
   }),
   command('apps', {
     name: 'remove_app',
     about: 'Removes a user-folder app: its folder moves to app-trash/ and no session reaches it any more. The person approves a card first. A project app is withdrawn through git.',
     asks: (a) => `to remove ${trustedJsonText(a.app)}`,
     args: z.object({ app: APP, project: PROJECT }),
-    run: ({ app, project }, ctx) => upkeepFlow({ action: 'remove', app, ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => flowAnswer(ctx.appUpkeep.remove(ctx.sessionId, app, trimmed(project), ctx.signal)),
   }),
   command('apps', {
     name: 'list_app_grants',

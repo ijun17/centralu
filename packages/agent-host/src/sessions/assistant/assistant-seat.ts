@@ -4,7 +4,6 @@ import type { HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest }
 import type { Store } from '../../dev-services/store.js'
 import type { SessionTexts } from '../session-texts.js'
 import type { MachineAnswer, MachineRequest } from '../../machines/port.js'
-import type { AppUpkeepAnswer, AppUpkeepRequest } from '../../apps/port.js'
 import { staleSessionHint } from '../stale-session-id.js'
 import { readable } from '../session-reads.js'
 import type { SessionCore } from '../session-core.js'
@@ -29,8 +28,6 @@ export type AssistantSeatHost = Pick<ProjectRegistry, 'projectTrusted'> & { read
   machineRequest(sessionId: string, req: MachineRequest, signal?: AbortSignal): Promise<MachineAnswer>
   /** The session archive commands (#1219): `TrashFlow.run`, with the Assistant as the session its cards stand in */
   trashRequest(sessionId: string, req: TrashRequest, signal?: AbortSignal): Promise<ArchiveAnswer>
-  /** The app upkeep commands (#1219): `AppUpkeepFlow.run`, with the Assistant as the session its card stands in */
-  appUpkeepRequest(sessionId: string, req: AppUpkeepRequest, signal?: AbortSignal): Promise<AppUpkeepAnswer>
   /** The housekeeping and read commands (#1219): `HousekeepingFlow.run`, with the Assistant as the caller */
   housekeepingRequest(sessionId: string, req: HousekeepingRequest): Promise<ArchiveAnswer>
 }
@@ -71,9 +68,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
 
     // Housekeeping and reads (#1219): none asks
     housekeeping: async (req) => host.housekeepingRequest(assistantId, req),
-
-    // App upkeep (#1219): removing an app waits for the person's card
-    appUpkeep: async (req, signal) => host.appUpkeepRequest(assistantId, req, signal),
 
 
   }

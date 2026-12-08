@@ -48,7 +48,6 @@ beforeEach(() => {
     projectLookupTexts: PROJECT_LOOKUP_TEXTS,
     machineRequest: vi.fn(),
     trashRequest: vi.fn(),
-    appUpkeepRequest: vi.fn(),
     housekeepingRequest: vi.fn(),
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
   }
@@ -113,12 +112,6 @@ describe('the scope of a seat', () => {
     linked = far as LinkedSessions
     expect(seatTarget(host, 'orch', 'far')).toEqual({ ok: false, refused: { why: 'remote' } })
     expect(seatTarget(host, 'orch', 'a')).toEqual({ ok: true, target: meta.get('a') })
-  })
-
-  it('reaches the app upkeep commands (#1219)', async () => {
-    host.appUpkeepRequest = vi.fn(async () => ({ ok: true as const, text: 'reached the flow' }))
-    expect(await seatTools(host, 'orch').appUpkeep!({ action: 'usage', app: 'notes' })).toEqual({ ok: true, text: 'reached the flow' })
-    expect(host.appUpkeepRequest).toHaveBeenCalledWith('orch', { action: 'usage', app: 'notes' }, undefined)
   })
 
   it('reaches the housekeeping commands (#1219)', async () => {

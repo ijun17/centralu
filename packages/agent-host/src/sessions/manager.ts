@@ -396,7 +396,6 @@ export class SessionManager {
   useWindowRpc(rpc: WindowRpc): void {
     this.windowRpc = rpc
     this.archive.trashFlow.useRpc(rpc)
-    this.appsModule.upkeep.useRpc(rpc)
     this.archive.housekeepingFlow.useRpc(rpc)
   }
 
@@ -871,7 +870,6 @@ export class SessionManager {
       linkedReader: () => this.linkedReader,
       machineRequest: (sessionId, req, signal) => this.machines.flow.run(sessionId, req, signal),
       trashRequest: (sessionId, req, signal) => this.archive.trashFlow.run(sessionId, req, signal),
-      appUpkeepRequest: (sessionId, req, signal) => this.appsModule.upkeep.run(sessionId, req, signal),
       housekeepingRequest: (sessionId, req) => this.archive.housekeepingFlow.run(sessionId, req),
     })
   }

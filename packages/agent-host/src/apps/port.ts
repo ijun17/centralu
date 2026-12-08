@@ -25,7 +25,7 @@ export type { AppCheckTexts } from './app-sessions.js'
 export type { AppPlaces } from './external/discovery.js'
 export type { AppRef } from './view-host.js'
 export type { AppSessionKey, LinkedApprove } from './session-apps.js'
-export type { AppUpkeepAnswer, AppUpkeepTexts } from './app-upkeep-flow.js'
+export type { AppUpkeepAnswer, AppUpkeepMethod, AppUpkeepTexts } from './app-upkeep-flow.js'
 export type { AttachRefused, AttachTexts, NotAttachable } from './app-access.js'
 export type { BrokerHost } from './external/desk.js'
 export type { InlineViews } from './inline-views.js'
@@ -33,7 +33,6 @@ export type { LinkedAppCalls } from './linked-app-calls.js'
 export type { LookupTexts } from './app-lookup.js'
 export type { PortBook } from './origin-ports.js'
 export type { RuntimeTiming } from './external/runtime-types.js'
-export type { AppUpkeepRequest } from '../adapters/contract/centralu-tools.js'
 export type { AppAccess, AppSessions, AppSessionsHost, AppUpkeepFlow, AppUpkeepFlowHost, ExternalApps, LinkedApps, OriginPorts, SessionAppsHub, UserAppAdoption, ViewHost }
 
 /** What `wire()` is handed: the manager, as the app sessions and the app upkeep commands reach it */
