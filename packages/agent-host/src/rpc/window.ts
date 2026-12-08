@@ -10,7 +10,8 @@ import { HUB } from '../links/routes.js'
 /** What the handlers reach of the host: the host requests (`RpcServices`), the crash log, the workspace and the grid */
 type WindowContext = Pick<RpcServices, 'requests'> & {
   reportUiCrash: (c: UiCrash) => void
-  mgr: { readonly prefs: Pick<UiPreferenceStore, 'saveWorkspace' | 'loadWorkspace'>; readonly layout: Pick<SessionLayout, 'grid' | 'setGridView'> }
+  readonly prefs: Pick<UiPreferenceStore, 'saveWorkspace' | 'loadWorkspace'>
+  readonly layout: Pick<SessionLayout, 'grid' | 'setGridView'>
 }
 
 export const DECLARATIONS: readonly Declaration<WindowContext>[] = [
@@ -45,23 +46,23 @@ export const DECLARATIONS: readonly Declaration<WindowContext>[] = [
   declare('workspace.save', {
     rights: 'window',
     route: HUB,
-    handler: async (p, { mgr }) => ack(mgr.prefs.saveWorkspace(p.layout)),
+    handler: async (p, { prefs }) => ack(prefs.saveWorkspace(p.layout)),
   }),
   declare('workspace.load', {
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (_p: unknown, { mgr }) => mgr.prefs.loadWorkspace(),
+    handler: async (_p: unknown, { prefs }) => prefs.loadWorkspace(),
   }),
   declare('grid.get', {
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (_p: unknown, { mgr }) => mgr.layout.grid(),
+    handler: async (_p: unknown, { layout }) => layout.grid(),
   }),
   declare('grid.set', {
     rights: 'window',
     route: HUB,
-    handler: async (p, { mgr }) => mgr.layout.setGridView(p.panels),
+    handler: async (p, { layout }) => layout.setGridView(p.panels),
   }),
 ]

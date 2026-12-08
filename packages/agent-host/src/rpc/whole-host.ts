@@ -89,16 +89,18 @@ export type RpcServices = {
   /** This host's project apps used by the hub's sessions, from the hub that offered apps on that connection only, and a hub's app's notice to a session here that called it (#1938, docs/plans/remote-hub.md §13); absent: refused */
   appsAcross?: { calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>; notice(hub: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void> }
   /** The person's side of the mailbox (#1347, mail/person.ts); without it this host has no Inbox mail */
-  mail?: MailPerson
+  mailPerson?: MailPerson
   /** The calls of the limited credential waiting for the person (#1405, host-requests.ts) */
   requests?: Pick<HostRequests, 'list' | 'answer'>
   /** A `centralu serve` host's full credentials as the launcher lists them (#1405, `host.credentials`); absent or null: none */
   serveCredentials?: (nonce?: string) => CredentialsReport | null
 }
 
+/** The sessions module's members the handlers reach, flat as the services are */
+export type RpcMembers = Pick<HostSessionManager, 'apps' | 'appsModule' | 'archive' | 'assistantSlot' | 'cards' | 'context' | 'externals' | 'handoffs' | 'inputs' | 'layout' | 'mail' | 'prefs' | 'processes' | 'projects' | 'record' | 'remote' | 'sessionSettings' | 'starts' | 'table' | 'toolQueries' | 'toolRegistry' | 'tools' | 'turnContinue' | 'usage' | 'worktree'>
+
 /** What the handler table is given (docs/architecture.md §2): every declaration names the part of it its handlers reach, and none takes it whole (rpc.test.ts) */
-export type WholeHostContext = RpcServices & {
-  mgr: HostSessionManager
+export type WholeHostContext = RpcServices & RpcMembers & {
   adapters: Map<ToolName, AgentAdapter>
   /** `ui.reportCrash`'s log: a capped line on stderr, counted per handler (ui-crash-log.ts) */
   reportUiCrash: (c: UiCrash) => void

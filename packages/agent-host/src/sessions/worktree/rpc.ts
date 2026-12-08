@@ -6,22 +6,20 @@ import { session, project } from '../../links/routes.js'
 
 /** What the handlers reach: a session's worktree status, and the project's trunk */
 type WorktreeContext = {
-  mgr: {
-    readonly worktree: { readonly worktrees: Pick<SessionWorktree['worktrees'], 'worktreeStatus'> }
-    /** `ProjectRegistry.setWorktreeTrunk`, typed here: project-registry.ts imports back into this module */
-    readonly projects: { readonly registry: { setWorktreeTrunk(projectId: string, baseBranch: string): Promise<void> } }
-  }
+  readonly worktree: { readonly worktrees: Pick<SessionWorktree['worktrees'], 'worktreeStatus'> }
+  /** `ProjectRegistry.setWorktreeTrunk`, typed here: project-registry.ts imports back into this module */
+  readonly projects: { readonly registry: { setWorktreeTrunk(projectId: string, baseBranch: string): Promise<void> } }
 }
 
 export const DECLARATIONS: readonly Declaration<WorktreeContext>[] = [
   declare('agents.worktreeStatus', {
     rights: 'everyday',
     route: session(),
-    handler: async (p, { mgr }) => mgr.worktree.worktrees.worktreeStatus(p.sessionId),
+    handler: async (p, { worktree }) => worktree.worktrees.worktreeStatus(p.sessionId),
   }),
   declare('worktrees.setTrunk', {
     rights: 'everyday',
     route: project(),
-    handler: async ({ projectId, baseBranch }, { mgr }) => ack(await mgr.projects.registry.setWorktreeTrunk(projectId, baseBranch)),
+    handler: async ({ projectId, baseBranch }, { projects }) => ack(await projects.registry.setWorktreeTrunk(projectId, baseBranch)),
   }),
 ]

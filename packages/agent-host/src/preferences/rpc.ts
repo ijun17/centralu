@@ -15,7 +15,7 @@ import type { UiPreferenceStore } from './ui-preferences.js'
  * told of a hub setting (the services of rpc/whole-host.ts `RpcServices` it names; that file takes the assembly, which builds this module)
  */
 type PreferencesContext = {
-  mgr: { readonly prefs: Pick<UiPreferenceStore, 'uiPreferences' | 'setUiPreferences' | 'hubStamp' | 'hostId'> }
+  readonly prefs: Pick<UiPreferenceStore, 'uiPreferences' | 'setUiPreferences' | 'hubStamp' | 'hostId'>
   themes?: ThemeFiles
   hubs?: { on?(client: number): { id: string; name: string } | undefined }
   machines?: Pick<MachinesPort, 'linksMachines' | 'offerHubSettings'>
@@ -31,15 +31,15 @@ export const DECLARATIONS: readonly Declaration<PreferencesContext>[] = [
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (_p: unknown, { mgr }) => mgr.prefs.uiPreferences(),
+    handler: async (_p: unknown, { prefs }) => prefs.uiPreferences(),
   }),
   declare('prefs.set', {
     rights: { asks: prefsWiden, when: 'it sets the agent ceiling or depth, or turns approval notifications or their sound off' },
     route: HUB,
-    handler: async (p, { hubs, mgr, machines }, ctx) => {
+    handler: async (p, { hubs, machines, prefs }, ctx) => {
       // The hub's agent settings govern the machines it links (#1376, #2621): they are told at once, and at every connect
       const fromHub = ctx !== undefined && hubs?.on?.(ctx.client) !== undefined
-      const { saved, handOn } = setPreferences(mgr.prefs, p.patch, { stamp: p.stamp, fromHub, linksMachines: machines?.linksMachines?.() ?? false })
+      const { saved, handOn } = setPreferences(prefs, p.patch, { stamp: p.stamp, fromHub, linksMachines: machines?.linksMachines?.() ?? false })
       if (handOn) void machines?.offerHubSettings?.()
       return saved
     },

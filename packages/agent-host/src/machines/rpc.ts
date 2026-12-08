@@ -14,7 +14,7 @@ import type { MachinesPort } from './port.js'
  * preferences (the services of rpc/whole-host.ts `RpcServices` it names; that file takes the assembly, which builds this module)
  */
 type MachinesContext = {
-  mgr: { readonly prefs: Pick<UiPreferenceStore, 'setUiPreferences' | 'uiPreferences'> }
+  readonly prefs: Pick<UiPreferenceStore, 'setUiPreferences' | 'uiPreferences'>
   machines?: MachinesPort
   hubs?: { offer(client: number, o: HubOffer): void; appsOn?(client: number): { id: string; name: string } | undefined }
   mailAcross?: Pick<MailAcross, 'hostId'>
@@ -164,14 +164,14 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
     route: HUB,
     raw: true,
     // Whether a hub's auto session's child here runs auto (#1273): the hub reads it before it decides on its card
-    handler: async (_p: unknown, { mgr }) => ({ allowed: hubAutoOf(mgr.prefs.uiPreferences()) }),
+    handler: async (_p: unknown, { prefs }) => ({ allowed: hubAutoOf(prefs.uiPreferences()) }),
   }),
   declare('host.setHubAuto', {
     rights: 'link',
     route: HUB,
     // Who else holds full access here (#1405): the hub's machine row reads it between links
     // The hub's Settings → Machines sets it for a machine with no window of its own (#1273)
-    handler: async (p, { mgr }) => ({ allowed: hubAutoOf(mgr.prefs.setUiPreferences({ hubAuto: p.allowed }).saved) }),
+    handler: async (p, { prefs }) => ({ allowed: hubAutoOf(prefs.setUiPreferences({ hubAuto: p.allowed }).saved) }),
   }),
   declare('host.hubOffer', {
     rights: 'link',

@@ -22,20 +22,18 @@ import type { MailSessionsView } from '../mail/port.js'
 import type { SessionRemote } from './remote/port.js'
 /** What the sessions' handlers are given: each member they call, typed by its owner; the hubs' offers; the sleeper */
 type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
-  mgr: {
-    readonly archive: Pick<SessionArchive, 'trash'>
-    readonly externals: Pick<ExternalConversations, 'listExternalSessions'>
-    readonly inputs: Pick<TurnInputs, 'interrupt' | 'send'>
-    readonly layout: Pick<SessionLayout, 'reorderSessions'>
-    readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
-    readonly mail: { readonly view: Pick<MailSessionsView, 'stoppedBy'> }
-    readonly processes: Pick<SessionProcesses, 'restartSession' | 'resumeSession' | 'switchTool'>
-    readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'searchMessages'>
-    readonly sessionSettings: Pick<SessionSettings, 'clearBackgroundTasks' | 'clearError' | 'markRead' | 'rename' | 'stopBackgroundTask' | 'updateSettings'>
-    readonly starts: Pick<SessionStarts, 'createSession'>
-    readonly table: Pick<SessionTable, 'listSessions' | 'sessionOf'>
-    readonly turnContinue: Pick<TurnContinue, 'stopContinue'>
-  }
+  readonly archive: Pick<SessionArchive, 'trash'>
+  readonly externals: Pick<ExternalConversations, 'listExternalSessions'>
+  readonly inputs: Pick<TurnInputs, 'interrupt' | 'send'>
+  readonly layout: Pick<SessionLayout, 'reorderSessions'>
+  readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
+  readonly mail: { readonly view: Pick<MailSessionsView, 'stoppedBy'> }
+  readonly processes: Pick<SessionProcesses, 'restartSession' | 'resumeSession' | 'switchTool'>
+  readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'searchMessages'>
+  readonly sessionSettings: Pick<SessionSettings, 'clearBackgroundTasks' | 'clearError' | 'markRead' | 'rename' | 'stopBackgroundTask' | 'updateSettings'>
+  readonly starts: Pick<SessionStarts, 'createSession'>
+  readonly table: Pick<SessionTable, 'listSessions' | 'sessionOf'>
+  readonly turnContinue: Pick<TurnContinue, 'stopContinue'>
 }
 
 /** The RPC methods of sessions (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
@@ -63,12 +61,12 @@ export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
       return { ...p, handoff: q.owns(fromSessionId) ? { ...rest, fromSessionId: q.strip(fromSessionId, 'The predecessor') } : rest }
     }),
     // A script (the limited credential) that starts a session with a first message owes nobody a wait: the work is the person's, a task answered in their Inbox (docs/plans/mailbox.md §10.6.3)
-    handler: async (p, { hubs, mgr }, ctx) => {
+    handler: async (p, { hubs, starts }, ctx) => {
       // Where a worktree forked from (#1488): in the answer, as a linked computer's hub has no other way to read it
       let worktreeBase: string | undefined
       // A hub's start_agent (#2067): which hub, from the connection it came in on, never from the call
       const startedByHub = p.fromHub && ctx ? hubs?.on?.(ctx.client) : undefined
-      const info = await mgr.starts.createSession({
+      const info = await starts.createSession({
         ...p,
         onWorktreeBase: (note) => (worktreeBase = note),
         fromScript: scriptAuthor('agents.createSession', ctx),
@@ -84,9 +82,9 @@ export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
   declare('agents.send', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, text, attachments }, { mgr }, ctx) => {
+    handler: async ({ sessionId, text, attachments }, { inputs }, ctx) => {
       // A script (the limited credential) is not the person typing: its text is stored and handed on as the script's, under the label of its connection (§8.1)
-      await mgr.inputs.send(sessionId, text, attachments, undefined, true, scriptAuthor('agents.send', ctx))
+      await inputs.send(sessionId, text, attachments, undefined, true, scriptAuthor('agents.send', ctx))
       return { ok: true as const }
     },
   }),
@@ -94,51 +92,51 @@ export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
     rights: 'everyday',
     route: session(),
     // `by`: a session on a hub stopped it (`LinkedSessions.interrupt`), which its stop notice names (W19)
-    handler: async (p, { mgr }) => {
-      if (p.by) mgr.mail.view.stoppedBy(p.sessionId, p.by)
-      return ack(mgr.inputs.interrupt(p.sessionId))
+    handler: async (p, { inputs, mail }) => {
+      if (p.by) mail.view.stoppedBy(p.sessionId, p.by)
+      return ack(inputs.interrupt(p.sessionId))
     },
   }),
   declare('agents.stopBackgroundTask', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, taskId }, { mgr }) => ack(await mgr.sessionSettings.stopBackgroundTask(sessionId, taskId)),
+    handler: async ({ sessionId, taskId }, { sessionSettings }) => ack(await sessionSettings.stopBackgroundTask(sessionId, taskId)),
   }),
   declare('agents.clearBackgroundTasks', {
     rights: 'everyday',
     route: session(),
-    handler: async (p, { mgr }) => ack(mgr.sessionSettings.clearBackgroundTasks(p.sessionId)),
+    handler: async (p, { sessionSettings }) => ack(sessionSettings.clearBackgroundTasks(p.sessionId)),
   }),
   declare('agents.deleteSession', {
     /** Moving to the trash drops owed reports, grants and waiting cards (owner, #1371) */
     rights: 'asks',
     route: session(),
     // Deleting moves the session to the trash (#204); only the trash.* methods (sessions/archive/rpc.ts) remove anything for good
-    handler: async ({ sessionId, deleteWorktree, deleteExternal }, { mgr }) => {
-      return ack(await mgr.archive.trash.trashSession(sessionId, deleteWorktree, deleteExternal))
+    handler: async ({ sessionId, deleteWorktree, deleteExternal }, { archive }) => {
+      return ack(await archive.trash.trashSession(sessionId, deleteWorktree, deleteExternal))
     },
   }),
   declare('agents.restartSession', {
     rights: 'everyday',
     route: session(sessionResult),
-    handler: async (p, { mgr }) => mgr.processes.restartSession(p.sessionId),
+    handler: async (p, { processes }) => processes.restartSession(p.sessionId),
   }),
   declare('agents.resumeSession', {
     rights: 'everyday',
     route: session(sessionResult),
-    handler: async (p, { mgr }) => mgr.processes.resumeSession(p.sessionId),
+    handler: async (p, { processes }) => processes.resumeSession(p.sessionId),
   }),
   declare('agents.switchTool', {
     rights: 'everyday',
     route: session(sessionInfo),
-    handler: async ({ sessionId, tool }, { mgr }) => {
-      return mgr.processes.switchTool(sessionId, tool)
+    handler: async ({ sessionId, tool }, { processes }) => {
+      return processes.switchTool(sessionId, tool)
     },
   }),
   declare('agents.updateSettings', {
     rights: { asks: presetAbove, when: 'it sets a preset other than `ask`' },
     route: session(sessionInfo),
-    handler: async (p, { mgr }) => {
+    handler: async (p, { remote, sessionSettings }) => {
       /*
        * **Fields are never pulled out one at a time.**
        *
@@ -148,15 +146,15 @@ export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
        */
       const { sessionId, by, ...settings } = p
       // `by` comes only from a hub's Assistant, which directs no Assistant here (#1941)
-      if (by) mgr.remote.linkedHost.directedFromHub(sessionId)
-      return await mgr.sessionSettings.updateSettings(sessionId, settings, by ? 'assistant' : 'person')
+      if (by) remote.linkedHost.directedFromHub(sessionId)
+      return await sessionSettings.updateSettings(sessionId, settings, by ? 'assistant' : 'person')
     },
   }),
   declare('agents.listExternalSessions', {
     rights: 'everyday',
     route: project((r, q) => q.externalSessions(r)),
-    handler: async ({ projectId, tool, limit }, { mgr }) => {
-      return mgr.externals.listExternalSessions(projectId, tool, limit)
+    handler: async ({ projectId, tool, limit }, { externals }) => {
+      return externals.listExternalSessions(projectId, tool, limit)
     },
   }),
   declare('agents.sleepPolicy', {
@@ -179,8 +177,8 @@ export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
       const { file: _file, ...rest } = r
       return rest
     }),
-    handler: async ({ sessionId, path }, { mgr }) => {
-      return mgr.record.messageImage(sessionId, path)
+    handler: async ({ sessionId, path }, { record }) => {
+      return record.messageImage(sessionId, path)
     },
   }),
   declare('messages.resolveFile', {
@@ -195,29 +193,29 @@ export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
         message: 'This file is on another machine and cannot be revealed here',
       }),
     },
-    handler: async ({ sessionId, path }, { mgr }) => {
-      return mgr.record.messageFile(sessionId, path)
+    handler: async ({ sessionId, path }, { record }) => {
+      return record.messageFile(sessionId, path)
     },
   }),
   declare('messages.search', {
     rights: 'everyday',
     route: MERGE,
-    handler: async ({ query, limit }, { mgr }) => {
-      return mgr.record.searchMessages(query, limit)
+    handler: async ({ query, limit }, { record }) => {
+      return record.searchMessages(query, limit)
     },
   }),
   declare('messages.load', {
     rights: 'everyday',
     route: session(messages),
-    handler: async ({ sessionId, limit, beforeSeq }, { mgr }) => {
-      return mgr.record.loadMessages(sessionId, limit, beforeSeq)
+    handler: async ({ sessionId, limit, beforeSeq }, { record }) => {
+      return record.loadMessages(sessionId, limit, beforeSeq)
     },
   }),
   declare('messages.subagent', {
     rights: 'everyday',
     route: session(messages),
-    handler: async ({ sessionId, parentCallId, afterSeq, limit }, { mgr }) => {
-      return mgr.record.loadSubagentMessages(sessionId, parentCallId, afterSeq, limit)
+    handler: async ({ sessionId, parentCallId, afterSeq, limit }, { record }) => {
+      return record.loadSubagentMessages(sessionId, parentCallId, afterSeq, limit)
     },
   }),
   declare('sessions.reorder', {
@@ -226,47 +224,47 @@ export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
       (r, q) => q.sessions(r),
       (p, q) => ({ ...p, orderedIds: Array.isArray(p.orderedIds) ? p.orderedIds.map((id) => q.strip(id, 'A session in the order')) : p.orderedIds }),
     ),
-    handler: async ({ projectId, orderedIds }, { mgr }) => {
-      return mgr.layout.reorderSessions(projectId, orderedIds)
+    handler: async ({ projectId, orderedIds }, { layout }) => {
+      return layout.reorderSessions(projectId, orderedIds)
     },
   }),
   declare('sessions.list', {
     rights: 'everyday',
     route: MERGE,
     raw: true,
-    handler: async (_p: unknown, { mgr }) => mgr.table.listSessions(),
+    handler: async (_p: unknown, { table }) => table.listSessions(),
   }),
   declare('sessions.rename', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, name }, { mgr }) => ack(mgr.sessionSettings.rename(sessionId, name)),
+    handler: async ({ sessionId, name }, { sessionSettings }) => ack(sessionSettings.rename(sessionId, name)),
   }),
   declare('sessions.markRead', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, seq }, { mgr }) => ack(mgr.sessionSettings.markRead(sessionId, seq)),
+    handler: async ({ sessionId, seq }, { sessionSettings }) => ack(sessionSettings.markRead(sessionId, seq)),
   }),
   declare('sessions.clearError', {
     // Hiding a failure is the person's (an agent's script may not clear what went wrong with it)
     rights: 'window',
     route: session(),
-    handler: async ({ sessionId, seq }, { mgr }) => {
-      return { ok: true as const, ...mgr.sessionSettings.clearError(sessionId, seq) }
+    handler: async ({ sessionId, seq }, { sessionSettings }) => {
+      return { ok: true as const, ...sessionSettings.clearError(sessionId, seq) }
     },
   }),
   declare('sessions.stopContinue', {
     rights: 'window',
     route: session(),
-    handler: async ({ sessionId }, { mgr }) => {
-      mgr.table.sessionOf(sessionId)
-      return { ok: true as const, stopped: mgr.turnContinue.stopContinue(sessionId) }
+    handler: async ({ sessionId }, { table, turnContinue }) => {
+      table.sessionOf(sessionId)
+      return { ok: true as const, stopped: turnContinue.stopContinue(sessionId) }
     },
   }),
   declare('attachments.save', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, name, mime, dataBase64 }, { mgr }) => {
-      return mgr.record.saveAttachment(sessionId, name, mime, dataBase64)
+    handler: async ({ sessionId, name, mime, dataBase64 }, { record }) => {
+      return record.saveAttachment(sessionId, name, mime, dataBase64)
     },
   }),
 ]

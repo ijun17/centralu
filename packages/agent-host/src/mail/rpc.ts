@@ -12,12 +12,12 @@ import type { CallContext } from '../transport/server.js'
  * services of rpc/whole-host.ts `RpcServices` it names; that file takes the assembly, which builds this module)
  */
 type MailContext = {
-  mail?: Pick<MailPerson, 'inbox' | 'read' | 'answer' | 'done'>
+  mailPerson?: Pick<MailPerson, 'inbox' | 'read' | 'answer' | 'done'>
   mailAcross?: Pick<MailAcross, 'fromHub' | 'rows' | 'moveFromHub'>
   hubs?: { on?(client: number): { id: string; name: string } | undefined }
 }
 
-const requireMail = (mail: MailContext['mail']): NonNullable<MailContext['mail']> => {
+const requireMail = (mail: MailContext['mailPerson']): NonNullable<MailContext['mailPerson']> => {
   if (!mail) throw rpcError('The mailbox is unavailable on this host')
   return mail
 }
@@ -36,25 +36,25 @@ export const DECLARATIONS: readonly Declaration<MailContext>[] = [
     rights: 'window',
     // The mailbox is the hub's: a linked machine's mail reaches it there (slice 4 of #1347)
     route: HUB,
-    handler: async ({ before }, { mail }) => requireMail(mail).inbox(before),
+    handler: async ({ before }, { mailPerson }) => requireMail(mailPerson).inbox(before),
   }),
   declare('mail.read', {
     // Every session's tasks, mail the caller may not be in: the person's window alone reads them (owner, 2026-11-14)
     rights: 'window',
     // Every machine's open work in one list (#2268, router.ts); a machine's mail opens there (`<machine>.<mail id>`): reply and Done are the hub's mailbox's
     route: { kind: 'chain', result: (r, q) => q.mailOpened(r) },
-    handler: async ({ id }, { mail }) => requireMail(mail).read(id),
+    handler: async ({ id }, { mailPerson }) => requireMail(mailPerson).read(id),
   }),
   declare('mail.answer', {
     rights: 'window',
     route: HUB,
-    handler: async ({ id, text, choice }, { mail }) => requireMail(mail).answer(id, text, choice),
+    handler: async ({ id, text, choice }, { mailPerson }) => requireMail(mailPerson).answer(id, text, choice),
   }),
   declare('mail.done', {
     rights: 'window',
     route: HUB,
-    handler: async ({ id }, { mail }) => {
-      requireMail(mail).done(id)
+    handler: async ({ id }, { mailPerson }) => {
+      requireMail(mailPerson).done(id)
       return { ok: true as const }
     },
   }),

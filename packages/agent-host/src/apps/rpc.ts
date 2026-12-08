@@ -23,12 +23,10 @@ import type { SessionProjects } from '../projects/port.js'
  * takes the assembly, which builds this module)
  */
 type AppsContext = {
-  mgr: {
-    readonly apps: Pick<SessionAppWiring, 'appReach' | 'setAppOff' | 'linkedApproveIn'>
-    readonly appsModule: { readonly sessions: Pick<AppSessions, 'checkApp'> }
-    readonly inputs: Pick<TurnInputs, 'sendFromApp'>
-    readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'listProjects'> }
-  }
+  readonly apps: Pick<SessionAppWiring, 'appReach' | 'setAppOff' | 'linkedApproveIn'>
+  readonly appsModule: { readonly sessions: Pick<AppSessions, 'checkApp'> }
+  readonly inputs: Pick<TurnInputs, 'sendFromApp'>
+  readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'listProjects'> }
   externalApps?: ExternalApps
   views?: ViewHost
   inlineViews?: InlineViews
@@ -130,7 +128,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     rights: 'window',
     route: view(['sessionId', 'instanceId']),
     // A host with no app runtime holds no views either — a reopened UI shows nothing but "open app"
-    handler: async ({ sessionId, instanceId, text }, { inlineViews, views, externalApps, mgr }) => {
+    handler: async ({ sessionId, instanceId, text }, { inlineViews, views, externalApps, inputs }) => {
       /*
        * The app is decided by **the instance** — whatever the caller claims is only checked against
        * it (#93, #94).
@@ -148,7 +146,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
       const ref = owner?.ref ?? views?.describe(instanceId)?.app ?? null
       if (!ref) throw rpcError('This app view is not open')
       const name = externalApps?.list().find((a) => sameApp(a, ref))?.name
-      await mgr.inputs.sendFromApp(sessionId, text, { appId: ref.appId, projectId: ref.projectId, name: name ?? ref.appId }, owner ? 'inline' : 'pinned')
+      await inputs.sendFromApp(sessionId, text, { appId: ref.appId, projectId: ref.projectId, name: name ?? ref.appId }, owner ? 'inline' : 'pinned')
       return { ok: true as const }
     },
   }),
@@ -207,7 +205,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
   declare('apps.reach', {
     rights: 'everyday',
     route: session(undefined, (p, q) => ({ ...p, projectId: q.stripMaybe(p.projectId, 'The app') })),
-    handler: async ({ sessionId, appId, projectId }, { mgr }) => mgr.apps.appReach(sessionId, { appId, projectId }),
+    handler: async ({ sessionId, appId, projectId }, { apps }) => apps.appReach(sessionId, { appId, projectId }),
   }),
   declare('apps.permissions', {
     rights: 'everyday',
@@ -230,8 +228,8 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     rights: 'everyday',
     // It may name the view it came from, whose instance is qualified like any view's (plan §11)
     route: project(),
-    handler: async ({ appId, projectId }, { mgr }) => {
-      const r = await mgr.appsModule.sessions.checkApp({ appId, projectId })
+    handler: async ({ appId, projectId }, { appsModule }) => {
+      const r = await appsModule.sessions.checkApp({ appId, projectId })
       return { ok: r.ok, text: r.text, findings: r.findings }
     },
   }),
@@ -240,7 +238,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     rights: { asks: notSwitchedOn('off'), when: 'it turns the app back on' },
     route: project(),
     // The copy of an app another computer runs, off on this one (#1938) — the manager stores it and the runtime stops it
-    handler: async ({ appId, projectId, off }, { mgr }) => ack(mgr.apps.setAppOff({ projectId, appId }, off)),
+    handler: async ({ appId, projectId, off }, { apps }) => ack(apps.setAppOff({ projectId, appId }, off)),
   }),
   declare('apps.setSecret', {
     rights: 'window',
@@ -257,11 +255,11 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
      * (the core). The runtime does not know git (`host-app-runtime-physics-only`): deciding what
      * counts as a version, based on where the app lives, is the core's call.
      */
-    handler: async ({ appId, projectId }, { externalApps, mgr }) => {
+    handler: async ({ appId, projectId }, { externalApps, projects }) => {
       const apps = requireExternalApps(externalApps)
       // A user-folder app, or a root app outside git (#1141): the copies Centralu keeps. Otherwise git's history
       if (apps.keepsVersions({ appId, projectId })) return { kind: 'snapshots' as const, snapshots: apps.snapshots({ appId, projectId }).map(({ stamp: _stamp, depth: _depth, ...s }) => s) }
-      const project = (await mgr.projects.registry.listProjects()).find((x) => x.id === projectId)
+      const project = (await projects.registry.listProjects()).find((x) => x.id === projectId)
       const app = apps.list().find((a) => sameApp(a, { appId, projectId }))
       if (!project || !app) throw rpcError(noSuchAppText({ projectId, appId }))
       const { repo, commits } = await gitLogFolder(project.path, app.dir, 20)
@@ -303,7 +301,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
   declare('host.approveAppCall', {
     rights: 'link',
     route: HUB,
-    handler: async (p, host, ctx) => host.mgr.apps.linkedApproveIn(appsHub(host, ctx).hub, p, ctx?.signal ?? new AbortController().signal),
+    handler: async (p, host, ctx) => host.apps.linkedApproveIn(appsHub(host, ctx).hub, p, ctx?.signal ?? new AbortController().signal),
   }),
   declare('host.appNotice', {
     rights: 'link',

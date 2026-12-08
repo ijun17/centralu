@@ -7,25 +7,27 @@ import type { HostUsage } from './port.js'
 
 /** What the handlers reach: a tool's usage and account, which the session core's tool queries answer, and the usage over time, this module's own */
 type UsageContext = {
-  mgr: { readonly toolQueries: Pick<ToolQueries, 'usageFor'>; readonly toolRegistry: Pick<ToolRegistry, 'accountFor'>; readonly usage: Pick<HostUsage, 'historyFor'> }
+  readonly toolQueries: Pick<ToolQueries, 'usageFor'>
+  readonly toolRegistry: Pick<ToolRegistry, 'accountFor'>
+  readonly usage: Pick<HostUsage, 'historyFor'>
 }
 
 export const DECLARATIONS: readonly Declaration<UsageContext>[] = [
   declare('agents.usage', {
     rights: 'everyday',
     route: { kind: 'machine', result: usageResult, sharesAccount: true },
-    handler: async ({ tool, limits, settle }, { mgr }) => {
-      return mgr.toolQueries.usageFor(tool, { limits, settle })
+    handler: async ({ tool, limits, settle }, { toolQueries }) => {
+      return toolQueries.usageFor(tool, { limits, settle })
     },
   }),
   declare('agents.account', {
     rights: 'everyday',
     route: { kind: 'machine' },
-    handler: async (p, { mgr }) => mgr.toolRegistry.accountFor(p.tool),
+    handler: async (p, { toolRegistry }) => toolRegistry.accountFor(p.tool),
   }),
   declare('usage.history', {
     rights: 'everyday',
     route: { kind: 'machine', result: historyResult },
-    handler: async (p, { mgr }) => mgr.usage.historyFor(p),
+    handler: async (p, { usage }) => usage.historyFor(p),
   }),
 ]

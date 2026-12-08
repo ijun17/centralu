@@ -14,7 +14,7 @@ import type { SessionProjects } from '../projects/port.js'
  * `RpcServices` it names; main.ts makes them)
  */
 type TerminalContext = {
-  mgr: { readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'folderRoots' | 'cwdOf'> } }
+  readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'folderRoots' | 'cwdOf'> }
   terminals?: TerminalService
   commands?: CommandRunner
 }
@@ -43,27 +43,27 @@ export const DECLARATIONS: readonly Declaration<TerminalContext>[] = [
     rights: 'everyday',
     route: { kind: 'machine' },
     raw: true,
-    handler: async (_p: unknown, { mgr }) => findStrays(mgr.projects.registry.folderRoots(), process.pid),
+    handler: async (_p: unknown, { projects }) => findStrays(projects.registry.folderRoots(), process.pid),
   }),
   declare('processes.stop', {
     rights: 'everyday',
     route: { kind: 'machine' },
-    handler: async (p, { mgr }) => stopStrays(p.pids, mgr.projects.registry.folderRoots(), process.pid),
+    handler: async (p, { projects }) => stopStrays(p.pids, projects.registry.folderRoots(), process.pid),
   }),
   declare('terminal.list', {
     rights: 'everyday',
     route: project(fields({ terminals: each(terminal) })),
-    handler: async ({ projectId }, { mgr, terminals }) => {
+    handler: async ({ projectId }, { terminals, projects }) => {
       // A terminal's key is the **directory**, not the project (preparation for worktrees)
-      const cwd = mgr.projects.registry.cwdOf(projectId)
+      const cwd = projects.registry.cwdOf(projectId)
       return { terminals: requireTerminals(terminals).list(cwd).map(toInfo) }
     },
   }),
   declare('terminal.create', {
     rights: 'everyday',
     route: project(terminal),
-    handler: async ({ projectId, cols, rows }, { terminals, mgr }) => {
-      return toInfo(requireTerminals(terminals).create(mgr.projects.registry.cwdOf(projectId), cols, rows))
+    handler: async ({ projectId, cols, rows }, { terminals, projects }) => {
+      return toInfo(requireTerminals(terminals).create(projects.registry.cwdOf(projectId), cols, rows))
     },
   }),
   declare('terminal.close', {
@@ -98,33 +98,33 @@ export const DECLARATIONS: readonly Declaration<TerminalContext>[] = [
     rights: 'everyday',
     route: project(run),
     // Runner for frequently used commands (#60) — the same cwd rule as the terminal (preparation for worktrees)
-    handler: async ({ projectId, command, cols, rows }, { commands, mgr }) => {
-      const { history: _h, ...rest } = requireCommands(commands).run(mgr.projects.registry.cwdOf(projectId), command, cols, rows)
+    handler: async ({ projectId, command, cols, rows }, { commands, projects }) => {
+      const { history: _h, ...rest } = requireCommands(commands).run(projects.registry.cwdOf(projectId), command, cols, rows)
       return rest
     },
   }),
   declare('commands.stop', {
     rights: 'everyday',
     route: project(),
-    handler: async ({ projectId, command }, { commands, mgr }) => ack(requireCommands(commands).stop(mgr.projects.registry.cwdOf(projectId), command)),
+    handler: async ({ projectId, command }, { commands, projects }) => ack(requireCommands(commands).stop(projects.registry.cwdOf(projectId), command)),
   }),
   declare('commands.state', {
     rights: 'everyday',
     route: project(fields({ runs: each(run) })),
-    handler: async ({ projectId }, { commands, mgr }) => {
-      return { runs: requireCommands(commands).state(mgr.projects.registry.cwdOf(projectId)) }
+    handler: async ({ projectId }, { commands, projects }) => {
+      return { runs: requireCommands(commands).state(projects.registry.cwdOf(projectId)) }
     },
   }),
   declare('commands.log', {
     rights: 'everyday',
     route: project(fields({ run })),
-    handler: async ({ projectId, command }, { commands, mgr }) => {
-      return { run: requireCommands(commands).log(mgr.projects.registry.cwdOf(projectId), command) }
+    handler: async ({ projectId, command }, { commands, projects }) => {
+      return { run: requireCommands(commands).log(projects.registry.cwdOf(projectId), command) }
     },
   }),
   declare('commands.resize', {
     rights: 'everyday',
     route: project(),
-    handler: async ({ projectId, command, cols, rows }, { commands, mgr }) => ack(requireCommands(commands).resize(mgr.projects.registry.cwdOf(projectId), command, cols, rows)),
+    handler: async ({ projectId, command, cols, rows }, { commands, projects }) => ack(requireCommands(commands).resize(projects.registry.cwdOf(projectId), command, cols, rows)),
   }),
 ]

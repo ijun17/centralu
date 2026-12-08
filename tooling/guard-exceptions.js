@@ -52,7 +52,7 @@ export const EXCEPTIONS = {
   },
   'purge-callers': {
     'packages/agent-host/src/sessions/archive/rpc.ts': {
-      counts: { 'mgr.archive.trash.emptyTrash': 1, 'mgr.archive.purgeSession': 1, 'mgr.archive.trash.purgeTrashedRuns': 1 },
+      counts: { 'archive.trash.emptyTrash': 1, 'archive.purgeSession': 1, 'archive.trash.purgeTrashedRuns': 1 },
       reason: 'The RPC handlers: only the person deletes for good, and only through the RPC (#204)',
     },
     'packages/agent-host/src/sessions/archive/index.ts': {
@@ -70,7 +70,7 @@ export const EXCEPTIONS = {
   },
   'subagent-purge-callers': {
     'packages/agent-host/src/sessions/archive/rpc.ts': {
-      counts: { 'mgr.archive.trash.purgeSubagentSteps': 1 },
+      counts: { 'archive.trash.purgeSubagentSteps': 1 },
       reason: 'The RPC handler: only the person deletes subagent steps for good, and only through the RPC (#204)',
     },
     'packages/agent-host/src/sessions/archive/session-trash.ts': {

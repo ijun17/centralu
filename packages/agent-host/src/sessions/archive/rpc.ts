@@ -13,7 +13,7 @@ import { session, MERGE, fields, messages } from '../../links/routes.js'
  */
 
 /** What the handlers reach of the host: the archive, and the settling of deleted projects (`RpcServices`) */
-type ArchiveContext = { mgr: { readonly archive: Pick<SessionArchive, 'trash' | 'purgeSession' | 'archived' | 'star'> }; settleDeletedProjects?: () => Promise<void> }
+type ArchiveContext = { readonly archive: Pick<SessionArchive, 'trash' | 'purgeSession' | 'archived' | 'star'>; settleDeletedProjects?: () => Promise<void> }
 
 export const DECLARATIONS: readonly Declaration<ArchiveContext>[] = [
   declare('agents.archiveIfAtRest', {
@@ -21,8 +21,8 @@ export const DECLARATIONS: readonly Declaration<ArchiveContext>[] = [
     rights: 'asks',
     route: session(),
     // The window's archive of a session that looks idle: only when nothing is lost (#1512)
-    handler: async ({ sessionId, deleteExternal }, { mgr }) => {
-      return mgr.archive.trash.archiveIfAtRest(sessionId, deleteExternal)
+    handler: async ({ sessionId, deleteExternal }, { archive }) => {
+      return archive.trash.archiveIfAtRest(sessionId, deleteExternal)
     },
   }),
   declare('agents.archiveLosses', {
@@ -33,55 +33,55 @@ export const DECLARATIONS: readonly Declaration<ArchiveContext>[] = [
     rights: 'window',
     route: session(),
     // What the window's archive dialog lists before it moves anything (#1595)
-    handler: async ({ sessionId }, { mgr }) => {
-      return { asks: mgr.archive.trash.archiveLosses(sessionId) }
+    handler: async ({ sessionId }, { archive }) => {
+      return { asks: archive.trash.archiveLosses(sessionId) }
     },
   }),
   declare('messages.subagentTrashed', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, parentCallId }, { mgr }) => {
-      return mgr.archive.trash.subagentTrashed(sessionId, parentCallId)
+    handler: async ({ sessionId, parentCallId }, { archive }) => {
+      return archive.trash.subagentTrashed(sessionId, parentCallId)
     },
   }),
   declare('sessions.setStarred', {
     // Archiving and deleting ask on their own; a star only orders the list and keeps the archive refusing
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, starred }, { mgr }) => ack(mgr.archive.star(sessionId, starred)),
+    handler: async ({ sessionId, starred }, { archive }) => ack(archive.star(sessionId, starred)),
   }),
   declare('trash.list', {
     rights: 'everyday',
     route: MERGE,
     raw: true,
-    handler: async (_p: unknown, { mgr }) => mgr.archive.archived(),
+    handler: async (_p: unknown, { archive }) => archive.archived(),
   }),
   declare('trash.readRun', {
     rights: 'everyday',
     // The records of deleted app-agent sessions (#378), on the machine whose app ran (`trash.list` names it)
     route: { kind: 'machine', result: fields({ messages }) },
     // The records of deleted app-agent sessions (#378), the person's like the rest of the trash
-    handler: async ({ runId, limit, beforeSeq }, { mgr }) => {
-      return mgr.archive.trash.readTrashedRun(runId, limit, beforeSeq)
+    handler: async ({ runId, limit, beforeSeq }, { archive }) => {
+      return archive.trash.readTrashedRun(runId, limit, beforeSeq)
     },
   }),
   declare('trash.purgeRuns', {
     rights: 'asks',
     route: { kind: 'machine' },
-    handler: async (p, { mgr }) => mgr.archive.trash.purgeTrashedRuns(p.runIds),
+    handler: async (p, { archive }) => archive.trash.purgeTrashedRuns(p.runIds),
   }),
   declare('trash.read', {
     rights: 'everyday',
     route: session(messages),
-    handler: async ({ sessionId, limit, beforeSeq }, { mgr }) => {
-      return mgr.archive.trash.readTrashed(sessionId, limit, beforeSeq)
+    handler: async ({ sessionId, limit, beforeSeq }, { archive }) => {
+      return archive.trash.readTrashed(sessionId, limit, beforeSeq)
     },
   }),
   declare('trash.purge', {
     rights: 'asks',
     route: session(),
-    handler: async (p, { mgr, settleDeletedProjects }) => {
-      await mgr.archive.purgeSession(p.sessionId)
+    handler: async (p, { settleDeletedProjects, archive }) => {
+      await archive.purgeSession(p.sessionId)
       void settleDeletedProjects?.()
       return { ok: true as const }
     },
@@ -91,29 +91,29 @@ export const DECLARATIONS: readonly Declaration<ArchiveContext>[] = [
     route: MERGE,
     raw: true,
     // A session's subagent steps, to the trash without it and back (#418): the person's too, like the rest of the trash
-    handler: async (_p: unknown, { mgr }) => mgr.archive.trash.subagentUsage(),
+    handler: async (_p: unknown, { archive }) => archive.trash.subagentUsage(),
   }),
   declare('subagents.trash', {
     rights: 'everyday',
     route: session(),
-    handler: async (p, { mgr }) => mgr.archive.trash.trashSubagentSteps(p.sessionId),
+    handler: async (p, { archive }) => archive.trash.trashSubagentSteps(p.sessionId),
   }),
   declare('trash.restoreSubagentSteps', {
     rights: 'everyday',
     route: session(),
-    handler: async (p, { mgr }) => ack(await mgr.archive.trash.restoreSubagentSteps(p.sessionId)),
+    handler: async (p, { archive }) => ack(await archive.trash.restoreSubagentSteps(p.sessionId)),
   }),
   declare('trash.purgeSubagentSteps', {
     rights: 'asks',
     route: session(),
-    handler: async ({ sessionId, upTo }, { mgr }) => ack(await mgr.archive.trash.purgeSubagentSteps(sessionId, upTo)),
+    handler: async ({ sessionId, upTo }, { archive }) => ack(await archive.trash.purgeSubagentSteps(sessionId, upTo)),
   }),
   declare('trash.empty', {
     rights: 'asks',
     route: MERGE,
     raw: true,
-    handler: async (_p: unknown, { mgr, settleDeletedProjects }) => {
-      const r = await mgr.archive.trash.emptyTrash()
+    handler: async (_p: unknown, { settleDeletedProjects, archive }) => {
+      const r = await archive.trash.emptyTrash()
       void settleDeletedProjects?.()
       return r
     },

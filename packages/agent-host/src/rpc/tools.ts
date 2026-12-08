@@ -15,7 +15,7 @@ import type { AgentAdapter, ToolSetupControl } from '../adapters/contract.js'
 /** What the handlers reach of the host: the adapters, the sign-ins a detect tells (`RpcServices`), and what the host asks a tool outside a turn */
 type ToolsContext = Pick<RpcServices, 'signIns'> & {
   adapters: ReadonlyMap<ToolName, AgentAdapter>
-  mgr: { readonly toolQueries: Pick<ToolQueries, 'listCommands' | 'listModels'> }
+  readonly toolQueries: Pick<ToolQueries, 'listCommands' | 'listModels'>
 }
 
 /** A tool's own install and sign-in (#59); a tool installed and signed in from a terminal says so */
@@ -78,11 +78,11 @@ export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
   declare('agents.commands', {
     rights: 'everyday',
     route: session(),
-    handler: async (p, { mgr }) => mgr.toolQueries.listCommands(p.sessionId),
+    handler: async (p, { toolQueries }) => toolQueries.listCommands(p.sessionId),
   }),
   declare('agents.models', {
     rights: 'everyday',
     route: { kind: 'machine' },
-    handler: async (p, { mgr }) => mgr.toolQueries.listModels(p.tool),
+    handler: async (p, { toolQueries }) => toolQueries.listModels(p.tool),
   }),
 ]

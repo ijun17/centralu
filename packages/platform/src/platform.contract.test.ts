@@ -190,7 +190,7 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
     rights: METHOD_RIGHTS,
     port: 0,
     token: 'contract',
-    onRpc: createRpcHandler(mgr, adapters, { updates, themes, agentVersions, mail }),
+    onRpc: createRpcHandler(mgr, adapters, { updates, themes, agentVersions, mailPerson: mail }),
   })
   const port = await server.listen()
   const platform = await connect(port, 'contract')

@@ -814,7 +814,7 @@ const router: Router = new Router({
     mailAcross: hostMailbox.across,
     // This machine's project apps used by its hub's sessions (#1938)
     appsAcross: { calls: mgr.appsModule.machineAppCalls(externalApps, { projectName: projectNameHere }), notice: (hub, p) => mgr.apps.linkedNoticeIn(hub.id, p) },
-    mail: mailPerson,
+    mailPerson,
     requests,
   }),
   machines: () => links.all(),

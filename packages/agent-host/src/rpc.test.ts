@@ -42,14 +42,19 @@ describe('agents.updateSettings — no field leaks', () => {
 })
 
 describe('the declarations', () => {
+  const src = fileURLToPath(new URL('.', import.meta.url))
+  const read = (f: string) => readFileSync(join(src, f), 'utf8')
+  const declaring = readdirSync(src, { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+    .filter((f) => read(f).includes('  declare('))
+
   it('takes no whole bag: each declaration file names what its handlers reach of the host', () => {
-    const src = fileURLToPath(new URL('.', import.meta.url))
-    const declaring = readdirSync(src, { recursive: true, encoding: 'utf8' })
-      .map((f) => f.replaceAll('\\', '/'))
-      .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
-      .filter((f) => readFileSync(join(src, f), 'utf8').includes('  declare('))
     expect(declaring.length).toBeGreaterThan(0)
-    expect(declaring.filter((f) => readFileSync(join(src, f), 'utf8').includes('WholeHostContext'))).toEqual([])
+    expect(declaring.filter((f) => read(f).includes('WholeHostContext'))).toEqual([])
+  })
+
+  it('reads no manager: a handler is given the members it names, flat (rpc/whole-host.ts `RpcMembers`)', () => {
+    expect(declaring.filter((f) => /\bmgr\b/.test(read(f)))).toEqual([])
   })
 })
 
