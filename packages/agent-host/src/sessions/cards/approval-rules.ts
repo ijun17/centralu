@@ -2,8 +2,8 @@ import type { SessionCore } from '../session-core.js'
 import type { ApprovalScope } from '@cc/protocol'
 
 /**
- * What the approval rules reach of the session manager (#1143), typed as the manager declares each member. The manager
- * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the approval rules reach of the sessions (#1143), typed as the sessions wire declares each member. The sessions wire
+ * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type ApprovalRulesHost = Pick<SessionCore, 'store'>
 

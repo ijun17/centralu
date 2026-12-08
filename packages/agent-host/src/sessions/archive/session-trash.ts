@@ -23,8 +23,8 @@ import type { WakeRefused } from '../session-texts.js'
 import type { RunningConfig, SessionCore } from '../session-core.js'
 
 /**
- * What the session archive reaches of the session manager (#428), typed as the manager declares each member. The manager builds
- * it with getters for its fields, so each is read when used, never kept.
+ * What the session archive reaches of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
+ * builds it with getters for its fields, so each is read when used, never kept.
  */
 
 export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropHandle' | 'dropSession'> & {
@@ -50,7 +50,7 @@ export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropHandle'
   moveChildren: (from: string, to: string, scope: 'kept' | 'goes' | 'removed') => unknown
   readonly prCheckedAt: Map<string, number>
   readonly modelWindows: { forget(sessionId: string): void }
-  /** A wake or a resume under way (`SessionManager.resuming`): the session is about to take a turn */
+  /** A wake or a resume under way (`SessionProcesses.resuming`): the session is about to take a turn */
   readonly resuming: ReadonlyMap<string, unknown>
   readonly running: Map<string, RunningConfig>
   stopWatchingReconnect: (sessionId: string) => void

@@ -4,8 +4,8 @@ import type { BranchPr } from '../projects/workspace/port.js'
 import type { WorktreeHost } from './worktree/index.js'
 
 /**
- * What the merge checks reach of the session manager (#428), typed as the manager declares each member. The manager
- * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the merge checks reach of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
+ * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type MergeChecksHost = Pick<SessionCore, 'emit' | 'meta' | 'writeSession'> &
   {

@@ -103,7 +103,7 @@ function childFolders(dir: string): string[] {
 export type WorktreeStatus = { path: string; branch: string; dirty: boolean; changedFiles: number; more?: true; unknown?: true }
 
 /**
- * What the worktree code reaches of the session manager (#428), typed as the manager declares each member. The
+ * What the worktree code reaches of the sessions (#428), typed as the sessions wire declares each member. The
  * manager builds it with getters for its fields, so each is read when used, never kept.
  */
 export type WorktreeHost = {

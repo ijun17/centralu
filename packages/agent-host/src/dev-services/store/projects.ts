@@ -87,7 +87,7 @@ export class ProjectRecords {
 
   /**
    * This project's worktree manager slot and trunk (#76). **Whether the session it names still exists is not checked
-   * here**: SessionManager owns that judgment, and a second copy of it could disagree.
+   * here**: the sessions module owns that judgment, and a second copy of it could disagree.
    */
   worktreeManager(projectId: string): { sessionId: string; baseBranch: string } | null {
     const row = this.db.prepare<unknown[], { worktree_manager: string | null }>(`SELECT worktree_manager FROM projects WHERE id = ?`).get(projectId)

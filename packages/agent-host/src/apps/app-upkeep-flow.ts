@@ -52,7 +52,7 @@ export type AppUpkeepMethod =
   | 'apps.remove'
 type Calls = WindowCalls<AppUpkeepMethod>
 
-/** What the app upkeep commands reach of the session manager: the window, its cards, and the words of their answers */
+/** What the app upkeep commands reach of the sessions: the window, its cards, and the words of their answers */
 export type AppUpkeepFlowHost = { readonly window: WindowPort<AppUpkeepMethod>; readonly askChange: AskChange; readonly appUpkeepTexts: AppUpkeepTexts; readonly projects: Pick<SessionProjects, 'readProjects' | 'findProject'> }
 
 /** An app as the window's calls name it: its id, its project (null for a user-folder app), and its machine when it is a linked one's */

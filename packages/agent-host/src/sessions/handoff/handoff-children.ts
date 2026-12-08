@@ -6,7 +6,7 @@ import type { HandedOverMessage } from '../../mail/port.js'
 import type { SessionAppWiring } from '../session-app-wiring.js'
 import type { HandedOffBy, MovedCan, MovedChild, MovedState, SessionTexts } from '../session-texts.js'
 
-/** What a handoff's move of the original's children reaches of the session manager (#428), read when used, never kept */
+/** What a handoff's move of the original's children reaches of the sessions (#428), read when used, never kept */
 export type HandoffChildrenHost = Pick<SessionCore, 'emit' | 'meta' | 'onEvent' | 'store' | 'writeSession'> &
   {
     /** The children module's record of who owns a child's work (`ChildOwnership.moveOwner`) */

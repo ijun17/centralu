@@ -12,8 +12,8 @@ import type { WorktreeHost } from './worktree/index.js'
 import type { SessionProcesses } from './session-processes.js'
 
 /**
- * What a session's settings reach of the session manager (#1143), typed as the manager declares each member. The
- * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What a session's settings reach of the sessions (#1143), typed as the sessions wire declares each member. The
+ * sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type SessionSettingsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'onEvent' | 'store' | 'writeSession'> &
   Pick<SessionStartsHost, 'openSession' | 'toolLabel'> &

@@ -4,8 +4,8 @@ import type { SessionRecord } from './session-record.js'
 import { RECONNECTING_FLAG_MS, interruptionAfter } from './interruptions.js'
 
 /**
- * What the interruption watch reaches of the session manager (#428), typed as the manager declares each member. The
- * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the interruption watch reaches of the sessions (#428), typed as the sessions wire declares each member. The
+ * sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type InterruptionWatchHost = Pick<SessionCore, 'emit' | 'meta' | 'writeSession'> & { readonly record: SessionRecord } & {
   /** `HostTenure.disposing`, typed here: host-tenure.ts imports back into this file */

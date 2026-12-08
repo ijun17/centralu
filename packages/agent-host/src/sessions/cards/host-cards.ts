@@ -27,7 +27,7 @@ export type HostAsk = {
 /** The answer to a card the host raised: the three of an approval, or null when it was withdrawn unanswered */
 export type HostAskAnswer = 'allow' | 'always' | 'deny' | null
 
-/** What the host cards reach of the session manager (#428), built with getters so each is read when used */
+/** What the host cards reach of the sessions (#428), built with getters so each is read when used */
 export type HostCardsHost = {
   applyStateHint: (e: NormalizedEvent, m: SessionInfo) => void
   /** A state the host states itself: applied, stored, broadcast, and the mail delivery told (it may take mail now) */

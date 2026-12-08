@@ -56,8 +56,8 @@ export const REMOTE_PRESET: PermissionPreset = 'ask'
 
 
 /**
- * What a child on a linked machine reaches of the session manager (#1038), each member typed by the module that owns it.
- * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What a child on a linked machine reaches of the sessions (#1038), each member typed by the module that owns it.
+ * The sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type RemoteAgentsHost = AgentStartGateHost &
   Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> &

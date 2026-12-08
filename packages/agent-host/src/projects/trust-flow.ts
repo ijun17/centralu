@@ -65,7 +65,7 @@ export type TrustMethod =
   | 'prefs.set'
 type Calls = WindowCalls<TrustMethod>
 
-/** What the trust commands reach of the session manager: the window, its cards, and the words of their answers */
+/** What the trust commands reach of the sessions: the window, its cards, and the words of their answers */
 export type TrustFlowHost = {
   readonly window: WindowPort<TrustMethod>
   readonly askChange: AskChange

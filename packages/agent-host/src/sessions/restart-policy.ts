@@ -27,7 +27,7 @@ const BACKGROUND_UNKNOWN_MAX_MS = 2 * HOUR_MS
 const BACKGROUND_HOLD_MAX_MS = HOUR_MS
 
 /**
- * What the restart policy reaches of the session manager (#428), typed as the manager declares each member. The
+ * What the restart policy reaches of the sessions (#428), typed as the sessions wire declares each member. The
  * manager builds it with getters for its fields, so each is read when used, never kept.
  */
 export type RestartHost = {

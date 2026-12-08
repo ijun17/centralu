@@ -62,8 +62,8 @@ function externalMissingReason(label: string, cwd: string): string {
 }
 
 /**
- * What starting a session's process reaches of the session manager (#428), typed as the manager declares each member.
- * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What starting a session's process reaches of the sessions (#428), typed as the sessions wire declares each member.
+ * The sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'putHandle' | 'putSession' | 'store' | 'writeSession'> &
   {

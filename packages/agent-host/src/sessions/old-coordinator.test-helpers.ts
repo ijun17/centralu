@@ -7,7 +7,7 @@ import { assistantHome } from '../data-dir.js'
  * Puts a coordinator in the store the way a build from before #372 left one (the control app's task foremen):
  * no project, its members in `scopeSessionIds`, its role text, the Assistant's home as its folder, and no process.
  * Nothing in this build creates a coordinator any more, so a test of how one reads, wakes and reports starts from the
- * row, and a `SessionManager` opened over the store afterwards finds it like any other session.
+ * row, and a host (`testHost`) opened over the store afterwards finds it like any other session.
  */
 export function plantOldCoordinator(
   store: Store,

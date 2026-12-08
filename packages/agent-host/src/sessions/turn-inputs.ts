@@ -10,8 +10,8 @@ import type { MailSessionsHost } from '../mail/port.js'
 import type { SessionEventsHost } from './session-events.js'
 
 /**
- * What a session's turn inputs reach of the session manager (#1143), typed as the manager declares each member. The manager builds it with
- * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What a session's turn inputs reach of the sessions (#1143), typed as the sessions wire declares each member. The sessions wire builds it with
+ * getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta'> &
   Pick<SessionEventsHost, 'turnContinue' | 'requireHandle'> &

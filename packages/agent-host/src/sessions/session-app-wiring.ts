@@ -20,8 +20,8 @@ import { isAppAgent, wasBuilder } from './session-facts.js'
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
 
 /**
- * What the app wiring reaches of the session manager (#428), typed as the manager declares each member. The manager
- * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the app wiring reaches of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
+ * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEvent' | 'store'> &
   Pick<ProjectRegistry, 'trustGate'> &

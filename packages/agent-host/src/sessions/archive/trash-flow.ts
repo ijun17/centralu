@@ -50,7 +50,7 @@ export type ArchiveTexts = {
 export type TrashMethod = 'trash.list' | 'trash.restoreSubagentSteps' | 'subagents.usage' | 'subagents.trash' | 'trash.purge' | 'trash.purgeSubagentSteps' | 'trash.purgeRuns'
 type Calls = WindowCalls<TrashMethod>
 
-/** What the session archive commands reach of the session manager: the window and its cards */
+/** What the session archive commands reach of the sessions: the window and its cards */
 export type TrashFlowHost = { readonly window: WindowPort<TrashMethod>; readonly hostCards: ChangeAsker;readonly archiveTexts: ArchiveTexts } & { readonly meta: ReadonlyMap<string, Pick<SessionInfo, 'name'>> }
 
 /** Whether a trashed row is still what a card named: unchanged in what goes with it */

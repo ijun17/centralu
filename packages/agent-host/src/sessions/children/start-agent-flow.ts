@@ -20,7 +20,7 @@ type AgentChildMade = { child: { id: string; name: string; tool: string }; notic
 /** What a child is made with: the start's checked choices */
 type AgentChoice = { tool: string; model?: string; effort?: string; worktreeBranch?: string; task: string; unchecked?: string; lsp?: boolean; name?: string }
 
-/** What a start reaches of the session manager: its choices' and its gate's, and the child's making */
+/** What a start reaches of the sessions: its choices' and its gate's, and the child's making */
 export type AgentStartFlowHost = AgentChoicesHost &
   AgentStartGateHost &
   Pick<SessionCore, 'adapters' | 'meta' | 'store'> &

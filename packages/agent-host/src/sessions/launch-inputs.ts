@@ -8,8 +8,8 @@ import { assistantMemory } from './transcript-view.js'
 import type { WorktreeHost } from './worktree/index.js'
 
 /**
- * What the launch inputs reach of the session manager (#1143), typed as the manager declares each member. The manager
- * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the launch inputs reach of the sessions (#1143), typed as the sessions wire declares each member. The sessions wire
+ * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type LaunchInputsHost = Pick<SessionCore, 'store'> &
   { readonly apps: Pick<SessionAppWiring, 'isAppAgentSession'> } &

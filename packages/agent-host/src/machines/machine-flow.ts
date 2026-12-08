@@ -97,7 +97,7 @@ export type MachineTexts = {
   withdrawn: string
 }
 
-/** What the machine commands reach of the session manager: its cards, its notices, and the words of their answers */
+/** What the machine commands reach of the sessions: its cards, its notices, and the words of their answers */
 export type MachineFlowHost = { readonly askChange: AskChange; readonly machineTexts: MachineTexts } &
   Pick<MailSessionsView, 'notice'>
 

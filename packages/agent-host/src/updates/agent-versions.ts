@@ -11,7 +11,7 @@ import type { SessionIdle } from '../idle.js'
  * the conversation continues
  */
 
-/** What this needs from the session manager */
+/** What this needs from the sessions */
 export type VersionSessions = {
   listSessions(): SessionInfo[]
 }

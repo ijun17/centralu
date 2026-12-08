@@ -128,7 +128,7 @@ export type PreferencesMethod =
   | 'agents.models'
 type Calls = WindowCalls<PreferencesMethod>
 
-/** What the preference commands reach of the session manager: the window, its cards, and the words of their answers */
+/** What the preference commands reach of the sessions: the window, its cards, and the words of their answers */
 export type PreferencesFlowHost = { readonly window: WindowPort<PreferencesMethod>; readonly askChange: AskChange; readonly levelsAllowed: LevelsAllowed; readonly preferencesTexts: PreferencesTexts }
 
 

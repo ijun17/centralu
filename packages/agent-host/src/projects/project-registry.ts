@@ -15,8 +15,8 @@ export type ProjectRegistryTexts = {
 }
 
 /**
- * What the project registry reaches of the session manager (#1143), the core's members (`SessionCore`) as its own shape: the
- * core's port closes a cycle through launch-records. The manager builds it with getters for its fields (`SessionManager.parts`),
+ * What the project registry reaches of the sessions (#1143), the core's members (`SessionCore`) as its own shape: the
+ * core's port closes a cycle through launch-records. The sessions wire builds it with getters for its fields (`SessionsModule.parts`),
  * so each is read when used, never kept.
  */
 export type ProjectRegistryHost = {

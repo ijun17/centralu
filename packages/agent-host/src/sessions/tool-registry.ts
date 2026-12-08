@@ -6,8 +6,8 @@ import { registeredTool } from '../adapters/registry.js'
 import type { ProjectRegistry } from '../projects/port.js'
 
 /**
- * What the tool registry reaches of the session manager (#1143), typed as the manager declares each member. The
- * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the tool registry reaches of the sessions (#1143), typed as the sessions wire declares each member. The
+ * sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type ToolRegistryHost = Pick<SessionCore, 'store'> &
   Pick<ProjectRegistry, 'projectRow'> & {

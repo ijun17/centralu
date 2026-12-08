@@ -14,8 +14,8 @@ import { seatTarget, type AssistantSeatHost, type SeatTarget } from './assistant
 import type { SessionSettings } from '../session-settings.js'
 
 /**
- * What the Assistant's slot reaches of the session manager (#1143), typed as the manager declares each member. The
- * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the Assistant's slot reaches of the sessions (#1143), typed as the sessions wire declares each member. The
+ * sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type AssistantSlotHost = Pick<SessionCore, 'meta' | 'store' | 'emit'> &
   Pick<ToolRegistry, 'firstTool'> &

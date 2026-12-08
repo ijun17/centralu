@@ -15,7 +15,7 @@ import type { SessionCore } from '../session-core.js'
 /** The refusal when the person asked for a tool's conversation file to go and the tool cannot delete it: at archive time and at purge */
 export const cannotDeleteConversation = (tool: string) => rpcError(`${tool} does not support deleting its conversation file`)
 
-/** What deleting for good reaches of the session manager, part of `SessionTrashHost` */
+/** What deleting for good reaches of the sessions, part of `SessionTrashHost` */
 export type SessionPurgeHost = {
   readonly adapters: Map<string, AgentAdapter>
   readonly meta: SessionCore['meta']

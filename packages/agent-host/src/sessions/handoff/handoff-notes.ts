@@ -8,8 +8,8 @@ import type { RecordChild, SessionTexts } from '../session-texts.js'
 import type { SessionAppWiringHost } from '../session-app-wiring.js'
 
 /**
- * What the handoff notes reach of the session manager (#428), typed as the manager declares each member. The manager
- * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the handoff notes reach of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
+ * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type HandoffNotesHost = Pick<SessionCore, 'adapters' | 'meta' | 'store'> &
   {

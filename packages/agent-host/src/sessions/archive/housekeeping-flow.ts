@@ -23,7 +23,7 @@ export type HousekeepingMethod =
   | 'files.search'
 type Calls = WindowCalls<HousekeepingMethod>
 
-/** What the housekeeping commands reach of the session manager: the window, and how a project is found by name */
+/** What the housekeeping commands reach of the sessions: the window, and how a project is found by name */
 export type HousekeepingFlowHost = { readonly window: WindowPort<HousekeepingMethod>; readonly projects: Pick<SessionProjects, 'readProjects' | 'findProject'> }
 
 /** A session as the answers name it */

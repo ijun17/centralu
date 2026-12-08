@@ -56,8 +56,8 @@ export type MailSessionTexts = {
 }
 
 /**
- * What the mailbox's view of sessions reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it
- * with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the mailbox's view of sessions reaches of the sessions (#1143), typed as the sessions wire declares each member. The sessions wire builds it
+ * with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type MailSessionsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta'> & { readonly closing: boolean } & {
   readonly mailSessionTexts: MailSessionTexts

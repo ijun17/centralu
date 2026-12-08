@@ -8,8 +8,8 @@ import { readable } from '../session-reads.js'
 import type { SessionCore } from '../session-core.js'
 
 /**
- * What an Assistant's seat reaches of the session manager (#428): its sessions and store, and who owns whose work. The
- * manager hands itself over through this (`SessionManager.seat`), so what a session reads of the others (session-reads.ts)
+ * What an Assistant's seat reaches of the sessions (#428): its sessions and store, and who owns whose work. The
+ * sessions wire hands it over through this (`SessionsParts.seat`), so what a session reads of the others (session-reads.ts)
  * and the session a command acts on (`seatTarget`) stay functions over a narrow surface rather than methods that see the whole class.
  */
 export type AssistantSeatHost = Pick<ProjectRegistry, 'projectTrusted'> & { readonly sessionTexts: SessionTexts } & { readonly projectLookupTexts: ProjectLookupTexts } & {

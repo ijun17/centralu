@@ -36,8 +36,8 @@ export type ProjectCreationTexts = {
 }
 
 /**
- * What making a project reaches of the session manager (#428), typed as the manager declares each member. The manager
- * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What making a project reaches of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
+ * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type ProjectCreationHost = Pick<SessionCore, 'emit' | 'onEvent' | 'store'> & {
   readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>

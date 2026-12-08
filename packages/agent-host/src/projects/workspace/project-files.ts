@@ -28,7 +28,7 @@ import { pathParts } from '../../dev-services/path-guard.js'
 import type { Store } from '../../dev-services/store.js'
 
 /**
- * What a project's git panel, file tree and file operations reach of the session manager (#1143). Injected, so this
+ * What a project's git panel, file tree and file operations reach of the sessions (#1143). Injected, so this
  * module never imports `sessions/`: the manager answers each with what it holds, read when called, never kept.
  */
 export type ProjectFilesHost = {
