@@ -116,8 +116,12 @@ export type TurnContinueHost = {
   settings(): Record<StopCause, boolean>
   /** Whether the tool's API answers at all now: any response counts, no answer within a few seconds does not. Never throws */
   reachable(tool: ToolName): Promise<boolean>
-  /** Continues the turn through Centralu's channel with the note; sends nothing when the wait no longer stands by then; throws when the tool does not take it */
-  send(sessionId: string, note: ContinueNote, gate: RetrySend): Promise<void>
+  /** Sends a turn through Centralu's channel (`SessionEvents.deliverMail`); throws when the tool does not take it */
+  deliverMail(sessionId: string, input: { text: string; quiet: boolean; line: string; label: string; skipLine(): boolean }, gate: { leaving(): boolean; atRest(): boolean }): Promise<void>
+  /** The host is leaving for an update, which says an update's continued turn itself */
+  leavingForUpdate(): boolean
+  /** The send found the session no longer at rest: stopped or taken over while it waited (`MailNotAtRest`) */
+  notAtRest(err: unknown): boolean
   /** An event of the session, as if its tool had said it */
   note(e: NormalizedEvent): void
   /** The session's interruption changed outside an event of its: stored and said to the windows */
@@ -167,6 +171,26 @@ export class TurnContinue {
   private lastTick = 0
 
   constructor(private readonly host: TurnContinueHost) {}
+
+  /** Continues the turn through Centralu's channel with the note: sent only while the wait still stands (a Stop or a message of the person's takes it away, even while a restart is waited out) */
+  private send(id: string, note: ContinueNote, gate: RetrySend): Promise<void> {
+    const skipLine = () => !note.line || (note.cause === 'update' && this.host.leavingForUpdate())
+    return this.host
+      .deliverMail(id, { text: note.text, quiet: false, line: note.line, label: note.label, skipLine }, {
+        leaving: () => this.host.leaving(),
+        // The last check before the tool is given the note (deliverMail asks it once, right before): passed, the turn is the tool's
+        atRest: () => {
+          // A held retry continues a turn that is still running; a stop's continue starts one at rest; an update's gate says both itself
+          const stands = gate.live() && (note.cause === 'update' || inTurn(this.host.meta.get(id)?.state ?? 'idle') === (note.cause === 'overloaded'))
+          if (stands) gate.handed()
+          return stands
+        },
+      })
+      // Stopped or taken over while it waited: nothing was sent, and nothing failed
+      .catch((err: unknown) => {
+        if (!this.host.notAtRest(err)) throw err
+      })
+  }
 
   /**
    * An error the tool sent, and the event that goes through the host in its place. Not an overloaded one, or one that ends
@@ -498,7 +522,7 @@ export class TurnContinue {
     // The one gate, read right before the note is handed: the wait still stands and its setting is still on (it can go off while a dormant session wakes)
     const live = () => standing() && this.host.settings()[w.cause]
     try {
-      await this.host.send(id, { cause: w.cause, ...CONTINUE_NOTES[w.cause] }, {
+      await this.send(id, { cause: w.cause, ...CONTINUE_NOTES[w.cause] }, {
         live,
         // Handed: the stored wait goes before the tool has it, so a host that starts after this one does not continue the turn again
         handed: () => {
@@ -569,7 +593,7 @@ export class TurnContinue {
     let handed = false
     const note = { cause: 'update' as const, text: this.host.updates.updateNote(w.turn, w.stopped), line: w.turn ? UPDATE_CONTINUE_LINE : UPDATE_TASKS_LINE, label: 'update' }
     try {
-      await this.host.send(id, note, {
+      await this.send(id, note, {
         live,
         handed: () => {
           handed = true
@@ -605,7 +629,7 @@ export class TurnContinue {
     const live = () => this.held.get(id) === w
     try {
       if (!this.host.running(id)) throw new Error('the session has no process left to continue it in')
-      await this.host.send(id, { cause: 'overloaded', ...CONTINUE_NOTES.overloaded }, { live, handed: () => { w.phase = 'handed' } })
+      await this.send(id, { cause: 'overloaded', ...CONTINUE_NOTES.overloaded }, { live, handed: () => { w.phase = 'handed' } })
     } catch (err) {
       // Cancelled meanwhile (a Stop, a message, another end): nothing is owed
       if (!live()) return

@@ -134,10 +134,12 @@ function engine(n: number) {
     updates: { updateNote },
     texts: SESSION_TEXTS, meta, writeSession: new SessionTable().writeSession, leaving: () => false, compactTurn: () => false, running: () => true, settings: () => ({ network: true, limit: true }), reachable: async () => true,
     note: () => {}, changed: () => {}, updateStep: (c, step) => void steps.push(`${c.sessionId}:${step}`),
-    send: async (id, _note, gate) => {
+    deliverMail: async (id, _input, o) => {
       sent.push(id)
-      if (gate.live()) gate.handed()
+      o?.atRest()
     },
+    leavingForUpdate: () => false,
+    notAtRest: () => false,
   })
   const ids = Array.from({ length: n }, (_, i) => `s${i}`)
   for (const id of ids) meta.set(id, { id, state: 'idle' } as SessionInfo)

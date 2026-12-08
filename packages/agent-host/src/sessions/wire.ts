@@ -36,7 +36,6 @@ import { askChange } from './change-card.js'
 import { levelsAllowed } from './levels.js'
 import type { AgentAdapter, LinkedSessions, SessionHandle, SessionReads } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import { inTurn } from '../idle.js'
 import type { UpdateResumeFolder } from '../updates/port.js'
 import type { SystemEnd } from '../lifecycle/system-end.js'
 import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
@@ -678,25 +677,9 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       emit({ type: 'interruption', sessionId: m.id, interruption: m.interruption ?? null })
     },
     updateStep: (cut, step, err) => tenure.updateStep(cut, step, err),
-    // Through Centralu's channel: sent only while the wait still stands (a Stop or a message of the person's takes it away, even while a restart is waited out)
-    send: (id, note, gate) => {
-      const skipLine = () => !note.line || (note.cause === 'update' && tenure.leavingForUpdate())
-      return events
-        .deliverMail(id, { text: note.text, quiet: false, line: note.line, label: note.label, skipLine }, {
-          leaving: () => tenure.disposing,
-          // The last check before the tool is given the note (deliverMail asks it once, right before): passed, the turn is the tool's
-          atRest: () => {
-            // A held retry continues a turn that is still running; a stop's continue starts one at rest; an update's gate says both itself
-            const stands = gate.live() && (note.cause === 'update' || inTurn(meta.get(id)?.state ?? 'idle') === (note.cause === 'overloaded'))
-            if (stands) gate.handed()
-            return stands
-          },
-        })
-        // Stopped or taken over while it waited: nothing was sent, and nothing failed
-        .catch((err: unknown) => {
-          if (!(err instanceof modules().mail.MailNotAtRest)) throw err
-        })
-    },
+    deliverMail: (...a) => events.deliverMail(...a),
+    leavingForUpdate: () => tenure.leavingForUpdate(),
+    notAtRest: (err) => err instanceof modules().mail.MailNotAtRest,
   })
   const assistantSlot = wireAssistant({ host: parts })
 
