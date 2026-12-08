@@ -4,10 +4,10 @@
  */
 import { createRequire } from 'node:module'
 import { APP_SLUG, errorMessage, isNewerVersion, REGISTRY_UNREACHABLE } from '@cc/protocol'
-import { HOST_PLATFORM, installedCopyPath, installedCopyVersionSource, npmMachine, type Platform } from './os.js'
-import { resolveCommand, type ToolLaunch } from './tool-launch.js'
-import { execText, execTextSync } from './os/exec.js'
-import { realOs } from './os/real.js'
+import { HOST_PLATFORM, installedCopyPath, installedCopyVersionSource, npmMachine, type Platform } from '../os.js'
+import { resolveCommand, type ToolLaunch } from '../tool-launch.js'
+import { execText, execTextSync } from '../os/exec.js'
+import { realOs } from '../os/real.js'
 
 const { files } = realOs()
 const join = (...parts: string[]) => realOs().paths.path.join(...parts)

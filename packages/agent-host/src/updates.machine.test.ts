@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
-import { hostUpdateService, UpdateService } from './updates.js'
-import { OFFLINE_UPDATES_ENV } from './updates-machine.js'
-import { TEST_HOST_ENV } from './updates.test-helpers.js'
+import { hostUpdateService, UpdateService } from './updates/updates.js'
+import { OFFLINE_UPDATES_ENV } from './updates/updates-machine.js'
+import { TEST_HOST_ENV } from './updates/updates.test-helpers.js'
 import { SCRIPT_HOST_ENV } from '../scripts/host-client.mjs'
 
 /** What reached the machine through the process runner (a process the service started), the folder the installed copy is taken to be in, and the version a program that reads it prints */

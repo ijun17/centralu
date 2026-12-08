@@ -1,5 +1,5 @@
-import { flagSetting, type SettingAccess } from './dev-services/store/settings.js'
-import { isInside, samePath, type OsFamily } from './os/rules.js'
+import { flagSetting, type SettingAccess } from '../dev-services/store/settings.js'
+import { isInside, samePath, type OsFamily } from '../os/rules.js'
 
 export const AUTO_UPDATE_CHECK_KEY = 'updates.auto'
 export const AUTO_APPLY_UPDATES_KEY = 'updates.autoApply'

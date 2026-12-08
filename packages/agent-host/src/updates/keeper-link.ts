@@ -1,6 +1,6 @@
 import { PROTOCOL_VERSION, type HostBuild } from '@cc/protocol'
-import { hostBusy, type ActivitySnapshot } from './idle.js'
-import { tryParseJson } from './kernel/json-value.js'
+import { hostBusy, type ActivitySnapshot } from '../idle.js'
+import { tryParseJson } from '../kernel/json-value.js'
 
 /**
  * What the host tells the keeper, and what it says about its own build (#280, option C step 1).
@@ -35,7 +35,7 @@ export function hostBuild(commit: string, sourceJson: string | undefined): HostB
 }
 
 // The rule itself lives in idle.ts, shared with every decision that waits for a quiet moment (#352)
-export { hostBusy, type ActivitySnapshot } from './idle.js'
+export { hostBusy, type ActivitySnapshot } from '../idle.js'
 
 /** How often the host looks. The keeper's idle limit is 30 minutes, so seconds of lag cost nothing */
 const ACTIVITY_POLL_MS = 5_000

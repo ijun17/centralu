@@ -93,13 +93,13 @@
         "packages/agent-host/src/machines/{autostart,hub-auto,install,ssh-config,update}{,.test}.ts",
         "packages/agent-host/scripts/{dev-build,remote-dev}{,.test}.ts",
         "packages/agent-host/src/preferences/hub-settings.ts",
-        "packages/agent-host/src/lifecycle/update-ended.ts",
-        "packages/agent-host/src/lifecycle/update-ended.test.ts",
-        "packages/agent-host/src/lifecycle/update-resume.ts",
-        "packages/agent-host/src/lifecycle/update-resume.test.ts",
-        "packages/agent-host/src/lifecycle/update-stopped.ts",
-        "packages/agent-host/src/lifecycle/update-stopped.test.ts",
-        "packages/agent-host/src/lifecycle/update-resume.test-helpers.ts",
+        "packages/agent-host/src/updates/update-ended.ts",
+        "packages/agent-host/src/updates/update-ended.test.ts",
+        "packages/agent-host/src/updates/update-resume.ts",
+        "packages/agent-host/src/updates/update-resume.test.ts",
+        "packages/agent-host/src/updates/update-stopped.ts",
+        "packages/agent-host/src/updates/update-stopped.test.ts",
+        "packages/agent-host/src/updates/update-resume.test-helpers.ts",
         "packages/agent-host/src/machines/linked-machine-life.ts",
         "packages/agent-host/src/machines/linked-machine-ops.ts",
         "packages/agent-host/src/machines/links-registry.ts",
@@ -119,15 +119,15 @@
         "packages/agent-host/src/sessions/remote/linked-sessions.ts",
         "packages/agent-host/src/sessions/remote/linked-host.ts",
         "packages/agent-host/src/sessions/remote/linked-reader.test-helpers.ts",
-        "packages/agent-host/src/keeper-link.ts",
-        "packages/agent-host/src/keeper-control.ts",
+        "packages/agent-host/src/updates/keeper-link.ts",
+        "packages/agent-host/src/updates/keeper-control.ts",
         "packages/agent-host/src/lifecycle/**",
         "apps/desktop/src-tauri/keeper/**",
         "packaging/npm/centralu/bin/**",
         "apps/desktop/src-tauri/src/sidecar/**",
         "apps/desktop/src-tauri/src/shell/**",
         "apps/desktop/src-tauri/shell/**",
-        "packages/agent-host/src/update-apply.ts"
+        "packages/agent-host/src/updates/update-apply.ts"
       ],
       "why": "starting, keeping, swapping, updating and stopping hosts and agents, here and on linked machines (keeper, shell, centralu serve, links): bugs show only in the real environment"
     },
@@ -151,7 +151,7 @@
         "packaging/shell/**",
         "packaging/remote-runtime.json",
         "apps/desktop/content-verify/**",
-        "packages/agent-host/src/updates.ts"
+        "packages/agent-host/src/updates/updates.ts"
       ],
       "why": "signed content, releases and updates: what reaches every person's machine, and how it is checked there"
     },

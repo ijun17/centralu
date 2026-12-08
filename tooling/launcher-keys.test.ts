@@ -19,7 +19,7 @@ import { freePort } from './free-port.js'
 import { HostServer } from '../packages/agent-host/src/transport/server.js'
 import { readCredentialFile } from '../packages/agent-host/src/lifecycle/serve-credentials.js'
 import { hostProof } from '../packages/agent-host/src/transport/host-proof.js'
-import { TEST_HOST_ENV } from '../packages/agent-host/src/updates.test-helpers.js'
+import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
 import { hostLinkKey, LINK_AUTH_MARKER, linkAddress, linkPublicKeyOf, linkTranscript, parseLinkPublicKey as hostParse, signLink } from '../packages/agent-host/src/transport/link-keys.js'
 import {
   ensureServeState,

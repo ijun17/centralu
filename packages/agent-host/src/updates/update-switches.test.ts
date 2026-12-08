@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { Store } from './dev-services/store.js'
-import { copySwapMayPrompt } from './os.js'
+import { Store } from '../dev-services/store.js'
+import { copySwapMayPrompt } from '../os.js'
 import { AUTO_APPLY_UPDATES_KEY, AUTO_UPDATE_CHECK_KEY, copyFollowsHost, installsByDefault, updateSwitches, type InstallFacts } from './update-switches.js'
 
 /**

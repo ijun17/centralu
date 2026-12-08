@@ -3,7 +3,7 @@ import { errorMessage, type NormalizedEvent, type SessionInfo, type ToolName } f
 import { LIMIT_NOTE, NETWORK_NOTE, RETRY_NOTE } from '../adapters/input-receipts.js'
 import { RATE_LIMITED, RETRY_LATER_REASONS, SERVER_OVERLOADED, type RetryLaterReason } from '../adapters/overloaded.js'
 import { inTurn } from '../idle.js'
-import { updateNote, type Stopped } from '../lifecycle/update-stopped.js'
+import { updateNote, type Stopped } from '../updates/update-stopped.js'
 import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE } from './interruptions.js'
 import type { SessionTexts } from './session-texts.js'
 import type { SessionCore } from './session-core.js'

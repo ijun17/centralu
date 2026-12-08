@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { OWNERSHIP_FILE, acquireInstanceLock, lockConflictMessage, processStartTime } from './instance-lock.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { TEST_HOST_ENV } from '../updates.test-helpers.js'
+import { TEST_HOST_ENV } from '../updates/updates.test-helpers.js'
 
 /**
  * If two hosts use the same data folder, each carries a different session list while writing to

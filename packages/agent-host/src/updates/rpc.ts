@@ -1,11 +1,11 @@
-import { declare, type Declaration } from '../declare.js'
-import type { WholeHostContext } from '../whole-host.js'
-import { switchedOn, applyAsks } from '../../transport/method-rights.js'
-import { HUB, fields, each, id } from '../../links/routes.js'
+import { declare, type Declaration } from '../rpc/declare.js'
+import type { WholeHostContext } from '../rpc/whole-host.js'
+import { switchedOn, applyAsks } from '../transport/method-rights.js'
+import { HUB, fields, each, id } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
-import { rpcError } from '../../kernel/rpc-error.js'
-import type { AgentVersionService } from '../../agent-versions.js'
-import type { UpdateService } from '../../updates.js'
+import { rpcError } from '../kernel/rpc-error.js'
+import type { AgentVersionService } from './agent-versions.js'
+import type { UpdateService } from './updates.js'
 
 /** The RPC methods of updates (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 

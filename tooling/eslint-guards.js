@@ -756,7 +756,7 @@ const HOST_SRC = 'packages/agent-host/src'
  * The folders of the host's source that guard/comments reads, and those it does not yet (#2355): a folder moves from the second
  * list to the first when its comments have been swept. The unit test requires every folder on disk to be in one of them.
  */
-export const COMMENTS_SWEPT_HOST_FOLDERS = ['adapters', 'apps', 'dev-services', 'keeper', 'kernel', 'lifecycle', 'links', 'machines', 'mail', 'os', 'preferences', 'projects', 'rpc', 'sessions', 'tools', 'transport']
+export const COMMENTS_SWEPT_HOST_FOLDERS = ['adapters', 'apps', 'dev-services', 'keeper', 'kernel', 'lifecycle', 'links', 'machines', 'mail', 'os', 'preferences', 'projects', 'rpc', 'sessions', 'tools', 'transport', 'updates']
 export const COMMENTS_UNSWEPT_HOST_FOLDERS = []
 /** Where guard/comments reads: a folder joins when its comments have been swept (#2355) */
 const COMMENTS_SWEPT = [

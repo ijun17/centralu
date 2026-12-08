@@ -1,8 +1,8 @@
-import type { SessionAppWiring, SessionCore } from './port.js'
-import type { SessionCards } from './cards/index.js'
+import type { SessionAppWiring, SessionCore } from '../sessions/port.js'
+import type { SessionCards } from '../sessions/cards/index.js'
 import { CENTRALU_APPLY, CENTRALU_APPLY_QUESTION } from '@cc/protocol'
-import type { UpdateApplyBroker } from '../update-apply.js'
-import type { UpdateService } from '../updates.js'
+import type { UpdateApplyBroker } from './update-apply.js'
+import type { UpdateService } from './updates.js'
 
 /** The update commands' refusals an agent reads, which the MCP module words (`UPDATES_ASKED_TEXTS`, tools/seat-texts.ts) */
 export type UpdatesAskedTexts = {

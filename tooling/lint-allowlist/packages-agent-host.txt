@@ -143,8 +143,6 @@ packages/agent-host/src/adapters/local-process.ts @typescript-eslint/no-non-null
 packages/agent-host/src/adapters/local-process.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/adapters/surface-read.ts @typescript-eslint/no-non-null-assertion 9
 packages/agent-host/src/adapters/tool-titles.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/agent-versions.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/agent-versions.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/app-secrets.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/apps/app-access.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/apps/app-home-view.test.ts @typescript-eslint/no-base-to-string 1
@@ -205,7 +203,6 @@ packages/agent-host/src/apps/view-host.ts @typescript-eslint/no-unsafe-type-asse
 packages/agent-host/src/apps/view-host.ts @typescript-eslint/unbound-method 1
 packages/agent-host/src/dev-services/store-subagent-trash.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/drain.ts @typescript-eslint/prefer-promise-reject-errors 1
-packages/agent-host/src/keeper-link.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/kernel/cli-version.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/lifecycle/endings.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/agent-host/src/lifecycle/endings.ts @typescript-eslint/no-unsafe-type-assertion 3
@@ -371,4 +368,7 @@ packages/agent-host/src/transport/server.ts @typescript-eslint/no-unsafe-argumen
 packages/agent-host/src/transport/server.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/transport/this-machine.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/transport/this-machine.ts @typescript-eslint/no-unsafe-type-assertion 3
-packages/agent-host/src/update-switches.ts @typescript-eslint/unbound-method 1
+packages/agent-host/src/updates/agent-versions.ts @typescript-eslint/no-non-null-assertion 1
+packages/agent-host/src/updates/agent-versions.ts @typescript-eslint/no-unsafe-type-assertion 1
+packages/agent-host/src/updates/keeper-link.ts @typescript-eslint/no-unsafe-type-assertion 1
+packages/agent-host/src/updates/update-switches.ts @typescript-eslint/unbound-method 1

@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Store, StoreTooNewError, storeTooNewMessage } from './store.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
-import { TEST_HOST_ENV } from '../updates.test-helpers.js'
+import { TEST_HOST_ENV } from '../updates/updates.test-helpers.js'
 
 const dirs: string[] = []
 function storeFile(): string {

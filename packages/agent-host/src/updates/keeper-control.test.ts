@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { PassThrough } from 'node:stream'
 import { bridgeAddress, ControlChannel, viewPort } from './keeper-control.js'
-import { readHandedToken } from './lifecycle/handed-token.js'
-import { bridgeSessionOf } from './transport/bridge-token.js'
+import { readHandedToken } from '../lifecycle/handed-token.js'
+import { bridgeSessionOf } from '../transport/bridge-token.js'
 
 describe('the Codex bridge address (#280 step 3)', () => {
   it('under a keeper is the front door, which outlives this host, and not the host’s own port', () => {

@@ -124,7 +124,7 @@ this build cannot read, and sets a row that is not a list aside, naming it, befo
 
 | Shape | Where | Owner | Parser | Added | Removed | Broken | Tests |
 |---|---|---|---|---|---|---|---|
-| Host build record | `CC_HOST_SOURCE` (keeper to host) | agent-host | `hostBuild` `agent-host/src/keeper-link.ts:21` | ignored | missing keys are left out | the host's own commit only, with no word | `keeper-link.test.ts` |
+| Host build record | `CC_HOST_SOURCE` (keeper to host) | agent-host | `hostBuild` `agent-host/src/updates/keeper-link.ts:21` | ignored | missing keys are left out | the host's own commit only, with no word | `keeper-link.test.ts` |
 | Start status | `shell-status.json` | the window (Rust) | `read_status` `apps/desktop/src-tauri/src/shell/mod.rs:240`, matched by nonce in `start.rs` | ignored | — | treated as no status yet; the start ends with "the shell did not report", which does not name the file | `shell/start/tests.rs` (none for a file that is not JSON) |
 | Keeper record | `keeper.json` | keeper | written for a person and the integration scripts; no build reads it | | | | |
 | Bundle info | `bundle-info.json` next to a host | keeper | `source.rs:69`, `server/host.rs:192` | ignored | — | commit `unknown`, the build time from the file's time, with no word | |

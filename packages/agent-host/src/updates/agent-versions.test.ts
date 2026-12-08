@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, type AgentVersions, type SessionInfo } from '@cc/protocol'
 import { AgentVersionService, restartDecision, type VersionSessions } from './agent-versions.js'
-import type { SessionIdle } from './idle.js'
+import type { SessionIdle } from '../idle.js'
 
 /**
  * Moving sessions to a newly installed agent CLI (#297): the decision as data, and the service's timing with the

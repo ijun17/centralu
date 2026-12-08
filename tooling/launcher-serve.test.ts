@@ -103,8 +103,8 @@ import { freePort } from './free-port.js'
 import { ownProcesses } from '../packages/agent-host/src/process.test-helpers.js'
 import { pwsh7ModulePath } from '../packages/agent-host/src/links/windows-remote.test-helpers.js'
 import { removeTree } from '../packages/agent-host/src/temp-dir.test-helpers.js'
-import { TEST_HOST_ENV } from '../packages/agent-host/src/updates.test-helpers.js'
-import { OFFLINE_UPDATES_ENV } from '../packages/agent-host/src/updates-machine.js'
+import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
+import { OFFLINE_UPDATES_ENV } from '../packages/agent-host/src/updates/updates-machine.js'
 import { METHOD_RIGHTS } from '../packages/agent-host/src/rpc.js'
 
 /**

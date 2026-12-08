@@ -4,7 +4,7 @@ import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protoco
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { alive, fakeAgentCli, goneWithin, helperPid, killLeftovers, ownCli } from '../adapters/fake-agent-cli.test-helpers.js'
 import { spawnLocalAgent, type LocalAgentProcess } from '../adapters/local-process.js'
-import { AgentVersionService } from '../agent-versions.js'
+import { AgentVersionService } from '../updates/agent-versions.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'

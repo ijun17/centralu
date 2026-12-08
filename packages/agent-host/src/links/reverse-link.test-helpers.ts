@@ -23,7 +23,7 @@ import { fixtureGit, namedFolder } from '../temp-dir.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import { recordStartingHub, startedFromHubKey } from './starting-hub.js'
-import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
+import { memoryUpdateFolder } from '../updates/update-resume.test-helpers.js'
 import { hostApps } from '../apps/apps-across.test-helpers.js'
 
 /**

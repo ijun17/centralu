@@ -331,8 +331,8 @@ export const COMMENTS_LEFT = [
   'packages/agent-host/src/transport/limited-token.test.ts',
   'packages/agent-host/src/transport/link-proof.test.ts',
   'packages/agent-host/src/transport/server.test.ts',
-  'packages/agent-host/src/update-apply.test.ts',
-  'packages/agent-host/src/updates.test.ts',
+  'packages/agent-host/src/updates/update-apply.test.ts',
+  'packages/agent-host/src/updates/updates.test.ts',
 ]
 
 /**
@@ -396,7 +396,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/dev-services/store/migrations/v48-v54.ts': 43,
     'packages/agent-host/src/dev-services/store/store-keys.ts': 42,
     'packages/agent-host/src/idle.ts': 44,
-    'packages/agent-host/src/keeper-link.ts': 41,
+    'packages/agent-host/src/updates/keeper-link.ts': 41,
     'packages/agent-host/src/lifecycle/launch-env.ts': 44,
     'packages/agent-host/src/lifecycle/serve-credentials.ts': 37,
     'packages/agent-host/src/lifecycle/start.ts': 36,
@@ -422,7 +422,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/sessions/tool-registry.ts': 41,
     'packages/agent-host/src/sessions/transcript-view.ts': 36,
     'packages/agent-host/src/preferences/ui-preferences.ts': 40,
-    'packages/agent-host/src/update-switches.ts': 41,
+    'packages/agent-host/src/updates/update-switches.ts': 41,
     'packages/core/src/grid/layout.ts': 44,
     'packages/platform/src/ports/fs.ts': 49,
     'packages/platform/src/ports/lifecycle.ts': 55,

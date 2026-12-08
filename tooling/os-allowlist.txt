@@ -311,8 +311,8 @@ packages/agent-host/src/transport/limited-token.test.ts
 packages/agent-host/src/transport/server.test.ts
 packages/agent-host/src/transport/server.ts
 packages/agent-host/src/transport/this-machine.ts
-packages/agent-host/src/updates.test.ts
-packages/agent-host/src/updates.ts
+packages/agent-host/src/updates/updates.test.ts
+packages/agent-host/src/updates/updates.ts
 packages/platform/src/platform.contract.test.ts
 packages/protocol/src/theme.test.ts
 packaging/npm/centralu/bin/centralu.mjs

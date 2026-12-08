@@ -1,5 +1,5 @@
 import { runsOlderCli, type AgentVersions, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
-import type { SessionIdle } from './idle.js'
+import type { SessionIdle } from '../idle.js'
 
 /**
  * Moving sessions to a newly installed agent CLI (#297). Every session runs its own agent process, started from the CLI

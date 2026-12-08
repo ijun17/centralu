@@ -7,17 +7,17 @@ import { APP_VERSION, type UpdateStatus } from '@cc/protocol'
 
 /** The release this build is in these tests: a source tree carries the placeholder 0.0.0-dev (#1501), older than all */
 const RELEASE = '0.1.0-beta.20'
-import { installedCopyVersionSource, npmMachine, type Platform } from './os.js'
-import { resolveCommand } from './tool-launch.js'
+import { installedCopyVersionSource, npmMachine, type Platform } from '../os.js'
+import { resolveCommand } from '../tool-launch.js'
 import { UpdateService, hubUpdatesMachines } from './updates.js'
 import { commandFor, existingCopy, failureDetail, failureLine, platformPackage, readInstalledCopyVersion, runCommand, type GlobalPackage, type LatestResult } from './updates-machine.js'
-import { installedCopyPath } from './os.js'
+import { installedCopyPath } from '../os.js'
 
 /** The global npm package's launcher the fake `npm root -g` finds */
 const LAUNCHER = '/prefix/node_modules/centralu/bin/centralu.mjs'
 const INSTALL: [string, string[]] = ['/host/node', [LAUNCHER, 'install']]
 // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
-import { bundleVersionCommand, installedPaths, TARGETS, targetFor } from '../../../packaging/npm/centralu/bin/platform.mjs'
+import { bundleVersionCommand, installedPaths, TARGETS, targetFor } from '../../../../packaging/npm/centralu/bin/platform.mjs'
 
 /**
  * Checking for and installing app updates (issue #43).
@@ -1312,7 +1312,7 @@ describe('the hub updating its linked machines (hubUpdatesMachines)', () => {
     expect(hubUpdatesMachines({ ...on, current: '0.0.0-dev' })).toBe(false)
     expect(hubUpdatesMachines({ ...on, autoApply: false })).toBe(false)
     expect(hubUpdatesMachines({ ...on, draining: true })).toBe(false)
-    const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8')
+    const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
     expect(main).toContain('autoUpdate: () => hubUpdatesMachines({ build: BUILD, current: APP_VERSION,')
   })
 })

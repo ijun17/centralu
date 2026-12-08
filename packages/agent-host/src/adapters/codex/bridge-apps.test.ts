@@ -13,7 +13,7 @@ import { HostSessionManager } from '../../host-session-manager.js'
 import { FIXTURE_APP } from '../../apps/session-apps.test-helpers.js'
 import { HostServer } from '../../transport/server.js'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../contract.js'
-import { bridgeAddress } from '../../keeper-control.js'
+import { bridgeAddress } from '../../updates/keeper-control.js'
 import { bridgeToken } from '../../transport/bridge-token.js'
 import { bridgePath } from '../bridge-path.js'
 

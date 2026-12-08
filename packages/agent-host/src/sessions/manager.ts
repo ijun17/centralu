@@ -8,7 +8,7 @@ import { wire as wireMachines, type HostMachines, type MachineFlowHost } from '.
 import { wire as wirePreferences, type HostPreferences, type PreferencesFlowHost, type UiPreferenceStore, type UiPreferenceStoreHost } from '../preferences/index.js'
 import { wire as wireProjects, type ProjectCreationHost, type ProjectDeletionHost, type ProjectRegistryHost, type SessionProjects, type TrustFlowHost } from '../projects/index.js'
 import type { WindowRpc } from './window-rpc.js'
-import { UpdatesAsked, type UpdatesAskedHost } from './updates-asked.js'
+import { UpdatesAsked, type UpdatesAskedHost } from '../updates/updates-asked.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 // The MCP module (design §10), plugged in where the sessions module is built: a session's tools over the ports, and the words of a start's facts
 import { localApps, type LocalPortsHost } from './local-ports.js'
@@ -53,7 +53,7 @@ import type { SessionTexts } from './session-texts.js'
 
 import { Store } from '../dev-services/store.js'
 import { inTurn } from '../idle.js'
-import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
+import type { UpdateResumeFolder } from '../updates/update-resume.js'
 import type { SystemEnd } from '../lifecycle/system-end.js'
 import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
 import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './handoff/index.js'

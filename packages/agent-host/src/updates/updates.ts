@@ -1,5 +1,5 @@
 import { APP_NAME, APP_SLUG, APP_VERSION, errorMessage, isNewerVersion, keepsInstalledCopy, type UpdateStatus } from '@cc/protocol'
-import { sleep } from './timing.js'
+import { sleep } from '../timing.js'
 import { wellFormedAtLeast, failureLine, OFFLINE_UPDATES_ENV, offlineUpdateMachine, realUpdateMachine, stderrOf, type UpdateMachine } from './updates-machine.js'
 
 /**

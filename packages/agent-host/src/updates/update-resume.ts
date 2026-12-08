@@ -3,7 +3,7 @@ import { sleepSync } from '../timing.js'
 import { held } from '../os/real.js'
 import { ENDED_MAX_AGE_MS, readEnded, type Ended } from './update-ended.js'
 import { readStopped, type Stopped } from './update-stopped.js'
-import type { UpdateResumeFolder } from './stopped-mark.js'
+import type { UpdateResumeFolder } from '../lifecycle/stopped-mark.js'
 
 /**
  * The turns an update of this machine cut (docs/agent-host/lifecycle/continue-after-update.md "Continuing the turns an update
@@ -17,7 +17,7 @@ import type { UpdateResumeFolder } from './stopped-mark.js'
  * `stopped` rides under the same mark; an older host reads `turns` only. **Each stop writes its own list** under a name no
  * other has (`add`), so no rename goes over a file another process may hold and no list can be taken away by a second stop.
  */
-export type { UpdateResumeFolder } from './stopped-mark.js'
+export type { UpdateResumeFolder } from '../lifecycle/stopped-mark.js'
 
 /** At most this many turns are kept from one list: more sessions than this in a turn at once is no machine this was built for */
 const MAX_TURNS = 1000
