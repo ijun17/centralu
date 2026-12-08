@@ -3,6 +3,8 @@
  * old folder, or one main added before a rebase, fails here until its line is written.
  */
 import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { HOST, MAP, MODULES, foldersOf, isHostCode, isTest, moduleMap } from './modules.js'
@@ -26,6 +28,32 @@ describe('the host modules', () => {
 
   it('put the kernel at its 23 small files, which every layer uses', () => {
     expect(tracked.filter((f) => !isTest(f) && MAP.moduleOf(f) === 'base/kernel')).toHaveLength(23)
+  })
+})
+
+/** A module's wire as its front door offers it: in index.ts, or in the file index.ts passes it on from */
+function wireOf(home: string): string | null {
+  const door = readFileSync(join(ROOT, HOST, home, 'index.ts'), 'utf8')
+  const from = /export \{ wire \} from '\.\/(.+)\.js'/.exec(door)?.[1]
+  const text = from ? readFileSync(join(ROOT, HOST, home, `${from}.ts`), 'utf8') : door
+  return /export function wire(?:<[^>]*>)?\(([^)]*)\)/.exec(text)?.[1] ?? null
+}
+
+describe("each module's wire", () => {
+  // The assembly builds a module with what its port declares (W3): a wire that took a class or another module's inside would hide a coupling
+  it('takes nothing, or one argument of a type its port.ts names', () => {
+    const doors = MODULES.flatMap(({ id, home, open }) => (home && !open && existsSync(join(ROOT, HOST, home, 'index.ts')) ? [{ id, home }] : []))
+    expect(doors.length).toBeGreaterThan(15)
+    const off = doors.flatMap((m) => {
+      const params = wireOf(m.home)
+      if (params === null) return [`${m.id}: no wire`]
+      if (params.trim() === '') return []
+      const type = /^\w+: (\w+)(?:<\w+>)?$/.exec(params.trim())?.[1]
+      const port = readFileSync(join(ROOT, HOST, m.home, 'port.ts'), 'utf8')
+      const named = type !== undefined && (new RegExp(`export type ${type}\\b`).test(port) || new RegExp(`export type \\{[^}]*\\b${type}\\b[^}]*\\}`).test(port))
+      return named ? [] : [`${m.id}: wire(${params})`]
+    })
+    expect(off).toEqual([])
   })
 })
 

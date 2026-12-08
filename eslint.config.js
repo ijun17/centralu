@@ -242,6 +242,25 @@ export default tseslint.config(
     },
   },
   /*
+   * The assembly only calls wire (docs/architecture.md §2): each step of its functions is a const a call makes, a call, or the
+   * return, with no logic of its own; what a function handed to a module does is that module's. Its size is the old
+   * session-manager split's budget (§6.3): 300 lines
+   */
+  {
+    files: [`${HOST}src/assembly.ts`],
+    rules: {
+      'max-lines': ['error', { max: 300, skipBlankLines: false, skipComments: false }],
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'Program > :not(ImportDeclaration, ExportNamedDeclaration)', message: 'The assembly holds its exported wiring functions and types only' },
+        { selector: 'Program > ExportNamedDeclaration > FunctionDeclaration > BlockStatement > :not(VariableDeclaration[kind="const"], ExpressionStatement, ReturnStatement)', message: 'The assembly only calls wire: each step is a const, a call or the return' },
+        { selector: 'Program > ExportNamedDeclaration > FunctionDeclaration > BlockStatement > ExpressionStatement[expression.type!="CallExpression"]', message: 'The assembly only calls wire: a step that is not a const is a call' },
+        { selector: 'NewExpression:not(ArrowFunctionExpression NewExpression)', message: 'The assembly makes nothing itself: a module wire makes it' },
+        { selector: ':matches(AssignmentExpression, UpdateExpression):not(ArrowFunctionExpression *)', message: 'The assembly sets nothing: a value made later goes through a `later` cell (kernel/later.ts)' },
+      ],
+    },
+  },
+  /*
    * The board app reads the time only through its clock (.centralu/apps/project-board/clock.mjs, the review of #1627):
    * a stepped test run moves that clock, and a time read anywhere else would be the system's.
    */
