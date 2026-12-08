@@ -904,7 +904,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
        * while the app was off. A failure here is no reason to block session restore, so it is not
        * awaited.
        */
-      for (const pid of new Set([...meta.values()].filter((s) => s.worktree && s.projectId).map((s) => s.projectId as string))) {
+      for (const pid of new Set([...meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
         merges.checkMergedInBackground(pid)
       }
     },

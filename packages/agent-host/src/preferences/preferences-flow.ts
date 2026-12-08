@@ -511,7 +511,8 @@ export class PreferencesFlow {
     const byId = choices.find((c) => c.id === wanted.toLowerCase())
     if (byId) return byId
     const byName = choices.filter((c) => c.name.toLowerCase() === wanted.toLowerCase())
-    if (byName.length === 1) return byName[0]!
+    const [only, ...more] = byName
+    if (only && more.length === 0) return only
     if (byName.length > 1) return this.texts.severalThemes(wanted, byName.map((c) => c.id))
     return this.texts.noTheme(wanted, choices)
   }

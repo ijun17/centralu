@@ -251,20 +251,13 @@ packages/agent-host/src/machines/install.ts @typescript-eslint/no-non-null-asser
 packages/agent-host/src/machines/install.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/machines/linked-machine-ops.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/machines/linked-machine-ops.ts @typescript-eslint/no-unsafe-type-assertion 6
-packages/agent-host/src/machines/machine-flow.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/machines/ssh-config.ts @typescript-eslint/no-non-null-assertion 13
 packages/agent-host/src/machines/ssh-config.ts @typescript-eslint/no-unsafe-assignment 1
 packages/agent-host/src/machines/ssh-config.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/machines/update.ts @typescript-eslint/no-unsafe-type-assertion 6
 packages/agent-host/src/main.ts @typescript-eslint/no-unsafe-type-assertion 2
-packages/agent-host/src/preferences/preferences-flow.ts @typescript-eslint/no-non-null-assertion 2
-packages/agent-host/src/preferences/preferences-flow.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/preferences/themes.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/projects/project-creation.ts @typescript-eslint/no-unsafe-type-assertion 6
-packages/agent-host/src/projects/trust-flow.ts @typescript-eslint/no-base-to-string 2
-packages/agent-host/src/projects/trust-flow.ts @typescript-eslint/no-non-null-assertion 2
-packages/agent-host/src/projects/trust-flow.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/projects/trust-flow.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/agent-observation.test.ts @typescript-eslint/no-floating-promises 2
 packages/agent-host/src/sessions/agent-session-actions.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/sessions/agent-session-actions.ts @typescript-eslint/no-unnecessary-type-assertion 1
@@ -279,8 +272,6 @@ packages/agent-host/src/sessions/archive/session-trash.ts @typescript-eslint/no-
 packages/agent-host/src/sessions/archive/trash-flow.ts @typescript-eslint/no-unsafe-type-assertion 4
 packages/agent-host/src/sessions/assistant/assistant-proposals.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/sessions/assistant/assistant-seat.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/sessions/assistant/assistant-seat.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/sessions/assistant/assistant-seat.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/sessions/assistant/assistant-slot.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/cards/approval-rules.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/cards/host-cards.test.ts @typescript-eslint/no-unnecessary-type-assertion 4
@@ -310,7 +301,6 @@ packages/agent-host/src/sessions/linked-reports.ts @typescript-eslint/no-unsafe-
 packages/agent-host/src/sessions/machine-asks.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/manager-handoff.test.ts @typescript-eslint/no-unnecessary-type-assertion 4
 packages/agent-host/src/sessions/manager-resume.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/sessions/wire.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/sessions/memory-gate.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/preferences-commands.test.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/agent-host/src/sessions/project-consent.test.ts @typescript-eslint/no-unnecessary-type-assertion 1

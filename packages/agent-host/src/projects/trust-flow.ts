@@ -344,7 +344,7 @@ export class TrustFlow {
       ].join('\n')
       const refused = await this.ask(caller, question, signal, 'changed')
       if (refused) return { ok: false, error: refused }
-      const after = await call('prefs.set', { patch: Object.fromEntries(changed.map((l) => [l.key, patch[l.key]])) as UiPreferencesPatch })
+      const after = await call('prefs.set', { patch: Object.fromEntries(changed.map((l) => [l.key, patch[l.key]])) })
       return { ok: true, text: this.texts.limitsChanged(changed.map((l) => ({ key: l.key, value: l.words(l.value(after)) }))) }
     })
   }
