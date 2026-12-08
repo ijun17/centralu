@@ -10,8 +10,6 @@ Beta. See [where it runs](#where-it-runs).
 Your conversations stay on your machine, in `~/.centralu/store.db`. Nothing is sent
 anywhere. There's no account and nothing to sign into.
 
-[한국어 README](README.ko.md)
-
 ## What you get
 
 Three agents running. One's blocked on a command it wants approved, one finished a
