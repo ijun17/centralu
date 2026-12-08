@@ -181,7 +181,7 @@ describe('a turn the network stopped (#2238)', () => {
 
   it('is not armed with the setting off, and the stop keeps its Continue', async () => {
     const a = host()
-    a.mgr.prefs.setUiPreferences({ continueOnNetwork: false })
+    a.mgr.preferences.store.setUiPreferences({ continueOnNetwork: false })
     const { id, handle } = await cutByNetwork(a)
     expect(a.session(id).interruption).toEqual({ reason: 'network', at: expect.any(Number), detail: NO_DNS })
     online = true
@@ -330,7 +330,7 @@ describe('a turn a usage limit stopped (#1415)', () => {
 
   it('with the setting off it is not armed', async () => {
     const a = host()
-    a.mgr.prefs.setUiPreferences({ continueAfterLimit: false })
+    a.mgr.preferences.store.setUiPreferences({ continueAfterLimit: false })
     const { id, handle } = await started(a)
     handle.emit({ type: 'limit_reached', sessionId: id, resumeAt: new Date(Date.now() + 1000).toISOString() })
     expect(a.session(id).interruption).toMatchObject({ reason: 'limit' })

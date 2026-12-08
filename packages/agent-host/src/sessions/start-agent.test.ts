@@ -233,7 +233,7 @@ describe('starting another agent in the same project', () => {
 
   it('a difficulty with no model set for the tool says which model the child runs on instead (#2350)', async () => {
     const s = await session()
-    w.mgr.prefs.setUiPreferences({ agentModels: { claude: { heavy: { model: 'opus' } } } })
+    w.mgr.preferences.store.setUiPreferences({ agentModels: { claude: { heavy: { model: 'opus' } } } })
     const r = await w.mgr.children.start(s, { task: 'review it', tool: 'codex', difficulty: 'heavy' })
     expect(r).toMatchObject({ ok: true, notice: expect.stringContaining("no heavy model is set for Codex; it runs on Codex's default model") })
     // The person's choice for the difficulty applies on its own tool, and nothing is said
@@ -263,7 +263,7 @@ describe('starting another agent in the same project', () => {
     const option = (id: string, efforts: string[] = ['low', 'high']): ModelOption => ({ id, label: id, efforts, defaultEffort: 'low', tiers: [] })
     beforeEach(() => {
       w.adapters.get('codex')!.listModels = async () => [option('gpt-big', ['low', 'high', 'xhigh']), option('gpt-small')]
-      w.mgr.prefs.setUiPreferences({ agentModels: { codex: { heavy: { model: 'gpt-big', effort: 'xhigh' }, light: { model: 'gpt-small' } } } })
+      w.mgr.preferences.store.setUiPreferences({ agentModels: { codex: { heavy: { model: 'gpt-big', effort: 'xhigh' }, light: { model: 'gpt-small' } } } })
     })
 
     it('starts the person\'s model and effort for that tool and difficulty', async () => {
@@ -282,7 +282,7 @@ describe('starting another agent in the same project', () => {
     })
 
     it('a chosen model the tool no longer lists is refused with the list, and says whose choice it was', async () => {
-      w.mgr.prefs.setUiPreferences({ agentModels: { codex: { heavy: { model: 'gpt-retired' } } } })
+      w.mgr.preferences.store.setUiPreferences({ agentModels: { codex: { heavy: { model: 'gpt-retired' } } } })
       const s = await session()
       const r = await w.mgr.children.start(s, { task: 'design it', tool: 'codex', difficulty: 'heavy' })
       expect(r).toMatchObject({ ok: false, error: expect.stringContaining('has no model "gpt-retired". Its models: gpt-big, gpt-small') })
@@ -291,7 +291,7 @@ describe('starting another agent in the same project', () => {
     })
 
     it('credits the setting only with what the setting chose: its effort, not an effort the caller named', async () => {
-      w.mgr.prefs.setUiPreferences({ agentModels: { codex: { heavy: { model: 'gpt-big', effort: 'turbo' } } } })
+      w.mgr.preferences.store.setUiPreferences({ agentModels: { codex: { heavy: { model: 'gpt-big', effort: 'turbo' } } } })
       const s = await session()
       const own = await w.mgr.children.start(s, { task: 'design it', tool: 'codex', difficulty: 'heavy' })
       expect(own).toMatchObject({ ok: false, error: expect.stringContaining('gpt-big has no effort "turbo"') })
@@ -384,7 +384,7 @@ describe('starting another agent in the same project', () => {
 
   // Design §6: no limit counts the sessions running at once, a warning only; the stored setting of the window holds none
   it('no limit counts the children running at once in a project, whatever the stored setting says', async () => {
-    w.mgr.prefs.setUiPreferences({ agentCeiling: 1 })
+    w.mgr.preferences.store.setUiPreferences({ agentCeiling: 1 })
     const a = await session()
     const b = await session()
     for (let i = 0; i < 6; i++) await startRunning(i % 2 ? a : b, `task ${i}`)

@@ -2720,7 +2720,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
 
     it("asks with the card and runs it under normal where the machine's switch is off, and says why", async () => {
       const { remote, hub, answer, start } = await rig()
-      remote.mgr.prefs.setUiPreferences({ hubAuto: false })
+      remote.mgr.preferences.store.setUiPreferences({ hubAuto: false })
       await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
       const call = start()
       const c = await answer('allow')
@@ -2737,13 +2737,13 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       const u = await ui(hub.port)
       expect(await u.call('machines.hubAuto', { machineId: 'm1' })).toEqual({ state: 'on' })
       expect(await u.call('machines.hubAuto', { machineId: 'm1', allowed: false })).toEqual({ state: 'off' })
-      expect(remote.mgr.prefs.uiPreferences().hubAuto).toBe(false)
+      expect(remote.mgr.preferences.store.uiPreferences().hubAuto).toBe(false)
       await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
       const call = start()
       expect((await answer('allow')).detail).toMatchObject({ preset: 'ask', autoWithheld: 'machine_off' })
       expect(await call).toMatchObject({ ok: true })
       expect(await u.call('machines.hubAuto', { machineId: 'm1', allowed: true })).toEqual({ state: 'on' })
-      expect(remote.mgr.prefs.uiPreferences().hubAuto).toBe(true)
+      expect(remote.mgr.preferences.store.uiPreferences().hubAuto).toBe(true)
     })
 
     // #1273 review: any failure there read as the link being down
@@ -2813,7 +2813,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
       const create = remote.mgr.starts.createSession.bind(remote.mgr.starts)
       vi.spyOn(remote.mgr.starts, 'createSession').mockImplementation(async (...a) => {
-        remote.mgr.prefs.setUiPreferences({ hubAuto: false })
+        remote.mgr.preferences.store.setUiPreferences({ hubAuto: false })
         return create(...a)
       })
       const r = await unasked(start, card)

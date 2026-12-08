@@ -247,7 +247,7 @@ describe('what a session is launched with', () => {
   beforeEach(() => {
     world = managerWorld()
     // The sizes below are worked out at 60%, 30% and 30%: fixed here, so they do not move with the default
-    world.mgr.prefs.setUiPreferences({ autoCompact: { share: 0.6, idleShare: 0.3, nudgeFirst: 0.3 } })
+    world.mgr.preferences.store.setUiPreferences({ autoCompact: { share: 0.6, idleShare: 0.3, nudgeFirst: 0.3 } })
     Object.assign(world.codexAdapter.capabilities, { backgroundTasks: true })
   })
   const create = async () => {

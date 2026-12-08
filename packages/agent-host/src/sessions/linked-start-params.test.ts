@@ -108,7 +108,7 @@ describe('a session a linked computer starts, under the preset it carries (#1273
   it('takes the switch from the hub, and answers it as it now reads', async () => {
     expect(await rpc('host.setHubAuto', { allowed: false })).toEqual({ allowed: false })
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: false })
-    expect(mgr.prefs.uiPreferences().hubAuto).toBe(false)
+    expect(mgr.preferences.store.uiPreferences().hubAuto).toBe(false)
     expect(await rpc('host.setHubAuto', { allowed: true })).toEqual({ allowed: true })
     expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })).toMatchObject({ permissionPreset: 'auto' })
   })

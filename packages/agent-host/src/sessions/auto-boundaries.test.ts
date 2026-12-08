@@ -68,7 +68,7 @@ describe('auto Centralu boundaries (#603)', () => {
     const levelOf = (id: string) => w.mgr.table.listSessions().find((s) => s.id === id)?.level
 
     it('at the default 2 levels, an auto child cannot start agents, and is told why and what to do', async () => {
-      expect(w.mgr.prefs.uiPreferences().agentDepth).toBeUndefined()
+      expect(w.mgr.preferences.store.uiPreferences().agentDepth).toBeUndefined()
       const child = await chainTo(1)
       expect(levelOf(child)).toBe(2)
       expect(await start(child)).toEqual({ ok: false, error: `${atLevel(2)}. Do the work yourself, or say in your reply what is needed; the person can raise the limit.` })
@@ -78,7 +78,7 @@ describe('auto Centralu boundaries (#603)', () => {
 
     // Every value, each against the level right above it and the first one at it
     it.each([1, 2, 3])('at %i below the first, sessions above it start agents and the first one at it is refused', async (limit) => {
-      w.mgr.prefs.setUiPreferences({ agentDepth: limit })
+      w.mgr.preferences.store.setUiPreferences({ agentDepth: limit })
       const above = await chainTo(limit - 1)
       const r = await start(above)
       expect(r).toMatchObject({ ok: true, state: 'working' })
@@ -110,7 +110,7 @@ describe('auto Centralu boundaries (#603)', () => {
     })
 
     it('archiving the middle of a chain does not let the grandchild start agents: its level outlives its parent (#897 review)', async () => {
-      w.mgr.prefs.setUiPreferences({ agentDepth: 2 })
+      w.mgr.preferences.store.setUiPreferences({ agentDepth: 2 })
       const top = await session('auto')
       const middle = await start(top)
       if (!middle.ok) throw new Error(middle.error)
@@ -124,11 +124,11 @@ describe('auto Centralu boundaries (#603)', () => {
     })
 
     it('is read at each call: lowering it refuses the next start, raising it allows it again', async () => {
-      w.mgr.prefs.setUiPreferences({ agentDepth: 3 })
+      w.mgr.preferences.store.setUiPreferences({ agentDepth: 3 })
       const grandchild = await chainTo(2)
-      w.mgr.prefs.setUiPreferences({ agentDepth: 2 })
+      w.mgr.preferences.store.setUiPreferences({ agentDepth: 2 })
       expect(await start(grandchild)).toMatchObject({ ok: false, error: expect.stringContaining(AT_LIMIT) })
-      w.mgr.prefs.setUiPreferences({ agentDepth: 3 })
+      w.mgr.preferences.store.setUiPreferences({ agentDepth: 3 })
       expect(await start(grandchild)).toMatchObject({ ok: true })
     })
   })

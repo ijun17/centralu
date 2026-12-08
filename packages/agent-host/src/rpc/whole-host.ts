@@ -105,6 +105,9 @@ export type RpcMembers = Pick<SessionsModule<SessionTools>, 'apps' | 'archive' |
   readonly usage: HostUsage
 }
 
+/** The host's members the window door is built over: the preferences' store is the handlers' `prefs` */
+export type HostMembers = Omit<RpcMembers, 'prefs'> & { readonly preferences: { readonly store: RpcMembers['prefs'] } }
+
 /** What the handler table is given (docs/architecture.md §2): every declaration names the part of it its handlers reach, and none takes it whole (rpc.test.ts) */
 export type WholeHostContext = RpcServices & RpcMembers & {
   adapters: Map<ToolName, AgentAdapter>

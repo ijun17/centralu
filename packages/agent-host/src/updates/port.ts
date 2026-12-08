@@ -24,5 +24,6 @@ export type HostUpdates = {
   readonly stoppedAtUpdate: typeof stoppedAtUpdate
   readonly updateNote: typeof updateNote
   /** The host's updates, made once by the assembly: its own, the agent CLIs', an agent's "Apply now" */
-  readonly host: typeof updatesHost
+  /** The host's updates, made over this module's `asked` */
+  host(deps: Omit<Parameters<typeof updatesHost>[0], 'asked'>): ReturnType<typeof updatesHost>
 }

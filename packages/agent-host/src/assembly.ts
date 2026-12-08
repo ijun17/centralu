@@ -11,7 +11,7 @@ import { hubSelfId } from './links/self-id.js'
 import { wire as wireApps, type HostApps } from './apps/index.js'
 import { wire as wireMachines, type HostMachines } from './machines/index.js'
 import { wire as wireMail, type SessionMail } from './mail/index.js'
-import { wire as wirePreferences, type HostPreferences, type UiPreferenceStore } from './preferences/index.js'
+import { wire as wirePreferences, type HostPreferences } from './preferences/index.js'
 import { wire as wireProjects, type SessionProjects } from './projects/index.js'
 import { windowHost, type WindowHost } from './rpc/host-runtime.js'
 import { wire as wireSessions } from './sessions/index.js'
@@ -24,7 +24,7 @@ import { SessionTools } from './tools/session-tools.js'
 import { bridgeAddress, viewPort } from './transport/keeper-control.js'
 import { DEFAULT_ALLOWED_ORIGINS, parseAllowedOrigins } from './transport/server.js'
 import { familyOf, installedCopyPath } from './os.js'
-import { wire as wireUpdates, type AgentVersionService, type HostUpdates, type UpdatesAsked } from './updates/index.js'
+import { wire as wireUpdates, type AgentVersionService, type HostUpdates } from './updates/index.js'
 import { wire as wireUsage, type HostUsage } from './usage/index.js'
 
 /** What the host is built with: the sessions module's own, as the MCP module (its words and tools) is plugged in here */
@@ -35,11 +35,7 @@ export type Host = SessionsModule<SessionTools> & {
   readonly projects: SessionProjects
   readonly usage: HostUsage
   readonly preferences: HostPreferences
-  /** The screen's preferences and workspace layout (ui-preferences.ts) */
-  readonly prefs: UiPreferenceStore
   readonly updates: HostUpdates
-  /** An agent's update_centralu: check, install and apply, behind its preset and the person's card (updates-asked.ts) */
-  readonly updatesAsked: UpdatesAsked
   readonly machines: HostMachines
   readonly appsModule: HostApps
   readonly mail: SessionMail
@@ -75,9 +71,7 @@ export function wireHost(deps: HostDeps): Host {
     projects: modules.projects,
     usage: modules.usage,
     preferences: modules.preferences,
-    prefs: modules.preferences.store,
     updates: modules.updates,
-    updatesAsked: modules.updates.asked,
     machines: modules.machines,
     appsModule: modules.apps,
     mail: modules.mail,
@@ -168,7 +162,6 @@ export function assemble(deps: AssembleDeps) {
     family: familyOf(),
     windows: () => door.get().server.clientCount,
     sessions: mgr,
-    asked: mgr.updatesAsked,
     activity,
     drain: deps.drain,
   })
@@ -205,7 +198,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     mailSwitch: mgr.mail,
     onOfferAnswered: (hubs) => apps.backOn({ hubs, answered: () => hostMailbox.across.changed() }),
     tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
-    hubSettings: () => mgr.preferences.hubOffer(mgr.prefs),
+    hubSettings: () => mgr.preferences.hubOffer(mgr.preferences.store),
     autoUpdate: () => hostUpdates.machinesFollow(),
   })
   const { hubs, reverseCalls, links } = linked

@@ -629,7 +629,7 @@ describe('the Assistant', () => {
     const p = await addProject()
     const orc = await mgr.assistantSlot.assistant()
     const projName = ((await rpc('projects.list', {})) as { id: string; name: string }[]).find((x) => x.id === p.id)!.name
-    mgr.prefs.setUiPreferences({ agentModels: { claude: { heavy: { model: 'opus', effort: 'max' } } } })
+    mgr.preferences.store.setUiPreferences({ agentModels: { claude: { heavy: { model: 'opus', effort: 'max' } } } })
 
     await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'hard work', project: projName, difficulty: 'heavy' } })
     expect(adapter.lastOpts).toMatchObject({ model: 'opus', effort: 'max', noCodeIntelligence: true })

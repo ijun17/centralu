@@ -368,7 +368,7 @@ describe('on the session manager (#1492)', () => {
   beforeEach(() => {
     world = managerWorld()
     // The sizes below are read at fixed shares, as in the fake host above
-    world.mgr.prefs.setUiPreferences({ autoCompact: { share: SHARES.share, idleShare: SHARES.idleShare, nudgeFirst: SHARES.nudgeFirst } })
+    world.mgr.preferences.store.setUiPreferences({ autoCompact: { share: SHARES.share, idleShare: SHARES.idleShare, nudgeFirst: SHARES.nudgeFirst } })
   })
   afterEach(async () => {
     await world.mgr.tenure.disposeAll()
@@ -432,10 +432,10 @@ describe('on the session manager (#1492)', () => {
 
   it('says nothing with the notices off, and takes the shares from the preferences', async () => {
     const { id, h } = await session()
-    world.mgr.prefs.setUiPreferences({ autoCompact: { nudge: false } })
+    world.mgr.preferences.store.setUiPreferences({ autoCompact: { nudge: false } })
     request(h, id, 400_000)
     expect(h.nudges).toEqual([])
-    world.mgr.prefs.setUiPreferences({ autoCompact: { nudge: true, nudgeFirst: 0.5 } })
+    world.mgr.preferences.store.setUiPreferences({ autoCompact: { nudge: true, nudgeFirst: 0.5 } })
     request(h, id, 400_000)
     expect(h.nudges).toEqual([])
     request(h, id, 510_000)

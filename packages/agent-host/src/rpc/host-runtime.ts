@@ -12,11 +12,11 @@ import { realOs } from '../os/real.js'
 import { createRpcHandler, METHOD_RIGHTS, ROUTES } from '../rpc.js'
 import { DevTabs } from '../transport/dev-tabs.js'
 import { HostServer, type HostServerOptions } from '../transport/server.js'
-import type { RpcMembers, RpcServices } from './whole-host.js'
+import type { HostMembers, RpcServices } from './whole-host.js'
 
 /** What the window's door is made with */
 export type WindowHostDeps = {
-  members: RpcMembers
+  members: HostMembers
   adapters: Map<ToolName, AgentAdapter>
   /** The services the handlers reach besides those made here */
   services: Omit<RpcServices, 'requests' | 'handover' | 'serveCredentials' | 'devTabs'>
