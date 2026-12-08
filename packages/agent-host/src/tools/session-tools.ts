@@ -1,4 +1,4 @@
-import type { UiPreferenceStore } from '../sessions/ui-preferences.js'
+import type { UiPreferenceStore } from '../preferences/ui-preferences.js'
 import type { AgentTools, AppsPort, LevelsAllowed, SessionCore, SessionsPort } from '../sessions/port.js'
 import { isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { CentraluTools, SessionToolCalls } from '../adapters/contract.js'

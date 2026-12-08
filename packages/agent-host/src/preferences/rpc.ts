@@ -1,11 +1,11 @@
-import { declare, type Declaration } from '../declare.js'
-import type { WholeHostContext } from '../whole-host.js'
-import { prefsWiden } from '../../transport/method-rights.js'
-import { HUB } from '../../links/routes.js'
+import { declare, type Declaration } from '../rpc/declare.js'
+import type { WholeHostContext } from '../rpc/whole-host.js'
+import { prefsWiden } from '../transport/method-rights.js'
+import { HUB } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
-import { rpcError } from '../../kernel/rpc-error.js'
-import { setPreferences } from '../../links/hub-settings.js'
-import type { ThemeFiles } from '../../themes.js'
+import { rpcError } from '../kernel/rpc-error.js'
+import { setPreferences } from './hub-settings.js'
+import type { ThemeFiles } from './themes.js'
 
 /** The RPC methods of preferences (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 

@@ -1,7 +1,7 @@
 import { HIDDEN_CHARS, ASSISTANT_CHANGE, notifyPolicyOf, errorMessage, SessionId, ThemeFileContent, freeThemeId, isPresetThemeId, pickableThemes, formatThemeFile, ThemeId, type ThemeFileEntry, autoCompactOf, listedModel, type AutoCompact, type ModelOption, UiPreferencesPatch, nearestTextSize, type UiPreferences, type UpdateStatus } from '@cc/protocol'
 import type { PreferenceChanges, PreferencesRequest } from '../adapters/contract.js'
-import type { AskChange, LevelsAllowed } from './port.js'
-import { callWindow, issuesOf, type WindowRpc, withWindow } from './window-rpc.js'
+import type { AskChange, LevelsAllowed } from '../sessions/port.js'
+import { callWindow, issuesOf, type WindowRpc, withWindow } from '../sessions/window-rpc.js'
 
 export type { PreferencesRequest }
 

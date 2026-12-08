@@ -76,8 +76,8 @@ function cardedBefore(lines: string[], start: number, at: number): boolean {
  */
 const NAMED_IN_A_VARIABLE: Record<string, { file: string; params: unknown }> = {
   // "Automatic updates" turned on, after its card (preferences-flow.ts, `steps`)
-  'updates.setAuto': { file: 'packages/agent-host/src/sessions/preferences-flow.ts', params: { enabled: true } },
-  'updates.setAutoApply': { file: 'packages/agent-host/src/sessions/preferences-flow.ts', params: { enabled: true } },
+  'updates.setAuto': { file: 'packages/agent-host/src/preferences/preferences-flow.ts', params: { enabled: true } },
+  'updates.setAutoApply': { file: 'packages/agent-host/src/preferences/preferences-flow.ts', params: { enabled: true } },
 }
 
 describe('the limited credential never runs what the Assistant asks the person for (#1405)', () => {

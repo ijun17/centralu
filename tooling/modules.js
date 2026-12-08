@@ -36,7 +36,7 @@ export const MODULES = [
   { id: 'mail', home: 'src/mail/', testDoor: ['src/mail/mail.test-helpers.ts'] },
   { id: 'apps', home: 'src/apps/', also: ['app-runtime/src/'], testDoor: ['src/apps/apps.test-helpers.ts', 'src/apps/apps-across.test-helpers.ts', 'src/apps/session-apps.test-helpers.ts', 'src/apps/external/app-template.test-helpers.ts', 'src/apps/external/test-helpers.ts', 'src/apps/external/zip.test-helpers.ts'] },
   { id: 'machines', home: 'src/machines/', testDoor: ['src/machines/machines.test-helpers.ts'] },
-  { id: 'preferences', home: 'src/preferences/', files: ['src/links/hub-settings.ts', 'src/rpc/preferences/rpc.ts', 'src/sessions/opened-settings.ts', 'src/sessions/preferences-coverage.ts', 'src/sessions/preferences-flow.ts', 'src/sessions/ui-preferences.ts', 'src/themes.ts'] },
+  { id: 'preferences', home: 'src/preferences/' },
   { id: 'updates', home: 'src/updates/', files: ['src/agent-versions.ts', 'src/keeper-control.ts', 'src/keeper-link.ts', 'src/lifecycle/update-ended.ts', 'src/lifecycle/update-resume.ts', 'src/lifecycle/update-stopped.ts', 'src/rpc/updates/rpc.ts', 'src/sessions/updates-asked.ts', 'src/update-apply.ts', 'src/update-switches.ts', 'src/updates-machine.ts', 'src/updates.ts'] },
   { id: 'usage', home: 'src/usage/', files: ['src/rpc/usage/rpc.ts','src/sessions/cache-cost.ts', 'src/sessions/cache-ledger.ts', 'src/sessions/usage-history.ts', 'src/sessions/usage-recorder.ts'] },
   { id: 'terminal', home: 'src/terminal/', files: ['src/dev-services/broker-pty.ts', 'src/dev-services/commands.ts', 'src/dev-services/pty-broker.mjs', 'src/dev-services/pty-slot.ts', 'src/dev-services/strays.ts', 'src/dev-services/terminal.ts', 'src/rpc/terminal/rpc.ts'] },

@@ -3,7 +3,7 @@ import { errorMessage, storeWorkWords, type HubSettingsStamp, type MachineInfo, 
 import { asObj, isObj } from '../kernel/json-value.js'
 import { credentialCheck, verifierOf } from '../lifecycle/serve-credentials.js'
 import { durationText, timeOfDay } from '../timing.js'
-import type { HubSettings } from '../links/hub-settings.js'
+import type { HubSettings } from '../preferences/hub-settings.js'
 import { nodeFloor, type RemoteRuntime } from './install.js'
 import type { LinkDeps, MachineRecord } from '../links/link-deps.js'
 import { LinkedMachineConnection, WAITS_FOR_PERSON } from '../links/linked-machine-connection.js'

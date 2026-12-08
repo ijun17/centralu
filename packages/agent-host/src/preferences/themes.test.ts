@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { THEME_SCHEMA_FILE, themeFileJsonSchema } from '@cc/protocol'
 import { ThemeFiles } from './themes.js'
-import { eventually, SLOW } from '../../../tooling/test-timing.js'
+import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 
 let root: string
 let dir: string

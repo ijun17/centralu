@@ -1,5 +1,5 @@
 import { HUB_PATH_MAX, agentDepthOf, autoCompactOf, type AutoCompact, type HubSettingsStamp, type UiPreferences, type UiPreferencesPatch } from '@cc/protocol'
-import type { UiPreferenceStore } from '../sessions/ui-preferences.js'
+import type { UiPreferenceStore } from './ui-preferences.js'
 
 /**
  * The settings a hub governs on the machines it links: when agents compact (#1376) and how deep agents may start agents

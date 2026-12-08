@@ -421,7 +421,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/sessions/snippet.ts': 40,
     'packages/agent-host/src/sessions/tool-registry.ts': 41,
     'packages/agent-host/src/sessions/transcript-view.ts': 36,
-    'packages/agent-host/src/sessions/ui-preferences.ts': 40,
+    'packages/agent-host/src/preferences/ui-preferences.ts': 40,
     'packages/agent-host/src/update-switches.ts': 41,
     'packages/core/src/grid/layout.ts': 44,
     'packages/platform/src/ports/fs.ts': 49,

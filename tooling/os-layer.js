@@ -104,24 +104,10 @@ export const PLATFORM_MODULES = [
   // The npm launcher's entry: installing and opening the app is a different job on each OS, and its checks name the OS
   // that job is for
   'packaging/npm/centralu/bin/centralu.mjs',
-  // The links and the machines' installs and updates mostly compare a linked machine's platform ('win32-x64'), read from
-  // that machine: data, not this host's OS. This host's own are `tunnel.ts`'s code page and the fake host the links tests write as a program
-  'packages/agent-host/src/links/**',
-  'packages/agent-host/src/machines/autostart.ts',
-  'packages/agent-host/src/machines/autostart.test.ts',
-  'packages/agent-host/src/machines/hub-auto.ts',
-  'packages/agent-host/src/machines/hub-auto.test.ts',
-  'packages/agent-host/src/machines/install.ts',
-  'packages/agent-host/src/machines/install.test.ts',
-  'packages/agent-host/src/machines/ssh-config.ts',
-  'packages/agent-host/src/machines/ssh-config.test.ts',
-  'packages/agent-host/src/machines/update.ts',
-  'packages/agent-host/src/machines/update.test.ts',
-  'packages/agent-host/src/machines/linked-machine-life.ts',
-  'packages/agent-host/src/machines/linked-machine-ops.ts',
-  'packages/agent-host/src/machines/links-registry.ts',
+  // The tunnel reads this Windows host's ANSI code page to decode what a failed ssh prints (`ansiText`)
+  'packages/agent-host/src/links/tunnel.ts',
+  // The installer the hub runs on a linked machine over ssh: there it asks which OS it is on
   'packages/agent-host/src/machines/remote-install.mjs',
-  'packages/agent-host/src/links/hub-settings.ts',
 ]
 
 /**

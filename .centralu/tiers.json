@@ -92,7 +92,7 @@
         "packages/agent-host/src/links/**",
         "packages/agent-host/src/machines/{autostart,hub-auto,install,ssh-config,update}{,.test}.ts",
         "packages/agent-host/scripts/{dev-build,remote-dev}{,.test}.ts",
-        "packages/agent-host/src/links/hub-settings.ts",
+        "packages/agent-host/src/preferences/hub-settings.ts",
         "packages/agent-host/src/machines/linked-machine-life.ts",
         "packages/agent-host/src/machines/linked-machine-ops.ts",
         "packages/agent-host/src/machines/links-registry.ts",

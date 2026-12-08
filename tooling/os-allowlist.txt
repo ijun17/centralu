@@ -218,9 +218,11 @@ packages/agent-host/src/machines/install.ts
 packages/agent-host/src/machines/remote-install.mjs
 packages/agent-host/src/machines/ssh-config.test.ts
 packages/agent-host/src/machines/ssh-config.ts
-packages/agent-host/src/transport/this-machine.ts
 packages/agent-host/src/machines/update.test.ts
 packages/agent-host/src/main.ts
+packages/agent-host/src/preferences/opened-settings.test.ts
+packages/agent-host/src/preferences/themes.test.ts
+packages/agent-host/src/preferences/themes.ts
 packages/agent-host/src/process.test-helpers.ts
 packages/agent-host/src/process.test.ts
 packages/agent-host/src/project-delete-processes.test.ts
@@ -277,7 +279,6 @@ packages/agent-host/src/sessions/manager.test.ts
 packages/agent-host/src/sessions/mcp-apps.test.ts
 packages/agent-host/src/sessions/message-image.test.ts
 packages/agent-host/src/sessions/message-image.ts
-packages/agent-host/src/sessions/opened-settings.test.ts
 packages/agent-host/src/sessions/preferences-commands.test.ts
 packages/agent-host/src/sessions/remote/linked-sessions.test.ts
 packages/agent-host/src/sessions/rules.test.ts
@@ -306,11 +307,10 @@ packages/agent-host/src/sessions/worktree/worktree-sessions.test.ts
 packages/agent-host/src/sessions/worktree/worktree-sessions.ts
 packages/agent-host/src/temp-dir.test-helpers.ts
 packages/agent-host/src/temp-dir.test.ts
-packages/agent-host/src/themes.test.ts
-packages/agent-host/src/themes.ts
 packages/agent-host/src/transport/limited-token.test.ts
 packages/agent-host/src/transport/server.test.ts
 packages/agent-host/src/transport/server.ts
+packages/agent-host/src/transport/this-machine.ts
 packages/agent-host/src/updates.test.ts
 packages/agent-host/src/updates.ts
 packages/platform/src/platform.contract.test.ts

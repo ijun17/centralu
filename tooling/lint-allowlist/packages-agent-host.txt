@@ -1,5 +1,6 @@
 # Type-aware lint findings that predate the rules (#1339): <file> <rule> <count>, one per line, sorted.
 # Lowered by `pnpm lint:tighten`, which also moves a file's lines along a rename git sees; no line may be new or higher than main's.
+packages/agent-host/scripts/dev-build.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/scripts/measure-tools.mts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/scripts/measure-tools.mts @typescript-eslint/no-unsafe-argument 16
 packages/agent-host/scripts/measure-tools.mts @typescript-eslint/no-unsafe-assignment 16
@@ -249,7 +250,6 @@ packages/agent-host/src/log-file.test.ts @typescript-eslint/no-unnecessary-type-
 packages/agent-host/src/log-file.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/log-file.ts @typescript-eslint/no-unsafe-type-assertion 4
 packages/agent-host/src/machines/autostart.ts @typescript-eslint/no-unsafe-type-assertion 2
-packages/agent-host/scripts/dev-build.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/machines/install.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/machines/install.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/machines/linked-machine-ops.ts @typescript-eslint/no-non-null-assertion 2
@@ -258,12 +258,13 @@ packages/agent-host/src/machines/machine-flow.ts @typescript-eslint/no-unsafe-ty
 packages/agent-host/src/machines/ssh-config.ts @typescript-eslint/no-non-null-assertion 13
 packages/agent-host/src/machines/ssh-config.ts @typescript-eslint/no-unsafe-assignment 1
 packages/agent-host/src/machines/ssh-config.ts @typescript-eslint/no-unsafe-type-assertion 3
-packages/agent-host/src/transport/this-machine.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/transport/this-machine.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/machines/update.ts @typescript-eslint/no-unsafe-type-assertion 6
 packages/agent-host/src/main.ts @typescript-eslint/no-unsafe-type-assertion 5
 packages/agent-host/src/main.ts @typescript-eslint/restrict-template-expressions 2
 packages/agent-host/src/main.ts @typescript-eslint/unbound-method 6
+packages/agent-host/src/preferences/preferences-flow.ts @typescript-eslint/no-non-null-assertion 2
+packages/agent-host/src/preferences/preferences-flow.ts @typescript-eslint/no-unsafe-type-assertion 3
+packages/agent-host/src/preferences/themes.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/projects/project-creation.ts @typescript-eslint/no-unsafe-type-assertion 6
 packages/agent-host/src/projects/trust-flow.ts @typescript-eslint/no-base-to-string 2
 packages/agent-host/src/projects/trust-flow.ts @typescript-eslint/no-non-null-assertion 2
@@ -318,8 +319,6 @@ packages/agent-host/src/sessions/manager-resume.test.ts @typescript-eslint/no-un
 packages/agent-host/src/sessions/manager.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/sessions/memory-gate.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/preferences-commands.test.ts @typescript-eslint/no-unnecessary-type-assertion 3
-packages/agent-host/src/sessions/preferences-flow.ts @typescript-eslint/no-non-null-assertion 2
-packages/agent-host/src/sessions/preferences-flow.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/sessions/project-consent.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/remote/linked-sessions.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/remote/linked-sessions.ts @typescript-eslint/no-base-to-string 1
@@ -352,7 +351,6 @@ packages/agent-host/src/sessions/worktree/worktree-sessions.ts @typescript-eslin
 packages/agent-host/src/sessions/worktree/worktree-sessions.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/worktree/worktree-sessions.ts @typescript-eslint/no-unsafe-type-assertion 14
 packages/agent-host/src/temp-dir.test.ts @typescript-eslint/no-unnecessary-type-assertion 2
-packages/agent-host/src/themes.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/timing.ts @typescript-eslint/no-unnecessary-type-assertion 2
 packages/agent-host/src/tool-launch.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/tools/app-guide.ts @typescript-eslint/no-unsafe-type-assertion 1
@@ -371,4 +369,6 @@ packages/agent-host/src/transport/server.ts @typescript-eslint/no-base-to-string
 packages/agent-host/src/transport/server.ts @typescript-eslint/no-misused-promises 1
 packages/agent-host/src/transport/server.ts @typescript-eslint/no-unsafe-argument 1
 packages/agent-host/src/transport/server.ts @typescript-eslint/no-unsafe-type-assertion 2
+packages/agent-host/src/transport/this-machine.ts @typescript-eslint/no-unnecessary-type-assertion 1
+packages/agent-host/src/transport/this-machine.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/update-switches.ts @typescript-eslint/unbound-method 1

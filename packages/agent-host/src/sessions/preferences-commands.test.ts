@@ -6,7 +6,7 @@ import { ASSISTANT_CHANGE, type AgentVersions, type SleepPolicy, type ToolName, 
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { ThemeFiles } from '../themes.js'
+import { ThemeFiles } from '../preferences/themes.js'
 import type { UpdateService } from '../updates.js'
 import type { AgentVersionService } from '../agent-versions.js'
 import { HostSessionManager } from '../host-session-manager.js'

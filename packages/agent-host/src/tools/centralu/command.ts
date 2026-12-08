@@ -7,7 +7,7 @@ import type { CentraluTools, HousekeepingRequest, ProposalAnswer, TrashRequest }
 import { proposalAnswer } from './words.js'
 import type { AppUpkeepRequest } from '../../apps/port.js'
 import type { MachineRequest } from '../../machines/port.js'
-import type { PreferencesRequest } from '../../sessions/preferences-flow.js'
+import type { PreferencesRequest } from '../../preferences/preferences-flow.js'
 import type { TrustRequest } from '../../projects/port.js'
 
 /*
