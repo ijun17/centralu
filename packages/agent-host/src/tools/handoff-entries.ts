@@ -1,6 +1,6 @@
 import type { StoredMessage } from '@cc/protocol'
 import { z } from 'zod'
-import { scriptLabel } from '../mail/script-label.js'
+import { scriptLabel } from '../transport/script-label.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 
 /*

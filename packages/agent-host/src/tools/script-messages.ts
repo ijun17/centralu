@@ -1,6 +1,6 @@
 import { quoted } from '../kernel/quoting.js'
 import { notThePersonsTask } from './app-messages.js'
-import { scriptLabel } from '../mail/script-label.js'
+import { scriptLabel } from '../transport/script-label.js'
 import { notice } from '../kernel/notice.js'
 
 /**

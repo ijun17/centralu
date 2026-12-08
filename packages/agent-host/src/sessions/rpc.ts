@@ -5,7 +5,7 @@ import { session, project, MERGE, sessionInfo, sessionResult, messages, type Scr
 import { isObj } from '../kernel/json-value.js'
 import { RpcMethods } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
-import { scriptLabel } from '../mail/script-label.js'
+import { scriptLabel } from '../transport/script-label.js'
 import type { CallContext } from '../transport/server.js'
 import type { SessionSleeper } from './sleep.js'
 import type { SessionArchive } from './archive/index.js'

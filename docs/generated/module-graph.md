@@ -100,8 +100,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
+| mcp | base/transport | 2 |
 | mcp | machines | 2 |
-| mcp | mail | 12 |
+| mcp | mail | 10 |
 | mcp | preferences | 4 |
 | mcp | projects | 6 |
 | mcp | sessions | 11 |
@@ -146,8 +147,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions | base/link | 4 |
 | sessions | base/os | 10 |
 | sessions | base/store | 8 |
-| sessions | base/transport | 2 |
-| sessions | mail | 11 |
+| sessions | base/transport | 4 |
+| sessions | mail | 9 |
 | sessions | preferences | 2 |
 | sessions | projects | 6 |
 | sessions | projects/workspace | 2 |
@@ -327,7 +328,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | mail | window | 2 |
 | module-front-door | mcp | apps | 16 |
 | module-front-door | mcp | machines | 2 |
-| module-front-door | mcp | mail | 8 |
+| module-front-door | mcp | mail | 6 |
 | module-front-door | mcp | preferences | 4 |
 | module-front-door | mcp | updates | 1 |
 | module-front-door | mcp | usage | 1 |
@@ -343,7 +344,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions | apps | 55 |
 | module-front-door | sessions | assembly | 28 |
 | module-front-door | sessions | machines | 1 |
-| module-front-door | sessions | mail | 28 |
+| module-front-door | sessions | mail | 26 |
 | module-front-door | sessions | mcp | 24 |
 | module-front-door | sessions | preferences | 3 |
 | module-front-door | sessions | updates | 17 |
@@ -455,7 +456,7 @@ other's port is no cycle.
 | mcp | apps | 15 |
 | mcp | base/link | 1 |
 | mcp | machines | 2 |
-| mcp | mail | 6 |
+| mcp | mail | 4 |
 | mcp | preferences | 4 |
 | mcp | projects port | 6 |
 | mcp | sessions | 7 |
@@ -481,7 +482,7 @@ other's port is no cycle.
 | sessions | apps | 15 |
 | sessions | base/link | 13 |
 | sessions | machines | 2 |
-| sessions | mail | 14 |
+| sessions | mail | 12 |
 | sessions | mcp | 2 |
 | sessions | preferences | 6 |
 | sessions | projects port | 9 |

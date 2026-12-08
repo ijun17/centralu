@@ -351,7 +351,7 @@
     "packages/agent-host/src/mail/person.test.ts": 6.4,
     "packages/agent-host/src/mail/reach.test.ts": 1.2,
     "packages/agent-host/src/mail/rules.test.ts": 0,
-    "packages/agent-host/src/mail/script-label.test.ts": 0,
+    "packages/agent-host/src/transport/script-label.test.ts": 0,
     "packages/agent-host/src/mail/starter-elsewhere.test.ts": 0.2,
     "packages/agent-host/src/mail/store-copy-notice.test.ts": 0.2,
     "packages/agent-host/src/os.test.ts": 0,

@@ -1,4 +1,4 @@
-import { scriptLabel } from '../mail/script-label.js'
+import { scriptLabel } from '../transport/script-label.js'
 import { frameField, oneLineText, type SessionInfo, type StoredMessage } from '@cc/protocol'
 import type { TurnProgress } from '../adapters/contract.js'
 import { durationText } from '../timing.js'
