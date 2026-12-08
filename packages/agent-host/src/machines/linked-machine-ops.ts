@@ -54,7 +54,7 @@ export class LinkedMachine extends LinkedMachineLife {
 
   /** An operation the person started keeps retrying on the backoff while it runs, whatever the switch says (#1341) */
   protected override inOperation(): boolean {
-    return this.held || this.busy !== null
+    return this.link.held || this.busy !== null
   }
 
   /**
@@ -275,8 +275,8 @@ export class LinkedMachine extends LinkedMachineLife {
    * commands close. The steps show on the row as the person's do
    */
   followHub(): void {
-    const reachable = this.status === 'connected' || this.status === 'versions_differ'
-    if (this.stopped || this.busy || !reachable || !this.followsHub()) return
+    const reachable = this.link.status === 'connected' || this.link.status === 'versions_differ'
+    if (this.link.stopped || this.busy || !reachable || !this.followsHub()) return
     const version = this.deps.hub.version
     if (this.follow?.version === version && !this.follow.due) return
     if (this.follow?.version !== version) {
@@ -317,7 +317,7 @@ export class LinkedMachine extends LinkedMachineLife {
       }
       return r
     } catch (err) {
-      if (this.follow === f && !this.stopped) {
+      if (this.follow === f && !this.link.stopped) {
         f.failed = errorMessage(err)
         if (f.tries < FOLLOW_TRIES) {
           const ms = this.deps.followRetryMs ?? FOLLOW_RETRY_MS
@@ -389,9 +389,9 @@ export class LinkedMachine extends LinkedMachineLife {
   async revokeCredential(credentialId: string): Promise<MachineInfo> {
     const exec = this.tunnel.exec?.bind(this.tunnel)
     if (!exec) throw linkError(`This computer has no shell on ${this.name} to withdraw a credential`)
-    if (this.endpoint?.line.credential === credentialId) throw linkError(`That is this computer's own credential on ${this.name}, made again at each link`)
-    const r = await exec(revokeCommand(this.record.remote, credentialId))
-    if (r.code === 255) throw linkError(sshFailure(this.record.sshTarget, r.stderr))
+    if (this.link.endpoint?.line.credential === credentialId) throw linkError(`That is this computer's own credential on ${this.name}, made again at each link`)
+    const r = await exec(revokeCommand(this.link.record.remote, credentialId))
+    if (r.code === 255) throw linkError(sshFailure(this.link.record.sshTarget, r.stderr))
     const said = parseRevoke(r.stdout)
     if (said === null) throw linkError(`${this.name} did not say whether it withdrew the credential${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : ''}`)
     // Gone there (now, or before): gone from the row too, also from a line a reconnect read before the revoke landed
@@ -417,7 +417,7 @@ export class LinkedMachine extends LinkedMachineLife {
     const done = this.begin('autostart', action, null)
     let state: MachineAutostartResult['autostart']
     try {
-      const a = await autostartRemote({ exec, spec: this.record.remote, target: this.record.sshTarget }, action)
+      const a = await autostartRemote({ exec, spec: this.link.record.remote, target: this.link.record.sshTarget }, action)
       state = { on: a.on, how: a.how, linger: a.linger }
       this.bootStart = state
       if (on !== undefined) {
@@ -440,7 +440,7 @@ export class LinkedMachine extends LinkedMachineLife {
    * or went down during the call. Any other failure (a timeout, a refusal there) is thrown in its own words (#1273), never passed off as the link being down
    */
   async hubAuto(allowed?: boolean): Promise<HubAuto | 'unreachable'> {
-    const client = this.client
+    const client = this.link.client
     if (!client?.connected) return 'unreachable'
     const ms = this.deps.hubAutoReadMs ?? HUB_AUTO_READ_MS
     try {
@@ -473,11 +473,11 @@ export class LinkedMachine extends LinkedMachineLife {
       return { activity: p.success ? p.data : null, cannot: false }
     }
     const failed = (err: unknown) => ({ activity: null, cannot: /^Unknown method/.test(errorMessage(err)) })
-    if (this.client?.connected) return this.client.call('host.activity', {}).then(read, failed)
-    const e = this.endpoint
+    if (this.link.client?.connected) return this.link.client.call('host.activity', {}).then(read, failed)
+    const e = this.link.endpoint
     // Held only on the minimum (#1143), the protocol is one and the host there answers as it did when the link connected
     const otherProtocol = this.versions !== null && this.versions.hub.protocolVersion !== this.versions.remote.protocolVersion
-    if (!e?.url || otherProtocol || this.held) return Promise.resolve({ activity: null, cannot: true })
+    if (!e?.url || otherProtocol || this.link.held) return Promise.resolve({ activity: null, cannot: true })
     return new Promise((resolve) => {
       let settled = false
       const done = (v: { activity: HostActivity | null; cannot: boolean }) => {
@@ -537,9 +537,9 @@ export class LinkedMachine extends LinkedMachineLife {
   operationRefusal(kind: MachineOperation['kind']): string | null {
     if (!this.deps.installer || !this.tunnel.exec) return `This computer cannot install on ${this.name}`
     if (this.deps.hub.dev && (kind === 'install' || kind === 'update')) {
-      return `A development build is not published, so it cannot be installed on ${this.name}; install the latest release there (${npmInstall(this.record.remote)})`
+      return `A development build is not published, so it cannot be installed on ${this.name}; install the latest release there (${npmInstall(this.link.record.remote)})`
     }
-    if (this.record.remote.command) return `${this.name} runs a command of its own in place of centralu; clear it to use an installed one`
+    if (this.link.record.remote.command) return `${this.name} runs a command of its own in place of centralu; clear it to use an installed one`
     if (this.busy) return `${this.name} is busy with ${this.busy}; wait until it is done`
     const pair = kind === 'rollback' ? this.rollbackPair() : null
     if (typeof pair === 'string') return pair
@@ -579,10 +579,9 @@ export class LinkedMachine extends LinkedMachineLife {
       this.switchUnread = true
       throw linkError(errorMessage(err))
     } finally {
-      const wasHeld = this.held
-      this.held = false
+      const wasHeld = this.link.release()
       done(() => {
-        if (!this.stopped && (wasHeld || this.status !== 'connected')) this.reconnect()
+        if (!this.link.stopped && (wasHeld || this.link.status !== 'connected')) this.link.reconnect()
       })
     }
     // The row as it is now, not as it was mid-operation: it said `updating` after an uninstall (#482)
@@ -591,23 +590,13 @@ export class LinkedMachine extends LinkedMachineLife {
 
   /** What update.ts runs things there with */
   private control(exec: (command: RemoteCommand) => Promise<RemoteRun>, script: string, step: (s: UpdateStep, count?: number) => void): HostControl {
-    const hold = async () => {
-      this.held = true
-      this.clearRetry()
-      // An opening already under way finishes first: it may be about to start a host of its own
-      await this.opening?.catch(() => undefined)
-      this.clearRetry()
-      this.client?.close()
-      this.client = null
-      this.setStatus('updating', null)
-    }
     return {
       exec,
-      spec: this.record.remote,
-      target: this.record.sshTarget,
+      spec: this.link.record.remote,
+      target: this.link.record.sshTarget,
       machine: this.name,
       script,
-      hold,
+      hold: () => this.link.hold(),
       step,
       ...(this.deps.switchPollMs === undefined ? {} : { pollMs: this.deps.switchPollMs }),
       ...(this.deps.switchFollowMs === undefined ? {} : { followMs: this.deps.switchFollowMs }),
@@ -626,8 +615,8 @@ export class LinkedMachine extends LinkedMachineLife {
     const found = problem.found ?? nodeThere
     const why = { name: this.name, found, floor: floor ?? '', kind: problem.kind }
     const report = (reason: string | null) => {
-      this.setStatus('not_running', reason === null ? `Centralu could not be started on ${this.name}: ${problem.message}` : updateNodeSentence({ ...why, reason }))
-      this.retryLater()
+      if (reason === null) this.notStarted(problem.message)
+      else this.link.cannotStart(updateNodeSentence({ ...why, reason }))
       return false
     }
     const installer = this.deps.installer
@@ -636,7 +625,7 @@ export class LinkedMachine extends LinkedMachineLife {
     if (!floor || this.switchTried || this.installed?.managed || (problem.kind === 'crashed' && found !== null && !belowFloor(found, floor))) return report(null)
     if (!installer || !this.tunnel.exec) return report('this computer installs nothing')
     if (this.deps.hub.dev) return report('this development build is not published')
-    if (this.record.remote.command) return report('it runs a command of its own in place of centralu')
+    if (this.link.record.remote.command) return report('it runs a command of its own in place of centralu')
     if (this.removedByPerson) return report('it was removed from there on request, and is not put back unasked')
     // An install the person started waits for itself; this one does not count as tried
     if (this.busy) return report(`${this.busy} is running there, and this computer waits for it`)
@@ -651,6 +640,6 @@ export class LinkedMachine extends LinkedMachineLife {
     }
     this.switched = { note: switchedSentence({ ...why, node: result.current.node }) }
     this.deps.log?.(`[links] ${this.name}: ${this.switched.note}`)
-    return !this.stopped
+    return !this.link.stopped
   }
 }

@@ -7,6 +7,9 @@ import type { HubSettings } from '../preferences/port.js'
 import { nodeFloor, type RemoteRuntime } from './install.js'
 import type { LinkDeps, MachineRecord } from '../links/link-deps.js'
 import { LinkedMachineConnection, WAITS_FOR_PERSON } from '../links/linked-machine-connection.js'
+import type { PendingProjectDeletes } from '../links/pending-project-deletes.js'
+import type { Qualifier } from '../links/qualifier.js'
+import type { RoutedMachine } from '../links/router.js'
 import { ownHubLabel } from '../links/machine-ids.js'
 import { belowFloor, NodeTooOld } from '../links/node-floor.js'
 import type { RegistryOptions } from '../links/registry.js'
@@ -18,7 +21,8 @@ import { DAY_MS } from '../kernel/time-constants.js'
 
 /**
  * A linked machine's life over its link (linked-machine-connection.ts), which knows no machine: its credentials there, starting a host
- * there, this hub's offer, the switches of version there and the version gate. `LinkedMachine` (linked-machine-ops.ts) extends this
+ * there, this hub's offer, the switches of version there and the version gate. It makes the link and drives it, and the link tells it
+ * of its steps (`LinkSteps`). `LinkedMachine` (linked-machine-ops.ts) extends this
  */
 
 /** The connection line's `install`, as the row shows it; null when the remote did not say */
@@ -111,8 +115,11 @@ export type LinkInstaller = {
   nodeDist?: string
 }
 
-export abstract class LinkedMachineLife extends LinkedMachineConnection {
-  protected declare readonly deps: MachineDeps
+export abstract class LinkedMachineLife implements RoutedMachine {
+  /** The link this life drives */
+  readonly link: LinkedMachineConnection
+  /** The version pair the person accepted (`acceptVersions`), as the registry keeps it */
+  private acceptedVersions: string | null
   protected versions: MachineVersions | null = null
   /** The host this link started there, if it did (owner decision 7, plan §10.9) */
   protected hostStarted: (HostStart & { at: number }) | null = null
@@ -219,8 +226,27 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
   /** The floor could not be read from this host once already; said once in the log */
   private floorUnreadable = false
 
-  constructor(record: MachineRecord, tunnel: Tunnel, deps: MachineDeps) {
-    super(record, tunnel, deps)
+  constructor(
+    { acceptedVersions, ...record }: MachineRecord,
+    protected readonly tunnel: Tunnel,
+    protected readonly deps: MachineDeps,
+  ) {
+    this.link = new LinkedMachineConnection(record, tunnel, deps, {
+      info: () => this.info(),
+      inOperation: () => this.inOperation(),
+      stoppedThere: () => this.stoppedThere(),
+      hostThere: (endpoint, readsOnly) => this.hostThere(endpoint, readsOnly),
+      opensWith: (endpoint) => this.opensWith(endpoint),
+      admits: (remote) => this.admits(remote),
+      notReached: () => this.notReached(),
+      refusedHere: (refusal, client) => this.refusedHere(refusal, client),
+      hello: () => this.hello(),
+      stayedUp: () => this.stayedUp(),
+      linkUp: (client) => this.linkUp(client),
+      connected: () => this.connectedNow(),
+      heard: (raw) => this.heard(raw),
+    })
+    this.acceptedVersions = acceptedVersions
     // What the person withdrew from the row before this run (#1712), while the host there could still hold a record of it
     for (const [credential, at] of Object.entries(record.revoked ?? {})) {
       if (Date.now() - at >= REVOKED_KEPT_MS) continue
@@ -228,6 +254,94 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
       this.revokedHere.add(credential)
     }
   }
+
+  // ── What the router and the readers ask of the link (`RoutedMachine`) ──────────────────
+
+  get id(): string {
+    return this.link.id
+  }
+  get name(): string {
+    return this.link.name
+  }
+  get q(): Qualifier {
+    return this.link.q
+  }
+  get pendingDeletes(): PendingProjectDeletes {
+    return this.link.pendingDeletes
+  }
+  get reachable(): boolean {
+    return this.link.reachable
+  }
+  get waitsForPerson(): boolean {
+    return this.link.waitsForPerson
+  }
+  get attemptUnderWay(): boolean {
+    return this.link.attemptUnderWay
+  }
+  get callWindowMs(): number {
+    return this.link.calls.callWindowMs
+  }
+  get whyDown(): string | null {
+    return this.link.calls.whyDown
+  }
+  call(method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<unknown> {
+    return this.link.call(method, params, timeoutMs, signal)
+  }
+  lastKnown(kind: 'sessions' | 'projects'): unknown[] | null {
+    return this.link.mirror.lastKnown(kind)
+  }
+  observe(kind: 'sessions' | 'projects', list: unknown[]): void {
+    this.link.mirror.observe(kind, list)
+  }
+  hides(session: unknown): boolean {
+    return this.link.mirror.hides(session)
+  }
+  unshown(sessionId: string): unknown {
+    return this.link.mirror.unshown(sessionId)
+  }
+  allUnshown(): unknown[] {
+    return this.link.mirror.allUnshown()
+  }
+  settled(): Promise<void> {
+    return this.link.calls.settled()
+  }
+  reachForCall(): Promise<void> {
+    return this.link.calls.reachForCall()
+  }
+  continuesCutTurns(): boolean {
+    return this.link.continuesCutTurns()
+  }
+
+  // ── The link's life, as the registry runs it ───────────────────────────────────────────
+
+  start(): void {
+    this.link.start()
+  }
+  setAutoReconnect(on: boolean): void {
+    this.link.setAutoReconnect(on)
+  }
+  openForOperation(): void {
+    this.link.openForOperation()
+  }
+  async stop(): Promise<void> {
+    await this.link.stop()
+  }
+
+  /** An install, update or other operation the person started is running: its retries are part of it */
+  protected inOperation(): boolean {
+    return this.link.held
+  }
+
+  /** No host could be started there: the row says why, in the machine's words, and the line is read again on the backoff */
+  protected notStarted(why: string): void {
+    this.link.cannotStart(`Centralu could not be started on ${this.name}: ${why}`)
+  }
+
+  /** The link has just connected, its hello and lists read; `LinkedMachine` looks at the versions then (#1508) */
+  protected connectedNow(): void {}
+
+  /** The link has just been held at `versions_differ` (`check`); `LinkedMachine` looks at the versions then (#1143) */
+  protected heldNow(): void {}
 
   /**
    * Why the link starts no host there just now, or null (#1143): the person stopped it there, or the link reached its
@@ -237,9 +351,10 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
     return this.heldBack
   }
 
+  /** The machine's row: the link's part and this life's */
   info(): MachineInfo {
     return {
-      ...this.linkInfo(),
+      ...this.link.linkInfo(),
       versions: this.versions,
       hostStarted: this.hostStarted,
       install: this.installed,
@@ -257,10 +372,10 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
    * row says when this hub's own is gone from the list (something paired under its label, or withdrew it)
    */
   private otherCredentials(): Pick<MachineInfo, 'otherCredentials' | 'otherCredentialsMore' | 'ownCredentialGone' | 'credentialFileUnreadable'> {
-    const line = this.endpoint?.line
+    const line = this.link.endpoint?.line
     const all = this.credentials ?? line?.others ?? null
     const credentialFileUnreadable = this.fileUnreadable
-    const connected = this.status === 'connected'
+    const connected = this.link.status === 'connected'
     // Told by the host over this link; shown also while the link is away. Withdrawn once a read has answered and does not list it, held until then (#1712)
     const told = this.reportedUsed.filter((r) => (r.settled || !connected) && !this.revokedHere.has(r.credential.id)).map((r) => (r.answered ? r.credential : withoutGone(r.credential)))
     if (!connected || !line || !all) {
@@ -292,7 +407,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
   private forgetRevoked(known: ReadonlySet<unknown>, listed: readonly RemoteCredential[], readStartedAt: number): void {
     let changed = false
     for (const [credential, at] of this.revokedAt) {
-      if (at >= readStartedAt || known.has(credential) || listed.some((c) => c.id === credential) || this.endpoint?.line.others?.some((c) => c.id === credential)) continue
+      if (at >= readStartedAt || known.has(credential) || listed.some((c) => c.id === credential) || this.link.endpoint?.line.others?.some((c) => c.id === credential)) continue
       this.revokedAt.delete(credential)
       this.revokedHere.delete(credential)
       changed = true
@@ -365,7 +480,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
     const nonce = typeof o.nonce === 'string' && o.nonce.length >= 8 && o.nonce.length <= 64 ? o.nonce : null
     const check = typeof o.check === 'string' && o.check.length <= 64 ? o.check : null
     const c = credentialsOf([{ ...o, gone: true }])?.[0]
-    if (!c || !nonce || !check || this.stopped) return
+    if (!c || !nonce || !check || this.link.stopped) return
     const mine = this.pairedHere.get(c.id)
     // Past this line it is not the secret this hub holds under that id, so not the credential this link is open with (`own: false`)
     if (mine && check === credentialCheck(mine, nonce)) return
@@ -424,14 +539,14 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
       if (this.readCredentials === read) this.readCredentials = null
     }
     const read = async (): Promise<void> => {
-      if (this.client !== client || !client.connected) return stop()
+      if (this.link.client !== client || !client.connected) return stop()
       const startedAt = Date.now()
       // What the host told this hub of before this read was asked is in its answer (#1712)
       const told = this.reportSeq
       try {
         const nonce = randomBytes(16).toString('base64url')
         const r = asObj(await client.call('host.credentials', { nonce }))
-        if (this.client !== client) return
+        if (this.link.client !== client) return
         // Each entry's check read now, with this read's nonce: which are the secrets this hub holds (`own`), kept with the entry
         const listed = this.ownOf(credentialsOf(r.credentials), nonce)
         // Unreadable there (#1405): the last list stands, and the row says the file cannot be read
@@ -481,7 +596,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
   protected offerAsks(client: RemoteClient): Promise<void> {
     const offered = this.offerOnce(client)
     // Every offer on this connection, a connect's or a switch's, is the one a call that needs the machine waits on (`offerAnswered`)
-    if (this.client === client) {
+    if (this.link.client === client) {
       this.offering = offered
       this.offerWait = null
     }
@@ -493,19 +608,19 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
     const label = ownHubLabel(this.deps)
     if (!self || !label) return
     // Not known on this connection until the machine answers: mail owed to it waits for the answer, never reads as a machine that takes none
-    if (this.client === client) this.mailBack = undefined
+    if (this.link.client === client) this.mailBack = undefined
     try {
       const answer = await client.call('host.hubOffer', { hub: { ...self, label }, ...(this.deps.hubMail ? { mail: true, you: this.id } : {}), ...(this.deps.hubApps ? { apps: true } : {}) })
-      if (this.client === client) this.mailBack = isObj(answer) && answer.mail === true
-      if (this.client === client) this.appsBack = isObj(answer) && answer.apps === true
+      if (this.link.client === client) this.mailBack = isObj(answer) && answer.mail === true
+      if (this.link.client === client) this.appsBack = isObj(answer) && answer.apps === true
       // How its mail names its own sessions, which the hub's Tasks reads in its own terms (#2268)
-      if (this.client === client) this.q.mail = { hub: self.id, own: isObj(answer) && typeof answer.host === 'string' ? answer.host : null, computer: () => this.name }
+      this.link.mailTermsAnswered(client, { hub: self.id, own: isObj(answer) && typeof answer.host === 'string' ? answer.host : null, computer: () => this.name })
     } catch {
       // This connection was not told: neither side calls the other's mail or apps on it
-      if (this.client === client) this.appsBack = false
-      if (this.client === client) this.mailBack = false
+      if (this.link.client === client) this.appsBack = false
+      if (this.link.client === client) this.mailBack = false
     }
-    if (this.client !== client) return
+    if (this.link.client !== client) return
     // Whatever it said: mail owed to it goes now, or is settled by its answer (one that takes no mail drops a notice), never left for a later change
     this.deps.onOfferAnswered?.(this.id)
   }
@@ -515,7 +630,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
    * wakes and judges its sessions from them. Said at every connect and when one changes here, so the machine applies what the
    * person set here. Best effort: the next connect tells it again
    */
-  async offerHubSettings(client: RemoteClient | null = this.client): Promise<void> {
+  async offerHubSettings(client: RemoteClient | null = this.link.client): Promise<void> {
     const offer = this.deps.hubSettings?.()
     if (!offer || !client?.connected) return
     try {
@@ -531,7 +646,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
    */
   async withdrawOffer(): Promise<void> {
     const self = this.deps.hubSelf?.()
-    const client = this.client
+    const client = this.link.client
     if (!self || !client || !this.reachable || (!this.deps.hubMail && !this.deps.hubApps)) return
     await client.call('host.hubOffer', { hub: self }).catch(() => {})
   }
@@ -570,19 +685,19 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
     return this.appsBack
   }
 
-  /** The person's Start (`LinkedMachineConnection.connect`): the next start there goes ahead even where they stopped it or the link stopped starting them */
-  override connect(opts: { start?: boolean; keepBackoff?: boolean } = {}): void {
+  /** The person's Start: the next start there goes ahead even where they stopped it or the link stopped starting them */
+  connect(opts: { start?: boolean; keepBackoff?: boolean } = {}): void {
     if (opts.start !== false) {
       this.startAsked = true
       this.autoStarts = []
       this.restartsSpent = false
     }
-    super.connect(opts)
+    this.link.connect(opts)
   }
 
-  override async disconnect(why?: string): Promise<void> {
+  async disconnect(why?: string): Promise<void> {
     this.startAsked = false
-    await super.disconnect(why)
+    await this.link.disconnect(why)
   }
 
   /** The person chose to connect without aligning versions (plan §4); only meaningful when compatible */
@@ -590,9 +705,9 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
     if (!this.versions?.compatible) return
     const key = acceptanceKey(this.versions.hub, this.versions.remote)
     this.deps.registry.setAcceptedVersions(this.id, key)
-    this.record = { ...this.record, acceptedVersions: key }
+    this.acceptedVersions = key
     this.versions = { ...this.versions, accepted: true }
-    this.reconnect()
+    this.link.reconnect()
   }
 
   /** Installs the pinned Node there when the one there is too old (`LinkedMachine.switchNode`); true when it did */
@@ -600,7 +715,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
 
   // ── The link's steps ────────────────────────────────────────────────────────────────────
 
-  protected stoppedThere(): string | null {
+  private stoppedThere(): string | null {
     return this.startAsked ? null : this.heldBack
   }
 
@@ -609,7 +724,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
    * the consent (§3.2), so nobody is asked; the row and host.log say it happened. Once per opening:
    * a start that did not take is reported and retried with the backoff, not in a loop.
    */
-  protected async hostThere(found: Endpoint, readsOnly: boolean): Promise<Endpoint | null> {
+  private async hostThere(found: Endpoint, readsOnly: boolean): Promise<Endpoint | 'again' | null> {
     let endpoint = found
     this.installed = installOf(endpoint.line.install)
     this.bootStart = autostartOf(endpoint.line.autostart)
@@ -620,7 +735,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
      * way or ended unreported (#1907), however this hub missed it, across its restarts too. A launcher from before that
      * says nothing of it, and is asked while it may have ended unread here (`switchUnread`)
      */
-    const managed = !!endpoint.line.install?.current && !this.held && this.operation === null
+    const managed = !!endpoint.line.install?.current && !this.link.held && this.operation === null
     const last = endpoint.line.install?.lastSwitch
     const news = last === undefined ? this.switchUnread : !!last && (!last.ended || !last.seen)
     const asked = managed && (!endpoint.line.hostRunning || news)
@@ -629,7 +744,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
     if (asked && read !== undefined) this.switchUnread = !!read && !read.outcome
     if (read && !read.outcome && read.by !== thisHubName()) this.switchWatched = read.id
     const sw = read ?? null
-    if (this.stopped) return null
+    if (this.link.stopped) return null
     if (sw?.outcome && !sw.seen) this.noteSwitch(sw)
     // Found running: a Start has nothing left to start, and nothing is held back
     if (endpoint.line.hostRunning) {
@@ -637,26 +752,25 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
       this.heldBack = null
     }
     if (readsOnly && !endpoint.line.hostRunning) {
-      this.setStatus('unreachable', `Centralu is no longer running on ${this.name}; ${WAITS_FOR_PERSON}`)
+      this.link.goneThere(`Centralu is no longer running on ${this.name}; ${WAITS_FOR_PERSON}`)
       return null
     }
     // A host there that works on its store is the start: waited for, never a second one beside it (#2334)
     if (!endpoint.line.hostRunning && endpoint.line.starting) {
-      if (!this.held) this.waitForStoreWork(endpoint.line.starting)
+      if (!this.link.held) this.waitForStoreWork(endpoint.line.starting)
       return null
     }
     // Only where the link can start one; elsewhere a host that is not running is `not_running`, as before
     const notStarted = endpoint.line.hostRunning || !this.tunnel.startHost ? null : this.startRefusal(endpoint.line)
     if (notStarted) {
-      if (this.held) return null
+      if (this.link.held) return null
       this.heldBack = notStarted
-      this.setStatus('stopped', notStarted)
       // Asked again on the backoff: a host the person starts there themselves is connected to
-      this.retryLater()
+      this.link.heldBack(notStarted)
       return null
     }
     if (!endpoint.line.hostRunning && this.tunnel.startHost) {
-      if (this.held) return null
+      if (this.link.held) return null
       // A switch there between its stop and its start: a host started now would be the old version; the switch starts one
       if (sw && !sw.outcome) {
         this.waitForSwitch(sw.by)
@@ -667,16 +781,15 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
       const there = endpoint.line.install
       const floor = this.floor()
       if (floor && there && !there.managed && belowFloor(there.node, floor)) {
-        if (await this.switchNode(new NodeTooOld(`Node ${there.node} is below ${floor}`, 'refused', there.node), floor)) await this.doOpen()
-        return null
+        return (await this.switchNode(new NodeTooOld(`Node ${there.node} is below ${floor}`, 'refused', there.node), floor)) ? 'again' : null
       }
-      this.setStatus('starting', null)
-      this.deps.log?.(`[links] ${this.name}: no Centralu host is running there; starting one (${shimNames(this.record.remote).centralu} serve --detach)`)
+      this.link.startingThere()
+      this.deps.log?.(`[links] ${this.name}: no Centralu host is running there; starting one (${shimNames(this.link.record.remote).centralu} serve --detach)`)
       let started: HostStart
       try {
         started = await this.tunnel.startHost()
       } catch (err) {
-        if (this.stopped) return null
+        if (this.link.stopped) return null
         // `--detach` refused: a switch there began since the read above (another hub's, a boot entry's)
         if (err instanceof SwitchUnderWay) {
           this.waitForSwitch(err.by)
@@ -690,14 +803,12 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
         // answered and then stopped, and the Start it answered is spent. A crash the Node there may explain too
         if (err instanceof StartedNotServing || (err instanceof NodeTooOld && err.kind === 'crashed')) this.countStart(err.message)
         if (err instanceof NodeTooOld) {
-          if (await this.switchNode(err, this.floor(), endpoint.line.install?.node ?? null)) await this.doOpen()
-          return null
+          return (await this.switchNode(err, this.floor(), endpoint.line.install?.node ?? null)) ? 'again' : null
         }
-        this.setStatus('not_running', `Centralu could not be started on ${this.name}: ${errorMessage(err)}`)
-        this.retryLater()
+        this.notStarted(errorMessage(err))
         return null
       }
-      if (this.stopped) return null
+      if (this.link.stopped) return null
       /*
        * A start that went through counts against `RESTARTS` (#1143), the person's included, which it spends: a host it
        * starts that stops again before its hello is not started at every step for good. A start that failed does not
@@ -711,8 +822,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
           ? `[links] ${this.name}: started its host; it keeps running after this link ends`
           : `[links] ${this.name}: its host runs only while this link is up: ${started.note ?? 'it cannot be started in the background there'}`,
       )
-      this.setStatus('starting', null)
-      const again = await this.openTunnel()
+      const again = await this.link.reopenToStarted()
       if (!again) return null
       endpoint = again
       this.installed = installOf(endpoint.line.install)
@@ -721,27 +831,27 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
     return endpoint
   }
 
-  protected opensWith(endpoint: Endpoint): void {
+  private opensWith(endpoint: Endpoint): void {
     if (endpoint.line.credential) this.pairedHere.set(endpoint.line.credential, endpoint.token ? verifierOf(endpoint.token) : null)
   }
 
-  protected admits(remote: Omit<MachineSide, 'version'> & { version?: string }): boolean {
+  private admits(remote: Omit<MachineSide, 'version'> & { version?: string }): boolean {
     // The host that answered may not be the one the connection line described (restarted since): a hello that names no version keeps the last one
     return mayConnect(this.check({ ...remote, version: remote.version ?? this.versions?.remote.version ?? 'unknown' }))
   }
 
   /** The machine could not be reached: a Start pressed now is spent, not kept for whenever it comes back (#1143), when the person may have stopped Centralu there since. They press Start again once it answers */
-  protected notReached(): void {
+  private notReached(): void {
     this.startAsked = false
   }
 
-  protected refusedHere({ reason }: RemoteRefusal & { code: 4001 }, client: RemoteClient): string | null {
+  private refusedHere({ reason }: RemoteRefusal & { code: 4001 }, client: RemoteClient): string | null {
     /*
      * Its credential withdrawn there while the link held it (#1405): pairing again is the way on, and the row
      * keeps saying it happened. Not when this hub had already paired anew (its own earlier link, closed late)
      */
     if (reason === 'credential withdrawn') {
-      if (client.credential !== undefined && client.credential === this.endpoint?.line.credential) {
+      if (client.credential !== undefined && client.credential === this.link.endpoint?.line.credential) {
         this.ownCredentialTaken = true
         this.deps.log?.(`[links] ${this.name}: its host closed the link, this computer's credential there was withdrawn; pairing again`)
       }
@@ -756,7 +866,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
     return `${this.name} cannot read its credential file`
   }
 
-  protected hello(): void {
+  private hello(): void {
     this.startAsked = false
     this.heldBack = null
     this.switched = null
@@ -765,11 +875,11 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
   }
 
   /** A host that stays up: the link may start one again by itself, should it stop */
-  protected stayedUp(): void {
+  private stayedUp(): void {
     this.restartsSpent = false
   }
 
-  protected linkUp(client: RemoteClient): void {
+  private linkUp(client: RemoteClient): void {
     // Who this hub is (#550); said at every connect, its answer awaited by a call that needs it
     void this.offerAsks(client)
     // And the agent settings this hub governs: when agents compact, depth and ceiling (#1376, #2621)
@@ -778,7 +888,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
     this.watchCredentials(client)
   }
 
-  protected heard(raw: Record<string, unknown>): boolean {
+  private heard(raw: Record<string, unknown>): boolean {
     // A full credential was just used on the machine (#1712): kept on its row, passed on to no one
     if (raw.type !== 'host_credential_used') return false
     this.credentialUsed(raw.credential)
@@ -788,19 +898,15 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
   /** Records the versions, and holds the link at `versions_differ` when the protocols differ (versions alone never hold it, #689) */
   private check(remote: MachineSide): MachineVersions {
     const pending = compareVersions(this.deps.hub, remote, false)
-    const accepted = this.record.acceptedVersions === acceptanceKey(pending.hub, pending.remote)
+    const accepted = this.acceptedVersions === acceptanceKey(pending.hub, pending.remote)
     const v = compareVersions(this.deps.hub, remote, accepted)
     this.versions = v
     if (!mayConnect(v)) {
-      this.client?.close()
-      this.client = null
       const which = v.older === 'hub' ? 'this computer' : v.older === 'remote' ? this.name : null
-      this.setStatus(
-        'versions_differ',
+      this.link.holdAtVersions(
         `${this.name} runs Centralu ${v.remote.version} (protocol ${v.remote.protocolVersion}); this computer runs ${v.hub.version} (protocol ${v.hub.protocolVersion}). Update ${which ?? 'one side'} to connect`,
+        this.deps.versionsRetryMs ?? 60_000,
       )
-      // A later update on either side is noticed by asking again now and then (§4: the prompt comes again)
-      this.retryLater(this.deps.versionsRetryMs ?? 60_000, 'reads')
       this.heldNow()
     }
     return v
@@ -847,7 +953,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
     const exec = this.tunnel.exec?.bind(this.tunnel)
     if (!exec) return null
     try {
-      return await readSwitchStatus({ exec, spec: this.record.remote })
+      return await readSwitchStatus({ exec, spec: this.link.record.remote })
     } catch {
       return undefined
     }
@@ -855,12 +961,9 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
 
   /** The row says `updating` while a switch `by` runs there, and the link asks again shortly; it starts no host meanwhile */
   private waitForSwitch(by: string): void {
-    this.setStatus('updating', null)
     if (!this.switchSaid) this.deps.log?.(`[links] ${this.name}: ${by} is switching the Centralu version there; this link starts no host until it is done`)
     this.switchSaid = true
-    // With Auto reconnect off nothing asks again (#1341): the row says so instead of waiting on a retry
-    if (!this.autoReconnect) return this.setStatus('unreachable', `${by} is switching the Centralu version on ${this.name}; ${WAITS_FOR_PERSON}`)
-    this.retryLater(this.deps.retryMs?.[0] ?? 2_000)
+    this.link.waitThere('updating', null, `${by} is switching the Centralu version on ${this.name}; ${WAITS_FOR_PERSON}`, this.deps.retryMs?.[0] ?? 2_000)
   }
 
   /**
@@ -869,9 +972,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
    */
   private waitForStoreWork(work: StoreWork | null): void {
     const doing = work ? `is ${storeWorkWords(work)} (since ${timeOfDay(work.since)})` : 'is working on its data'
-    this.setStatus('starting', `Centralu on ${this.name} ${doing}; it connects when that is done`)
-    if (!this.autoReconnect) return this.setStatus('unreachable', `Centralu on ${this.name} ${doing}; ${WAITS_FOR_PERSON}`)
-    this.retryLater(this.deps.retryMs?.[0] ?? STORE_WORK_ASK_MS)
+    this.link.waitThere('starting', `Centralu on ${this.name} ${doing}; it connects when that is done`, `Centralu on ${this.name} ${doing}; ${WAITS_FOR_PERSON}`, this.deps.retryMs?.[0] ?? STORE_WORK_ASK_MS)
   }
 
   /**
@@ -889,7 +990,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
       }
     }
     const exec = this.tunnel.exec?.bind(this.tunnel)
-    if (exec) void readSwitchStatus({ exec, spec: this.record.remote }, s.id).catch(() => undefined)
+    if (exec) void readSwitchStatus({ exec, spec: this.link.record.remote }, s.id).catch(() => undefined)
   }
 
   /**

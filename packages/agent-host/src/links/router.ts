@@ -53,11 +53,11 @@ export interface RoutedMachine {
   settled?(): Promise<void>
   /**
    * An agent's call needs the machine (#1532): with Auto reconnect on and the link down, starts one attempt to connect now
-   * (the person's Connect, `LinkedMachineConnection.connect`) unless one is under way, and waits for it a short bound.
+   * (the person's Connect, `LinkedMachine.connect`) unless one is under way, and waits for it a short bound.
    * The caller reads `reachable` after. Absent: nothing to try
    */
   reachForCall?(): Promise<void>
-  /** Resolves once the machine answered this connection's offer, bounded (`LinkedMachineConnection.offerAnswered`, #1948 step 6). Absent: nothing to wait for */
+  /** Resolves once the machine answered this connection's offer, bounded (`LinkedMachine.offerAnswered`, #1948 step 6). Absent: nothing to wait for */
   offerAnswered?(): Promise<void>
   /** How long after a call started an attempt on it another may not (#1532): the window a guess for a name is held off by too (#1547). Absent: no window kept */
   readonly callWindowMs?: number

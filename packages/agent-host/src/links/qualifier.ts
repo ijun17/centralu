@@ -43,7 +43,7 @@ export class Qualifier {
 
   private readonly prefix = (): string => `${this.machine}.`
 
-  /** Set once the machine answered this connection's offer (`LinkedMachineConnection.offerAsks`); null until then, and for a hub with no mail */
+  /** Set once the machine answered this connection's offer (`LinkedMachineConnection.mailTermsAnswered`); null until then, and for a hub with no mail */
   mail: MailTerms | null = null
 
   /**

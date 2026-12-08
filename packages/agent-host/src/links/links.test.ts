@@ -494,6 +494,9 @@ describe('a hub linked to another host (#82)', () => {
     expect(info.versions).toMatchObject({ older: 'remote', compatible: true, remote: { version: '0.1.0-beta.88' } })
     const u = await ui(hub.port)
     await expect(u.call('sessions.list')).resolves.toEqual([])
+    // The person accepts the pair: kept by the machine's life, so the next connect reads it accepted
+    await u.call('machines.acceptVersions', { machineId: 'm1' })
+    await eventually(() => status(hub) === 'connected' && hub.links.list()[0]!.versions?.accepted === true)
 
     line = lineFor(remote.port, { protocolVersion: PROTOCOL_VERSION + 1 })
     await u.call('machines.reconnect', { machineId: 'm1' })
@@ -950,7 +953,7 @@ describe('a hub linked to another host (#82)', () => {
       expect(l.starts).toEqual([])
       // The link's own reconnect (after an update, say) is no Start
       const asked = l.asks()
-      l.links.get('m1')!.reconnect()
+      l.links.get('m1')!.link.reconnect()
       await eventually(() => l.asks() > asked)
       expect(l.starts).toEqual([])
       l.links.reconnect('m1')

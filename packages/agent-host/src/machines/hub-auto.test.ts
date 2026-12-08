@@ -24,7 +24,7 @@ describe('what a machine says of its "Allow auto from a linked computer"', () =>
 
 describe('the window asking a machine for its "Allow auto from a linked computer"', () => {
   const machine = (call: () => Promise<unknown>) =>
-    Object.assign(Object.create(LinkedMachine.prototype), { record: { name: 'Box' }, deps: { hubAutoReadMs: 30 }, client: { connected: true, call } }) as LinkedMachine
+    Object.assign(Object.create(LinkedMachine.prototype), { deps: { hubAutoReadMs: 30 }, link: { name: 'Box', client: { connected: true, call } } }) as LinkedMachine
 
   // A link that is up and never answers: the read says so after the bound, not after the client's whole call limit.
   // The set is not bound: the machine applies a change when it gets to it, and the row shows what it then answered

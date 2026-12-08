@@ -25,7 +25,7 @@ type Machine = {
   readonly whyDown?: string | null
   call(method: string, params: unknown): Promise<unknown>
   lastKnown(kind: 'sessions' | 'projects'): unknown[] | null
-  /** It takes this hub's mail (`LinkedMachineConnection.takesMail`, #2067 item 2); undefined until it answered this connection's offer, and
+  /** It takes this hub's mail (`LinkedMachine.takesMail`, #2067 item 2); undefined until it answered this connection's offer, and
    * not reachable for mail until then: a send is refused as to a machine that is down, nothing kept */
   takesMail?: boolean | undefined
 }
