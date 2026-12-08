@@ -209,7 +209,6 @@ describe('calling', () => {
     expect(w.rt.runs({ projectId: null, appId: 'helper' })).toEqual([])
   })
 
-
   it('a call after trust is lost is blocked — checked again on every call, not only when it attached', async () => {
     const a = hub.attach(worker('p1'))
     w.trust.p1 = false

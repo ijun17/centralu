@@ -468,7 +468,6 @@ function readListing(path: string, read: (p: string) => string): (ListedCredenti
   return [...full, ...keys]
 }
 
-
 /**
  * How long a socket already in keeps the credential a file that stays refused named at its last read (`readCredentialFile`): a
  * few seconds, for a writer or a scanner on Windows, and no longer than a full credential should go on unlisted

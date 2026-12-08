@@ -55,7 +55,6 @@ const homeCalls = (id: string) => {
   return readFileSync(f, 'utf8').split('\n').filter((l) => l.includes('"t":"home"')).length
 }
 
-
 async function start(timing: Partial<RuntimeTiming> = {}, leaseGraceMs?: number) {
   store = new Store()
   rt = new ExternalApps({

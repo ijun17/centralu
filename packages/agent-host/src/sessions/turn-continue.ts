@@ -367,7 +367,6 @@ export class TurnContinue {
     this.dropStop(sessionId)
   }
 
-
   /** The work went on in a turn of its own: the run of continues ends; whether this engine had continued none of it (the starter hears of the first) */
   private endRun(sessionId: string): boolean {
     const first = (this.stopTries.get(sessionId)?.n ?? 0) === 0
@@ -436,7 +435,6 @@ export class TurnContinue {
     if (!this.stops.size) this.idle()
     return had
   }
-
 
   private wait(sessionId: string, w: StopWait): void {
     this.stops.set(sessionId, w)

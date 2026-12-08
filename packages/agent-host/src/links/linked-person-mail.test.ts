@@ -110,7 +110,6 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     expect(machine.store.mailbox.feedOf(PERSON, { limit: 10 })).toEqual([])
   })
 
-
   it('with several hubs and none that started the session, it stays in this computer’s Inbox', async () => {
     const { machine, hub } = await rig()
     machine.mail!.across.personTarget = () => ({ several: true })

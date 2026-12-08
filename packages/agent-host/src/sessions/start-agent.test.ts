@@ -641,7 +641,6 @@ describe('starting another agent in the same project', () => {
       expect(existsSync(b!)).toBe(true)
     })
 
-
     it('starts a child asked for a worktree without one, and says so: a session outside any project has no repository', async () => {
       mailOn()
       const { orch } = await theAssistant()
@@ -771,7 +770,6 @@ describe('starting another agent in the same project', () => {
       expect(stopped).toBe(true)
       expect(answered).toBe(true)
     })
-
 
     it('installs JS dependencies before the child starts, without a configured setup command (#2610)', async () => {
       repo()
@@ -923,7 +921,6 @@ describe('starting another agent in the same project', () => {
     expect(mailOn().openTasks(s, c.id)).toEqual([expect.objectContaining({ body: 'implement the parser', needsReply: true })])
   })
 })
-
 
 /*
  * #2133 step 3 (docs/plans/assistant-rename.md): the Assistant's folders under the new name when a later build made

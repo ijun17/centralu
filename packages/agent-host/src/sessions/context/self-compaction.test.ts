@@ -15,7 +15,6 @@ import { MINUTE_MS } from '../../kernel/time-constants.js'
  * part reads the rule on a fake host and clock; the second runs it through a real session manager.
  */
 
-
 function info(over: Partial<SessionInfo> = {}): SessionInfo {
   return { id: 's1', tool: 'claude', state: 'waiting_input', live: true, context: { used: 150_000, window: 200_000, exactness: 'exact' }, ...over } as SessionInfo
 }

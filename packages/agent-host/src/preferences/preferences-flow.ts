@@ -131,7 +131,6 @@ type Calls = WindowCalls<PreferencesMethod>
 /** What the preference commands reach of the sessions: the window, its cards, and the words of their answers */
 export type PreferencesFlowHost = { readonly window: WindowPort<PreferencesMethod>; readonly askChange: AskChange; readonly levelsAllowed: LevelsAllowed; readonly preferencesTexts: PreferencesTexts }
 
-
 /** The card for turning automatic updates on (see the comment where it is asked) */
 const UPDATE_CARD =
   'Turn on "Automatic updates"? From then on this computer checks for a newer Centralu, installs it by itself as soon as one is published, ' +

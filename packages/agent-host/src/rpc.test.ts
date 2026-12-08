@@ -292,7 +292,6 @@ describe('parameters at the boundary', () => {
   })
 })
 
-
 /** Who may ask to be a trusted dev browser tab (docs/security-boundaries/dev-browser-tabs.md): a limited socket without a session only */
 describe('host.devTabCode and host.trustDevTab', () => {
   it('give a code only to a limited caller without a session, and refuse a full caller’s trust call', async () => {

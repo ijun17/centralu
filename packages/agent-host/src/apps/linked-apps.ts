@@ -25,7 +25,6 @@ export const LINK_HOLD_MS = 10 * 60_000
  *   - **Never a local copy.** An unreachable host answers that it cannot, naming it, and nothing ran. For a session a hub started here, `givingHub` (§13.5) is the one rule for the copy its checkout carries.
  */
 
-
 export type LinkedAppsDeps = {
   /** How long a list may take before that host counts as away for it (`LOOKUP_MS`). For tests */
   lookupMs?: number

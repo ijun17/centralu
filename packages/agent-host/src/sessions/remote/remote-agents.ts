@@ -47,13 +47,11 @@ const LEGACY = ['owed', 'whose', 'given', 'queued', 'sent', 'turn'] as const
 /** A machine's event as the hub relays it to its windows (qualified, links.ts): only the fields `RemoteAgents.observe` reads */
 export type LinkedEvent = { type: string; sessionId?: unknown; machineId?: unknown; to?: unknown }
 
-
 /**
  * What a child on another machine runs under when its caller's `auto` is not carried (#1038): `ask`. An `auto` caller's is
  * carried only to a machine that takes it (#1273, `AutoThere`), as that machine's own switch says
  */
 export const REMOTE_PRESET: PermissionPreset = 'ask'
-
 
 /**
  * What a child on a linked machine reaches of the sessions (#1038), each member typed by the module that owns it.

@@ -112,7 +112,6 @@ export function osOf(m: Pick<MachineInfo, 'shell' | 'wslDistro' | 'autostart'>):
   return m.autostart?.how === 'systemd' ? 'Linux, Unix shell' : 'macOS or Linux, Unix shell'
 }
 
-
 /** Whether a target `machines.add` would refuse (links-registry.ts), said before anything runs */
 const notTarget = (target: string): boolean => !target || target.startsWith('-') || /\s/.test(target) || target.length > 255
 

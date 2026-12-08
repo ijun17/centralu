@@ -54,7 +54,6 @@ export function world(o: { remote?: SessionRow[]; starred?: readonly string[]; m
 
 export type Calls = { name: string; args: unknown[] }[]
 
-
 /** A port whose given calls record into `calls`; any other call throws */
 export function recorded<T extends object>(given: Partial<Record<keyof T, (...a: never[]) => unknown>>, calls: Calls): T {
   return new Proxy({} as T, {

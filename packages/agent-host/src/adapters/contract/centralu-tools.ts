@@ -177,7 +177,6 @@ export type LinkedSessions = {
   recall(query: string, limit?: number): Promise<{ hits: RecallHit[][]; notSearched: AcrossFact[] }>
 }
 
-
 export type BusyAnswer =
   | { state: 'mailed'; sessionId: string; sessionName: string; messageId: string; /** A note that owes no answer (#2258): nobody is told when its turn ends */ note?: true }
 

@@ -1330,7 +1330,6 @@ describe('Platform contract: app secrets (web + real host)', () => {
   })
 })
 
-
 /**
  * A local image a reply names, across the real wire: the schema carries the answer both ways, a refusal arrives as an
  * answer with its reason rather than an error, and a browser cannot reveal the file.

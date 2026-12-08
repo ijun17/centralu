@@ -923,7 +923,6 @@ export abstract class LinkedMachineLife implements RoutedMachine {
     this.lastStartFailure = failed
   }
 
-
   /**
    * Why no host is started there now, or null (#1143): the person stopped it there (the line's `stopped`), or the link
    * already started `RESTARTS.max` within its window. The person's Start overrides both. An older remote says no

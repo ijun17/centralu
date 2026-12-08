@@ -671,7 +671,6 @@ class Attachment implements SessionAppAttachment {
     }
   }
 
-
   private async callNow(
     server: string,
     tool: string,

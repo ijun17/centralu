@@ -254,7 +254,6 @@ export class MailSessionsView {
     }
   }
 
-
   /** The session still takes mail as the delivery planned it: woken at rest, or joining its turn. Otherwise the mail waits (`MailNotAtRest`) and is planned again */
   private takesAsPlanned(id: string, joins: boolean): boolean {
     const r = this.mailReceiver(id)

@@ -83,7 +83,6 @@ async function proposeAndApprove(name: string, server = SERVER, why?: string) {
   return { orc, resolved: await mgr.assistantSlot.resolveMcpProposal(name, true) }
 }
 
-
 describe('an approved MCP server becomes a user-folder app (A-7)', () => {
   it('a proposal creates nothing; approval creates the app, which the Assistant reaches with no restart, and the tool is recorded going through the intermediary', async () => {
     connect()

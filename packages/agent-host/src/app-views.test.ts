@@ -46,7 +46,6 @@ const appsDir = () => join(projRoot, ...PROJECT_APPS)
 const plant = (id: string, over: Record<string, unknown> = {}) =>
   plantApp(appsDir(), id, { server: { command: process.execPath, args: [FIXTURE, '--mode', 'view'] }, ...over })
 
-
 async function start(timing: Partial<RuntimeTiming> = {}) {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],

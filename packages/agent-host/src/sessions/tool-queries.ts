@@ -103,7 +103,6 @@ export class ToolQueries {
     return cached ? { ready: true, commands: cached } : { ready: false, commands: [] }
   }
 
-
   /**
    * Account usage and limits (FR-9).
    *
