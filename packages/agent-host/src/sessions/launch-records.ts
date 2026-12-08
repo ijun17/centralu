@@ -1,4 +1,4 @@
-import type { ProjectRegistry } from './project-registry.js'
+import type { ProjectRegistry } from '../projects/project-registry.js'
 import type { SessionCore } from './session-core.js'
 import type { BackgroundTask, RebuildCause, SessionInfo } from '@cc/protocol'
 import type { RestartPolicy } from './restart-policy.js'

@@ -11,7 +11,7 @@ import { SLOW } from '../../../../../tooling/test-timing.js'
 import { RemoteAgents, type RemoteAgentsHost } from './remote-agents.js'
 import type { StartPlace } from '../ports.js'
 import { REGISTRY_TEXTS } from '../../tools/project-texts.js'
-import { ProjectRegistry, type ProjectRegistryHost } from '../project-registry.js'
+import { ProjectRegistry, type ProjectRegistryHost } from '../../projects/project-registry.js'
 
 /** The task mail's link dropped */
 const DROPPED: AcrossFact = { fact: 'away', computer: 'Box' }

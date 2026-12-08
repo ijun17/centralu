@@ -219,6 +219,8 @@ packages/agent-host/src/process.test-helpers.ts
 packages/agent-host/src/process.test.ts
 packages/agent-host/src/project-delete-processes.test.ts
 packages/agent-host/src/project-settings-events.test.ts
+packages/agent-host/src/projects/project-creation.ts
+packages/agent-host/src/projects/project-registry.ts
 packages/agent-host/src/rpc.test.ts
 packages/agent-host/src/rpc/method-rights-doc.test.ts
 packages/agent-host/src/sessions/add-project.test.ts
@@ -271,8 +273,6 @@ packages/agent-host/src/sessions/message-image.test.ts
 packages/agent-host/src/sessions/message-image.ts
 packages/agent-host/src/sessions/opened-settings.test.ts
 packages/agent-host/src/sessions/preferences-commands.test.ts
-packages/agent-host/src/sessions/project-creation.ts
-packages/agent-host/src/sessions/project-registry.ts
 packages/agent-host/src/sessions/remote/linked-sessions.test.ts
 packages/agent-host/src/sessions/rules.test.ts
 packages/agent-host/src/sessions/running-cost.test.ts

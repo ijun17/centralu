@@ -1,4 +1,4 @@
-import type { ProjectRegistry } from './project-registry.js'
+import type { ProjectRegistry } from '../projects/project-registry.js'
 import type { SessionCore } from './session-core.js'
 import type { SessionTexts } from './session-texts.js'
 import { parseJson } from '../kernel/json.js'

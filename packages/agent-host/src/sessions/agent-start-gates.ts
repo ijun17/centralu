@@ -1,4 +1,4 @@
-import type { ProjectRegistry } from './project-registry.js'
+import type { ProjectRegistry } from '../projects/project-registry.js'
 import type { SessionCore } from './session-core.js'
 import type { StartTexts } from './start-facts.js'
 import { ASSISTANT_PLACE } from './start-agent-terms.js'

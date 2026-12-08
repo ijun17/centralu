@@ -1,6 +1,6 @@
 import { durationText } from '../timing.js'
-import { execFailure } from './exec-error.js'
-import { cloneEnv, runGit } from './git-exec.js'
+import { execFailure } from '../dev-services/exec-error.js'
+import { cloneEnv, runGit } from '../dev-services/git-exec.js'
 import { rpcError } from '../kernel/rpc-error.js'
 
 /**

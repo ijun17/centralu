@@ -12,7 +12,7 @@ import { DirectTunnel, SshTunnel, type RemoteSpec } from '../../packages/agent-h
 import { storeMirror, storeProjectDeletes, storeProjectOrder, storeRegistry } from '../../packages/agent-host/src/links/stored.js'
 import { scriptedAdapters } from '../../packages/agent-host/src/links/scripted-agent.test-helpers.js'
 import { replayAdapters } from '../../packages/agent-host/src/adapters/frames/replay-agent.test-helpers.js'
-import { projectsHome } from '../../packages/agent-host/src/dev-services/project-folder.js'
+import { projectsHome } from '../../packages/agent-host/src/projects/project-folder.js'
 import { linkedViews } from '../../packages/agent-host/src/links/linked-views.js'
 import { ExternalApps } from '../../packages/agent-host/src/apps/external/runtime.js'
 import { storeRunLedger } from '../../packages/agent-host/src/app-run-ledger.js'

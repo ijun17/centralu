@@ -61,7 +61,7 @@
         "packages/agent-host/src/tools/session-tools.ts",
         "packages/agent-host/src/sessions/app-access.ts",
         "packages/agent-host/src/sessions/agent-start-gates.ts",
-        "packages/agent-host/src/sessions/{session-settings,launch-inputs,project-registry}.ts", "packages/agent-host/src/sessions/assistant/assistant-slot.ts", "packages/agent-host/src/sessions/cards/approval-rules.ts",
+        "packages/agent-host/src/sessions/{session-settings,launch-inputs}.ts", "packages/agent-host/src/projects/project-registry.ts", "packages/agent-host/src/sessions/assistant/assistant-slot.ts", "packages/agent-host/src/sessions/cards/approval-rules.ts",
         "packages/agent-host/src/dev-services/project-files.ts",
         "packages/agent-host/src/adapters/always-allow.ts",
         "packages/agent-host/src/adapters/claude/permissions.ts",
@@ -111,7 +111,7 @@
       "tier": "deep",
       "paths": [
         "packages/agent-host/src/dev-services/{data-folder,fs,git-worktree,attachments}.ts", "packages/agent-host/src/sessions/worktree/worktree-dependencies.ts", "packages/agent-host/src/sessions/worktree/worktree-recovery.ts",
-        "packages/agent-host/src/sessions/{project-creation,app-sessions}.ts", "packages/agent-host/src/sessions/worktree/worktree-sessions.ts", "packages/agent-host/src/sessions/archive/session-trash.ts",
+        "packages/agent-host/src/sessions/app-sessions.ts", "packages/agent-host/src/projects/project-creation.ts", "packages/agent-host/src/sessions/worktree/worktree-sessions.ts", "packages/agent-host/src/sessions/archive/session-trash.ts",
         "packages/agent-host/src/apps/external/{versions,carry}.ts"
       ],
       "why": "code that deletes the person's files and folders for good (worktrees and branches, the trash, saved work and attachments, an app's folder and data, a project folder a failed start leaves, a worktree copy's half-made result and the links it drops), and removeData that most of it goes through: a wrong path or a followed link deletes unsaved work or files outside the folder (#1875). A move to the OS trash can be undone and is left out, and so are the agents' own conversation deletes, which session-trash decides"

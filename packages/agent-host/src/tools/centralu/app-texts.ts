@@ -1,6 +1,6 @@
 import type { AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
 import { durationText, minuteText } from '../../timing.js'
-import type { TrustTexts } from '../../sessions/trust-flow.js'
+import type { TrustTexts } from '../../projects/trust-flow.js'
 import { awayLine } from './words.js'
 import { appPlaceLabel, shown } from '../../kernel/place-labels.js'
 import type { LookupTexts } from '../../sessions/app-lookup.js'

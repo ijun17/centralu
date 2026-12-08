@@ -37,7 +37,7 @@ export const EXCEPTIONS = {
       count: 1,
       reason: 'A write the person asks for runs hooks and filters as plain git does, trusted or not, a limit docs/security-boundaries/project-trust.md lists',
     },
-    'packages/agent-host/src/dev-services/project-clone.ts': {
+    'packages/agent-host/src/projects/project-clone.ts': {
       count: 1,
       reason: 'A clone: the repository has no configuration or hooks of its own yet',
     },
@@ -414,7 +414,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/sessions/host-tenure.ts': 38,
     'packages/agent-host/src/sessions/launch-inputs.ts': 48,
     'packages/agent-host/src/sessions/merge-checks.ts': 51,
-    'packages/agent-host/src/sessions/project-registry.ts': 46,
+    'packages/agent-host/src/projects/project-registry.ts': 46,
     'packages/agent-host/src/sessions/session-layout.ts': 36,
     'packages/agent-host/src/sessions/session-processes.ts': 46,
     'packages/agent-host/src/sessions/session-settings.ts': 38,

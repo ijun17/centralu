@@ -249,6 +249,11 @@ packages/agent-host/src/log-file.ts @typescript-eslint/no-unsafe-type-assertion 
 packages/agent-host/src/main.ts @typescript-eslint/no-unsafe-type-assertion 5
 packages/agent-host/src/main.ts @typescript-eslint/restrict-template-expressions 2
 packages/agent-host/src/main.ts @typescript-eslint/unbound-method 6
+packages/agent-host/src/projects/project-creation.ts @typescript-eslint/no-unsafe-type-assertion 6
+packages/agent-host/src/projects/trust-flow.ts @typescript-eslint/no-base-to-string 2
+packages/agent-host/src/projects/trust-flow.ts @typescript-eslint/no-non-null-assertion 2
+packages/agent-host/src/projects/trust-flow.ts @typescript-eslint/no-unnecessary-type-assertion 1
+packages/agent-host/src/projects/trust-flow.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/agent-observation.test.ts @typescript-eslint/no-floating-promises 2
 packages/agent-host/src/sessions/agent-session-actions.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/sessions/agent-session-actions.ts @typescript-eslint/no-unnecessary-type-assertion 1
@@ -305,7 +310,6 @@ packages/agent-host/src/sessions/preferences-commands.test.ts @typescript-eslint
 packages/agent-host/src/sessions/preferences-flow.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/sessions/preferences-flow.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/sessions/project-consent.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/sessions/project-creation.ts @typescript-eslint/no-unsafe-type-assertion 6
 packages/agent-host/src/sessions/remote/linked-sessions.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/remote/linked-sessions.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/sessions/remote/linked-sessions.ts @typescript-eslint/no-unsafe-type-assertion 6
@@ -332,10 +336,6 @@ packages/agent-host/src/sessions/transcript-view.ts @typescript-eslint/no-base-t
 packages/agent-host/src/sessions/transcript-view.ts @typescript-eslint/no-non-null-assertion 5
 packages/agent-host/src/sessions/transcript-view.ts @typescript-eslint/no-unsafe-type-assertion 5
 packages/agent-host/src/sessions/trust-commands.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/sessions/trust-flow.ts @typescript-eslint/no-base-to-string 2
-packages/agent-host/src/sessions/trust-flow.ts @typescript-eslint/no-non-null-assertion 2
-packages/agent-host/src/sessions/trust-flow.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/sessions/trust-flow.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/turn-answer.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/sessions/turn-answer.ts @typescript-eslint/no-non-null-assertion 3
 packages/agent-host/src/sessions/turn-answer.ts @typescript-eslint/no-unsafe-type-assertion 1

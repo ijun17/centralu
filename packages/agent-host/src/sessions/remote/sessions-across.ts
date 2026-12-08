@@ -1,11 +1,11 @@
 import type { UiPreferenceStore } from '../ui-preferences.js'
 import type { StartTexts } from '../start-facts.js'
 import type { LinkedSessions } from '../../adapters/contract.js'
-import { matchProjects } from '../project-match.js'
+import { matchProjects } from '../../projects/project-match.js'
 import { levelRefusal } from '../levels.js'
 import type { SessionsPort, StartOutcome, StartPlace } from '../ports.js'
 import { localSessions, type LocalPortsHost } from '../local-ports.js'
-import { projectNamed, type ProjectLookupTexts } from '../project-lookup.js'
+import { projectNamed, type ProjectLookupTexts } from '../../projects/project-lookup.js'
 import { remoteSessions, type RemoteSessionsHost } from './remote-sessions.js'
 import { takeInTurns } from '../snippet.js'
 

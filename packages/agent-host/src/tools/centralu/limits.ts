@@ -1,7 +1,7 @@
 import { AGENT_DEPTH_MAX } from '@cc/protocol'
 import { z } from 'zod'
 import { trimmed } from '../../kernel/json-value.js'
-import type { ApprovalRuleRow, LimitValue, RuleOwners, TrustTexts } from '../../sessions/trust-flow.js'
+import type { ApprovalRuleRow, LimitValue, RuleOwners, TrustTexts } from '../../projects/trust-flow.js'
 import { awayLine } from './words.js'
 import { shown } from '../../kernel/place-labels.js'
 import { sessionLabel, projectLabel, projectShortId, shortId } from '../../kernel/session-ref.js'

@@ -77,7 +77,7 @@ export const OS_LAYER = [
   // helper where the OS can run one, and the person's browser
   'packages/agent-host/src/adapters/antigravity/agent-files.ts',
   // A new project's folder (#515): the Desktop (Windows' known folder, XDG, ~/Desktop) and each OS's path rules
-  'packages/agent-host/src/dev-services/project-folder.ts',
+  'packages/agent-host/src/projects/project-folder.ts',
   // The e2e lock (#1632): when another process started, and whether it is still the one that took the lock
   'tooling/e2e-lock.ts',
   // The npm launcher's platform layer

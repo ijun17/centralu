@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fixtureGit, namedFolder, tempRoot } from '../temp-dir.test-helpers.js'
-import { runGit } from './git-exec.js'
+import { runGit } from '../dev-services/git-exec.js'
 import { cloneArgs, cloneFailure } from './project-clone.js'
 
 describe('the clone command', () => {

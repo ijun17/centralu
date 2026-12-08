@@ -8,7 +8,7 @@ import { proposalAnswer } from './words.js'
 import type { AppUpkeepRequest } from '../../sessions/app-upkeep-flow.js'
 import type { MachineRequest } from '../../sessions/machine-flow.js'
 import type { PreferencesRequest } from '../../sessions/preferences-flow.js'
-import type { TrustRequest } from '../../sessions/trust-flow.js'
+import type { TrustRequest } from '../../projects/trust-flow.js'
 
 /*
  * One command of the Assistant's `centralu` tool (docs/agent-host/tool-profiles.md "The centralu tool"): an action like

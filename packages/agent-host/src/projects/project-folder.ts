@@ -1,5 +1,5 @@
 import { errorMessage } from '@cc/protocol'
-import { execFailure } from './exec-error.js'
+import { execFailure } from '../dev-services/exec-error.js'
 import { lstatSync, mkdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'

@@ -1,5 +1,5 @@
 import type { ProjectFiles } from '../dev-services/project-files.js'
-import type { SessionCore } from './port.js'
+import type { SessionCore } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
 
 /** What deleting a project reaches: its sessions, the archive and the apps typed here, as the projects module imports neither */

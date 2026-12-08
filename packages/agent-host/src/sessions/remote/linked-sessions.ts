@@ -3,7 +3,7 @@ import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type Orche
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
 import type { SessionTexts } from '../session-texts.js'
-import { listedProject } from '../listed-project.js'
+import { listedProject } from '../../projects/listed-project.js'
 import { readHubAuto } from '../../links/hub-auto.js'
 import { LOOKUP_MS, awayFact, findMachine, qualifiedMachine, type LinkPort, type MachineRead, type MirroredMachine } from '../../links/link-port.js'
 import { asObj, isObj, tryParseJson, trustedJsonText } from '../../kernel/json-value.js'

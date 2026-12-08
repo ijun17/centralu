@@ -6,8 +6,8 @@ import type { AppSessionKey, OnDemandApps, SessionAppsHub } from './session-apps
 import { withTimeout } from '../timing.js'
 import type { SettingsRecords } from '../dev-services/store/settings.js'
 import { LinkedApps } from '../links/linked-apps.js'
-import { matchProjects } from './project-match.js'
-import type { ProjectChoice } from './project-lookup.js'
+import { matchProjects } from '../projects/project-match.js'
+import type { ProjectChoice } from '../projects/project-lookup.js'
 
 /**
  * Apps beyond a session's own project, on demand (#371 part A): `app` find and an `app` call. A session reaches further
