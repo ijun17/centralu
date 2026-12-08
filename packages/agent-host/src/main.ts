@@ -22,7 +22,6 @@ import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from './rpc.js'
 import { UpdateApplyBroker } from './update-apply.js'
-import { ThemeFiles } from './preferences/themes.js'
 import { TerminalService } from './dev-services/terminal.js'
 import { CommandRunner } from './dev-services/commands.js'
 import { ensureToolPath } from './env-path.js'
@@ -55,7 +54,6 @@ import { restartEnded } from './lifecycle/update-ended.js'
 import { bridgeAddress, ControlChannel, viewPort } from './keeper-control.js'
 import { endHeld } from './lifecycle/keeper-held.js'
 import { keeperHeldIo } from './keeper/children-client.js'
-import { hubOffer } from './preferences/hub-settings.js'
 import { linkPort } from './links/link-port.js'
 import { Router } from './links/router.js'
 import { hubSelfId } from './links/self-id.js'
@@ -495,7 +493,7 @@ const installByDefault = installsByDefault({
 })
 const { auto: autoUpdateCheck, autoApply: autoApplyUpdates } = updateSwitches(store.settings, { installByDefault })
 // Custom themes are files in <data>/themes, watched so a hand edit shows up live (#312, themes.ts)
-const themes = new ThemeFiles(join(dataRoot(), 'themes'), () => events.push({ type: 'themes_changed' }))
+const themes = mgr.preferences.themes(join(dataRoot(), 'themes'), () => events.push({ type: 'themes_changed' }))
 await themes.start().catch((e: Error) => console.error(`[themes] the themes folder is unavailable: ${e.message}`))
 
 const updates = hostUpdateService((status) => events.push({ type: 'update_status', status }), process.env, {
@@ -717,7 +715,7 @@ const links = mgr.machines.links(linkDepsFor(store, {
   tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
   mailSwitch: mgr.mail,
   // When agents compact, how deep and how many: this hub's settings govern the machines it links (#1376, #2621)
-  hubSettings: () => hubOffer(mgr.prefs),
+  hubSettings: () => mgr.preferences.hubOffer(mgr.prefs),
   // Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop
   autoUpdate: () => hubUpdatesMachines({ build: BUILD, current: APP_VERSION, autoApply: autoApplyUpdates.read(), draining: hostDrain.draining }),
   reverse: reverseCalls.answer,

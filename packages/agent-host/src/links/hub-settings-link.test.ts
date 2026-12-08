@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { APP_VERSION, HUB_PATH_MAX, HubSettingsStamp, PROTOCOL_VERSION, type UiPreferencesPatch } from '@cc/protocol'
-import { hubOffer, hubSettingsOf, setPreferences } from '../preferences/hub-settings.js'
+import { hubOffer, hubSettingsOf, setPreferences } from '../preferences/preferences.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'

@@ -1,4 +1,4 @@
-import type { UiPreferenceStore } from '../../preferences/ui-preferences.js'
+import type { UiPreferenceStore } from '../../preferences/port.js'
 import type { StartTexts } from '../start-facts.js'
 import type { LinkedSessions } from '../../adapters/contract.js'
 import { levelRefusal } from '../levels.js'

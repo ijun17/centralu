@@ -18,7 +18,7 @@ import type {
   LinkedAppCalls,
   ViewHost,
 } from '../apps/port.js'
-import type { ThemeFiles } from '../preferences/themes.js'
+import type { ThemeFiles } from '../preferences/port.js'
 import type { MailPerson, MailAcross } from '../mail/port.js'
 import type { MachinesPort } from '../machines/port.js'
 import type { CredentialsReport } from '../lifecycle/serve-credentials.js'

@@ -1,5 +1,5 @@
 import { MOVE_IDLE_TO_NEW_CLI, autoCompactOf, autoContinueOf, notifyPolicyOf, nudgeShares, presetIdRefusal, TEXT_SIZES, THEME_TOKENS, type AutoCompact, type ThemeFileEntry, type UiPreferences, type UpdateStatus } from '@cc/protocol'
-import type { PreferencesTexts, PreferenceStays, PreferencePart } from '../../preferences/preferences-flow.js'
+import type { PreferencesTexts, PreferenceStays, PreferencePart } from '../../preferences/port.js'
 import { cardWithdrawn, plainQuoted, cardDenied } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
 import { notPlain } from './words.js'

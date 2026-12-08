@@ -5,11 +5,10 @@ import { apiAnswers } from './api-answers.js'
 import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
 import { wire as wireMachines, type HostMachines, type MachineFlowHost } from '../machines/index.js'
-import { PreferencesFlow, type PreferencesFlowHost } from '../preferences/preferences-flow.js'
+import { wire as wirePreferences, type HostPreferences, type PreferencesFlowHost, type UiPreferenceStore, type UiPreferenceStoreHost } from '../preferences/index.js'
 import { wire as wireProjects, type ProjectCreationHost, type ProjectDeletionHost, type ProjectRegistryHost, type SessionProjects, type TrustFlowHost } from '../projects/index.js'
 import type { WindowRpc } from './window-rpc.js'
 import { UpdatesAsked, type UpdatesAskedHost } from './updates-asked.js'
-import { UiPreferenceStore, type UiPreferenceStoreHost } from '../preferences/ui-preferences.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 // The MCP module (design §10), plugged in where the sessions module is built: a session's tools over the ports, and the words of a start's facts
 import { localApps, type LocalPortsHost } from './local-ports.js'
@@ -84,7 +83,7 @@ export type ManagerWiring = {
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'> } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
 
 /**
@@ -138,7 +137,8 @@ export class SessionManager {
   readonly merges: MergeChecks
   readonly machines: HostMachines
   /** The Assistant's get_preferences and set_preferences (preferences-flow.ts) */
-  private readonly preferencesFlow: PreferencesFlow
+  /** The preferences (preferences/): their store is `prefs`; main.ts makes the theme files and the hub's offer through it */
+  readonly preferences: HostPreferences
   /** The Assistant's app upkeep commands (app-upkeep-flow.ts) */
   /** The apps (apps/index.ts): the sessions an app owns, the app upkeep commands, and what main.ts builds the app parts with */
   readonly appsModule: HostApps
@@ -239,10 +239,10 @@ export class SessionManager {
     this.sessions = this.sessionsPort()
     this.tools = this.wiring.tools(this.parts(), { sessions: this.sessions, apps: localApps(this.parts()) })
     this.apps = new SessionAppWiring(this.parts())
-    this.prefs = new UiPreferenceStore(this.parts())
+    this.preferences = wirePreferences({ host: this.parts() })
+    this.prefs = this.preferences.store
     this.updatesAsked = new UpdatesAsked(this.parts())
     this.machines = wireMachines({ host: this.parts() })
-    this.preferencesFlow = new PreferencesFlow(this.parts())
     this.appsModule = wireApps({ host: this.parts() })
     this.merges = new MergeChecks(this.parts())
     this.launches = new LaunchRecords(this.parts())
@@ -378,7 +378,7 @@ export class SessionManager {
 
   /** The window's RPC as the router answers it, for the Assistant's settings commands (#1219); main.ts wires it */
   useWindowRpc(rpc: WindowRpc): void {
-    this.preferencesFlow.useRpc(rpc)
+    this.preferences.flow.useRpc(rpc)
     this.archive.trashFlow.useRpc(rpc)
     this.projects.trust.useRpc(rpc)
     this.appsModule.upkeep.useRpc(rpc)
@@ -486,6 +486,9 @@ export class SessionManager {
       },
       get machines() {
         return self.machines
+      },
+      get preferences() {
+        return self.preferences
       },
       get apps() {
         return self.apps
@@ -845,7 +848,7 @@ export class SessionManager {
       addFolderOnMachine: (sessionId, reader, machine, path, signal) => this.projects.creation.addFolderOnMachine(sessionId, reader, machine, path, signal),
       machineList: () => this.machineList(),
       machineRequest: (sessionId, req, signal) => this.machines.flow.run(sessionId, req, signal),
-      preferencesRequest: (sessionId, req, signal) => this.preferencesFlow.run(sessionId, req, signal),
+      preferencesRequest: (sessionId, req, signal) => this.preferences.flow.run(sessionId, req, signal),
       trashRequest: (sessionId, req, signal) => this.archive.trashFlow.run(sessionId, req, signal),
       trustRequest: (sessionId, req, signal) => this.projects.trust.run(sessionId, req, signal),
       appUpkeepRequest: (sessionId, req, signal) => this.appsModule.upkeep.run(sessionId, req, signal),

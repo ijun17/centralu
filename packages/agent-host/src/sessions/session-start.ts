@@ -1,4 +1,4 @@
-import type { UiPreferenceStore } from '../preferences/ui-preferences.js'
+import type { HostPreferences, UiPreferenceStore } from '../preferences/port.js'
 import type { RunningConfig, SessionCore } from './session-core.js'
 import { unfitError } from './tool-fit.js'
 import type { RestartPolicy } from './restart-policy.js'
@@ -13,7 +13,6 @@ import { rpcError } from '../kernel/rpc-error.js'
 import { leftText, startFailedOf, type StartFailed } from './start-facts.js'
 import { levelAtStart } from './levels.js'
 import { recordStartingHub, startedFromHubKey } from '../links/starting-hub.js'
-import { adoptOpenedSettings } from '../preferences/opened-settings.js'
 import type { HostCardsHost, SessionCards } from './cards/index.js'
 import type { HandedOffBy, WakeRefused, SessionTexts } from './session-texts.js'
 import { truncate, type ExternalConversations } from './external-conversations.js'
@@ -73,6 +72,8 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles
   } &
   Pick<UiPreferenceStore, 'uiPreferences'> &
   {
+    /** The settings a resumed conversation was opened with, taken onto the session (preferences/opened-settings.ts) */
+    readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>
     cwdFor: (m: SessionInfo) => string
     readonly sessionTexts: SessionTexts
   } &
@@ -369,7 +370,7 @@ export class SessionStarts {
     }
 
     // An imported conversation keeps the model it was started with: the record follows what runs (#1369), before it is saved
-    Object.assign(info, adoptOpenedSettings(handle, info, { model: info.model, effort: info.effort }, !!params.resumeExternalId))
+    Object.assign(info, this.host.preferences.adoptOpenedSettings(handle, info, { model: info.model, effort: info.effort }, !!params.resumeExternalId))
     this.host.putSession(info)
     this.host.apps.starting.delete(id)
     this.host.store.sessions.upsertSession(info)
@@ -841,7 +842,7 @@ export class SessionStarts {
        * What the tool's conversation turned out to run with, taken into the record before anything reads it (#1369):
        * `launched` below becomes what this process runs, and the record follows it
        */
-      const taken = adoptOpenedSettings(handle, m, launched, m.importedFrom != null)
+      const taken = this.host.preferences.adoptOpenedSettings(handle, m, launched, m.importedFrom != null)
       if (Object.keys(taken).length) {
         this.host.writeSession(m, taken)
         this.host.store.sessions.upsertSession(m)

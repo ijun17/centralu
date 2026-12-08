@@ -1,20 +1,32 @@
 import { declare, type Declaration } from '../rpc/declare.js'
-import type { WholeHostContext } from '../rpc/whole-host.js'
+import type { MachinesPort } from '../machines/port.js'
 import { prefsWiden } from '../transport/method-rights.js'
 import { HUB } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import { setPreferences } from './hub-settings.js'
 import type { ThemeFiles } from './themes.js'
+import type { UiPreferenceStore } from './ui-preferences.js'
 
 /** The RPC methods of preferences (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
-const requireThemes = (themes: WholeHostContext['themes']): ThemeFiles => {
+/**
+ * What the handlers reach: this host's preferences, the themes folder, the hubs that offered on a connection and the links
+ * told of a hub setting (the services of rpc/whole-host.ts `RpcServices` it names; that file takes the assembly, which builds this module)
+ */
+type PreferencesContext = {
+  mgr: { readonly prefs: Pick<UiPreferenceStore, 'uiPreferences' | 'setUiPreferences' | 'hubStamp' | 'hostId'> }
+  themes?: ThemeFiles
+  hubs?: { on?(client: number): { id: string; name: string } | undefined }
+  machines?: Pick<MachinesPort, 'linksMachines' | 'offerHubSettings'>
+}
+
+const requireThemes = (themes: PreferencesContext['themes']): ThemeFiles => {
   if (!themes) throw rpcError('Theme files are unavailable')
   return themes
 }
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+export const DECLARATIONS: readonly Declaration<PreferencesContext>[] = [
   declare('prefs.get', {
     rights: 'everyday',
     route: HUB,

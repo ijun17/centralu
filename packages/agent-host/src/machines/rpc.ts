@@ -4,7 +4,7 @@ import { HUB } from '../links/routes.js'
 import { RpcMethods, hubAutoOf, type HubOffer } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { MailAcross } from '../mail/port.js'
-import type { UiPreferenceStore } from '../preferences/ui-preferences.js'
+import type { UiPreferenceStore } from '../preferences/port.js'
 import type { MachinesPort } from './port.js'
 
 /** The RPC methods of machines (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
