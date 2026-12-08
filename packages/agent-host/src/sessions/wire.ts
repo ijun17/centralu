@@ -242,18 +242,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     interrupt: (id) => inputs.interrupt(id),
     mailPort: () => modules().mail.view.hooks?.mail ?? null,
     roleMoved: (toId) => modules().mail.view.hooks?.roleMoved?.(toId),
-    compactEvent: (e, ended) => {
-      try {
-        context.selfCompaction.observe(e, ended)
-      } catch (err) {
-        console.error(`[compact] ${e.sessionId?.slice(0, 8) ?? '?'}: ${errorMessage(err)}`)
-      }
-      try {
-        context.contextNudges.observe(e)
-      } catch (err) {
-        console.error(`[compact] ${e.sessionId?.slice(0, 8) ?? '?'}: ${errorMessage(err)}`)
-      }
-    },
+    compactEvent: (e, ended) => context.observe(e, ended),
     applyStateHint: (...a) => events.applyStateHint(...a),
     get appsHub() {
       return apps.appsHub
@@ -593,8 +582,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const merges = new MergeChecks(parts)
   const launches = new LaunchRecords(parts)
   const interruptions = new InterruptionWatch(parts)
-  // Centralu's own housekeeping, which asks nothing of the person: placed for Centralu, so the line starts closed and its capsule says what happened (#2338)
-  const compactNotice = (id: string, text: string, label: string) => events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
   const context = wireContext({
     settings: store.settings,
     texts: deps.texts.compact,
@@ -605,24 +592,15 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       idle: (id) => processes.sessionIdle(id),
       running: (id) => table.isLive(id),
       ready: (id) => modules().mail.view.takesTurn(id),
-      command: (id, tool, focus) => {
-        const handle = handles.get(id)
-        if (handle?.compactCommand) return handle.compactCommand(focus)
-        return adapters.get(tool)?.compactCommand?.(focus) ?? '/compact'
-      },
+      handle: (id) => handles.get(id),
+      adapter: (tool) => adapters.get(tool),
       send: (id, text) => events.sendCompact(id, text),
       // An ordinary turn of the session's own, in Centralu's channel with no user row; a session with no process is woken for it
       sendThen: (id, text, line, label) =>
         events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => tenure.disposing, atRest: () => modules().mail.view.takesTurn(id) }),
-      // What waits to start a turn behind the compact turn: what the tool holds (a tool that cannot say answers null) and mail waiting for the session
-      queued: (id) => {
-        const held = handles.get(id)?.queuedInputs?.()
-        const mail = modules().mail.view.hooks?.waiting?.(id) ?? false
-        return mail || (held === undefined ? null : held > 0)
-      },
+      mailWaiting: (id) => modules().mail.view.hooks?.waiting?.(id) ?? false,
       warnCycles: (id, count) => modules().mail.view.hooks?.compactCycles?.(id, count),
-      nudge: (id, text) => handles.get(id)?.nudge?.(text) ?? false,
-      notice: compactNotice,
+      note: (e) => events.onEvent(e),
     },
     nudges: {
       session: (id) => meta.get(id),

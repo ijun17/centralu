@@ -192,6 +192,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/children | preferences | 1 |
 | sessions/children | projects/workspace | 1 |
 | sessions/children | sessions | 12 |
+| sessions/context | base/agents | 1 |
 | sessions/context | base/kernel | 4 |
 | sessions/context | base/lifecycle | 3 |
 | sessions/context | base/link | 1 |

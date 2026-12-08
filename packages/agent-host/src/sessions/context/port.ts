@@ -1,4 +1,5 @@
-import type { AutoCompact, SessionInfo } from '@cc/protocol'
+import type { AutoCompact, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
+import type { AgentAdapter, SessionHandle } from '../../adapters/contract.js'
 import type { CompactOutcome, CompactTexts, SelfCompaction, SelfCompactionHost } from './self-compaction.js'
 import type { ContextNudges, ContextNudgesHost } from './context-nudges.js'
 import type { ContextMeter } from './context-meter.js'
@@ -24,6 +25,8 @@ export type SessionContext = {
   start(): void
   /** Stops the compaction's and the nudges' clocks; the shutdown plan does it before the sessions are let go of */
   stop(): void
+  /** An event of a session, heard by the compaction and the nudges; `ended`: it ends a turn. Never throws: a session's event must not fail for them */
+  observe(e: NormalizedEvent, ended: boolean): void
   readonly selfCompaction: Pick<SelfCompaction, 'compactTurn' | 'stepOpens' | 'compacts' | 'goesOn' | 'observe'>
   readonly contextNudges: Pick<ContextNudges, 'observe'>
   readonly modelWindows: Pick<ModelWindows, 'note' | 'shareWindow' | 'started' | 'forget' | 'of'>
@@ -35,6 +38,14 @@ export type ContextDeps = {
   readonly settings: WindowSettings & ThenSettings
   readonly texts: CompactTexts
   setting(): AutoCompact
-  readonly compaction: Omit<SelfCompactionHost, 'texts' | 'window' | 'setting' | 'keep'>
+  readonly compaction: Omit<SelfCompactionHost, 'texts' | 'window' | 'setting' | 'keep' | 'command' | 'queued' | 'nudge' | 'notice'> & {
+    /** The session's live handle, when its process runs */
+    readonly handle: (sessionId: string) => SessionHandle | undefined
+    readonly adapter: (tool: ToolName) => AgentAdapter | undefined
+    /** Whether mail waits to wake the session (`MailHooks.waiting`) */
+    readonly mailWaiting: (sessionId: string) => boolean
+    /** An event of the session, as if its tool had said it */
+    readonly note: (e: NormalizedEvent) => void
+  }
   readonly nudges: Omit<ContextNudgesHost, 'texts' | 'window' | 'setting' | 'nudge' | 'notice'>
 }
