@@ -10,6 +10,7 @@ import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { commandRig, expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
+import type { WindowRpc } from './window-rpc.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 
 /**
@@ -147,15 +148,17 @@ describe('set_project_trust', () => {
   describe("a linked machine's project, through the window's answers as the hub merges them", () => {
     /** The answers as a hub gives them for a project on the linked machine m1, changed by `tweak` (set while the card stands) */
     let tweak: { path?: string; unreachable?: boolean } = {}
-    function onMachine(p: ProjectInfo, apps: (a: Record<string, unknown>) => Record<string, unknown> = (a) => a, status = 'connected') {
+    function onMachine(p: ProjectInfo, apps: (a: Record<string, unknown>) => Record<string, unknown> = (a) => a, status = 'connected'): WindowRpc {
       tweak = {}
-      mgr.useWindowRpc(async (method, params) => {
+      const routed: WindowRpc = async (method, params) => {
         if (method === 'machines.list') return [{ id: 'm1', name: 'Laptop', sshTarget: 'me@laptop', status }]
         const r = await rpc(method, params)
         if (method === 'projects.list') return (r as ProjectInfo[]).map((x) => (x.id === p.id ? { ...x, machine: 'm1', ...(tweak.path ? { path: tweak.path } : {}), ...(tweak.unreachable ? { unreachable: true } : {}) } : x))
         if (method === 'apps.list') return (r as Record<string, unknown>[]).map((a) => (a.projectId === p.id ? apps({ ...a, machine: 'm1' }) : a))
         return r
-      })
+      }
+      mgr.useWindowRpc(routed)
+      return routed
     }
 
     it('says its apps are as that machine listed them, and what an app asks for is not known when the machine did not say', async () => {
@@ -182,9 +185,7 @@ describe('set_project_trust', () => {
 
     it('refuses before any card when the machine could not list its apps: the card could not name what trusting covers', async () => {
       const p = await project('Silent', { app: { uses: { agent: true } } })
-      onMachine(p)
-      const inner = mgr.projects.trust as unknown as { rpc: (m: string, q: unknown) => Promise<unknown> }
-      const routed = inner.rpc
+      const routed = onMachine(p)
       mgr.useWindowRpc(async (method, params) => {
         if (method === 'apps.list' && (params as { machine?: string }).machine === 'm1') throw new Error('the machine dropped the call')
         return routed(method, params)

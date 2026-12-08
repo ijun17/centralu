@@ -13,7 +13,7 @@ export type { FolderAdded, FolderRefused, ProjectCreationTexts, ProjectMade } fr
 export type { ProjectFindTexts, Projects } from './project-find.js'
 export type { ProjectChoice, ProjectLookupTexts } from './project-lookup.js'
 export type { ProjectRegistryTexts } from './project-registry.js'
-export type { ApprovalRuleRow, LimitValue, RuleOwners, TrustAnswer, TrustRequest, TrustTexts } from './trust-flow.js'
+export type { ApprovalRuleRow, LimitValue, RuleOwners, TrustAnswer, TrustMethod, TrustTexts } from './trust-flow.js'
 export type { ProjectCreation, ProjectCreationHost, ProjectDeletion, ProjectDeletionHost, ProjectRegistry, ProjectRegistryHost, TrustFlow, TrustFlowHost }
 
 /** The projects as the core and the assembly take them (docs/architecture.md §2): today's classes and helpers, by their names */

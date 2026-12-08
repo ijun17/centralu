@@ -4,7 +4,7 @@ import type { AskChange } from '../sessions/port.js'
 import { findApp, onMachine, type LookupTexts } from './app-lookup.js'
 import type { Projects, SessionProjects } from '../projects/port.js'
 import { appPlaceLabel, shown } from '../kernel/place-labels.js'
-import { callWindow, type WindowRpc, withWindow } from '../sessions/window-rpc.js'
+import { callWindow, windowCalls, type WindowRpc, withWindow } from '../sessions/window-rpc.js'
 
 export type { AppUpkeepRequest }
 
@@ -73,7 +73,7 @@ export class AppUpkeepFlow {
 
   async run(sessionId: string, req: AppUpkeepRequest, signal?: AbortSignal): Promise<AppUpkeepAnswer> {
     return withWindow(this.rpc, this.texts.noWindow, async (rpc) => {
-      const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), this.host.projects.readProjects(rpc)])
+      const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), this.host.projects.readProjects(windowCalls(rpc))])
       const found = findApp(apps, all, req.app, req.project, this.texts, this.host.projects.findProject, this.texts.findHint)
       if ('error' in found) return { ok: false, error: found.error }
       const app = found.app

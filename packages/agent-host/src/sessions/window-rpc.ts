@@ -80,11 +80,22 @@ export async function callWindow<M extends WindowMethod>(rpc: WindowRpc, method:
   return parseRpcResult(method, await rpc(method, checked.data))
 }
 
+/** The window's calls a service makes, typed to its own methods (`M`), each one `callWindow` */
+export type WindowCalls<M extends WindowMethod> = <K extends M>(method: K, params: RpcParams<K>) => Promise<RpcResult<K>>
+
+/** A service's way down to the window, given to it in wire: its calls once main.ts wires the window's RPC, else null */
+export type WindowPort<M extends WindowMethod> = () => WindowCalls<M> | null
+
+/** The window's calls over its RPC */
+export function windowCalls(rpc: WindowRpc): WindowCalls<WindowMethod> {
+  return (method, params) => callWindow(rpc, method, params)
+}
+
 /** A flow's command against the window: `noWindow` without one, and a thrown error answered with its message */
-export async function withWindow<A>(rpc: WindowRpc | null, noWindow: string, run: (rpc: WindowRpc) => Promise<A>): Promise<A | { ok: false; error: string }> {
-  if (!rpc) return { ok: false, error: noWindow }
+export async function withWindow<C, A>(calls: C | null, noWindow: string, run: (calls: C) => Promise<A>): Promise<A | { ok: false; error: string }> {
+  if (!calls) return { ok: false, error: noWindow }
   try {
-    return await run(rpc)
+    return await run(calls)
   } catch (e) {
     return { ok: false, error: errorMessage(e) }
   }

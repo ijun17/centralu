@@ -1,14 +1,12 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
-import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
+import type { AgentLimitChanges } from '../adapters/contract.js'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
 import type { LookupTexts, HostApps } from '../apps/port.js'
 import { findProject, readProjects, type Projects } from './project-find.js'
 import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { plainQuoted } from '../kernel/tool-answers.js'
-import { callWindow, issuesOf, type WindowRpc, withWindow } from '../sessions/window-rpc.js'
+import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 import { refusedReason } from '../kernel/rpc-error.js'
-
-export type { TrustRequest }
 
 export type TrustAnswer = { ok: true; text: string } | { ok: false; error: string }
 
@@ -47,8 +45,24 @@ export type TrustTexts = LookupTexts & {
   limitsChanged(limits: readonly LimitValue[]): string
 }
 
-/** What the trust commands reach of the session manager: its cards, and the words of their answers */
+/** The window's calls the trust commands make, and no others */
+export type TrustMethod =
+  | 'projects.list'
+  | 'machines.list'
+  | 'projects.setTrusted'
+  | 'apps.list'
+  | 'approvals.rules'
+  | 'approvals.deleteRule'
+  | 'sessions.list'
+  | 'apps.permissions'
+  | 'apps.forgetPermission'
+  | 'prefs.get'
+  | 'prefs.set'
+type Calls = WindowCalls<TrustMethod>
+
+/** What the trust commands reach of the session manager: the window, its cards, and the words of their answers */
 export type TrustFlowHost = {
+  readonly window: WindowPort<TrustMethod>
   readonly askChange: AskChange
   readonly levelsAllowed: LevelsAllowed
   readonly trustTexts: TrustTexts
@@ -123,43 +137,21 @@ const GRANT_ROWS = 50
  * applying with it (`untrust`).
  */
 export class TrustFlow {
-  private rpc: WindowRpc | null = null
-
   constructor(private readonly host: TrustFlowHost) {}
 
   private get texts(): TrustTexts {
     return this.host.trustTexts
   }
 
-  useRpc(rpc: WindowRpc): void {
-    this.rpc = rpc
-  }
-
-  async run(sessionId: string, req: TrustRequest, signal?: AbortSignal): Promise<TrustAnswer> {
-    return withWindow(this.rpc, this.texts.noWindow, async (rpc) => {
-      switch (req.action) {
-        case 'list_projects':
-          return this.listProjects(rpc)
-        case 'project_trust':
-          return this.projectTrust(rpc, sessionId, req.project, req.trusted, signal)
-        case 'list_rules':
-          return this.listRules(rpc, req.project)
-        case 'remove_rule':
-          return this.removeRule(rpc, req.id)
-        case 'list_app_grants':
-          return this.listAppGrants(rpc, req.app, req.project)
-        case 'forget_app_answer':
-          return this.forgetAnswer(rpc, sessionId, req.app, req.project, req.capability, signal)
-        case 'set_limits':
-          return this.setLimits(rpc, sessionId, req.changes, signal)
-      }
-    })
+  /** A command against the window: refused without one, a thrown error answered with its message */
+  private windowed(run: (call: Calls) => Promise<TrustAnswer>): Promise<TrustAnswer> {
+    return withWindow(this.host.window(), this.texts.noWindow, run)
   }
 
   // ── Projects ──
 
-  private async listProjects(rpc: WindowRpc): Promise<TrustAnswer> {
-    return { ok: true, text: this.texts.projects(await readProjects(rpc)) }
+  listProjects(): Promise<TrustAnswer> {
+    return this.windowed(async (call) => ({ ok: true, text: this.texts.projects(await readProjects(call)) }))
   }
 
   /**
@@ -167,40 +159,42 @@ export class TrustFlow {
    * are asked of that machine alone (`apps.list` with `machine`): the merged list leaves out a machine that does not
    * answer, which would read as a project with no app, and a trust card has to name what trusting covers.
    */
-  private async appsOf(rpc: WindowRpc, p: ProjectInfo): Promise<ExternalAppInfo[] | null> {
+  private async appsOf(call: Calls, p: ProjectInfo): Promise<ExternalAppInfo[] | null> {
     try {
-      const apps = await callWindow(rpc, 'apps.list', p.machine ? { machine: p.machine } : {})
+      const apps = await call('apps.list', p.machine ? { machine: p.machine } : {})
       return apps.filter((a) => a.projectId === p.id && (a.machine ?? null) === (p.machine ?? null))
     } catch {
       return null
     }
   }
 
-  private async projectTrust(rpc: WindowRpc, caller: string, named: string, trusted: boolean, signal?: AbortSignal): Promise<TrustAnswer> {
-    const all = await readProjects(rpc)
-    const found = findProject(all, named, this.texts)
-    if ('error' in found) return { ok: false, error: found.error }
-    const p = found.project
-    const label = projectPlace(p, all.machines)
-    // A machine not reachable: its row is what the hub last knew, and nothing there can be changed or listed now
-    if (p.unreachable) return { ok: false, error: this.texts.projectUnreachable(label) }
-    if (p.trusted === trusted) return { ok: true, text: this.texts.alreadyTrusted(label, trusted) }
-    if (!trusted) return this.untrust(rpc, caller, p, label, all, signal)
-    const apps = await this.appsOf(rpc, p)
-    if (!apps) return { ok: false, error: this.texts.appsNotListed(label) }
-    // A linked machine's apps are what it listed just now, asked of it alone
-    const listed = p.machine ? ', as its machine listed them just now' : ''
-    const question = [
-      `Trust the project ${shown(p.name)}${whereText(p, all.machines)} at ${shownPath(p.path)}?`,
-      "Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.",
-      ...(apps.length
-        ? [`${apps.length === 1 ? 'Its app' : `Its ${apps.length} apps`}${listed}:`, ...apps.flatMap(appLines)]
-        : [p.machine ? 'It has no app, as its machine listed them just now.' : 'It has no app.']),
-    ].join('\n')
-    const refused = await this.ask(caller, question, signal, 'trusted')
-    if (refused) return { ok: false, error: refused }
-    await callWindow(rpc, 'projects.setTrusted', { projectId: p.id, trusted: true })
-    return { ok: true, text: this.texts.trusted(label) }
+  projectTrust(caller: string, named: string, trusted: boolean, signal?: AbortSignal): Promise<TrustAnswer> {
+    return this.windowed(async (call) => {
+      const all = await readProjects(call)
+      const found = findProject(all, named, this.texts)
+      if ('error' in found) return { ok: false, error: found.error }
+      const p = found.project
+      const label = projectPlace(p, all.machines)
+      // A machine not reachable: its row is what the hub last knew, and nothing there can be changed or listed now
+      if (p.unreachable) return { ok: false, error: this.texts.projectUnreachable(label) }
+      if (p.trusted === trusted) return { ok: true, text: this.texts.alreadyTrusted(label, trusted) }
+      if (!trusted) return this.untrust(call, caller, p, label, all, signal)
+      const apps = await this.appsOf(call, p)
+      if (!apps) return { ok: false, error: this.texts.appsNotListed(label) }
+      // A linked machine's apps are what it listed just now, asked of it alone
+      const listed = p.machine ? ', as its machine listed them just now' : ''
+      const question = [
+        `Trust the project ${shown(p.name)}${whereText(p, all.machines)} at ${shownPath(p.path)}?`,
+        "Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.",
+        ...(apps.length
+          ? [`${apps.length === 1 ? 'Its app' : `Its ${apps.length} apps`}${listed}:`, ...apps.flatMap(appLines)]
+          : [p.machine ? 'It has no app, as its machine listed them just now.' : 'It has no app.']),
+      ].join('\n')
+      const refused = await this.ask(caller, question, signal, 'trusted')
+      if (refused) return { ok: false, error: refused }
+      await call('projects.setTrusted', { projectId: p.id, trusted: true })
+      return { ok: true, text: this.texts.trusted(label) }
+    })
   }
 
   /**
@@ -208,7 +202,7 @@ export class TrustFlow {
    * project's sessions read the person's own settings only (`settingSourcesFor`), so the project's own deny rules and
    * the hooks that block tools stop applying to its agents, `auto` sessions included; and its idle sessions restart.
    */
-  private async untrust(rpc: WindowRpc, caller: string, p: ProjectInfo, label: string, all: Projects, signal?: AbortSignal): Promise<TrustAnswer> {
+  private async untrust(call: Calls, caller: string, p: ProjectInfo, label: string, all: Projects, signal?: AbortSignal): Promise<TrustAnswer> {
     const question = [
       `Take trust away from the project ${shown(p.name)}${whereText(p, all.machines)} at ${shownPath(p.path)}?`,
       "Its apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.",
@@ -216,7 +210,7 @@ export class TrustFlow {
     ].join('\n')
     const refused = await this.ask(caller, question, signal, 'changed')
     if (refused) return { ok: false, error: refused }
-    await callWindow(rpc, 'projects.setTrusted', { projectId: p.id, trusted: false })
+    await call('projects.setTrusted', { projectId: p.id, trusted: false })
     return { ok: true, text: this.texts.untrusted(label) }
   }
 
@@ -227,36 +221,40 @@ export class TrustFlow {
   // a rule comes only from the person answering a card "always" (`ApprovalRules.rememberAlways`).
 
   /** The rules as Settings lists them (`approvals.rules`, linked machines' merged with their ids folded) */
-  private async rules(rpc: WindowRpc): Promise<ApprovalRuleRow[]> {
-    return callWindow(rpc, 'approvals.rules', {})
+  private async rules(call: Calls): Promise<ApprovalRuleRow[]> {
+    return call('approvals.rules', {})
   }
 
   /** What a rule belongs to, by name: its project, or its session */
-  private async owners(rpc: WindowRpc): Promise<RuleOwners> {
-    const [all, sessions] = await Promise.all([readProjects(rpc), callWindow(rpc, 'sessions.list', {}).catch(() => [])])
+  private async owners(call: Calls): Promise<RuleOwners> {
+    const [all, sessions] = await Promise.all([readProjects(call), call('sessions.list', {}).catch(() => [])])
     return { all, sessions: new Map(sessions.map((s) => [s.id, s.name])) }
   }
 
-  private async listRules(rpc: WindowRpc, named?: string): Promise<TrustAnswer> {
-    const [rules, o] = await Promise.all([this.rules(rpc), this.owners(rpc)])
-    if (!named?.trim()) return { ok: true, text: this.texts.rules({ rules, owners: o, of: null }) }
-    const found = findProject(o.all, named, this.texts)
-    if ('error' in found) return { ok: false, error: found.error }
-    return { ok: true, text: this.texts.rules({ rules: rules.filter((r) => r.projectId === found.project.id), owners: o, of: found.project.name }) }
+  listRules(named?: string): Promise<TrustAnswer> {
+    return this.windowed(async (call) => {
+      const [rules, o] = await Promise.all([this.rules(call), this.owners(call)])
+      if (!named?.trim()) return { ok: true, text: this.texts.rules({ rules, owners: o, of: null }) }
+      const found = findProject(o.all, named, this.texts)
+      if ('error' in found) return { ok: false, error: found.error }
+      return { ok: true, text: this.texts.rules({ rules: rules.filter((r) => r.projectId === found.project.id), owners: o, of: found.project.name }) }
+    })
   }
 
-  private async removeRule(rpc: WindowRpc, id: number): Promise<TrustAnswer> {
-    const [rules, o] = await Promise.all([this.rules(rpc), this.owners(rpc)])
-    const rule = rules.find((r) => r.id === id)
-    if (!rule) return { ok: false, error: this.texts.noRule(id) }
-    try {
-      await callWindow(rpc, 'approvals.deleteRule', { id })
-    } catch (e) {
-      // Its machine was removed since the list was read: the rule is no longer listed, as the fact says
-      if (refusedReason(e) === 'unlinked') return { ok: false, error: this.texts.noRule(id) }
-      throw e
-    }
-    return { ok: true, text: this.texts.ruleRemoved(rule, o) }
+  removeRule(id: number): Promise<TrustAnswer> {
+    return this.windowed(async (call) => {
+      const [rules, o] = await Promise.all([this.rules(call), this.owners(call)])
+      const rule = rules.find((r) => r.id === id)
+      if (!rule) return { ok: false, error: this.texts.noRule(id) }
+      try {
+        await call('approvals.deleteRule', { id })
+      } catch (e) {
+        // Its machine was removed since the list was read: the rule is no longer listed, as the fact says
+        if (refusedReason(e) === 'unlinked') return { ok: false, error: this.texts.noRule(id) }
+        throw e
+      }
+      return { ok: true, text: this.texts.ruleRemoved(rule, o) }
+    })
   }
 
   // ── App trust and grants ──
@@ -265,50 +263,54 @@ export class TrustFlow {
   // imported app is enabled by trusting its project), so trusting is `set_project_trust`. What is left: the answers the
   // person gave to an app's capability questions (no longer asked, #2633 Q4: a deny still refuses).
 
-  private async listAppGrants(rpc: WindowRpc, named?: string, project?: string): Promise<TrustAnswer> {
-    const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
-    let pool = apps
-    if (named?.trim()) {
-      const found = this.host.appsModule.findApp(apps, all, named, project, this.texts, findProject)
-      if ('error' in found) return { ok: false, error: found.error }
-      pool = [found.app]
-    } else if (project?.trim()) {
-      const found = findProject(all, project, this.texts)
-      if ('error' in found) return { ok: false, error: found.error }
-      pool = apps.filter((a) => a.projectId === found.project.id && (a.machine ?? null) === (found.project.machine ?? null))
-    }
-    const listed: AppGrants[] = []
-    for (const app of pool.slice(0, GRANT_ROWS)) listed.push({ app, answers: await callWindow(rpc, 'apps.permissions', { appId: app.appId, projectId: app.projectId, ...this.host.appsModule.onMachine(app) }).catch(() => null) })
-    return { ok: true, text: this.texts.grants({ apps: listed, more: Math.max(0, pool.length - GRANT_ROWS), all }) }
+  listAppGrants(named?: string, project?: string): Promise<TrustAnswer> {
+    return this.windowed(async (call) => {
+      const [apps, all] = await Promise.all([call('apps.list', {}), readProjects(call)])
+      let pool = apps
+      if (named?.trim()) {
+        const found = this.host.appsModule.findApp(apps, all, named, project, this.texts, findProject)
+        if ('error' in found) return { ok: false, error: found.error }
+        pool = [found.app]
+      } else if (project?.trim()) {
+        const found = findProject(all, project, this.texts)
+        if ('error' in found) return { ok: false, error: found.error }
+        pool = apps.filter((a) => a.projectId === found.project.id && (a.machine ?? null) === (found.project.machine ?? null))
+      }
+      const listed: AppGrants[] = []
+      for (const app of pool.slice(0, GRANT_ROWS)) listed.push({ app, answers: await call('apps.permissions', { appId: app.appId, projectId: app.projectId, ...this.host.appsModule.onMachine(app) }).catch(() => null) })
+      return { ok: true, text: this.texts.grants({ apps: listed, more: Math.max(0, pool.length - GRANT_ROWS), all }) }
+    })
   }
 
   /**
    * Forgetting an allow changes nothing (an allow decides nothing, #2633 Q4), so it acts at once. Forgetting a deny widens:
    * what the app declares then runs unasked, so it waits for the person, on the card every widening raises.
    */
-  private async forgetAnswer(rpc: WindowRpc, caller: string, named: string, project: string | undefined, capability: string, signal?: AbortSignal): Promise<TrustAnswer> {
-    const found = await this.namedApp(rpc, named, project)
-    if ('error' in found) return { ok: false, error: found.error }
-    const { a, all, label } = found
-    const remembered = async () =>
-      (await callWindow(rpc, 'apps.permissions', { appId: a.appId, projectId: a.projectId, ...this.host.appsModule.onMachine(a) })).find((p) => p.capability === capability.trim())
-    const answer = await remembered()
-    if (!answer) return { ok: false, error: this.texts.noAnswer(label, capability.trim()) }
-    if (answer.decision !== 'allow') {
-      const question = [
-        `Forget that you denied ${appPlaceLabel(a, all)} to ${plainQuoted(answer.text, 300)} (${shown(answer.capability)})?`,
-        'The app declares it, so it can then do it without asking.',
-      ].join('\n')
-      const refused = await this.ask(caller, question, signal, 'forgotten')
-      if (refused) return { ok: false, error: refused }
-    }
-    await callWindow(rpc, 'apps.forgetPermission', { appId: a.appId, projectId: a.projectId, capability: answer.capability, ...this.host.appsModule.onMachine(a) })
-    return { ok: true, text: this.texts.forgot(label, answer) }
+  forgetAnswer(caller: string, named: string, project: string | undefined, capability: string, signal?: AbortSignal): Promise<TrustAnswer> {
+    return this.windowed(async (call) => {
+      const found = await this.namedApp(call, named, project)
+      if ('error' in found) return { ok: false, error: found.error }
+      const { a, all, label } = found
+      const remembered = async () =>
+        (await call('apps.permissions', { appId: a.appId, projectId: a.projectId, ...this.host.appsModule.onMachine(a) })).find((p) => p.capability === capability.trim())
+      const answer = await remembered()
+      if (!answer) return { ok: false, error: this.texts.noAnswer(label, capability.trim()) }
+      if (answer.decision !== 'allow') {
+        const question = [
+          `Forget that you denied ${appPlaceLabel(a, all)} to ${plainQuoted(answer.text, 300)} (${shown(answer.capability)})?`,
+          'The app declares it, so it can then do it without asking.',
+        ].join('\n')
+        const refused = await this.ask(caller, question, signal, 'forgotten')
+        if (refused) return { ok: false, error: refused }
+      }
+      await call('apps.forgetPermission', { appId: a.appId, projectId: a.projectId, capability: answer.capability, ...this.host.appsModule.onMachine(a) })
+      return { ok: true, text: this.texts.forgot(label, answer) }
+    })
   }
 
   /** The app a caller names, with the projects it was found among and its label */
-  private async namedApp(rpc: WindowRpc, named: string, project: string | undefined): Promise<{ error: string } | { a: ExternalAppInfo; all: Projects; label: string }> {
-    const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
+  private async namedApp(call: Calls, named: string, project: string | undefined): Promise<{ error: string } | { a: ExternalAppInfo; all: Projects; label: string }> {
+    const [apps, all] = await Promise.all([call('apps.list', {}), readProjects(call)])
     const found = this.host.appsModule.findApp(apps, all, named, project, this.texts, findProject)
     return 'error' in found ? found : { a: found.app, all, label: appPlaceLabel(found.app, all) }
   }
@@ -319,25 +321,27 @@ export class TrustFlow {
   // It bounds what agents do and cost, the Assistant's own children included, so every
   // change asks, either way: the card names each limit with what it is and what it becomes.
 
-  private async setLimits(rpc: WindowRpc, caller: string, changes: AgentLimitChanges, signal?: AbortSignal): Promise<TrustAnswer> {
-    // The stored preference counts the levels below the first
-    const patch: Record<string, unknown> = { agentDepth: changes.levels - 1 }
-    // The window's own check of the values, before any card
-    const checked = UiPreferencesPatch.safeParse(patch)
-    if (!checked.success) return { ok: false, error: issuesOf(checked.error) }
-    const before = await callWindow(rpc, 'prefs.get', {})
-    const limits = limitsOf((p) => this.host.levelsAllowed(p))
-    const changed = limits.filter((l) => l.key in patch && l.value(before) !== l.value(patch as Partial<UiPreferences>))
-    if (!changed.length) return { ok: true, text: this.texts.limitsAsAsked(limits.map((l) => ({ key: l.key, value: l.words(l.value(before)) }))) }
-    const question = [
-      'Change the limits on what agents may do?',
-      ...changed.map((l) => `- ${l.name}: ${l.words(l.value(before))} → ${l.words(l.value(patch as Partial<UiPreferences>))}. ${l.means}`),
-      'You can change them back in Settings.',
-    ].join('\n')
-    const refused = await this.ask(caller, question, signal, 'changed')
-    if (refused) return { ok: false, error: refused }
-    const after = await callWindow(rpc, 'prefs.set', { patch: Object.fromEntries(changed.map((l) => [l.key, patch[l.key]])) as UiPreferencesPatch })
-    return { ok: true, text: this.texts.limitsChanged(changed.map((l) => ({ key: l.key, value: l.words(l.value(after)) }))) }
+  setLimits(caller: string, changes: AgentLimitChanges, signal?: AbortSignal): Promise<TrustAnswer> {
+    return this.windowed(async (call) => {
+      // The stored preference counts the levels below the first
+      const patch: Record<string, unknown> = { agentDepth: changes.levels - 1 }
+      // The window's own check of the values, before any card
+      const checked = UiPreferencesPatch.safeParse(patch)
+      if (!checked.success) return { ok: false, error: issuesOf(checked.error) }
+      const before = await call('prefs.get', {})
+      const limits = limitsOf((p) => this.host.levelsAllowed(p))
+      const changed = limits.filter((l) => l.key in patch && l.value(before) !== l.value(patch as Partial<UiPreferences>))
+      if (!changed.length) return { ok: true, text: this.texts.limitsAsAsked(limits.map((l) => ({ key: l.key, value: l.words(l.value(before)) }))) }
+      const question = [
+        'Change the limits on what agents may do?',
+        ...changed.map((l) => `- ${l.name}: ${l.words(l.value(before))} → ${l.words(l.value(patch as Partial<UiPreferences>))}. ${l.means}`),
+        'You can change them back in Settings.',
+      ].join('\n')
+      const refused = await this.ask(caller, question, signal, 'changed')
+      if (refused) return { ok: false, error: refused }
+      const after = await call('prefs.set', { patch: Object.fromEntries(changed.map((l) => [l.key, patch[l.key]])) as UiPreferencesPatch })
+      return { ok: true, text: this.texts.limitsChanged(changed.map((l) => ({ key: l.key, value: l.words(l.value(after)) }))) }
+    })
   }
 
   // ── The card ──

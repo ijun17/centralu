@@ -72,19 +72,6 @@ export type TrashRequest =
   | { action: 'empty' }
 
 /**
- * One request of the Assistant's trust commands (#1219, third slice), as the tool runner reads its arguments: what
- * changes what agents and apps may do. Widening waits for the person's card; narrowing acts at once.
- */
-export type TrustRequest =
-  | { action: 'list_projects' }
-  | { action: 'project_trust'; project: string; trusted: boolean }
-  | { action: 'list_rules'; project?: string }
-  | { action: 'remove_rule'; id: number }
-  | { action: 'list_app_grants'; app?: string; project?: string }
-  | { action: 'forget_app_answer'; app: string; project?: string; capability: string }
-  | { action: 'set_limits'; changes: AgentLimitChanges }
-
-/**
  * One request of the Assistant's app upkeep commands (#1219, fourth slice), as the tool runner reads its arguments: looking
  * after an app the way its screens in the window do. Removing waits for the person's card; the rest read or undo themselves.
  */
@@ -464,11 +451,6 @@ export type CentraluTools = {
    * for good, one item or all of it, waits for the person's card naming what goes. Absent on seats that cannot.
    */
   trash?(req: TrashRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
-  /**
-   * Trust (#1219, third slice): list the projects and change a project's trust, through the window's own calls. Trusting
-   * waits for the person's card naming the project and its apps; taking trust away acts at once. Absent on seats that cannot.
-   */
-  trust?(req: TrustRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
   /** The housekeeping and read commands (#1219, fourth slice) */
   housekeeping?(req: HousekeepingRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
   /** The app upkeep commands (#1219, fourth slice) */

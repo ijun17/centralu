@@ -9,7 +9,7 @@ import { nothingWas } from '../project-texts.js'
 import { projectPlace, shown, shownPath } from '../../kernel/place-labels.js'
 import { call, FILL } from '../../kernel/call-shape.js'
 import { projectLabel } from '../../kernel/session-ref.js'
-import { trustFlow, housekeepingFlow, command } from './command.js'
+import { flowAnswer, housekeepingFlow, command } from './command.js'
 
 /*
  * Projects: making and adding them, their trust, and reading one's files and git. The card is the permission for a new
@@ -81,14 +81,14 @@ export const PROJECTS = [
     name: 'list_projects',
     about: 'Lists the projects with their id, folder, machine and whether each is trusted.',
     args: z.object({}),
-    run: (_a, ctx) => trustFlow({ action: 'list_projects' }, ctx),
+    run: (_a, ctx) => flowAnswer(ctx.trust.listProjects()),
   }),
   command('projects', {
     name: 'set_project_trust',
     about: "Trusts a project (its apps run, its settings apply) or takes trust away. Either waits for the person's card.",
     asks: (a) => `to ${a.trusted ? 'trust' : 'stop trusting'} ${trustedJsonText(a.project)}`,
     args: z.object({ project: PROJECT, trusted: z.boolean() }),
-    run: ({ project, trusted }, ctx) => trustFlow({ action: 'project_trust', project, trusted }, ctx),
+    run: ({ project, trusted }, ctx) => flowAnswer(ctx.trust.projectTrust(ctx.sessionId, project, trusted, ctx.signal)),
   }),
   command('projects', {
     name: 'project_git_status',

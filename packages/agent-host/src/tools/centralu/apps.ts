@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
-import { trustFlow, upkeepFlow, command, proposal } from './command.js'
+import { flowAnswer, upkeepFlow, command, proposal } from './command.js'
 
 /*
  * Apps: their upkeep (versions, restarts, runs, errors, removal) and their grants. Reads and what undoes itself act at once;
@@ -67,14 +67,14 @@ export const APPS = [
     name: 'list_app_grants',
     about: "Lists apps with their trust and the person's remembered answers to what each asked for.",
     args: z.object({ app: APP.optional().describe('Only this app: its id or name.'), project: z.string().optional().describe("Only this project's apps, or where app is.") }),
-    run: ({ app, project }, ctx) => trustFlow({ action: 'list_app_grants', ...(trimmed(app) ? { app: trimmed(app) } : {}), ...inProject(project) }, ctx),
+    run: ({ app, project }, ctx) => flowAnswer(ctx.trust.listAppGrants(trimmed(app), trimmed(project))),
   }),
   command('apps', {
     name: 'forget_app_answer',
     about: "Forgets an app grant, the person's answer to one thing an app asked for: an allow at once, a deny once the person agrees.",
     asks: (a) => `to forget their answer to ${trustedJsonText(a.app)} for ${trustedJsonText(a.capability)}`,
     args: z.object({ app: APP, project: PROJECT, capability: z.string().describe('As list_app_grants names it.') }),
-    run: ({ app, project, capability }, ctx) => trustFlow({ action: 'forget_app_answer', app, ...inProject(project), capability }, ctx),
+    run: ({ app, project, capability }, ctx) => flowAnswer(ctx.trust.forgetAnswer(ctx.sessionId, app, trimmed(project), capability, ctx.signal)),
   }),
   proposal('apps', {
     name: 'propose_mcp_server',

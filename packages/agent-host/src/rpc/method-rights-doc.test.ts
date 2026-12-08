@@ -15,7 +15,7 @@ describe('what the limited credential may call, written down (#1405)', () => {
 })
 
 /**
- * A call the Assistant makes through the window's RPC (`callWindow`, sessions/window-rpc.ts) after a card the person
+ * A call the Assistant makes through the window's RPC (`callWindow`, or a flow's typed `call`, sessions/window-rpc.ts) after a card the person
  * answers (`this.ask(`, which raises it under every preset), as the flow files write it: the method, the file and line,
  * and whether the enclosing class method raised the card before that line.
  */
@@ -39,7 +39,7 @@ function windowCalls(): WindowCall[] {
   const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((f) => f.replaceAll('\\', '/'))
   for (const file of files.filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.endsWith('.d.ts'))) {
     const lines = readFileSync(`${dir}/${file}`, 'utf8').split('\n')
-    if (!lines.some((l) => l.includes('callWindow('))) continue
+    if (!lines.some((l) => l.includes('callWindow(') || l.includes('WindowCalls<'))) continue
     // The card helper of this file must raise its card under every preset, itself or through a shared change card that does, or a carded call proves nothing
     const helper = lines.findIndex((l) => /^ {2}private async ask\(/.test(l))
     const helperRaisesAlways = helper >= 0 && lines.slice(helper, helper + 4).some((l) => raisesAlways(l) || (shared && /\baskChange\(/.test(l)))
@@ -47,7 +47,7 @@ function windowCalls(): WindowCall[] {
     lines.forEach((line, i) => {
       // A class member starts at two spaces of indent: everything from there to this line is its body so far
       if (/^ {2}(?:private |public |protected )?(?:async )?[A-Za-z_]\w*\(/.test(line)) start = i
-      for (const m of line.matchAll(/callWindow\(\s*\w+\s*,\s*'([\w.]+)'/g))
+      for (const m of line.matchAll(/(?:callWindow\(\s*\w+\s*,\s*|\bcall\(\s*)'([\w.]+)'/g))
         calls.push({ method: m[1]!, at: `${file}:${i + 1}`, carded: helperRaisesAlways && cardedBefore(lines, start, i) })
     })
   }

@@ -3,7 +3,7 @@ import type { HousekeepingRequest } from '../../adapters/contract.js'
 import type { LookupTexts } from '../../apps/port.js'
 import type { SessionProjects } from '../../projects/port.js'
 import { projectPlace } from '../../kernel/place-labels.js'
-import { callWindow, issuesOf, type WindowRpc, withWindow } from '../window-rpc.js'
+import { callWindow, windowCalls, issuesOf, type WindowRpc, withWindow } from '../window-rpc.js'
 import { refusedReason } from '../../kernel/rpc-error.js'
 
 export type { HousekeepingRequest }
@@ -165,7 +165,7 @@ export class HousekeepingFlow {
   }
 
   private async gitStatus(rpc: WindowRpc, named: string): Promise<HousekeepingAnswer> {
-    const all = await this.host.projects.readProjects(rpc)
+    const all = await this.host.projects.readProjects(windowCalls(rpc))
     const found = this.host.projects.findProject(all, named, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const p = found.project
@@ -177,7 +177,7 @@ export class HousekeepingFlow {
     const q = query.trim()
     if (!q) return { ok: false, error: this.texts.queryMissing }
     if (HIDDEN_CHARS.test(q)) return { ok: false, error: this.texts.queryHidden }
-    const all = await this.host.projects.readProjects(rpc)
+    const all = await this.host.projects.readProjects(windowCalls(rpc))
     const found = this.host.projects.findProject(all, named, this.texts)
     if ('error' in found) return { ok: false, error: found.error }
     const n = Math.min(Math.max(Math.trunc(limit ?? 20), 1), 50)

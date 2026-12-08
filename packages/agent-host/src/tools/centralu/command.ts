@@ -9,7 +9,6 @@ import { proposalAnswer } from './words.js'
 import type { AppUpkeepRequest } from '../../apps/port.js'
 import type { MachineRequest } from '../../machines/port.js'
 import type { PreferencesRequest } from '../../preferences/port.js'
-import type { TrustRequest } from '../../projects/port.js'
 
 /*
  * One command of the Assistant's `centralu` tool (docs/agent-host/tool-profiles.md "The centralu tool"): an action like
@@ -89,18 +88,18 @@ function asksOf<S extends z.ZodRawShape>(schema: z.ZodObject<S>, asks: (args: z.
 /** What the operations behind whole areas answer: their own text, or why nothing changed */
 type FlowAnswer = { ok: true; text: string } | { ok: false; error: string }
 
-/**
- * A command answered by a flow that writes its own text (machines, trust, the archive…): `pending` is the call, or
- * undefined when the session has no such operation, which it is told with `missing`
- */
-export async function answered(pending: Promise<FlowAnswer> | undefined, missing: string): Promise<ToolOutput> {
-  if (!pending) return { text: missing, isError: true }
+/** A command answered by a flow that writes its own text (machines, trust, the archive…) */
+export async function flowAnswer(pending: Promise<FlowAnswer>): Promise<ToolOutput> {
   const r = await pending
   return r.ok ? { text: r.text } : { text: `Nothing changed: ${r.error}`, isError: true }
 }
 
+/** A flow's command on a session that may have no such operation, which it is told with `missing` */
+export function answered(pending: Promise<FlowAnswer> | undefined, missing: string): Promise<ToolOutput> {
+  return pending ? flowAnswer(pending) : Promise.resolve({ text: missing, isError: true })
+}
+
 /** The commands answered by a flow, one per flow the session's operations run */
-export const trustFlow = (req: TrustRequest, ctx: ToolContext) => answered(ctx.ops.trust?.(req, ctx.signal), 'This session cannot change trust.')
 export const housekeepingFlow = (req: HousekeepingRequest, ctx: ToolContext) => answered(ctx.ops.housekeeping?.(req, ctx.signal), 'This session cannot do this housekeeping.')
 export const trashFlow = (req: TrashRequest, ctx: ToolContext) => answered(ctx.ops.trash?.(req, ctx.signal), 'This session cannot manage the session archive.')
 export const machineFlow = (req: MachineRequest, ctx: ToolContext) => answered(ctx.ops.machine?.(req, ctx.signal), 'This session cannot change linked machines.')

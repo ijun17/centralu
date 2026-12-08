@@ -1,7 +1,7 @@
 import type { ProjectInfo, MachineInfo } from '@cc/protocol'
 import { projectShortId } from '../kernel/session-ref.js'
 import { projectPlace } from '../kernel/place-labels.js'
-import { callWindow, type WindowRpc } from '../sessions/window-rpc.js'
+import type { WindowCalls } from '../sessions/window-rpc.js'
 
 /**
  * How the Assistant's commands find a project by the words the model gives (#1219): the window's own lists (`projects.list`,
@@ -12,8 +12,8 @@ import { callWindow, type WindowRpc } from '../sessions/window-rpc.js'
 /** The projects and machines as the window reads them, for naming and finding a project */
 export type Projects = { projects: ProjectInfo[]; machines: Map<string, string>; away: string[] | null }
 
-export async function readProjects(rpc: WindowRpc): Promise<Projects> {
-  const [projects, machines] = await Promise.all([callWindow(rpc, 'projects.list', {}), callWindow(rpc, 'machines.list', {}).catch(() => null)])
+export async function readProjects(call: WindowCalls<'projects.list' | 'machines.list'>): Promise<Projects> {
+  const [projects, machines] = await Promise.all([call('projects.list', {}), call('machines.list', {}).catch(() => null)])
   return {
     projects,
     machines: new Map((machines ?? []).map((m: MachineInfo) => [m.id, m.name])),

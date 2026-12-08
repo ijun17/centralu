@@ -7,7 +7,7 @@ import { shown } from '../../kernel/place-labels.js'
 import { sessionLabel, projectLabel, projectShortId, shortId } from '../../kernel/session-ref.js'
 import { rows } from './projects.js'
 import type { UsageHistory, UsageHistoryRow } from '@cc/protocol'
-import { trustFlow, command } from './command.js'
+import { flowAnswer, command } from './command.js'
 import type { ToolContext } from '../context.js'
 import { DAY_MS, HOUR_MS } from '../../kernel/time-constants.js'
 
@@ -26,19 +26,19 @@ export const LIMITS = [
       levels: z.number().int().min(2).max(AGENT_DEPTH_MAX + 1).describe("2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level."),
     }),
     // The setting is stored as the levels below the first, as the window sets it
-    run: ({ levels }, ctx) => trustFlow({ action: 'set_limits', changes: { levels } }, ctx),
+    run: ({ levels }, ctx) => flowAnswer(ctx.trust.setLimits(ctx.sessionId, { levels }, ctx.signal)),
   }),
   command('limits', {
     name: 'list_approval_rules',
     about: 'Lists the approval rules: the standing "always allow" answers the person gave on cards, with what each allows and where.',
     args: z.object({ project: z.string().optional().describe("Only this project's rules: its name or id.") }),
-    run: ({ project }, ctx) => trustFlow({ action: 'list_rules', ...(trimmed(project) ? { project: trimmed(project) } : {}) }, ctx),
+    run: ({ project }, ctx) => flowAnswer(ctx.trust.listRules(trimmed(project))),
   }),
   command('limits', {
     name: 'remove_approval_rule',
     about: 'Removes an approval rule, so that action asks again. Acts at once. No command adds a rule: only the person\'s "always" on a card does.',
     args: z.object({ id: z.number().int().describe('The id list_approval_rules gives.') }),
-    run: ({ id }, ctx) => trustFlow({ action: 'remove_rule', id }, ctx),
+    run: ({ id }, ctx) => flowAnswer(ctx.trust.removeRule(id)),
   }),
   command('limits', {
     name: 'usage_history',

@@ -101,7 +101,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | machines | 3 |
 | mcp | mail | 7 |
 | mcp | preferences | 4 |
-| mcp | projects | 8 |
+| mcp | projects | 7 |
 | mcp | sessions | 11 |
 | mcp | sessions/archive | 5 |
 | mcp | sessions/assistant | 3 |
@@ -307,7 +307,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | projects/workspace | window | 1 |
 | module-front-door | sessions | assembly | 28 |
 | module-front-door | sessions | mcp | 24 |
-| module-front-door | sessions | window | 49 |
+| module-front-door | sessions | window | 50 |
 | module-front-door | sessions/archive | window | 3 |
 | module-front-door | sessions/assistant | mcp | 4 |
 | module-front-door | sessions/assistant | window | 2 |
@@ -393,7 +393,7 @@ other's port is no cycle.
 | mcp | machines port | 3 |
 | mcp | mail port | 7 |
 | mcp | preferences port | 4 |
-| mcp | projects port | 8 |
+| mcp | projects port | 7 |
 | mcp | sessions | 6 |
 | mcp | sessions port | 11 |
 | mcp | sessions/assistant port | 3 |
