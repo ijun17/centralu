@@ -28,9 +28,9 @@ const toInfo = (h: TerminalHandle) => ({
   alive: h.alive,
 })
 
-const requireTerminals = (terminals: TerminalContext['terminals']): TerminalService => requireService(terminals, 'Terminals are unavailable')
+const NO_TERMINALS = 'Terminals are unavailable'
 
-const requireCommands = (commands: TerminalContext['commands']): CommandRunner => requireService(commands, 'Command runs are unavailable')
+const NO_COMMANDS = 'Command runs are unavailable'
 
 export const DECLARATIONS: readonly Declaration<TerminalContext>[] = [
   declare('processes.strays', {
@@ -50,14 +50,14 @@ export const DECLARATIONS: readonly Declaration<TerminalContext>[] = [
     handler: async ({ projectId }, { terminals, projects }) => {
       // A terminal's key is the **directory**, not the project (preparation for worktrees)
       const cwd = projects.registry.cwdOf(projectId)
-      return { terminals: requireTerminals(terminals).list(cwd).map(toInfo) }
+      return { terminals: requireService(terminals, NO_TERMINALS).list(cwd).map(toInfo) }
     },
   }),
   declare('terminal.create', {
     rights: 'everyday',
     route: project(terminal),
     handler: async ({ projectId, cols, rows }, { terminals, projects }) => {
-      return toInfo(requireTerminals(terminals).create(projects.registry.cwdOf(projectId), cols, rows))
+      return toInfo(requireService(terminals, NO_TERMINALS).create(projects.registry.cwdOf(projectId), cols, rows))
     },
   }),
   declare('terminal.close', {
@@ -65,25 +65,25 @@ export const DECLARATIONS: readonly Declaration<TerminalContext>[] = [
     route: { kind: 'terminal' },
     raw: true,
     handler: async (p: unknown, { terminals }) => {
-      requireTerminals(terminals).close(RpcMethods['terminal.close'].params.parse(p).terminalId)
+      requireService(terminals, NO_TERMINALS).close(RpcMethods['terminal.close'].params.parse(p).terminalId)
       return { ok: true as const }
     },
   }),
   declare('terminal.input', {
     rights: 'everyday',
     route: { kind: 'terminal' },
-    handler: async ({ terminalId, data }, { terminals }) => ack(requireTerminals(terminals).input(terminalId, data)),
+    handler: async ({ terminalId, data }, { terminals }) => ack(requireService(terminals, NO_TERMINALS).input(terminalId, data)),
   }),
   declare('terminal.resize', {
     rights: 'everyday',
     route: { kind: 'terminal' },
-    handler: async ({ terminalId, cols, rows }, { terminals }) => ack(requireTerminals(terminals).resize(terminalId, cols, rows)),
+    handler: async ({ terminalId, cols, rows }, { terminals }) => ack(requireService(terminals, NO_TERMINALS).resize(terminalId, cols, rows)),
   }),
   declare('terminal.restart', {
     rights: 'everyday',
     route: { kind: 'terminal', result: terminal },
     handler: async ({ terminalId, cols, rows }, { terminals }) => {
-      const h = requireTerminals(terminals).restart(terminalId, cols, rows)
+      const h = requireService(terminals, NO_TERMINALS).restart(terminalId, cols, rows)
       if (!h) throw rpcError('Terminal not found')
       return toInfo(h)
     },
@@ -93,32 +93,32 @@ export const DECLARATIONS: readonly Declaration<TerminalContext>[] = [
     route: project(run),
     // Runner for frequently used commands (#60) — the same cwd rule as the terminal (preparation for worktrees)
     handler: async ({ projectId, command, cols, rows }, { commands, projects }) => {
-      const { history: _h, ...rest } = requireCommands(commands).run(projects.registry.cwdOf(projectId), command, cols, rows)
+      const { history: _h, ...rest } = requireService(commands, NO_COMMANDS).run(projects.registry.cwdOf(projectId), command, cols, rows)
       return rest
     },
   }),
   declare('commands.stop', {
     rights: 'everyday',
     route: project(),
-    handler: async ({ projectId, command }, { commands, projects }) => ack(requireCommands(commands).stop(projects.registry.cwdOf(projectId), command)),
+    handler: async ({ projectId, command }, { commands, projects }) => ack(requireService(commands, NO_COMMANDS).stop(projects.registry.cwdOf(projectId), command)),
   }),
   declare('commands.state', {
     rights: 'everyday',
     route: project(fields({ runs: each(run) })),
     handler: async ({ projectId }, { commands, projects }) => {
-      return { runs: requireCommands(commands).state(projects.registry.cwdOf(projectId)) }
+      return { runs: requireService(commands, NO_COMMANDS).state(projects.registry.cwdOf(projectId)) }
     },
   }),
   declare('commands.log', {
     rights: 'everyday',
     route: project(fields({ run })),
     handler: async ({ projectId, command }, { commands, projects }) => {
-      return { run: requireCommands(commands).log(projects.registry.cwdOf(projectId), command) }
+      return { run: requireService(commands, NO_COMMANDS).log(projects.registry.cwdOf(projectId), command) }
     },
   }),
   declare('commands.resize', {
     rights: 'everyday',
     route: project(),
-    handler: async ({ projectId, command, cols, rows }, { commands, projects }) => ack(requireCommands(commands).resize(projects.registry.cwdOf(projectId), command, cols, rows)),
+    handler: async ({ projectId, command, cols, rows }, { commands, projects }) => ack(requireService(commands, NO_COMMANDS).resize(projects.registry.cwdOf(projectId), command, cols, rows)),
   }),
 ]

@@ -21,7 +21,7 @@ type PreferencesContext = {
   machines?: Pick<MachinesPort, 'linksMachines' | 'offerHubSettings'>
 }
 
-const requireThemes = (themes: PreferencesContext['themes']): ThemeFiles => requireService(themes, 'Theme files are unavailable')
+const NO_THEMES = 'Theme files are unavailable'
 
 export const DECLARATIONS: readonly Declaration<PreferencesContext>[] = [
   declare('prefs.get', {
@@ -45,27 +45,27 @@ export const DECLARATIONS: readonly Declaration<PreferencesContext>[] = [
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (_p: unknown, { themes }) => requireThemes(themes).list(),
+    handler: async (_p: unknown, { themes }) => requireService(themes, NO_THEMES).list(),
   }),
   declare('themes.save', {
     rights: 'everyday',
     route: HUB,
     handler: async ({ id, content }, { themes }) => {
-      return requireThemes(themes).save(id, content)
+      return requireService(themes, NO_THEMES).save(id, content)
     },
   }),
   declare('themes.import', {
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { themes }) => requireThemes(themes).importFrom(RpcMethods['themes.import'].params.parse(p).path),
+    handler: async (p: unknown, { themes }) => requireService(themes, NO_THEMES).importFrom(RpcMethods['themes.import'].params.parse(p).path),
   }),
   declare('themes.remove', {
     rights: 'everyday',
     route: HUB,
     raw: true,
     handler: async (p: unknown, { themes }) => {
-      const keptAt = await requireThemes(themes).remove(RpcMethods['themes.remove'].params.parse(p).id)
+      const keptAt = await requireService(themes, NO_THEMES).remove(RpcMethods['themes.remove'].params.parse(p).id)
       return { removed: keptAt !== null, keptAt }
     },
   }),
@@ -73,6 +73,6 @@ export const DECLARATIONS: readonly Declaration<PreferencesContext>[] = [
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { themes }) => ({ path: requireThemes(themes).pathOf(RpcMethods['themes.resolve'].params.parse(p).id) }),
+    handler: async (p: unknown, { themes }) => ({ path: requireService(themes, NO_THEMES).pathOf(RpcMethods['themes.resolve'].params.parse(p).id) }),
   }),
 ]

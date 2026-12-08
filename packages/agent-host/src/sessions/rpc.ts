@@ -14,7 +14,6 @@ import { RpcMethods } from '@cc/protocol'
 import { requireService } from '../kernel/rpc-error.js'
 import { scriptLabel } from '../transport/script-label.js'
 import type { CallContext } from '../transport/server.js'
-import type { SessionSleeper } from './sleep.js'
 import type { SessionArchive } from './archive/index.js'
 import type { ExternalConversations } from './external-conversations.js'
 import type { SessionTable } from './session-core.js'
@@ -45,7 +44,7 @@ type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
 
 /** The RPC methods of sessions (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
-const requireSleeper = (sleeper: RpcServices['sleeper']): SessionSleeper => requireService(sleeper, 'Putting sessions to sleep is unavailable on this host')
+const NO_SLEEPER = 'Putting sessions to sleep is unavailable on this host'
 
 /**
  * Who wrote a call's text when a script (the limited credential) made it (§8.1, #1468): its label, from the connection and
@@ -165,13 +164,13 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     rights: 'everyday',
     route: { kind: 'machine' },
     raw: true,
-    handler: async (_p: unknown, { sleeper }) => requireSleeper(sleeper).policy(),
+    handler: async (_p: unknown, { sleeper }) => requireService(sleeper, NO_SLEEPER).policy(),
   }),
   declare('agents.setSleepPolicy', {
     rights: 'everyday',
     route: { kind: 'machine' },
     raw: true,
-    handler: async (p: unknown, { sleeper }) => requireSleeper(sleeper).setAfterMinutes(RpcMethods['agents.setSleepPolicy'].params.parse(p).afterMinutes),
+    handler: async (p: unknown, { sleeper }) => requireService(sleeper, NO_SLEEPER).setAfterMinutes(RpcMethods['agents.setSleepPolicy'].params.parse(p).afterMinutes),
   }),
   declare('messages.image', {
     rights: 'everyday',

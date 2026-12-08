@@ -10,7 +10,7 @@ import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
 import type { AppAccess, AppCallTexts, AppRef, AppSessions, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, HostApps, SessionAppsHub } from '../apps/port.js'
 import { later } from '../kernel/later.js'
-import { requireService, rpcError } from '../kernel/rpc-error.js'
+import { NO_EXTERNAL_APPS, requireService, rpcError } from '../kernel/rpc-error.js'
 import type { AppMail } from '../mail/port.js'
 import type { SessionCards } from './cards/index.js'
 import type { RestartHost } from './restart-policy.js'
@@ -169,17 +169,12 @@ export class SessionAppWiring {
       matchProjects: this.host.projects.matchProjects,
       ...(opts?.toolListWaitMs !== undefined ? { toolListWaitMs: opts.toolListWaitMs } : {}),
     })
-    /*
-     * Progress text sent by a session's app call (M4 D) — a line like "waiting on the person to
-     * approve in session X" is attached as running output to that call's tool card
-     * (`tool_output_delta`: a display-only chunk, never recorded). While an agent an app asked for is
-     * waiting on the person, the calling session's card otherwise says nothing but "still running".
-     */
+    // An app call's progress ("waiting on the person to approve in session X", M4 D) is running output on its tool card
+    // (`tool_output_delta`: shown, never recorded); without it the card says only "still running"
     this.appsHub.onCallProgress((p) => {
       if (this.host.meta.has(p.sessionId)) this.host.onEvent({ type: 'tool_output_delta', sessionId: p.sessionId, callId: p.callId, text: `${p.message}\n` })
     })
-    // The session's share of the broker's body (M4 D) — the runtime knows nothing about sessions, so this is
-    // filled in here
+    // The session's share of the broker's body (M4 D): the runtime knows nothing about sessions
     rt.attachBrokerHost(this.brokerHost())
     // Migrates a previously approved MCP server into an app (A-7) — this runs before any session comes up, so
     // the Assistant has it from the very start
@@ -242,20 +237,12 @@ export class SessionAppWiring {
    * app that is off.
    */
   setAppOff(ref: { projectId: string; appId: string }, off: boolean): void {
-    const rt = this.requireAppsHub().rt
+    const rt = requireService(this.appsHub, NO_EXTERNAL_APPS).rt
     if (!rt.list().some((a) => sameApp(a, ref))) {
       throw rpcError(`No such app: ${ref.appId}`)
     }
     this.host.appsModule.writeAppOff(this.host.store.settings, ref, off)
     rt.appSettingsChanged(ref)
-  }
-
-  requireAppAccess(): AppAccess {
-    return requireService(this.appAccess, 'External apps are unavailable')
-  }
-
-  requireAppsHub(): SessionAppsHub {
-    return requireService(this.appsHub, 'External apps are unavailable')
   }
 
   /** App attachment for a single handle — passed to the adapter, and closed together whenever the adapter

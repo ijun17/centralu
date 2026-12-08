@@ -22,7 +22,7 @@ type MachinesContext = {
   appsAcross?: AppsAcrossDoor
 }
 
-const requireMachines = (machines: MachinesContext['machines']): MachinesPort => requireService(machines, 'Linked machines are unavailable on this host')
+const NO_MACHINES = 'Linked machines are unavailable on this host'
 
 export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
   declare('machines.list', {
@@ -37,26 +37,26 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
     route: HUB,
     raw: true,
     handler: async (p: unknown, { machines }) => {
-      return requireMachines(machines).add(RpcMethods['machines.add'].params.parse(p))
+      return requireService(machines, NO_MACHINES).add(RpcMethods['machines.add'].params.parse(p))
     },
   }),
   declare('machines.sshHosts', {
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (_p: unknown, { machines }) => requireMachines(machines).sshHosts(),
+    handler: async (_p: unknown, { machines }) => requireService(machines, NO_MACHINES).sshHosts(),
   }),
   declare('machines.probe', {
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { machines }) => requireMachines(machines).probe(RpcMethods['machines.probe'].params.parse(p).sshTarget),
+    handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).probe(RpcMethods['machines.probe'].params.parse(p).sshTarget),
   }),
   declare('machines.remove', {
     rights: 'asks',
     route: HUB,
     handler: async ({ machineId }, { machines }) => {
-      await requireMachines(machines).remove(machineId)
+      await requireService(machines, NO_MACHINES).remove(machineId)
       return { ok: true as const }
     },
   }),
@@ -64,13 +64,13 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { machines }) => requireMachines(machines).reconnect(RpcMethods['machines.reconnect'].params.parse(p).machineId),
+    handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).reconnect(RpcMethods['machines.reconnect'].params.parse(p).machineId),
   }),
   declare('machines.disconnect', {
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { machines }) => requireMachines(machines).disconnect(RpcMethods['machines.disconnect'].params.parse(p).machineId),
+    handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).disconnect(RpcMethods['machines.disconnect'].params.parse(p).machineId),
   }),
   declare('machines.revokeCredential', {
     /**
@@ -80,27 +80,27 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
     rights: 'everyday',
     route: HUB,
     handler: async ({ machineId, credentialId }, { machines }) => {
-      return requireMachines(machines).revokeCredential(machineId, credentialId)
+      return requireService(machines, NO_MACHINES).revokeCredential(machineId, credentialId)
     },
   }),
   declare('machines.setAutoReconnect', {
     rights: 'everyday',
     route: HUB,
     handler: async ({ machineId, autoReconnect }, { machines }) => {
-      return requireMachines(machines).setAutoReconnect(machineId, autoReconnect)
+      return requireService(machines, NO_MACHINES).setAutoReconnect(machineId, autoReconnect)
     },
   }),
   declare('machines.acceptVersions', {
     rights: 'asks',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { machines }) => requireMachines(machines).acceptVersions(RpcMethods['machines.acceptVersions'].params.parse(p).machineId),
+    handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).acceptVersions(RpcMethods['machines.acceptVersions'].params.parse(p).machineId),
   }),
   declare('machines.install', {
     rights: 'asks',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { machines }) => requireMachines(machines).install(RpcMethods['machines.install'].params.parse(p).machineId),
+    handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).install(RpcMethods['machines.install'].params.parse(p).machineId),
   }),
   declare('machines.update', {
     rights: {
@@ -114,47 +114,47 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
        * stops no session it cannot see and gives up once automatic updates go off, as the hub's own catch-up does
        */
       const unasked = ctx?.covered === true
-      return requireMachines(machines).update(machineId, { when: when ?? 'idle', ...(unasked ? { unasked } : {}) })
+      return requireService(machines, NO_MACHINES).update(machineId, { when: when ?? 'idle', ...(unasked ? { unasked } : {}) })
     },
   }),
   declare('machines.rollback', {
     rights: 'asks',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { machines }) => requireMachines(machines).rollback(RpcMethods['machines.rollback'].params.parse(p).machineId),
+    handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).rollback(RpcMethods['machines.rollback'].params.parse(p).machineId),
   }),
   declare('machines.uninstall', {
     rights: 'asks',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { machines }) => requireMachines(machines).uninstall(RpcMethods['machines.uninstall'].params.parse(p).machineId),
+    handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).uninstall(RpcMethods['machines.uninstall'].params.parse(p).machineId),
   }),
   declare('machines.autostart', {
     rights: 'asks',
     route: HUB,
     handler: async ({ machineId, on }, { machines }) => {
-      return requireMachines(machines).autostart(machineId, on)
+      return requireService(machines, NO_MACHINES).autostart(machineId, on)
     },
   }),
   declare('machines.activity', {
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { machines }) => ({ activity: await requireMachines(machines).activity(RpcMethods['machines.activity'].params.parse(p).machineId) }),
+    handler: async (p: unknown, { machines }) => ({ activity: await requireService(machines, NO_MACHINES).activity(RpcMethods['machines.activity'].params.parse(p).machineId) }),
   }),
   declare('machines.cancelUpdate', {
     /** Ends an update's wait for the sessions there (#1399): the update fails and nothing is switched, as Disconnect only narrows */
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { machines }) => requireMachines(machines).cancelUpdate(RpcMethods['machines.cancelUpdate'].params.parse(p).machineId),
+    handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).cancelUpdate(RpcMethods['machines.cancelUpdate'].params.parse(p).machineId),
   }),
   declare('machines.hubAuto', {
     /** Reads the switch, or turns it on or off: neither asks (owner decision 2026-11-05) */
     rights: 'everyday',
     route: HUB,
     handler: async ({ machineId, allowed }, { machines }) => {
-      return { state: await requireMachines(machines).hubAuto(machineId, allowed) }
+      return { state: await requireService(machines, NO_MACHINES).hubAuto(machineId, allowed) }
     },
   }),
   declare('host.hubAuto', {

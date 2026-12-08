@@ -14,7 +14,7 @@ import {
   type GitSummary,
 } from '../dev-services/git.js'
 import { isInside } from '../dev-services/path-guard.js'
-import { rpcError } from '../kernel/rpc-error.js'
+import { NO_EXTERNAL_APPS, rpcError } from '../kernel/rpc-error.js'
 import { MailRefused, type SessionMail } from '../mail/port.js'
 
 /** Why app check has no app to check, as an agent reads it; the MCP module words it (`APP_CHECK_TEXTS`, tools/app-call-texts.ts) */
@@ -87,7 +87,7 @@ export class AppSessions {
    */
   async checkApp(ref: AppRef): Promise<AppCheckReport> {
     const rt = this.host.appsHub?.rt
-    if (!rt) throw rpcError('External apps are unavailable')
+    if (!rt) throw rpcError(NO_EXTERNAL_APPS)
     return rt.check(ref)
   }
 

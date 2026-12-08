@@ -27,7 +27,7 @@ async function world(o: { machineApps?: true | 'before'; mail?: true } = {}) {
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.appsOn !== undefined && !!hub.links.get('m1')?.answersApps === (o.machineApps !== 'before'))
   await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
-  const access = hub.mgr.apps.requireAppAccess()
+  const access = hub.mgr.apps.appAccess!
   const live = hub.mgr.apps.sessionAppsHub()!.attach({ id: H1, kind: 'worker', projectId: 'p-hub' })
   return { machine, hub, access, live }
 }

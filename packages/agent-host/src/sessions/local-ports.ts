@@ -12,6 +12,7 @@ import { staleSessionHint } from './stale-session-id.js'
 import { hinted, readable } from './session-reads.js'
 import type { SessionTexts } from './session-texts.js'
 import { readArgsOf } from './session-lines.js'
+import { NO_EXTERNAL_APPS, requireService } from '../kernel/rpc-error.js'
 
 /*
  * The sessions and apps ports on this computer (design §10), over the session manager: each call runs for its caller's session
@@ -28,7 +29,7 @@ export type LocalPortsHost = Pick<SessionCore, 'meta' | 'store'> & {
   archive: (callerId: string, sessionId: string) => Promise<ArchiveHere>
   /** What a session reads of the others (session-reads.ts); `hubView`: a hub's window, with no calling session */
   sessionReads: (callerId: string, hubView?: boolean) => SessionReads
-  readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
+  readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsHub'>
   readonly appSessions: Pick<AppSessions, 'editableApp' | 'checkApp'>
   readonly context: Pick<SessionContext, 'compact'>
   /** Stops a session's turn, as the person's Stop does */
@@ -143,7 +144,7 @@ async function act(host: LocalPortsHost, caller: string, sessionId: string, acti
 }
 
 export function localApps(host: LocalPortsHost): AppsPort {
-  const access = (): AppAccess => host.apps.requireAppAccess()
+  const access = (): AppAccess => requireService(host.apps.appAccess, NO_EXTERNAL_APPS)
   return {
     live: (caller) => host.apps.appsHub?.liveFor(caller) ?? null,
     find: async (caller, words) => {

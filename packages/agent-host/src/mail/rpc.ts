@@ -17,7 +17,7 @@ type MailContext = {
   hubs?: { on?(client: number): { id: string; name: string } | undefined }
 }
 
-const requireMail = (mail: MailContext['mailPerson']): NonNullable<MailContext['mailPerson']> => requireService(mail, 'The mailbox is unavailable on this host')
+const NO_MAIL = 'The mailbox is unavailable on this host'
 
 /** The hub that offered on the calling connection (`host.hubOffer`), with the mail across hosts, or a refusal saying what only it `does` */
 function offeredHub({ hubs, mailAcross }: MailContext, ctx: CallContext | undefined, does: string) {
@@ -33,25 +33,25 @@ export const DECLARATIONS: readonly Declaration<MailContext>[] = [
     rights: 'window',
     // The mailbox is the hub's: a linked machine's mail reaches it there (slice 4 of #1347)
     route: HUB,
-    handler: async ({ before }, { mailPerson }) => requireMail(mailPerson).inbox(before),
+    handler: async ({ before }, { mailPerson }) => requireService(mailPerson, NO_MAIL).inbox(before),
   }),
   declare('mail.read', {
     // Every session's tasks, mail the caller may not be in: the person's window alone reads them (owner, 2026-11-14)
     rights: 'window',
     // Every machine's open work in one list (#2268, router.ts); a machine's mail opens there (`<machine>.<mail id>`): reply and Done are the hub's mailbox's
     route: { kind: 'chain', result: (r, q) => q.mailOpened(r) },
-    handler: async ({ id }, { mailPerson }) => requireMail(mailPerson).read(id),
+    handler: async ({ id }, { mailPerson }) => requireService(mailPerson, NO_MAIL).read(id),
   }),
   declare('mail.answer', {
     rights: 'window',
     route: HUB,
-    handler: async ({ id, text, choice }, { mailPerson }) => requireMail(mailPerson).answer(id, text, choice),
+    handler: async ({ id, text, choice }, { mailPerson }) => requireService(mailPerson, NO_MAIL).answer(id, text, choice),
   }),
   declare('mail.done', {
     rights: 'window',
     route: HUB,
     handler: async ({ id }, { mailPerson }) => {
-      requireMail(mailPerson).done(id)
+      requireService(mailPerson, NO_MAIL).done(id)
       return { ok: true as const }
     },
   }),

@@ -3,7 +3,7 @@ import { notSwitchedOn } from '../transport/method-rights.js'
 import { session, project, view, app, HUB, MERGE, each, appInfo } from '../links/routes.js'
 import type { AppsAcrossDoor } from './port.js'
 import { RpcMethods, noSuchAppText, sameApp, type LinkedAppNoticeParams } from '@cc/protocol'
-import { rpcError, requireService } from '../kernel/rpc-error.js'
+import { NO_EXTERNAL_APPS, rpcError, requireService } from '../kernel/rpc-error.js'
 import { gitLogFolder } from '../dev-services/git.js'
 import { resultText } from './external/runtime.js'
 import { openHomeView } from './app-home-view.js'
@@ -34,9 +34,7 @@ type AppsContext = {
   appsAcross?: AppsAcrossDoor
 }
 
-const requireExternalApps = (externalApps: AppsContext['externalApps']): ExternalApps => requireService(externalApps, 'External apps are unavailable')
-
-const requireViews = (views: AppsContext['views']): ViewHost => requireService(views, 'App views are unavailable')
+const NO_VIEWS = 'App views are unavailable'
 
 /** The hub that offered apps on the connection a call came in on, and what answers it there (#1938) */
 const appsHub = ({ hubs, appsAcross }: AppsContext, ctx: CallContext | undefined) => {
@@ -55,14 +53,14 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
      * machine for the document (`apps.viewDocument`); what the view then calls goes to the machine it is open on.
      */
     route: HUB,
-    handler: async ({ appId, projectId, instanceId, hostOrigin }, { views }) => requireViews(views).frame({ app: { appId, projectId }, instanceId, hostOrigin }),
+    handler: async ({ appId, projectId, instanceId, hostOrigin }, { views }) => requireService(views, NO_VIEWS).frame({ app: { appId, projectId }, instanceId, hostOrigin }),
   }),
   declare('apps.viewDocument', {
     rights: 'window',
     route: view(['instanceId'], (r, q) => q.viewDocument(r)),
     // A hub asks this of the machine a view is open on, and serves the view in its own window (remote-hub.md §11)
     handler: async ({ instanceId }, { views }) => {
-      const d = await requireViews(views).document(instanceId)
+      const d = await requireService(views, NO_VIEWS).document(instanceId)
       return { appId: d.app.appId, projectId: d.app.projectId, uri: d.uri, origin: d.origin, resource: d.resource }
     },
   }),
@@ -76,20 +74,20 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     route: { kind: 'project', orMachine: true, result: (r, q) => q.openedView(r), params: ({ lease: _lease, ...p }) => p },
     handler: async ({ appId, projectId, lease, openKey }, { externalApps, views }, ctx) => {
       // A window that asks for a lease holds the view through its connection (#392); an older window's view lives until closed
-      return openHomeView(requireExternalApps(externalApps), requireViews(views), { appId, projectId }, lease && ctx ? ctx.client : undefined, openKey)
+      return openHomeView(requireService(externalApps, NO_EXTERNAL_APPS), requireService(views, NO_VIEWS), { appId, projectId }, lease && ctx ? ctx.client : undefined, openKey)
     },
   }),
   declare('apps.closeView', {
     rights: 'window',
     route: view(['instanceId']),
     // If it is a view inside a conversation, that side closes it (along with its own record). Otherwise it is the fixed view
-    handler: async ({ instanceId }, { inlineViews, views }) => ack(inlineViews?.close(instanceId) || requireViews(views).close(instanceId)),
+    handler: async ({ instanceId }, { inlineViews, views }) => ack(inlineViews?.close(instanceId) || requireService(views, NO_VIEWS).close(instanceId)),
   }),
   declare('apps.recoverView', {
     rights: 'window',
     route: { kind: 'project', orMachine: true, result: (r, q) => q.openedView(r), params: ({ lease: _lease, ...p }) => p },
     handler: async ({ appId, projectId, openKey, lease }, { views }, ctx) => {
-      const prior = requireViews(views).homeOpen({ appId, projectId }, openKey, lease && ctx ? ctx.client : undefined)
+      const prior = requireService(views, NO_VIEWS).homeOpen({ appId, projectId }, openKey, lease && ctx ? ctx.client : undefined)
       if (prior) return prior
       // No reservation survived (a crash, an eviction, or an older host). Repeating a home tool is unsafe.
       throw new Error('The original app open could not be recovered — the home tool may or may not have run; check before opening again')
@@ -101,7 +99,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     route: HUB,
     handler: async ({ instanceIds }, { views }, ctx) => {
       if (!ctx) throw rpcError('App views are held through a window connection')
-      return { missing: requireViews(views).hold(instanceIds, ctx.client) }
+      return { missing: requireService(views, NO_VIEWS).hold(instanceIds, ctx.client) }
     },
   }),
   declare('apps.inlineReopen', {
@@ -149,7 +147,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     route: view(['projectId', 'instanceId']),
     handler: async ({ appId, projectId, uri, instanceId }, { views }) => {
       // The shape of the answer is known between the view and the app. Here, only enough is checked to keep the envelope from breaking
-      return RpcMethods['apps.readResource'].result.parse(await requireViews(views).readResource({ appId, projectId }, uri, instanceId))
+      return RpcMethods['apps.readResource'].result.parse(await requireService(views, NO_VIEWS).readResource({ appId, projectId }, uri, instanceId))
     },
   }),
   declare('apps.invoke', {
@@ -160,7 +158,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
       // view's call is also rooted at its conversation: an agent its app starts runs no higher than that session (owner decision 2026-11-05)
       const inSession = instanceId ? (inlineViews?.owner(instanceId)?.sessionId ?? null) : null
       const caller = { kind: 'view' as const, ...(instanceId ? { instanceId } : {}), ...(inSession ? { sessionId: inSession } : {}) }
-      const out = await requireExternalApps(externalApps).call({ appId, projectId: projectId ?? null }, name, args, caller)
+      const out = await requireService(externalApps, NO_EXTERNAL_APPS).call({ appId, projectId: projectId ?? null }, name, args, caller)
       return {
         text: out.result ? resultText(out.result) : (out.error ?? ''),
         isError: out.status !== 'ok',
@@ -179,22 +177,22 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
   declare('apps.runs', {
     rights: 'everyday',
     route: app(each((r, q) => q.appRun(r))),
-    handler: async ({ appId, projectId, limit }, { externalApps }) => requireExternalApps(externalApps).runs({ appId, projectId }, limit),
+    handler: async ({ appId, projectId, limit }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).runs({ appId, projectId }, limit),
   }),
   declare('apps.restart', {
     rights: 'everyday',
     route: app(),
-    handler: async ({ appId, projectId }, { externalApps }) => ack(await requireExternalApps(externalApps).restart({ appId, projectId })),
+    handler: async ({ appId, projectId }, { externalApps }) => ack(await requireService(externalApps, NO_EXTERNAL_APPS).restart({ appId, projectId })),
   }),
   declare('apps.remove', {
     rights: 'asks',
     route: app(),
-    handler: async ({ appId, projectId }, { externalApps }) => ack(await requireExternalApps(externalApps).removeUserApp({ appId, projectId })),
+    handler: async ({ appId, projectId }, { externalApps }) => ack(await requireService(externalApps, NO_EXTERNAL_APPS).removeUserApp({ appId, projectId })),
   }),
   declare('apps.errors', {
     rights: 'everyday',
     route: app((r, q) => q.errorBundles(r)),
-    handler: async ({ appId, projectId }, { externalApps }) => requireExternalApps(externalApps).errors({ appId, projectId }),
+    handler: async ({ appId, projectId }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).errors({ appId, projectId }),
   }),
   declare('apps.reach', {
     rights: 'everyday',
@@ -206,17 +204,17 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     route: app(),
     // A capability question (M4 D-4) — one from a chain started by a view. One started by a session
     // comes through `agents.respondApproval` as that session's own approval card
-    handler: async ({ appId, projectId }, { externalApps }) => requireExternalApps(externalApps).permissions({ appId, projectId }),
+    handler: async ({ appId, projectId }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).permissions({ appId, projectId }),
   }),
   declare('apps.forgetPermission', {
     rights: 'everyday',
     route: app(),
-    handler: async ({ appId, projectId, capability }, { externalApps }) => ack(requireExternalApps(externalApps).forgetPermission({ appId, projectId }, capability)),
+    handler: async ({ appId, projectId, capability }, { externalApps }) => ack(requireService(externalApps, NO_EXTERNAL_APPS).forgetPermission({ appId, projectId }, capability)),
   }),
   declare('apps.usage', {
     rights: 'everyday',
     route: app(),
-    handler: async ({ appId, projectId }, { externalApps }) => requireExternalApps(externalApps).agentUse({ appId, projectId }),
+    handler: async ({ appId, projectId }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).agentUse({ appId, projectId }),
   }),
   declare('apps.check', {
     rights: 'everyday',
@@ -238,7 +236,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     rights: 'window',
     route: app(),
     // The value goes straight to the runtime here — this layer never records it and never returns it
-    handler: async ({ appId, projectId, name, value }, { externalApps }) => ack(requireExternalApps(externalApps).updateSecret({ appId, projectId }, name, value)),
+    handler: async ({ appId, projectId, name, value }, { externalApps }) => ack(requireService(externalApps, NO_EXTERNAL_APPS).updateSecret({ appId, projectId }, name, value)),
   }),
   declare('apps.versions', {
     rights: 'everyday',
@@ -250,7 +248,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
      * counts as a version, based on where the app lives, is the core's call.
      */
     handler: async ({ appId, projectId }, { externalApps, projects }) => {
-      const apps = requireExternalApps(externalApps)
+      const apps = requireService(externalApps, NO_EXTERNAL_APPS)
       // A user-folder app, or a root app outside git (#1141): the copies Centralu keeps. Otherwise git's history
       if (apps.keepsVersions({ appId, projectId })) return { kind: 'snapshots' as const, snapshots: apps.snapshots({ appId, projectId }).map(({ stamp: _stamp, depth: _depth, ...s }) => s) }
       const project = (await projects.registry.listProjects()).find((x) => x.id === projectId)
@@ -264,7 +262,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     /** A snapshot comes back, and the one it replaces is kept */
     rights: 'everyday',
     route: app(appInfo),
-    handler: async ({ appId, projectId, id }, { externalApps }) => requireExternalApps(externalApps).restoreVersion({ appId, projectId }, id),
+    handler: async ({ appId, projectId, id }, { externalApps }) => requireService(externalApps, NO_EXTERNAL_APPS).restoreVersion({ appId, projectId }, id),
   }),
   declare('host.apps', {
     // From a hub that offered apps on the same connection only (`appsHub`), as `host.mail` (#1938)

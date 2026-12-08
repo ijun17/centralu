@@ -21,47 +21,47 @@ type UpdatesContext = {
   machines?: Pick<MachinesPort, 'followHub'>
 }
 
-const requireAgentVersions = (agentVersions: UpdatesContext['agentVersions']): AgentVersionService => requireService(agentVersions, 'Agent version checks are unavailable')
+const NO_AGENT_VERSIONS = 'Agent version checks are unavailable'
 
-const requireUpdates = (updates: UpdatesContext['updates']): UpdateService => requireService(updates, 'Update checks are unavailable')
+const NO_UPDATES = 'Update checks are unavailable'
 
 export const DECLARATIONS: readonly Declaration<UpdatesContext>[] = [
   declare('agents.versions', {
     rights: 'everyday',
     route: { kind: 'machine' },
     raw: true,
-    handler: async (p: unknown, { agentVersions }) => requireAgentVersions(agentVersions).check(RpcMethods['agents.versions'].params.parse(p).force),
+    handler: async (p: unknown, { agentVersions }) => requireService(agentVersions, NO_AGENT_VERSIONS).check(RpcMethods['agents.versions'].params.parse(p).force),
   }),
   declare('agents.setAutoApplyVersions', {
     rights: 'everyday',
     route: { kind: 'machine' },
     raw: true,
-    handler: async (p: unknown, { agentVersions }) => requireAgentVersions(agentVersions).setAutoApply(RpcMethods['agents.setAutoApplyVersions'].params.parse(p).enabled),
+    handler: async (p: unknown, { agentVersions }) => requireService(agentVersions, NO_AGENT_VERSIONS).setAutoApply(RpcMethods['agents.setAutoApplyVersions'].params.parse(p).enabled),
   }),
   declare('agents.applyVersions', {
     rights: 'everyday',
     route: { kind: 'machine', result: fields({ restarted: each(id), busy: each(id) }) },
     raw: true,
-    handler: async (p: unknown, { agentVersions }) => requireAgentVersions(agentVersions).applyNow({ keepQuiet: RpcMethods['agents.applyVersions'].params.parse(p).keepQuiet === true }),
+    handler: async (p: unknown, { agentVersions }) => requireService(agentVersions, NO_AGENT_VERSIONS).applyNow({ keepQuiet: RpcMethods['agents.applyVersions'].params.parse(p).keepQuiet === true }),
   }),
   declare('updates.status', {
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { updates }) => requireUpdates(updates).check(RpcMethods['updates.status'].params.parse(p).force),
+    handler: async (p: unknown, { updates }) => requireService(updates, NO_UPDATES).check(RpcMethods['updates.status'].params.parse(p).force),
   }),
   declare('updates.setAuto', {
     rights: { asks: switchedOn('enabled'), when: 'it turns automatic updates on' },
     route: HUB,
     raw: true,
-    handler: async (p: unknown, { updates }) => requireUpdates(updates).setAuto(RpcMethods['updates.setAuto'].params.parse(p).enabled),
+    handler: async (p: unknown, { updates }) => requireService(updates, NO_UPDATES).setAuto(RpcMethods['updates.setAuto'].params.parse(p).enabled),
   }),
   declare('updates.setAutoApply', {
     rights: { asks: switchedOn('enabled'), when: 'it turns automatic applying on' },
     route: HUB,
     handler: async (p, { updates, machines }) => {
       const enabled = p.enabled
-      const status = requireUpdates(updates).setAutoApply(enabled)
+      const status = requireService(updates, NO_UPDATES).setAutoApply(enabled)
       // Automatic updates cover the linked machines too (#1508): one found older starts following now, not at its next connect
       if (enabled) machines?.followHub?.()
       return status
@@ -73,7 +73,7 @@ export const DECLARATIONS: readonly Declaration<UpdatesContext>[] = [
     raw: true,
     // Answers once the install has started, not once it has finished — see the note on
     // `updates.apply` in the protocol. The rest arrives as `update_status` events.
-    handler: async (_p: unknown, { updates }) => requireUpdates(updates).apply(),
+    handler: async (_p: unknown, { updates }) => requireService(updates, NO_UPDATES).apply(),
   }),
   declare('updates.answerApply', {
     rights: 'window',

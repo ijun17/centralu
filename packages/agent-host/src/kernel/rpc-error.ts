@@ -57,6 +57,9 @@ export class Starred extends Error {
 /** Whether an archive was refused by the person's star: here, or on a linked machine (its answer's `data.reason`) */
 export const isStarred = (err: unknown): boolean => err instanceof Starred || refusedReason(err) === 'starred'
 
+/** A host with no app runtime (most tests): an app call, an attach and an app's view are refused with this */
+export const NO_EXTERNAL_APPS = 'External apps are unavailable'
+
 /** A service this host may lack (an `RpcServices` member), or the RPC error whose sentence says it is unavailable here */
 export function requireService<T>(service: T | null | undefined, unavailable: string): T {
   if (service === undefined || service === null) throw rpcError(unavailable)
