@@ -12,12 +12,10 @@ import { activityCounts, updateAtRest as updateAtRestOf, type ActivitySnapshot }
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 import { DEFAULT_ALLOWED_ORIGINS, HostServer, parseAllowedOrigins } from './transport/server.js'
 import { deriveHttpSecret } from './transport/http.js'
-import type { MachineDeps } from './machines/index.js'
 import { wireHost } from './assembly.js'
 import type { LinkedSessions } from './adapters/contract.js'
 import type { WindowRpc } from './sessions/window-rpc.js'
 import { PERSON } from './kernel/address.js'
-import { recordStartingHub } from './links/starting-hub.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from './rpc.js'
@@ -47,12 +45,9 @@ import { clearStoppedMark, markQuit, takeSystemEnd, updateResumeFolder, writeSys
 import { bridgeAddress, ControlChannel, viewPort } from './transport/keeper-control.js'
 import { endHeld } from './lifecycle/keeper-held.js'
 import { keeperHeldIo } from './keeper/children-client.js'
-import { linkPort } from './links/link-port.js'
 import { Router } from './links/router.js'
 import { hubSelfId } from './links/self-id.js'
-import { linkDepsFor, storeProjectOrder } from './links/stored.js'
-import { LinkedHubs } from './links/linked-hubs.js'
-import { ReverseCallTable } from './links/reverse-calls.js'
+import { storeProjectOrder } from './links/stored.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
 import { detectToken } from './elevation.js'
 import { raceTimeout } from './timing.js'
@@ -506,55 +501,28 @@ const systemEndingTold = (cancelled: boolean): void => {
 }
 control?.on('system-ending', (m) => systemEndingTold(m.cancelled === true))
 /*
- * Linked machines (#82, docs/plans/remote-hub.md): this host is the hub for its own UI, and reaches
- * the hosts of other machines the person linked, each over the person's own ssh. The router stands
- * in front of the RPC handler and sends a call that names another machine's session, project or
- * terminal there; every other call reaches the handler as before. With no machine linked it passes
- * everything through. The links start after listen (below), so a slow ssh never holds up the window.
+ * Linked machines (#82, machines/host-runtime.ts): the machines this host links, the hubs that link it, and what a machine may call
+ * here. The router stands in front of the RPC handler and sends a call that names another machine's session, project or terminal
+ * there; with no machine linked it passes everything through. The links start after listen (below)
  */
 /** This computer's name as a linked machine shows who sent its session an instruction (`MacBook-Pro`, not `.local`) */
 const hubName = (): string => hostname().replace(/\.local$/i, '') || 'a linked computer'
-/*
- * The other side of the links (#550): the hubs linked to this host that let its sessions ask their projects, each called
- * back on the connection it offered on (`HostServer.call`). Made first: the links' `onOfferAnswered` wires them (`appsBackOn`)
- */
-const hubs: LinkedHubs = new LinkedHubs({
-  call: (client, method, params, opts) => server.call(client, method, params, opts),
-  // A session a hub created here before it offered: recorded under it once it does (#2067)
-  record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub),
-  settings: store.settings,
-  machines: () => store.machines.listLinkedMachines().map((m) => m.id),
-})
-// What a linked machine may call on this hub (#550): mail and apps put theirs in the link's table
-const reverseCalls = new ReverseCallTable()
-const links = mgr.machines.links(linkDepsFor(store, {
+const { hubs, reverseCalls, links, reader } = mgr.machines.host({
+  store,
   hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: BUILD === 'dev' },
-  // The Assistant also hears a machine's events: a report it asked for waits on a turn there (#82 phase 4)
-  broadcast: (e) => {
-    events.push(e)
-    mgr.remote.linkedHost.observeLinked(e)
-  },
+  push: events.push,
   terminal: screens.push,
-  installer: mgr.machines.installer,
   log: (line) => console.error(line),
-  // A child start_agent started on a machine names the session here that started it as its `askedBy` (#1038); the window draws it in that machine's project and points to it from that session (#1416)
-  ownerOf: (sessionId) => mgr.remote.linkedHost.remoteAgentParent(sessionId),
-  // The reverse direction (#550, docs/plans/remote-hub.md §12.7): who this hub is, offered to a machine whose switch is on
-  hubSelf: () => ({ id: hubSelfId(store), name: hubName() }),
-  hubMail: true,
-  // This hub's apps used by the agents its sessions started on a machine (#1938, §13.5)
-  hubApps: true,
-  // A machine that took this hub's mail at a connect hears what became of mail that crossed while it was away (#2067 review); a session whose app call a host refused while away hears it is back
-  onOfferAnswered: apps.backOn({ hubs, answered: () => hostMailbox.across.changed() }),
-  // What the person asked for here and a machine did not do (#2330) reaches them as Centralu's notice in the Inbox
-  tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
+  selfName: hubName,
+  callClient: (client, method, params, opts) => server.call(client, method, params, opts),
+  call: (method, params) => router.handle(method, params),
+  sessions: { remote: mgr.remote, layout: mgr.layout, texts: mgr.parts.sessionTexts, listedProject: mgr.projects.listedProject },
   mailSwitch: mgr.mail,
-  // When agents compact, how deep and how many: this hub's settings govern the machines it links (#1376, #2621)
+  onOfferAnswered: (linkedHubs) => apps.backOn({ hubs: linkedHubs, answered: () => hostMailbox.across.changed() }),
+  tellPerson: (body, dedupeKey) => void hostMailbox.mailbox.notice(PERSON, { body, facts: {}, dedupeKey }),
   hubSettings: () => mgr.preferences.hubOffer(mgr.prefs),
-  // Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop
   autoUpdate: () => hostUpdates.machinesFollow(hostDrain.draining),
-  reverse: reverseCalls.answer,
-} satisfies Omit<MachineDeps, 'mirror' | 'registry' | 'tunnelFor' | 'projectDeletes'>))
+})
 // Mail across linked machines (#2067 items 2 and 3): the machines this host links, and the hubs that link it
 hostMailbox.linked({ reverse: reverseCalls, selfName: hubName, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id), hubs, settings: store.settings })
 // A project's app used across the machines (#1938): the hosts whose apps a session here uses, and what they may call on this hub
@@ -571,16 +539,9 @@ apps.across({
     return parent ? (mgr.table.sessionInfo(parent)?.projectId ?? null) : null
   },
 })
-mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
-// Grid panels of a linked machine's apps are kept while that machine, and a project app's project, are known (#82)
-mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
-// The Assistant reaches every linked machine's sessions too, each through its own machine (#82 phase 4)
-late.reader = mgr.remote.reader(linkPort(() => links.all(), (method, params) => router.handle(method, params)), { texts: mgr.parts.sessionTexts, listedProject: mgr.projects.listedProject, readHubAuto: mgr.machines.readHubAuto })
-// The Assistant's list_machines reads the list Settings shows (#1220)
+// The Assistant reaches every linked machine's sessions too (#82 phase 4), reads the list Settings shows (#1220), and the window's own calls, for its settings commands (#1219)
+late.reader = reader
 late.machineList = () => links.list()
-// And changes them, behind the person's card where it matters (#1219)
-mgr.machines.flow.useOps(links)
-// And the window's own calls, for its settings commands: the same router the window's socket reaches (#1219)
 late.window = (method, params) => router.handle(method, params)
 /**
  * What is running right now, for the one idle rule (`hostBusy`, idle.ts). The keeper's idle exit,

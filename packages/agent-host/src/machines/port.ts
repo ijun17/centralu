@@ -1,12 +1,11 @@
 import type { HostActivity, MachineAutostartResult, MachineInfo, MachineInstallResult, MachineProbe, MachineUninstallResult, RemoteShell, SshHostList } from '@cc/protocol'
+import type { MachinesHost, MachinesHostDeps } from './host-runtime.js'
 import type { readHubAuto } from './hub-auto.js'
-import type { installScript, remoteRuntime } from './install.js'
-import type { MachineDeps } from './linked-machine-life.js'
-import type { Links } from './links-registry.js'
 import type { MachineFlow, MachineFlowHost, osOf } from './machine-flow.js'
 
 export type { MachineDeps } from './linked-machine-life.js'
 export type { Links } from './links-registry.js'
+export type { MachinesHost, MachinesHostDeps } from './host-runtime.js'
 export type { MachineAnswer, MachineFlowHost, MachineSpec, MachineTexts } from './machine-flow.js'
 
 /** What the `machines.*` methods need from the hub's links (machines/links-registry.ts) */
@@ -44,16 +43,15 @@ export type MachinesPort = {
   followHub?(): void
 }
 
+/** How a session reads a machine's "Allow auto from a linked computer" over its link (hub-auto.ts) */
+export type ReadHubAuto = typeof readHubAuto
+
 export type MachinesDeps = { readonly host: MachineFlowHost }
 
-/**
- * The machines, built once for the host: the flow the Assistant's machine commands run, the links main.ts makes with what
- * only it holds, the installer they send, and what other modules take of machines
- */
+/** The machines, built once for the host: the flow the Assistant's machine commands run, what other modules take of machines, and the host's links */
 export type HostMachines = {
   readonly flow: MachineFlow
-  links(deps: MachineDeps): Links
-  readonly installer: { readonly runtime: typeof remoteRuntime; readonly script: typeof installScript }
   readonly osOf: typeof osOf
-  readonly readHubAuto: typeof readHubAuto
+  /** The links, made with what only the host holds (host-runtime.ts) */
+  host(deps: MachinesHostDeps): MachinesHost
 }

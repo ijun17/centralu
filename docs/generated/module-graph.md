@@ -24,11 +24,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | base/agents | 4 |
 | assembly | base/kernel | 1 |
 | assembly | base/lifecycle | 23 |
-| assembly | base/link | 7 |
+| assembly | base/link | 3 |
 | assembly | base/os | 4 |
 | assembly | base/store | 2 |
 | assembly | base/transport | 4 |
-| assembly | machines | 2 |
+| assembly | machines | 1 |
 | assembly | mail | 1 |
 | assembly | mcp | 12 |
 | assembly | preferences | 1 |
@@ -64,12 +64,14 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/transport | base/lifecycle | 4 |
 | machines | base/kernel | 10 |
 | machines | base/lifecycle | 5 |
-| machines | base/link | 25 |
+| machines | base/link | 32 |
 | machines | base/os | 2 |
+| machines | base/store | 1 |
 | machines | base/transport | 1 |
 | machines | mail | 2 |
 | machines | preferences | 2 |
-| machines | sessions | 1 |
+| machines | sessions | 2 |
+| machines | sessions/remote | 1 |
 | machines | window | 1 |
 | mail | apps | 2 |
 | mail | base/agents | 2 |
@@ -350,7 +352,8 @@ other's port is no cycle.
 | machines | machines port | 2 |
 | machines | mail port | 2 |
 | machines | preferences port | 2 |
-| machines | sessions port | 1 |
+| machines | sessions | 1 |
+| machines | sessions port | 2 |
 | machines | window | 1 |
 | machines port | machines | 5 |
 | mail | apps port | 2 |

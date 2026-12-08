@@ -4,7 +4,7 @@ import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
 import type { SessionTexts } from '../session-texts.js'
 import type { SessionProjects } from '../../projects/port.js'
-import type { HostMachines } from '../../machines/port.js'
+import type { ReadHubAuto } from '../../machines/port.js'
 import { LOOKUP_MS, awayFact, findMachine, qualifiedMachine, type LinkPort, type MachineRead, type MirroredMachine } from '../../links/link-port.js'
 import { asObj, isObj, tryParseJson, trustedJsonText } from '../../kernel/json-value.js'
 import { durationText, withTimeout } from '../../timing.js'
@@ -92,7 +92,7 @@ export function linkedSessions(
    * How long resolving a project name waits for one machine's project list (`lookupMs`; tests shorten it), and the words of a read cut to fit,
    * which the host plugs in (design §10: the lower modules get their texts from the host's wiring), and how a session's project is listed
    */
-  options: { lookupMs?: number; texts: Pick<SessionTexts, 'machineReadStopped'>; listedProject: SessionProjects['listedProject']; readHubAuto: HostMachines['readHubAuto'] },
+  options: { lookupMs?: number; texts: Pick<SessionTexts, 'machineReadStopped'>; listedProject: SessionProjects['listedProject']; readHubAuto: ReadHubAuto },
 ): LinkedSessions {
   const lookupMs = options.lookupMs ?? LOOKUP_MS
   const machines = () => port.mirror()
