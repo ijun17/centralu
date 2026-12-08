@@ -56,7 +56,7 @@ function moduleRules(map, files) {
   for (const m of map.modules.filter((x) => filesOf(x.id).length > 0)) {
     const strict = severity(map.strict.includes(m.id))
     if (!m.open) {
-      const inside = exactly([...within(m.id), ...(m.builtBy ?? []).map((p) => HOST + p)])
+      const inside = exactly(within(m.id))
       const doors = m.testDoor
         ? [[map.doorOf(m.id), { pathNot: [inside, TEST, DEV_TOOLS] }], [map.doorOf(m.id, true), { path: TEST, pathNot: [inside, DEV_TOOLS] }]]
         : [[map.doorOf(m.id), { pathNot: [inside, DEV_TOOLS] }]]
