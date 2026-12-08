@@ -27,7 +27,14 @@ export type UpdatesHostDeps = {
   family: InstallFacts['family']
   /** The windows connected now, which an agent's "Apply now" asks */
   windows: () => number
-  sessions: { table: AgentVersionDeps['sessions']; processes: AgentVersionDeps['processes']; sessionSettings: AgentVersionDeps['notes']; toolQueries: Pick<ToolQueries, 'forgetModels'> }
+  sessions: {
+    table: AgentVersionDeps['sessions']
+    processes: AgentVersionDeps['processes']
+    sessionSettings: AgentVersionDeps['notes']
+    toolQueries: Pick<ToolQueries, 'forgetModels'>
+    /** Every session event: a session that just said something is not quiet yet */
+    hear(listener: (e: NormalizedEvent) => void): void
+  }
   /** An agent's update_centralu, which checks, installs and applies through what is made here */
   asked: Pick<UpdatesAsked, 'updates' | 'updateApply'>
 }
@@ -98,6 +105,7 @@ export function updatesHost(deps: UpdatesHostDeps) {
     readAutoApply: () => autoApplyAgentVersions.read(),
     writeAutoApply: (on) => autoApplyAgentVersions.write(on),
   })
+  deps.sessions.hear((e) => agentVersions.observe(e))
   // A tool's own install and sign-in (#59) tell every window as they go: no RPC is waiting when a download ends
   for (const a of deps.adapters.values()) {
     a.setup?.onChange((setup) => push({ type: 'tool_setup', tool: a.tool, setup }))

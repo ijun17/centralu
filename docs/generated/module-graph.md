@@ -21,7 +21,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | apps | sessions | 3 |
 | apps | window | 2 |
 | assembly | apps | 1 |
-| assembly | base/agents | 4 |
+| assembly | base/agents | 3 |
 | assembly | base/kernel | 1 |
 | assembly | base/lifecycle | 23 |
 | assembly | base/link | 3 |
@@ -133,7 +133,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | projects | 1 |
 | projects/workspace | window | 1 |
 | sessions | apps | 4 |
-| sessions | base/agents | 29 |
+| sessions | base/agents | 30 |
 | sessions | base/kernel | 30 |
 | sessions | base/lifecycle | 18 |
 | sessions | base/link | 4 |

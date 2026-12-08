@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mkdirSync, readFileSync, writeSync } from 'node:fs'
-import { APP_VERSION, errorMessage, PROTOCOL_VERSION, type HostHandover, type HostLogon, type MachineInfo, type NormalizedEvent, type ToolName } from '@cc/protocol'
+import { APP_VERSION, errorMessage, PROTOCOL_VERSION, type HostHandover, type HostLogon, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
 import { activityCounts, updateAtRest as updateAtRestOf, type ActivitySnapshot } from './idle.js'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 import { DEFAULT_ALLOWED_ORIGINS, HostServer, parseAllowedOrigins } from './transport/server.js'
@@ -19,11 +19,10 @@ import { PERSON } from './kernel/address.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from './rpc.js'
-import { wire as wireTerminal, type PtyBroker } from './terminal/index.js'
+import { wire as wireTerminal } from './terminal/index.js'
 import { ensureToolPath } from './env-path.js'
 import { copySwapMayPrompt, familyOf, installedCopyPath } from './os.js'
-import { ToolSignIns } from './tool-sign-ins.js'
-import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSetting } from './sessions/sleep.js'
+import { sleepOverrideFrom } from './sessions/sleep.js'
 import type { AgentVersionService } from './updates/index.js'
 import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
 import { hostLogPath, startupBanner, teeStderrToFile } from './log-file.js'
@@ -75,15 +74,7 @@ const launch = takeLaunchEnv()
  * PowerShell it takes runs while the store opens; awaited at `work job`, before anything else is started.
  */
 const terminalModule = wireTerminal()
-let ptyBroker: PtyBroker | null = null
-if (workJobWanted()) {
-  try {
-    ptyBroker = terminalModule.PtyBroker.start()
-  } catch (err) {
-    // Terminals then start in the host, inside the job: they work, but what is started there ends with the host
-    console.error(`[agent-host] ${(err as Error).message}; terminals start in the host`)
-  }
-}
+if (workJobWanted()) terminalModule.startBroker((line) => console.error(`[agent-host] ${line}`))
 const workJob = joinWorkJob()
 /*
  * The token, when the launcher hands it over on stdin (#538) rather than in the environment. Read before the control
@@ -312,7 +303,7 @@ try {
  * which is outside the job, starts it (Antigravity's sign-in page, review of #1685). Without a broker there is no job of
  * the host's either (or terminals start in the host too, and so does this)
  */
-const adapters = createAdapters({ ...terminalModule.personOpener(ptyBroker), claudeUserSettings: !values['without-user-settings'], git: runGit })
+const adapters = createAdapters({ ...terminalModule.personOpener(), claudeUserSettings: !values['without-user-settings'], git: runGit })
 
 /*
  * The Assistant's folders take their new names, with each tool's records of them, before any session is restored (#2532,
@@ -345,20 +336,11 @@ start.at('services')
 const screens = new Gate<Parameters<HostServer['pushTerminal']>[0]>()
 const events = new Gate<NormalizedEvent>()
 
-/*
- * Moving sessions to a newly installed agent CLI (#297) hears every session event: a session that just said something
- * is not quiet yet. Declared ahead of the manager, whose events can start before the service below exists.
+/**
+ * What the sessions reach once it is made below: the window's calls through the router, the links, the reader over them, and the
+ * agent CLIs' installed versions
  */
-const versionsRef: { current?: AgentVersionService } = {}
-// Putting idle sessions to sleep (#568) hears every session event too: a session that said anything is not quiet
-const sleeperRef: { current?: SessionSleeper } = {}
-/** What the sessions reach once it is made below: the window's calls through the router, the links, and the reader over them */
-const late: { window?: WindowRpc; machineList?: () => MachineInfo[]; reader?: LinkedSessions } = {}
-// A turn that found its tool signed out tells every window's tool line at once (tool-sign-ins.ts); the manager it asks is made below
-const signIns: ToolSignIns = new ToolSignIns(
-  (e) => events.push(e),
-  (sessionId): ToolName | undefined => mgr.table.sessionInfo(sessionId)?.tool,
-)
+const late: { window?: WindowRpc; machineList?: () => MachineInfo[]; reader?: LinkedSessions; versions?: AgentVersionService } = {}
 /*
  * The manager is told the host's own address as a function: the bridge of an adapter that cannot
  * attach a tool in-process connects back through it, and the port is only known after listen().
@@ -367,12 +349,7 @@ let port: number | undefined
 const mgr = wireHost({
   store,
   adapters,
-  emit: (e) => {
-    events.push(e)
-    versionsRef.current?.observe(e)
-    sleeperRef.current?.observe(e)
-    signIns.observe(e)
-  },
+  emit: events.push,
   endpoint: (sessionId) => bridgeAddress(launch.frontDoor, port, token, sessionId),
   keeperOpts: {
     ...(updateResume ? { updateResume } : {}),
@@ -382,7 +359,8 @@ const mgr = wireHost({
   window: () => late.window ?? null,
   linkedReader: () => late.reader ?? null,
   machineList: () => late.machineList?.() ?? [],
-  versionHint: (tool) => versionsRef.current?.installedNow(tool) ?? null,
+  versionHint: (tool) => late.versions?.installedNow(tool) ?? null,
+  sleepOverrideMs: sleepOverrideFrom(process.env.CC_SLEEP_AFTER_MS),
 })
 mgr.restore()
 // A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests
@@ -405,10 +383,8 @@ const apps = mgr.appsModule.runtime({
  * wakes a receiver with its mail and the version-1 tool mapped onto the message service. Delivery starts once the host is ready (below).
  */
 const hostMailbox = mgr.mail.host({ store, sessions: mgr, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: events.push })
-// Terminal and command output can arrive before the server exists: a restarted one writes as it starts (HO11, lifecycle/gate.ts)
-const terminals = new terminalModule.TerminalService(screens.push, ptyBroker ? terminalModule.brokerPtyModule(ptyBroker) : undefined)
-// Runner for frequently used commands (#60) — its output rides the same frame lane as the terminal
-const commandRuns = new terminalModule.CommandRunner(screens.push)
+// Terminal and command output can arrive before the server exists: a restarted one writes as it starts (HO11, lifecycle/gate.ts); the Run button's commands (#60) ride the same frame lane
+const { terminals, commandRuns } = terminalModule.services(screens.push)
 // The host's updates (updates/host-runtime.ts): its own, the agent CLIs', an agent's "Apply now"; the server is made below
 const hostUpdates = mgr.updatesModule.host({
   store,
@@ -436,22 +412,9 @@ hostUpdates.restartEnded(mgr.tenure.takeUpdateEnded(), {
 const themes = mgr.preferences.themes(join(dataRoot(), 'themes'), () => events.push({ type: 'themes_changed' }))
 await themes.start().catch((e: Error) => console.error(`[themes] the themes folder is unavailable: ${e.message}`))
 
-versionsRef.current = agentVersions
-/*
- * Idle sessions go to sleep (#568, sessions/sleep.ts): after 15 minutes by default ("Put idle sessions to sleep after",
- * saved as `agents.sleepAfterMinutes`, `off` for never). `CC_SLEEP_AFTER_MS` sets a shorter quiet period over the
- * setting, for probes and tests.
- */
-const SLEEP_AFTER_KEY = 'agents.sleepAfterMinutes'
-const sleeper = new SessionSleeper({
-  sessions: mgr.table,
-  processes: mgr.processes,
-  canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep,
-  readAfterMinutes: () => parseSleepSetting(store.settings.appSetting(SLEEP_AFTER_KEY)),
-  writeAfterMinutes: (minutes) => store.settings.setAppSetting(SLEEP_AFTER_KEY, storedSleepSetting(minutes)),
-  overrideMs: sleepOverrideFrom(process.env.CC_SLEEP_AFTER_MS),
-})
-sleeperRef.current = sleeper
+late.versions = agentVersions
+// Idle sessions go to sleep (#568, sessions/sleep.ts); `CC_SLEEP_AFTER_MS` sets a shorter quiet period over the setting, for probes and tests
+const { sleeper, signIns } = mgr
 if (process.env.CC_SLEEP_AFTER_MS) console.error(`[agent-host] idle sessions sleep after ${sleeper.afterMs() ?? 'never'} ms (CC_SLEEP_AFTER_MS)`)
 /*
  * `host.stop` (`centralu serve --stop`). The server listens before the endings are wired below, so

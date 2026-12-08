@@ -25,6 +25,8 @@ import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
 import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, type SessionAssistant } from './assistant/index.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
+import { parseSleepSetting, SessionSleeper, storedSleepSetting } from './sleep.js'
+import { ToolSignIns } from '../tool-sign-ins.js'
 import type { HostUsage } from '../usage/port.js'
 import { worktreesFolder } from '../data-dir.js'
 import type { MachineInfo, NormalizedEvent, PresetAction, SessionInfo, ToolName } from '@cc/protocol'
@@ -113,6 +115,8 @@ export type SessionsDeps<T extends AgentTools = AgentTools> = SessionsWiring<T> 
    * process the next host adopts does not report again
    */
   versionHint?: (tool: ToolName) => string | null
+  /** `CC_SLEEP_AFTER_MS` as read (`sleepOverrideFrom`): a shorter quiet period before an idle session sleeps, over the setting, for probes and tests */
+  sleepOverrideMs?: number | null
 }
 
 /** What the MCP module reads of the sessions besides the hosts below: the mail port its `mail` tool calls */
@@ -179,6 +183,12 @@ export type SessionsModule<T extends AgentTools = AgentTools> = {
   readonly tenure: HostTenure
   /** The Assistant: its making, its proposals and skills, the bridge's door to its tools (assistant-slot.ts) */
   readonly assistantSlot: SessionAssistant
+  /** Idle sessions put to sleep (#568, sleep.ts); its clock starts once the host is ready (`start`) */
+  readonly sleeper: SessionSleeper
+  /** A tool a turn found signed out, told to every window at once (tool-sign-ins.ts) */
+  readonly signIns: ToolSignIns
+  /** Hears every event the sessions emit, after it leaves the host: moving idle sessions to a newly installed agent CLI (#297) does */
+  hear(listener: (e: NormalizedEvent) => void): void
   /** What the modules built over the sessions reach of them */
   readonly parts: SessionsParts
   /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */
@@ -210,7 +220,12 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
    * call's `input` and a result's `output`, and the UI and the apps get the card. One `cat` of a large file would
    * otherwise go to every window and sit in the reconnect log (transport/event-log.ts).
    */
-  const emit = (full: NormalizedEvent): void => deps.emit(withoutToolRecord(full))
+  const heard: ((e: NormalizedEvent) => void)[] = []
+  const emit = (full: NormalizedEvent): void => {
+    const e = withoutToolRecord(full)
+    deps.emit(e)
+    for (const listener of heard) listener(e)
+  }
   const worktreeRoot = keeperOpts.worktreeRoot ?? worktreesFolder()
   const table = new SessionTable()
   const { handles, meta } = table
@@ -660,6 +675,22 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const events = new SessionEvents(parts)
   const inputs = new TurnInputs(parts)
   const processes = new SessionProcesses(parts)
+  /*
+   * Idle sessions go to sleep (#568, sleep.ts): after 15 minutes by default ("Put idle sessions to sleep after", saved as
+   * `agents.sleepAfterMinutes`, `off` for never). Every session event is heard: a session that said anything is not quiet
+   */
+  const SLEEP_AFTER_KEY = 'agents.sleepAfterMinutes'
+  const sleeper = new SessionSleeper({
+    sessions: table,
+    processes,
+    canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep,
+    readAfterMinutes: () => parseSleepSetting(store.settings.appSetting(SLEEP_AFTER_KEY)),
+    writeAfterMinutes: (minutes) => store.settings.setAppSetting(SLEEP_AFTER_KEY, storedSleepSetting(minutes)),
+    overrideMs: deps.sleepOverrideMs ?? null,
+  })
+  // A turn that found its tool signed out tells every window's tool line at once (tool-sign-ins.ts)
+  const signIns = new ToolSignIns(deps.emit, (sessionId) => table.sessionInfo(sessionId)?.tool)
+  heard.push((e) => sleeper.observe(e), (e) => signIns.observe(e))
   const turnContinue = new TurnContinue({
     get updates() {
       return modules().updates
@@ -847,6 +878,9 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     processes,
     tenure,
     assistantSlot,
+    sleeper,
+    signIns,
+    hear: (listener) => void heard.push(listener),
     parts,
     sessionReads: (callerId, hubView) => sessionReads(seat, callerId, hubView),
     restore: () => {
