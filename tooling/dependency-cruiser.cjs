@@ -4,6 +4,16 @@ const { join } = require('node:path')
 const { HOST, MAP, isHostCode, isTest } = require('./modules.js')
 
 const TEST = '\\.test(-helpers)?\\.[cm]?tsx?$'
+/**
+ * The app rules below are keyed to where the files are going (M11 moves the session side of apps into apps/): the contract,
+ * the external app runtime's folder, and the layers that call them, among them the session side of apps by its file names
+ * at its home in apps/, so a file keeps its verdict before and after its move
+ */
+const APP_CONTRACT = '^packages/agent-host/src/apps/contract(\\.test)?\\.ts$'
+const APP_RUNTIME = '^packages/agent-host/src/apps/external/'
+// One pattern, not a list: tooling/module-move.ts judges each pattern of a rule on its own
+const APP_CALLERS =
+  '^packages/agent-host/src/((rpc/)?(sessions|dev-services|adapters|projects|mail)/|apps/(app-access|app-call-bounds|app-lookup|app-results|app-sessions|app-upkeep-flow|linked-session-apps|session-apps)(\\.test|\\.test-helpers)?\\.ts$)'
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** One pattern for exactly these paths, grouped by folder (one long alternation makes the cruise three times slower) */
 function exactly(paths) {
@@ -153,8 +163,8 @@ module.exports = {
       severity: 'error',
       // A layer's RPC declarations are that layer's, in rpc/ or at its module's home. Except the tool contract, which the adapters own
       // and the app contract names (adapters/contract/tool-contract.ts)
-      from: { path: '^packages/agent-host/src/apps/', pathNot: ['^packages/agent-host/src/apps/external/'] },
-      to: { path: '^packages/agent-host/src/(rpc/)?(sessions|dev-services|adapters|projects|mail)/', pathNot: '^packages/agent-host/src/adapters/contract/tool-contract\\.ts$' },
+      from: { path: APP_CONTRACT },
+      to: { path: APP_CALLERS, pathNot: '^packages/agent-host/src/adapters/contract/tool-contract\\.ts$' },
     },
     /*
      * The external app runtime (M4 A) is not a guest but **the layer that carries guests**, so
@@ -177,23 +187,21 @@ module.exports = {
       name: 'host-app-runtime-physics-only',
       comment: 'All the external app runtime can take from the core is the named physical modules (M4 A).',
       severity: 'error',
-      from: { path: '^packages/agent-host/src/apps/external/' },
+      from: { path: APP_RUNTIME },
       to: {
-        path: '^packages/agent-host/src/(rpc/)?(sessions|dev-services|adapters|projects|mail)/',
+        path: APP_CALLERS,
         pathNot: ['^packages/agent-host/src/dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder)\\.ts$'],
       },
     },
     {
       name: 'host-core-blind-to-apps',
-      comment: 'All the host core can take from apps is the contract and the external app runtime\'s door (#81, M4 A).',
+      comment: 'All the host core can take from the external app runtime is its door (#81, M4 A).',
       severity: 'error',
-      from: { path: '^packages/agent-host/src', pathNot: ['^packages/agent-host/src/apps/', TEST] },
+      from: { path: '^packages/agent-host/src', pathNot: [APP_RUNTIME, APP_CONTRACT, TEST] },
       // external/runtime.ts is the **one and only door** the external app runtime opens into
-      // the core — discovery, processes and brokering behind it are unknown to the core.
-      to: {
-        path: '^packages/agent-host/src/apps/',
-        pathNot: ['^packages/agent-host/src/apps/contract\\.ts$', '^packages/agent-host/src/apps/external/runtime\\.ts$'],
-      },
+      // the core — discovery, processes and brokering behind it are unknown to the core. The contract is the core's to take;
+      // the rest of apps is reached through its module's front door (module-front-door)
+      to: { path: APP_RUNTIME, pathNot: ['^packages/agent-host/src/apps/external/runtime\\.ts$'] },
     },
     {
       name: 'core-no-io',

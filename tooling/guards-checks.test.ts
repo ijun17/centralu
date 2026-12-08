@@ -575,24 +575,23 @@ describe('guard/import-boundary, the UI protocol entry (#1648)', () => {
 })
 
 describe('guard/import-boundary', () => {
-  const apps = 'packages/agent-host/src/apps/x.ts'
   const external = 'packages/agent-host/src/apps/external/x.ts'
   it.each([
-    ["import { a } from '../sessions/manager.js'"],
-    ["import type { A } from '../sessions/manager.js'"],
-    ["export { a } from '../sessions/manager.js'"],
-    ["export * from '../sessions/manager.js'"],
-    ["const m = await import('../sessions/manager.js')"],
-    ["const m = require('../sessions/manager.js')"],
-    ["import '../sessions/setup.js'"],
-    ["import m = require('../sessions/manager.js')"],
-    ["type M = import('../sessions/manager.js').Manager"],
-    ["type M = typeof import('../sessions/manager.js')"],
-  ])('reports, in the app runtime, %s', async (code) => {
-    expect(await lines(apps, code, 'import-boundary')).toEqual([1])
+    ["import { a } from '../../sessions/manager.js'"],
+    ["import type { A } from '../../sessions/manager.js'"],
+    ["export { a } from '../../sessions/manager.js'"],
+    ["export * from '../../sessions/manager.js'"],
+    ["const m = await import('../../sessions/manager.js')"],
+    ["const m = require('../../sessions/manager.js')"],
+    ["import '../../sessions/setup.js'"],
+    ["import m = require('../../sessions/manager.js')"],
+    ["type M = import('../../sessions/manager.js').Manager"],
+    ["type M = typeof import('../../sessions/manager.js')"],
+  ])('reports, in the external app runtime, every form of %s', async (code) => {
+    expect(await lines(external, code, 'import-boundary')).toEqual([1])
   })
-  it.each([["import { a } from '../dev-services/store.js'"], ["import { a } from './sessionsLike.js'"], ["import { a } from '@cc/protocol'"], ["// import { a } from '../sessions/manager.js'"]])('does not report, in the app runtime, %s', async (code) => {
-    await quiet(apps, 'import-boundary', code, "import { a } from '../sessions/manager.js'")
+  it.each([["import { a } from './sessionsLike.js'"], ["import { a } from '@cc/protocol'"], ["// import { a } from '../../sessions/manager.js'"]])('does not report, in the external app runtime, %s', async (code) => {
+    await quiet(external, 'import-boundary', code, "import { a } from '../../sessions/manager.js'")
   })
   it.each([
     ["import { a } from '../../sessions/manager.js'"],
@@ -613,12 +612,11 @@ describe('guard/import-boundary', () => {
   ])('lets the external app runtime borrow %s', async (code) => {
     await quiet(external, 'import-boundary', code, "import { a } from '../../dev-services/store.js'")
   })
-  it('reads the app runtime, tests included, and nothing outside it', async () => {
-    const code = "import { a } from '../sessions/manager.js'"
-    expect(await lines('packages/agent-host/src/apps/x.test.ts', code, 'import-boundary')).toEqual([1])
+  it('reads the external app runtime, tests included, and nothing outside it', async () => {
+    const code = "import { a } from '../../sessions/manager.js'"
+    expect(await lines('packages/agent-host/src/apps/external/x.test.ts', code, 'import-boundary')).toEqual([1])
+    expect(await lines('packages/agent-host/src/apps/x.ts', "import { a } from '../sessions/manager.js'", 'import-boundary')).toEqual([])
     expect(await lines('packages/agent-host/src/rpc.ts', code, 'import-boundary')).toEqual([])
-    // Outside external/, dev-services is not the boundary's business
-    expect(await lines(apps, "import { a } from '../dev-services/store.js'", 'import-boundary')).toEqual([])
   })
 })
 

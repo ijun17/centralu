@@ -5,7 +5,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname, join, posix } from 'node:path'
 import { cruise, type ICruiseResult, type IForbiddenRuleType } from 'dependency-cruiser'
 import { afterEach, describe, expect, it } from 'vitest'
 import config from './dependency-cruiser.cjs'
@@ -158,6 +158,45 @@ describe('remote-through-link-port', () => {
   it('refuses sessions/remote a links file past the port, and lets it take the port and the routes', async () => {
     expect(await remoteFindings(['src/links/router.ts'])).toEqual(['error src/sessions/remote/probe.ts -> src/links/router.ts'])
     expect(await remoteFindings(['src/links/link-port.ts', 'src/links/routes.ts'])).toEqual([])
+  })
+})
+
+describe('the app rules (#81, M4 A), keyed to where the files go', () => {
+  const APP_RULES = ['host-app-guest-pass', 'host-app-runtime-physics-only', 'host-core-blind-to-apps']
+  /** The app rules that refuse one import, by name */
+  async function refusedBy(from: string, to: string): Promise<string[]> {
+    const spec = posix.relative(posix.dirname(from), to).replace(/\.ts$/, '')
+    const files = { [h(from)]: `import { v } from '${spec.startsWith('.') ? spec : `./${spec}`}'\n${leaf}`, [h(to)]: leaf }
+    const output = await cruiseTree(files, () => config.forbidden.filter((r) => APP_RULES.includes(r.name ?? '')))
+    return output.summary.violations.map((v) => v.rule.name)
+  }
+
+  it.each([
+    ['src/apps/contract.ts', 'src/sessions/x.ts', ['host-app-guest-pass']],
+    ['src/apps/contract.ts', 'src/apps/session-apps.ts', ['host-app-guest-pass']],
+    ['src/apps/contract.ts', 'src/adapters/contract/tool-contract.ts', []],
+    ['src/apps/session-apps.ts', 'src/sessions/x.ts', []],
+  ])('the contract leans on none of its callers, the session side of apps at its home among them: %s -> %s', async (from, to, rules) => {
+    expect(await refusedBy(from, to)).toEqual(rules)
+  })
+
+  it.each([
+    ['src/apps/external/a.ts', 'src/sessions/x.ts', ['host-app-runtime-physics-only']],
+    ['src/apps/external/a.ts', 'src/apps/app-sessions.ts', ['host-app-runtime-physics-only']],
+    ['src/apps/external/a.ts', 'src/dev-services/watch.ts', []],
+    ['src/apps/external/a.ts', 'src/apps/view-document.ts', []],
+  ])('the external app runtime takes only the physical modules: %s -> %s', async (from, to, rules) => {
+    expect(await refusedBy(from, to)).toEqual(rules)
+  })
+
+  it.each([
+    ['src/sessions/x.ts', 'src/apps/external/a.ts', ['host-core-blind-to-apps']],
+    ['src/apps/session-apps.ts', 'src/apps/external/a.ts', ['host-core-blind-to-apps']],
+    ['src/sessions/x.ts', 'src/apps/external/runtime.ts', []],
+    ['src/sessions/x.ts', 'src/apps/contract.ts', []],
+    ['src/sessions/x.ts', 'src/apps/session-apps.ts', []],
+  ])('the rest of the host takes the external app runtime by its door only: %s -> %s', async (from, to, rules) => {
+    expect(await refusedBy(from, to)).toEqual(rules)
   })
 })
 

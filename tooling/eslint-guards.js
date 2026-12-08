@@ -807,11 +807,8 @@ export const guardConfigs = [
   { files: [`${HOST_SRC}/**/*.ts`], ignores: TESTS, rules: { 'guard/no-hand-coded-error': 'error', 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error', 'guard/rpc-declarations': 'error' } },
   { files: [`${HOST_SRC}/**/*.tsx`], ignores: ['**/*.test.tsx', '**/*.test-helpers.tsx'], rules: { 'guard/purge-callers': 'error', 'guard/subagent-purge-callers': 'error' } },
   { files: ['packages/platform/src/mock/*.ts'], ignores: ['**/*.test.ts'], rules: { 'guard/no-hand-coded-error': 'error' } },
-  // The app runtime does not lean on what carries it; the external app runtime borrows only the named physics modules
-  {
-    files: [`${HOST_SRC}/apps/**/*.{ts,tsx}`],
-    rules: { 'guard/import-boundary': ['error', { forbidden: ['(^|/)sessions(/|$)'], why: 'the Assistant is one caller of the runtime, and the runtime must not lean on it the other way around (#97)' }] },
-  },
+  // The external app runtime borrows only the named physics modules. That the app contract and the runtime do not lean on the
+  // sessions that carry them (#97) is dependency-cruiser's host-app-guest-pass and host-app-runtime-physics-only alone
   {
     files: [`${HOST_SRC}/apps/external/**/*.{ts,tsx}`],
     rules: {
