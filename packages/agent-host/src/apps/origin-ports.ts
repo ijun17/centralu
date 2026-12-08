@@ -16,7 +16,7 @@ import { tryParseJson } from '../kernel/json-value.js'
  */
 
 export type PortBook = {
-  /** key → port. The key is `<project id or _user>/<app id>` (views/view-host.ts) */
+  /** key → port. The key is `<project id or _user>/<app id>` (apps/view-host.ts) */
   assigned: Record<string, number>
   /** Ports that left because they were held by someone else. Never given to anyone again */
   retired: number[]

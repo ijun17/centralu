@@ -4,7 +4,7 @@ import type { CompactOutcome, CompactTexts } from '../sessions/context/port.js'
 
 /*
  * What the compaction module tells a session about its context (design §13 W25), worded here from the facts it passes
- * (sessions/context-nudges.ts), as the mailbox's `MailTexts` and a start's `StartTexts` are
+ * (sessions/context/context-nudges.ts), as the mailbox's `MailTexts` and a start's `StartTexts` are
  */
 
 const COMPACT_CALL = call('sessions', 'compact', { then: FILL })

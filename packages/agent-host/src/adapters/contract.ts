@@ -71,7 +71,7 @@ export type CreateSessionOpts = {
   serviceTier?: string
   /**
    * Where the agent compacts its conversation by itself, in tokens (#1376): Centralu's share of the model's window
-   * (`sessions/auto-compact.ts`). Claude takes it as `autoCompactWindow` (it compacts a little before it, by its own
+   * (`sessions/context/auto-compact.ts`). Claude takes it as `autoCompactWindow` (it compacts a little before it, by its own
    * reserve), Codex as `model_auto_compact_token_limit`. Absent: nothing is passed and the agent's own settings decide.
    */
   autoCompactTokens?: number
@@ -397,7 +397,7 @@ export interface SessionHandle {
   dispose(): Promise<void>
 }
 
-/** Whose price ratios between uncached input, a cache read and a cache write the tool's model is billed by (`sessions/cache-cost.ts`, #1492) */
+/** Whose price ratios between uncached input, a cache read and a cache write the tool's model is billed by (`usage/cache-cost.ts`, #1492) */
 export type CacheBilling = 'anthropic' | 'openai'
 
 /** What a tool with no limits says about its usage (`AgentAdapter.localUsage`) */

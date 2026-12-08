@@ -323,7 +323,7 @@ export class SessionRecord {
   }
 
   /**
-   * A local image one of this session's replies names (`messages.image`; dev-services/message-image.ts).
+   * A local image one of this session's replies names (`messages.image`; sessions/message-image.ts).
    *
    * The reply is asked first, before the path is resolved or anything on disk is touched: a path no reply of this
    * session wrote is refused without saying whether it exists. A reply still streaming is asked too, from memory: its

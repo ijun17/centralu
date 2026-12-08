@@ -35,7 +35,7 @@ import { startSession } from './fixtures/new-session.js'
  * real runtime and run log, a real ViewHost and inline views (InlineViews), and the same "it
  * changed" wiring as main.ts (`broadcastAppChanges`). The UI is real too (on a mock platform). What
  * is plugged into the mock is only the wire to the host: a view's tool call passes the caller as
- * "a view and its instance" to the runtime, the way `apps.invoke` (rpc/apps/rpc.ts) does, and the host's
+ * "a view and its instance" to the runtime, the way `apps.invoke` (apps/rpc.ts) does, and the host's
  * broadcast is streamed through the mock's `emit`.
  */
 
@@ -146,9 +146,9 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
   await page.exposeFunction('__loopFrame', (appId: string, instanceId: string, o: { projectId?: string | null; hostOrigin: string }) =>
     views.frame({ app: { appId, projectId: o.projectId ?? null }, instanceId, hostOrigin: o.hostOrigin }),
   )
-  // The host's exact logic for opening a pinned view (apps.openView, rpc/apps/rpc.ts)
+  // The host's exact logic for opening a pinned view (apps.openView, apps/rpc.ts)
   await page.exposeFunction('__loopOpenView', (appId: string, pid: string | null) => openHomeView(rt, views, { appId, projectId: pid }))
-  // The same caller as apps.invoke (rpc/apps/rpc.ts) — a view, and that view's instance
+  // The same caller as apps.invoke (apps/rpc.ts) — a view, and that view's instance
   await page.exposeFunction(
     '__loopCall',
     async (appId: string, tool: string, args: Record<string, unknown>, from: { projectId?: string | null; instanceId?: string }) => {
@@ -157,7 +157,7 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
       return out.result ?? { content: [{ type: 'text', text: out.error ?? '' }], isError: true }
     },
   )
-  // The run panel reads the real runtime's log (apps.runs, rpc/apps/rpc.ts)
+  // The run panel reads the real runtime's log (apps.runs, apps/rpc.ts)
   await page.exposeFunction('__loopRuns', (appId: string, pid: string | null, limit: number) => rt.runs({ appId, projectId: pid }, limit))
   await page.evaluate(() => {
     const w = window as any

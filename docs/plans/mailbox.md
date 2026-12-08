@@ -442,10 +442,10 @@ Each line: what is decided, the alternative not taken, and why. Numbers are cons
   - **A rollback across that release is refused** (round 5; RVMAIL3). `rollback_machine` and the person's
     `machines.rollback` go one step back on a linked machine, and from the stack's release to the one before they would
     strand that machine's mail as above, silently. So `rollbackCrossesMailSwitch(current, previous)`
-    (`links/mail-switch.ts`) is true when `current` is at or after `MAIL_SWITCH_VERSION` and `previous` is before it
+    (`mail/mail-switch.ts`) is true when `current` is at or after `MAIL_SWITCH_VERSION` and `previous` is before it
     (`isNewerVersion`, `protocol/src/semver.ts:27`), and both callers refuse with S17 before any card:
-    `LinkedMachineOps.rollback()` (`links/linked-machine-ops.ts:380-383`, the one path both reach) and the tool's
-    pre-card check (`sessions/machine-flow.ts:268-273`), so no card is raised for a step that cannot run. About 15
+    `LinkedMachineOps.rollback()` (`machines/linked-machine-ops.ts:380-383`, the one path both reach) and the tool's
+    pre-card check (`machines/machine-flow.ts:268-273`), so no card is raised for a step that cannot run. About 15
     product lines and a test each. A forward update stays the way out. A person who installs an older release by hand
     is not stopped; that is the forward-fix case above. *Not taken:* naming the loss on the card and letting the
     rollback run: the person would trade undelivered mail for a version, with no way to see which mail.
@@ -770,7 +770,7 @@ These were the owner's decisions and live checks of 2026-10-20 (old plan §7.1, 
 | Cover | A row R to S is covered while S has a watched row, open, not held or released, that it sent after R was delivered, caused by the starter of R's delivery turn or by nothing (D23, §10.3) |
 | Released | A needsReply row Centralu stopped watching for its recipient, and whose sender is told (D25); `released_at` |
 | At rest (for a reminder) | §10.1 |
-| Address | As today (`mail/address.ts`): `session:<hostId>/<id>`, `app:<hostId>/<projectId>/<appId>`, `person`, `centralu`. Internal: a tool takes and prints a session's id instead (§11.1). Absolute from the first step, with the host's own id inside, so a message stored now is still right when mail crosses a link and no stored id is ever rewritten; the window's hub-relative `<machine>.<id>` is translated at the edge, never stored |
+| Address | As today (`kernel/address.ts`): `session:<hostId>/<id>`, `app:<hostId>/<projectId>/<appId>`, `person`, `centralu`. Internal: a tool takes and prints a session's id instead (§11.1). Absolute from the first step, with the host's own id inside, so a message stored now is still right when mail crosses a link and no stored id is ever rewritten; the window's hub-relative `<machine>.<id>` is translated at the edge, never stored |
 
 ## 5. The model
 
@@ -784,7 +784,7 @@ sends.
 
 | Field | |
 |---|---|
-| `id` | `<hostId>.m_<ulid>`, minted by the sender's host (`mail/ids.ts`, unchanged) |
+| `id` | `<hostId>.m_<ulid>`, minted by the sender's host (`kernel/ids.ts`, unchanged) |
 | `sender` | an address, always what the host knows: the calling session, the person for the window's calls, `centralu`. Never an argument |
 | `sender_project` | the sender session's project id when it was sent, else null. Kept so the one hold and the request group outlive the session |
 | `kind` | `message`, `notice` (D2; `task` and `report` until store step 83). A stored word this build does not know reads as `notice` |
@@ -3224,10 +3224,10 @@ and passes on its own; the stack lands together.
   `MailToolHost` (below) is added here and used by M3b.
 - **Refused delegations** (§7.4): each delegation tool asks `reach.refusesDelegation` before it creates or delivers
   anything, and on a project id answers S15 and calls `service.refused(...)`: `start_agent` and `create_session`
-  (`sessions/start-agent-flow.ts`, the target project), `agent_session send` and `send_to_session` (the target
+  (`sessions/children/start-agent-flow.ts`, the target project), `agent_session send` and `send_to_session` (the target
   session, `sessions/agent-session-actions.ts`), `ask_project` (`sessions/ask-project-flow.ts`, the asked project),
   and the linked paths through `sendLinked` (`orchestrator-seat.ts:381`, `:645`, target `linked`).
-- **A rollback across the mail switch** (D28): `links/mail-switch.ts` with `MAIL_SWITCH_VERSION` and
+- **A rollback across the mail switch** (D28): `mail/mail-switch.ts` with `MAIL_SWITCH_VERSION` and
   `rollbackCrossesMailSwitch(current, previous)`; `LinkedMachineOps.rollback()` (`linked-machine-ops.ts:380-383`) and
   `machine-flow.ts`'s `rollback` case (`:268-273`, before `this.ask`) refuse with S17.
 - **`mail/delegation.ts`.** As §9.1 to §9.3 and §9.6. `closingRecorder`, the thread parts of `answerRecorder` and
@@ -3647,7 +3647,7 @@ step 2), nor finds a mark M8 already reported and reports it again (K1). M7 stop
     for its next message when it cannot be woken;
   - `toMailbox` and `ReportedAs` go: the recorder writes the report and settles the row in one call, and returns
     nothing.
-- `sessions/child-ownership.ts`: report marks (`report_marks`) and `delegated_turns` are no longer **read**; their
+- `sessions/children/child-ownership.ts`: report marks (`report_marks`) and `delegated_turns` are no longer **read**; their
   writes stay, behind one function `writeLegacyMarks({ owner, child, owed: boolean })` that M7 deletes: called with
   `owed: true` when a task is given and `owed: false` when a report settles the last open task of the pair.
   `personOwes` reads the task row (as from M3a).

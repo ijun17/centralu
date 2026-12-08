@@ -62,7 +62,7 @@ for word: the same injection path as a worker's report, so the same rule applies
 - An inline view's message is shown to the person first, and nothing is sent before they press
   Send. It can go only to the conversation of the card the view stands under: `apps.viewMessage`
   takes the conversation and the app from the view instance and only compares the conversation
-  the caller names (`rpc/apps/rpc.ts`, `InlineViews.owner`).
+  the caller names (`apps/rpc.ts`, `InlineViews.owner`).
 - A pinned view's message is shown with a list of sessions, and nothing is sent before the person
   picks one. A pinned view belongs to no conversation, so the destination is the session picked.
   The app still comes from the view instance (`ViewHost.describe`), and an instance that is not

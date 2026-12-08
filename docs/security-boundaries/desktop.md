@@ -58,7 +58,7 @@ or folder from a link (`security.promptForRemoteFileProtocolHandling`); the hub 
 A worktree session's file links (#1209) name the session: `fs.readFile` and `fs.resolve` with a `sessionId` take that
 session's folder as the root instead of the project's (its worktree, or the project when it has none), and every check
 above runs against that root. The host builds the root from its own record of the session, never from a path the window
-sends, and hands the same string to the containment check and to the read (`ProjectFiles.folderOf`, `dev-services/project-files.ts`). A session of
+sends, and hands the same string to the containment check and to the read (`ProjectFiles.folderOf`, `projects/workspace/project-files.ts`). A session of
 another project is refused, so a project id cannot carry a stranger's folder, and a path outside the worktree is refused
 like one outside the project, the main checkout included. A session's folder is only read, revealed and opened: `trash`
 and `project` with a `sessionId` are refused.
@@ -86,7 +86,7 @@ the window asks the session's host for it (`messages.image`, [protocol.md](../pr
 answer, as before.
 
 Since the file can be anywhere, the project root is not the boundary here. Three checks are, each on its own
-(`dev-services/message-image.ts`, `SessionRecord.messageImage`):
+(`sessions/message-image.ts`, `SessionRecord.messageImage`):
 
 - **Only a path this session's replies wrote.** The host looks for the path in the session's own stored replies
   (`assistant` `text` rows, its subagents' included) and in the reply still streaming. The person's messages, reasoning
@@ -129,7 +129,7 @@ which still refuses a relative path or one with a link in it. For a session on a
 from the answer (its route, `sessions/rpc.ts`) and the window offers no reveal: the file is on the other machine.
 
 Markdown links to local files or folders outside `projectRoot` (or in sessions with no project) follow the same
-boundary (`messages.resolveFile`, `SessionRecord.messageFile`, `dev-services/message-image.ts` `resolveMessageFile`).
+boundary (`messages.resolveFile`, `SessionRecord.messageFile`, `sessions/message-image.ts` `resolveMessageFile`).
 Raster image links (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) preview in-app through `messages.image` (right-click
 reveals); all other local files and folders are resolved by `messages.resolveFile` and handed only to `reveal_path`,
 never to an OS opener that could execute the target. Before touching disk, `messages.resolveFile` verifies that the

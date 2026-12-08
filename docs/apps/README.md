@@ -10,7 +10,7 @@ An app is an **MCP server**, and its screens are **MCP Apps** views (`ui://` res
 app built here is a standard MCP server. What Centralu adds on top is listed in [What is standard and what is Centralu's](#what-is-standard-and-what-is-centralus).
 
 Code: runtime `packages/agent-host/src/apps/external/`, view hosting `packages/agent-host/src/views/`,
-session attachment `sessions/session-apps.ts`, inline views `inline-views.ts`, template
+session attachment `apps/session-apps.ts`, inline views `inline-views.ts`, template
 `packages/agent-host/app-template/`, UI `packages/ui/src/features/{app-frame,pinned-app}/` and
 `session/InlineView.tsx`. These are the only apps: the compiled built-in app framework and its one app,
 the control rail (#81), were removed in #372 (decided in #97). Security reasoning: [security-boundaries/](../security-boundaries/README.md).

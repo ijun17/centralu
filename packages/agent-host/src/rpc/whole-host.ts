@@ -55,7 +55,7 @@ export type RpcServices = {
   signIns?: ToolSignIns
   /** Putting idle sessions to sleep (#568, sessions/sleep.ts) */
   sleeper?: SessionSleeper
-  /** Linked machines (#82, links/links-registry.ts). Without it this host links to nothing */
+  /** Linked machines (#82, machines/links-registry.ts). Without it this host links to nothing */
   machines?: MachinesPort
   /**
    * Ends this host as a signal would (`host.stop`, `centralu serve --stop`), after the answer is on its way. Absent under the

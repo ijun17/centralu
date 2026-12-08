@@ -128,7 +128,7 @@ script rehearses by default and why nothing publishes automatically.
   minutes median, 23.0 at most, of a limit of 25), which made it every landing's wait. Both the full run's list and the quick tier's
   filters are split by vitest's own `--shard`, by count, whose longer shard held 2.6% more file time than a split by time
   ([os-layer.md §6.4](plans/os-layer.md#64-shards-balanced-by-measured-time)). It does not run on the Node the remotes are pinned to: the hub's installer serves Linux and Windows only
-  (`links/install.ts` refuses a Mac), so a Mac linked as a machine runs the host on the Node the person installed, which is
+  (`machines/install.ts` refuses a Mac), so a Mac linked as a machine runs the host on the Node the person installed, which is
   the Node this job runs. The release's darwin job still runs `pnpm verify` whole. Its `pnpm test` stays until a change decides otherwise: `tooling/` has Mac-only failures (#1695), and the UI and core tests run on Linux only.
 - Its first job, `changes` (`.github/scripts/ci-changes.mjs`), decides the tier and, inside the full
   tier, leaves out what a run cannot affect, by the files it adds to main (compared with its
@@ -571,7 +571,7 @@ and a Windows one about 2.5 MB less (`centralu.exe`).
 |---|---|
 | `release-npm.mts`, in the platform job of that platform | Copies `src-tauri/resources/host` (what the build just bundled, the same folder the platform package's host comes from) into `packaging/npm/host-<platform>/host/`, checks it (`scripts/host-package.mts`: `main.mjs`, `bundle-info.json` for this platform, both native modules, `conpty.node` and the ConPTY it loads (`conpty/conpty.dll`, `conpty/OpenConsole.exe`) on Windows, `remote-runtime.json` equal to the pin, `files` exactly `["host"]`, nothing of the window), and publishes it **before** the platform package. Until #1895 step 4 PR 7 a Linux package also carried the AppImage's `centralu-keeper` beside `host/` for [plans/remote-keeper.md](plans/remote-keeper.md) §7 step 1, which nothing ever started; that plan is closed |
 | The shim job | Will not publish the shim until every host-only package is on the registry too, though the shim does not pin them |
-| The hub's installer (`links/install.ts`) | Reads `@centralu/host-<platform>@<v>` from the registry and checks its signature; installs it beside the `centralu` package. Only when the registry answers 404 (a version published before these packages existed) does it take the platform package instead, as before. A signature that does not check out refuses, as for any package |
+| The hub's installer (`machines/install.ts`) | Reads `@centralu/host-<platform>@<v>` from the registry and checks its signature; installs it beside the `centralu` package. Only when the registry answers 404 (a version published before these packages existed) does it take the platform package instead, as before. A signature that does not check out refuses, as for any package |
 | The shim, in a managed install (`findHostEntry`, `platform.mjs`) | `centralu serve` looks for the host in the platform package first (an npm install), then in `@centralu/host-<platform>/host/` |
 
 **Not pinned by the shim.** An npm install already gets the host inside its platform package, so

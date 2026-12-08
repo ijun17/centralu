@@ -406,7 +406,7 @@ awake.
 | Mail (a report, a task, a reply), not quiet | `deliverMail`, `session-events.ts:690-712` | Nobody on screen; the turn starts after the wake |
 | Quiet mail | Does not wake; read at the next wake (`session-events.ts:697-706`) | Nobody |
 | Auto-continue after a network failure or a limit reset (#2239, `sessions/turn-continue.ts`) | The continue is a non-quiet `deliverMail` (`SessionManager`'s `send`), which resumes a session with no process | Nobody; `STAGGER_MS` (5 s per tool) spaces several |
-| An update's continue of a cut turn, or its note about ended background work | `deliverMail` (`lifecycle/update-resume.ts`, [continue-after-update.md](../agent-host/lifecycle/continue-after-update.md)) | Nobody |
+| An update's continue of a cut turn, or its note about ended background work | `deliverMail` (`updates/update-resume.ts`, [continue-after-update.md](../agent-host/lifecycle/continue-after-update.md)) | Nobody |
 
 [checked: the code paths named; whether scheduled deliveries all go through `deliverMail`: unchecked]
 

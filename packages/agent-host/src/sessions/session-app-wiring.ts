@@ -89,14 +89,14 @@ export class SessionAppWiring {
     }
   }
 
-  /** Where an app's notice to a session of a linked host goes (#1938, links/apps-across.ts `linkedNotices`); null: its own */
+  /** Where an app's notice to a session of a linked host goes (#1938, apps/apps-across.ts `linkedNotices`); null: its own */
   private linkedNotice: ((sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void> | null) | null = null
 
   useLinkedNotices(fn: NonNullable<SessionAppWiring['linkedNotice']>): void {
     this.linkedNotice = fn
   }
 
-  /** Where a hop for a linked host's session is decided (links/apps-across.ts `linkedApprovals`) */
+  /** Where a hop for a linked host's session is decided (apps/apps-across.ts `linkedApprovals`) */
   private linkedApprove: LinkedApprove | null = null
 
   useLinkedApprovals(fn: LinkedApprove): void {

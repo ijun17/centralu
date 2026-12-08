@@ -53,7 +53,7 @@ export function installsByDefault(f: InstallFacts): boolean {
  * executable for good. The machine's own "Automatic updates" switch is not read, as the hub's update of the host does not read it
  * (`LinkedMachine.followsHub`). A host from the npm package is left out: refreshing the package would replace the files it runs
  * from. Never where the swap may raise an OS prompt (`copySwapMayPrompt`: macOS). `hubInstall` is where a hub installs
- * Centralu in this data folder (`<data>/remote`, links/install.ts)
+ * Centralu in this data folder (`<data>/remote`, machines/install.ts)
  */
 export function copyFollowsHost(f: Pick<InstallFacts, 'build' | 'startedBy' | 'env' | 'family'> & { entry: string | undefined; hubInstall: string; swapMayPrompt: boolean }): boolean {
   if (f.build === 'dev' || inCi(f.env) || f.startedBy !== 'serve' || !f.entry || f.swapMayPrompt) return false

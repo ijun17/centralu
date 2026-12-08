@@ -250,7 +250,7 @@ agent (review of #1685, follow-up 8).
     sticky bit, is not used: another user could put their own folder in place of the process's. A folder that cannot be made leaves the process the system's TEMP. Not run on a real Mac or Linux
     machine: the tests run there in CI, where each test file's temporary folder is short and so is the place every test
     uses, and a few tests name a place of their own.
-- **The host opens it outside its work.** On Windows the terminal broker (`dev-services/broker-pty.ts`), which the host
+- **The host opens it outside its work.** On Windows the terminal broker (`terminal/broker-pty.ts`), which the host
   starts before it joins the job, starts it (`{op:'open', url}`, `rundll32 url.dll,FileProtocolHandler`, detached, so
   in no job of the broker's either); with no broker there is no job, or the host opens it itself. On macOS and Linux
   the host runs `open` / `xdg-open` as before.
@@ -538,7 +538,7 @@ one by one on Windows):
 | Owner 2026-10-28: a subagent's request and an edit naming the agent's folder answered as any other (a card, or at once under Auto) | `shape.test.ts` |
 | Re-review: a zip bomb stopped before more than its declared size reaches the disk | `agent-files.test.ts` |
 | Deep review: a sign-in timeout is `timed_out`, an ineligible answer carries its page, no address in the message | `sign-in.test.ts` (the agent's real frames) |
-| Deep review: no compaction for an agent that advertises none; `sessions compact` says so; the commands of a load's replay kept | `acp/session.test.ts`, `sessions/self-compaction.test.ts` |
+| Deep review: no compaction for an agent that advertises none; `sessions compact` says so; the commands of a load's replay kept | `acp/session.test.ts`, `sessions/context/self-compaction.test.ts` |
 
 ### 10.1 1.5, recorded through the adapter (2026-11-06)
 

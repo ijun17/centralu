@@ -10,7 +10,7 @@
 
 ## 1. What changes, in one paragraph
 
-Today the host decides whose a turn is (`TurnStarter.by`, `sessions/child-ownership.ts:113`), and at the turn's end
+Today the host decides whose a turn is (`TurnStarter.by`, `sessions/children/child-ownership.ts:113`), and at the turn's end
 it reports to that one owner or to nobody (`ChildReports.reportBackIfAwaited`, `sessions/child-reports.ts:301`).
 Under this design a turn has no owner. What has an owner is a **request**: a mail message that waits for an answer.
 Each request is answered on its own: by the agent's reply to it, or, for a task, by Centralu sending the session's

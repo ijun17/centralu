@@ -32,7 +32,7 @@ export type LinkedAppsDeps = {
   chunkMs?: number
 }
 
-/** The linked hosts whose apps a session here uses (`appsPeers`, links/apps-across.ts) */
+/** The linked hosts whose apps a session here uses (`appsPeers`, apps/apps-across.ts) */
 export type AppsPeers = {
   /** The machines this host links (on a hub): their projects' root apps */
   machines(): AppsPeer[]

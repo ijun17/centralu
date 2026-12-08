@@ -4,7 +4,7 @@ Decision 4 keeps a session to its own project's apps. The owner's decision for #
 lets a session reach further only while it needs to: `app find` lists an app it could use beside its own, and the first
 `app find {app}` or `app call` on it attaches it, so another project's tools cost no context when they are not in use.
 There is no attach or detach step for the agent: the `app` tool reaches every app the session can use, the same way
-([attaching.md](attaching.md#apps-through-one-centralu-tool-2231)). Code: `sessions/app-access.ts`, the hub's
+([attaching.md](attaching.md#apps-through-one-centralu-tool-2231)). Code: `apps/app-access.ts`, the hub's
 `OnDemandApps` port in `session-apps.ts`, the `app` tool in `tools/app-tool.ts`.
 
 **What can be attached**, decided when the session asks and again every time the hub counts the
@@ -36,9 +36,9 @@ Assistant had seen, when its folder becomes a project in place (#1141), stays at
 own, under the name it called it by (`UserAppAdoptionRecords.carry`).
 
 **No app is shared** (owner, 2026-12-07). A project's inner app is that project's on every computer: a machine gives a
-hub's sessions its projects' root apps only (`links/apps-across.ts`). An earlier build let the person share an inner
+hub's sessions its projects' root apps only (`apps/apps-across.ts`). An earlier build let the person share an inner
 app with a linked hub (`app_shared:<project>/<app>`); this build neither reads nor writes that setting, and a hub leaves
-out an inner app a machine of that build still lists, and refuses it at attach (`links/linked-apps.ts`).
+out an inner app a machine of that build still lists, and refuses it at attach (`apps/linked-apps.ts`).
 
 **Attaching, per agent** (#2231): the same on every CLI, ACP agents included. The `app` tool counts the session's apps
 at each call, so an app reached is callable on the next call, the same turn included, and one taken away is refused at

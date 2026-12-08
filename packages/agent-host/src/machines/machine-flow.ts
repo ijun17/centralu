@@ -7,7 +7,7 @@ import { plainQuoted, withoutStop } from '../kernel/tool-answers.js'
 
 /**
  * What the Assistant's machine commands reach of the hub's links (#1219), the same calls the window's `machines.*`
- * make (`Links`, links/links-registry.ts). Wired by main.ts (`MachineFlow.useOps`); none on a host that links
+ * make (`Links`, machines/links-registry.ts). Wired by main.ts (`MachineFlow.useOps`); none on a host that links
  * nothing, where every command says so.
  */
 export type MachineOps = {

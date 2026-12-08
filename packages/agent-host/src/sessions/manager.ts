@@ -205,7 +205,7 @@ export class SessionManager {
       /** Root under which worktrees are created: the data folder's (`worktreesFolder`) unless a test names one */
       worktreeRoot?: string
       /**
-       * The data folder's list of the turns an update cut (#1618, lifecycle/update-resume.ts): the host before this one wrote
+       * The data folder's list of the turns an update cut (#1618, updates/update-resume.ts): the host before this one wrote
        * it as it stopped, and each listed session this start finds mid-turn with no process is continued once
        * (`TurnContinue.wakeAfterUpdate`). This host writes it in turn when a linked hub stops it for an update (`stopForUpdate`)
        */

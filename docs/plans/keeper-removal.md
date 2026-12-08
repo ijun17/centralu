@@ -184,7 +184,7 @@ store remain without it:
 
 1. **A person going back a release**, the reason [agent-host/store-migrations.md](../agent-host/store-migrations.md#migration-steps-expand-then-contract-292) gives first.
 2. **A hub's automatic rollback of a linked machine.** When a new version does not say hello within 30 s, or a dev
-   build cannot read the store, `links/update.ts` puts the previous version back on the store the new one may have
+   build cannot read the store, `machines/update.ts` puts the previous version back on the store the new one may have
    migrated. That is the swap's reason, still alive on remotes.
 3. **The restore point.** A build at `keeper-holding-last`, and step 3's beta, must still open a store a later build
    has migrated.

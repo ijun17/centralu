@@ -4,7 +4,7 @@ import { errorMessage } from '@cc/protocol'
 import { execText, isExecFailure } from './exec.js'
 
 /**
- * One variable of other processes' environments (#1898), for the leftover finder's owner mark (`dev-services/strays.ts`) and
+ * One variable of other processes' environments (#1898), for the leftover finder's owner mark (`terminal/strays.ts`) and
  * the e2e host mark. An environment holds secrets every process of the user can read, so only the asked variable's value leaves
  * this module: the rest is never returned, kept, logged or put in an error. Linux and WSL: `/proc/<pid>/environ` (a process
  * that ended or is another user's is left out). macOS: `ps -E -ww` prints the environment after the arguments (measured on

@@ -29,8 +29,8 @@ module adds that row's test. The rows were scheduled by [plans/runtime-unificati
 | 33 | SU6: a host group stop ends with KILL to the group | `keeper/host_proc.rs` | macOS, Linux |
 | 35 | SU8: the window reaps every child | `window/os_integration.rs` | all |
 | 36 | KL3: `stopGroup` never fires at our own group | `host/os/kill-tree.ts` | macOS, Linux |
-| 38 | KL8: no HUP on Windows when closing a terminal | `host/dev-services/terminal.ts` | Windows |
-| 39 | KL9: the terminal's `disposeAll` kills every tree | `host/dev-services/terminal.ts` | macOS, Linux |
+| 38 | KL8: no HUP on Windows when closing a terminal | `host/terminal/terminal.ts` | Windows |
+| 39 | KL9: the terminal's `disposeAll` kills every tree | `host/terminal/terminal.ts` | macOS, Linux |
 | 40 | KL14: codex gets EOF before any signal | `host/adapters/codex/client.ts` | all |
 | 41 | KL19: exit reported after stdout's end for the host's own processes | `host/adapters/local-process.ts` | all |
 | 48 | SW12: a failed store open releases the file | `host/dev-services/store.ts` | Windows |

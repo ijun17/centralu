@@ -663,7 +663,7 @@ jobs:
   # median and 24% at p90), well inside the limit, and a split by time needed a file of the Mac's times and its refresh.
   #
   # Not the Node the remotes are pinned to (packaging/remote-runtime.json): the hub installs that Node only where
-  # the installer serves it (Linux and Windows, `host tests, remote Node`), and refuses a Mac (links/install.ts).
+  # the installer serves it (Linux and Windows, `host tests, remote Node`), and refuses a Mac (machines/install.ts).
   # A Mac linked as a machine runs the host on the Node the person has, which is what this job runs on.
   macos-tests:
     name: macos tests (vitest ${{ matrix.shard }}/${{ matrix.shards }})

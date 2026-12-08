@@ -9,7 +9,7 @@ import { execText } from '../os/exec.js'
  * in it, libuv's job still ends what cannot leave it, and the job's own flag ends the rest (`work-job.test.ts` reads it back).
  * The host itself, not each child by pid: a child added after the spawn may already have started its own. No breakaway because
  * Git for Windows' sh (and anything under Git Bash, Claude Code's Bash tool on Windows) asks for it: its fork leaves a hook's `sleep` with an exited parent that no tree kill or sweep finds. Not
- * in it: terminals, started by a broker the host starts **before** it joins (`dev-services/broker-pty.ts`). Node has no Job
+ * in it: terminals, started by a broker the host starts **before** it joins (`terminal/broker-pty.ts`). Node has no Job
  * Object API: one PowerShell (0.3–0.8 s) does it while the store opens, and the host waits for it before it starts anything
  * (`START_ORDER` `work job`). More: docs/agent-host/host-process.md.
  */

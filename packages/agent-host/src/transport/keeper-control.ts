@@ -29,7 +29,7 @@ export function bridgeAddress(
 }
 
 /**
- * The port an app view's address points at (#280 step 4, views/view-host.ts). Under a keeper it is the front door's, as for the bridge: the
+ * The port an app view's address points at (#280 step 4, apps/view-host.ts). Under a keeper it is the front door's, as for the bridge: the
  * address is loaded into an iframe that outlives this host and the door relays HTTP to whichever host is current. Without a keeper, or with a
  * door address that is not a loopback port, it is the host's own port
  */

@@ -113,7 +113,7 @@ export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
     /** Moving to the trash drops owed reports, grants and waiting cards (owner, #1371) */
     rights: 'asks',
     route: session(),
-    // Deleting moves the session to the trash (#204); only the trash.* methods (rpc/sessions/archive/rpc.ts) remove anything for good
+    // Deleting moves the session to the trash (#204); only the trash.* methods (sessions/archive/rpc.ts) remove anything for good
     handler: async ({ sessionId, deleteWorktree, deleteExternal }, { mgr }) => {
       return ack(await mgr.archive.trash.trashSession(sessionId, deleteWorktree, deleteExternal))
     },

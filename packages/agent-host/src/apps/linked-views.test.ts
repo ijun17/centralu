@@ -4,7 +4,7 @@
  * Two real ViewHosts: the machine's, which holds the instance and reads its app (a stand-in `ViewSource`, as in
  * view-host.test.ts), and the hub's, behind a real HostServer, which serves the view in its own window. Between them
  * the real router, qualifier and `linkedViews`; only the link itself is a stand-in that calls the machine's ViewHost
- * the way its RPC handler does (`apps.viewDocument` in rpc/apps/rpc.ts).
+ * the way its RPC handler does (`apps.viewDocument` in apps/rpc.ts).
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { request } from 'node:http'
@@ -64,7 +64,7 @@ function machine(docs: Record<string, Doc>, modes: Record<string, OriginMode> = 
       this.asked.push(params)
       const p = params as { instanceId: string }
       if (this.answer) return this.answer(p)
-      // What its handler (rpc/apps/rpc.ts) answers
+      // What its handler (apps/rpc.ts) answers
       const d = await views.document(p.instanceId)
       return { appId: d.app.appId, projectId: d.app.projectId, uri: d.uri, origin: d.origin, resource: d.resource }
     },

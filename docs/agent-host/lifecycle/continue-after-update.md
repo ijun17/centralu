@@ -13,7 +13,7 @@ the person's Continue would.
   put-back's after a failed check, a rollback's; not an uninstall's) runs `serve --stop` with `CENTRALU_STOP_FOR=update`
   (`stopCommand`, `stopRemoteHost`), which the launcher passes on as `host.stop { forUpdate: true }` (additive). Once
   the processes are down and their last output written, the host writes those turns as a list of its own,
-  `<data>/update-resume.<uuid>.json` (`{ v: 1, turns: [{ id, seq, woken? }], stopped: [...] }`, lifecycle/update-resume.ts), each with the last
+  `<data>/update-resume.<uuid>.json` (`{ v: 1, turns: [{ id, seq, woken? }], stopped: [...] }`, updates/update-resume.ts), each with the last
   row of its conversation then (`seq`). A list is written once, under a new name, beside any an earlier stop left:
   nothing is renamed over a file another process may hold. One that cannot be written is said in the log with the
   folder's own error, and those turns end as a stop's always did. A host the launcher could not ask (it is ended
@@ -64,7 +64,7 @@ the person's Continue would.
   overwritten with an empty list at the next start), a question card (the CLI wrote "The user doesn't want to proceed…
   [Request interrupted by user for tool use]" for it, and the agent asked why the person interrupted instead of asking
   again) and an approval card (the same text). The stop now lists, per live session and in the same step as the turns,
-  `stopped: [{ id, seq, tasks, approvals, questions }]` (`stoppedAtUpdate`, lifecycle/update-stopped.ts): each running task
+  `stopped: [{ id, seq, tasks, approvals, questions }]` (`stoppedAtUpdate`, updates/update-stopped.ts): each running task
   (a timer too; ambient housekeeping is not work) with its kind, description and the command of the tool call that started
   it (`parentCallId`, read whole from the stored call: `MessageRecords.toolCallInput`), whether an approval waits, and the text
   of each open question. The same mark as the turns applies: the next host acts on an entry only while the conversation
@@ -81,7 +81,7 @@ the person's Continue would.
   reports no tasks, but its open cards are told the same way.
 - **Terminals and Run commands the stop ended** (#1902 part B). Before this, they vanished with no event: `terminal.list` and
   `commands.state` were empty after the restart. They are not a session's, so they have no conversation mark and a list of their
-  own (`recordUpdateEnded`, lifecycle/update-resume.ts; the shapes are in lifecycle/update-ended.ts), written by the stopping host in
+  own (`recordUpdateEnded`, updates/update-resume.ts; the shapes are in updates/update-ended.ts), written by the stopping host in
   its first step (`recordEnded` in `stopPlan`, before the shells are killed: no await comes before the kill; only a stop that was
   asked for an update records, `host.stop { forUpdate }`, or the desktop window's or the keeper's stop line: [updates.md](updates.md)). Only what opening them again needs is kept, and nothing a shell printed or
   a person typed: per terminal its folder and size (`TerminalService.snapshot`); per running Run command its folder and command

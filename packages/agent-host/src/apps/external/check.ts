@@ -135,7 +135,7 @@ export function checkScreen(uri: string, read: ReadResourceResult | Error): { fi
   const content = read.contents.find((c) => c.uri === uri) ?? read.contents[0]
   if (!content) return { findings: [problem(where, 'it was read but came back empty (no contents)')], chars: 0 }
   const findings: CheckFinding[] = []
-  // The renderer's own test (views/view-document.ts), so the check never calls a screen broken that renders
+  // The renderer's own test (apps/view-document.ts), so the check never calls a screen broken that renders
   if (!isViewMimeType(content.mimeType)) {
     findings.push(problem(where, `its mimeType is ${JSON.stringify(content.mimeType ?? null)} — a screen must be "${VIEW_MIME_TYPE}" (centralu.uiResource sets it)`))
   }

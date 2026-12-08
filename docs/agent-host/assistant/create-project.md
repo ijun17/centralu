@@ -11,7 +11,7 @@ by the host of the machine the project lives on, with that machine's own path ru
 | Rule | Where |
 |---|---|
 | The name is one folder: no `/` or `\`, not `.` or `..`, no control characters, at most 255 bytes, no Windows device name (`CON`, `nul.txt`, `COM1`) on any machine; on Windows also none of `< > : " \| ? *` and no trailing dot or space | `folderNameError` (protocol, shared with the dialog and the mock) |
-| Nothing there is reused: a folder, a file or a broken link of that name refuses the call, and `mkdir` is never recursive for the folder itself, so a name taken after the check is refused too | `projectFolderTarget`, `makeProjectFolder` (`dev-services/project-folder.ts`) |
+| Nothing there is reused: a folder, a file or a broken link of that name refuses the call, and `mkdir` is never recursive for the folder itself, so a name taken after the check is refused too | `projectFolderTarget`, `makeProjectFolder` (`projects/project-folder.ts`) |
 | A given `parent` is a full path to a folder that exists; it is never made | same |
 | No `parent`: the machine's `~/Centralu`, made if missing | `projectsHome` |
 
@@ -29,7 +29,7 @@ call with no `parent` is refused. That is what keeps tests and the linked-hosts 
 `Centralu`) out of the home of whoever runs them.
 
 **A clone instead of an empty folder** (`source: { git, branch? }`; the owner's addition on #515). The folder is made
-empty first, by the same rules, and then `git clone -- <url> <folder>` runs into it (`dev-services/project-clone.ts`):
+empty first, by the same rules, and then `git clone -- <url> <folder>` runs into it (`projects/project-clone.ts`):
 
 | Rule | How |
 |---|---|
@@ -82,7 +82,7 @@ line per machine from what `machines.list` answers (`SessionManager.useMachineLi
 **Managing the linked machines** (#1219, second slice). The Assistant's `centralu` commands `add_machine { sshTarget, name?,
 wslDistro? }`, `install_machine { machine, action: install | update }`, `remove_machine`, `reconnect_machine`,
 `set_machine_auto_reconnect { on }` and `set_machine_autostart { on }` make the calls the Machines screen makes on the
-hub's links (`MachineFlow`, `sessions/machine-flow.ts`, wired by `mgr.machineFlow.useOps(links)` in main.ts).
+hub's links (`MachineFlow`, `machines/machine-flow.ts`, wired by `mgr.machineFlow.useOps(links)` in main.ts).
 `add_machine` connects nowhere before the person's card (security review of #1238): the target is resolved with `ssh -G`
 (`Links.resolve`; no connection, no key loaded) and the card shows the host, user and port ssh would use, and its
 ProxyCommand or ProxyJump when one is set. After Allow one BatchMode ssh probes what runs there (`machines.probe`); a

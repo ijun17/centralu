@@ -157,7 +157,7 @@ export type PublicAppsHost = {
   list(): ExternalAppInfo[]
   /** A session attachment, the way the session manager gives one to an adapter */
   session(sessionId: string, projectId: string): SessionAppAttachment
-  /** The view's tool call, the way `apps.invoke` (rpc/apps/rpc.ts) and `viewToolResult` (platform/web) handle it */
+  /** The view's tool call, the way `apps.invoke` (apps/rpc.ts) and `viewToolResult` (platform/web) handle it */
   callAsView(ref: AppRef, tool: string, args: Record<string, unknown>): Promise<ToolResult>
   /** Where host events (`app_view`) go; null drops them */
   forwardTo(send: ((e: NormalizedEvent) => Promise<unknown>) | null): void

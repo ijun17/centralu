@@ -140,7 +140,7 @@ const nm = (m: { name: string }) => plainQuoted(m.name)
 /** A version a machine reported, as one quoted line: it is the machine's own text */
 const shownVersion = (version: string): string => plainQuoted(version, 80)
 
-/** The machine commands' answers (design §10), from the facts the flow passes (sessions/machine-flow.ts) */
+/** The machine commands' answers (design §10), from the facts the flow passes (machines/machine-flow.ts) */
 export const MACHINE_TEXTS: MachineTexts = {
   done: (text, m, os) => `${text}\nNow:\n${machineLine(m, os)}`,
   noLinks: 'This computer links no machines here.',

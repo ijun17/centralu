@@ -9,7 +9,7 @@ export type { MachineDeps } from './linked-machine-life.js'
 export type { Links } from './links-registry.js'
 export type { MachineAnswer, MachineFlowHost, MachineRequest, MachineTexts } from './machine-flow.js'
 
-/** What the `machines.*` methods need from the hub's links (links/links-registry.ts) */
+/** What the `machines.*` methods need from the hub's links (machines/links-registry.ts) */
 export type MachinesPort = {
   list(): MachineInfo[]
   add(spec: { name: string; sshTarget: string; shell: RemoteShell; wslDistro?: string | null; command?: string | null; dataDir?: string | null }): MachineInfo

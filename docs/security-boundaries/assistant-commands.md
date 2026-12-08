@@ -92,7 +92,7 @@ with the tools it has.
 
 Apps are separate from the role. Decision 4 ([apps/attaching.md](../apps/attaching.md#which-session-gets-which-apps-decision-4)) gives the Assistant the
 user-folder apps, and a project's sessions that project's apps (`givesApp` in
-`sessions/session-apps.ts`); a session reaches others it may use by naming them to `app find` or `app call`, with no
+`apps/session-apps.ts`); a session reaches others it may use by naming them to `app find` or `app call`, with no
 attach step ([apps/other-projects-apps.md](../apps/other-projects-apps.md)), and the Assistant reaches the
 root apps of trusted projects the same way (#1141: a project whose folder holds the manifest is an app, and
 its trust is the project's; #1205: never a project's inner app). An

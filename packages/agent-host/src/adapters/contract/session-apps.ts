@@ -93,7 +93,7 @@ export type AppCallOpts = { signal?: AbortSignal; waitMs?: number; callId?: stri
 
 /**
  * What Centralu's `app` tool reaches of a session's live attachment (#2231): its apps, one app's tools (starting the app to
- * list them, within a bound), and the one call path, which checks, asks and records (sessions/session-apps.ts).
+ * list them, within a bound), and the one call path, which checks, asks and records (apps/session-apps.ts).
  */
 export type SessionAppTools = {
   /** Asks the session's linked hosts for their apps again when the list kept is old (#1938); `current` reads what it kept */

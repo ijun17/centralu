@@ -47,7 +47,7 @@ then who may call it:
   against the tool's schema, then runs a tool that only reads (or is declared `local`, or `routine` in the session's
   own project) unasked, and otherwise asks per the session's preset (`ask` always, whatever the person's own CLI
   settings; `auto` never: `PRESET_ASKS.appTool`, [presets.md](presets.md)) with the host's card
-  (`SessionAppsHub.approveCall`, `sessions/session-apps.ts`; the rows in [approvals.md](approvals.md)). The same check
+  (`SessionAppsHub.approveCall`, `apps/session-apps.ts`; the rows in [approvals.md](approvals.md)). The same check
   runs on the one call path for an inline view in the session's conversation and for a call an app makes in a chain the
   session started (`madeFor` (apps/external/chain-start.ts)). **ACP agents get apps** with this change, a
   trust change: until #2231 an ACP session had none (`appAttachment` answered `failed`). They get the same host gate

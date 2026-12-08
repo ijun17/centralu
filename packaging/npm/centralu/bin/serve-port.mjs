@@ -9,7 +9,7 @@ import { detachHow, windowsTool } from './serve-windows.mjs'
  * Stable, because the client is told it once per connection and the person may write it into an
  * SSH config or a systemd unit. Below 20000 on purpose: every OS lends ports from its ephemeral
  * range to outgoing connections (Linux 32768–60999, macOS and Windows 49152–65535), and the host
- * itself hands out per-app view origins from 20000–32767 (views/origin-ports.ts). A default inside
+ * itself hands out per-app view origins from 20000–32767 (apps/origin-ports.ts). A default inside
  * either range could be taken by something transient the day the host restarts.
  */
 export const DEFAULT_SERVE_PORT = 17175

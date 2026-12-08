@@ -138,9 +138,9 @@ host's to read.
 Rule: the control channel is attached only with `CC_KEEPER=1` or `CC_STARTED_BY=app` (the window, #1895); one object
 per line, anything else ignored, a buffer past 64 KiB without a newline dropped; a line that comes before its handler
 is kept for it.
-Guard: `host/keeper-control.test.ts` "reads one JSON object per line, across chunk boundaries, and ignores anything
-else"; `host/keeper-control.test.ts` "a line that grows past 64 KiB without a newline is dropped, even one that would
-parse, and the next line is read (HO12)"; `host/keeper-control.test.ts` "keeps the last line of an op that came before
+Guard: `host/transport/keeper-control.test.ts` "reads one JSON object per line, across chunk boundaries, and ignores anything
+else"; `host/transport/keeper-control.test.ts` "a line that grows past 64 KiB without a newline is dropped, even one that would
+parse, and the next line is read (HO12)"; `host/transport/keeper-control.test.ts` "keeps the last line of an op that came before
 its handler, and gives it when the handler is set (#1895)". *Changed by step 3 and by #1895 step 4 PR 5, which removed
 the waiters with the standby.*
 Platforms: macOS, Linux.

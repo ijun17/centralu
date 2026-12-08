@@ -120,7 +120,7 @@ export type ViewHostOptions = {
    * given out by one host still reaches whichever host is current after a swap
    */
   hostPort: () => number | null
-  /** The views of linked machines (links/linked-views.ts). Absent: an id of another machine is never open here */
+  /** The views of linked machines (apps/linked-views.ts). Absent: an id of another machine is never open here */
   remote?: RemoteViews | null
   log?: (line: string) => void
   /** How long a leased instance may go unclaimed before it is closed (`LEASE_GRACE_MS`; tests use less) */

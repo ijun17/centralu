@@ -33,7 +33,7 @@ Happened: the keeper can hold an agent process forever, so a session keeps runni
 started (#297).
 Rule: an idle, quiet (60 s) session on an older CLI is restarted on the installed one; unknown on either side is not
 older; versions are read without running npm's program.
-Guard: `host/agent-versions.test.ts` "restarts a live, idle, quiet session that runs an older CLI";
+Guard: `host/updates/agent-versions.test.ts` "restarts a live, idle, quiet session that runs an older CLI";
 `host/sessions/agent-versions-direct.test.ts` (the held-child case of `agent-versions-restart.test.ts` went with #1895
 step 4 PR 1).
 Platforms: all.

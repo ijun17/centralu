@@ -30,7 +30,7 @@ export function awayLine(all: Projects, what: string): string[] {
   return all.away.length ? [`Not listed: ${what} on ${all.away.map(shown).join(', ')}, which ${all.away.length === 1 ? 'is' : 'are'} not connected just now.`] : []
 }
 
-/** How the trust, app upkeep and housekeeping commands refuse a project or app their words do not name (sessions/app-lookup.ts) */
+/** How the trust, app upkeep and housekeeping commands refuse a project or app their words do not name (apps/app-lookup.ts) */
 export const LOOKUP_TEXTS: LookupTexts = {
   noProjectArg: 'Give project: its name or id, from list_projects.',
   projectsCalled: (want, places) => `${places.length} projects are called ${shown(want)}: ${places.join(', ')}. Give its id.`,

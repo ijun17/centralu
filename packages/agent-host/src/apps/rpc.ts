@@ -59,7 +59,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     rights: 'window',
     /*
      * App views of another machine (plan §11): the instance stays open there and holds its app, and its id reaches the
-     * window qualified. The hub serves every view's address itself (`apps.viewFrame`, views/view-host.ts), asking the
+     * window qualified. The hub serves every view's address itself (`apps.viewFrame`, apps/view-host.ts), asking the
      * machine for the document (`apps.viewDocument`); what the view then calls goes to the machine it is open on.
      */
     route: HUB,
@@ -105,7 +105,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
   }),
   declare('apps.holdViews', {
     rights: 'window',
-    // The hub's own leases; another machine's ids are passed over (views/view-host.ts `hold`)
+    // The hub's own leases; another machine's ids are passed over (apps/view-host.ts `hold`)
     route: HUB,
     handler: async ({ instanceIds }, { views }, ctx) => {
       if (!ctx) throw rpcError('App views are held through a window connection')

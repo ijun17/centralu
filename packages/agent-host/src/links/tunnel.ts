@@ -672,7 +672,7 @@ export function serveCommand(spec: RemoteSpec): string {
 /**
  * `centralu serve --autostart on|off|status` there, found the same way (plan §10.4, owner decision 4):
  * the boot entry of the Centralu the lookup finds, written, removed or read by that Centralu itself
- * (links/autostart.ts). Only the lookup crosses ssh, as short as `--connection`'s, so it always fits
+ * (machines/autostart.ts). Only the lookup crosses ssh, as short as `--connection`'s, so it always fits
  * cmd.exe's line (`WINDOWS_INLINE_MAX`); the scheduled task's PowerShell, which is long, is built and
  * run there by `serve`, on a command line of its own
  */

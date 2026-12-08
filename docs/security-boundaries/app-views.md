@@ -27,7 +27,7 @@ locks the path.
 
 **Opaque origin by default.** The proxy page, on the host port's origin rather than our UI's,
 creates the inner frame with `sandbox="allow-scripts allow-forms"` set **before** it gives the
-frame the HTML through `srcdoc` (`views/proxy-page.ts`). It never uses `document.write`: in the
+frame the HTML through `srcdoc` (`apps/proxy-page.ts`). It never uses `document.write`: in the
 reference host that let the view inherit the proxy's origin and reach other proxies' addresses,
 secret paths included, and their storage (measured, S-1). The inner document's origin is `"null"`:
 no parent or top window, no storage or cookies, no popups, no top navigation, no fetch, WebSocket
@@ -45,7 +45,7 @@ the host port's, not our UI's, so it cannot touch our window.
 **Per-app origin, when an app asks.** `view.origin: "app"` in the manifest gives the inner frame
 `allow-same-origin` on `http://127.0.0.1:<port>`: a real origin, so browser storage works. The
 port is fixed per (project, app) and never given to another app, because WebKit keeps storage per
-origin and a reused port would hand one app another's storage. The port book (`views/origin-ports.ts`,
+origin and a reused port would hand one app another's storage. The port book (`apps/origin-ports.ts`,
 kept in app settings under `apps.viewPorts`) only grows; a port another program holds is retired
 for good and the app moves, losing what it stored there. Every change re-reads the book and
 writes it in one transaction, so apps starting at once, or the old and new host of a swap, each keep
@@ -66,12 +66,12 @@ machine's own ports would collide with the hub's in the one WebKit that holds bo
 `<machine>.<that machine's key>` in its own book, asks the machine only for the app's raw resource
 (`apps.viewDocument`), and builds the CSP, sandbox and proxy page itself, so a loopback entry is dropped by the hub's
 rule whatever the machine's build does. The machine's answer must name a project of its own machine or none; one
-naming another machine's project is "not open" (`links/linked-views.test.ts`). No address of the machine reaches the
+naming another machine's project is "not open" (`apps/linked-views.test.ts`). No address of the machine reaches the
 window, and the machine's HTTP secret never leaves it. A machine removed and another linked under the same name gets
 the same machine id, and so the old origins and their storage: accepted (owner, 2026-10-11), as for a local app made
 again under the same id.
 
-**CSP.** A view's policy is assembled from its resource's `_meta.ui.csp` (`views/csp.ts`) and sent
+**CSP.** A view's policy is assembled from its resource's `_meta.ui.csp` (`apps/csp.ts`) and sent
 as a header on the proxy page, which the `srcdoc` document inherits: the view can tighten it with
 its own `<meta>`, never widen it. By default: `default-src 'none'`; inline script and style;
 `data:` and `blob:` for images, media, fonts and workers; `connect-src` and `frame-src` `'none'`

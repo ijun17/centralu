@@ -75,7 +75,7 @@ start.at('launch variables')
 const launch = takeLaunchEnv()
 /*
  * Windows (#1067): this host joins a job that ends what it starts when it ends. Terminals are the person's, not the
- * host's work: their broker is started first, so it is outside the job (dev-services/broker-pty.ts). Asked now, so the
+ * host's work: their broker is started first, so it is outside the job (terminal/broker-pty.ts). Asked now, so the
  * PowerShell it takes runs while the store opens; awaited at `work job`, before anything else is started.
  */
 const terminalModule = wireTerminal()

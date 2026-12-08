@@ -132,7 +132,7 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/** `updateResume`: the data folder's lists of the turns an update cut (#1618, lifecycle/update-resume.ts) */
+/** `updateResume`: the data folder's lists of the turns an update cut (#1618, updates/update-resume.ts) */
 function host(o: { updateResume?: UpdateResumeFolder } = {}) {
   const claude = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])

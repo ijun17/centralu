@@ -197,7 +197,7 @@ Counts, percentages and names only: no content.
   when the tool does not say; a model-scoped window keeps its `scope`. Claude's `rate_limit_event` carries no percentage (only a
   rejection), which is why a turn end asks instead of reading it.
 - **Tokens per hour** (`usage_buckets`): the requests `CacheLedger` already counts ([prompt-cache.md](prompt-cache.md)), added up by `UsageRecorder`
-  (`sessions/usage-recorder.ts`) into one bucket per hour, session, project, tool, model and machine (`''` for this host's own
+  (`usage/usage-recorder.ts`) into one bucket per hour, session, project, tool, model and machine (`''` for this host's own
   requests): requests, uncached input, cache read, cache write (and the part of it the API said stays cached 5 minutes or an hour,
   `cacheTtl`, and since #1492 the API's own split of the writes into one hour and five minutes), output, the rebuilds by cause and what the rebuilds wrote (`rebuild_tokens`, v63). Buckets are written once a minute and at drain (`disposeAll`), one
   upsert each that **adds** to the row, so a restart or a swap midway through an hour only adds. A write that fails keeps the buckets

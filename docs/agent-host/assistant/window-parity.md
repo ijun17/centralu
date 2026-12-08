@@ -1,7 +1,7 @@
 # What the window does, the Assistant can do: preferences, archive, trust
 
 **Preferences** (#1219, with the session archive). `get_preferences` and `set_preferences` are commands of the Assistant's `centralu` tool
-(`PreferencesFlow`, `sessions/preferences-flow.ts`). They make the window's own calls through the router
+(`PreferencesFlow`, `preferences/preferences-flow.ts`). They make the window's own calls through the router
 (`SessionManager.useWindowRpc`, wired in main.ts to `router.handle`; `callWindow` in `sessions/window-rpc.ts` checks
 the params with the method's schema and reads the answer with its result schema, and only the methods named in
 `WINDOW_METHODS` are callable), so the host checks them as it checks the window.
@@ -72,7 +72,7 @@ preferences) are the Settings → Archive screen's calls. `what` is `session` (t
   stood is left alone and said so; one that failed to delete stays and is reported, and the rest go on.
 
 **Trust** (#1219, third slice). The `centralu` tool's commands `list_projects` and `set_project_trust { project, trusted }`
-(`TrustFlow`, `sessions/trust-flow.ts`, through the same window RPC as the preferences) are the project list's and the
+(`TrustFlow`, `projects/trust-flow.ts`, through the same window RPC as the preferences) are the project list's and the
 trust switch's calls (`projects.list`, `projects.setTrusted`, with `apps.list` and `machines.list` to name what the
 trust covers and where). `project` is an id, or a name exactly one project has (two that share it are named with their
 ids). `centralu(action="help")` lists them with the machine commands ([tool-profiles.md](../tool-profiles.md) "The centralu tool").

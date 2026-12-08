@@ -194,7 +194,7 @@ const SKIP: Record<string, string> = {
   'apps.openView': 'needs an external app with a home view in a trusted project (covered by app-home-view.test.ts with a real app)',
   'apps.closeView': 'needs an instance opened by apps.openView — covered by the same test',
   'apps.viewDocument': 'needs an open view instance — a hub asks it of a linked machine (covered by app-home-view.test.ts with a real app, and links/router.test.ts)',
-  'apps.holdViews': 'needs a leased instance opened by apps.openView over a window connection (covered by views/view-host.test.ts and transport/server.test.ts)',
+  'apps.holdViews': 'needs a leased instance opened by apps.openView over a window connection (covered by apps/view-host.test.ts and transport/server.test.ts)',
   'apps.check': 'actually launches the app — needs a template app (covered by apps/external/check.test.ts)',
   'apps.viewMessage': 'needs an open inline view from an app tool with a view that the session called (covered by inline-views.test.ts with a real app)',
   'apps.inlineReopen': 'needs a collapsed inline view — covered by the same test (the cap and reopening)',

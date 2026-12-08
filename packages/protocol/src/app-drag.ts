@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 // An item dragged out of an app view into a composer (#308). The browser does not hand a drag from a view to the page
-// around it (measured in agent-host views/drag-relay.ts), so the host adds a relay to every view; the UI reads it here.
+// around it (measured in agent-host apps/drag-relay.ts), so the host adds a relay to every view; the UI reads it here.
 
 /** Outside the standard, like `centralu/notifications/changed` */
 export const APP_DRAG_NOTIFICATION = 'centralu/notifications/drag'

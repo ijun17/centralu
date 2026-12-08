@@ -15,7 +15,7 @@ child) starts only children outside any project (provisional, owner question).
 What the Assistant's start in another project does:
 
 1. **The project.** A name, a whole id or the `p_` short id that `sessions find` shows (`projectNamed`,
-   `sessions/project-lookup.ts`). One no project has is answered with the names like it.
+   `projects/project-lookup.ts`). One no project has is answered with the names like it.
 2. **The gates, before any card** (`agentStartGateError`): the target must be trusted (#2654), and the caller must not
    be at the last level ([tool-profiles.md](../tool-profiles.md) "Levels"). No card for the pair of projects.
 3. **The session.** Made in that project's folder with that project's default tool (or the `tool` named), under the

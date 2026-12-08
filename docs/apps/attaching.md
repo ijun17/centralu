@@ -38,7 +38,7 @@ names alone); reached on demand, the same 6,800 in every case (`sessions/assista
 [tool-cost.md](../tool-cost.md) §12).
 An app's tool list is the last one read, so starting a session does not start every app. If none has been read yet,
 `app find {app}` for that app starts it and waits up to 15 s, then answers with what it has (`TOOL_LIST_WAIT_MS` in
-`sessions/app-call-bounds.ts`, through `withTimeout`, #428).
+`apps/app-call-bounds.ts`, through `withTimeout`, #428).
 
 ## Apps through one Centralu tool (#2231)
 

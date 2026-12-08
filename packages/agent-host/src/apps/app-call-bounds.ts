@@ -1,6 +1,6 @@
 /*
- * The bounds a session's app calls share with the answers to a linked host's (#1938, links/linked-app-calls.ts) and the
- * caller's side of those (links/linked-apps.ts). A leaf, so both sides import them without a cycle through session-apps.ts.
+ * The bounds a session's app calls share with the answers to a linked host's (#1938, apps/linked-app-calls.ts) and the
+ * caller's side of those (apps/linked-apps.ts). A leaf, so both sides import them without a cycle through session-apps.ts.
  */
 
 /**

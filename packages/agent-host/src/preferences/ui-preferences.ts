@@ -15,7 +15,7 @@ import { rpcError, type RpcError } from '../kernel/rpc-error.js'
  * keys. As one blob, that list belongs to the schema (UiPreferences).
  */
 const UI_PREFS_KEY = 'ui_preferences'
-/** The record's field holding the stamp of the hub settings in force here (`HubSettingsStamp`, links/hub-settings.ts) */
+/** The record's field holding the stamp of the hub settings in force here (`HubSettingsStamp`, preferences/hub-settings.ts) */
 const HUB_STAMP = 'hubSettingsStamp'
 /**
  * The fields of the auto-compact setting an older build does not know (#1451, #1492), each stored beside the record so an
@@ -173,7 +173,7 @@ export class UiPreferenceStore {
     return { saved, changed: true }
   }
 
-  /** The stamp of the hub settings in force here, if one is held (links/hub-settings.ts) */
+  /** The stamp of the hub settings in force here, if one is held (preferences/hub-settings.ts) */
   hubStamp(): HubSettingsStamp | null {
     const held = HubSettingsStamp.safeParse(this.storedUiPreferences()[HUB_STAMP])
     return held.success ? held.data : null

@@ -9,7 +9,7 @@ import { rpcError } from '../kernel/rpc-error.js'
  * view exists (`homeView`), calls it, and opens the instance only once the app answered: a call that never reached the app (rejected,
  * failed to start) leaves no instance, while an `isError` answer is opened, since rendering that failure is the view's job. The instance
  * belongs to the app that was called and ViewHost reads the document only from that app's process, so a result cannot impersonate another
- * app's view. Its RPC handler (rpc/apps/rpc.ts) and the tests share it
+ * app's view. Its RPC handler (apps/rpc.ts) and the tests share it
  */
 export type { HomeView } from './home-view.js'
 

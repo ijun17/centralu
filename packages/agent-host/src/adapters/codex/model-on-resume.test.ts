@@ -96,7 +96,7 @@ describe('what the screen shows is what runs', () => {
 
   it("a session with no recorded model hands the host the thread's model and effort, and its turns ask for them", async () => {
     const { handle, events } = await open({ resumeExternalId: 'ext-1' })
-    // Not an event: the host cannot record one before it has registered the handle (sessions/opened-settings.ts)
+    // Not an event: the host cannot record one before it has registered the handle (preferences/opened-settings.ts)
     expect(settingsEvents(events)).toEqual([])
     expect(handle.takeOpenedSettings?.()).toEqual({ model: 'gpt-5.5', effort: 'medium' })
     expect(handle.takeOpenedSettings?.()).toBeNull()

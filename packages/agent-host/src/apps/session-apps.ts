@@ -79,7 +79,7 @@ type Hit = { ref: AppRef; server: string; withheld?: string }
 /**
  * Apps a session attached **itself**, outside decision 4's scope (#371 part A, an `app` call): a
  * project app another project shares, or a user-folder app attached to a project's session. The
- * hub does not keep them or judge them; it asks this port (sessions/app-access.ts) every time it
+ * hub does not keep them or judge them; it asks this port (apps/app-access.ts) every time it
  * counts a session's apps, so the answer is never a copy that outlives the person's choice.
  *
  *   attached   what the session attached, with the server name chosen when it did (stable for the
@@ -100,7 +100,7 @@ export type OnDemandApps = {
  *
  * Not the root apps for the Assistant (#1205): each one was its own MCP server in every Assistant
  * request, so the list grew with every project the person trusted (#1141 had given them all). It finds and
- * attaches the one it needs (`app` find, sessions/app-access.ts), as a project's session does.
+ * attaches the one it needs (`app` find, apps/app-access.ts), as a project's session does.
  * The user-folder apps stay: an MCP server the person approved for the Assistant is one (A-7), and it is
  * promised from the start.
  */
@@ -200,7 +200,7 @@ export class SessionAppsHub {
        */
       approval?: AppApproval
       /**
-       * The apps of linked hosts (#1938, links/linked-apps.ts): a machine's project apps a hub's session attaches, and a
+       * The apps of linked hosts (#1938, apps/linked-apps.ts): a machine's project apps a hub's session attaches, and a
        * hub's apps a session it started on a machine is given. Absent: this host's apps only
        */
       linked?: LinkedApps
