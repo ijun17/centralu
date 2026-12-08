@@ -5,6 +5,7 @@ import type { HostMachines } from '../machines/port.js'
 import type { AppsPort, SessionsPort } from '../sessions/port.js'
 import type { HostUsage } from '../usage/index.js'
 import type { UpdatesAsked } from '../updates/port.js'
+import type { SessionAssistant } from '../sessions/assistant/port.js'
 import type { GuideSeats } from './app-guide.js'
 import { ROLES, type Role, type RoleName, type Seat } from './roles.js'
 import { resolve, unresolvedText, type SessionRow } from '../kernel/session-ref.js'
@@ -29,6 +30,8 @@ export type ToolContext = {
   appsModule: Pick<HostApps, 'namedApp' | 'appsNotAsked' | 'offRefusal' | 'insideProjectRefusal' | 'appPlaces' | 'RUN_STATUS_TOOL'>
   /** update_centralu: check, install or apply behind the caller's preset and the person's card */
   updates: Pick<UpdatesAsked, 'updateCentraluAsked'>
+  /** propose_mcp_server and propose_skill: saved for the person to approve, nothing more */
+  proposals: Pick<SessionAssistant['proposals'], 'proposeMcpServer' | 'proposeSkill'>
   sessions: SessionsPort
   apps: AppsPort
   ops: CentraluTools

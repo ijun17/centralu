@@ -92,7 +92,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | sessions/remote | 1 |
 | mail | window | 1 |
 | mcp | apps | 8 |
-| mcp | base/agents | 25 |
+| mcp | base/agents | 24 |
 | mcp | base/kernel | 95 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 1 |
@@ -104,7 +104,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | projects | 7 |
 | mcp | sessions | 11 |
 | mcp | sessions/archive | 5 |
-| mcp | sessions/assistant | 1 |
+| mcp | sessions/assistant | 4 |
 | mcp | sessions/cards | 1 |
 | mcp | sessions/context | 1 |
 | mcp | updates | 2 |
@@ -173,7 +173,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/archive | sessions | 14 |
 | sessions/archive | window | 3 |
 | sessions/assistant | apps | 3 |
-| sessions/assistant | base/agents | 3 |
+| sessions/assistant | base/agents | 2 |
 | sessions/assistant | base/kernel | 3 |
 | sessions/assistant | base/lifecycle | 1 |
 | sessions/assistant | base/link | 1 |
@@ -395,6 +395,7 @@ other's port is no cycle.
 | mcp | projects port | 7 |
 | mcp | sessions | 7 |
 | mcp | sessions port | 11 |
+| mcp | sessions/assistant port | 3 |
 | mcp | sessions/context port | 1 |
 | mcp | updates port | 2 |
 | mcp | usage | 1 |

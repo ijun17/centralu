@@ -3,7 +3,8 @@ import type { ToolOutput } from '../../adapters/contract/tool-contract.js'
 import { action, type ActionSpec } from '../action-tool.js'
 import type { CallArgs } from '../../kernel/call-shape.js'
 import type { ToolContext } from '../context.js'
-import type { CentraluTools, HousekeepingRequest, ProposalAnswer, TrashRequest } from '../../adapters/contract.js'
+import type { HousekeepingRequest, TrashRequest } from '../../adapters/contract.js'
+import type { ProposalAnswer } from '../../sessions/assistant/port.js'
 import { proposalAnswer } from './words.js'
 import type { AppUpkeepRequest } from '../../apps/port.js'
 import type { MachineRequest } from '../../machines/port.js'
@@ -62,7 +63,7 @@ export function proposal<S extends z.ZodRawShape, P>(
     args: z.ZodObject<S>
     proposed: (args: z.output<z.ZodObject<S>>) => P
     lacking: (p: P) => string | null
-    send: (ops: CentraluTools, p: P) => Promise<ProposalAnswer>
+    send: (proposals: ToolContext['proposals'], p: P) => ProposalAnswer
     words: (p: P) => Parameters<typeof proposalAnswer>[1]
   },
 ): CommandSpec {
@@ -73,7 +74,7 @@ export function proposal<S extends z.ZodRawShape, P>(
     run: async (args, ctx) => {
       const p = spec.proposed(args)
       const lacking = spec.lacking(p)
-      return lacking ? { text: lacking, isError: true } : proposalAnswer(await spec.send(ctx.ops, p), spec.words(p))
+      return lacking ? { text: lacking, isError: true } : proposalAnswer(spec.send(ctx.proposals, p), spec.words(p))
     },
   })
 }

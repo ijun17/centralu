@@ -1,5 +1,4 @@
 import { errorMessage } from '@cc/protocol'
-import type { CentraluTools, ProposalAnswer } from '../../adapters/contract.js'
 import type { ExternalApps, HostApps } from '../../apps/port.js'
 import type { SettingsRecords } from '../../dev-services/store/settings.js'
 import { readJsonObjects } from '../../kernel/json.js'
@@ -31,8 +30,21 @@ const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every(is
 /** A list kept in one app_settings row, read the way another build may have left it (#384, `readJsonObjects`) */
 const storedList = readJsonObjects
 
-type McpProposal = { name: string; command: string; args: string[]; why?: string }
-type Skill = { name: string; content: string; why?: string }
+export type McpProposal = { name: string; command: string; args: string[]; why?: string }
+export type Skill = { name: string; content: string; why?: string }
+
+/**
+ * Why a proposal was refused, which the tool words: a server name the apps' rule refuses (`error`: its words), a name an installed
+ * app, an approved skill or a waiting proposal has, a skill name outside the rule, empty or too long content, or a full skill list
+ */
+export type ProposalRefused =
+  | { why: 'serverName'; error: string }
+  | { why: 'installed' | 'skillExists' | 'pending'; name: string }
+  | { why: 'skillName' | 'empty' }
+  | { why: 'tooLong'; length: number; max: number }
+  | { why: 'full'; max: number }
+
+export type ProposalAnswer = { ok: true } | { ok: false; refused: ProposalRefused }
 const isMcp = (x: Record<string, unknown>) => isText(x.name) && isText(x.command) && isTextList(x.args)
 const isSkill = (x: Record<string, unknown>) => isText(x.name) && isText(x.content)
 
@@ -79,8 +91,8 @@ export class AssistantProposals {
     return this.list<McpProposal>(MCP_PROPOSALS_KEY, isMcp).read()
   }
 
-  /** Saves an MCP server proposal (propose_mcp_server) — validation and persistence only */
-  proposeMcpServer(spec: Parameters<CentraluTools['proposeMcpServer']>[0]): ProposalAnswer {
+  /** Saves an MCP server proposal (propose_mcp_server), nothing more: a server is arbitrary command execution, so only the person's approval installs it and restarts the Assistant */
+  proposeMcpServer(spec: McpProposal): ProposalAnswer {
     /*
      * The naming rule is **deliberately different** from the skill naming rule right below (#93).
      * A skill name is only ever used as a subheading in the role prompt, but an MCP server name
@@ -105,8 +117,8 @@ export class AssistantProposals {
     return { ok: true }
   }
 
-  /** Saves a skill proposal (propose_skill) — validation and persistence only */
-  proposeSkill(spec: Parameters<CentraluTools['proposeSkill']>[0]): ProposalAnswer {
+  /** Saves a skill proposal (propose_skill, #71), nothing more: a skill is standing instruction to the Assistant, kept in the database no worker session writes, and has no effect until the person approves it */
+  proposeSkill(spec: Skill): ProposalAnswer {
     if (!/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(spec.name)) return { ok: false, refused: { why: 'skillName' } }
     if (!spec.content.trim()) return { ok: false, refused: { why: 'empty' } }
     if (spec.content.length > SKILL_MAX_CHARS) return { ok: false, refused: { why: 'tooLong', length: spec.content.length, max: SKILL_MAX_CHARS } }

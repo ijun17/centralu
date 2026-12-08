@@ -1,4 +1,4 @@
-import type { ProposalRefused } from '../../adapters/contract.js'
+import type { ProposalRefused } from '../../sessions/assistant/port.js'
 import type { ToolOutput } from '../../adapters/contract/tool-contract.js'
 import type { LookupTexts } from '../../apps/port.js'
 import type { Projects } from '../../projects/port.js'

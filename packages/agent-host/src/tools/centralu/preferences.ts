@@ -108,7 +108,7 @@ export const PREFERENCES = [
     }),
     proposed: (a) => ({ name: a.name.trim(), content: a.content, why: a.why }),
     lacking: (p) => (p.name && p.content.trim() ? null : 'Give name and content: a procedure with no name cannot be found, and one with no content is not a procedure.'),
-    send: (ops, p) => ops.proposeSkill(p),
+    send: (proposals, p) => proposals.proposeSkill(p),
     words: (p) => ({ what: `the "${p.name}" skill`, approved: 'it is saved', after: 'the skill is in your system prompt', until: 'It has no effect until approved.' }),
   }),
 ]

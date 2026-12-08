@@ -43,7 +43,6 @@ beforeEach(() => {
     store,
     meta,
     projects: PROJECT_HELPERS,
-    proposals: { proposeMcpServer: vi.fn(), proposeSkill: vi.fn() },
     linkedReader: () => linked,
     emit: vi.fn(),
     updateSettings: vi.fn(),

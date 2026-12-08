@@ -91,7 +91,7 @@ export const APPS = [
     }),
     proposed: (a) => ({ name: a.name.trim(), command: a.command.trim(), args: a.args, why: a.why }),
     lacking: (p) => (p.name && p.command ? null : 'Give name and command: a proposal cannot be made without knowing what to start and how.'),
-    send: (ops, p) => ops.proposeMcpServer(p),
+    send: (proposals, p) => proposals.proposeMcpServer(p),
     words: (p) => ({ what: `the "${p.name}" MCP server`, approved: 'that server becomes a user-folder app', after: `the app tool reaches the new tools as "${p.name}"`, until: 'It is not installed until approved.' }),
   }),
 ]

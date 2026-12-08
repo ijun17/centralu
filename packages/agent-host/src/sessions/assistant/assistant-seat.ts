@@ -3,7 +3,6 @@ import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, Setti
 import type { ProjectCreation, ProjectLookupTexts, ProjectRegistry, SessionProjects, TrustAnswer, TrustRequest } from '../../projects/port.js'
 import type { HandoffRefused, HandoffResult, HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
-import type { AssistantProposals } from './assistant-proposals.js'
 import type { SessionTexts } from '../session-texts.js'
 import type { MachineAnswer, MachineRequest } from '../../machines/port.js'
 import type { PreferencesAnswer, PreferencesRequest } from '../../preferences/port.js'
@@ -35,7 +34,6 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'cr
   readonly store: Store
   readonly meta: SessionCore['meta']
   readonly projects: Pick<SessionProjects, 'listedProject'>
-  readonly proposals: Pick<AssistantProposals, 'proposeMcpServer' | 'proposeSkill'>
   /** The links to other machines, once wired (`useLinkedReader`), else null */
   linkedReader(): LinkedSessions | null
   emit(e: NormalizedEvent): void
@@ -132,17 +130,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
     },
 
 
-    /*
-     * Only proposes (propose-not-power). Installing and restarting only happen when the person's
-     * approval click drives them through resolveMcpProposal — registering an MCP server is
-     * registering arbitrary command execution, so installing it right here would turn a single
-     * injected line that came in through a session read into a running process.
-     */
-    proposeMcpServer: async (spec) => host.proposals.proposeMcpServer(spec),
-
-    // Skill proposal (#71) — the same rule as an MCP proposal: proposing only saves it, and it has no
-    // effect until approved
-    proposeSkill: async (spec) => host.proposals.proposeSkill(spec),
 
     // A new project (#515), behind a card in the Assistant's own slot where one is needed (`ProjectCreation.createProjectAsked`)
     createProject: async (spec, signal) => {

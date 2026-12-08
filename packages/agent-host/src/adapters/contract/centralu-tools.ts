@@ -371,19 +371,6 @@ export type HandoffRefused =
   | { why: 'midTurn'; sessionId: string; name: string; busy: string }
   | { why: 'failed'; error: string }
 
-/**
- * Why a proposal was refused, which the tool words: a server name the apps' rule refuses (`error`: its words), a name an installed
- * app, an approved skill or a waiting proposal has, a skill name outside the rule, empty or too long content, or a full skill list
- */
-export type ProposalRefused =
-  | { why: 'serverName'; error: string }
-  | { why: 'installed' | 'skillExists' | 'pending'; name: string }
-  | { why: 'skillName' | 'empty' }
-  | { why: 'tooLong'; length: number; max: number }
-  | { why: 'full'; max: number }
-
-export type ProposalAnswer = { ok: true } | { ok: false; refused: ProposalRefused }
-
 /** What handoff_session answers (#694): refused, or done (the successor is `sessionId`, named as the original `from`) */
 export type HandoffResult =
   | { ok: false; refused: HandoffRefused }
@@ -474,28 +461,6 @@ export type CentraluTools = {
     sessionId: string,
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null },
   ): Promise<{ ok: boolean; error?: string; /** takes effect once the running turn ends (#164) */ deferred?: boolean; said?: AcrossFact }>
-  /**
-   * **Proposes to the person** that an MCP server be installed (a dogfooding request — wanting to
-   * equip itself with a capability like Playwright). Follows the propose-not-power rule exactly:
-   * this call installs nothing on its own. If the person approves, the app registers it and
-   * restarts the Assistant — since this is registering arbitrary command execution, installing
-   * it without approval would simply be a back door.
-   */
-  proposeMcpServer(spec: {
-    name: string
-    command: string
-    args: string[]
-    why?: string
-  }): Promise<ProposalAnswer>
-  /**
-   * **Proposes to the person** a reusable procedure (a skill) (#71). A skill lives in the app's
-   * database, not as a file — a worker session can write files but not the database, so this
-   * closes off any path for a lower-privilege session to reach the Assistant's own
-   * instructions. It has no effect at all before approval: a skill is **permanent leverage** over
-   * an agent that can instruct every session, so if self-authorship survived without approval,
-   * injected text would effectively become permanent authority.
-   */
-  proposeSkill(spec: { name: string; content: string; why?: string }): Promise<ProposalAnswer>
   /**
    * Makes a new project — an empty folder, or a clone of `source`, by default in this computer's `~/Centralu` — **only once
    * the person approves the card it raises** (#515). The card stands in the calling session's approval slot with the full path on it, and
