@@ -720,6 +720,7 @@ jobs:
           packages/agent-host/src/sessions/handoff/handoff-note-files.test
           packages/agent-host/src/sessions/worktree/worktree-dependencies.test
           packages/agent-host/src/sessions/worktree/worktree-recovery.test
+          packages/agent-host/src/sessions/message-image.test
 
       # The tests that reach the OS, by the rule Windows picks by (tooling/os-tests.ts), and the tests that make folders in the
       # temp folder (`--macos`); the rest run once, on Linux, in `verify`'s test shards (`verify-tests`). Within the host, the protocol and tooling/.

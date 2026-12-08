@@ -7,7 +7,7 @@ import { homedir } from 'node:os'
 import { posix, sep, win32, type PlatformPath } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { IMAGE_PREVIEW_MAX_BYTES, type MessageFile, type MessageImage, type MessageImageRefusal } from '@cc/protocol'
-import { DRIVE_PATH, walkLinks } from './link-walk.js'
+import { DRIVE_PATH, walkLinks } from '../dev-services/link-walk.js'
 
 /**
  * A local image an agent wrote into a reply (`messages.image`, docs/security-boundaries/desktop.md "Images a reply names").

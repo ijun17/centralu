@@ -26,7 +26,7 @@ import {
   resolveWrittenPath,
   stripFileLocation,
   writtenForms,
-} from '../dev-services/message-image.js'
+} from './message-image.js'
 import { saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
 import type { RunningConfig, SessionCore } from './session-core.js'
 import { windowAround } from './snippet.js'

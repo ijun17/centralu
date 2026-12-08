@@ -5,7 +5,7 @@ import { join, posix, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { IMAGE_PREVIEW_MAX_BYTES } from '@cc/protocol'
-import { localLinkTarget } from './link-walk.js'
+import { localLinkTarget } from '../dev-services/link-walk.js'
 import {
   mentions,
   readMessageImage,

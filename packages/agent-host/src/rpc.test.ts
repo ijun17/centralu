@@ -30,7 +30,7 @@ describe('agents.updateSettings — no field leaks', () => {
 
   it('the handler strips only sessionId and passes the rest through whole', async () => {
     const src = await import('node:fs').then((fs) =>
-      fs.readFileSync(new URL('./rpc/sessions/rpc.ts', import.meta.url), 'utf8'),
+      fs.readFileSync(new URL('./sessions/rpc.ts', import.meta.url), 'utf8'),
     )
     const handler = /declare\('agents\.updateSettings'[\s\S]*?\n {2}\}\),/.exec(src)?.[0] ?? ''
     expect(handler, 'could not find the updateSettings handler').toBeTruthy()
@@ -55,7 +55,7 @@ const WHOLE_HOST_CONTEXT = [
   'agent-host/src/rpc/projects/rpc.ts',
   'agent-host/src/rpc/projects/workspace/rpc.ts',
   'agent-host/src/rpc/sessions/remote/rpc.ts',
-  'agent-host/src/rpc/sessions/rpc.ts',
+  'agent-host/src/sessions/rpc.ts',
   'agent-host/src/rpc/terminal/rpc.ts',
   'agent-host/src/rpc/tools.ts',
   'agent-host/src/rpc/updates/rpc.ts',

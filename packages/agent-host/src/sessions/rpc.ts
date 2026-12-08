@@ -1,13 +1,13 @@
-import { declare, ack, type Declaration } from '../declare.js'
-import type { WholeHostContext } from '../whole-host.js'
-import { presetAbove, createAbove } from '../../transport/method-rights.js'
-import { session, project, MERGE, sessionInfo, sessionResult, messages, type ScriptTextCall } from '../../links/routes.js'
-import { isObj } from '../../kernel/json-value.js'
+import { declare, ack, type Declaration } from '../rpc/declare.js'
+import type { WholeHostContext } from '../rpc/whole-host.js'
+import { presetAbove, createAbove } from '../transport/method-rights.js'
+import { session, project, MERGE, sessionInfo, sessionResult, messages, type ScriptTextCall } from '../links/routes.js'
+import { isObj } from '../kernel/json-value.js'
 import { RpcMethods } from '@cc/protocol'
-import { rpcError } from '../../kernel/rpc-error.js'
-import { scriptLabel } from '../../mail/script-label.js'
-import type { CallContext } from '../../transport/server.js'
-import type { SessionSleeper } from '../../sessions/sleep.js'
+import { rpcError } from '../kernel/rpc-error.js'
+import { scriptLabel } from '../mail/script-label.js'
+import type { CallContext } from '../transport/server.js'
+import type { SessionSleeper } from './sleep.js'
 
 /** The RPC methods of sessions (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
