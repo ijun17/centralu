@@ -55,7 +55,6 @@ packages/ui/src/features/notices/Notices.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/onboarding/Intro.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/palette/CommandPalette.tsx @typescript-eslint/unbound-method 11
 packages/ui/src/features/pinned-app/AppSecrets.tsx @typescript-eslint/unbound-method 2
-packages/ui/src/features/pinned-app/CapabilityAsk.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/pinned-app/FixBar.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/pinned-app/MessageAsk.tsx @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/pinned-app/PinnedApps.tsx @typescript-eslint/no-non-null-assertion 1
@@ -117,7 +116,7 @@ packages/ui/src/features/settings/AgentModelsSection.tsx @typescript-eslint/unbo
 packages/ui/src/features/settings/ArchiveSection.tsx @typescript-eslint/no-misused-promises 1
 packages/ui/src/features/settings/ArchiveSection.tsx @typescript-eslint/unbound-method 3
 packages/ui/src/features/settings/MachinesSection.tsx @typescript-eslint/no-non-null-assertion 1
-packages/ui/src/features/settings/MachinesSection.tsx @typescript-eslint/unbound-method 13
+packages/ui/src/features/settings/MachinesSection.tsx @typescript-eslint/unbound-method 12
 packages/ui/src/features/settings/Settings.tsx @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/settings/Settings.tsx @typescript-eslint/unbound-method 12
 packages/ui/src/features/settings/SleepSection.tsx @typescript-eslint/unbound-method 2
@@ -161,7 +160,7 @@ packages/ui/src/store/historyPages.test.ts @typescript-eslint/no-unnecessary-typ
 packages/ui/src/store/historyPages.ts @typescript-eslint/consistent-type-assertions 1
 packages/ui/src/store/historyPages.ts @typescript-eslint/no-non-null-assertion 11
 packages/ui/src/store/historyPages.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/ui/src/store/machines.ts @typescript-eslint/no-non-null-assertion 13
+packages/ui/src/store/machines.ts @typescript-eslint/no-non-null-assertion 12
 packages/ui/src/store/navHistory.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/store/navHistory.ts @typescript-eslint/no-unsafe-type-assertion 8
 packages/ui/src/store/panelLayout.ts @typescript-eslint/no-non-null-assertion 6
