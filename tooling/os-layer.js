@@ -121,6 +121,7 @@ export const PLATFORM_MODULES = [
   'packages/agent-host/src/machines/linked-machine-ops.ts',
   'packages/agent-host/src/machines/links-registry.ts',
   'packages/agent-host/src/machines/remote-install.mjs',
+  'packages/agent-host/src/links/hub-settings.ts',
 ]
 
 /**
