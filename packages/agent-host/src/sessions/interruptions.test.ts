@@ -140,7 +140,7 @@ function host(o: { updateResume?: UpdateResumeFolder } = {}) {
     worktreeRoot: join(root, 'worktrees'),
     ...(o.updateResume ? { updateResume: o.updateResume } : {}),
   })
-  mgr.prLookup = async () => null
+  mgr.merges.prLookup = async () => null
   // Each stop here is told when it happens, as #698 tells it: Centralu's own continue (#1415) holds a network stop's notice until its wait ends (auto-continue.test.ts)
   mgr.prefs.setUiPreferences({ continueOnNetwork: false, continueAfterLimit: false })
   hosts.push(mgr)

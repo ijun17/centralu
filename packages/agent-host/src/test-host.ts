@@ -40,7 +40,7 @@ export function testHost(
     machineList: () => machines(),
     versionHint: (tool) => version?.(tool) ?? null,
   })
-  host.restore()
+  host.tenure.restore()
   return Object.assign(host, {
     useWindowRpc: (rpc: WindowRpc) => void (window = rpc),
     useLinkedReader: (make: (texts: SessionTexts) => LinkedSessions) => void (reader = make(host.parts.sessionTexts)),

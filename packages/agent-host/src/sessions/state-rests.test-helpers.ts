@@ -92,7 +92,7 @@ export function useRestHosts(): void {
 export function host() {
   const claude = new Adapter()
   const mgr = testHost(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
-  mgr.prLookup = async () => null
+  mgr.merges.prLookup = async () => null
   hosts.push(mgr)
   return { mgr, claude }
 }

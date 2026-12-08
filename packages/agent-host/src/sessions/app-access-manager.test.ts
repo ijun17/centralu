@@ -101,7 +101,7 @@ beforeEach(async () => {
     ['codex', codex],
   ])
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
-  mgr.prLookup = async () => null
+  mgr.merges.prLookup = async () => null
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], off: (ref) => readAppOff(store.settings, ref) })
   mgr.apps.useExternalApps(rt, { toolListWaitMs: 10_000 })
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })

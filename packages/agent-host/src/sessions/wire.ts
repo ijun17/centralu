@@ -30,7 +30,7 @@ import { ToolSignIns } from '../tool-sign-ins.js'
 import type { HostUsage } from '../usage/port.js'
 import { worktreesFolder } from '../data-dir.js'
 import type { MachineInfo, NormalizedEvent, PresetAction, SessionInfo, ToolName } from '@cc/protocol'
-import { asksAbout, UNKNOWN_PRESET, autoContinueOf, autoCompactOf, withoutToolRecord, errorMessage } from '@cc/protocol'
+import { asksAbout, UNKNOWN_PRESET, autoContinueOf, autoCompactOf, withoutToolRecord } from '@cc/protocol'
 import { labelOf } from './transcript-view.js'
 import { askChange } from './change-card.js'
 import { levelsAllowed } from './levels.js'
@@ -191,19 +191,6 @@ export type SessionsModule<T extends AgentTools = AgentTools> = {
   readonly parts: SessionsParts
   /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */
   sessionReads(callerId: string, hubView?: boolean): SessionReads
-  /**
-   * What the sessions take over at the host's start, once the modules built over them exist: the sessions the last host left, the
-   * usage figures it stored, and the sweeps of what it left part way
-   */
-  restore(): void
-  /** The start's sweep of leftover worktree folders (`WorktreeSessions.sweepLeftoverWorktrees`); never rejects */
-  worktreeSweep: Promise<void>
-  /**
-   * PR status checker (#76, stage 3): the projects' (`SessionProjects.branchPr`) unless a test sets one, as gh is a network call a
-   * test cannot measure. prPollMs is here for the same reason (a test sets it to 0)
-   */
-  prLookup: SessionProjects['branchPr'] | null
-  prPollMs: number
 }
 
 /**
@@ -227,9 +214,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const worktreeRoot = keeperOpts.worktreeRoot ?? worktreesFolder()
   const table = new SessionTable()
   const { handles, meta } = table
-  /** The startup repair of recovery folders an interrupted purge left aside (#647) */
-  let recoveryRepair: Promise<void> = Promise.resolve()
-
   /**
    * What the modules built over the sessions reach of them (#428), one object for all of them. Each module's own host type
    * (`HandoffFlowHost`, `HostCardsHost`, `RemoteAgentsHost`, …) picks what it may use; this is the one place that says how each
@@ -456,12 +440,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get proposals() {
       return assistantSlot.proposals
     },
-    get prLookup() {
-      return module.prLookup ?? modules().projects.branchPr
-    },
-    get prPollMs() {
-      return module.prPollMs
-    },
+    branchPr: (...a) => modules().projects.branchPr(...a),
     get prCheckedAt() {
       return merges.prCheckedAt
     },
@@ -473,8 +452,19 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return record
     },
     get recoveryRepair() {
-      return recoveryRepair
+      return worktree.repaired
     },
+    get worktree() {
+      return worktree
+    },
+    get assistantSlot() {
+      return assistantSlot
+    },
+    startUsageHistory: () =>
+      modules().usage.startHistory(
+        () => [...new Set([...handles.keys()].map((id) => meta.get(id)?.tool).filter((t): t is ToolName => t !== undefined))],
+        (tool) => toolQueries.usageFor(tool),
+      ),
     rememberBackgroundTasks: (...a) => launches.rememberBackgroundTasks(...a),
     rename: (...a) => sessionSettings.rename(...a),
     requireHandle: (...a) => requireHandle(...a),
@@ -791,37 +781,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     hear: (listener) => void heard.push(listener),
     parts,
     sessionReads: (callerId, hubView) => sessionReads(seat, callerId, hubView),
-    restore: () => {
-      modules().usage.startHistory(
-        () => [...new Set([...handles.keys()].map((id) => meta.get(id)?.tool).filter((t): t is ToolName => t !== undefined))],
-        (tool) => toolQueries.usageFor(tool),
-      )
-      tenure.restoreAtStart()
-      assistantSlot.renameFromOldName()
-      /*
-       * Sweeps orphaned handoff notes (#106). **Why startup is a safe moment for this**: no handoff is
-       * in progress right now — a note being read mid-flight cannot be cleaned up out from under
-       * someone. A failure here is no reason to block session restore, so it is not awaited.
-       */
-      void handoffs.handoffNotes.sweepOrphanHandoffNotes().catch(() => {})
-      void archive.trash.sweepSessionFiles()
-      // Worktree folders a removal left part way (#2344); listed now, before this host can make one of its own
-      module.worktreeSweep = worktree.worktrees.sweepLeftoverWorktrees().catch((e: Error) => console.error(`[worktree] the sweep of leftover worktrees stopped: ${e.message}`))
-      // Recovery folders a purge moved aside and never finished with (#647): back for an entry still in the session archive, gone otherwise
-      // Not awaited here; a purge waits for it, so it never reads the folder while it is still aside
-      recoveryRepair = worktree.repairWorktreeRecoveryRemovals((id) => store.trash.isTrashed(id)).catch((e) => console.error(`[archive] recovery folders left by an interrupted purge were not repaired: ${errorMessage(e)}`))
-      /*
-       * Merge detection also runs once at startup (#69) — a merge could have happened in a terminal
-       * while the app was off. A failure here is no reason to block session restore, so it is not
-       * awaited.
-       */
-      for (const pid of new Set([...meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
-        merges.checkMergedInBackground(pid)
-      }
-    },
-    worktreeSweep: Promise.resolve(),
-    prLookup: null,
-    prPollMs: 120_000,
   }
   return module
 }

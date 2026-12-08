@@ -757,7 +757,7 @@ describe('starting another agent in the same project', () => {
       let stopped: boolean | undefined
       let answered = false
       // A gh that answers only once it is told to stop, and a moment after that
-      next.prLookup = (_cwd, _branch, signal) => new Promise((resolve) => {
+      next.merges.prLookup = (_cwd, _branch, signal) => new Promise((resolve) => {
         asked = true
         stopped = signal?.aborted ?? false
         signal?.addEventListener('abort', () => setTimeout(() => {

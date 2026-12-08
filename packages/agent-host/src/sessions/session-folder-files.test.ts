@@ -45,7 +45,7 @@ beforeEach(async () => {
 
   const adapters = new Map<ToolName, AgentAdapter>([['claude', world.adapter]])
   const mgr = testHost(world.store, adapters, (e) => world.events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
-  mgr.prLookup = async () => null
+  mgr.merges.prLookup = async () => null
   rpc = createRpcHandler(mgr, adapters)
   projectId = (await trustedProject(rpc, repo)).id
   // A worktree is only made in a trusted project (#407)

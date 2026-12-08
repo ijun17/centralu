@@ -13,10 +13,8 @@ export type MergeChecksHost = Pick<SessionCore, 'emit' | 'meta' | 'writeSession'
     readonly disposing: boolean
   } &
   Pick<WorktreeHost, 'cwdOf' | 'trunkOf'> & {
-    /** The PR status checker (#76, stage 3): the manager's field, which a test swaps out */
-    readonly prLookup: (projectCwd: string, branch: string, signal?: AbortSignal) => Promise<BranchPr | 'unavailable' | null>
-    /** How often a branch's PR is asked about at most: the manager's field, which a test sets to 0 */
-    readonly prPollMs: number
+    /** The projects' PR status checker (#76, stage 3: `SessionProjects.branchPr`) */
+    readonly branchPr: PrLookup
   }
 
 /**
@@ -24,8 +22,15 @@ export type MergeChecksHost = Pick<SessionCore, 'emit' | 'meta' | 'writeSession'
  * where gh is installed, and the checks nobody awaits that a leaving host ends (#368). Moved out of the session
  * manager as it was (#428); what it reaches of the manager is `MergeChecksHost`.
  */
+type PrLookup = (projectCwd: string, branch: string, signal?: AbortSignal) => Promise<BranchPr | 'unavailable' | null>
+
 export class MergeChecks {
   constructor(private readonly host: MergeChecksHost) {}
+
+  /** The PR status checker: the projects' (`branchPr`) unless a test sets one, as gh is a network call a test cannot measure */
+  prLookup: PrLookup | null = null
+  /** How often a branch's PR is asked about at most; a test sets it to 0 */
+  prPollMs = 120_000
 
   /**
    * **The merge checks nobody awaits, so `disposeAll` can end them** (#368). Started at startup and on every project refresh,
@@ -85,9 +90,9 @@ export class MergeChecks {
       if (!merged && this.ghAvailable && !this.host.disposing) {
         const now = Date.now()
         // Not for a session deleted during the git check above: its entry would outlive it (#392)
-        if (this.host.meta.get(m.id) === m && now - (this.prCheckedAt.get(m.id) ?? 0) >= this.host.prPollMs) {
+        if (this.host.meta.get(m.id) === m && now - (this.prCheckedAt.get(m.id) ?? 0) >= this.prPollMs) {
           this.prCheckedAt.set(m.id, now)
-          const pr = await this.host.prLookup(cwd, m.worktree.branch, this.mergeChecksStop.signal).catch(() => null)
+          const pr = await (this.prLookup ?? this.host.branchPr)(cwd, m.worktree.branch, this.mergeChecksStop.signal).catch(() => null)
           if (pr === 'unavailable') {
             this.ghAvailable = false
             // Logs it once, at the end — without this, "why is the PR chip never showing up" becomes a

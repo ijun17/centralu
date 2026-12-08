@@ -128,7 +128,7 @@ beforeEach(async () => {
 /** A host over the store as it is now — again, for a session only an older build could have made */
 function openManager(): void {
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
-  mgr.prLookup = async () => null
+  mgr.merges.prLookup = async () => null
   // The host's mail, as main.ts wires it: a start gives its task as mail
   wireHostMail(mgr, store)
   mgr.apps.useExternalApps(rt)

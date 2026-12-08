@@ -75,7 +75,7 @@ beforeEach(() => {
   mgr = testHost(store, adapters, (_e: NormalizedEvent) => {}, undefined, {
     worktreeRoot: join(root, 'worktrees'),
   })
-  mgr.prLookup = async () => null
+  mgr.merges.prLookup = async () => null
   // The host's mail, as main.ts wires it: a start gives its task as mail
   wireHostMail(mgr, store)
 })

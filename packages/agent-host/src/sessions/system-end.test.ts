@@ -59,7 +59,7 @@ async function lastHost(crashedAt: number, o: { queued?: boolean } = {}) {
 function nextStart(systemEnd: SystemEnd | null) {
   vi.setSystemTime(T0 + HOUR_MS)
   const mgr = testHost(w.store, w.adapters, () => {}, undefined, systemEnd ? { systemEnd } : {})
-  mgr.prLookup = async () => null
+  mgr.merges.prLookup = async () => null
   later.push(mgr)
   return mgr
 }

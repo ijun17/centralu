@@ -83,7 +83,7 @@ describe('worktree sessions', () => {
     wtMgr = testHost(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: wtRoot })
     // Default to "unknown" — calling the real gh would make the test depend on whether gh is installed on
     // this machine (#76 stage 3).
-    wtMgr.prLookup = async () => null
+    wtMgr.merges.prLookup = async () => null
     wtRpc = createRpcHandler(wtMgr, adapters)
     project = (await wtRpc('projects.add', { path: repo })) as { id: string; path: string }
     // A worktree is only made in a trusted project (#407)
@@ -135,7 +135,7 @@ describe('worktree sessions', () => {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
     const restarted = testHost(store, adapters, () => {}, undefined, { worktreeRoot: wtRoot })
     // Not the real gh, like every other manager here (#368; why: 'remembers the worktree even after the host restarts')
-    restarted.prLookup = async () => null
+    restarted.merges.prLookup = async () => null
     const restartedRpc = createRpcHandler(restarted, adapters)
     adapter.lastCwd = null
 
@@ -157,7 +157,7 @@ describe('worktree sessions', () => {
     const a = new CwdFiledAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
     const first = testHost(store, adapters, () => {}, undefined, { worktreeRoot: wtRoot })
-    first.prLookup = async () => null
+    first.merges.prLookup = async () => null
     const s = (await createRpcHandler(first, adapters)('agents.createSession', {
       projectId: project.id, cwd: repo, tool: 'claude', worktree: true,
     })) as SessionInfo
@@ -165,7 +165,7 @@ describe('worktree sessions', () => {
 
     a.toolHistory = [{ role: 'user', text: 'something said in the worktree terminal' }]
     const restarted = testHost(store, adapters, () => {}, undefined, { worktreeRoot: wtRoot })
-    restarted.prLookup = async () => null
+    restarted.merges.prLookup = async () => null
     await restarted.processes.resumeSession(s.id)
 
     const texts = store.messages.loadMessages(s.id, 200).map((r) => (r.payload as { text?: string }).text)
@@ -185,7 +185,7 @@ describe('worktree sessions', () => {
      * and the hook ran out of time; 'returns to the same worktree…' above failed the same way. Set before anything
      * awaits, which is before the check reaches gh.
      */
-    restarted.prLookup = async () => null
+    restarted.merges.prLookup = async () => null
     const found = restarted.table.listSessions().find((x) => x.id === s.id)
 
     // base (the merge-detection baseline from #69) also survives a restart — losing it drops that session out
@@ -481,7 +481,7 @@ describe('worktree sessions', () => {
       await wtMgr.tenure.disposeAll()
       const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
       const next = testHost(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'data', 'worktrees') })
-      next.prLookup = async () => null
+      next.merges.prLookup = async () => null
       try {
         const s = (await createRpcHandler(next, adapters)('agents.createSession', { projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'pr/moved-root' })) as SessionInfo
         expect(s.worktree!.path.startsWith(join(root, 'data', 'worktrees'))).toBe(true)
@@ -817,8 +817,8 @@ describe('worktree sessions', () => {
     })) as SessionInfo
 
     const asked: string[] = []
-    wtMgr.prPollMs = 0
-    wtMgr.prLookup = async (_cwd, branch) => {
+    wtMgr.merges.prPollMs = 0
+    wtMgr.merges.prLookup = async (_cwd, branch) => {
       asked.push(branch)
       return { number: 7, state: 'merged', url: 'https://github.com/x/y/pull/7' }
     }
@@ -841,9 +841,9 @@ describe('worktree sessions', () => {
       projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'feat/reviewing',
     })) as SessionInfo
 
-    wtMgr.prPollMs = 0
+    wtMgr.merges.prPollMs = 0
     let state: 'open' | 'merged' = 'open'
-    wtMgr.prLookup = async () => ({ number: 3, state, url: 'https://github.com/x/y/pull/3' })
+    wtMgr.merges.prLookup = async () => ({ number: 3, state, url: 'https://github.com/x/y/pull/3' })
 
     await wtMgr.merges.refreshMergedWorktrees(project.id)
     let after = wtMgr.table.listSessions().find((x) => x.id === s.id)!
@@ -868,9 +868,9 @@ describe('worktree sessions', () => {
       projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'feat/sweep-b',
     })) as SessionInfo
 
-    wtMgr.prPollMs = 0
+    wtMgr.merges.prPollMs = 0
     const asked: string[] = []
-    wtMgr.prLookup = async (_cwd, branch) => {
+    wtMgr.merges.prLookup = async (_cwd, branch) => {
       asked.push(branch)
       // The person drags the sidebar while the sweep waits on gh for the first session
       if (asked.length === 1) wtMgr.layout.reorderSessions(project.id, [b.id, a.id])
@@ -890,7 +890,7 @@ describe('worktree sessions', () => {
     // TTL: consecutive sweeps within the default period do not call gh again — this path runs every time a
     // turn ends.
     let calls = 0
-    wtMgr.prLookup = async () => {
+    wtMgr.merges.prLookup = async () => {
       calls++
       return null
     }
@@ -900,9 +900,9 @@ describe('worktree sessions', () => {
 
     // The answer that gh itself does not exist (ENOENT) does not change for the life of the process — the
     // switch stays off.
-    wtMgr.prPollMs = 0
+    wtMgr.merges.prPollMs = 0
     let enoentCalls = 0
-    wtMgr.prLookup = async () => {
+    wtMgr.merges.prLookup = async () => {
       enoentCalls++
       return 'unavailable'
     }
@@ -919,15 +919,15 @@ describe('worktree sessions', () => {
     const landed = (await wtRpc('agents.createSession', {
       projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'feat/pr-landed',
     })) as SessionInfo
-    wtMgr.prPollMs = 0
-    wtMgr.prLookup = async () => ({ number: 9, state: 'open', url: 'https://github.com/x/y/pull/9' })
+    wtMgr.merges.prPollMs = 0
+    wtMgr.merges.prLookup = async () => ({ number: 9, state: 'open', url: 'https://github.com/x/y/pull/9' })
     await wtMgr.merges.refreshMergedWorktrees(project.id)
     expect(checked()).toEqual(expect.arrayContaining([gone.id, landed.id]))
 
     await wtRpc('agents.deleteSession', { sessionId: gone.id })
     expect(checked()).not.toContain(gone.id)
 
-    wtMgr.prLookup = async () => ({ number: 9, state: 'merged', url: 'https://github.com/x/y/pull/9' })
+    wtMgr.merges.prLookup = async () => ({ number: 9, state: 'merged', url: 'https://github.com/x/y/pull/9' })
     await wtMgr.merges.refreshMergedWorktrees(project.id)
     expect(wtMgr.table.listSessions().find((x) => x.id === landed.id)?.worktreeMerged).toBe(true)
     expect(checked()).not.toContain(landed.id)
@@ -1184,7 +1184,7 @@ describe('worktree sessions', () => {
     vi.stubEnv('USERPROFILE', home)
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
     const mgr = testHost(store, adapters, () => {})
-    mgr.prLookup = async () => null
+    mgr.merges.prLookup = async () => null
     const s = (await createRpcHandler(mgr, adapters)('agents.createSession', { projectId: project.id, cwd: repo, tool: 'claude', worktree: true })) as SessionInfo
 
     expect(s.worktree?.path).toBe(join(data, 'worktrees', project.id, s.id))
@@ -1232,8 +1232,8 @@ describe('worktree sessions', () => {
     mkdirSync(unknownProject, { recursive: true })
 
     const restarted = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {}, undefined, { worktreeRoot: wtRoot })
-    restarted.prLookup = async () => null
-    await restarted.worktreeSweep
+    restarted.merges.prLookup = async () => null
+    await restarted.worktree.swept
 
     expect(existsSync(partWay)).toBe(false)
     const kept = [live.worktree!.path, archived.worktree!.path, listed, listedNoGit, other, workedIn, movedInto, ownGit, unknownProject]

@@ -144,7 +144,7 @@ export async function crossWorld(): Promise<CrossWorld> {
   ])
   // Worktrees (start_agent's, #561) go under the temp root, never the data folder's; no gh is asked about pull requests
   const mgr = testHost(store, adapters as unknown as Map<ToolName, AgentAdapter>, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
-  mgr.prLookup = async () => null
+  mgr.merges.prLookup = async () => null
   const mail = wireHostMail(mgr, store)
   // Both trusted: no session starts in an untrusted project (#2643); a test about one takes trust away and says so
   const caller = await trustedProject(mgr, callerPath)

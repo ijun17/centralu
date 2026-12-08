@@ -478,7 +478,7 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     const internals = mgr.parts as unknown as { meta: Map<string, { worktree: unknown }> }
     internals.meta.get(s.id)!.worktree = { path: tmpdir(), branch: 'centralu/x', base: 'main' }
-    mgr.prLookup = async () => {
+    mgr.merges.prLookup = async () => {
       await rpc('agents.deleteSession', { sessionId: s.id })
       return { number: 7, state: 'merged', url: 'u', headOid: 'abc' }
     }

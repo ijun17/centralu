@@ -11,8 +11,16 @@ export type SessionWorktree = {
   stageWorktreeRecoveryRemoval(sessionId: string): Promise<StagedRemoval>
   /** How much one session's recovery snapshots take */
   worktreeRecoveryBytes(sessionId: string): Promise<number>
-  /** At start, before anything reads the folder: what a purge interrupted by a crash left, put back or deleted */
-  repairWorktreeRecoveryRemovals(trashed: (sessionId: string) => boolean): Promise<void>
+  /**
+   * The start's sweeps, neither awaited there: worktree folders a removal left part way (#2344), listed before this host can make
+   * one of its own; and recovery folders a purge moved aside and never finished with (#647), back for an entry still in the session
+   * archive (`trashed`), gone otherwise
+   */
+  sweepAtStart(trashed: (sessionId: string) => boolean): void
+  /** The start's sweep of leftover worktree folders; never rejects */
+  readonly swept: Promise<void>
+  /** The start's repair of recovery folders; never rejects. A purge waits for it, so it never reads the folder while it is still aside */
+  readonly repaired: Promise<void>
 }
 
 /** What the module is built from: the session manager's members it reaches, read when used */

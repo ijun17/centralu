@@ -22,6 +22,10 @@ import type { SessionRecord } from './session-record.js'
 import type { UpdateCut, UpdateStep } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
 import type { UsageRecorder } from '../usage/index.js'
+import type { SessionAssistant } from './assistant/index.js'
+import type { SessionHandoff } from './handoff/index.js'
+import type { SessionArchive } from './archive/index.js'
+import type { SessionWorktree } from './worktree/index.js'
 import { quittingNow } from '../kernel/tool-answers.js'
 
 /**
@@ -51,6 +55,12 @@ export type HostTenureHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit
     readonly usageRecorder: UsageRecorder
     listSessions: () => SessionInfo[]
     stopSelfCompaction: () => void
+    /** Usage over time: the stored figures back and this run's recorder started (`HostUsage.startHistory`) */
+    startUsageHistory(): void
+    readonly assistantSlot: Pick<SessionAssistant, 'renameFromOldName'>
+    readonly handoffNotes: Pick<SessionHandoff['handoffNotes'], 'sweepOrphanHandoffNotes'>
+    readonly trash: Pick<SessionArchive['trash'], 'sweepSessionFiles'>
+    readonly worktree: Pick<SessionWorktree, 'sweepAtStart'>
   }
 
 /**
@@ -252,8 +262,26 @@ export class HostTenure {
     this.host.apps.appsHub?.dispose()
   }
 
-  /** The sessions as the last host left them, read once as this host starts (the manager's constructor calls it) */
-  restoreAtStart(): void {
+  /**
+   * What the sessions take over at the host's start, once the modules built over them exist: the usage figures the last host stored,
+   * the sessions it left, and the sweeps of what it left part way
+   */
+  restore(): void {
+    this.host.startUsageHistory()
+    this.restoreAtStart()
+    this.host.assistantSlot.renameFromOldName()
+    // Orphaned handoff notes (#106): no handoff is under way at the start; a failure does not hold the restore, so it is not awaited
+    void this.host.handoffNotes.sweepOrphanHandoffNotes().catch(() => {})
+    void this.host.trash.sweepSessionFiles()
+    this.host.worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
+    // Merges made in a terminal while the app was off (#69); a failure does not hold the restore, so it is not awaited
+    for (const pid of new Set([...this.host.meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
+      this.host.merges.checkMergedInBackground(pid)
+    }
+  }
+
+  /** The sessions as the last host left them, read once as this host starts (`restore`) */
+  private restoreAtStart(): void {
     const { store, keeperOpts } = this.host
     /** Sessions whose turn a hub's update cut, continued once the start is done (#1618, `TurnContinue.wakeAfterUpdate`) */
     const cutByUpdate: SessionInfo[] = []

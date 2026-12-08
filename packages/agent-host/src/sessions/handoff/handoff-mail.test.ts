@@ -47,7 +47,7 @@ function host(updateResume?: UpdateResumeFolder) {
   const claude = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
   const mgr = testHost(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees'), ...(updateResume ? { updateResume } : {}) })
-  mgr.prLookup = async () => null
+  mgr.merges.prLookup = async () => null
   hosts.push(mgr)
   const m = wireHostMail(mgr, store)
   m.delivery.start()

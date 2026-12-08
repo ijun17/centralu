@@ -132,7 +132,7 @@ export function assemble(deps: AssembleDeps) {
     versionHint: (tool) => versions.peek()?.installedNow(tool) ?? null,
     sleepAfterMs: env.CC_SLEEP_AFTER_MS,
   })
-  mgr.restore()
+  mgr.tenure.restore()
   // A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests
   mgr.projects.creation.useProjectsHome(() => mgr.projects.projectsHome())
   // The origin allow list's escape hatch: the rejection log states the value to put here. An app view's proxy uses the same list

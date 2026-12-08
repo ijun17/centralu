@@ -83,7 +83,7 @@ async function start(idleMs = 60_000, limits: Partial<InlineLimits> = {}, maxFai
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   hostAdapters = adapters
   mgr = testHost(store, adapters, (e) => events.push(e), () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
-  mgr.prLookup = async () => null
+  mgr.merges.prLookup = async () => null
   rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),
     dataRoot,
