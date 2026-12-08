@@ -6,11 +6,11 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, LinkedSessions, Sessio
 import { Store } from '../../dev-services/store.js'
 import { createRpcHandler } from '../../rpc.js'
 import { HostSessionManager } from '../../host-session-manager.js'
-import { centraluToolsFor, seatTarget, type AssistantSeatHost } from './assistant-seat.js'
+import { seatTarget, type AssistantSeatHost } from './assistant-seat.js'
 import { sessionReads } from '../session-reads.js'
 
-/** A seat's commands and its reads, as one session's calls reach both */
-const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => ({ ...centraluToolsFor(host, id), ...sessionReads(host, id, hubView) })
+/** What a seat reads of the others */
+const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => sessionReads(host, id, hubView)
 type Seat = ReturnType<typeof seatTools>
 import { trustedProject } from '../trusted-project.test-helpers.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
@@ -46,7 +46,6 @@ beforeEach(() => {
     emit: vi.fn(),
     sessionTexts: SESSION_TEXTS,
     projectLookupTexts: PROJECT_LOOKUP_TEXTS,
-    machineRequest: vi.fn(),
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
   }
 })

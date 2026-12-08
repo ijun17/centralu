@@ -1,5 +1,4 @@
 import type { MachineInfo } from '@cc/protocol'
-import type { CentraluTools } from '../adapters/contract.js'
 import type { HostApps } from '../apps/port.js'
 import type { MailPort, SessionMail } from '../mail/port.js'
 import type { HostMachines } from '../machines/port.js'
@@ -17,7 +16,7 @@ import { resolve, unresolvedText, type SessionRow } from '../kernel/session-ref.
 
 /**
  * What one call of a tool runs with: who calls, under which role, and the ports its actions call (design §10). The role's
- * rules are checked by the actions, here, before a port runs; `ops` are the Assistant's centralu commands
+ * rules are checked by the actions, here, before a port runs
  */
 export type ToolContext = {
   sessionId: string
@@ -29,6 +28,8 @@ export type ToolContext = {
   bodyRefusal: SessionMail['bodyRefusal']
   /** list_machines: the linked machines as Settings lists them, and the OS and shell the hub reaches each with, in words */
   machines: { list(): MachineInfo[]; osOf: HostMachines['osOf'] }
+  /** The machine commands: add, install or update, remove, reconnect, Auto reconnect, start at boot, roll back, uninstall, and reads */
+  machineFlow: HostMachines['flow']
   /** usage_history's answer, and the row sums its text takes */
   usage: Pick<HostUsage, 'addRow' | 'tokensOf' | 'historyFor'>
   /** What the app tool reads of apps: an app by its name, why one cannot be reached or asked, where apps live, and the run_status tool's name */
@@ -53,7 +54,6 @@ export type ToolContext = {
   housekeeping: HousekeepingFlow
   sessions: SessionsPort
   apps: AppsPort
-  ops: CentraluTools
   signal?: AbortSignal
   /** The card's id where the agent's MCP client sends it, and the bound a bridge cuts a call at: only `app call` reads them */
   callId?: string

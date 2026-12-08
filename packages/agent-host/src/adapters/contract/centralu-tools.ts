@@ -10,16 +10,6 @@ import type {
 } from '@cc/protocol'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 
-/** One request of the Assistant's machine commands (#1219), as the tool runner reads its arguments */
-export type MachineRequest =
-  | { action: 'add'; sshTarget: string; name?: string; wslDistro?: string }
-  | { action: 'install' | 'update' | 'remove' | 'reconnect'; machine: string }
-  | { action: 'auto_reconnect'; machine: string; on: boolean }
-  | { action: 'autostart'; machine: string; on: boolean }
-  /** #1219, the machine calls left: disconnect acts at once, rolling back and uninstalling wait for the person's card, the last two read */
-  | { action: 'disconnect' | 'rollback' | 'uninstall' | 'activity'; machine: string }
-  | { action: 'ssh_hosts' }
-
 /** What `set_preferences` changes (#1219, preferences and the session archive): each field is one setting the window offers; absent means leave it */
 export type PreferenceChanges = {
   /** A theme by id or name; it sets the dark or the light side by the theme's base, and shows that side */
@@ -324,16 +314,6 @@ export type HandoffResult =
   | { ok: true; sessionId: string; sessionName: string; tool: ToolName; from: string; path: string }
 
 /**
- * The tools given only to the Assistant (FR-11).
- *
- * **This is the boundary of the access scope.** Whatever this interface can give is the entire
- * extent of what the Assistant can do — there is no way at all to reach outside the sessions
- * this app manages. No files, no projects, no other tools live here.
- *
- * Kept tool-neutral. Claude exposes it through an in-process MCP server; other tools can expose
- * it their own way — SDK types must not step even one foot outside adapters/<tool>/.
- */
-/**
  * What a session reads of the others (sessions/session-reads.ts): the sessions port's reads, and what a hub's window reads of a
  * linked machine
  */
@@ -392,13 +372,4 @@ export type SessionReads = {
     /** Linked machines that could not be searched just now, each with why (#82: one that is off says so instead of finding nothing) */
     notSearched?: AcrossFact[]
   }>
-}
-
-export type CentraluTools = {
-  /**
-   * A change to the linked machines (#1219, the machine commands): add, install or update Centralu, remove, reconnect,
-   * Auto reconnect, start at boot. Those that change a machine or this computer's reach wait for the person's card.
-   * The answer is the text the model reads. Absent on seats that cannot.
-   */
-  machine?(req: MachineRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
 }

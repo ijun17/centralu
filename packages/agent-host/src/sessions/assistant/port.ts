@@ -13,7 +13,6 @@ export type SessionAssistant = Pick<
   | 'configureAssistant'
   | 'renameFromOldName'
   | 'runCentraluTool'
-  | 'centraluToolsFor'
   | 'target'
   | 'mcpProposals'
   | 'resolveMcpProposal'

@@ -1,6 +1,5 @@
 import type { MailSessionsView } from '../mail/port.js'
 import { HIDDEN_CHARS, errorMessage, MACHINE_CHANGE, turnsRunning, type HostActivity, type MachineInfo, type MachineProbe, type RemoteShell, type SshHostList } from '@cc/protocol'
-import type { MachineRequest } from '../adapters/contract.js'
 import { raceTimeout } from '../timing.js'
 import type { AskChange } from '../sessions/port.js'
 import { plainQuoted, withoutStop } from '../kernel/tool-answers.js'
@@ -47,9 +46,13 @@ export type MachineOps = {
   sshHosts(): Promise<SshHostList>
 }
 
-export type { MachineRequest }
-
 export type MachineAnswer = { ok: true; text: string } | { ok: false; error: string }
+
+/** add_machine's arguments: the ssh target, and the name and WSL distro when given */
+export type MachineSpec = { sshTarget: string; name?: string; wslDistro?: string }
+
+/** A command that did nothing: why, as one sentence */
+const notDone = (error: string): MachineAnswer => ({ ok: false, error: `${withoutStop(error)}.` })
 
 /** What `machines.activity` counts, as an answer names it */
 export type Activity = HostActivity
@@ -141,197 +144,236 @@ export class MachineFlow {
     this.ops = ops
   }
 
-  async run(sessionId: string, req: MachineRequest, signal?: AbortSignal): Promise<MachineAnswer> {
+  /** A command over the links: refused without them, a thrown error answered as not done */
+  private linked(run: (ops: MachineOps) => Promise<MachineAnswer>): Promise<MachineAnswer> {
     const ops = this.ops
-    if (!ops) return { ok: false, error: this.texts.noLinks }
-    const notDone = (error: string): MachineAnswer => ({ ok: false, error: `${withoutStop(error)}.` })
-    try {
-      if (req.action === 'add') return await this.add(ops, sessionId, req, signal)
-      if (req.action === 'ssh_hosts') return await this.sshHosts(ops)
-      const m = this.named(ops, req.machine)
-      if (typeof m === 'string') return { ok: false, error: m }
-      switch (req.action) {
-        case 'reconnect': {
-          // Already connected: there is nothing to reconnect, so nothing is asked and nothing is done (#1341)
-          if (m.status === 'connected') return this.done(this.texts.alreadyConnected(m), m)
-          /*
-           * Held back there (#1143): stopped by the person, or after the hosts this computer started kept stopping.
-           * Starting one is the person's to allow, so it is asked whatever the row says just now (it reads the line again,
-           * or the machine is asleep); without the card the link is only opened, and starts nothing it would not
-           */
-          const held = ops.startHeldBack(m.id)
-          if (held) {
-            const refused = await this.ask(
-              sessionId,
-              `Start Centralu on ${m.name} (${m.sshTarget})? ${held} It runs there in the background until it is stopped again.`,
-              signal,
-            )
-            if (refused) return { ok: false, error: refused }
-            return this.done(this.texts.starting(m), ops.reconnect(m.id))
-          }
-          /*
-           * Reconnecting what the person chose not to have connected by itself is theirs to allow (#1341): they disconnected it
-           * (only `machines.disconnect` leaves a machine `disconnected`), or turned its Auto reconnect off. A machine whose
-           * switch is on that is away on its own is reconnected with no card, as the row's button does
-           */
-          if (m.status === 'disconnected' || !m.autoReconnect) {
-            const why = m.status === 'disconnected' ? 'You disconnected it' : 'You turned its Auto reconnect off'
-            const refused = await this.ask(
-              sessionId,
-              `Connect ${m.name} (${m.sshTarget})? ${why}, so nothing here connects it by itself. It connects over ssh with your keys ` +
-                (m.status === 'disconnected' ? 'and stays connected until you disconnect it again.' : 'now; after a drop it stays away until you connect it again.'),
-              signal,
-            )
-            if (refused) return { ok: false, error: refused }
-          }
-          return this.done(this.texts.reconnecting(m), ops.reconnect(m.id, { start: false }))
-        }
-        case 'auto_reconnect':
-          // Turning it back on undoes the person's choice (#1341): asked. Turning it off, or on where it already is, is not
-          if (req.on && !m.autoReconnect) {
-            const refused = await this.ask(
-              sessionId,
-              `Turn Auto reconnect back on for ${m.name} (${m.sshTarget})? You turned it off. With it on, this computer connects to it over ssh with your ` +
-                'keys when Centralu starts and again after every drop, without asking.',
-              signal,
-            )
-            if (refused) return { ok: false, error: refused }
-          }
-          return this.done(this.texts.autoReconnect(m, req.on), ops.setAutoReconnect(m.id, req.on))
-        case 'remove': {
-          const refused = await this.ask(
-            sessionId,
-            `Remove the linked machine ${m.name} (${m.sshTarget})? Its sessions and projects leave this computer's lists, and what this computer let ` +
-              `its sessions ask is forgotten. Nothing on ${m.name} changes: its sessions keep running there, and adding it again lists them again.`,
-            signal,
-          )
-          if (refused) return { ok: false, error: refused }
-          await ops.remove(m.id)
-          return { ok: true, text: this.texts.removed(m) }
-        }
-        case 'install':
-        case 'update': {
-          const why = ops.installRefusal(m.id, req.action)
-          if (why) return notDone(why)
-          const version = m.versions?.hub.version ? `Centralu ${m.versions.hub.version}` : "this computer's Centralu"
-          /*
-           * An update never stops a turn that runs there on the Assistant's say (#1399): with sessions in a turn the card says so
-           * and Allow means "update when idle". Forcing it is the person's, from Settings
-           */
-          /*
-           * The catch-up the hub's automatic updates cover goes without a card (#1508), as `machines.update` does: it waits for the
-           * turns there and stops no session it cannot see (`unasked`)
-           */
-          const unasked = req.action === 'update' && ops.followsHub?.(m.id) === true
-          const seen = req.action === 'update' && !unasked ? await ops.activity(m.id).catch(() => null) : null
-          const running = turnsRunning(seen)
-          const refused = unasked ? null : await this.ask(
-            sessionId,
-            req.action === 'install'
-              ? `Install ${version} on ${m.name} (${m.sshTarget}, ${osOf(m)})? Over ssh it downloads Node and the npm packages there, checked against the ` +
-                  "release's pins, beside what is installed. A Centralu running there keeps running until it next starts."
-              : running > 0
-                ? `Update ${m.name} (${m.sshTarget}, ${osOf(m)}) to ${version} when it is idle? ${running} ${running === 1 ? 'session is' : 'sessions are'} in a turn there, so the update ` +
-                  `installs beside the running Centralu and waits until ${running === 1 ? 'it is' : 'they are'} done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there ` +
-                  '(its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.'
-                : seen
-                  ? `Update ${m.name} (${m.sshTarget}, ${osOf(m)}) to ${version}? It installs beside the running one, stops the Centralu there (its agents end ` +
-                    'and resume on the new one; no turn is running there now, and if one starts the update waits for it), starts the new one, and puts the old one back if it does not answer in 30 s.'
-                  : `Update ${m.name} (${m.sshTarget}, ${osOf(m)}) to ${version}? It installs beside the running one, stops the Centralu there (its agents end ` +
-                    'and resume on the new one; what runs there could not be read, so a turn in progress may be lost), starts the new one, and puts the old one back if it does not answer in 30 s.',
-            signal,
-          )
-          if (refused) return { ok: false, error: refused }
-          /*
-           * Answered when it is done, or while it still runs (#1399): a wait for sessions can last hours, and a tool call that long is
-           * cut by its caller (the Codex bridge at 280 s) while the update goes on unannounced. The update goes on; list_machines shows
-           * it, and the person can cancel the wait from Settings
-           */
-          const run = req.action === 'install' ? ops.install(m.id) : ops.update(m.id, { when: 'idle', ...(unasked ? { unasked } : {}) })
-          const waited = ops.updateAnswerMs ?? UPDATE_ANSWER_MS
-          const r = await raceTimeout(run, waited, null)
-          if (!r) {
-            // Answered as still under way (#1399): how it ends is told to the caller by Centralu, a failure too
-            const action = req.action
-            void run.then(
-              (result) => this.tellEnd(sessionId, this.texts.ended(action, m, result.current.version, result.note)),
-              (e: unknown) => this.tellEnd(sessionId, this.texts.failed(action, m, errorMessage(e))),
-            )
-            return this.done(this.texts.stillUnderway(req.action, m), ops.list().find((x) => x.id === m.id) ?? m)
-          }
-          return this.done(this.texts.installed(req.action, r.current.version, m, r.note), r.machine)
-        }
-        case 'disconnect': {
-          // The row's Disconnect does not ask. Undoing it does (reconnect above), so this only narrows what the person has connected
-          if (m.status === 'disconnected') return this.done(this.texts.alreadyDisconnected(m), m)
-          return this.done(this.texts.disconnected(m), await ops.disconnect(m.id))
-        }
-        case 'rollback': {
-          const previous = m.install?.previous
-          const nm = plainQuoted(m.name)
-          // The row and installRefusal read the same install: a machine with no previous is refused there, in its sentence
-          const why = ops.installRefusal(m.id, 'rollback')
-          if (why || !previous) return notDone(why ?? '')
-          const was = m.install?.current?.version ?? m.versions?.remote.version
-          const refused = await this.ask(
-            sessionId,
-            `Roll ${nm} (${m.sshTarget}, ${osOf(m)}) back to Centralu ${shownVersion(previous.version)}${was ? `, from ${shownVersion(was)}` : ''}? It stops the Centralu there (its agents end and resume on ` +
-              'the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: ' +
-              `the version it leaves is not kept, so a second rollback is not offered.${reconnects(m)}`,
-            signal,
-          )
-          if (refused) return { ok: false, error: refused }
-          const r = await ops.rollback(m.id)
-          return this.done(this.texts.rolledBack(m, r.current.version, r.note), r.machine)
-        }
-        case 'uninstall': {
-          const installed = m.install?.current
-          const nm = plainQuoted(m.name)
-          // As for a rollback: nothing installed is refused by installRefusal
-          const why = ops.installRefusal(m.id, 'uninstall')
-          if (why || !installed) return notDone(why ?? '')
-          const refused = await this.ask(
-            sessionId,
-            `Uninstall Centralu from ${nm} (${m.sshTarget}, ${osOf(m)})? It stops the Centralu running there (its agents end; a turn in progress is lost) and removes what this ` +
-              `computer installed there (Centralu ${shownVersion(installed.version)}${m.install?.previous ? ` and ${shownVersion(m.install.previous.version)}` : ''}, with the Node it runs on). Its sessions, projects and other data stay, and an npm ` +
-              `install of its own is not touched. ${nm} stays linked, and is away until Centralu is installed or started there again.${reconnects(m)}`,
-            signal,
-          )
-          if (refused) return { ok: false, error: refused }
-          const r = await ops.uninstall(m.id)
-          return this.done(this.texts.uninstalled(m, r.stopped), r.machine)
-        }
-        case 'activity': {
-          const a = await ops.activity(m.id)
-          return { ok: true, text: a ? this.texts.activity(m, a) : this.texts.activityUnknown(m) }
-        }
-        case 'autostart': {
-          const refused = await this.ask(
-            sessionId,
-            req.on
-              ? `Make ${m.name} (${m.sshTarget}, ${osOf(m)}) start Centralu when it boots? The Centralu there writes a systemd user unit (Linux) or a ` +
-                  'scheduled task at sign-in (Windows and WSL); macOS offers none. Nothing is started or stopped now.'
-              : `Stop ${m.name} (${m.sshTarget}) starting Centralu when it boots? The Centralu there removes its entry. A Centralu running there keeps running.`,
-            signal,
-          )
-          if (refused) return { ok: false, error: refused }
-          const r = await ops.autostart(m.id, req.on)
-          return this.done(this.texts.autostart(m, r.autostart), r.machine)
-        }
+    if (!ops) return Promise.resolve({ ok: false, error: this.texts.noLinks })
+    return run(ops).catch((e: unknown) => notDone(errorMessage(e)))
+  }
+
+  /** A command on the machine `machine` names, by id or by its name */
+  private onMachine(machine: string, run: (ops: MachineOps, m: MachineInfo) => Promise<MachineAnswer>): Promise<MachineAnswer> {
+    return this.linked(async (ops) => {
+      const m = this.named(ops, machine)
+      return typeof m === 'string' ? { ok: false, error: m } : run(ops, m)
+    })
+  }
+
+  /** add_machine */
+  add(sessionId: string, spec: MachineSpec, signal?: AbortSignal): Promise<MachineAnswer> {
+    return this.linked((ops) => this.link(ops, sessionId, spec, signal))
+  }
+
+  /** list_ssh_hosts: the hosts of the person's ssh config, each with the machines linked through it: what add_machine can be given (#1219) */
+  sshHosts(): Promise<MachineAnswer> {
+    return this.linked(async (ops) => ({ ok: true, text: this.texts.sshHosts(await ops.sshHosts()) }))
+  }
+
+  /** reconnect_machine: opens the link again, behind the person's card where it undoes their choice or starts Centralu there */
+  reconnect(sessionId: string, machine: string, signal?: AbortSignal): Promise<MachineAnswer> {
+    return this.onMachine(machine, async (ops, m) => {
+      // Already connected: there is nothing to reconnect, so nothing is asked and nothing is done (#1341)
+      if (m.status === 'connected') return this.done(this.texts.alreadyConnected(m), m)
+      /*
+       * Held back there (#1143): stopped by the person, or after the hosts this computer started kept stopping.
+       * Starting one is the person's to allow, so it is asked whatever the row says just now (it reads the line again,
+       * or the machine is asleep); without the card the link is only opened, and starts nothing it would not
+       */
+      const held = ops.startHeldBack(m.id)
+      if (held) {
+        const refused = await this.ask(
+          sessionId,
+          `Start Centralu on ${m.name} (${m.sshTarget})? ${held} It runs there in the background until it is stopped again.`,
+          signal,
+        )
+        if (refused) return { ok: false, error: refused }
+        return this.done(this.texts.starting(m), ops.reconnect(m.id))
       }
-    } catch (e) {
-      return notDone(errorMessage(e))
-    }
+      /*
+       * Reconnecting what the person chose not to have connected by itself is theirs to allow (#1341): they disconnected it
+       * (only `machines.disconnect` leaves a machine `disconnected`), or turned its Auto reconnect off. A machine whose
+       * switch is on that is away on its own is reconnected with no card, as the row's button does
+       */
+      if (m.status === 'disconnected' || !m.autoReconnect) {
+        const why = m.status === 'disconnected' ? 'You disconnected it' : 'You turned its Auto reconnect off'
+        const refused = await this.ask(
+          sessionId,
+          `Connect ${m.name} (${m.sshTarget})? ${why}, so nothing here connects it by itself. It connects over ssh with your keys ` +
+            (m.status === 'disconnected' ? 'and stays connected until you disconnect it again.' : 'now; after a drop it stays away until you connect it again.'),
+          signal,
+        )
+        if (refused) return { ok: false, error: refused }
+      }
+      return this.done(this.texts.reconnecting(m), ops.reconnect(m.id, { start: false }))
+    })
+  }
+
+  /** set_machine_auto_reconnect: turning it back on undoes the person's choice, and asks */
+  autoReconnect(sessionId: string, machine: string, on: boolean, signal?: AbortSignal): Promise<MachineAnswer> {
+    return this.onMachine(machine, async (ops, m) => {
+      // Turning it back on undoes the person's choice (#1341): asked. Turning it off, or on where it already is, is not
+      if (on && !m.autoReconnect) {
+        const refused = await this.ask(
+          sessionId,
+          `Turn Auto reconnect back on for ${m.name} (${m.sshTarget})? You turned it off. With it on, this computer connects to it over ssh with your ` +
+            'keys when Centralu starts and again after every drop, without asking.',
+          signal,
+        )
+        if (refused) return { ok: false, error: refused }
+      }
+      return this.done(this.texts.autoReconnect(m, on), ops.setAutoReconnect(m.id, on))
+    })
+  }
+
+  /** install_machine: installs or updates Centralu there, behind the person's card unless the hub's automatic updates cover it */
+  install(sessionId: string, machine: string, action: 'install' | 'update', signal?: AbortSignal): Promise<MachineAnswer> {
+    return this.onMachine(machine, async (ops, m) => {
+      const why = ops.installRefusal(m.id, action)
+      if (why) return notDone(why)
+      const version = m.versions?.hub.version ? `Centralu ${m.versions.hub.version}` : "this computer's Centralu"
+      /*
+       * An update never stops a turn that runs there on the Assistant's say (#1399): with sessions in a turn the card says so
+       * and Allow means "update when idle". Forcing it is the person's, from Settings
+       */
+      /*
+       * The catch-up the hub's automatic updates cover goes without a card (#1508), as `machines.update` does: it waits for the
+       * turns there and stops no session it cannot see (`unasked`)
+       */
+      const unasked = action === 'update' && ops.followsHub?.(m.id) === true
+      const seen = action === 'update' && !unasked ? await ops.activity(m.id).catch(() => null) : null
+      const running = turnsRunning(seen)
+      const refused = unasked ? null : await this.ask(
+        sessionId,
+        action === 'install'
+          ? `Install ${version} on ${m.name} (${m.sshTarget}, ${osOf(m)})? Over ssh it downloads Node and the npm packages there, checked against the ` +
+              "release's pins, beside what is installed. A Centralu running there keeps running until it next starts."
+          : running > 0
+            ? `Update ${m.name} (${m.sshTarget}, ${osOf(m)}) to ${version} when it is idle? ${running} ${running === 1 ? 'session is' : 'sessions are'} in a turn there, so the update ` +
+              `installs beside the running Centralu and waits until ${running === 1 ? 'it is' : 'they are'} done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there ` +
+              '(its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.'
+            : seen
+              ? `Update ${m.name} (${m.sshTarget}, ${osOf(m)}) to ${version}? It installs beside the running one, stops the Centralu there (its agents end ` +
+                'and resume on the new one; no turn is running there now, and if one starts the update waits for it), starts the new one, and puts the old one back if it does not answer in 30 s.'
+              : `Update ${m.name} (${m.sshTarget}, ${osOf(m)}) to ${version}? It installs beside the running one, stops the Centralu there (its agents end ` +
+                'and resume on the new one; what runs there could not be read, so a turn in progress may be lost), starts the new one, and puts the old one back if it does not answer in 30 s.',
+        signal,
+      )
+      if (refused) return { ok: false, error: refused }
+      /*
+       * Answered when it is done, or while it still runs (#1399): a wait for sessions can last hours, and a tool call that long is
+       * cut by its caller (the Codex bridge at 280 s) while the update goes on unannounced. The update goes on; list_machines shows
+       * it, and the person can cancel the wait from Settings
+       */
+      const run = action === 'install' ? ops.install(m.id) : ops.update(m.id, { when: 'idle', ...(unasked ? { unasked } : {}) })
+      const waited = ops.updateAnswerMs ?? UPDATE_ANSWER_MS
+      const r = await raceTimeout(run, waited, null)
+      if (!r) {
+        // Answered as still under way (#1399): how it ends is told to the caller by Centralu, a failure too
+        void run.then(
+          (result) => this.tellEnd(sessionId, this.texts.ended(action, m, result.current.version, result.note)),
+          (e: unknown) => this.tellEnd(sessionId, this.texts.failed(action, m, errorMessage(e))),
+        )
+        return this.done(this.texts.stillUnderway(action, m), ops.list().find((x) => x.id === m.id) ?? m)
+      }
+      return this.done(this.texts.installed(action, r.current.version, m, r.note), r.machine)
+    })
+  }
+
+  /** disconnect_machine: closes the link, as the row's Disconnect does, with no card */
+  disconnect(machine: string): Promise<MachineAnswer> {
+    return this.onMachine(machine, async (ops, m) => {
+      // The row's Disconnect does not ask. Undoing it does (reconnect above), so this only narrows what the person has connected
+      if (m.status === 'disconnected') return this.done(this.texts.alreadyDisconnected(m), m)
+      return this.done(this.texts.disconnected(m), await ops.disconnect(m.id))
+    })
+  }
+
+  /** machine_activity: what an update would stop there */
+  activity(machine: string): Promise<MachineAnswer> {
+    return this.onMachine(machine, async (ops, m) => {
+      const a = await ops.activity(m.id)
+      return { ok: true, text: a ? this.texts.activity(m, a) : this.texts.activityUnknown(m) }
+    })
+  }
+
+  /** rollback_machine: one step back, behind the person's card */
+  rollback(sessionId: string, machine: string, signal?: AbortSignal): Promise<MachineAnswer> {
+    return this.onMachine(machine, async (ops, m) => {
+      const previous = m.install?.previous
+      const nm = plainQuoted(m.name)
+      // The row and installRefusal read the same install: a machine with no previous is refused there, in its sentence
+      const why = ops.installRefusal(m.id, 'rollback')
+      if (why || !previous) return notDone(why ?? '')
+      const was = m.install?.current?.version ?? m.versions?.remote.version
+      const refused = await this.ask(
+        sessionId,
+        `Roll ${nm} (${m.sshTarget}, ${osOf(m)}) back to Centralu ${shownVersion(previous.version)}${was ? `, from ${shownVersion(was)}` : ''}? It stops the Centralu there (its agents end and resume on ` +
+          'the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: ' +
+          `the version it leaves is not kept, so a second rollback is not offered.${reconnects(m)}`,
+        signal,
+      )
+      if (refused) return { ok: false, error: refused }
+      const r = await ops.rollback(m.id)
+      return this.done(this.texts.rolledBack(m, r.current.version, r.note), r.machine)
+    })
+  }
+
+  /** uninstall_machine: what this computer installed there goes, behind the person's card */
+  uninstall(sessionId: string, machine: string, signal?: AbortSignal): Promise<MachineAnswer> {
+    return this.onMachine(machine, async (ops, m) => {
+      const installed = m.install?.current
+      const nm = plainQuoted(m.name)
+      // As for a rollback: nothing installed is refused by installRefusal
+      const why = ops.installRefusal(m.id, 'uninstall')
+      if (why || !installed) return notDone(why ?? '')
+      const refused = await this.ask(
+        sessionId,
+        `Uninstall Centralu from ${nm} (${m.sshTarget}, ${osOf(m)})? It stops the Centralu running there (its agents end; a turn in progress is lost) and removes what this ` +
+          `computer installed there (Centralu ${shownVersion(installed.version)}${m.install?.previous ? ` and ${shownVersion(m.install.previous.version)}` : ''}, with the Node it runs on). Its sessions, projects and other data stay, and an npm ` +
+          `install of its own is not touched. ${nm} stays linked, and is away until Centralu is installed or started there again.${reconnects(m)}`,
+        signal,
+      )
+      if (refused) return { ok: false, error: refused }
+      const r = await ops.uninstall(m.id)
+      return this.done(this.texts.uninstalled(m, r.stopped), r.machine)
+    })
+  }
+
+  /** set_machine_autostart: whether Centralu starts there at boot, behind the person's card */
+  autostart(sessionId: string, machine: string, on: boolean, signal?: AbortSignal): Promise<MachineAnswer> {
+    return this.onMachine(machine, async (ops, m) => {
+      const refused = await this.ask(
+        sessionId,
+        on
+          ? `Make ${m.name} (${m.sshTarget}, ${osOf(m)}) start Centralu when it boots? The Centralu there writes a systemd user unit (Linux) or a ` +
+              'scheduled task at sign-in (Windows and WSL); macOS offers none. Nothing is started or stopped now.'
+          : `Stop ${m.name} (${m.sshTarget}) starting Centralu when it boots? The Centralu there removes its entry. A Centralu running there keeps running.`,
+        signal,
+      )
+      if (refused) return { ok: false, error: refused }
+      const r = await ops.autostart(m.id, on)
+      return this.done(this.texts.autostart(m, r.autostart), r.machine)
+    })
+  }
+
+  /** remove_machine: this computer forgets the machine, behind the person's card */
+  remove(sessionId: string, machine: string, signal?: AbortSignal): Promise<MachineAnswer> {
+    return this.onMachine(machine, async (ops, m) => {
+      const refused = await this.ask(
+        sessionId,
+        `Remove the linked machine ${m.name} (${m.sshTarget})? Its sessions and projects leave this computer's lists, and what this computer let ` +
+          `its sessions ask is forgotten. Nothing on ${m.name} changes: its sessions keep running there, and adding it again lists them again.`,
+        signal,
+      )
+      if (refused) return { ok: false, error: refused }
+      await ops.remove(m.id)
+      return { ok: true, text: this.texts.removed(m) }
+    })
   }
 
   /** Tells the session that called how an update it was answered "still under way" for ended */
   private tellEnd(sessionId: string, text: string): void {
     this.host.notice(sessionId, text)
-  }
-
-  /** The hosts of the person's ssh config, each with the machines linked through it: what add_machine can be given (#1219) */
-  private async sshHosts(ops: MachineOps): Promise<MachineAnswer> {
-    return { ok: true, text: this.texts.sshHosts(await ops.sshHosts()) }
   }
 
   /** A linked machine by id or by the name the person gave it, case aside; the refusal names the way to list them */
@@ -349,7 +391,7 @@ export class MachineFlow {
    * The shell follows what answered, as the Add machine dialog's rows do: a Unix shell, Windows (PowerShell), or a WSL
    * distro of that Windows when one is named.
    */
-  private async add(ops: MachineOps, sessionId: string, req: Extract<MachineRequest, { action: 'add' }>, signal?: AbortSignal): Promise<MachineAnswer> {
+  private async link(ops: MachineOps, sessionId: string, req: MachineSpec, signal?: AbortSignal): Promise<MachineAnswer> {
     const target = req.sshTarget.trim()
     const t = this.texts
     const bad = HIDDEN_CHARS.test(req.sshTarget) ? t.hidden('ssh target') : notTarget(target) ? t.notTarget(target) : HIDDEN_CHARS.test(req.name ?? '') ? t.hidden('name') : HIDDEN_CHARS.test(req.wslDistro ?? '') ? t.hidden('WSL distro') : null

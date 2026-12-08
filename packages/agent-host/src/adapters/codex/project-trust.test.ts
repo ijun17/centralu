@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { PermissionPreset } from '@cc/protocol'
-import type { CentraluTools } from '../contract.js'
+import type { SessionToolCalls } from '../contract.js'
 import { removeTree } from '../../temp-dir.test-helpers.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
@@ -104,7 +104,7 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
 
   it('unknown trust means untrusted — even an Assistant with no project starts that folder as "untrusted"', async () => {
     await start('ask', undefined, {
-      centraluTools: {} as CentraluTools,
+      centraluTools: {} as SessionToolCalls,
       centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' },
     })
     const config = configOf('thread/start')
@@ -113,7 +113,7 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
     expect(config.mcp_servers).toBeDefined() // Merged into one block — neither overwrites the other
   })
 
-  const BRIDGE = { centraluTools: {} as CentraluTools, centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' } }
+  const BRIDGE = { centraluTools: {} as SessionToolCalls, centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' } }
 
   it('a session reading no files at all (noSettingFiles — assistant and coordination sessions) turns off the repository layer even when marked trusted — both start and resume', async () => {
     await start('ask', true, { ...BRIDGE, noSettingFiles: true, toolProfile: 'orchestrator' })

@@ -1,5 +1,4 @@
 import type { MachineInfo } from '@cc/protocol'
-import type { CentraluTools } from '../adapters/contract.js'
 import type { MailPort } from '../mail/port.js'
 import { bodyRefusal } from '../mail/mail.test-helpers.js'
 import { TOOL_APPS } from '../apps/apps.test-helpers.js'
@@ -55,10 +54,6 @@ export function world(o: { remote?: SessionRow[]; starred?: readonly string[]; m
 
 export type Calls = { name: string; args: unknown[] }[]
 
-/** The operations given, each recording its calls in `calls`; any other one throws */
-export function ops(given: Partial<Record<keyof CentraluTools, (...a: never[]) => unknown>>, calls: Calls): CentraluTools {
-  return recorded<CentraluTools>(given, calls)
-}
 
 /** A port whose given calls record into `calls`; any other call throws */
 export function recorded<T extends object>(given: Partial<Record<keyof T, (...a: never[]) => unknown>>, calls: Calls): T {
@@ -80,7 +75,6 @@ export function recorded<T extends object>(given: Partial<Record<keyof T, (...a:
 
 /** The ports a call runs on: the world's directory, and what each test gives; anything else throws when called */
 export type GivenPorts = {
-  ops?: CentraluTools
   sessions?: Partial<Record<Exclude<keyof SessionsPort, 'directory'>, (...a: never[]) => unknown>>
   mail?: MailPort | null
   apps?: Partial<Record<keyof AppsPort, (...a: never[]) => unknown>>
@@ -116,7 +110,7 @@ export function contextFor(sessionId: string, w: ReturnType<typeof world>, given
     appsModule: TOOL_APPS,
     sessions: { ...sessionsOf(sessions), directory: w.dir },
     apps: recorded<AppsPort>(given.apps ?? {}, calls),
-    ops: given.ops ?? recorded<CentraluTools>({}, calls),
+    machineFlow: recorded<ToolContext['machineFlow']>({}, calls),
     guide: () => ({ assistant: [], session: [] }),
   }
 }

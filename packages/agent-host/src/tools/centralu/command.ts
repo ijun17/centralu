@@ -5,7 +5,6 @@ import type { CallArgs } from '../../kernel/call-shape.js'
 import type { ToolContext } from '../context.js'
 import type { ProposalAnswer } from '../../sessions/assistant/port.js'
 import { proposalAnswer } from './words.js'
-import type { MachineRequest } from '../../machines/port.js'
 
 /*
  * One command of the Assistant's `centralu` tool (docs/agent-host/tool-profiles.md "The centralu tool"): an action like
@@ -90,11 +89,3 @@ export async function flowAnswer(pending: Promise<FlowAnswer>): Promise<ToolOutp
   const r = await pending
   return r.ok ? { text: r.text } : { text: `Nothing changed: ${r.error}`, isError: true }
 }
-
-/** A flow's command on a session that may have no such operation, which it is told with `missing` */
-export function answered(pending: Promise<FlowAnswer> | undefined, missing: string): Promise<ToolOutput> {
-  return pending ? flowAnswer(pending) : Promise.resolve({ text: missing, isError: true })
-}
-
-/** The commands answered by a flow, one per flow the session's operations run */
-export const machineFlow = (req: MachineRequest, ctx: ToolContext) => answered(ctx.ops.machine?.(req, ctx.signal), 'This session cannot change linked machines.')

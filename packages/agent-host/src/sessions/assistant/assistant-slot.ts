@@ -4,13 +4,13 @@ import type { ToolRegistry } from '../tool-registry.js'
 import type { SessionAppsHub, HostApps } from '../../apps/port.js'
 import { ASSISTANT_DEMANDS, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
-import { BRIDGE_ANSWER_MS, type CentraluTools } from '../../adapters/contract.js'
+import { BRIDGE_ANSWER_MS } from '../../adapters/contract.js'
 import { assistantHome } from '../../data-dir.js'
 import { AssistantProposals, type ProposalOutcome } from './assistant-proposals.js'
 import type { RestartHost } from '../restart-policy.js'
 import type { SessionStartsHost, SessionStarts } from '../session-start.js'
 import { unfitError } from '../tool-fit.js'
-import { centraluToolsFor, seatTarget, type AssistantSeatHost, type SeatTarget } from './assistant-seat.js'
+import { seatTarget, type AssistantSeatHost, type SeatTarget } from './assistant-seat.js'
 import type { SessionSettings } from '../session-settings.js'
 
 /**
@@ -100,11 +100,6 @@ export class AssistantSlot {
   /** The session the Assistant `assistantId` acts on, or why not (`seatTarget`) */
   target(assistantId: string, id: string): SeatTarget {
     return seatTarget(this.host.seat(), assistantId, id)
-  }
-
-  /** The tools given to an Assistant (FR-11), built over the manager (`assistant-seat.ts`) */
-  centraluToolsFor(sessionId: string): CentraluTools {
-    return centraluToolsFor(this.host.seat(), sessionId)
   }
 
   /**

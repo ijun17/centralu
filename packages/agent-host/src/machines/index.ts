@@ -4,7 +4,7 @@ import { Links } from './links-registry.js'
 import { MachineFlow, osOf } from './machine-flow.js'
 import type { HostMachines, MachinesDeps } from './port.js'
 
-export type { HostMachines, Links, MachineAnswer, MachineDeps, MachineFlowHost, MachineRequest, MachinesDeps, MachinesPort, MachineTexts } from './port.js'
+export type { HostMachines, Links, MachineAnswer, MachineDeps, MachineFlowHost, MachineSpec, MachinesDeps, MachinesPort, MachineTexts } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
 /** The machines, built once for the host (docs/architecture.md §2) */

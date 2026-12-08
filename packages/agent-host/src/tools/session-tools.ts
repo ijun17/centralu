@@ -1,7 +1,7 @@
 import type { UiPreferenceStore } from '../preferences/port.js'
 import type { AgentTools, AppsPort, LevelsAllowed, SessionCore, SessionsPort } from '../sessions/port.js'
 import { isAssistantKind, type MachineInfo, type SessionInfo } from '@cc/protocol'
-import type { CentraluTools, SessionToolCalls } from '../adapters/contract.js'
+import type { SessionToolCalls } from '../adapters/contract.js'
 import type { RoleName, Standing } from '../adapters/contract/tool-contract.js'
 import type { MailPort, MailSessionsView, SessionMail } from '../mail/port.js'
 import type { GuideSeats } from './app-guide.js'
@@ -22,7 +22,7 @@ export type SessionToolsHost = Pick<SessionCore, 'meta'> & Pick<UiPreferenceStor
   /** The mail port the `mail` tool calls; null in a manager that has no mailbox */
   mailPort: () => MailPort | null
   readonly mail: Pick<SessionMail, 'bodyRefusal'>
-  readonly machines: Pick<ToolContext['machines'], 'osOf'>
+  readonly machines: Pick<ToolContext['machines'], 'osOf'> & { readonly flow: ToolContext['machineFlow'] }
   machineList(): MachineInfo[]
   readonly usage: ToolContext['usage']
   readonly appsModule: ToolContext['appsModule'] & { readonly upkeep: ToolContext['appUpkeep'] }
@@ -34,8 +34,6 @@ export type SessionToolsHost = Pick<SessionCore, 'meta'> & Pick<UiPreferenceStor
   readonly preferences: { readonly flow: ToolContext['preferences'] }
   readonly archiveCommands: ToolContext['archive']
   readonly housekeeping: ToolContext['housekeeping']
-  /** The Assistant's centralu commands (sessions/assistant/assistant-seat.ts) */
-  centraluToolsFor: (sessionId: string) => CentraluTools
 }
 
 /**
@@ -98,7 +96,7 @@ export class SessionTools implements AgentTools {
     if (!role) return null
     const cards = { raised: (fn: () => void) => this.host.hostCards.watchRaised(sessionId, fn), notice: (text: string) => this.host.notice(sessionId, text) }
     const me = { id: sessionId, projectId: this.host.meta.get(sessionId)?.projectId ?? null }
-    return { sessionId, role, me, mail: this.host.mailPort(), bodyRefusal: this.host.mail.bodyRefusal, machines: { list: () => this.host.machineList(), osOf: this.host.machines.osOf }, usage: this.host.usage, appsModule: this.host.appsModule, updates: this.host.updates.asked, proposals: this.host.proposals, handoff: this.host.handoffs, projects: this.host.projectCreation, trust: this.host.trust, preferences: this.host.preferences.flow, appUpkeep: this.host.appsModule.upkeep, archive: this.host.archiveCommands, housekeeping: this.host.housekeeping, ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, cards, ...call }
+    return { sessionId, role, me, mail: this.host.mailPort(), bodyRefusal: this.host.mail.bodyRefusal, machines: { list: () => this.host.machineList(), osOf: this.host.machines.osOf }, machineFlow: this.host.machines.flow, usage: this.host.usage, appsModule: this.host.appsModule, updates: this.host.updates.asked, proposals: this.host.proposals, handoff: this.host.handoffs, projects: this.host.projectCreation, trust: this.host.trust, preferences: this.host.preferences.flow, appUpkeep: this.host.appsModule.upkeep, archive: this.host.archiveCommands, housekeeping: this.host.housekeeping, ...this.ports, guide: guideSeats, cards, ...call }
   }
 }
 

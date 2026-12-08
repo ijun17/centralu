@@ -47,7 +47,7 @@ import {
 import { labelOf } from './transcript-view.js'
 import { askChange } from './change-card.js'
 import { levelsAllowed } from './levels.js'
-import type { AgentAdapter, LinkedSessions, CentraluTools, SessionHandle, SessionReads } from '../adapters/contract.js'
+import type { AgentAdapter, LinkedSessions, SessionHandle, SessionReads } from '../adapters/contract.js'
 import type { SessionTexts } from './session-texts.js'
 
 import { Store } from '../dev-services/store.js'
@@ -81,7 +81,7 @@ export type ManagerWiring = {
 }
 
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
-type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
+type ToolsParts = { mailPort: () => MailPort | null }
 
 export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings' | 'flow'>; readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'>; readonly proposals: SessionAssistant['proposals']; machineList(): MachineInfo[]; readonly handoffs: Pick<SessionHandoff, 'handoffSession'>; readonly projectCreation: Pick<ProjectCreation, 'createProjectWhere' | 'addFolderWhere'>; readonly trust: TrustFlow; readonly archiveCommands: SessionArchive['trashFlow']; readonly housekeeping: SessionArchive['housekeepingFlow'] } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
@@ -724,7 +724,6 @@ export class SessionManager {
       observeCommit: (...a) => self.events.observeCommit(...a),
       openSession: (...a) => self.openSession(...a),
       assistantMemory: (...a) => self.launchInputs.assistantMemory(...a),
-      centraluToolsFor: (...a) => self.assistantSlot.centraluToolsFor(...a),
       seat: () => self.seat(),
       sessionReads: (...a) => self.sessionReads(...a),
       archive: (_callerId, sessionId) => self.archive.archive(sessionId),
@@ -872,7 +871,6 @@ export class SessionManager {
         return parts.projectLookupTexts
       },
       linkedReader: () => this.linkedReader,
-      machineRequest: (sessionId, req, signal) => this.machines.flow.run(sessionId, req, signal),
     })
   }
 

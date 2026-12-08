@@ -1,4 +1,4 @@
-import type { CentraluTools, SessionApps, SessionAppTools, SessionToolCalls } from '../contract.js'
+import type { SessionApps, SessionAppTools, SessionToolCalls } from '../contract.js'
 import { runTool, servedTools } from '../../tools/runner.js'
 import type { SessionDirectory } from '../../kernel/session-ref.js'
 import type { MailPort } from '../../mail/port.js'
@@ -58,7 +58,7 @@ function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
 }
 
 /** What a recorded session's tools reach: the ports a test gives; a call to one it did not give fails */
-export type Ports = { mail?: MailPort; sessions?: Partial<Omit<SessionsPort, 'directory'>>; apps?: Partial<AppsPort>; ops?: Partial<CentraluTools> }
+export type Ports = { mail?: MailPort; sessions?: Partial<Omit<SessionsPort, 'directory'>>; apps?: Partial<AppsPort> }
 
 const missing = (what: string) => () => {
   throw new Error(`not given: ${what}`)
@@ -102,7 +102,7 @@ export function toolCallsOver(ports: Ports, o: { sessionId?: string; dir?: Sessi
     role: 'session',
     served: () => servedTools('session'),
     run: (name, input, call) =>
-      runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, mail: ports.mail ?? null, bodyRefusal, machines: { list: () => [], osOf }, usage: TOOL_USAGE, updates: { updateCentraluAsked: async () => ({ ok: false }) }, proposals: { proposeMcpServer: () => ({ ok: true }), proposeSkill: () => ({ ok: true }) }, handoff: { handoffSession: async () => ({ ok: false, refused: { why: 'self' } }) }, projects: { createProjectWhere: async () => ({ ok: false, error: '' }), addFolderWhere: async () => ({ ok: false, error: '' }) }, trust: {} as never, preferences: {} as never, appUpkeep: {} as never, archive: {} as never, housekeeping: {} as never, appsModule: TOOL_APPS, sessions, apps, ops: ports.ops ?? {}, guide: () => ({ assistant: [], session: [] }), ...call }, name, input),
+      runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, mail: ports.mail ?? null, bodyRefusal, machines: { list: () => [], osOf }, usage: TOOL_USAGE, updates: { updateCentraluAsked: async () => ({ ok: false }) }, proposals: { proposeMcpServer: () => ({ ok: true }), proposeSkill: () => ({ ok: true }) }, handoff: { handoffSession: async () => ({ ok: false, refused: { why: 'self' } }) }, projects: { createProjectWhere: async () => ({ ok: false, error: '' }), addFolderWhere: async () => ({ ok: false, error: '' }) }, trust: {} as never, preferences: {} as never, appUpkeep: {} as never, archive: {} as never, housekeeping: {} as never, appsModule: TOOL_APPS, sessions, apps, machineFlow: {} as never, guide: () => ({ assistant: [], session: [] }), ...call }, name, input),
   }
 }
 

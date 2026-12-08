@@ -1,17 +1,16 @@
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import type { ProjectLookupTexts, ProjectRegistry, SessionProjects } from '../../projects/port.js'
-import type { LinkedSessions, CentraluTools } from '../../adapters/contract.js'
+import type { LinkedSessions } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
 import type { SessionTexts } from '../session-texts.js'
-import type { MachineAnswer, MachineRequest } from '../../machines/port.js'
 import { staleSessionHint } from '../stale-session-id.js'
 import { readable } from '../session-reads.js'
 import type { SessionCore } from '../session-core.js'
 
 /**
- * What the Centralu tools reach of the session manager (#428): its sessions and store, who owns whose work, and
- * the manager's own operations they call. The manager hands itself over through this (`SessionManager.seat`), so the
- * tools stay one function over a narrow surface rather than a method that sees the whole class.
+ * What an Assistant's seat reaches of the session manager (#428): its sessions and store, and who owns whose work. The
+ * manager hands itself over through this (`SessionManager.seat`), so what a session reads of the others (session-reads.ts)
+ * and the session a command acts on (`seatTarget`) stay functions over a narrow surface rather than methods that see the whole class.
  */
 export type AssistantSeatHost = Pick<ProjectRegistry, 'projectTrusted'> & { readonly sessionTexts: SessionTexts } & { readonly projectLookupTexts: ProjectLookupTexts } & {
   /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
@@ -21,8 +20,6 @@ export type AssistantSeatHost = Pick<ProjectRegistry, 'projectTrusted'> & { read
   /** The links to other machines, once wired (`useLinkedReader`), else null */
   linkedReader(): LinkedSessions | null
   emit(e: NormalizedEvent): void
-  /** The machine commands (#1219): `MachineFlow.run`, with the Assistant as the session its cards stand in */
-  machineRequest(sessionId: string, req: MachineRequest, signal?: AbortSignal): Promise<MachineAnswer>
 }
 
 /** The session an Assistant acts on (handoff_session, #694): one of this computer's in its view, or why not (itself, a linked machine's, unknown) */
@@ -34,29 +31,4 @@ export function seatTarget(host: AssistantSeatHost, assistantId: string, id: str
   const target = host.meta.get(id)
   if (!target || !readable(target)) return { ok: false, refused: { why: 'unknown', id, hint: staleSessionHint(host, id, readable, () => true, 'act') } }
   return { ok: true, target }
-}
-
-/**
- * The operations the centralu commands run (FR-11), built over the manager for the calling session. Only the Assistant is served
- * centralu (the role table, tools/roles.ts), checked once where every call comes in (tools/runner.ts), so nothing here checks it
- * again. What a session reads of the others is session-reads.ts.
- *
- * **There is no way to reach outside the sessions this app manages.** Since it only ever looks at the manager's own metadata, it never
- * touches someone else's session made from a terminal, or files, or a project directory.
- */
-export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): CentraluTools {
-
-  const tools: CentraluTools = {
-
-
-
-
-
-
-    // Changes to the linked machines (#1219), behind the person's card where they change a machine or this computer's reach
-    machine: async (req, signal) => host.machineRequest(assistantId, req, signal),
-
-
-  }
-  return tools
 }
