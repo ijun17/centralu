@@ -100,7 +100,7 @@ export class ProjectRecords {
   }
 
   /**
-   * The project's worktree trunk (#76), kept in the manager slot's row (#561): read whatever the slot's session, since
+   * The project's worktree trunk (#76), kept in the worktree manager slot's row (#561): read whatever the slot's session, since
    * the trunk is the project's, not a manager's. Empty or unreadable: none.
    */
   worktreeTrunk(projectId: string): string | null {
@@ -110,7 +110,7 @@ export class ProjectRecords {
   }
 
   /**
-   * Sets the trunk, keeping the slot's session id when there is one, so an older build still finds the manager it made
+   * Sets the trunk, keeping the slot's session id when there is one, so an older build still finds the worktree manager it made
    * there (agent-host/store-migrations.md "Migration steps: expand, then contract": the shape is expanded, not changed)
    */
   setWorktreeTrunk(projectId: string, baseBranch: string): void {

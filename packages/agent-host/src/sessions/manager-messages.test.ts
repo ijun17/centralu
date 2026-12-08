@@ -40,7 +40,7 @@ describe('approvals, read state, and messages', () => {
    * A session was completely stuck during dogfooding: the screen showed "Awaiting approval"
    * with no reaction to clicking it, while the backend's session state was actually idle.
    *
-   * The cause was process replacement. Changing a permission preset makes the manager swap the
+   * The cause was process replacement. Changing a permission preset makes the sessions module swap the
    * process (the drift path in updateSettings), and the new process's approval map starts empty.
    * So the requestId of the card that was already up existed nowhere, and the adapter
    * **silently returned** — the screen stayed waiting for an answer forever.

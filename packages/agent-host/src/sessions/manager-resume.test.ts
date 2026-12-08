@@ -167,7 +167,7 @@ describe('a record unchanged outside is not read again', () => {
     }
   }
 
-  /** Standing a new manager up on the same store = turning the app off and on (the cache is empty, but the marker remains). */
+  /** Standing a new host up on the same store = turning the app off and on (the cache is empty, but the marker remains). */
   const relaunch = (a: AgentAdapter) => {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
     const m = testHost(store, adapters, (e) => events.push(e))
@@ -1030,7 +1030,7 @@ describe('catches up a session even when its cwd differs from the project path (
  * resume incident).
  *
  * Waiting with no cap means the outer RPC gives up at 30s with "RPC timed out," while the
- * manager's in-progress (resuming) promise stays unresolved, so Retry **rejoined that same stuck
+ * sessions module's in-progress (resuming) promise stays unresolved, so Retry **rejoined that same stuck
  * promise** — the screen shows a Retry button, but nothing actually retries. Now it fails at 25s
  * with a named stage, and the instant it fails resuming resolves, so Retry becomes a real retry.
  */
@@ -1055,7 +1055,7 @@ describe('when resuming hangs', () => {
       await vi.advanceTimersByTimeAsync(1)
       expect((await retry).resumed).toBe(true)
 
-      // If the hung spawn arrives late, the manager reaps it — otherwise a process holding a thread leaks.
+      // If the hung spawn arrives late, the sessions module reaps it — otherwise a process holding a thread leaks.
       adapter.resolveLate!()
       await vi.advanceTimersByTimeAsync(1)
       await Promise.resolve()

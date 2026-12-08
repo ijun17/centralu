@@ -14,7 +14,7 @@ export type OrchestratedSession = {
   name: string
   project: string
   state: string
-  /** Whether the worktree branch has landed on trunk (#69) — how the manager decides "finished" on its own */
+  /** Whether the worktree branch has landed on trunk (#69) — how the sessions module decides "finished" on its own */
   merged?: boolean
   /** The PR for this branch (#76 stage 3) — measured via gh. Distinguishes "waiting on review" from "just in progress" */
   pr?: { number: number; state: string }

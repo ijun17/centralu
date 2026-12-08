@@ -28,7 +28,7 @@ import { hostApps } from '../apps/apps-across.test-helpers.js'
 
 /**
  * A linked machine and the hubs that link to it, for the reverse direction (#550: asks; #2067: mail). Real hosts in one
- * process, each with its own store, session manager, RPC handler and server, wired as main.ts wires them; only the
+ * process, each with its own store, sessions module, RPC handler and server, wired as the assembly wires them; only the
  * transport is loopback instead of ssh.
  */
 
@@ -92,7 +92,7 @@ function projectFolder(name: string, origin?: string): string {
 
 /** The machine: a trusted project with an ordinary session (the caller), and the hubs that offer it the reverse direction */
 /**
- * `sessions`, `fromHub` and `elsewhere` name sessions by their fixture name (`sid`). `fromHub`: sessions a hub started here (#1273's mark, read when the manager loads them); `mail`: this host's mail wired
+ * `sessions`, `fromHub` and `elsewhere` name sessions by their fixture name (`sid`). `fromHub`: sessions a hub started here (#1273's mark, read when the sessions module loads them); `mail`: this host's mail wired
  * (`wireHostMail`); `origin`: its project is a checkout of that repository (`projectFolder`), as the hub's may be; `elsewhere`: sessions
  * of a second project there, `p-else`
  */
@@ -224,7 +224,7 @@ export async function hubHost(
     store.projects.addProject({ id: 'p-hub', path: projectFolder(projectName, o.origin), name: projectName, trusted: true })
     seedSession(store, 'p-hub', H1, 'worker', 'ext-h1', { name: 'h1', permissionPreset: o.preset ?? 'ask' })
   }
-  // The children start_agent started on the machine, as the hub's record keeps them (read once, when the manager first asks)
+  // The children start_agent started on the machine, as the hub's record keeps them (read once, when the sessions module first asks)
   if (o.children) store.settings.setRemoteAgents(o.children)
   const adapters = scriptedAdapters()
   const mgr = testHost(store, adapters, (e) => server.broadcast(e))

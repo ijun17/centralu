@@ -598,7 +598,7 @@ describe('starting another agent in the same project', () => {
       expect(await w.mgr.children.start(s, { task: 'check', tool: acp.tool })).toMatchObject({ ok: true })
     })
 
-    // The session role's rules over the real manager: it reads every session but the Assistant's conversation, and stops only its own
+    // The session role's rules over a whole host: it reads every session but the Assistant's conversation, and stops only its own
     it("reads its sibling but not the Assistant's conversation, mails its parent, and stops no session it did not start", async () => {
       mailOn()
       const { orch } = await theAssistant()
@@ -742,11 +742,11 @@ describe('starting another agent in the same project', () => {
     }
 
     /*
-     * A manager checks whether its worktree branches were merged when it starts, without waiting, and that check runs gh in the
-     * project's folder. The check must not outlive the manager: on windows-2022, where gh is installed and can take 10 s,
+     * The sessions module checks whether the worktree branches were merged when it starts, without waiting, and that check runs gh in the
+     * project's folder. The check must not outlive the sessions module: on windows-2022, where gh is installed and can take 10 s,
      * removing the project right after the test fails with EPERM (#368).
      */
-    it('a manager let go of leaves no merge check working in the project folder (#368)', async () => {
+    it('a sessions module let go of leaves no merge check working in the project folder (#368)', async () => {
       repo()
       const s = await session()
       await startedIn(s, { task: 'worktree task', branch: 'feat/checked' })

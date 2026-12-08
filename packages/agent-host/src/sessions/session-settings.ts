@@ -28,8 +28,7 @@ export type SessionSettingsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' 
 
 /**
  * What the person (or the Assistant for them) changes on a session: its model, effort and permission preset, its
- * name and read mark, its background tasks; and the notices of a move to a newer CLI. Moved out of the session manager
- * as it was (#1143); what it reaches of the manager is `SessionSettingsHost`.
+ * name and read mark, its background tasks; and the notices of a move to a newer CLI. What it reaches of the sessions is `SessionSettingsHost`.
  */
 export class SessionSettings {
   constructor(private readonly host: SessionSettingsHost) {}

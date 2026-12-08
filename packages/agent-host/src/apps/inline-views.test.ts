@@ -22,7 +22,7 @@ import { alive } from '../process.test-helpers.js'
 /**
  * App views inside a conversation (M4 B-1) — end to end on the host's side.
  *
- * A real manager (records, broadcasts), a real runtime and app process (the fixture's `inline`
+ * A whole host (records, broadcasts), a real runtime and app process (the fixture's `inline`
  * mode), a real ViewHost, a real RPC door. Only the adapter is fake: the test calls app tools
  * through the session's live attachment (`liveFor`), the way Centralu's `app` tool does (#2231).
  * Judgment is based on the broadcast events, the stored record, and whether ViewHost actually
@@ -558,7 +558,7 @@ describe('the list a reopened UI asks for', () => {
  * the same store, the way the next host starts; the session and the app stay as they were.
  */
 describe('a planned hand-over to the next host', () => {
-  /** The view memory of a new host: a fresh ViewHost, InlineViews and RPC door over the same store, manager and runtime */
+  /** The view memory of a new host: a fresh ViewHost, InlineViews and RPC door over the same store, sessions module and runtime */
   function nextHost() {
     views = new ViewHost({
       secret: 'inline-views-test-secret-0123456789abcdef',

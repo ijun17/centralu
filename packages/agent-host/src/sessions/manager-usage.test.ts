@@ -368,7 +368,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
     ])
     expect((await history('project')).rows).toMatchObject([{ key: p.id }])
 
-    // A new manager on the same store gets the cache figures back (the restart keeps them)
+    // A new host on the same store gets the cache figures back (the restart keeps them)
     const next = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {})
     const restored = (await createRpcHandler(next, new Map<ToolName, AgentAdapter>([['claude', adapter]]))('agents.usage', { tool: 'claude' })) as { cache: { windows: { id: string; requests: number }[] } }
     expect(restored.cache.windows.find((w) => w.id === 'today')!.requests).toBe(2)

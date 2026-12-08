@@ -118,7 +118,7 @@ async function newSession(preset: 'ask' | 'auto' = 'ask'): Promise<string> {
   return s.id
 }
 
-/** Spins the event loop until the condition holds — waits for the manager's await chain to reach the fake adapter */
+/** Spins the event loop until the condition holds — waits for the sessions module's await chain to reach the fake adapter */
 async function until(ok: () => boolean): Promise<void> {
   for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 1))
   expect(ok()).toBe(true)
@@ -255,7 +255,7 @@ describe('a swapped-out process speaking late (#157)', () => {
 })
 
 /*
- * A reply cut by replacing the process (#213). The manager closed the open message before it awaited the old
+ * A reply cut by replacing the process (#213). The sessions module closed the open message before it awaited the old
  * process's dispose, and the old handle was still registered while it went down — so the dying process's last
  * deltas opened a second row. One reply was stored as two, cut mid-word ("커|밋" in the owner's store).
  */
@@ -323,7 +323,7 @@ describe('A reply cut by replacing the process stays one row (#213)', () => {
  * Settings changed while waking up (#162). Waking reads settings and hands them to the process,
  * then waits for the process — a large Codex conversation can take a dozen-plus seconds. If
  * permissions were switched to safe during that wait, the UI and the store said safe while the
- * process actually ran with auto, and picking safe again did nothing because the manager's record
+ * process actually ran with auto, and picking safe again did nothing because the sessions module's record
  * (running) already said safe.
  */
 describe('a setting changed while waking or restarting still reaches the process (#162)', () => {

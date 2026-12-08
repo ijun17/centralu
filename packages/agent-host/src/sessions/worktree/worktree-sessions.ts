@@ -104,7 +104,7 @@ export type WorktreeStatus = { path: string; branch: string; dirty: boolean; cha
 
 /**
  * What the worktree code reaches of the sessions (#428), typed as the sessions wire declares each member. The
- * manager builds it with getters for its fields, so each is read when used, never kept.
+ * sessions wire builds it with getters for its fields, so each is read when used, never kept.
  */
 export type WorktreeHost = {
   archiveBusy: (sessionId: string) => boolean
@@ -122,8 +122,7 @@ export type WorktreeHost = {
 }
 
 /**
- * A worktree session's worktree (#428): checked out and set up for a new session (FR-2 option, #69, #407). Moved out of
- * the session manager as it was; what it reaches of the manager is `WorktreeHost`.
+ * A worktree session's worktree (#428): checked out and set up for a new session (FR-2 option, #69, #407). What it reaches of the sessions is `WorktreeHost`.
  */
 export class WorktreeSessions {
   constructor(private readonly host: WorktreeHost) {}

@@ -84,10 +84,10 @@ let machine: Machine
 let mail: Mail
 let meta: Map<string, SessionInfo>
 let told: string[]
-/** What a test puts in place of the manager's members (its cards, its `auto` boundary) */
+/** What a test puts in place of the sessions' members (its cards, its `auto` boundary) */
 let more: Record<string, unknown>
 
-/** The session manager's `presetAsks` as it is: the caller's preset read against the table, a crossing let through logged */
+/** The sessions' `presetAsks` as it is: the caller's preset read against the table, a crossing let through logged */
 function presetAsks(id: string, action: PresetAction, risky: boolean, log?: string): boolean {
   const preset = meta.get(id)?.permissionPreset ?? 'ask'
   if (asksAbout(preset, action, risky)) return true

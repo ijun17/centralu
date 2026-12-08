@@ -32,7 +32,7 @@ let adapter: CapturingAdapter
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 
-/** Connects the manager to the runtime — this is also the moment the legacy registry is migrated (the same seam as the host's main) */
+/** Connects the sessions module to the runtime — this is also the moment the legacy registry is migrated (the same seam as the host's main) */
 function connect(): void {
   mgr.apps.attachRuntime(rt)
 }

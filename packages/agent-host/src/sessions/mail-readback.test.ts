@@ -1,5 +1,5 @@
 /**
- * The catch-up at a wake after a restart, over the real manager and the Claude reader: a mail wake that was accepted and whose
+ * The catch-up at a wake after a restart, over a whole host and the Claude reader: a mail wake that was accepted and whose
  * answer the host did not record is in the CLI's record, and what the catch-up stores of it must not read as the person's
  * message (docs/plans/mailbox.md §9.2). The record is `getSessionMessages` as the SDK returns it.
  */

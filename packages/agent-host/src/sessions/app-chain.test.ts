@@ -5,7 +5,7 @@ import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
 /**
  * A chain (M4 D-6) — a session's agent calls an app (notes), notes calls another app (helper), and helper starts a session
- * (design §7). Checked with a real manager, runtime, two app processes and a store (only the adapter is fake): every row of
+ * (design §7). Checked with a whole host, runtime, two app processes and a store (only the adapter is fake): every row of
  * the chain is linked to its parent, so reading one of notes' records brings back the entire chain, down to the session
  * helper started. The session is the app's: stopping the calling session does not stop it.
  */

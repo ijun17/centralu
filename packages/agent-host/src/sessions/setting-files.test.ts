@@ -21,7 +21,7 @@ import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
  * and when woken up. assistant, coordinating session: no files at all (Claude's `settingSources: []`, Codex turns off its store
  * layer); worker, worktree agent, an agent a project app assigned (D-1): exactly that project's trust; an agent a user-folder app
  * assigned (D-1): only the person's own settings, as the app wrote the text and a worker can write the folder (assistantHome).
- * A real manager spins up a real adapter with only the tool mocked (Claude's SDK `query` and Codex's app-server client record
+ * A whole host spins up a real adapter with only the tool mocked (Claude's SDK `query` and Codex's app-server client record
  * what they received): the test checks what the tool received; what the CLI reads from it is measured by
  * adapters/claude/project-trust.test.ts (the SDK's merge engine) and scripts/probe-project-trust.mts (the real CLI).
  */
@@ -42,7 +42,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (importOriginal) => {
       return {
         async *[Symbol.asyncIterator]() {
           yield { type: 'system', subtype: 'init', session_id: conversation }
-          // An event must arrive before the manager records the conversation id — otherwise the next wake would not be a real resume
+          // An event must arrive before the sessions module records the conversation id — otherwise the next wake would not be a real resume
           await new Promise((r) => setTimeout(r, 0))
           yield { type: 'system', subtype: 'status', status: null }
           await new Promise(() => {}) // the session stays alive
@@ -64,7 +64,7 @@ vi.mock('../adapters/codex/client.js', () => ({
       if (method === 'thread/start') {
         const threadId = `codex-${++state.n}`
         /*
-         * A thread is only resumable after its first turn (#524), and the manager records its id from the events
+         * A thread is only resumable after its first turn (#524), and the sessions module records its id from the events
          * that turn sends — a first turn stands in for that, as the Claude mock's init does above
          */
         setTimeout(() => {
@@ -86,7 +86,7 @@ vi.mock('../adapters/codex/client.js', () => ({
 /**
  * The conversation list and history read the tool's own store (~/.claude's conversation files,
  * the codex app-server) — what this test checks is only the options at spawn time. Without them,
- * the manager treats it as "unknown" and does not block waking up (externalIndexOf).
+ * the sessions module treats it as "unknown" and does not block waking up (externalIndexOf).
  */
 function offline(a: AgentAdapter): AgentAdapter {
   a.listExternalSessions = undefined
@@ -223,7 +223,7 @@ function launched(tool: ToolName, sessionId: string, preset: PermissionPreset): 
   const head = `trust=${trustedNow() ? 'yes' : 'no'} preset=${preset}`
   if (tool === 'claude') {
     const o = state.claude.at(-1)!
-    // Check the actual query built by the manager for every kind, trust and preset, on start and resume (#569).
+    // Check the actual query built by the sessions module for every kind, trust and preset, on start and resume (#569).
     // Under every preset, auto included (the mailbox plan's slice 0)
     expect(o.settings).toMatchObject({ crossSessionInbound: 'refuse' })
     expect(o.disallowedTools).toEqual(expect.arrayContaining(['ListAgents', 'ListPeers']))

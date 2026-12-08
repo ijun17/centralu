@@ -16,7 +16,7 @@ export function isolatedUpdateService(publish: (status: UpdateStatus) => void = 
   return new UpdateService(publish, { ...offlineUpdateMachine, ...deps })
 }
 
-/* What a test outside updates builds or reads of it without a manager: the values its front door gives the host through `wire()` */
+/* What a test outside updates builds or reads of it without a whole host: the values its front door gives the host through `wire()` */
 
 export { AgentVersionService } from './agent-versions.js'
 export { UpdateApplyBroker } from './update-apply.js'

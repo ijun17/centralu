@@ -62,7 +62,7 @@ const OWN: readonly Declaration<ProjectsContext>[] = [
     handler: async ({ projectId }, { terminals, commands, externalApps, settleDeletedProjects, projects }) => {
       /*
        * That project's terminals and Run-menu executions are also ended here (#177): both use the path as their key and the
-       * manager does not know them. The path is read before the row is deleted, as cwdOfProject throws once it is gone and
+       * sessions module does not know them. The path is read before the row is deleted, as cwdOfProject throws once it is gone and
        * nothing could reach that process (else a port stays held until the app quit). If deletion fails the project remains, so its
        * terminal stays
        */

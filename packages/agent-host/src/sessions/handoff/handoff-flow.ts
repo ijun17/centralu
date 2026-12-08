@@ -8,7 +8,7 @@ import { rpcError } from '../../kernel/rpc-error.js'
 import type { SessionCore } from '../session-core.js'
 
 /**
- * What the handoff flow reaches of the sessions (#428), each member read when used: the manager builds it with
+ * What the handoff flow reaches of the sessions (#428), each member read when used: the sessions module builds it with
  * getters for its fields, never a copy of them.
  */
 export type HandoffFlowHost = {

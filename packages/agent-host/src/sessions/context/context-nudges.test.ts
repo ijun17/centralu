@@ -10,7 +10,7 @@ import { COMPACT_TEXTS } from '../../tools/compact-texts.js'
 
 /**
  * Telling a growing session to compact itself (#1492). The first part reads the rule on a fake host; the second runs it
- * through a real session manager and a fake tool.
+ * through a whole host and a fake tool.
  */
 
 const WINDOW = 1_000_000
@@ -361,7 +361,7 @@ describe('telling a growing session to compact itself (#1492)', () => {
   })
 })
 
-describe('on the session manager (#1492)', () => {
+describe('on the sessions module (#1492)', () => {
   const dir = projectDirs()
   let world: ReturnType<typeof managerWorld>
 

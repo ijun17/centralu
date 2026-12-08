@@ -72,7 +72,7 @@ export class CodexAdapter implements AgentAdapter {
     verbosities: [...CODEX_VERBOSITIES],
     // The app-server's writer lock ("already has an active writer" — the error client.ts
     // translates). This is a guarantee that every record change while we hold the handle is ours,
-    // and the manager marks a catch-up skip on top of it (the basis for skipping a 48.6MB/8-second thread/read).
+    // and the sessions module marks a catch-up skip on top of it (the basis for skipping a 48.6MB/8-second thread/read).
     exclusiveWriter: true,
     // Child agents, from their threads' status and turns (#290), and a command or an active goal kept past a turn (#2027): CodexChildTracker
     backgroundTasks: true,
@@ -146,7 +146,7 @@ export class CodexAdapter implements AgentAdapter {
         /*
          * **Asking to delete something that does not exist is not a failure.** Measured: codex issues the thread id at
          * thread/start and writes the rollout file on **the first turn**, so a session with no message has no file and
-         * thread/delete rejects it with -32600 "no rollout found for thread id". Thrown, it would stop the manager and
+         * thread/delete rejects it with -32600 "no rollout found for thread id". Thrown, it would stop the sessions module and
          * leave the session row and the worktree undeleted; nothing is left on the tool side, so it is success.
          * Any other failure is thrown: answering "deleted" while the original still exists is the worst outcome.
          */

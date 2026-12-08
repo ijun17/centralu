@@ -86,7 +86,7 @@ export type { MailHooks, MailSessionTexts } from './mail-sessions.js'
 export type { MailTexts, StopReason } from './mail-texts.js'
 export type { MailAcross, MailNotAtRest, MailPerson, MailSessionsHost, MailSessionsView }
 
-/** What `wire()` is handed: the manager, as the mailbox's view of the sessions reaches it */
+/** What `wire()` is handed: the sessions module, as the mailbox's view of the sessions reaches it */
 export type MailDeps = { readonly host: MailSessionsHost }
 
 /**

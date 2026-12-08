@@ -7,7 +7,7 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 /**
  * Can a proposed MCP server take the Assistant's own name (#93)?
  *
- * **This goes through the real path**: the manager's propose_mcp_server → the person's approval
+ * **This goes through the real path**: the sessions module's propose_mcp_server → the person's approval
  * → assistant restart → the options the real `ClaudeAdapter` passes to the SDK. Calling a
  * helper directly instead would leave us unable to tell which of the three layers (the name
  * check, the expansion order, the approval exception) actually blocked it, and any one of those
@@ -15,7 +15,7 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
  *
  * The only fake here is the SDK — starting the real CLI would leave us with no way to see what
  * was actually passed. (This is also why this file lives in the adapter folder rather than the
- * manager: the module mock is per-file.)
+ * sessions module: the module mock is per-file.)
  */
 const captured = vi.hoisted(() => ({ options: null as Record<string, unknown> | null }))
 

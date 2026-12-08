@@ -229,7 +229,7 @@ export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
     // Off only narrows (the copy stops, and this computer's sessions lose it); on gives it back to them unasked (#1938)
     rights: { asks: notSwitchedOn('off'), when: 'it turns the app back on' },
     route: project(),
-    // The copy of an app another computer runs, off on this one (#1938) — the manager stores it and the runtime stops it
+    // The copy of an app another computer runs, off on this one (#1938) — the sessions module stores it and the runtime stops it
     handler: async ({ appId, projectId, off }, { apps }) => ack(apps.setAppOff({ projectId, appId }, off)),
   }),
   declare('apps.setSecret', {

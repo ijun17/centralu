@@ -29,18 +29,18 @@ import type { Store } from '../../dev-services/store.js'
 
 /**
  * What a project's git panel, file tree and file operations reach of the sessions (#1143). Injected, so this
- * module never imports `sessions/`: the manager answers each with what it holds, read when called, never kept.
+ * module never imports `sessions/`: the sessions module answers each with what it holds, read when called, never kept.
  */
 export type ProjectFilesHost = {
   /** A project's folder; throws `Project not found` for one that is not registered (the registry's `cwdOf`) */
   rootOf(projectId: string | null): string
   /** Whether the project is trusted (#407), read fresh on every call (the registry's `projectTrusted`) */
   trusted(projectId: string | null): boolean
-  /** A session the manager holds now: its name on a commit, its worktree as a file link's folder */
+  /** A session the sessions module holds now: its name on a commit, its worktree as a file link's folder */
   session(sessionId: string): Pick<SessionInfo, 'name' | 'projectId' | 'worktree'> | undefined
   /** The store's sessions and trash, for which session made each commit (#50, #96) */
   readonly store: Pick<Store, 'sessions' | 'trash'>
-  /** The host's event stream, for `fs_changed`; looked up when a change is sent, as the manager re-wraps it */
+  /** The host's event stream, for `fs_changed`; looked up when a change is sent, as the sessions module re-wraps it */
   emit(e: NormalizedEvent): void
 }
 
@@ -56,8 +56,8 @@ export type Workspace = {
 
 /**
  * A project's git panel (B-1), file tree and viewer (C-1) and file operations (#19), as the RPC router reaches them
- * through the session manager. Only path resolution happens here; the actual work is delegated to the rest of
- * dev-services. Moved out of the session manager as it was (#1143).
+ * through the sessions module. Only path resolution happens here; the actual work is delegated to the rest of
+ * dev-services.
  */
 export class ProjectFiles {
   /**

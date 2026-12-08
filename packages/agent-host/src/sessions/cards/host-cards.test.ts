@@ -5,7 +5,7 @@ import { HostCards, type HostAsk, type HostCardsHost } from './host-cards.js'
 
 /*
  * The host's cards on their own (#428): one slot per session shared with the adapter's card, the next card raised when
- * the slot empties, and what an abort or a withdrawal leaves. The session manager's tests (app capabilities, project
+ * the slot empties, and what an abort or a withdrawal leaves. The sessions module's tests (app capabilities, project
  * access, start_agent cards, updates) run the same cards through real sessions.
  */
 
@@ -22,7 +22,7 @@ beforeEach(() => {
   meta = new Map([['s', { id: 's', state: 'working', pendingApproval: null } as unknown as SessionInfo]])
   events = []
   open = false
-  /** The manager's part, as far as the cards see it: a raised card takes the slot, a resolved one frees it */
+  /** The sessions' part, as far as the cards see it: a raised card takes the slot, a resolved one frees it */
   const host: HostCardsHost = {
     store: { sessions: { upsertSession: () => {} } } as unknown as Store,
     meta,
@@ -99,7 +99,7 @@ describe('the approval slot', () => {
     expect(events[1]).toEqual({ type: 'state_change', sessionId: 's', state: 'idle' })
   })
 
-  /** The turn ends under a standing card (Stop): its events clear the slot, and the manager raises the card again */
+  /** The turn ends under a standing card (Stop): its events clear the slot, and the sessions module raises the card again */
   const turnEnds = () => {
     Object.assign(meta.get('s')!, { state: 'idle', pendingApproval: null })
     cards.raiseHostAsks('s')

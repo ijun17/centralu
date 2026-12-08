@@ -38,8 +38,7 @@ export type ProjectCreationTexts = {
 }
 
 /**
- * What making a project reaches of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
- * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
+ * What making a project reaches of the sessions (#428), typed as the sessions wire declares each member. The sessions module builds it (sessions/module-hosts.ts), so each is read when used, never kept.
  */
 export type ProjectCreationHost = Pick<SessionCore, 'emit' | 'onEvent' | 'store'> & {
   readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
@@ -61,7 +60,7 @@ export type FolderAdded = { ok: true; projectId: string; name: string; path: str
 /**
  * A project registered or made on this machine (#515, #655): an existing folder added, a new folder made empty or
  * cloned, where it would go, and the Assistant's create_project behind the person's card where one is needed
- * (`cardFor`), here or on a linked machine (#82 phase 4). Moved out of the session manager as it was (#428); what it reaches of the manager is
+ * (`cardFor`), here or on a linked machine (#82 phase 4). What it reaches of the sessions is
  * `ProjectCreationHost`.
  */
 export class ProjectCreation {

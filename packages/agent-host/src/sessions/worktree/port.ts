@@ -23,5 +23,5 @@ export type SessionWorktree = {
   readonly repaired: Promise<void>
 }
 
-/** What the module is built from: the session manager's members it reaches, read when used */
+/** What the module is built from: the sessions' members it reaches, read when used */
 export type WorktreeDeps = { readonly host: WorktreeHost }

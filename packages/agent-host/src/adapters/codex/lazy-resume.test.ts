@@ -11,7 +11,7 @@ import { NO_GIT } from './no-git.test-helpers.js'
  * Three contracts guarded here:
  *  1. For a large thread, the handle comes out first after 3 seconds — a message waits in the ready queue until delivered
  *  2. A lock error is thrown as-is within the 3-second window — this keeps the screen's "open elsewhere" note
- *  3. When a background resume fails, it does not go quietly to sleep — the manager retires it via adapter_crashed
+ *  3. When a background resume fails, it does not go quietly to sleep — the sessions module retires it via adapter_crashed
  *     (or conversation_locked, when the failure is the lock)
  */
 const state = vi.hoisted(() => ({

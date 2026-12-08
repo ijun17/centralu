@@ -5,7 +5,7 @@ import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 
 /*
  * A tool's model list as the host asks for it (#561, #660), on its own (#428): one read at a time, kept five minutes,
- * the last list kept when a read fails, and no new read for a minute after a failure. The manager's tests (models,
+ * the last list kept when a read fails, and no new read for a minute after a failure. The sessions module's tests (models,
  * start_agent's model check, usage) run the same calls through the RPC.
  */
 

@@ -43,7 +43,7 @@ export * from './contract/tool-contract.js'
 
 /**
  * The `state_change` reason an adapter gives a turn the tool interrupted when nobody here asked it to (#698): Codex's
- * `turn/completed` with `interrupted` that no `turn/interrupt` of ours preceded. The manager reads it as an
+ * `turn/completed` with `interrupted` that no `turn/interrupt` of ours preceded. The sessions module reads it as an
  * interruption the person and the Assistant are told of. A Stop of ours ends a turn with `interrupted`.
  */
 export const INTERRUPTED_BY_TOOL = 'interrupted_by_tool'
@@ -84,7 +84,7 @@ export type CreateSessionOpts = {
    * does not read `.claude/`'s settings, hooks and commands or CLAUDE.md, and Codex does not read
    * `.codex/`'s settings, hooks and rules or AGENTS.md. The user's own settings (`~/.claude`, `~/.codex`) still apply.
    *
-   * **Absent means untrusted.** The manager decides it from what the session **is** (`settingFilesFor`): a project's
+   * **Absent means untrusted.** The sessions module decides it from what the session **is** (`settingFilesFor`): a project's
    * session (worker, manager, the one that creates a project app) gets that project's trust, and the one that creates a
    * user-folder app gets trust without a project, since that folder is the user's (decision 3). It is read from the
    * repository at every start (creation or waking), so a running session gets a changed trust only when it next starts.
@@ -107,7 +107,7 @@ export type CreateSessionOpts = {
   noSettingFiles?: boolean
   /**
    * Start without code intelligence (#686): the language servers the CLI would start for this session are turned off,
-   * for this session only. The manager sets it for child sessions (start_agent's, an app's agent) unless their
+   * for this session only. The sessions module sets it for child sessions (start_agent's, an app's agent) unless their
    * caller asked for it (`codeIntelligenceOff`); sessions the person starts never get it. What it means is the adapter's:
    * Claude disables, in this session's flag settings, every enabled plugin that declares `lspServers`; the person's
    * settings files are not touched. An adapter whose CLI starts no language server (Codex) ignores it.
@@ -380,7 +380,7 @@ export interface SessionHandle {
   }): void
   /**
    * Slash commands (skills) usable in this session.
-   * May throw if the tool is still starting up — the manager falls back to the cache.
+   * May throw if the tool is still starting up — the sessions module falls back to the cache.
    */
   listCommands?(): Promise<{ name: string; description?: string; argumentHint?: string }[]>
   interrupt(): void
@@ -470,7 +470,7 @@ export interface AgentAdapter {
   /**
    * A versioned fingerprint of the launch settings this adapter derives for one session (#589).
    *
-   * A keeper can retain a process across a host swap. When this changes, the manager restarts an
+   * A keeper can retain a process across a host swap. When this changes, the sessions module restarts an
    * idle retained process (or waits for its turn) so it receives the new adapter settings.
    * Adapters without a fingerprint remain compatible; they simply cannot opt into that check.
    */
@@ -500,7 +500,7 @@ export interface AgentAdapter {
   /**
    * The list of previous sessions the tool keeps for this directory.
    * Treated as unsupported when unimplemented — support is stated by capabilities.listExternal.
-   * May throw when facing an older tool version: the manager degrades with a reason.
+   * May throw when facing an older tool version: the sessions module degrades with a reason.
    */
   listExternalSessions?(cwd: string, limit: number): Promise<ExternalSessionList>
 
@@ -524,7 +524,7 @@ export interface AgentAdapter {
    * Deleting our own session only cleared our own database: the codex rollout (measured at 550MB)
    * and claude's JSONL belong to the tool, so they were left alone. The rule that leaving things
    * behind is the default still holds — this method is only called when the person has explicitly
-   * checked the box. Thrown failures propagate: the manager stops deleting on our side and reports
+   * checked the box. Thrown failures propagate: the sessions module stops deleting on our side and reports
    * it as-is (saying "deleted" while the original survives would be the worst outcome).
    */
   deleteExternalConversation?(externalId: string, cwd: string): Promise<void>
@@ -548,7 +548,7 @@ export interface AgentAdapter {
    *
    * Takes no argument because it is a property of the **account**, not a session or a directory.
    * Only covers subscription limits — additional billing (credits) is out of scope.
-   * Throws when it cannot be fetched: the manager degrades with a reason. `NO_LIMITS` when the plan has none.
+   * Throws when it cannot be fetched: the sessions module degrades with a reason. `NO_LIMITS` when the plan has none.
    */
   listUsage?(): Promise<LimitsAnswer>
 
@@ -575,7 +575,7 @@ export interface AgentAdapter {
    * Takes no argument because it is the same **account** axis as usage — the answer is the same no
    * matter which directory it is asked from. Exists so that we do not have to maintain the list
    * ourselves: when the tool ships a new model, it simply follows through here. May throw when
-   * facing an older tool version — the manager degrades with a reason.
+   * facing an older tool version — the sessions module degrades with a reason.
    */
   listModels?(): Promise<ModelOption[]>
 

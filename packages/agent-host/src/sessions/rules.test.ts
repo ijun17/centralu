@@ -107,7 +107,7 @@ describe('approval rules persist (C-2)', () => {
     ask('req-1', command('ls'))
     mgr.inputs.respondApproval(session.id, 'req-1', 'always', 'session', 'ls')
 
-    // Simulates a host restart: a new manager is created on the same store
+    // Simulates a host restart: a new host is made on the same store
     const f2 = fake()
     const mgr2 = testHost(store, new Map([['claude', fakeAdapter(f2)]]), () => {})
     const res = await mgr2.processes.resumeSession(session.id)

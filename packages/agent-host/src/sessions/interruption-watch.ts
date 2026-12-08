@@ -24,8 +24,8 @@ const lostTurnLine = (reason: 'quit' | 'shutdown'): string => {
 /**
  * A session's `interruption` (#698), kept with its events: the turn's ending as `interruptionAfter` reads it, the
  * `reconnecting` flag of a tool retrying past `RECONNECTING_FLAG_MS`, and the stop of a turn a quit cut. The rules are
- * interruptions.ts; this holds the clocks and writes the session. Moved out of the session manager as it was (#428);
- * what it reaches of the manager is `InterruptionWatchHost`.
+ * interruptions.ts; this holds the clocks and writes the session.
+ * What it reaches of the sessions is `InterruptionWatchHost`.
  */
 export class InterruptionWatch {
   constructor(private readonly host: InterruptionWatchHost) {}

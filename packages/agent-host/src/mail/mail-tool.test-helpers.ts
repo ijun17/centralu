@@ -13,7 +13,7 @@ import type { SessionsPort } from '../sessions/port.js'
 export type ToolSession = { id: string; name: string; projectId: string | null; askedBy?: string | null; assistant?: boolean }
 
 /**
- * The real `mail` tool (tools/mail-tool.ts) for a host a test wires without a manager: the host's mail port, and the
+ * The real `mail` tool (tools/mail-tool.ts) for a host a test wires without the sessions module: the host's mail port, and the
  * sessions a call names read from the test's table
  */
 export function mailToolOver(sessions: () => readonly ToolSession[], mail: MailPort | null) {

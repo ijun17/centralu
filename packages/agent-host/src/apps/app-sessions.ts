@@ -50,7 +50,7 @@ export type AppSessionsHost = {
 }
 
 /**
- * The sessions an external app owns (#428): the check it runs, the sessions it starts with a task mail (M4 D-1, design §7), and the host data it reads. What it reaches of the manager is
+ * The sessions an external app owns (#428): the check it runs, the sessions it starts with a task mail (M4 D-1, design §7), and the host data it reads. What it reaches of the sessions is
  * `AppSessionsHost`.
  */
 export class AppSessions {

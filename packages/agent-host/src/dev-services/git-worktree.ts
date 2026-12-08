@@ -40,7 +40,7 @@ export async function gitWorktreeAdd(
   existing = false,
 ): Promise<Worktree> {
   // **Only in a trusted project:** why neither turning the filters off nor `--no-checkout` is a safe middle is in
-  // docs/security-boundaries/project-trust.md "Git before trust (#407)". The manager says why before it gets here.
+  // docs/security-boundaries/project-trust.md "Git before trust (#407)". The sessions module says why before it gets here.
   if (!repo.trusted) {
     throw rpcError('A worktree can only be created in a trusted project')
   }

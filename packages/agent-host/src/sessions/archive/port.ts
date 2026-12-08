@@ -52,7 +52,7 @@ export type SessionArchive = {
   readonly housekeepingFlow: HousekeepingFlow
 }
 
-/** What the module is built from: the session manager's members it reaches, read when used, and the words of the housekeeping answers */
+/** What the module is built from: the sessions' members it reaches, read when used, and the words of the housekeeping answers */
 export type ArchiveDeps = {
   readonly host: SessionTrashHost & TrashFlowHost & StarHost & HousekeepingFlowHost
   readonly housekeepingTexts: HousekeepingTexts

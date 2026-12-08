@@ -397,7 +397,7 @@ export class MidTurnLedger {
     if (why) this.receipts.failAll(why)
   }
 
-  /** Said before the connection closes, while the session is still this one's (the manager drops a stale one's events) */
+  /** Said before the connection closes, while the session is still this one's (the sessions module drops a stale one's events) */
   async dispose(): Promise<void> {
     const opening = this.phase === 'opening'
     this.close(new Error(PROCESS_ENDED))

@@ -37,7 +37,7 @@ export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' |
 
 /**
  * A session's process: woken (one wake at a time), switched to another tool, put to sleep, restarted, and whether it is idle enough
- * for that. Moved out of the session manager as it was (#1143); what it reaches of the manager is `SessionProcessesHost`.
+ * for that. What it reaches of the sessions is `SessionProcessesHost`.
  */
 export class SessionProcesses {
   constructor(private readonly host: SessionProcessesHost) {}
@@ -126,7 +126,7 @@ export class SessionProcesses {
 
   /**
    * The event sink handed to an adapter — **it carries which handle sent it** (#157). A callback shared by every handle would
-   * let the manager only look at the session id and read an event as coming from "whichever handle is currently registered".
+   * let the sessions module only look at the session id and read an event as coming from "whichever handle is currently registered".
    * When a settings change swaps the process, a late message from the old handle (text from a turn that was winding down, a
    * late adapter_crashed) would be attributed to the new handle, and a late crash would tear down the freshly launched process.
    * A message that arrives before a handle has been placed (before `own`) has no known owner yet, so it is still received by
@@ -249,7 +249,7 @@ export class SessionProcesses {
 
   /**
    * Whether the session is fully idle (#290, #297): its process can be swapped without losing work. The rule is
-   * `sessionIdle` in idle.ts; this adds what only the manager knows, whether a process runs and whether its tool
+   * `sessionIdle` in idle.ts; this adds what only the sessions module knows, whether a process runs and whether its tool
    * reports background work.
    */
   sessionIdle(sessionId: string): SessionIdle {

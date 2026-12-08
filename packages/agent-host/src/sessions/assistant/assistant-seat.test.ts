@@ -18,7 +18,7 @@ import { PROJECT_HELPERS } from '../../projects/projects.test-helpers.js'
 
 /*
  * The Centralu tools over a host of fakes (#428): the scope each seat sees, and the ownership a send leaves. The
- * session manager's tests (assistant, linked hub) run the same tools over the real manager.
+ * sessions module's tests (assistant, linked hub) run the same tools over a whole host.
  */
 
 let store: Store
@@ -202,7 +202,7 @@ describe('a session reads and recalls itself as it does any other session (owner
   })
 })
 
-describe('over the real manager', () => {
+describe('over a whole host', () => {
   /** The smallest adapter a session can be created with: a process that only records what it is sent */
   class Adapter implements AgentAdapter {
     readonly tool: ToolName = 'claude'

@@ -172,7 +172,7 @@ for (const dir of readdirSync(RECORDINGS)) {
     }
 
     if (names.includes('die')) {
-      it('die: a process that dies mid-turn is a crash the manager hears', async () => {
+      it('die: a process that dies mid-turn is a crash the sessions module hears', async () => {
         const { events } = await replay(dir, 'die')
         expect(of(events, 'error').map((e) => e.error.code)).toEqual(['adapter_crashed'])
       })

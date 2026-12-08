@@ -1,5 +1,5 @@
 /**
- * The host's mail over a real manager, wired the one way `main.ts` wires it (docs/plans/mailbox.md §16 M3a): `hostMail` on the manager's own
+ * The host's mail over a whole host, wired the one way the assembly wires it (docs/plans/mailbox.md §16 M3a): `hostMail` on the sessions' own
  * answers, and `useMail` with its hooks. Plus readers of the message tables the session tests assert on.
  */
 import type { Store } from '../dev-services/store.js'
@@ -15,7 +15,7 @@ export const MAIL_HOST = 'hub-aaaaaaaa'
 export const addressOf = (sessionId: string): string => sessionAddress(MAIL_HOST, sessionId)
 
 /**
- * The host's mail for `mgr` over `store`, its hooks in the manager, its delivery running, and
+ * The host's mail for `mgr` over `store`, its hooks in the sessions module, its delivery running, and
  * its timers run only when the test schedules them (`delivery.schedule`, default: never)
  */
 export function wireHostMail(

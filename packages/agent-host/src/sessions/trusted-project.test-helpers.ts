@@ -5,7 +5,7 @@ type Rpc = (method: string, params: unknown) => Promise<unknown>
 
 /**
  * A project a test starts sessions in: registered as a window registers one, through the test's RPC handler or its
- * manager, then trusted, as no session starts in an untrusted project (#2643). A test about an untrusted project
+ * host, then trusted, as no session starts in an untrusted project (#2643). A test about an untrusted project
  * registers it as it is and says so.
  */
 export async function trustedProject(via: Rpc | Pick<TestHost, 'projects'>, path: string): Promise<ProjectInfo> {

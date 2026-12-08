@@ -21,7 +21,7 @@ export type SleepSessions = {
   listSessions(): SessionInfo[]
 }
 
-/** What this needs of a session's process (the manager's `processes`) */
+/** What this needs of a session's process (the sessions' `processes`) */
 export type SleepProcesses = {
   sessionIdle(sessionId: string): SessionIdle
   /** Sessions whose running work this one waits on: its children still in the turn it gave them, reports it is owed */

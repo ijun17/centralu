@@ -25,5 +25,5 @@ export type SessionAssistant = Pick<
   readonly proposals: Pick<AssistantProposals, 'proposeMcpServer' | 'proposeSkill' | 'assistantSkills' | 'migrateApprovedMcpServers'>
 }
 
-/** What the module is built from: the session manager's members it reaches, read when used */
+/** What the module is built from: the sessions' members it reaches, read when used */
 export type AssistantDeps = { readonly host: AssistantSlotHost }

@@ -8,7 +8,7 @@ import { NO_GIT } from './no-git.test-helpers.js'
  * The measured circumstances: codex only issues the id at thread/start and writes the rollout
  * file on **the first turn**. A session that never had a single message exchanged has no file to
  * delete, so thread/delete rejects it with -32600, and if that rejection is thrown from the
- * manager, neither the session row nor the worktree gets removed.
+ * sessions module, neither the session row nor the worktree gets removed.
  *
  * Contract: **a request to delete something that does not exist succeeds**, and every other
  * failure is still thrown.

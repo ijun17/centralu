@@ -22,7 +22,7 @@ export type SessionHandoff = {
   handoffSession(callerId: string, spec: { sessionId: string; tool?: ToolName; instructions?: string }, signal?: AbortSignal): Promise<HandoffResult>
 }
 
-/** What the module is built from: the session manager's members it reaches, read when used */
+/** What the module is built from: the sessions' members it reaches, read when used */
 export type HandoffDeps = {
   readonly host: HandoffFlowHost & HandoffNotesHost & HandoffChildrenHost & {
     /** The session an Assistant names, if its seat may act on it (the assistant module's `target`) */

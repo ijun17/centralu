@@ -1,7 +1,7 @@
 import { durationText } from '../../timing.js'
 import type { EventSink } from '../contract.js'
 
-/** The ceiling for a background resume — the same value as the manager's step limit (150s). Past this, it is considered stuck */
+/** The ceiling for a background resume — the same value as the sessions module's step limit (150s). Past this, it is considered stuck */
 const BACKGROUND_RESUME_CAP_MS = 150_000
 
 /** What the watchdog uses of the session it belongs to */
@@ -19,7 +19,7 @@ export type ResumeWatchHost = {
 /**
  * The watchdog for a background resume (lazy resume only). If resume fails or exceeds the
  * ceiling after the handle has already been handed out, we cannot just go quietly to sleep — we
- * raise adapter_crashed so the manager retires the handle and the "resend if missing" automatic
+ * raise adapter_crashed so the sessions module retires the handle and the "resend if missing" automatic
  * recovery path can kick in.
  */
 export function watchBackgroundResume(host: ResumeWatchHost): void {

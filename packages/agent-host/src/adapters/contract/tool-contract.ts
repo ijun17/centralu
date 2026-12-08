@@ -27,7 +27,7 @@ export type ServedTool = { name: string; description: string; shape: z.ZodRawSha
 /**
  * The name of the Assistant MCP server: both the name shown on screen and the key trust is checked against (a tool call card
  * shows `mcp__centralu__sessions`; the claude adapter's approval exception and codex's elicitation acceptance judge trust
- * by this same name). It lives once, in the adapters' contract that no SDK comes with, which the adapters, the manager and the
+ * by this same name). It lives once, in the adapters' contract that no SDK comes with, which the adapters, the sessions module and the
  * app runtime all read: a fix to one of two copies of the key would be an accident waiting to happen (#93). The value and its
  * validation are in `app-id.ts` in `@cc/protocol` (M4 C-1), where the "new app" dialog can reach them; apps/contract.ts adds the
  * reason text an agent or a log reads.

@@ -32,7 +32,7 @@ function withinAMinute(at: number): boolean {
 }
 
 /**
- * What the tool queries reach of the sessions (#428), typed as the sessions wire declares each member. The manager
+ * What the tool queries reach of the sessions (#428), typed as the sessions wire declares each member. The sessions module
  * builds it with getters for its fields, so each is read when used, never kept.
  */
 export type ToolQueriesHost = {
@@ -48,7 +48,7 @@ export type ToolQueriesHost = {
 /**
  * What the host asks an agent tool outside a turn, and keeps for a while (#428): a session's slash commands (also when
  * it has no process), the tool's usage and cache figures, and its models, with the bounds that keep a slow or failing
- * tool from holding a call. Moved out of the session manager as it was; what it reaches is `ToolQueriesHost`.
+ * tool from holding a call. What it reaches is `ToolQueriesHost`.
  */
 export class ToolQueries {
   constructor(private readonly host: ToolQueriesHost) {}

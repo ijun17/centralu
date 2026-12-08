@@ -45,7 +45,7 @@ export type HostMailSessions = {
   sharedId?(word: string): string
 }
 
-/** The members of the session core and its neighbours that mail's sessions are read from (the manager holds them), by their ports */
+/** The members of the session core and its neighbours that mail's sessions are read from (the sessions module holds them), by their ports */
 export type MailSessionsSource = {
   readonly table: Pick<SessionTable, 'sessionInfo' | 'listSessions' | 'assistantId'>
   readonly record: Pick<SessionRecord, 'labelOf'>

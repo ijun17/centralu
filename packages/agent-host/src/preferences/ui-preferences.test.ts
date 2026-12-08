@@ -43,7 +43,7 @@ describe('screen preferences across builds', () => {
     store.settings.setAppSetting(KEY, JSON.stringify({ sendWithModifierEnter: true }))
     expect(agentDepthOf(testHost(store, new Map(), () => {}).preferences.store.uiPreferences())).toBe(1)
     testHost(store, new Map(), () => {}).preferences.store.setUiPreferences({ agentDepth: 3 })
-    // A new manager over the same database: what a restarted host reads
+    // A new host over the same database: what a restarted host reads
     expect(testHost(store, new Map(), () => {}).preferences.store.uiPreferences()).toMatchObject({ agentDepth: 3, sendWithModifierEnter: true })
     for (const bad of [0, 4, 2.5, '2', null]) {
       store.settings.setAppSetting(KEY, JSON.stringify({ agentDepth: bad }))

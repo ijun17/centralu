@@ -10,7 +10,7 @@ import { gitStatusForApp } from '../apps/apps.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
- * Host data (M4 D-3) — what the manager gives back for each name. Checked with a real manager,
+ * Host data (M4 D-3) — what the sessions module gives back for each name. Checked with a whole host,
  * store, git and app process. The gate's own refusals (declaration, a closed list) are covered by
  * apps/external/host-data.test.ts.
  */

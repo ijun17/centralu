@@ -11,7 +11,7 @@ import { DAY_MS, HOUR_MS } from '../kernel/time-constants.js'
  * The Assistant's commands (the `centralu` tool, docs/agent-host/tool-profiles.md "The centralu tool"): how they are
  * found and helped with, a wrong call answered with its usage, and the answers of the commands whose text is pinned here.
  * Which role is shown the tool is the role table's (roles.ts); the commands that raise cards have their own
- * `*-commands.test.ts` through the manager.
+ * `*-commands.test.ts` through a whole host (`testHost`).
  */
 
 function fakeProposals() {

@@ -53,11 +53,11 @@ export { MANIFEST_FILE } from './manifest.js'
 
 /** The shape of a check report also leaves through this door (C-3) */
 export type { AppCheckReport } from './check.js'
-/** The part of the broker's body the host's core fills in (D) — the manager supplies it via `attachBrokerHost` */
+/** The part of the broker's body the host's core fills in (D) — the sessions module supplies it via `attachBrokerHost` */
 export type { AgentRunRequest, AgentRunResult, BrokerHost } from './desk.js'
 /** Where a capability approval's answer is stored (D-4) — the host fills it in with the store (`app-permission-book.ts`) */
 export type { CapabilityBook } from './capabilities.js'
-/** The closed list of host data (D-3) — the manager fills in what each name gives */
+/** The closed list of host data (D-3) — the sessions module fills in what each name gives */
 export type { HostCapability } from './capabilities.js'
 
 /** The shape of the ledger also leaves through this door — a place for the core to fill in (main.ts, `app-run-ledger.ts`) */

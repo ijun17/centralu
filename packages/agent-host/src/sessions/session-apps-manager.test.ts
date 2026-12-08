@@ -13,7 +13,7 @@ import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
- * Whether the manager hands apps to a session according to decision 4 when it spawns it (M4 A-5)
+ * Whether the sessions module hands apps to a session according to decision 4 when it spawns it (M4 A-5)
  * — checked with a real store, real trust and a real worktree. Only the adapter is fake: all this
  * test checks is the options it received.
  */
@@ -80,7 +80,7 @@ afterEach(async () => {
   await removeTree(root)
 })
 
-describe('apps handed to a session by the manager (decision 4)', () => {
+describe('apps handed to a session by the sessions module (decision 4)', () => {
   it("an ordinary session receives its own project's external apps, and the built-in tools of the session role", async () => {
     await create()
     const o = adapter.last()

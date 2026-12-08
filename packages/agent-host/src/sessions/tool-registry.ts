@@ -16,9 +16,8 @@ export type ToolRegistryHost = Pick<SessionCore, 'store'> &
   }
 
 /**
- * Which agent tools this host runs, as the rest of the manager asks: the one to use when nothing chose one, a
- * tool's name on screen, its account, and whether it can start a session now. Moved out of the session manager as it
- * was (#1143); what it reaches of the manager is `ToolRegistryHost`.
+ * Which agent tools this host runs, as the rest of the sessions module asks: the one to use when nothing chose one, a
+ * tool's name on screen, its account, and whether it can start a session now. What it reaches of the sessions is `ToolRegistryHost`.
  */
 export class ToolRegistry {
   constructor(private readonly host: ToolRegistryHost) {}

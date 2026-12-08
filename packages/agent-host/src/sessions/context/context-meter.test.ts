@@ -177,7 +177,7 @@ describe('ContextMeter', () => {
   })
 })
 
-describe('on the session manager (#1492)', () => {
+describe('on the sessions module (#1492)', () => {
   const dir = projectDirs()
   let world: ReturnType<typeof managerWorld>
 

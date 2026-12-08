@@ -56,7 +56,7 @@ describe('the declarations', () => {
     expect(declaring.filter((f) => read(f).includes('WholeHostContext'))).toEqual([])
   })
 
-  it('reads no manager: a handler is given the members it names, flat (rpc/whole-host.ts `RpcMembers`)', () => {
+  it('reads no sessions object: a handler is given the members it names, flat (rpc/whole-host.ts `RpcMembers`)', () => {
     expect(declaring.filter((f) => /\bmgr\b/.test(read(f)))).toEqual([])
   })
 })

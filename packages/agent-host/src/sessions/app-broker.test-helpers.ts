@@ -16,8 +16,8 @@ import { wireHostMail } from './host-mail.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
 
 /**
- * A test world that follows an app's mediation (M4 D) all the way through the manager — a real
- * manager, runtime, app process (the fixture's `mediation`) and run record. Only the adapter is
+ * A test world that follows an app's mediation (M4 D) all the way through the sessions module — a whole
+ * host, runtime, app process (the fixture's `mediation`) and run record. Only the adapter is
  * fake: it records the options it received, and emits the agent's answer however the test
  * dictates.
  *
@@ -193,7 +193,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     ['codex', codex],
   ])
   const events: NormalizedEvent[] = []
-  // eslint-disable-next-line prefer-const -- the world (w) is only assigned after the manager is created. The broadcast listener reads that later w
+  // eslint-disable-next-line prefer-const -- the world (w) is only assigned after the host is made. The broadcast listener reads that later w
   let w: BrokerWorld
   /** The app calls open through `appCall`, by session: the start of the card each would raise (`<app>: <tool> `) */
   const openCalls = new Map<string, string[]>()

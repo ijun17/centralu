@@ -81,7 +81,7 @@ async function until(ok: () => boolean): Promise<void> {
   expect(ok()).toBe(true)
 }
 
-/** One host: its manager, and the version service wired as main.ts wires it */
+/** One host: its sessions module, and the version service wired as the assembly wires it */
 function host(adapter: Adapter) {
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   const events: NormalizedEvent[] = []

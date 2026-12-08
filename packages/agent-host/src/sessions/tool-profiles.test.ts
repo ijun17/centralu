@@ -46,10 +46,10 @@ describe('isAppAgent and isOrdinary', () => {
 })
 
 /**
- * The manager hands the adapter the session's tools under its role (tools/roles.ts), whichever tool runs the session and
+ * The sessions module hands the adapter the session's tools under its role (tools/roles.ts), whichever tool runs the session and
  * whichever preset it runs under. A fake adapter per tool records what it was handed.
  */
-describe('through the manager: the same role under either tool and any preset', () => {
+describe('through the sessions module: the same role under either tool and any preset', () => {
   class Adapter implements AgentAdapter {
     readonly descriptor: AgentAdapter['descriptor']
     readonly capabilities: AdapterCapabilities = {

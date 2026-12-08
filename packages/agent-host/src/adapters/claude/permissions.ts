@@ -96,7 +96,7 @@ export async function personsDefaultMode(): Promise<PermissionMode | null> {
  *   the Assistant (noSettingFiles)                     []        no files (only the person's mode: `personsDefaultMode`)
  *   trusted project / a user-folder app's session      omitted   user, project and local: the CLI's own default
  *   untrusted project                                   ['user'] only the user's own settings (~/.claude)
- * The row is the manager's (launch-inputs.ts `settingFilesFor`), never inferred from whether the session receives tools:
+ * The row is the sessions module's (launch-inputs.ts `settingFilesFor`), never inferred from whether the session receives tools:
  * every ordinary session gets them too, and with `[]` in a trusted project it reads no CLAUDE.md or hooks
  * and popped a card the person's own bypass had turned off (measured, normal, CLI 2.1.282, haiku, 2026-09-25).
  * Normal still follows the person's own ~/.claude in an untrusted project (their bypass wins, measured): decision 3

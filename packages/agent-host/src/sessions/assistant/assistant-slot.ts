@@ -29,14 +29,14 @@ export type AssistantSlotHost = Pick<SessionCore, 'meta' | 'store' | 'emit'> &
     refusal: (tool: ToolName, demands: LaunchDemands) => string | null
     /** The role is the Assistant made now's: unsettled mail sent to the role follows it (mailbox §7.7, D15). Never throws */
     roleMoved?: (toSessionId: string) => void
-    /** What the Centralu tools reach of the manager (`AssistantSeatHost`), made once and read when a tool runs */
+    /** What the Centralu tools reach of the sessions module (`AssistantSeatHost`), made once and read when a tool runs */
     seat: () => AssistantSeatHost
   }
 
 /**
  * The app's one Assistant: made on its first question, with the tool chosen for it before it exists; the MCP-server and skill
  * proposals it makes and the person answers; and the bridge's door to its tools (the Codex path). What it reaches of the
- * manager is `AssistantSlotHost`.
+ * sessions is `AssistantSlotHost`.
  */
 export class AssistantSlot {
   /** The Assistant's MCP-server and skill proposals and its approved skills (#71, M4 A-7) */

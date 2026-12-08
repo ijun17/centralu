@@ -62,7 +62,7 @@ export type ProposalOutcome = ProposalResult & { restart: boolean }
  * the approved skills, and the one-time move of previously approved servers into apps.
  *
  * It never restarts anything itself — an answer that changes what the Assistant runs with says
- * so in `restart`, and the session manager does the restart.
+ * so in `restart`, and the sessions module does the restart.
  */
 export class AssistantProposals {
   constructor(

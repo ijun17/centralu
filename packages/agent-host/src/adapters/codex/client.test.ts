@@ -9,7 +9,7 @@ import { SLOW } from '../../../../../tooling/test-timing.js'
  * **A shutdown we caused is not the same as the other side dying.**
  *
  * Without this distinction, an entire day of investigation was lost. When resuming a locked
- * conversation failed, the manager cleaned the session up (dispose), and that **ordinary
+ * conversation failed, the sessions module cleaned the session up (dispose), and that **ordinary
  * shutdown** came back through the adapter as `adapter_crashed`, printing "codex app-server
  * exited" on screen. The real reason ("already has an active writer") was buried underneath, out
  * of sight, and the person was told that a process which had never died had died.

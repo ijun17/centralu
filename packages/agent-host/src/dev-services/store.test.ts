@@ -913,7 +913,7 @@ describe('v14 migration — remembers the directory a session was created in', (
    * and the only source left is `assistantHome()`, which creates a directory under the
    * user's home. A migration that does that on every open is how `pnpm verify` once created
    * `~/.centralu/orchestrator` and blocked the real data move (see data-dir.ts). So it stays
-   * NULL here and the manager resolves it the first time it actually needs a path.
+   * NULL here and the sessions module resolves it the first time it actually needs a path.
    */
   it('the Assistant stays NULL — the migration does not touch the home directory', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-v14-orc-'))

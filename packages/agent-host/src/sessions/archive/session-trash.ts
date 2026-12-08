@@ -68,8 +68,7 @@ export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropHandle'
  * A session's way to the session archive (#428). The archive was called the trash until #1404, so the code
  * keeps `trash`, `Trashed` and `trashSession`; say "archive" in anything a person or an agent reads.
  * It does: archiving a session once even when asked twice, with what it held let go;
- * listing and reading the session archive; purging one or all, with a worktree's recovery folder. Moved out
- * of the session manager as it was; what it reaches of the manager is `SessionTrashHost`.
+ * listing and reading the session archive; purging one or all, with a worktree's recovery folder. What it reaches of the sessions is `SessionTrashHost`.
  */
 export class SessionTrash {
   /** Deleting for good (session-purge.ts) */

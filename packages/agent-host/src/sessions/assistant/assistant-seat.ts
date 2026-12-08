@@ -13,7 +13,7 @@ import type { SessionCore } from '../session-core.js'
  * and the session a command acts on (`seatTarget`) stay functions over a narrow surface rather than methods that see the whole class.
  */
 export type AssistantSeatHost = Pick<ProjectRegistry, 'projectTrusted'> & { readonly sessionTexts: SessionTexts } & {
-  /** Read when a tool runs, as every field here: what the manager holds is read now, never a copy kept from before */
+  /** Read when a tool runs, as every field here: what the sessions module holds is read now, never a copy kept from before */
   readonly store: Store
   readonly meta: SessionCore['meta']
   readonly projects: Pick<SessionProjects, 'listedProject'>

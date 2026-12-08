@@ -159,7 +159,7 @@ export class ClaudeCards {
       p.resolve({ behavior: 'allow', updatedInput: p.input })
     }
     this.host.emit({ type: 'approval_resolved', sessionId: this.host.sessionId, requestId, decision })
-    void scope // Per-scope persistence is recorded to the store by the session manager.
+    void scope // Per-scope persistence is recorded to the store by the sessions module.
     return true
   }
 

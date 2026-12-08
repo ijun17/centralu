@@ -12,7 +12,7 @@ import type { LinkedMail } from './across-core.js'
 import type { SessionContext } from '../sessions/context/port.js'
 import { later } from '../kernel/later.js'
 
-/** What the mailbox hears from the manager (#1347): a session gone or stopped, a session that may now take mail, a turn that ended */
+/** What the mailbox hears from the sessions module (#1347): a session gone or stopped, a session that may now take mail, a turn that ended */
 export type MailHooks = {
   /** The session went to the archive or was deleted: the replies it owed end (W19); with no heir, the mail it sent that waits for a reply is withdrawn */
   sessionGone(sessionId: string, how: { deleted: boolean; heir: boolean }): void
@@ -57,8 +57,7 @@ export type MailSessionTexts = {
 }
 
 /**
- * What the mailbox's view of sessions reaches of the sessions (#1143), typed as the sessions wire declares each member. The sessions wire builds it
- * with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
+ * What the mailbox's view of sessions reaches of the sessions (#1143), typed as the sessions wire declares each member. The sessions module builds it (sessions/module-hosts.ts), so each is read when used, never kept.
  */
 export type MailSessionsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta'> & { readonly closing: boolean } & {
   readonly mailSessionTexts: MailSessionTexts
@@ -75,8 +74,8 @@ export type MailSessionsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta'
 }
 
 /**
- * The mailbox's view of the sessions (#1347): the hooks it hears the manager through, whether a session can take mail now and the delivery
- * into it, and the seat rules its policy reads. What it reaches of the manager is `MailSessionsHost`.
+ * The mailbox's view of the sessions (#1347): the hooks it hears the sessions module through, whether a session can take mail now and the delivery
+ * into it, and the seat rules its policy reads. What it reaches of the sessions is `MailSessionsHost`.
  */
 export class MailSessionsView {
   constructor(private readonly host: MailSessionsHost) {}
@@ -181,19 +180,19 @@ export class MailSessionsView {
     }
   }
 
-  /** Mail from an app to a session (`MailHooks.appMail`); throws when this manager has no mailbox, or the mailbox's refusal */
+  /** Mail from an app to a session (`MailHooks.appMail`); throws when this host has no mailbox, or the mailbox's refusal */
   appMail(app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }): string {
     const hooks = this.hooks.peek()
     if (!hooks?.appMail) throw new Error('this Centralu has no mail')
     return hooks.appMail(app, toSessionId, mail)
   }
 
-  /** What an app reads of mail it sent (`MailHooks.appAnswers`); null in a manager that has no mailbox */
+  /** What an app reads of mail it sent (`MailHooks.appAnswers`); null in a host that has no mailbox */
   appAnswers(app: AppRef, mailId: string): AppAnswers | null {
     return this.hooks.peek()?.appAnswers?.(app, mailId) ?? null
   }
 
-  /** Mail to a child on a linked machine (`LinkedMail`); null in a manager that has no mailbox */
+  /** Mail to a child on a linked machine (`LinkedMail`); null in a host that has no mailbox */
   get linkedMail(): LinkedMail | null {
     return this.hooks.peek()?.linkedMail ?? null
   }

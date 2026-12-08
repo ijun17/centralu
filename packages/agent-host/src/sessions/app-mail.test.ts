@@ -18,7 +18,7 @@ import { labelOf } from './transcript-view.js'
  * A session an app starts (M4 D-1, design §7): its work is mail from the app that needs its reply, the app reads the replies
  * to that mail itself and where it stands (§12), and the app's other mail needs no reply (`notify`, §12). The path runs from
  * a session's agent calling an app tool, to that app's `run_agent` over fd 3, to the host starting a session and mailing it.
- * The manager, its mail, the runtime, the app process (a fixture) and the run record are all real; only the adapter is fake
+ * The sessions module, its mail, the runtime, the app process (a fixture) and the run record are all real; only the adapter is fake
  * (`app-broker.test-helpers.ts`).
  */
 

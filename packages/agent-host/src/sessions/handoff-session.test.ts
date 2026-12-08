@@ -11,7 +11,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
 /**
- * The Assistant's handoff_session (#694) over the real manager: who may hand off what, the person's card unless
+ * The Assistant's handoff_session (#694) over a whole host: who may hand off what, the person's card unless
  * the Assistant is `auto`, the note from the record, the original kept and its
  * children moved (#693) and its apps copied (#1638). The window's own handoff is the UI store's (`handoffSession`); this is the tool's path.
  */

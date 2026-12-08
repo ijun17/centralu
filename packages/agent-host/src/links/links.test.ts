@@ -45,7 +45,7 @@ import { DAY_MS } from '../kernel/time-constants.js'
 const RELEASE = '0.1.0-beta.90'
 
 /**
- * Two real hosts in one process (#82): each with its own store, session manager, RPC handler and
+ * Two real hosts in one process (#82): each with its own store, sessions module, RPC handler and
  * server, the hub with the router and links `main.ts` wires, linked to the other as `m1` on
  * loopback. Only the transport differs from a real link (tunnel.test.ts covers ssh).
  */

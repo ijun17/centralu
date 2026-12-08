@@ -9,8 +9,8 @@ export type ApprovalRulesHost = Pick<SessionCore, 'store'>
 
 /**
  * The remembered "always allow" answers (C-2, FR-3): written when a card is answered "always", read for a session's
- * launch, and listed and deleted from Settings. Moved out of the session manager as it was (#1143); what it reaches
- * of the manager is `ApprovalRulesHost`.
+ * launch, and listed and deleted from Settings. What it reaches
+ * of the sessions is `ApprovalRulesHost`.
  */
 export class ApprovalRules {
   constructor(private readonly host: ApprovalRulesHost) {}

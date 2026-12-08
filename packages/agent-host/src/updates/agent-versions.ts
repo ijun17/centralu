@@ -7,7 +7,7 @@ import type { SessionIdle } from '../idle.js'
  * never. This service reads the installed version (periodically and when a window gains focus) and the version each session
  * runs (`SessionInfo.agentVersion`) and restarts a session on the installed CLI: when the person asks, for every session idle
  * now (`applyNow`), or by itself with `autoApply` on (the default, owner 2026-10-05) once a session has been idle for
- * `quietMs`. The restart is the manager's `restartSession`: the process is disposed and the session resumes in a new one, so
+ * `quietMs`. The restart is the sessions' `restartSession`: the process is disposed and the session resumes in a new one, so
  * the conversation continues
  */
 
@@ -16,13 +16,13 @@ export type VersionSessions = {
   listSessions(): SessionInfo[]
 }
 
-/** What this needs of a session's process (the manager's `processes`) */
+/** What this needs of a session's process (the sessions' `processes`) */
 type VersionProcesses = {
   sessionIdle(sessionId: string): SessionIdle
   restartSession(sessionId: string): Promise<{ resumed: boolean; reason?: string }>
 }
 
-/** The lines a move writes into the conversation (the manager's `sessionSettings`) */
+/** The lines a move writes into the conversation (the sessions' `sessionSettings`) */
 type VersionNotes = {
   /** Writes one line into the conversation saying the session moved, so a restart is never silent */
   noteAgentMoved(sessionId: string, from: string, to: string): void

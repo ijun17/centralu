@@ -17,7 +17,7 @@ import { DRIVE_PATH, walkLinks } from '../dev-services/link-walk.js'
  * can be anywhere on the machine (the owner's decision, 2026-10-07: an agent saves screenshots wherever its task put
  * them), what keeps this from being a general file reader is three checks, each on its own:
  *
- *   1. the path is one this session's own replies wrote (`mentions`, asked by the manager before anything is touched)
+ *   1. the path is one this session's own replies wrote (`mentions`, asked by the sessions module before anything is touched)
  *   2. the bytes are PNG, JPEG, GIF or WebP (`sniffImage`), whatever the name says
  *   3. at most IMAGE_PREVIEW_MAX_BYTES
  *

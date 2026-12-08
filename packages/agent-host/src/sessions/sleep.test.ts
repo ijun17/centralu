@@ -148,7 +148,7 @@ describe('the sleeper', () => {
 })
 
 /*
- * The act, on the real manager: a fake agent whose process records being disposed, whose conversation has an id to
+ * The act, on a whole host: a fake agent whose process records being disposed, whose conversation has an id to
  * resume, and whose start and end a test can hold.
  */
 class Handle implements SessionHandle {
@@ -206,7 +206,7 @@ class Adapter implements AgentAdapter {
   }
 }
 
-describe('a session put to sleep, on the manager', () => {
+describe('a session put to sleep, on the sessions module', () => {
   let store: Store
   let adapter: Adapter
   let mgr: TestHost
@@ -325,7 +325,7 @@ describe('a session put to sleep, on the manager', () => {
     await next.m.tenure.disposeAll()
   })
 
-  it('the sleeper wired to the manager, as main.ts wires it: quiet sessions sleep, a session that spoke does not', async () => {
+  it('the sleeper wired to the sessions module, as the assembly wires it: quiet sessions sleep, a session that spoke does not', async () => {
     let now = 0
     const a = await idleSession()
     const b = await idleSession()

@@ -7,7 +7,7 @@ import { hostBusy } from '../idle.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
- * The manager keeps each session's background work (#290): the live set the adapter reports, the ended tasks it
+ * The sessions module keeps each session's background work (#290): the live set the adapter reports, the ended tasks it
  * keeps listed, the stop and clear requests, and the idle check #297 builds on.
  */
 
@@ -56,7 +56,7 @@ async function setup(opts: { reports?: boolean; stoppable?: boolean } = {}) {
   return { mgr, session, handles, events, info, tasks }
 }
 
-describe('a session\'s background tasks in the manager (#290)', () => {
+describe('a session\'s background tasks in the sessions module (#290)', () => {
   it('keeps the live set the adapter reports, replaced each time, and the ended tasks with their status', async () => {
     const { info, tasks } = await setup()
     tasks([agent('a'), agent('b')])
@@ -142,10 +142,10 @@ describe('whether a session is idle (#290, for #297)', () => {
   })
 
   /*
-   * The host-wide rule the keeper's idle exit and #352's automatic apply read, fed the manager's own list as main.ts
+   * The host-wide rule the keeper's idle exit and #352's automatic apply read, fed the sessions module's own list as the assembly
    * feeds it: a finished turn is not busy, a waiting question or a running background task is.
    */
-  it('the host idle rule over the manager’s list: a finished turn is idle, a waiting question or background work is not', async () => {
+  it('the host idle rule over the sessions module’s list: a finished turn is idle, a waiting question or background work is not', async () => {
     const { mgr, session, handles, tasks } = await setup()
     const h = handles[0]!
     const busy = () => hostBusy({ sessions: mgr.table.listSessions(), terminals: 0, commandRuns: 0 })

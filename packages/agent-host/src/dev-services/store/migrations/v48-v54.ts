@@ -37,7 +37,7 @@ export class StepsV48ToV54 extends MigrationRange {
          * Stored, not only in `ChildOwnership.awaitingReport`, so a host swap (#280) still wakes the parent when the kept
          * child finishes: the new host keeps the marks of sessions the keeper kept and drops one whose session has no
          * process (its turn died with the old host). Not foreign keys: a caller in the trash still has its mark cleared
-         * by the manager, and `purgeSession` deletes the row. Expand only (#292).
+         * by the sessions module, and `purgeSession` deletes the row. Expand only (#292).
          */
         run: () => {
           this.db.exec(`
@@ -57,12 +57,12 @@ export class StepsV48ToV54 extends MigrationRange {
          * a session raised to start another agent, until the person answers it or it is withdrawn.
          *
          *   request_id         the card's request id, which is also the handle the caller follows with agent_session
-         *   request            what the start needs once allowed, as JSON (`AgentStartRequest` in the manager)
+         *   request            what the start needs once allowed, as JSON (`AgentStartRequest` in the sessions module)
          *
          * The card has no time limit (one would withdraw it before an absent person saw it), so it can outlive the host:
          * a host swap (#280) or a restart raises the cards again from these rows, and an approval starts the child then;
          * a row whose caller is gone is dropped. Not foreign keys, as `report_marks`: trashing the caller withdraws its
-         * rows through the manager, and `purgeSession` deletes them. Expand only (#292).
+         * rows through the sessions module, and `purgeSession` deletes them. Expand only (#292).
          */
         run: () => {
           this.db.exec(`

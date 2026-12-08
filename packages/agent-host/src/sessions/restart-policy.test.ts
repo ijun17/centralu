@@ -5,7 +5,7 @@ import { Store } from '../dev-services/store.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 
 /*
- * When a deferred restart is applied (#164, #648), on its own: the session manager's tests (background-tasks,
+ * When a deferred restart is applied (#164, #648), on its own: the sessions module's tests (background-tasks,
  * launch-settings, project trust) run the same rule through real turns.
  */
 

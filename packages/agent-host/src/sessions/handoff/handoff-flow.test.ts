@@ -7,11 +7,11 @@ import { SESSION_TEXTS } from '../../tools/session-texts.js'
 /*
  * The Assistant's handoff_session on its own (#694): the steps a handoff takes, in order, and what each failure on
  * the way leaves (nothing handed off, and the session free to be handed off again). The tool's behaviour over the real
- * manager (the card, the note file, the children it moves) is in handoff-session.test.ts.
+ * sessions module (the card, the note file, the children it moves) is in handoff-session.test.ts.
  */
 
 let meta: Map<string, SessionInfo>
-/** Each step the flow took of the manager, in order */
+/** Each step the flow took of the sessions, in order */
 let steps: string[]
 let created: Parameters<HandoffFlowHost['createSession']>[0][]
 let answer: Awaited<ReturnType<ChangeAsker['askHost']>>

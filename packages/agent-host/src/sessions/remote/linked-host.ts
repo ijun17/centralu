@@ -11,7 +11,7 @@ import { resolve, type SessionRow } from '../../kernel/session-ref.js'
 const HOST_READ_MAX_LINES = 200
 const HOST_RECALL_MAX_HITS = 50
 
-/** What the linked-machine side reaches of the sessions (#1143), read through the manager's getters when used */
+/** What the linked-machine side reaches of the sessions (#1143), read through the sessions module's getters when used */
 export type LinkedHostHost = { readonly remoteAgents: Pick<RemoteAgents, 'of' | 'observe'> } &
   Pick<LocalPortsHost, 'sessionReads' | 'meta' | 'store'> & { readonly layout: { handedOff(from: string, to: string): void } }
 

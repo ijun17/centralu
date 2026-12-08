@@ -15,7 +15,7 @@ export type UpdatesAskedTexts = {
   busyWhileAsked: string
 }
 
-/** What an agent's update_centralu reaches of the sessions (#428), read through `SessionsModule.parts` when used */
+/** What an agent's update_centralu reaches of the sessions (#428), built by the sessions module (sessions/module-hosts.ts), read when used */
 export type UpdatesAskedHost = Pick<SessionCore, 'meta'> & {
   readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
   readonly apps: Pick<SessionAppWiring, 'isAppAgentSession'>

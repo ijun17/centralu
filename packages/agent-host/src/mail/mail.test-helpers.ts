@@ -5,7 +5,7 @@ import { takeInput } from './mail-accept.js'
 import { mailSwitchRollbackText, rollbackCrossesMailSwitch } from './mail-switch.js'
 import type { SessionMail } from './port.js'
 
-/* What a test outside mail takes of it: what it builds or reads without a manager, the values mail's front door gives the host
+/* What a test outside mail takes of it: what it builds or reads without a whole host, the values mail's front door gives the host
    through `wire()` only, and mail's own test fixtures */
 
 export { MailAcross } from './across.js'

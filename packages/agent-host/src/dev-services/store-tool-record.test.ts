@@ -34,7 +34,7 @@ const COMMAND = 'pnpm --filter zebracorn build'
 const OUTPUT = `${'compiling zebracorn…\n'.repeat(200)}error: the conclusion is at the end`
 const INPUT = { command: COMMAND, description: 'Build the zebracorn package', timeout: 120000 }
 
-/** A short conversation with one tool call in it, as the manager writes it */
+/** A short conversation with one tool call in it, as the sessions module writes it */
 const conversation = (sessionId: string, from = 1): StoredMessage[] => [
   { sessionId, seq: from, role: 'user', kind: 'text', payload: { text: 'please build the package' }, ts: 1 },
   { sessionId, seq: from + 1, role: 'assistant', kind: 'reasoning', payload: { text: 'the build script lives in the workspace' }, ts: 2 },

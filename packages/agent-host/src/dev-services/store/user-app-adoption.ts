@@ -51,7 +51,7 @@ export class UserAppAdoptionRecords {
    * Registers the folder as a project (unless it already is one: its id and trust are then kept), carries the store's
    * part of one app from the user folder to that project, and records the folder as adopted — one transaction, so the
    * project never stands without its app's state, nor the record without what it says was carried. Returns the
-   * project's id and the ids of the sessions moved into it (the manager holds them in memory too). A new project is
+   * project's id and the ids of the sessions moved into it (the sessions module holds them in memory too). A new project is
    * trusted: a user-folder app is trusted because the person put it there.
    */
   carry(appId: string, project: { path: string; name: string; newId: string }, mark: string): { projectId: string; sessions: string[] } {

@@ -3,7 +3,7 @@ import type { SessionCore } from './session-core.js'
 import type { StartTexts } from './start-facts.js'
 import { ASSISTANT_PLACE } from './start-agent-terms.js'
 
-/** What the gate reads of the session manager */
+/** What the gate reads of the sessions */
 export type AgentStartGateHost = Pick<SessionCore, 'meta' | 'store'> &
   Pick<ProjectRegistry, 'trustGate'> &
   { readonly startTexts: StartTexts }

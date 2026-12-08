@@ -9,7 +9,7 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 /**
  * Host data (M4 D-3) — when an app asks for `host_data` over fd 3, the desk consults the closed
  * list and the declaration before it ever asks the host. What the host actually gives back is the
- * manager's job (sessions/app-host-data.test.ts checks that for real); here the host is a stand-in,
+ * sessions module's job (sessions/app-host-data.test.ts checks that for real); here the host is a stand-in,
  * and the only thing under test is **when it gets asked**.
  */
 

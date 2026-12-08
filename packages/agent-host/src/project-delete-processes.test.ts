@@ -12,7 +12,7 @@ import { createRpcHandler } from './rpc.js'
 
 /**
  * Deleting a project also ends its terminals and Run-menu executions (#177).
- * Both use the path as their key, and the manager knows nothing about them. Without ending them the deleted project's dev server
+ * Both use the path as their key, and the sessions module knows nothing about them. Without ending them the deleted project's dev server
  * would keep holding its port until the app quits, and re-adding the same folder would bring the pre-deletion terminal back to
  * life in the list. Observed from the RPC door that the webview knocks on.
  *

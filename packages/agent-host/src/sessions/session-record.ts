@@ -57,7 +57,7 @@ type StreamRun = OpenStreamRow & {
 
 /**
  * What the session record reaches of the sessions (#428), typed as the sessions wire declares each member. The
- * manager builds it with getters for its fields, so each is read when used, never kept.
+ * sessions wire builds it with getters for its fields, so each is read when used, never kept.
  */
 export type SessionRecordHost = {
   readonly cacheLedger: CacheLedger
@@ -78,7 +78,7 @@ export type SessionRecordHost = {
 /**
  * What a session's events leave in the store (#66, #304): the message being streamed and its flushes, the rows each
  * event writes, the images and attachments it names, the settings a tool reported, a subagent's steps, and the events
- * a session sent before it existed. Moved out of the session manager as it was (#428); what it reaches of the manager
+ * a session sent before it existed. What it reaches of the sessions
  * is `SessionRecordHost`.
  */
 export class SessionRecord {

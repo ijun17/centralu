@@ -194,7 +194,7 @@ export class HostCards {
   restAfterCard(ask: HostAsk): void {
     const m = this.host.meta.get(ask.sessionId)
     if (!ask.restState || m?.pendingApproval?.requestId !== ask.requestId) return
-    // Through the manager's settleState: mail that waited while the card stood goes in once it closes
+    // Through the sessions module's settleState: mail that waited while the card stood goes in once it closes
     this.host.settleState(m, { type: 'state_change', sessionId: ask.sessionId, state: ask.restState })
   }
 

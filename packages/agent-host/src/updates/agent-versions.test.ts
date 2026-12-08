@@ -5,7 +5,7 @@ import type { SessionIdle } from '../idle.js'
 
 /**
  * Moving sessions to a newly installed agent CLI (#297): the decision as data, and the service's timing with the
- * session manager faked — the restart itself, including under the keeper, is in sessions/agent-versions-restart.test.ts.
+ * sessions module faked — the restart itself, including under the keeper, is in sessions/agent-versions-restart.test.ts.
  */
 
 const IDLE: SessionIdle = { idle: true }

@@ -4,7 +4,7 @@ import { RUN_STATUS_TOOL } from './app-call-bounds.js'
 import { namedApp } from './session-apps.js'
 import type { HostApps } from './port.js'
 
-/* What a test outside apps builds or reads of it without a manager: the values its front door gives the host through `wire()` only */
+/* What a test outside apps builds or reads of it without a whole host: the values its front door gives the host through `wire()` only */
 
 export { proposedMcpServerNameError } from './contract.js'
 export { AppAccess, readAppOff } from './app-access.js'

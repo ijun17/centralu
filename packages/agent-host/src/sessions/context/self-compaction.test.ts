@@ -12,7 +12,7 @@ import { MINUTE_MS } from '../../kernel/time-constants.js'
 
 /**
  * Compacting at a turn's end (#1451): the agent's compact_self, and a session at rest over the lower share. The first
- * part reads the rule on a fake host and clock; the second runs it through a real session manager.
+ * part reads the rule on a fake host and clock; the second runs it through a whole host.
  */
 
 function info(over: Partial<SessionInfo> = {}): SessionInfo {
@@ -53,7 +53,7 @@ function world(initial: Partial<SessionInfo> = {}, settings = memorySettings()) 
     session: (id) => sessions.get(id),
     idle: () => state.idle,
     running: () => state.running,
-    // Between turns, as the manager reads it from the session's state, and the host not leaving
+    // Between turns, as the sessions module reads it from the session's state, and the host not leaving
     ready: () => state.ready && !inTurn(sessions.get('s1')?.state ?? 'idle'),
     // undefined: the host has read the session's window in full (the reading's own); null: it knows none of the model
     window: (s) => (state.modelWindow === undefined ? (s.context?.window ?? null) : state.modelWindow),
@@ -82,7 +82,7 @@ function world(initial: Partial<SessionInfo> = {}, settings = memorySettings()) 
   }
   const c = new SelfCompaction(host)
   const m = () => sessions.get('s1')!
-  /** An event as the manager's pipeline hands it over, after the session's own state has moved */
+  /** An event as the sessions' event pipeline hands it over, after the session's own state has moved */
   const emit = (e: NormalizedEvent, ended = false) => c.observe(e, ended)
   const startTurn = () => {
     m().state = 'working'
@@ -1766,7 +1766,7 @@ describe('a session at rest over the lower share (#1451)', () => {
   })
 })
 
-describe('on the session manager (#1451)', () => {
+describe('on the sessions module (#1451)', () => {
   const dir = projectDirs()
   /** The agent's `sessions compact`, as its adapter calls it */
   const compact = (tools: SessionToolCalls, focus?: string, then?: string) =>

@@ -19,7 +19,7 @@ import { SLOW, eventually } from '../../../../../tooling/test-timing.js'
  * A handoff moves the original session's mail to the session that took over, with its children (#1574, docs/plans/mailbox.md §7.7,
  * `Handoffs.handOver`): an original that goes gives every unsettled watched row and unread message it holds; one that stays gives those
  * from the children that moved. What the original had not read waits for the successor, delivered afresh. Wired as `main.ts` wires the mailbox
- * (`hostMail` and `useMail`): the real session manager and the host's mail, with fake adapters.
+ * (`hostMail` and `useMail`): a whole host and its mail, with fake adapters.
  */
 
 let store: Store

@@ -220,7 +220,7 @@ export class SessionRecords {
    * and left alone, and the upsert that saves names and states would let any later save replace it with whatever the
    * caller held. `touched_paths` lives on the same terms.
    *
-   * null means "we do not know yet" — an Assistant row that predates v14. The manager
+   * null means "we do not know yet" — an Assistant row that predates v14. The sessions module
    * resolves it the first time it needs the path and writes it back.
    */
   sessionCwd(sessionId: string): string | null {

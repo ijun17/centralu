@@ -39,8 +39,8 @@ export type RpcServices = {
   updates?: UpdateService
   commands?: CommandRunner
   /**
-   * The external app runtime (M4 A). When projects or trust change, **this door** tells it to rescan: the manager does not know
-   * the runtime (the core does not know apps), and the runtime does not know the manager
+   * The external app runtime (M4 A). When projects or trust change, **this door** tells it to rescan: the sessions module does not know
+   * the runtime (the core does not know apps), and the runtime does not know the sessions module
    */
   externalApps?: ExternalApps
   /** App view hosting (M4 B-3) — the sandbox proxy's address and the resource a view reads */

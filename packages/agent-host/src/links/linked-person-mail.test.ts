@@ -12,7 +12,7 @@ import { DAY_MS } from '../kernel/time-constants.js'
 /**
  * A linked machine's session writes to the person, who works in the hub's window (#1987): the hub writes it to its person, the
  * machine keeps the copy, and the person's answer and Done reach the machine, Done also while the link is down (#2226).
- * Two real hosts in one process, each with its own store, manager and mail, linked over a loopback socket.
+ * Two real hosts in one process, each with its own store, sessions module and mail, linked over a loopback socket.
  */
 
 afterEach(runCleanups)

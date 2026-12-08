@@ -15,7 +15,7 @@ import { readArgsOf } from './session-lines.js'
 import { NO_EXTERNAL_APPS, requireService } from '../kernel/rpc-error.js'
 
 /*
- * The sessions and apps ports on this computer (design §10), over the session manager: each call runs for its caller's session
+ * The sessions and apps ports on this computer (design §10), over the sessions module: each call runs for its caller's session
  * on the host's own operations for it.
  */
 export type LocalPortsHost = Pick<SessionCore, 'meta' | 'store'> & {

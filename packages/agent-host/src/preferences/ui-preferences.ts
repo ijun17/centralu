@@ -30,8 +30,7 @@ const COMPACT_BESIDE = {
 const COMPACT_BESIDE_FIELDS = ['idleShare', 'nudge', 'nudgeFirst', 'nudgeSecond'] as const satisfies readonly (keyof typeof COMPACT_BESIDE)[]
 
 /**
- * What the screen preferences reach of the sessions (#428), typed as the sessions wire declares each member. The
- * sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
+ * What the screen preferences reach of the sessions (#428), typed as the sessions wire declares each member. The sessions module builds it (sessions/module-hosts.ts), so each is read when used, never kept.
  */
 export type UiPreferenceStoreHost = { readonly emit: (e: NormalizedEvent) => void; readonly store: Store } &
   { readonly appsHub: SessionAppsHub | null } & { readonly turnContinue: { settingsChanged(): void } }
@@ -40,7 +39,7 @@ export type UiPreferenceStoreHost = { readonly emit: (e: NormalizedEvent) => voi
  * The screen's preferences (UiPreferences) and its workspace layout, kept in the store for every window: read as one
  * record, written back with only what changed. The session tools switch it once applied to every live session (#382)
  * is always on now (2026-10-20).
- * Moved out of the session manager as it was (#428); what it reaches of the manager is `UiPreferenceStoreHost`.
+ * What it reaches of the sessions is `UiPreferenceStoreHost`.
  */
 export class UiPreferenceStore {
   constructor(private readonly host: UiPreferenceStoreHost) {}

@@ -72,7 +72,7 @@ function makeRuntime(): void {
 }
 
 /**
- * As main.ts does it: the manager is made, and loads every session, before the adoption runs (once the host is ready).
+ * As the assembly does it: the sessions module is made, and loads every session, before the adoption runs (once the host is ready).
  * So what the adoption moves in the store, the loaded sessions have to follow (`sessionsMovedToProject`)
  */
 function startHost(): void {

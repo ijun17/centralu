@@ -35,7 +35,7 @@ import { quittingNow } from '../kernel/tool-answers.js'
 export type HostTenureHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'putSession' | 'store'> & { readonly children: Pick<SessionChildren['children'], 'turnEnded' | 'noteContinuedCut' | 'dropContinuedCut'> } &
   Pick<SessionEventsHost, 'interruptions' | 'turnContinue'> &
   Pick<MailSessionsHost, 'events'> & {
-    /** What the stops before this start left (the manager's constructor options) */
+    /** What the stops before this start left (`SessionsDeps.keeperOpts`) */
     readonly keeperOpts: { updateResume?: UpdateResumeFolder; systemEnd?: SystemEnd | null }
     /** What an update's stop records for the next host, and how this one reads it (updates/) */
     readonly updates: Pick<HostUpdates, 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>
@@ -65,7 +65,7 @@ export type HostTenureHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit
 
 /**
  * The host's tenure: what it takes over at its start (the sessions as the last host left them, the turns an update cut), and
- * how it lets them go (a quit, or a stop for an update). What it reaches of the manager is `HostTenureHost`.
+ * how it lets them go (a quit, or a stop for an update). What it reaches of the sessions is `HostTenureHost`.
  */
 export class HostTenure {
   constructor(private readonly host: HostTenureHost) {}
@@ -172,7 +172,7 @@ export class HostTenure {
   /**
    * The handles are being let go of (#839): a quit sweeping them (`disposeAll`). A process that comes up now is missed
    * by the sweep, so whoever started it stops it, and no process is swapped for another.
-   * Only during the quit's sweep, not after: a manager stopped this way is woken again in tests, and a quitting host
+   * Only during the quit's sweep, not after: a sessions module stopped this way is woken again in tests, and a quitting host
    * exits once the sweep is done.
    */
   private sweepingHandles = false

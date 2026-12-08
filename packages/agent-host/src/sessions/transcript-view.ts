@@ -6,7 +6,7 @@ import type { MessageRecords } from '../dev-services/store/messages.js'
 import { clipPreview, lastResponse } from './turn-answer.js'
 
 /**
- * The read side of a session's transcript that the manager turns into labels, previews,
+ * The read side of a session's transcript that the sessions module turns into labels, previews,
  * recall context and assistant memory. Only reads stored messages, so it needs no more of
  * the store than this.
  */

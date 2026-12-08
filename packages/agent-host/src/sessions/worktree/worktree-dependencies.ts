@@ -33,7 +33,7 @@ const exists = (path: string) =>
   )
 
 /**
- * The install a worktree's project asks for: the manager `package.json` names (`packageManager`, as corepack reads it), else
+ * The install a worktree's project asks for: the package manager `package.json` names (`packageManager`, as corepack reads it), else
  * the one whose lockfile is there; none without a lockfile, which an install would write. Yarn 2 and later (`.yarnrc.yml`)
  * spells a frozen install `--immutable`. Its install scripts run: a native module (better-sqlite3, node-pty) is built by one,
  * and without it the worktree cannot run its tests.

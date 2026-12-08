@@ -181,7 +181,7 @@ describe('what a session is to the delivery', () => {
     expect(w.mgr.mail.view.mailSessions().receiver(worker.id)).toEqual({ kind: 'busy', why: 'turn' })
   })
 
-  it('a failure the tool tells after the wait for it ran out reaches the delivery, through the manager’s port', async () => {
+  it('a failure the tool tells after the wait for it ran out reaches the delivery, through the sessions module’s port', async () => {
     const worker = await create()
     let observer!: InputObserver
     Object.assign(handleOf(worker.id), {

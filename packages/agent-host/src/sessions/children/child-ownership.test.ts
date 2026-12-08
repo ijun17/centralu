@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { ChildOwnership } from './child-ownership.js'
 
 /*
- * The ownership state on its own (#428): an owner change moves every map in one call. The session manager's tests
+ * The ownership state on its own (#428): an owner change moves every map in one call. The sessions module's tests
  * (handoff-children, busy-requests) cover the same state through the tools.
  */
 

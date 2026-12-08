@@ -48,7 +48,7 @@ function newAccess(boundaryOpen?: () => boolean): AppAccess {
     texts: ATTACH_TEXTS,
     store,
     ...(boundaryOpen ? { boundaryOpen } : {}),
-    // The manager's gate (`ProjectRegistry.trustGate`) over this test's projects and preset
+    // The projects' trust gate (`ProjectRegistry.trustGate`) over this test's projects and preset
     trustGate: (_id, projectId) => (projects.find((p) => p.id === projectId)?.trusted || boundaryOpen?.() ? null : `Project "${projectId}" is not trusted`),
     session: (id) => sessions.get(id) ?? null,
     projects: () => projects,

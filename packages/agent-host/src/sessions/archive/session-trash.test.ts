@@ -12,7 +12,7 @@ import { SessionTrash, type SessionTrashHost } from './session-trash.js'
 /*
  * The session archive's own rules (#428): a session is deleted once however often it is asked, one trash operation at a
  * time, and emptying goes on past a failure. The deletion itself and purge run
- * over the real manager and store (trash.test.ts, manager.test.ts).
+ * over a whole host and store (trash.test.ts, manager.test.ts).
  */
 
 type Private = {

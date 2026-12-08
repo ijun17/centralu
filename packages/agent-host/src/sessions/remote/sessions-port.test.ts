@@ -10,7 +10,7 @@ import { Qualifier } from '../../links/qualifier.js'
 
 /**
  * One suite for the sessions port's two implementations (design §10 "포트마다 시험 묶음 하나를 로컬·원격 구현에 두 번"): this computer's over
- * the manager's parts, the linked machines' over a fake link. Each world holds the same sessions: `worker`, readable and working; the
+ * the sessions' parts, the linked machines' over a fake link. Each world holds the same sessions: `worker`, readable and working; the
  * Assistant, which no one reads; `kept`, whose archive is refused where it lives. What each refusal says is the implementation's own
  * (session-reads.ts's text; a machine's failure as the fact the tools word, with its cause): the suite pins that it is passed on as it is
  */

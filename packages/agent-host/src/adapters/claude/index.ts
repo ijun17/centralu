@@ -38,7 +38,7 @@ const PROBE_USAGE_RETRY_MS = 500
 const ACCOUNT_CACHE_MS = 60_000
 /**
  * How long a probe's answer, or its failure, stands before another process is started for it. The meter asks every 5
- * minutes, so the manager's minute would start one on every ask; this makes it one per ask at most, and a broken CLI
+ * minutes, so the sessions module's minute would start one on every ask; this makes it one per ask at most, and a broken CLI
  * is not retried for 12 s each time.
  */
 const PROBE_CACHE_MS = 5 * 60_000
@@ -312,7 +312,7 @@ export class ClaudeAdapter implements AgentAdapter {
    *
    * **The SDK puts this method only on a Query**, so a running session answers it. With none running, a short-lived
    * probe session is started for the read and stopped right after (#726): it sends no message, so nothing is billed,
-   * and the manager keeps the answer for a minute. Without it a linked machine nobody had a session on showed no usage
+   * and the sessions module keeps the answer for a minute. Without it a linked machine nobody had a session on showed no usage
    * at all.
    */
   async listUsage() {

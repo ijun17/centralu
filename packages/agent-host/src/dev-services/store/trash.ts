@@ -288,7 +288,7 @@ export class TrashRecords {
   /**
    * Deletes a project. Its sessions go to the trash (#204), not with it.
    *
-   * The manager moves each session to the trash first (`ProjectDeletion.deleteProject`), which also stops its process.
+   * The sessions module moves each session to the trash first (`ProjectDeletion.deleteProject`), which also stops its process.
    * This step catches any live row that did not get there, in the project row's transaction, so deleting a project
    * cannot destroy a conversation; such a row keeps the tool's conversation file and the worktree (nobody was asked).
    * Its index rows are dropped by hand: `messages_fts` is a virtual table with no foreign key, so no CASCADE reaches it.

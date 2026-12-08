@@ -26,8 +26,7 @@ export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta
 /**
  * What a session's process was started with, kept beside the session in the store so a host that adopts the process
  * after a swap knows it (#648, #656): its running background tasks, the tool prefix it was served, its launch
- * settings and its code intelligence; and the restart that applies a change of the last two. Moved out of the session
- * manager as it was (#428); what it reaches of the manager is `LaunchRecordsHost`.
+ * settings and its code intelligence; and the restart that applies a change of the last two. What it reaches of the sessions is `LaunchRecordsHost`.
  */
 export class LaunchRecords {
   constructor(private readonly host: LaunchRecordsHost) {}

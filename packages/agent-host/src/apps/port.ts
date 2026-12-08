@@ -32,7 +32,7 @@ export type { PortBook } from './origin-ports.js'
 export type { RuntimeTiming } from './external/runtime-types.js'
 export type { AppAccess, AppSessions, AppSessionsHost, AppUpkeepFlow, AppUpkeepFlowHost, ExternalApps, LinkedApps, OriginPorts, SessionAppsHub, UserAppAdoption, ViewHost }
 
-/** What `wire()` is handed: the manager, as the app sessions and the app upkeep commands reach it */
+/** What `wire()` is handed: the sessions module, as the app sessions and the app upkeep commands reach it */
 export type AppsDeps = {
   readonly host: AppSessionsHost & AppUpkeepFlowHost
   /** The projects module's port: the projects are wired before the apps */

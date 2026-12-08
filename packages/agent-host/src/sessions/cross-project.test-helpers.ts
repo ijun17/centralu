@@ -11,7 +11,7 @@ import type { HostMail } from '../mail/port.js'
 import { wireHostMail } from './host-mail.test-helpers.js'
 
 /**
- * Two projects and a manager for the cross-project tests (#371): a caller project and a target project, each a real
+ * Two projects and a host for the cross-project tests (#371): a caller project and a target project, each a real
  * folder under a temp root (never the person's data folder), served by a fake agent that records what it is sent and
  * answers only when a test says so.
  */

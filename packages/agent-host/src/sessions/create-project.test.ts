@@ -14,7 +14,7 @@ import { centraluOutcome, answersGolden } from './assistant-commands.test-helper
 
 /**
  * Making a new project (#515): `projects.create` from a dialog, and the Assistant's create_project (a clone behind an
- * approval card). Every folder here is under a temp root; the "home" is a folder in it handed to the manager, so nothing is
+ * approval card). Every folder here is under a temp root; the "home" is a folder in it handed to the host, so nothing is
  * ever made in the home of whoever runs the tests.
  */
 let root: string

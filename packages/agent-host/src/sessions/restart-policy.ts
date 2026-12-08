@@ -28,7 +28,7 @@ const BACKGROUND_HOLD_MAX_MS = HOUR_MS
 
 /**
  * What the restart policy reaches of the sessions (#428), typed as the sessions wire declares each member. The
- * manager builds it with getters for its fields, so each is read when used, never kept.
+ * sessions wire builds it with getters for its fields, so each is read when used, never kept.
  */
 export type RestartHost = {
   backgroundTasksKey: (sessionId: string) => string
@@ -46,7 +46,7 @@ export type RestartHost = {
 /**
  * When a session's process is replaced (#428): the changes that wait for the end of a turn (#164, #589, #663, #371
  * part A), the restarts under way, and the background work a restart that changes nothing about safety waits for
- * (#648). Moved out of the session manager as it was; what it reaches of the manager is `RestartHost`.
+ * (#648). What it reaches of the sessions is `RestartHost`.
  */
 export class RestartPolicy {
   constructor(private readonly host: RestartHost) {}

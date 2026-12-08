@@ -75,7 +75,7 @@ let noted: ((line: string) => void) | null = null
  * B16: what the Assistant's centralu commands answer, recorded test by test and held to a golden file beside the test file,
  * so a change in how a command reaches its module shows every word it changes. Each call through the bridge with its
  * answer, each outcome Centralu's notice tells after a card, and each card's question the rig answers. Call it last in
- * the file, with the manager its root `beforeEach` builds: its check is the file's last test. A second manager a test
+ * the file, with the host its root `beforeEach` builds: its check is the file's last test. A second host a test
  * builds itself is not recorded. Ids by first appearance in their test, the temp and home folders as placeholders,
  * every `\\` as `/`, so the file reads the same on every OS.
  */

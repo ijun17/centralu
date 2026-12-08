@@ -116,8 +116,8 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles
 
 /**
  * A session's process brought up: a new session (`createSession`), or a wake of a stored one (`doResumeSession`), with
- * the options both launch with and the keeper as their process source. Moved out of the session manager as it was
- * (#428); what it reaches of the manager is `SessionStartsHost`.
+ * the options both launch with and the keeper as their process source.
+ * What it reaches of the sessions is `SessionStartsHost`.
  */
 export class SessionStarts {
   constructor(private readonly host: SessionStartsHost) {}

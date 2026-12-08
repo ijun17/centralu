@@ -49,7 +49,7 @@ export type AttachedApp = {
  * the agent reaches every app through Centralu's own `app` tool, and the host decides, calls and asks at the call. What
  * the adapter does is tell the host which conversation card a call is (B-1), and stop the calls with the session.
  *
- * **Which apps a session has is not decided here** — the manager decides it from the session kind and the project
+ * **Which apps a session has is not decided here** — the sessions module decides it from the session kind and the project
  * (decision 4). One per handle: closing the handle closes this with it via `close()`.
  */
 export type SessionApps = {

@@ -14,7 +14,7 @@ import { SessionTable } from './session-core.js'
 /*
  * What a session's events leave in the store, on its own (#428): one row per streamed message, closed at a boundary
  * and only then searchable (#66), a new row when the message changes (#212), and the events that are their own rows.
- * The manager's tests (messages, search, transcripts) run the same rules through real turns.
+ * The sessions module's tests (messages, search, transcripts) run the same rules through real turns.
  */
 
 let store: Store

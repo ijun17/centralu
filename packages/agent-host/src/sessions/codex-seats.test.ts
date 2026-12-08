@@ -15,7 +15,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
 
 /**
- * A Codex session through the real manager and the real adapter, with only the app-server faked, and faked the way
+ * A Codex session through a whole host and the real adapter, with only the app-server faked, and faked the way
  * codex-cli 0.160.0 behaves where it matters here (measured, `scripts/probe-codex-mcp-instructions.mts`, 2026-10-12):
  *
  *   - `thread/start` names a thread, but nothing is written to resume until the thread's first turn: `thread/resume`
@@ -82,7 +82,7 @@ beforeEach(async () => {
   execFileSync('git', ['init', '-q', '-b', 'main', repo], { cwd: root })
   store = new Store()
   const codex: AgentAdapter = new CodexAdapter({ git: NO_GIT })
-  // The conversation list is Codex's own store; without it the manager does not block a wake (externalIndexOf)
+  // The conversation list is Codex's own store; without it the sessions module does not block a wake (externalIndexOf)
   codex.listExternalSessions = undefined
   codex.readExternalHistory = undefined
   codex.detect = async () => ({ tool: 'codex', installed: true, loggedIn: true, detail: 'test' })

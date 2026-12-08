@@ -32,7 +32,7 @@ export type HandoffChildrenHost = Pick<SessionCore, 'emit' | 'meta' | 'onEvent' 
 
 /**
  * The original's children, moved to the session that took over by a handoff (#693, #738), and the section of the handoff note
- * that lists them. What it reaches of the manager is `HandoffChildrenHost`.
+ * that lists them. What it reaches of the sessions is `HandoffChildrenHost`.
  */
 export class HandoffChildren {
   constructor(private readonly host: HandoffChildrenHost) {}

@@ -16,7 +16,7 @@ export type ProjectRegistryTexts = {
 
 /**
  * What the project registry reaches of the sessions (#1143), the core's members (`SessionCore`) as its own shape: the
- * core's port closes a cycle through launch-records. The sessions wire builds it with getters for its fields (`SessionsModule.parts`),
+ * core's port closes a cycle through launch-records. The sessions module builds it (sessions/module-hosts.ts),
  * so each is read when used, never kept.
  */
 export type ProjectRegistryHost = {
@@ -43,9 +43,9 @@ export type ProjectRegistryHost = {
 }
 
 /**
- * The registered projects as the manager and its modules read them: a project's row, folder and trust, its
+ * The registered projects as the sessions module and its modules read them: a project's row, folder and trust, its
  * `ProjectInfo`, and the settings the person keeps on it (saved commands, worktree setup and trunk, sidebar order).
- * Moved out of the session manager as it was (#1143); what it reaches of the manager is `ProjectRegistryHost`.
+ * What it reaches of the sessions is `ProjectRegistryHost`.
  */
 export class ProjectRegistry {
   constructor(
@@ -243,7 +243,7 @@ export class ProjectRegistry {
     return this.host.store.projects.worktreeTrunk(projectId)
   }
 
-  /** Sets the project's worktree trunk (`worktrees.setTrunk`, #76; the manager's dialog chose it before #561 part 3) */
+  /** Sets the project's worktree trunk (`worktrees.setTrunk`, #76; the worktree manager's dialog chose it before #561 part 3) */
   async setWorktreeTrunk(projectId: string, baseBranch: string): Promise<void> {
     this.requireProject(projectId)
     const branch = baseBranch.trim()
@@ -270,8 +270,8 @@ export class ProjectRegistry {
   }
 
   /**
-   * Sessions the store moved into a project behind the manager's back (#1141: a user-folder app's sessions, when its
-   * folder became a project in place, after this manager loaded them). The loaded rows follow, and each window hears
+   * Sessions the store moved into a project behind the sessions module's back (#1141: a user-folder app's sessions, when its
+   * folder became a project in place, after the sessions module loaded them). The loaded rows follow, and each window hears
    * the session again (`session_created`, which a window applies to a session it already holds when the project
    * differs). A live handle's attachment is moved as well, so a session that outlived the move (kept across a host
    * swap) is still given its own app.

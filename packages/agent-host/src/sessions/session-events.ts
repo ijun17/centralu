@@ -100,8 +100,8 @@ const processGone = (e: NormalizedEvent): boolean => e.type === 'error' && (e.er
 /**
  * What a session's tool says, received: kept on the session, stored, broadcast, and what its turn's end settles
  * (`onEvent`); a state the host states itself (`settleState`); the commits a tool call makes; and what goes into a
- * session's conversation (`deliver`). Moved out of the session manager as it was (#428); what it reaches of the
- * manager is `SessionEventsHost`.
+ * session's conversation (`deliver`). What it reaches of the
+ * sessions is `SessionEventsHost`.
  */
 export class SessionEvents {
   constructor(private readonly host: SessionEventsHost) {}

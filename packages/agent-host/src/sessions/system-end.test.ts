@@ -42,7 +42,7 @@ async function lastHost(crashedAt: number, o: { queued?: boolean } = {}) {
   await w.mgr.inputs.send(crashed, 'another job')
   vi.setSystemTime(crashedAt)
   if (o.queued) {
-    // As the Claude adapter's close does with a follow-up still queued (`undeliveredError`, adapters/session-kit.ts): the manager closes the crashed handle
+    // As the Claude adapter's close does with a follow-up still queued (`undeliveredError`, adapters/session-kit.ts): the sessions module closes the crashed handle
     const h = handleOf(crashed)
     const dispose = h.dispose.bind(h)
     h.dispose = async () => {

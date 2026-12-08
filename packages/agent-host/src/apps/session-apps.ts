@@ -352,7 +352,7 @@ export class SessionAppsHub {
 
   /**
    * Listens for progress lines sent by a session's app call (M4 D) — a one-liner such as
-   * "waiting on the person" received from an app's intermediary. The manager attaches it to that
+   * "waiting on the person" received from an app's intermediary. The sessions module attaches it to that
    * session's tool card as running output. This layer does not know about the conversation — it
    * only announces.
    */
@@ -370,7 +370,7 @@ export class SessionAppsHub {
     return this.goneListeners.add(listener)
   }
 
-  /** Called by the manager when it deletes a session */
+  /** Called by the sessions module when it deletes a session */
   sessionGone(sessionId: string): void {
     this.opts.linked?.forget(sessionId)
     this.goneListeners.emit(sessionId)
@@ -496,7 +496,7 @@ export class SessionAppsHub {
    * rule as `refsFor`, asked the other way round so the answer can name what fails first: an app this
    * session is never given (`other-project`) before one it would be given but cannot be attached
    * (trust, then the app's own state). `session` is null for a session that gets no apps at all (one stood
-   * up by an app, manager `appsFor`). Every agent reaches its apps through Centralu's `app` tool (#2231), so
+   * up by an app, `SessionAppWiring.appsFor`). Every agent reaches its apps through Centralu's `app` tool (#2231), so
    * what the rule gives is what the agent can call, at once. A root app the Assistant may attach and has not
    * is reachable (#1205): its agent attaches it with an `app` call, and the person has nothing to do.
    */

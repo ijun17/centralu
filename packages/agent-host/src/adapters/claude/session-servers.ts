@@ -28,7 +28,7 @@ export class ClaudeServers {
   }
 
   /**
-   * All of this session's MCP servers. Only Centralu's (FR-11): everything its tools can see is exactly what the manager
+   * All of this session's MCP servers. Only Centralu's (FR-11): everything its tools can see is exactly what the sessions module
    * handed them. A server the person approved (`propose_mcp_server`) becomes an app in the user's own folder (A-7) and is
    * reached through `app` like any other; no server is ever loaded raw, and a server named `centralu` cannot replace this
    * one (#93).

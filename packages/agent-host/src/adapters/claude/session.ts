@@ -317,7 +317,7 @@ export class ClaudeSession implements SessionHandle {
       /*
        * **An exception from a process we ourselves closed is not a crash** (#157), as in the clean-exit branch. After a
        * stopped turn (`error_during_execution`) a settings change ends the old CLI with an error result, which the SDK
-       * throws ("Claude Code returned an error result: …"); as adapter_crashed, the manager would close the new process.
+       * throws ("Claude Code returned an error result: …"); as adapter_crashed, the sessions module would close the new process.
        */
       if (this.closed) return
       /*
@@ -787,7 +787,7 @@ export class ClaudeSession implements SessionHandle {
      * A message left in the queue follows the same rule (symmetric with the codex adapter's
      * compact queue — matched after the 2026-09-02 loss incident). Once the generator sees
      * `closed` and exits, nothing left here is ever read by anyone — and because the UI already
-     * shows it as sent (the manager records it first), dropping it silently would quietly create
+     * shows it as sent (the sessions module records it first), dropping it silently would quietly create
      * a "sent, but the agent never read it" state.
      */
     // A turn waiting out its delay after the sign-in race (#353) holds messages the same way

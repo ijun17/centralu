@@ -5,7 +5,7 @@ import { ReverseCallTable } from './reverse-calls.js'
 import { runCleanups } from './links-world.test-helpers.js'
 
 /**
- * The reverse direction (#550, docs/plans/remote-hub.md §12.7): a hub offers itself to a linked machine. Real hosts in one process, each with its own store, session manager, RPC handler
+ * The reverse direction (#550, docs/plans/remote-hub.md §12.7): a hub offers itself to a linked machine. Real hosts in one process, each with its own store, sessions module, RPC handler
  * and server, wired as main.ts wires them; only the transport is loopback instead of ssh.
  */
 

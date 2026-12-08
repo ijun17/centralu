@@ -21,7 +21,7 @@ export type HandoffNotesHost = Pick<SessionCore, 'adapters' | 'meta' | 'store'> 
 /**
  * A handoff's note as the sessions meet it (#102, #106, #142, #738): written from a dead agent's record or a living agent's
  * answer into the data folder, the folder a successor may read it from, the sweep of notes nobody owns, and the live session
- * that took over. What it reaches of the manager is `HandoffNotesHost`.
+ * that took over. What it reaches of the sessions is `HandoffNotesHost`.
  */
 export class HandoffNotes {
   constructor(private readonly host: HandoffNotesHost) {}

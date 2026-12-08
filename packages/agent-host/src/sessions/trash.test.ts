@@ -131,7 +131,7 @@ describe('deleting all archived sessions', () => {
  * for good only after the person's card (trash-commands.test.ts); `sessions archive` only moves a session to the archive,
  * and nothing in it is destroyed. This holds it three ways: no other agent tool's action,
  * broker tool or host capability is named for it, those five are commands of the Assistant's `centralu` tool alone, and no
- * code outside the RPC handler calls the manager's purge.
+ * code outside the RPC handler calls the archive's purge.
  */
 const ASSISTANT_TRASH_COMMANDS = ['list_archive', 'restore_subagent_steps', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived']
 const TRASH_VERB = /archive|trash|purge|delete_session|restore_session|subagent_steps|empty/i

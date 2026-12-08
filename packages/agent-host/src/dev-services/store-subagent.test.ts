@@ -32,7 +32,7 @@ const KEEP_ALL = { projectId: 'p1', projectName: 'p1', projectPath: '/tmp/p1', r
 const AGENT = 'toolu_agent'
 const OUTPUT = `${'match\n'.repeat(100)}the conclusion is at the end`
 
-/** One subagent's work, as the manager stores it */
+/** One subagent's work, as the sessions module stores it */
 const steps = (s: Store, sessionId = 's1', parent = AGENT) => [
   s.messages.appendSubagentMessage(sessionId, parent, { role: 'assistant', kind: 'reasoning', payload: { type: 'reasoning_delta', sessionId, text: 'look at the zebracorn tests' }, ts: 1 }),
   s.messages.appendSubagentMessage(sessionId, parent, {

@@ -19,8 +19,7 @@ export type MergeChecksHost = Pick<SessionCore, 'emit' | 'meta' | 'writeSession'
 
 /**
  * Whether a project's worktree branches have landed on its trunk (#69, #76): by local git, else by the branch's PR
- * where gh is installed, and the checks nobody awaits that a leaving host ends (#368). Moved out of the session
- * manager as it was (#428); what it reaches of the manager is `MergeChecksHost`.
+ * where gh is installed, and the checks nobody awaits that a leaving host ends (#368). What it reaches of the sessions is `MergeChecksHost`.
  */
 type PrLookup = (projectCwd: string, branch: string, signal?: AbortSignal) => Promise<BranchPr | 'unavailable' | null>
 
@@ -34,8 +33,8 @@ export class MergeChecks {
 
   /**
    * **The merge checks nobody awaits, so `disposeAll` can end them** (#368). Started at startup and on every project refresh,
-   * each runs git, and gh where it is installed, in the project's folder. They must not outlive the manager: a test that
-   * disposes a manager and removes its temporary project right away would meet a gh still running in that folder, which Windows
+   * each runs git, and gh where it is installed, in the project's folder. They must not outlive the sessions module: a test that
+   * disposes the sessions module and removes its temporary project right away would meet a gh still running in that folder, which Windows
    * refuses to remove (EPERM on windows-2022, #368). `disposeAll` aborts the checks and waits for them: an aborted
    * `gitBranchPr` ends gh with the processes it started and returns once gh has exited, and a check stops at its next session
    * once it has begun, so what is left to wait for is at most one git read (its own 10 s limit). A `prLookup` swapped in by a

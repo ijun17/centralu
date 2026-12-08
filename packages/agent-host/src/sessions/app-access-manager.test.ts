@@ -12,7 +12,7 @@ import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../apps/session-ap
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 
 /**
- * Another project's app tools through the manager (#371 part A, #1141) — the sharing RPC, and Centralu's `app` tool as a
+ * Another project's app tools through the sessions module (#371 part A, #1141) — the sharing RPC, and Centralu's `app` tool as a
  * session's agent calls it (`runCentraluTool`, the stdio bridge's door; Claude's in-process server runs the same
  * function): `find` reaches an app, `call` runs its tools, on every CLI at once with nothing restarted (#2231). Beta is a
  * project that is an app (its root app `board`) and holds an inner app `secret`. A real store, real trust and a real app;
@@ -34,7 +34,7 @@ class CapturingAdapter extends BaseAdapter {
   override descriptor = { name: 'x', label: 'X', mark: 'X', install: 'x', login: 'x' }
   /** The apps each session had when its tool started, read inside the start as a real adapter reads them (its instructions name an app's help, #957) */
   startServers = new Map<string, string[] | undefined>()
-  /** The next start throws, after the manager has built the session's apps */
+  /** The next start throws, after the sessions module has built the session's apps */
   failNext = false
   failedId = ''
   protected override handle(opts: CreateSessionOpts) {

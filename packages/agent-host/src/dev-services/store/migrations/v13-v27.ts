@@ -65,7 +65,7 @@ export class StepsV13ToV27 extends MigrationRange {
            * project's path. Assistant rows (no project, no worktree) stay NULL — resolving
            * them here would mean calling `assistantHome()`, which creates a directory, and
            * a migration that touches the user's home on every open is how `pnpm verify` once
-           * blocked the real data move (see data-dir.ts). The manager fills those in the first
+           * blocked the real data move (see data-dir.ts). The sessions module fills those in the first
            * time it actually needs the path, and from then on they are stored too.
            */
           const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(sessions)`).all()
@@ -314,11 +314,11 @@ export class StepsV13ToV27 extends MigrationRange {
           /*
            * The worktree manager's place, and the trunk (#76).
            *
-           * **Why hang this off the project.** Until now, being the manager was purely
-           * relational — having a worktree child made a session the manager. That rule had the
+           * **Why hang this off the project.** Until now, being the worktree manager was purely
+           * relational — having a worktree child made a session the worktree manager. That rule had the
            * merit that a marker and a link could never disagree, but it also meant a manager
            * could not exist before it had a child: the first branch always had to be chosen by
-           * a person alone, and the manager's suggestion feature only became useful from the
+           * a person alone, and the worktree manager's suggestion feature only became useful from the
            * second branch onward.
            *
            * Instead of a marker column on the session, **the project points at its manager.**
@@ -327,7 +327,7 @@ export class StepsV13ToV27 extends MigrationRange {
            * is gone or archived, it counts as absent — reading a broken link as "no manager"
            * is safer than holding on to a ghost.
            *
-           * Why baseBranch lives alongside it: the trunk is a property of the manager, and a
+           * Why baseBranch lives alongside it: the trunk is a property of the worktree manager, and a
            * project has one manager, so the two belong in the same place. This one value
            * settles three questions at once — where a branch forks from, where it merges to,
            * and what "merged" is measured against.

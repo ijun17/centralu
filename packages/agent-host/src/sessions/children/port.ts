@@ -10,5 +10,5 @@ export type SessionChildren = {
   readonly children: Pick<ChildOwnership, 'turnEnded' | 'noteContinuedCut' | 'dropContinuedCut' | 'forgetHandedOver' | 'moveOwner'>
 }
 
-/** What the module is built from: the session manager's members the start reaches, read when used */
+/** What the module is built from: the sessions' members the start reaches, read when used */
 export type ChildrenDeps = { readonly host: AgentStartFlowHost }

@@ -13,7 +13,7 @@ import { flowAnswer, command } from './command.js'
 
 /*
  * Projects: making and adding them, their trust, and reading one's files and git. The card is the permission for a new
- * project (#515, #1220): the manager makes or registers nothing until the person approves, so an instruction carried in
+ * project (#515, #1220): the sessions module makes or registers nothing until the person approves, so an instruction carried in
  * through a session read or search reaches, at most, a card with the full path on it.
  */
 

@@ -29,7 +29,7 @@ function liveOf(events: NormalizedEvent[]) {
   return last && last.type === 'background_tasks' ? last.live : undefined
 }
 
-/** Whether the manager would call the session idle with this live set (the rule the sleeper and #297 read) */
+/** Whether the sessions module would call the session idle with this live set (the rule the sleeper and #297 read) */
 const idleWith = (live: unknown[]) =>
   sessionIdle({ state: 'waiting_input', pendingApproval: null, pendingQuestions: [], backgroundTasks: live as never }, { running: true, reportsBackground: true }).idle
 

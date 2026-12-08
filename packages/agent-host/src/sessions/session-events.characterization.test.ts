@@ -1,6 +1,6 @@
 /**
  * What `SessionEvents.onEvent` does, as its host sees it: every member of `SessionEventsHost` it calls, with what it passes,
- * and every event it emits, in order, for a corpus of event sequences through a real manager over the fake adapter. The log
+ * and every event it emits, in order, for a corpus of event sequences through a whole host over the fake adapter. The log
  * names nothing private to `SessionEvents`, so it holds across a reshaping of its implementation: a reordered call, a call
  * dropped or added, or an emitted event that differs, changes the file it is compared with.
  */
@@ -187,7 +187,7 @@ describe('SessionEvents.onEvent as its host sees it', () => {
   })
 
   /*
-   * The state below is set straight on the manager's parts (not through the recording host): what another module of the manager
+   * The state below is set straight on the sessions' parts (not through the recording host): what another part of the sessions
    * would have set before the event, so the log holds only what `onEvent` does with it
    */
   it('keeps what it does with a call waiting on the turn, a compaction, events of a session not made yet, and the context estimate', async () => {

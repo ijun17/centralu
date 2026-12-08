@@ -53,7 +53,7 @@ function answering(h: CrossHandle) {
 }
 
 /**
- * The host's mail on the world's manager, its clock the test's: a card's notice is mail (docs/plans/mailbox.md §10.6.4), given when the test runs the
+ * The host's mail on the world's host, its clock the test's: a card's notice is mail (docs/plans/mailbox.md §10.6.4), given when the test runs the
  * delivery for its receiver (`deliver`)
  */
 function mailOn(w: CrossWorld) {

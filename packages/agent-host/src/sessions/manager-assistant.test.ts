@@ -639,7 +639,7 @@ describe('the Assistant', () => {
 
   /**
    * There is no project boundary in its sight. This is a property that must remain after the
-   * project stage was removed, and reintroducing a boundary would get caught here — the manager's
+   * project stage was removed, and reintroducing a boundary would get caught here — the sessions module's
    * (#69) childrenOf is the only narrowing that exists.
    */
   it('listing and directing cross project boundaries', async () => {
@@ -879,7 +879,7 @@ describe('after the control app was removed (#372)', () => {
  * A coordinator session (#80/#81): nothing creates one since the control app went (#372); the ones older builds made
  * (a task's foreman) are still in people's stores and must keep working when opened. Its clipped sight went with the
  * tool profiles: it is an ordinary session to the role table. Each case
- * plants one the way an older build left it, opens the store with a fresh manager, and wakes it.
+ * plants one the way an older build left it, opens the store with a fresh host, and wakes it.
  */
 describe('coordinator sessions an older build left — an ordinary session now (#80/#81, #372)', () => {
   async function oldCoordinator(o: { name: string; memberSessionIds: string[]; roleAppend: string; appId?: string }): Promise<SessionInfo> {

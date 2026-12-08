@@ -12,7 +12,7 @@ import { PARENT, contextFor, world as toolsWorld } from '../tools/tools.test-hel
 /**
  * A project's app used from another machine (#1938, docs/plans/remote-hub.md §13): a hub's session finds, attaches and
  * calls a machine's project's root app, which runs and is recorded on the machine. Real hosts in one process, each with its own
- * store, session manager, app runtime, RPC handler and server, wired as main.ts wires them; only the transport is loopback.
+ * store, sessions module, app runtime, RPC handler and server, wired as the assembly wires them; only the transport is loopback.
  */
 
 afterEach(runCleanups)

@@ -99,7 +99,7 @@ export type ExternalConversationsHost = {
 /**
  * The conversations a tool keeps on its own side (#28, FR-10): the list of them in a folder, which session holds one, whether
  * one is gone, and the turns taken there outside Centralu, imported at creation and caught up at a wake. What it reaches of the
- * manager is `ExternalConversationsHost`.
+ * sessions is `ExternalConversationsHost`.
  */
 export class ExternalConversations {
   constructor(private readonly host: ExternalConversationsHost) {}

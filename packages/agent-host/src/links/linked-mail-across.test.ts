@@ -8,7 +8,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 
 /**
  * Mail across linked machines, every session to every session (#2067 items 2 and 3, docs/plans/linked-mail.md §5 to
- * §8): delivery both ways by a session's id, replies, receipts back, a notice passed on, and the refusals. Two real hosts in one process, each with its own store, manager, mail and server, linked over a
+ * §8): delivery both ways by a session's id, replies, receipts back, a notice passed on, and the refusals. Two real hosts in one process, each with its own store, sessions module, mail and server, linked over a
  * loopback socket; the hub's asks switch for the machine stays off throughout, as mail no longer reads it.
  */
 

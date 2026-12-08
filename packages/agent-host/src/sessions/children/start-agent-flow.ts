@@ -41,7 +41,7 @@ export type AgentStartFlowHost = AgentChoicesHost &
 
 /**
  * start_agent (#561, #686): the setup and the child's start, with no card (owner 12-06: starting a child asks nothing).
- * What it reaches of the manager is `AgentStartFlowHost`.
+ * What it reaches of the sessions is `AgentStartFlowHost`.
  */
 export class AgentStartFlow {
   /** A child's worktree branch, and its model and effort checked (agent-choices.ts) */

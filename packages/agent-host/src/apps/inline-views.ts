@@ -69,7 +69,7 @@ export type InlineViewsDeps = {
   rt: ExternalApps
   views: ViewHost
   hub: SessionAppsHub
-  /** The path an event is emitted through — on the host, the manager's record and broadcast (`SessionAppWiring.recordAppView`) */
+  /** The path an event is emitted through — on the host, the sessions module's record and broadcast (`SessionAppWiring.recordAppView`) */
   emit: (e: AppViewEvent) => void
   log?: (line: string) => void
   limits?: Partial<InlineLimits>
@@ -471,8 +471,8 @@ function resultViewUri(result: CallToolResult): string | null {
 }
 
 /**
- * The host's seam, wired by main.ts and the tests with the same function: listens for calls on the manager's own attachment
- * (hub) and emits events through the manager's record and broadcast path (`mgr.apps`, session-app-wiring.ts). Call it after the
+ * The host's seam, wired by main.ts and the tests with the same function: listens for calls on the sessions module's own attachment
+ * (hub) and emits events through the sessions module's record and broadcast path (`mgr.apps`, session-app-wiring.ts). Call it after the
  * runtime was attached (`attachRuntime`)
  */
 export function attachInlineViews(

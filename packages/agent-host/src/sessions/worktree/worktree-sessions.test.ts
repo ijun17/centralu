@@ -19,7 +19,7 @@ const workspaceOf = (trusted: boolean): WorktreeHost['workspace'] => (_p, folder
 /*
  * The worktree code over a host it reaches only through `WorktreeHost` (#428): the refusals before anything is checked
  * out, and which sessions a cleanup under way holds still. Checking out, setting up and cleaning up are covered over
- * the real manager (manager-worktree.test.ts, worktree sessions).
+ * a whole host (manager-worktree.test.ts, worktree sessions).
  */
 
 let root: string
@@ -63,7 +63,7 @@ describe('before anything is checked out', () => {
   it("an untrusted project's repository is not checked out, and an asking session's auto is not asked to open that (#2643)", async () => {
     const dir = repo('untrusted')
     const asked: string[] = []
-    // The manager's gate over this test's store, which has no project p1 registered: not trusted
+    // The projects' trust gate over this test's store, which has no project p1 registered: not trusted
     const registry = registryOver({ store, registryTexts: REGISTRY_TEXTS, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never, () => ({ atAdoptedFolder: () => false }))
     const wt = new WorktreeSessions(hostWith({
       workspace: workspaceOf(false),

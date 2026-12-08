@@ -19,7 +19,7 @@ import { bridgePath } from '../bridge-path.js'
 
 /**
  * Tests the stdio bridge Codex and ACP agents reach Centralu through, **as a whole bridge**, for apps (#2231) — a real bridge
- * process, a real host WS server, a real manager, runtime and app. In Codex's spot, the test itself stands in and speaks MCP
+ * process, a real host WS server, a real host, runtime and app. In Codex's spot, the test itself stands in and speaks MCP
  * over stdio.
  *
  * Why Codex itself is not used: what is checked is what happens once Codex starts this bridge and sends tools/list and
@@ -59,7 +59,7 @@ class NullAdapter implements AgentAdapter {
 }
 
 const TOKEN = 'bridge-test-token-0123'
-/** What the manager handed the adapter to start each session's bridge with */
+/** What the sessions module handed the adapter to start each session's bridge with */
 const handedBridge = new Map<string, { url: string; token: string }>()
 let root = ''
 let store: Store

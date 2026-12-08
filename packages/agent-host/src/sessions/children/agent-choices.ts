@@ -10,7 +10,7 @@ import type { ToolQueries } from '../tool-queries.js'
 import { agentBranch } from '../start-agent.js'
 import { START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
 
-/** What the choices read of the session manager */
+/** What the choices read of the sessions */
 export type AgentChoicesHost = Pick<SessionCore, 'adapters'> &
   Pick<ToolQueries, 'modelsWithin'> &
   Pick<ProjectFiles, 'workspace'> &
@@ -18,8 +18,8 @@ export type AgentChoicesHost = Pick<SessionCore, 'adapters'> &
 
 /**
  * What a started agent is made with, checked before it starts (#561, #660): the worktree branch it gets, and a model
- * or effort the caller named, against what its tool offers. Moved out of `AgentStartFlow` as it was (#428); what it
- * reaches of the manager is `AgentChoicesHost`.
+ * or effort the caller named, against what its tool offers. What it
+ * reaches of the sessions is `AgentChoicesHost`.
  */
 export class AgentChoices {
   constructor(private readonly host: AgentChoicesHost) {}

@@ -10,7 +10,7 @@ import { cleanups, folder } from '../links/links-world.test-helpers.js'
 
 /**
  * A host's app runtime for the tests of a project's app used from another machine (#1938), wired into its session
- * manager as main.ts wires it: the runtime over the store's projects, and the linked apps a session reaches beside them.
+ * sessions module as the assembly wires it: the runtime over the store's projects, and the linked apps a session reaches beside them.
  * Its hosts (`appsPeers`) and the answers to the other side are wired by `machineHost` / `hubHost`.
  */
 export function hostApps(store: Store, mgr: Host) {

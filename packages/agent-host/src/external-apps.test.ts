@@ -15,7 +15,7 @@ import { createRpcHandler } from './rpc.js'
  * The external app RPC door (M4 A) — observed from the exact spot the webview actually knocks on.
  *
  * The runtime tests (apps/external/*.test.ts) run against a fake project list. Here, a real store
- * and manager are wired in, to check that the path where trust **is written to the store and the
+ * and the sessions module are wired in, to check that the path where trust **is written to the store and the
  * runtime reads it back** is actually connected — both sides can be green on their own while the
  * wire between them is broken.
  */

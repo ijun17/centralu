@@ -183,7 +183,7 @@ describe('projects', () => {
  * When project trust reaches a session (M4 decision 3, #92).
  *
  * A repository's files (.claude/, .codex/) are read once when the tool process starts. So the
- * manager passes along the trust value **at the moment the session is launched**, and changing
+ * sessions module passes along the trust value **at the moment the session is launched**, and changing
  * trust afterward does not swap out a running process — it takes effect the next time one starts.
  */
 describe('project trust → session (#92)', () => {
@@ -288,7 +288,7 @@ describe('reordering within a project does not disturb the global order', () => 
       ((await rpc('agents.createSession', { projectId: p1.id, cwd: p1.path, tool: 'claude' })) as { id: string }).id
     const a1 = await mk()
     const a2 = await mk()
-    // What a module reaching the manager's sessions holds, taken before the reorder
+    // What a module reaching the sessions holds, taken before the reorder
     const held = mgr.table.meta
 
     mgr.layout.reorderSessions(p1.id, [a2, a1])

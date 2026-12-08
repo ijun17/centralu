@@ -10,7 +10,7 @@ import { SLOW, eventually } from '../../../../tooling/test-timing.js'
  * Mail from a session a hub started on a linked machine to the session there that started it (#2067 item 1,
  * docs/plans/linked-mail.md §3): `parent` reaches the hub over the link the hub opened, the hub writes the message, and a
  * send the link refuses is written nowhere, so the same text may be sent again. Two real hosts in one process, each with
- * its own store, manager, mail and server, linked over a loopback socket.
+ * its own store, sessions module, mail and server, linked over a loopback socket.
  */
 
 afterEach(runCleanups)

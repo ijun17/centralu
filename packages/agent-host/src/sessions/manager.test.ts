@@ -48,7 +48,7 @@ describe('registry defaults', () => {
     expect(emptyManager.table.listSessions()).toEqual([])
   })
 
-  it('runs with a third adapter without changing manager code', async () => {
+  it('runs with a third adapter without changing the sessions module', async () => {
     const third = new FakeAdapter()
     third.tool = 'fixture-agent'
     third.descriptor = { ...third.descriptor, name: third.tool, label: 'Fixture agent' }
@@ -76,7 +76,7 @@ describe('session lifecycle', () => {
     await rpc('agents.send', { sessionId: live.id, text: 'hi' })
     expect((store.sessions.listSessions().find((s) => s.id === live.id)!).state).toBe('working')
 
-    // Restart the host — create a new manager with the same store (there is not a single process).
+    // Restart the host — make a new host with the same store (there is not a single process).
     const restarted = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
     const after = (await createRpcHandler(restarted, new Map<ToolName, AgentAdapter>([['claude', adapter]]))('sessions.list', {})) as {
       id: string
@@ -103,7 +103,7 @@ describe('session lifecycle', () => {
     // The tool answers as the turn ends — the only moment this app receives this value.
     adapter.handleOf(s.id)!.emitContext(168_000, 200_000)
 
-    // Restart the host — create a new manager with the same store (everything that was in memory is gone).
+    // Restart the host — make a new host with the same store (everything that was in memory is gone).
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
     const restarted = testHost(store, adapters, () => {})
     const after = (await createRpcHandler(restarted, adapters)('sessions.list', {})) as SessionInfo[]

@@ -14,5 +14,5 @@ export type SessionCards = {
   readonly approvalRules: Pick<ApprovalRules, 'rulesFor' | 'rememberAlways' | 'listApprovalRules' | 'deleteApprovalRule'>
 }
 
-/** What the module is built from: the session manager's members it reaches, read when used */
+/** What the module is built from: the sessions' members it reaches, read when used */
 export type CardsDeps = { readonly host: HostCardsHost & ApprovalRulesHost }

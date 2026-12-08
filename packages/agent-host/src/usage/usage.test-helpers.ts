@@ -1,4 +1,4 @@
-/* What a test outside usage builds or reads of it without a manager: the values its front door gives the host through `wire()` */
+/* What a test outside usage builds or reads of it without a whole host: the values its front door gives the host through `wire()` */
 
 export { CacheLedger } from './cache-ledger.js'
 import { addRow, tokensOf } from './usage-history.js'

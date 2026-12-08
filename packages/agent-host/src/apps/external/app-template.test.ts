@@ -263,7 +263,7 @@ describe('the helper', () => {
 /**
  * The helper that starts a session (M4 D-1, design §7) — the path from the template's `centralu.agent()` to the desk, and
  * `centralu.answers()` reading the replies to the app's mail. The body of it (a session and its mail) is the host's core's
- * job, so here a fake host receives it instead; the session side runs with a real manager in sessions/app-mail.test.ts.
+ * job, so here a fake host receives it instead; the session side runs with a whole host in sessions/app-mail.test.ts.
  */
 describe('centralu.agent (D-1)', () => {
   const asker = (id: string, uses: unknown) => {

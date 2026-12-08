@@ -72,7 +72,7 @@ async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) 
   state.instances.length = 0
   events = []
   handle = await new CodexAdapter({ git: NO_GIT }).createSession(
-    // A project's app only attaches in a trusted project (decision 4) — matching what the manager passes, this session belongs to a trusted project
+    // A project's app only attaches in a trusted project (decision 4) — matching what the sessions module passes, this session belongs to a trusted project
     { sessionId: key.id, cwd: '/tmp', permissionPreset: 'ask', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluBridge: BRIDGE, ...over },
     (e) => events.push(e),
   )

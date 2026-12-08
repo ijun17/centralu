@@ -126,7 +126,7 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
 
   /*
    * Merely receiving the bridge (Centralu tools) does not turn off AGENTS.md (#152). It used
-   * to load `project_doc_max_bytes: 0` whenever the bridge was present, so the manager and the
+   * to load `project_doc_max_bytes: 0` whenever the bridge was present, so the sessions module and the
    * session that creates the worktree lost AGENTS.md even in a trusted project.
    */
   it('a project session that receives the bridge (the reader set of an ordinary session, the session that builds an app) follows trust just like a worker — both start and resume', async () => {
