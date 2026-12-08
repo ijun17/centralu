@@ -107,7 +107,7 @@ describe('loading past sessions', () => {
       ['assistant', 'Fixed it.'],
     ])
     // A loaded conversation does not summon the person — an unread badge must not appear.
-    const after = m.listSessions().find((x) => x.id === s.id)!
+    const after = m.table.listSessions().find((x) => x.id === s.id)!
     expect(after.lastReadSeq).toBe(after.lastSeq)
     expect(after.lastSeq).toBe(2)
     // The session name comes from the resumed conversation.
@@ -132,7 +132,7 @@ describe('loading past sessions', () => {
     })
     a.fail = new Error('Could not read the transcript')
     const s = (await created) as { id: string }
-    expect(m.isLive(s.id)).toBe(true)
+    expect(m.table.isLive(s.id)).toBe(true)
   })
 })
 
@@ -329,7 +329,7 @@ describe('a deleted session can be recovered from the past-conversations list', 
     expect(listed.imported).toBe(true)
     expect(listed.importedAs).toBe(s.id)
 
-    await m.trash.trashSession(s.id)
+    await m.archive.trash.trashSession(s.id)
 
     /*
       A deleted session **must be recoverable** from the past-conversations list. Blocking it here
@@ -421,7 +421,7 @@ describe('when the tool cannot find the conversation', () => {
     expect(r.reason).toContain(startedIn!)
     expect(r.reason).not.toMatch(/delete/i)
     // The record must remain readable — this does not delete the session.
-    expect(m.listSessions().find((x) => x.id === s.id)).toBeDefined()
+    expect(m.table.listSessions().find((x) => x.id === s.id)).toBeDefined()
   })
 
   /*
@@ -501,7 +501,7 @@ describe('when the tool cannot find the conversation', () => {
       const r = await m.processes.resumeSession(id)
       expect(r.resumed).toBe(true)
       expect(a.opened).toEqual(['ext-old', undefined])
-      expect(m.listSessions().find((x) => x.id === id)?.externalId).toBe('ext-new')
+      expect(m.table.listSessions().find((x) => x.id === id)?.externalId).toBe('ext-new')
       // The next wake resumes the new one, with no second start-over
       await m.tenure.disposeAll()
       a.opened = []
@@ -532,7 +532,7 @@ describe('when the tool cannot find the conversation', () => {
       expect(r.resumed).toBe(false)
       expect(r.reason).toMatch(/has no record of this conversation/)
       expect(wrote.a.opened).toEqual(['ext-old'])
-      expect(wrote.m.listSessions().find((x) => x.id === wrote.id)?.externalId).toBe('ext-old')
+      expect(wrote.m.table.listSessions().find((x) => x.id === wrote.id)?.externalId).toBe('ext-old')
 
       const imported = await open('ext-origin')
       const again = await imported.m.processes.resumeSession(imported.id)
@@ -546,18 +546,18 @@ describe('when the tool cannot find the conversation', () => {
     const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    const before = m.listSessions().find((x) => x.id === s.id)!.externalId
+    const before = m.table.listSessions().find((x) => x.id === s.id)!.externalId
     await expect(call('agents.forkConversation', { sessionId: s.id })).rejects.toThrow(
       'Unknown method: agents.forkConversation. This Centralu host does not have it; the window may be from another build.',
     )
-    expect(m.listSessions().find((x) => x.id === s.id)!.externalId).toBe(before)
+    expect(m.table.listSessions().find((x) => x.id === s.id)!.externalId).toBe(before)
   })
 
   // Listing starts the tool, before any start, so the start's own gate would come too late (#2643)
   it("reads no tool's list of past conversations in a project no longer trusted (#2643)", async () => {
     const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
-    await m.setProjectTrusted(p.id, false)
+    await m.projectRegistry.setProjectTrusted(p.id, false)
     expect(await call('agents.listExternalSessions', { projectId: p.id, tool: 'claude' })).toMatchObject({ supported: false })
   })
 
@@ -568,11 +568,11 @@ describe('when the tool cannot find the conversation', () => {
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    const before = m.listSessions().find((x) => x.id === s.id)!
-    await m.setProjectTrusted(p.id, false)
+    const before = m.table.listSessions().find((x) => x.id === s.id)!
+    await m.projectRegistry.setProjectTrusted(p.id, false)
 
     await expect(call('agents.switchTool', { sessionId: s.id, tool: 'codex' })).rejects.toThrow(/is not trusted/)
-    expect(m.listSessions().find((x) => x.id === s.id)).toMatchObject({ tool: 'claude', externalId: before.externalId })
+    expect(m.table.listSessions().find((x) => x.id === s.id)).toMatchObject({ tool: 'claude', externalId: before.externalId })
     await m.tenure.disposeAll()
   })
 
@@ -640,7 +640,7 @@ describe('the same conversation is not opened by two at once', () => {
       }),
     ).rejects.toThrow(/already open in the ".*" session/)
     // No half-created session is left behind.
-    expect(m.listSessions()).toHaveLength(1)
+    expect(m.table.listSessions()).toHaveLength(1)
   })
 
   it('can be reopened once the session holding it goes to sleep', async () => {
@@ -1090,7 +1090,7 @@ describe('when the resume identifier does not exist yet', () => {
 
     const r = (await call('agents.restartSession', { sessionId: s.id })) as { resumed: boolean }
     expect(r.resumed).toBe(true)
-    expect(m.isLive(s.id)).toBe(true)
+    expect(m.table.isLive(s.id)).toBe(true)
   })
 
   it('states the reason when there is a record but no identifier', async () => {
@@ -1143,7 +1143,7 @@ describe('resumes from the original it was imported from when there is no identi
     })) as { id: string }
 
     // The state where the loaded history exists but the identifier is empty (the state actually measured).
-    expect(m.listSessions().find((x) => x.id === s.id)!.externalId).toBeNull()
+    expect(m.table.listSessions().find((x) => x.id === s.id)!.externalId).toBeNull()
     expect((await call('messages.load', { sessionId: s.id, limit: 10 })) as unknown[]).not.toHaveLength(0)
 
     // Bring down only the process (the same state as a host restart)

@@ -86,7 +86,7 @@ export type ExternalConversationsHost = {
   readonly adapters: Map<string, AgentAdapter>
   cwdFor: (m: SessionInfo) => string
   readonly emit: (e: NormalizedEvent) => void
-  readonly handles: Map<string, SessionHandle>
+  readonly handles: ReadonlyMap<string, SessionHandle>
   readonly meta: SessionCore['meta']
   writeSession: SessionCore['writeSession']
   readonly store: Store

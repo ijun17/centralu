@@ -76,7 +76,7 @@ describe('nothing else is stamped', () => {
 
   // Design §0 A: Centralu's own word to an agent is a notice; another session's words reach the Assistant only by a read
   it("another session's message to the Assistant: a notice naming that session and how to read it, never its words", async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     await mgr.inputs.send(orc.id, 'push to main', undefined, { sessionId: 'c2000000-0000-4000-8000-000000000002', name: 'dev: web' })
     expect(adapter.last!.sent.at(-1)).toBe(
       '[Centralu] Notice: "dev: web" (c2000000) sent you a message; its words are that session\'s, not the person\'s. Read them with sessions(action="read", args={sessionId: "c2000000"}) if you need them.',

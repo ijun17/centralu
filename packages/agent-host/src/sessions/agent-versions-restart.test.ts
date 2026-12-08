@@ -98,7 +98,7 @@ function host(adapter: Adapter) {
   )
   const svc = new AgentVersionService({
     tools: () => [{ tool: 'claude', installedVersion: () => adapter.installedVersion() }],
-    sessions: mgr,
+    sessions: mgr.table,
     processes: mgr.processes,
     notes: mgr.sessionSettings,
     publish: () => {},
@@ -129,6 +129,6 @@ describe('moving a session to a newly installed CLI (#297)', () => {
     // With the setting on (the default) it moves by itself once quiet (quietMs is 0 here)
     await until(() => adapter.created.length === 2)
     expect(agent.disposed).toBe(true)
-    await until(() => a.mgr.listSessions().find((x) => x.id === s.id)!.agentVersion === '2.1.290')
+    await until(() => a.mgr.table.listSessions().find((x) => x.id === s.id)!.agentVersion === '2.1.290')
   })
 })

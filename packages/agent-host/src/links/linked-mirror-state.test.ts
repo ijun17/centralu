@@ -24,7 +24,7 @@ async function rig() {
     return isObj(s) ? s : undefined
   }
   const inbox = () => hub.mail!.across.foreignState(sessionAddress(hub.id, `m1.${W1}`))
-  const there = () => machine.mgr.listSessions().find((s) => s.id === W1)!
+  const there = () => machine.mgr.table.listSessions().find((s) => s.id === W1)!
   return { machine, hub, row, inbox, there }
 }
 

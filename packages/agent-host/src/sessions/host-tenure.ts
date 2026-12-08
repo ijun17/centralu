@@ -30,7 +30,7 @@ import { quittingNow } from '../kernel/tool-answers.js'
  * What the host's tenure reaches of the session manager (#1143), typed as the manager declares each member. The manager builds it with
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type HostTenureHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'putSession' | 'store'> & { readonly children: Pick<SessionChildren['children'], 'turnEnded' | 'noteContinuedCut' | 'dropContinuedCut'> } &
+export type HostTenureHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'putSession' | 'store'> & { readonly children: Pick<SessionChildren['children'], 'turnEnded' | 'noteContinuedCut' | 'dropContinuedCut'> } &
   Pick<SessionEventsHost, 'interruptions' | 'turnContinue'> &
   Pick<MailSessionsHost, 'events'> & {
     /** What the stops before this start left (the manager's constructor options) */
@@ -228,8 +228,10 @@ export class HostTenure {
     // Stamped after dispose finishes (see the comment on stampExternalSynced). Never stamped on a
     // crash — stamping the current time when the actual moment of death is unknown could swallow
     // whatever happened externally between death and discovery.
-    for (const id of this.host.handles.keys()) this.host.externals.stampExternalSynced(id)
-    this.host.handles.clear()
+    for (const id of [...this.host.handles.keys()]) {
+      this.host.externals.stampExternalSynced(id)
+      this.host.dropHandle(id)
+    }
   }
 
   /**

@@ -202,7 +202,7 @@ describe('on the session manager (#1492)', () => {
     h.finishTurn()
     return { id: s.id, h }
   }
-  const context = (id: string) => world.mgr.listSessions().find((s) => s.id === id)?.context
+  const context = (id: string) => world.mgr.table.listSessions().find((s) => s.id === id)?.context
   const request = (h: { emitEvent(e: NormalizedEvent): void }, id: string, size: number) =>
     h.emitEvent({
       type: 'usage_update',

@@ -1,7 +1,7 @@
 import { declare, ack, type Declaration } from '../../rpc/declare.js'
-import type { SessionInfo } from '@cc/protocol'
 import type { SessionTools } from '../../tools/session-tools.js'
 import type { SessionAssistant } from './port.js'
+import type { SessionTable } from '../session-core.js'
 import { HUB, INTERNAL } from '../../links/routes.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { servedTools } from '../../tools/runner.js'
@@ -13,20 +13,18 @@ type AssistantContext = {
   mgr: {
     readonly assistantSlot: Pick<
       SessionAssistant,
-      'mcpProposals' | 'resolveMcpProposal' | 'skillProposals' | 'resolveSkillProposal' | 'assistantSkills' | 'deleteAssistantSkill' | 'assistantPeek' | 'configureAssistant'
+      | 'mcpProposals' | 'resolveMcpProposal' | 'skillProposals' | 'resolveSkillProposal' | 'assistantSkills' | 'deleteAssistantSkill' | 'assistantPeek'
+      | 'configureAssistant' | 'assistant' | 'runCentraluTool'
     >
-    assistant: SessionAssistant['assistant']
-    runCentraluTool: SessionAssistant['runCentraluTool']
     readonly tools: Pick<SessionTools, 'roleOf' | 'standingOf'>
-    /** `SessionManager.listSessions`, typed here: manager.ts imports back into this module */
-    listSessions(): SessionInfo[]
+    readonly table: Pick<SessionTable, 'listSessions'>
   }
 }
 
 /** The Centralu tools the bridge offers a session (`assistant.tools`): its role's, nothing for a session that is not here */
 const sessionToolSchemas = (mgr: AssistantContext['mgr'], sessionId: string | undefined) => {
   const role = sessionId ? mgr.tools.roleOf(sessionId) : null
-  const m = sessionId ? mgr.listSessions().find((s) => s.id === sessionId) : undefined
+  const m = sessionId ? mgr.table.listSessions().find((s) => s.id === sessionId) : undefined
   return role ? servedTools(role, mgr.tools.standingOf(m ?? {})).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) : []
 }
 
@@ -80,7 +78,7 @@ export const DECLARATIONS: readonly Declaration<AssistantContext>[] = [
     rights: 'everyday',
     route: HUB,
     raw: true,
-    handler: async (_p: unknown, { mgr }) => mgr.assistant(),
+    handler: async (_p: unknown, { mgr }) => mgr.assistantSlot.assistant(),
   }),
   declare('assistant.peek', {
     rights: 'everyday',
@@ -102,7 +100,7 @@ export const DECLARATIONS: readonly Declaration<AssistantContext>[] = [
     rights: 'bridge',
     route: INTERNAL,
     handler: async ({ sessionId, name, args }, { mgr }) => {
-      return mgr.runCentraluTool(sessionId, name, args)
+      return mgr.assistantSlot.runCentraluTool(sessionId, name, args)
     },
   }),
 ]

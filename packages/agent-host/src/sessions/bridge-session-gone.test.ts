@@ -14,7 +14,7 @@ let cwd: string
 beforeEach(async () => {
   w = managerWorld()
   cwd = tempRoot('cc-bridge-gone-')
-  orc = await w.mgr.createSession({ projectId: null, cwd, tool: 'claude', permissionPreset: 'auto', kind: 'orchestrator' })
+  orc = await w.mgr.starts.createSession({ projectId: null, cwd, tool: 'claude', permissionPreset: 'auto', kind: 'orchestrator' })
 })
 afterEach(async () => {
   await w.mgr.tenure.disposeAll()
@@ -37,7 +37,7 @@ it('lists and runs the tools of a session the host holds', async () => {
 
 it('lists no tool and runs none for a session purged since its bridge started', async () => {
   const bridge = bridgeCalls(orc.id)
-  await w.mgr.trash.trashSession(orc.id)
+  await w.mgr.archive.trash.trashSession(orc.id)
   await w.mgr.archive.purgeSession(orc.id)
   expect(await bridge.tools()).toEqual([])
   await expect(bridge.run()).rejects.toThrow('This session is not here')

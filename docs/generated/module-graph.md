@@ -46,7 +46,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | sessions/remote | 5 |
 | assembly | sessions/worktree | 1 |
 | assembly | terminal | 4 |
-| assembly | updates | 12 |
+| assembly | updates | 10 |
 | assembly | usage | 2 |
 | assembly | window | 3 |
 | base/agents | base/kernel | 56 |
@@ -144,7 +144,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | window | 2 |
 | sessions | apps | 9 |
 | sessions | base/agents | 28 |
-| sessions | base/kernel | 26 |
+| sessions | base/kernel | 27 |
 | sessions | base/lifecycle | 15 |
 | sessions | base/link | 3 |
 | sessions | base/os | 4 |
@@ -185,7 +185,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/assistant | mcp | 2 |
 | sessions/assistant | preferences | 1 |
 | sessions/assistant | projects | 4 |
-| sessions/assistant | sessions | 10 |
+| sessions/assistant | sessions | 11 |
 | sessions/assistant | window | 1 |
 | sessions/cards | base/agents | 1 |
 | sessions/cards | base/kernel | 2 |
@@ -206,6 +206,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/context | base/lifecycle | 3 |
 | sessions/context | base/link | 1 |
 | sessions/context | base/store | 1 |
+| sessions/context | sessions | 1 |
 | sessions/context | window | 1 |
 | sessions/handoff | base/agents | 3 |
 | sessions/handoff | base/kernel | 5 |
@@ -311,7 +312,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | assembly | sessions | 28 |
 | module-front-door | assembly | sessions/remote | 4 |
 | module-front-door | assembly | terminal | 4 |
-| module-front-door | assembly | updates | 12 |
+| module-front-door | assembly | updates | 10 |
 | module-front-door | assembly | usage | 2 |
 | module-front-door | assembly | window | 5 |
 | module-front-door | base/agents | apps | 14 |
@@ -461,7 +462,7 @@ other's port is no cycle.
 | assembly | projects | 8 |
 | assembly | sessions | 39 |
 | assembly | terminal | 4 |
-| assembly | updates | 12 |
+| assembly | updates | 10 |
 | assembly | usage | 2 |
 | assembly | window | 3 |
 | base/agents | base/kernel | 56 |

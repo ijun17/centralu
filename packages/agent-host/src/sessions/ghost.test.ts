@@ -30,10 +30,10 @@ describe('session creation failure', () => {
 
     const project = (await mgr.projectRegistry.listProjects())[0]!
     await expect(
-      mgr.createSession({ projectId: project.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' }),
+      mgr.starts.createSession({ projectId: project.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' }),
     ).rejects.toThrow('Could not start')
 
-    expect(mgr.listSessions()).toHaveLength(0)
+    expect(mgr.table.listSessions()).toHaveLength(0)
     expect(store.sessions.listSessions()).toHaveLength(0)
     store.close()
   })
@@ -44,7 +44,7 @@ describe('session creation failure', () => {
     await trustedProject(mgr, tmpdir())
     const project = (await mgr.projectRegistry.listProjects())[0]!
     await expect(
-      mgr.createSession({ projectId: project.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' }),
+      mgr.starts.createSession({ projectId: project.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' }),
     ).rejects.toThrow('Native CLI binary')
     store.close()
   })

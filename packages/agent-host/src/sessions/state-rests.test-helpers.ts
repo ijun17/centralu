@@ -100,9 +100,9 @@ export function host() {
 export async function session() {
   const a = host()
   const project = await trustedProject(a.mgr, root)
-  const s = await a.mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+  const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
   const h = a.claude.handles.get(s.id)!
-  const info = () => a.mgr.listSessions().find((x) => x.id === s.id)!
-  const busy = () => hostBusy({ sessions: a.mgr.listSessions(), terminals: 0, commandRuns: 0 })
+  const info = () => a.mgr.table.listSessions().find((x) => x.id === s.id)!
+  const busy = () => hostBusy({ sessions: a.mgr.table.listSessions(), terminals: 0, commandRuns: 0 })
   return { ...a, s, h, info, busy }
 }

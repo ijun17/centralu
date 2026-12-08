@@ -389,7 +389,7 @@ const sleeperRef: { current?: SessionSleeper } = {}
 // A turn that found its tool signed out tells every window's tool line at once (tool-sign-ins.ts); the manager it asks is made below
 const signIns: ToolSignIns = new ToolSignIns(
   (e) => events.push(e),
-  (sessionId): ToolName | undefined => mgr.sessionInfo(sessionId)?.tool,
+  (sessionId): ToolName | undefined => mgr.table.sessionInfo(sessionId)?.tool,
 )
 /*
  * The manager is told the host's own address as a function: the bridge of an adapter that cannot
@@ -461,7 +461,7 @@ const projectNameHere = (id: string): string => store.projects.listProjects().fi
 const userAppAdoption = new UserAppAdoption({
   rt: externalApps,
   store,
-  sessionsMoved: (ids, projectId) => mgr.sessionsMovedToProject(ids, projectId),
+  sessionsMoved: (ids, projectId) => mgr.projectRegistry.sessionsMovedToProject(ids, projectId),
   changed: () => events.push({ type: 'projects_changed' }),
 })
 /*
@@ -473,7 +473,7 @@ mgr.mail.useMail(hostMailbox.hooks)
 // The person's side of the mailbox (design §8): the window reads and writes mail through the host's one mailbox
 const mailPerson = new MailPerson(hostMailbox.mailbox, store.mailbox, {
   session: personSessions((id) => {
-    const s = mgr.sessionInfo(id)
+    const s = mgr.table.sessionInfo(id)
     return s ? { name: s.name, state: s.state } : undefined
   }, hostMailbox),
   across: hostMailbox.across,
@@ -485,7 +485,7 @@ const terminals = new TerminalService(screens.push, ptyBroker ? brokerPtyModule(
 const commandRuns = new CommandRunner(screens.push)
 // The terminals and Run commands a linked hub's update ended come back (#1902), before any screen asks for them
 restartEnded(mgr.tenure.takeUpdateEnded(), {
-  projectFolders: new Set(store.projects.listProjects().map((p) => mgr.cwdOfProject(p.id))),
+  projectFolders: new Set(store.projects.listProjects().map((p) => mgr.projectRegistry.cwdOf(p.id))),
   terminals,
   runs: commandRuns,
   log: (line) => console.error(line),
@@ -529,13 +529,13 @@ const updates = hostUpdateService((status) => events.push({ type: 'update_status
   readAutoApply: autoApplyUpdates.read,
   writeAutoApply: autoApplyUpdates.write,
 })
-mgr.useUpdates(updates)
+mgr.updatesAsked.updates = updates
 /*
  * An agent's "Apply now" (#665): the windows are asked over the event stream and answer by RPC (update-apply.ts). The
  * server is made further down; it is only read once a call runs, after listen.
  */
 const updateApply = new UpdateApplyBroker({ push: (e) => events.push(e), windows: () => server.clientCount, status: () => updates.current() })
-mgr.useUpdateApply(updateApply)
+mgr.updatesAsked.updateApply = updateApply
 /*
  * The installed agent CLIs, and moving idle sessions onto them (#297). "Move idle sessions to a newly installed agent
  * CLI" is on unless the person turned it off (the owner's decision, 2026-10-05): a restart only happens when nothing in
@@ -545,7 +545,7 @@ const AUTO_APPLY_AGENT_VERSIONS_KEY = 'agents.autoApplyVersions'
 const autoApplyAgentVersions = flagSetting(store.settings, AUTO_APPLY_AGENT_VERSIONS_KEY, true)
 const agentVersions = new AgentVersionService({
   tools: () => [...adapters.values()].map((a) => ({ tool: a.tool, installedVersion: a.installedVersion?.bind(a) })),
-  sessions: mgr,
+  sessions: mgr.table,
   processes: mgr.processes,
   notes: mgr.sessionSettings,
   // Not listening yet: the first window asks
@@ -568,7 +568,7 @@ mgr.useVersionHint((tool) => agentVersions.installedNow(tool))
  */
 const SLEEP_AFTER_KEY = 'agents.sleepAfterMinutes'
 const sleeper = new SessionSleeper({
-  sessions: mgr,
+  sessions: mgr.table,
   processes: mgr.processes,
   canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep,
   readAfterMinutes: () => parseSleepSetting(store.settings.appSetting(SLEEP_AFTER_KEY)),
@@ -706,7 +706,7 @@ appsReverse(reverseCalls, {
     // The project a started agent works for: its parent's, from this hub's own record of it
     parentProject: (id) => {
       const parent = mgr.linkedHost.remoteAgentParent(id)
-      return parent ? mgr.sessionProject(parent) : null
+      return parent ? (mgr.table.sessionInfo(parent)?.projectId ?? null) : null
     },
     projectName: projectNameHere,
   }),
@@ -756,7 +756,7 @@ mgr.useLinkedReader((texts) => linkedSessions(() => links.all(), (method, params
 // The Assistant's list_machines reads the list Settings shows (#1220)
 mgr.useMachineList(() => links.list())
 // And changes them, behind the person's card where it matters (#1219)
-mgr.useMachineOps(links)
+mgr.machineFlow.useOps(links)
 // And the window's own calls, for its settings commands: the same router the window's socket reaches (#1219)
 mgr.useWindowRpc((method, params) => router.handle(method, params))
 /**
@@ -767,7 +767,7 @@ mgr.useWindowRpc((method, params) => router.handle(method, params))
  * per-session rule instead (`sessionIdle`, through the manager).
  */
 const activity = (): ActivitySnapshot => ({
-  sessions: mgr.listSessions(),
+  sessions: mgr.table.listSessions(),
   terminals: terminals.liveCount(),
   commandRuns: commandRuns.liveCount(),
 })
@@ -778,7 +778,7 @@ const activity = (): ActivitySnapshot => ({
  */
 const updateAtRest = (besides?: string): boolean =>
   updateAtRestOf({ automatic: autoApplyUpdates.read(), draining: hostDrain.draining, activity: activity(), ...(besides !== undefined ? { besides } : {}) })
-mgr.useUpdateAtRest(updateAtRest)
+mgr.updatesAsked.updateAtRest = updateAtRest
 /** The dev browser tabs the person trusted (transport/dev-tabs.ts); a `centralu serve` host has no dev browser tab to trust */
 const devTabs = launch.startedByServe || launch.serveState ? undefined : new DevTabs()
 /**
@@ -791,7 +791,7 @@ const requests: HostRequests = new HostRequests({
   rpc: (method, params, ctx) => hostDrain.track(`request ${method}`, () => router.handle(method, params, ctx)),
   canShow: (): boolean => server.showsHostRequests(),
   // Which session a session credential's card says asked (#1405)
-  sessionName: (sessionId) => mgr.sessionName(sessionId),
+  sessionName: (sessionId) => mgr.table.sessionInfo(sessionId)?.name ?? null,
   ...(devTabs ? { devTabs } : {}),
 })
 /** The full credentials a socket said hello with on this host, for `host.credentials` once they are gone (#1405 review) */
@@ -906,7 +906,7 @@ const server = new HostServer({
   // A card nobody can see is withdrawn once no window shows them for a while (host-requests.ts)
   onShowing: (count) => requests.showingChanged(count),
   // A session credential names one of this host's sessions, or it is refused at hello (#1405)
-  knowsSession: (sessionId) => mgr.hasSession(sessionId),
+  knowsSession: (sessionId) => mgr.table.sessionInfo(sessionId) !== undefined,
   // A window's connection ended: the pinned views it leased wait for a claim, then close (#392, view-host.ts)
   onClientGone: (client) => {
     views.holderGone(client)
@@ -967,7 +967,7 @@ const shutdown = new Shutdown({
       updates,
       agentVersions,
       sleeper,
-      compaction: { stop: () => mgr.stopSelfCompaction() },
+      compaction: { stop: () => mgr.context.stop() },
       mailDelivery: hostMailbox.delivery,
       stopActivity: () => stopActivity(),
       stops: { settled: () => stopsSettled() },
@@ -1050,7 +1050,7 @@ agentVersions.start()
 // Idle sessions go to sleep from now on (#568); the clock of each starts here for this host
 sleeper.start()
 // A session at rest over the lower share is compacted before its next turn (#1451)
-mgr.startSelfCompaction()
+mgr.context.start()
 
 void mgr.launches.refreshToolDefinitions()
 

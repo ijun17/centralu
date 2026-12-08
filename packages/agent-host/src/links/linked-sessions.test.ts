@@ -497,19 +497,19 @@ describe('the projects and sessions of linked machines', () => {
     it('waits no longer than the lookup bound, and refuses a name that is also on the machine that did not answer', async () => {
       const { mgr, asked } = await seat()
       const t0 = Date.now()
-      const r = await mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })
+      const r = await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })
       expect(Date.now() - t0).toBeLessThan(2000)
       expect(r.isError).toBe(true)
       expect(r.text).toContain('More than one project is called that; give its id: site [p-here] on this computer; site [m1.p-far] on Slow box (which could not be asked just now (did not answer within 30 milliseconds))')
       // Its id settles it, and this computer's own id asks no machine at all
       const before = asked.length
-      expect(await mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'p-here', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
+      expect(await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'p-here', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
       expect(asked).toHaveLength(before)
     })
 
     it('names the machine that did not answer for a project only there, and sends it no create', async () => {
       const { mgr, asked } = await seat()
-      const r = await mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'far', task: 'say hello' } })
+      const r = await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'far', task: 'say hello' } })
       expect(r).toMatchObject({ isError: true, text: expect.stringContaining('Not started: far [m1.p-only] is on Slow box, which could not be asked just now (did not answer within 30 milliseconds). Try again once its link is back.') })
       expect(asked).toEqual(['projects.list'])
     })
@@ -751,7 +751,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
       mgr.useLinkedReader(() => linkedReader(() => [far]))
       try {
         const t0 = Date.now()
-        expect(await mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
+        expect(await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
         expect(Date.now() - t0).toBeLessThan(400 * SLOW)
         expect(tried.count).toBe(0)
       } finally {

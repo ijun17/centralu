@@ -41,10 +41,10 @@ afterEach(async () => {
 describe('mail to a child on a linked machine (#2067)', () => {
   // #1948: mail to a child of the caller's is more work, here or on a linked machine, as agent_session's send was; to any other session there it is mail
   it('with no link to its machine is out of view, refused at once and written nowhere; by its address it is refused as one', async () => {
-    const sent = await mgr.runCentraluTool('h1', 'mail', mailInput({ action: 'send', to: CHILD.sessionId, text: 'one more thing' }))
+    const sent = await mgr.assistantSlot.runCentraluTool('h1', 'mail', mailInput({ action: 'send', to: CHILD.sessionId, text: 'one more thing' }))
     // A session out of the linked machines' view, as with no link to its machine, is one the caller cannot see
     expect(sent).toMatchObject({ isError: true, text: expect.stringContaining('no session you can see matches "m1.c1"') })
-    expect(await mgr.runCentraluTool('h1', 'mail', mailInput({ action: 'send', to: addr(CHILD.sessionId), text: 'one more thing' }))).toMatchObject({ isError: true, text: expect.stringMatching(/^Not sent: /) })
+    expect(await mgr.assistantSlot.runCentraluTool('h1', 'mail', mailInput({ action: 'send', to: addr(CHILD.sessionId), text: 'one more thing' }))).toMatchObject({ isError: true, text: expect.stringMatching(/^Not sent: /) })
     expect(store.mailbox.feedOf(addr('h1'), { limit: 10 })).toEqual([])
   })
 
@@ -56,6 +56,6 @@ describe('mail to a child on a linked machine (#2067)', () => {
   })
 
   it('a session no linked machine lists is refused as one the caller cannot see', async () => {
-    expect((await mgr.runCentraluTool('h1', 'mail', mailInput({ action: 'send', to: 'm1.never', text: 'hello' }))).text).toContain('no session you can see matches "m1.never"')
+    expect((await mgr.assistantSlot.runCentraluTool('h1', 'mail', mailInput({ action: 'send', to: 'm1.never', text: 'hello' }))).text).toContain('no session you can see matches "m1.never"')
   })
 })

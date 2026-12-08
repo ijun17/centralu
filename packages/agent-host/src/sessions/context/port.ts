@@ -20,11 +20,12 @@ export type SessionContext = {
   /** The tokens a session's tool compacts at by itself, null when Centralu sets none */
   ceilingOf(m: Planned): number | null
   autoCompactPlan(m: Planned): AutoCompactPlan
-  readonly selfCompaction: Pick<
-    SelfCompaction,
-    'compactTurn' | 'stepOpens' | 'compacts' | 'goesOn' | 'observe' | 'start' | 'stop' | 'recover'
-  >
-  readonly contextNudges: Pick<ContextNudges, 'observe' | 'stop'>
+  /** Starts compacting the sessions at rest over the lower share (#1451), and takes up what the last host left of a `sessions` compact (#2024) */
+  start(): void
+  /** Stops the compaction's and the nudges' clocks; the shutdown plan does it before the sessions are let go of */
+  stop(): void
+  readonly selfCompaction: Pick<SelfCompaction, 'compactTurn' | 'stepOpens' | 'compacts' | 'goesOn' | 'observe'>
+  readonly contextNudges: Pick<ContextNudges, 'observe'>
   readonly modelWindows: Pick<ModelWindows, 'note' | 'shareWindow' | 'started' | 'forget' | 'of'>
   readonly contextMeter: Pick<ContextMeter, 'stale' | 'observe'>
 }

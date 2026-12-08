@@ -90,7 +90,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     expect([opts.cwd, opts.apps, opts.centraluTools?.role]).toEqual([repo, undefined, 'session'])
     // Nothing waits for its turn and nothing removes it: it stays until the app's code or the person archives it
     claude.handles.get(sessionId)!.done()
-    await until(() => mgr.listSessions().find((s) => s.id === sessionId)?.state, (st) => st === 'idle')
+    await until(() => mgr.table.listSessions().find((s) => s.id === sessionId)?.state, (st) => st === 'idle')
     expect(agentSessions().map((s) => s.id)).toEqual([sessionId])
   })
 
@@ -217,7 +217,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
       expect(brokerSaid(await callFromSession(auto, 'app-notes', { args: { task: 'first' } }))).toMatchObject({ isError: false })
       const call = rt.call(ref(), 'ask_broker', { mode: 'run', args: { task: 'From the inline view.' } }, { kind: 'view', instanceId: 'inline-1', sessionId: safe.id })
       // The view's call is the session's, so the session's preset raises the card in its conversation (owner 12-06 review)
-      const card = await until(() => mgr.listSessions().find((x) => x.id === safe.id)?.pendingApproval, (p) => !!p)
+      const card = await until(() => mgr.table.listSessions().find((x) => x.id === safe.id)?.pendingApproval, (p) => !!p)
       mgr.inputs.respondApproval(safe.id, card!.requestId, 'allow')
       expect(await call).toMatchObject({ status: 'ok' })
       expect(agentsMade().at(-1)).toMatchObject({ appId: 'notes', permissionPreset: 'ask' })
@@ -275,18 +275,18 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     const { sessionId, caller } = await started('Summarize the notes.')
     expect(await archive(caller.id)).toEqual({ isError: true, text: `archive refused: "${caller.id}" is not a session this app started`, structured: null })
     expect(await archive(sessionId)).toMatchObject({ isError: false, text: 'archived; it stays readable in the session archive' })
-    expect(mgr.listSessions().some((s) => s.id === sessionId)).toBe(false)
+    expect(mgr.table.listSessions().some((s) => s.id === sessionId)).toBe(false)
     expect(store.trash.isTrashed(sessionId)).toBe(true)
     expect(await archive(sessionId)).toMatchObject({ isError: false, text: 'already archived; nothing changed' })
 
     const starred = await started('Another.')
     await rpc('sessions.setStarred', { sessionId: starred.sessionId, starred: true })
-    expect(await archive(starred.sessionId)).toMatchObject({ isError: true, text: `archive refused: ${sessionLabel(mgr.listSessions().find((s) => s.id === starred.sessionId)!)} is starred by the person.` })
-    expect(mgr.listSessions().some((s) => s.id === starred.sessionId)).toBe(true)
+    expect(await archive(starred.sessionId)).toMatchObject({ isError: true, text: `archive refused: ${sessionLabel(mgr.table.listSessions().find((s) => s.id === starred.sessionId)!)} is starred by the person.` })
+    expect(mgr.table.listSessions().some((s) => s.id === starred.sessionId)).toBe(true)
     // Named as the sessions tool names it (`labelOf`): not by a name a compaction ruined
     const ruined = 'This session is being continued from a previous conversation that ran out of context.'
-    mgr.rename(starred.sessionId, ruined)
-    const info = mgr.listSessions().find((s) => s.id === starred.sessionId)!
+    mgr.sessionSettings.rename(starred.sessionId, ruined)
+    const info = mgr.table.listSessions().find((s) => s.id === starred.sessionId)!
     expect(labelOf(store.messages, info)).not.toBe(ruined)
     expect(await archive(starred.sessionId)).toMatchObject({ isError: true, text: `archive refused: ${sessionLabel({ id: info.id, name: labelOf(store.messages, info) })} is starred by the person.` })
   })
@@ -300,11 +300,11 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     const starredRefusal = { code: 'refused', data: { reason: 'starred' } }
 
     await expect(rpc('agents.deleteSession', { sessionId })).rejects.toMatchObject(starredRefusal)
-    const agent = await mgr.runCentraluTool((await mgr.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(sessionId) } })
+    const agent = await mgr.assistantSlot.runCentraluTool((await mgr.assistantSlot.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(sessionId) } })
     expect(agent).toMatchObject({ isError: true, text: expect.stringContaining('is starred. To archive it, unstar it first') })
     const app = await rt.call({ projectId, appId: 'notes' }, 'ask_broker', { mode: 'none', tool: 'archive', args: { sessionId } }, { kind: 'view' })
     // The app's words are the tools' reason for a caller that cannot take the star off (B8)
-    expect(app.result!.structuredContent).toMatchObject({ isError: true, text: `archive refused: ${sessionLabel(mgr.listSessions().find((s) => s.id === sessionId)!)} is starred by the person.` })
+    expect(app.result!.structuredContent).toMatchObject({ isError: true, text: `archive refused: ${sessionLabel(mgr.table.listSessions().find((s) => s.id === sessionId)!)} is starred by the person.` })
     const cards: NormalizedEvent[] = []
     const requests = new HostRequests({ emit: (e) => cards.push(e), trashFlow: (ask) => mgr.archive.asking(ask), canShow: () => true, rpc: (m, p, ctx) => rpc(m, p, ctx) })
     const asked = requests.ask('agents.deleteSession', { sessionId }, { client: 'ci runner' }, new AbortController().signal)
@@ -312,7 +312,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     requests.answer(requests.list()[0]!.requestId, 'allow')
     await expect(asked).rejects.toMatchObject(starredRefusal)
 
-    expect(mgr.listSessions().some((s) => s.id === sessionId)).toBe(true)
+    expect(mgr.table.listSessions().some((s) => s.id === sessionId)).toBe(true)
     expect(store.trash.isTrashed(sessionId)).toBe(false)
   })
 
@@ -328,7 +328,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
   it('a user-folder app\'s agent stands up with no project, in the Assistant\'s empty folder, like a coordinating session', async () => {
     plant('user', 'timer', { agent: true })
     rt.refresh()
-    const assistant = await mgr.assistant()
+    const assistant = await mgr.assistantSlot.assistant()
     const r = brokerSaid(await callFromSession(assistant, 'app-timer', { args: { task: 'x' } }))
     expect(r.isError).toBe(false)
     const agent = agentsMade()[0]!

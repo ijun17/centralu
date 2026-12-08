@@ -90,7 +90,7 @@ describe('cards in work another session gave (#676, docs/plans/mailbox.md §10.6
   const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
 
   it('writes the person no notice of a card in their own work: they have the card itself', async () => {
-    const target = (await w.mgr.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'ask' })).id
+    const target = (await w.mgr.starts.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'ask' })).id
     const asked = mail.m.mailbox.send(PERSON, { to: addressOf(target), text: 'the script asks', needsReply: true }).id
     answering(handleOf(target)).approval('a-person-work')
     expect(mail.read.to(addressOf(PERSON))).toEqual([])

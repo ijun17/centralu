@@ -26,7 +26,7 @@ describe('a session at rest stays at rest (#428)', () => {
     expect(store.sessions.listSessions().find((x) => x.id === a.s.id)?.state).toBe('waiting_input')
 
     const b = host()
-    const after = b.mgr.listSessions().find((x) => x.id === a.s.id)!
+    const after = b.mgr.table.listSessions().find((x) => x.id === a.s.id)!
     expect(after.state).toBe('waiting_input')
     expect(after.interruption ?? null).toBeNull()
   })

@@ -239,7 +239,7 @@ describe('a session put to sleep, on the manager', () => {
     adapter.last.emit({ type: 'turn_complete', sessionId: s.id })
     return s.id
   }
-  const live = (id: string) => mgr.listSessions().find((s) => s.id === id)!.live
+  const live = (id: string) => mgr.table.listSessions().find((s) => s.id === id)!.live
 
   it('ends the process, lists the session as asleep and says so; the next message resumes the same conversation', async () => {
     const id = await idleSession()
@@ -317,7 +317,7 @@ describe('a session put to sleep, on the manager', () => {
     await mgr.processes.sleepSession(id)
     // The next host opens the same store; nothing of this one's carries over
     const next = build(store)
-    expect(next.m.listSessions().find((s) => s.id === id)!.live).toBe(false)
+    expect(next.m.table.listSessions().find((s) => s.id === id)!.live).toBe(false)
     expect(adapter.created).toHaveLength(1)
     await next.m.inputs.send(id, 'back again')
     expect(adapter.last.opts.resumeExternalId).toBe(`ext-${id}`)
@@ -329,7 +329,7 @@ describe('a session put to sleep, on the manager', () => {
     let now = 0
     const a = await idleSession()
     const b = await idleSession()
-    const sleeper = new SessionSleeper({ sessions: mgr, processes: mgr.processes, canSleep: (tool) => !!adapter.capabilities.sleep && tool === 'claude', now: () => now })
+    const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, canSleep: (tool) => !!adapter.capabilities.sleep && tool === 'claude', now: () => now })
     for (const e of events) sleeper.observe(e)
     now += 15 * MIN
     adapter.created.find((h) => h.sessionId === b)!.emit({ type: 'session_title', sessionId: b, title: 'still in use', auto: true })
@@ -388,7 +388,7 @@ describe('a parent and the agents it started (start_agent, #561)', () => {
 
   it('a parent stays awake while a child runs the turn it gave it, and may sleep once the child has answered; the child sleeps by the ordinary rule', async () => {
     const parent = await w.callerSession()
-    const r = await w.mgr.startAgent(parent, { task: 'write the parser' })
+    const r = await w.mgr.children.start(parent, { task: 'write the parser' })
     expect(r).toMatchObject({ ok: true, state: 'working' })
     const child = r.ok ? r.sessionId : ''
     await w.until(() => !!w.adapters.get('claude')!.handles.get(child)?.sent.length)
@@ -431,11 +431,11 @@ describe('a Codex session, on the recording of a real app-server (#2027)', () =>
       await vi.waitFor(() => expect(ends()).toBe(1), { timeout: 10_000 * SLOW })
 
       let now = 0
-      const sleeper = new SessionSleeper({ sessions: mgr, processes: mgr.processes, canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep, now: () => now })
+      const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep, now: () => now })
       now += DEFAULT_SLEEP_AFTER_MINUTES * MIN
       expect(await sleeper.sweep()).toEqual([id])
       expect(events).toContainEqual({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
-      expect(mgr.listSessions().find((s) => s.id === id)!.live).toBe(false)
+      expect(mgr.table.listSessions().find((s) => s.id === id)!.live).toBe(false)
 
       const before = events.length
       await mgr.inputs.send(id, 'What was the code word? Answer with the word only.')

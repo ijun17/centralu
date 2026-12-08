@@ -43,11 +43,11 @@ export type HostMailSessions = {
 }
 
 /** What the manager answers for mail (`main.ts` and the tests that run a real manager both wire mail through it) */
-export function mailSessionsOf(mgr: Pick<SessionManager, 'sessionInfo' | 'listSessions' | 'assistantId' | 'mail' | 'projectRegistry' | 'apps' | 'linkedHost'>): HostMailSessions {
+export function mailSessionsOf(mgr: Pick<SessionManager, 'table' | 'mail' | 'projectRegistry' | 'apps' | 'linkedHost'>): HostMailSessions {
   return {
-    sessionInfo: (id) => mgr.sessionInfo(id),
-    listSessions: () => mgr.listSessions(),
-    assistantId: () => mgr.assistantId(),
+    sessionInfo: (id) => mgr.table.sessionInfo(id),
+    listSessions: () => mgr.table.listSessions(),
+    assistantId: () => mgr.table.assistantId(),
     mailSessions: () => mgr.mail.mailSessions(),
     projectTrusted: (projectId) => mgr.projectRegistry.projectTrusted(projectId),
     onLinkedMachine: (id) => mgr.mail.onLinkedMachine(id),

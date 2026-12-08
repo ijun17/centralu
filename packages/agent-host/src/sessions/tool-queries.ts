@@ -44,7 +44,7 @@ export type ToolQueriesHost = {
   readonly cacheLedger: CacheLedger
   readonly usageRecorder: UsageRecorder
   cwdFor: (m: SessionInfo) => string
-  readonly handles: Map<string, SessionHandle>
+  readonly handles: ReadonlyMap<string, SessionHandle>
   readonly meta: SessionCore['meta']
   readonly store: Store
 }

@@ -26,7 +26,7 @@ async function world(o: { machineApps?: true | 'before'; mail?: true } = {}) {
   const hub = await hubHost(machine.port, { apps: true, ...(o.mail ? { mail: o.mail } : {}) })
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.appsOn !== undefined && !!hub.links.get('m1')?.answersApps === (o.machineApps !== 'before'))
-  await hub.mgr.setProjectTrusted('p-hub', true)
+  await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
   const access = hub.mgr.apps.requireAppAccess()
   const live = hub.mgr.apps.sessionAppsHub()!.attach({ id: H1, kind: 'worker', projectId: 'p-hub' })
   return { machine, hub, access, live }
@@ -41,7 +41,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     expect(found).toMatchObject({ ok: true, apps: [{ ref: 'board', project: 'remote-project', machine: 'Remote box' }] })
 
     expect(await access.attach(H1, 'Remote box/remote-project/board')).toMatchObject({ ok: true, server: 'app-board', tools: ['echo', 'peek', 'poke', 'hold'] })
-    expect(hub.mgr.listSessions().find((s) => s.id === H1)?.pendingApproval ?? null).toBeNull()
+    expect(hub.mgr.table.listSessions().find((s) => s.id === H1)?.pendingApproval ?? null).toBeNull()
 
     // Read-only: no card. It ran on the machine, recorded there under the hub's session, qualified by the hub's link
     const r = await live.call('app-board', 'peek', {})

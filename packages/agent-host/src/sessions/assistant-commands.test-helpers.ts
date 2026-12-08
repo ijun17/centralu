@@ -11,13 +11,13 @@ import { ROLES } from '../tools/roles.js'
 export function commandRig<C extends string>(mgr: () => SessionManager, about: string) {
   /** The card standing in a session, if one is */
   function card(sessionId: string) {
-    const pending = mgr().listSessions().find((s) => s.id === sessionId)?.pendingApproval
+    const pending = mgr().table.listSessions().find((s) => s.id === sessionId)?.pendingApproval
     const d = pending?.detail
     return d?.kind === 'other' && d.about === about ? { requestId: pending!.requestId, text: d.raw } : undefined
   }
 
   function run(orcId: string, command: C, args: Record<string, unknown> = {}) {
-    return mgr().runCentraluTool(orcId, 'centralu', { action: command, args })
+    return mgr().assistantSlot.runCentraluTool(orcId, 'centralu', { action: command, args })
   }
 
   /** Runs a command whose card the person answers with `decision`; the card's question, and the outcome as the notice says it */
@@ -40,7 +40,7 @@ export function commandRig<C extends string>(mgr: () => SessionManager, about: s
 export async function centraluOutcome(mgr: SessionManager, sessionId: string, input: { action: string; args?: Record<string, unknown> }) {
   const notice = vi.spyOn(mgr.mail, 'notice')
   try {
-    const first = await mgr.runCentraluTool(sessionId, 'centralu', input)
+    const first = await mgr.assistantSlot.runCentraluTool(sessionId, 'centralu', input)
     if (!first.text.startsWith('Asked the person ')) return first
     // Every command that raises a card says in its own words what the card asks (design §13 W24), never the command's name
     expect(first.text).toMatch(/^Asked the person to .+ \(a card in their window\)\. You are told when they answer; end your turn\.$/)

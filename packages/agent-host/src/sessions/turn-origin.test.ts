@@ -55,7 +55,7 @@ describe("the hub's sender under the Assistant's new name (#2133)", () => {
 
   it('reaches a session that directs others as the hub’s own words, not as an untrusted source', async () => {
     // The Assistant directs every other session
-    const id = (await w.mgr.assistant()).id
+    const id = (await w.mgr.assistantSlot.assistant()).id
     expect(w.mgr.tools.directs(id)).toBe(true)
     await w.mgr.inputs.send(id, 'an instruction', undefined, RENAMED)
     expect(handleOf(id).sent.at(-1)).toBe('an instruction')

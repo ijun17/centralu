@@ -23,7 +23,7 @@ type Hub = Awaited<ReturnType<typeof hubHost>>
 type Machine = Awaited<ReturnType<typeof machineHost>>
 
 const at = (host: Hub | Machine, sessionId: string) => sessionAddress(host.id, sessionId)
-const tool = (host: Hub | Machine, from: string, action: string, args: Record<string, unknown>) => host.mgr.runCentraluTool(from, 'mail', { action, args })
+const tool = (host: Hub | Machine, from: string, action: string, args: Record<string, unknown>) => host.mgr.assistantSlot.runCentraluTool(from, 'mail', { action, args })
 /** The id a send's answer names (W12), or a held one's */
 const idOf = (r: { text: string }) => / as (\S+?)[.:](?: |$)/.exec(r.text)?.[1] ?? /^Held (\S+) /.exec(r.text)?.[1] ?? ''
 
@@ -40,7 +40,7 @@ function personOf(hub: Hub): MailPerson {
 async function rig() {
   const machine = await machineHost({ sessions: ['w1', 'c1'], fromHub: ['c1'], mail: true })
   const hub = await hubHost(machine.port, { mail: true, children: [remoteChild('c1')] })
-  await hub.mgr.setProjectTrusted('p-hub', true)
+  await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.mailHubs().length === 1 && machine.hubs.mailHubs()[0]!.you === 'm1')
   machine.store.settings.setAppSetting(startedByHubKey(C1), JSON.stringify({ id: hub.id, name: hub.name }))
@@ -90,13 +90,13 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
     const owner = person.inbox().waiting[0]!.sender
     expect(owner).toMatchObject({ name: 'w1 on Remote box' })
-    expect(owner.state).toBe(machine.mgr.sessionInfo(W1)!.state)
+    expect(owner.state).toBe(machine.mgr.table.sessionInfo(W1)!.state)
   })
 
   it('the person’s answer to a session deleted there names it, not its address, in the sentence the agent’s tool says (owner 12-05)', async () => {
     const { machine, person } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
-    await machine.mgr.trash.trashSession(W1)
+    await machine.mgr.archive.trash.trashSession(W1)
     await expect(person.answer(id, 'main')).rejects.toThrow(/^Not sent: "w1 on Remote box" \(m1\.\S+\) is archived, and an archived session gets no mail\./)
   })
 

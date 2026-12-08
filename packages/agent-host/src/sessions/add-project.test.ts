@@ -43,7 +43,7 @@ afterEach(async () => {
 
 /** The add-folder card standing in a session, if one is */
 function card(sessionId: string) {
-  const pending = mgr.listSessions().find((s) => s.id === sessionId)?.pendingApproval
+  const pending = mgr.table.listSessions().find((s) => s.id === sessionId)?.pendingApproval
   return pending?.detail.kind === 'project_add' ? { requestId: pending.requestId, detail: pending.detail } : undefined
 }
 
@@ -62,7 +62,7 @@ function gitRepo(path: string, origin?: string): string {
 describe('add_project on this computer', () => {
   it('shows the card with the path, that it is a folder, and the git repository with its origin; nothing is added before Allow', async () => {
     const site = gitRepo(join(root, 'code', 'site'), 'git@github.com:me/site.git')
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const call = addProject(orc.id, { path: site })
     await eventually(() => !!card(orc.id))
     expect(card(orc.id)!.detail).toEqual({
@@ -91,7 +91,7 @@ describe('add_project on this computer', () => {
   it('registers it exactly as the sidebar does: the same spelling and trust that projects.add gives the same folder', async () => {
     const plain = join(root, 'Plain')
     mkdirSync(plain)
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     // A trailing separator, as a person or a model may type it
     const call = addProject(orc.id, { path: `${plain}/` })
     await eventually(() => !!card(orc.id))
@@ -107,7 +107,7 @@ describe('add_project on this computer', () => {
   it('adds nothing when the person denies it', async () => {
     const plain = join(root, 'plain')
     mkdirSync(plain)
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const call = addProject(orc.id, { path: plain })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
@@ -123,7 +123,7 @@ describe('add_project on this computer', () => {
     const kept = join(root, 'kept')
     mkdirSync(kept)
     await rpc('projects.add', { path: kept })
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     for (const [path, reason] of [
       [join(root, 'nowhere'), /^Nothing was added: nothing is at /],
       [join(root, 'notes.txt'), /is a file, not a folder/],
@@ -141,8 +141,8 @@ describe('add_project on this computer', () => {
   it('asks under auto too: an existing folder is never added without the person', async () => {
     const plain = join(root, 'plain')
     mkdirSync(plain)
-    const orc = await mgr.assistant()
-    await mgr.updateSettings(orc.id, { permissionPreset: 'auto' })
+    const orc = await mgr.assistantSlot.assistant()
+    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
     const call = addProject(orc.id, { path: plain })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
@@ -153,7 +153,7 @@ describe('add_project on this computer', () => {
   it('reads the folder again after Allow: one gone while the card stood is not added', async () => {
     const plain = join(root, 'plain')
     mkdirSync(plain)
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const call = addProject(orc.id, { path: plain })
     await eventually(() => !!card(orc.id))
     rmSync(plain, { recursive: true })
@@ -169,7 +169,7 @@ describe('add_project on this computer', () => {
     vi.stubEnv('USERPROFILE', root)
     const site = join(root, 'Desktop', 'site')
     mkdirSync(site, { recursive: true })
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const call = addProject(orc.id, { path: '~/Desktop/site' })
     await eventually(() => !!card(orc.id))
     expect(card(orc.id)!.detail.path).toBe(site)
@@ -178,7 +178,7 @@ describe('add_project on this computer', () => {
   })
 
   it('refuses a machine that is not linked, before any card', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await addProject(orc.id, { path: root, machine: 'laptop' })
     expect(r).toEqual({ text: 'Nothing was added: No machine is linked to this computer; leave machine out.', isError: true })
     expect(card(orc.id)).toBeUndefined()
@@ -217,7 +217,7 @@ describe('list_machines', () => {
       machine({ id: 'm3', name: 'studio', shell: 'wsl', wslDistro: 'Ubuntu', status: 'disconnected', autoReconnect: false }),
     ]
     mgr.useMachineList(() => list)
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await centraluOutcome(mgr, orc.id, { action: 'list_machines', args: {} })
     expect(r.isError).toBeFalsy()
     expect(r.text.split('\n').slice(0, 3)).toEqual([
@@ -228,7 +228,7 @@ describe('list_machines', () => {
   })
 
   it('says when no machine is linked', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await centraluOutcome(mgr, orc.id, { action: 'list_machines', args: {} })
     expect(r.text).toMatch(/No machine is linked/)
   })
@@ -256,7 +256,7 @@ describe('who may call them', () => {
     expect(card(s.id)).toBeUndefined()
     expect(((await rpc('projects.list', {})) as unknown[]).length).toBe(1)
     // The same calls from the Assistant run: its card stands, and the machine list answers
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const call = addProject(orc.id, { path: other })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')

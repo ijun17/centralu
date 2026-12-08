@@ -336,7 +336,7 @@ interruptions.trackInterruption({"error":{"code":"adapter_crashed","message":"go
 turnContinue.armAfter({"error":{"code":"adapter_crashed","message":"gone","retryable":false},"sessionId":"id1","type":"error"}, "<session id1 error {\"context\":{\"compactAt\":150000,\"exactness\":\"exact\",\"used\":1000,\"window\":200000},\"externalId\":\"ext-1\",\"interruption\":null}>", true)
 record.persistMessage({"error":{"code":"adapter_crashed","message":"gone","retryable":false},"sessionId":"id1","type":"error"}, "<session id1 error {\"context\":{\"compactAt\":150000,\"exactness\":\"exact\",\"used\":1000,\"window\":200000},\"externalId\":\"ext-1\",\"interruption\":null}>")
 store.sessions.upsertSession("<session id1 error {\"context\":{\"compactAt\":150000,\"exactness\":\"exact\",\"used\":1000,\"window\":200000},\"externalId\":\"ext-1\",\"interruption\":null}>")
-handles.delete("id1")
+dropHandle("id1")
 running.delete("id1")
 emit({"live":false,"reason":"crashed","sessionId":"id1","type":"session_live"})
 children.turnEnded("id1")

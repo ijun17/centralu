@@ -92,7 +92,7 @@ describe('a session at rest stays at rest (#428)', () => {
     a.h.turn()
     a.h.ev({ type: 'approval_request', requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
     expect(JSON.parse(store.settings.appSetting(CARD_RESTS_KEY)!)).toEqual({ [a.s.id]: 'waiting_input' })
-    await a.mgr.trash.trashSession(a.s.id)
+    await a.mgr.archive.trash.trashSession(a.s.id)
     expect(store.settings.appSetting(CARD_RESTS_KEY)).toBeNull()
 
     const c = await session()
@@ -116,7 +116,7 @@ describe('a session at rest stays at rest (#428)', () => {
 
   it("the list of sessions the Assistant's tools read marks the card as a question, not an approval", async () => {
     const { mgr, h } = await session()
-    const orch = await mgr.createSession({ projectId: null, cwd: root, tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })
+    const orch = await mgr.starts.createSession({ projectId: null, cwd: root, tool: 'claude', permissionPreset: 'ask', kind: 'orchestrator' })
     const tools = mgr.sessionReads(orch.id)
     h.send()
     h.ev({ type: 'question_request', requestId: 'q1', questions: QUESTION })

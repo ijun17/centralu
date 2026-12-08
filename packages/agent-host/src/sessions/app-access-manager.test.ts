@@ -73,7 +73,7 @@ const appServer = { server: { command: process.execPath, args: [FIXTURE_APP, '--
 const plantRoot = (project: string, id: string) => plantApp(root, project, { ...appServer, id, name: `App ${id}`, description: `test app ${id}` })
 
 const servers = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server)
-const tool = (sessionId: string, name: string, args: Record<string, unknown> = {}) => mgr.runCentraluTool(sessionId, name, args)
+const tool = (sessionId: string, name: string, args: Record<string, unknown> = {}) => mgr.assistantSlot.runCentraluTool(sessionId, name, args)
 /** One app tool called the way the session's agent calls it: through Centralu's `app` tool (#2231) */
 const call = (sessionId: string, app: string, name: string, input: Record<string, unknown> = {}) => tool(sessionId, 'app', { action: 'call', args: { app, tool: name, input } })
 /** The apps a session can use, as `app find` lists them */
@@ -113,7 +113,7 @@ beforeEach(async () => {
 })
 
 /** A card up in a session, if any */
-const card = (sessionId: string) => mgr.listSessions().find((x) => x.id === sessionId)?.pendingApproval ?? undefined
+const card = (sessionId: string) => mgr.table.listSessions().find((x) => x.id === sessionId)?.pendingApproval ?? undefined
 
 afterEach(async () => {
   await mgr.tenure.disposeAll()
@@ -130,7 +130,7 @@ describe('trust', () => {
    * longer does for apps. The caller under auto may still reach out from its untrusted project, to a trusted one's app
    */
   it.each(['claude', 'codex'] as const)('%s: auto does not attach or call an untrusted project\'s app, from any caller', async (cli) => {
-    const s = await mgr.createSession({ projectId: alpha, cwd: join(root, 'alpha'), tool: cli, permissionPreset: 'auto' })
+    const s = await mgr.starts.createSession({ projectId: alpha, cwd: join(root, 'alpha'), tool: cli, permissionPreset: 'auto' })
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
     await rpc('projects.setTrusted', { projectId: beta, trusted: false })
     rt.refresh()
@@ -143,7 +143,7 @@ describe('trust', () => {
   })
 
   it.each(['ask'] as const)('%s still refuses untrusted callers and target apps', async (preset) => {
-    const s = await mgr.createSession({ projectId: alpha, cwd: join(root, 'alpha'), tool: 'claude', permissionPreset: preset })
+    const s = await mgr.starts.createSession({ projectId: alpha, cwd: join(root, 'alpha'), tool: 'claude', permissionPreset: preset })
     await rpc('projects.setTrusted', { projectId: beta, trusted: false })
     rt.refresh()
     expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: refusedBy('beta/board is in a project the person has not trusted, so it does not run.') })
@@ -266,7 +266,7 @@ describe('a handoff carries the attached apps (#1638)', () => {
   /** The handoff as the window does it: the note on disk, then the successor created from the original */
   async function handOff(from: SessionInfo, t: ToolName, removesOriginal = false) {
     mgr.handoffs.writeNote(alpha, from.id, 'NOTE BODY')
-    return mgr.createSession({
+    return mgr.starts.createSession({
       projectId: alpha, cwd: join(root, 'alpha'), tool: t, permissionPreset: 'ask', initialPrompt: 'You are taking over.',
       handoff: { from: 'Planner', note: 'NOTE BODY', fromSessionId: from.id, ...(removesOriginal ? { removesOriginal: true } : {}) },
     })
@@ -310,9 +310,9 @@ describe('a handoff carries the attached apps (#1638)', () => {
   it('when the original is removed, the successor holds the apps under its own trust', async () => {
     const s = await withTwoApps('claude')
     const heir = await handOff(s, 'claude', true)
-    await mgr.trash.trashSession(s.id)
+    await mgr.archive.trash.trashSession(s.id)
     expect(claude.startServers.get(heir.id)).toEqual(['app-board', 'app-ledger'])
-    expect(mgr.listSessions().some((x) => x.id === heir.id)).toBe(true)
+    expect(mgr.table.listSessions().some((x) => x.id === heir.id)).toBe(true)
   })
 
   it('a start that fails after the copy leaves no row of the successor', async () => {

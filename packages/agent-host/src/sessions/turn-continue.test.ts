@@ -57,7 +57,7 @@ function host() {
     undefined,
     { worktreeRoot: dir },
   )
-  const session = (id: string) => mgr.listSessions().find((s) => s.id === id)!
+  const session = (id: string) => mgr.table.listSessions().find((s) => s.id === id)!
   return { mgr, adapter, session, rpc: createRpcHandler(mgr, adapters) }
 }
 
@@ -274,7 +274,7 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
   it('a message of the person’s that is refused leaves no turn waiting for nothing: the error ends it', async () => {
     const { a, id } = await working()
     a.adapter.last.emit(overloaded(id))
-    ;(a.mgr as unknown as { handles: Map<string, unknown> }).handles.delete(id)
+    a.mgr.table.dropHandle(id)
     a.adapter.failCreate = true
     await expect(a.mgr.inputs.send(id, 'hello', undefined, undefined)).rejects.toThrow()
     expect(errors(id)).toHaveLength(1)
@@ -286,7 +286,7 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
   it('a session with no process at the time ends with the error and a reason, not in a turn that never goes on', async () => {
     const { a, id } = await working()
     a.adapter.last.emit(overloaded(id))
-    ;(a.mgr as unknown as { handles: Map<string, unknown> }).handles.delete(id)
+    a.mgr.table.dropHandle(id)
     await vi.advanceTimersByTimeAsync(DELAYS_MS[0])
     expect(errors(id)).toHaveLength(1)
     expect(errors(id)[0]!.error.message).toMatch(/could not retry the turn: the session has no process left/)

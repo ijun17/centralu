@@ -103,12 +103,12 @@ describe('project deletion — what was held for the folder (#392)', () => {
     mkdirSync(join(fixture, 'a', 'src'))
     await rpc('fs.watch', { projectId: a.id, paths: ['', 'src'] })
     await rpc('files.search', { projectId: a.id, query: 'x', limit: 5 })
-    expect(mgr.watchedDirCount(a.id)).toBe(2)
+    expect(mgr.files.watchedDirCount(a.id)).toBe(2)
     expect(heldFileIndexes()).toBe(1)
 
     await rpc('projects.delete', { projectId: a.id })
 
-    expect(mgr.watchedDirCount(a.id)).toBe(0)
+    expect(mgr.files.watchedDirCount(a.id)).toBe(0)
     expect(heldFileIndexes()).toBe(0)
   })
 })
@@ -120,12 +120,12 @@ describe('watch sets per window, through the RPC door (#842 item 6)', () => {
     mkdirSync(join(fixture, 'a', 'docs'))
     await rpc('fs.watch', { projectId: a.id, paths: ['', 'src'] }, { client: 1 })
     await rpc('fs.watch', { projectId: a.id, paths: ['', 'docs'] }, { client: 2 })
-    expect(mgr.watchedDirCount(a.id)).toBe(3)
+    expect(mgr.files.watchedDirCount(a.id)).toBe(3)
 
     await rpc('fs.watch', { projectId: a.id, paths: [''] }, { client: 1 })
-    expect(mgr.watchedDirCount(a.id)).toBe(2)
+    expect(mgr.files.watchedDirCount(a.id)).toBe(2)
 
     mgr.files.forgetWatchHolder(2)
-    expect(mgr.watchedDirCount(a.id)).toBe(1)
+    expect(mgr.files.watchedDirCount(a.id)).toBe(1)
   })
 })

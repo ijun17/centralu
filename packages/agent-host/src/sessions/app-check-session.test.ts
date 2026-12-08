@@ -125,11 +125,11 @@ describe('a session tries out the apps it edits (C-3)', () => {
     projectApp('notes')
     const worker = (await rpc('agents.createSession', { projectId, cwd: repo, tool: 'claude' })) as SessionInfo
     for (const args of [{ app: 'notes' }, {}]) {
-      const r = await mgr.runCentraluTool(worker.id, 'app', { action: 'check', args })
+      const r = await mgr.assistantSlot.runCentraluTool(worker.id, 'app', { action: 'check', args })
       expect(r.isError).toBeFalsy()
       expect(r.text).toMatch(/^Restarted "notes" from the current files\. No problems\./)
     }
-    const other = await mgr.runCentraluTool(worker.id, 'app', { action: 'check', args: { app: 'project-board' } })
+    const other = await mgr.assistantSlot.runCentraluTool(worker.id, 'app', { action: 'check', args: { app: 'project-board' } })
     expect(other).toEqual({
       isError: true,
       text: 'Not restarted: "project-board" is not in your folder. You can check only apps you can edit.\nInstead: ask a session in its project.',
@@ -137,9 +137,9 @@ describe('a session tries out the apps it edits (C-3)', () => {
     // The bridge (Codex) path goes through the same door
     const viaBridge = (await rpc('assistant.tool', { sessionId: worker.id, name: 'app', args: { action: 'check' } })) as { text: string }
     expect(viaBridge.text).toMatch(/^Restarted "notes" from the current files\. No problems\./)
-    const orch = await mgr.assistant()
+    const orch = await mgr.assistantSlot.assistant()
     for (const args of [{ app: 'notes' }, {}]) {
-      const refused = await mgr.runCentraluTool(orch.id, 'app', { action: 'check', args })
+      const refused = await mgr.assistantSlot.runCentraluTool(orch.id, 'app', { action: 'check', args })
       expect(refused.isError).toBe(true)
       expect(refused.text).toMatch(/^Not restarted: /)
     }

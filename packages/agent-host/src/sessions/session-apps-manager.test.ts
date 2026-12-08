@@ -107,7 +107,7 @@ describe('apps handed to a session by the manager (decision 4)', () => {
   })
 
   it('the Assistant receives only user-folder apps, and still receives the built-in tools', async () => {
-    await mgr.assistant()
+    await mgr.assistantSlot.assistant()
     const o = adapter.last()
     expect(servers(o)).toEqual(['app-helper'])
     expect(o.centraluTools?.role).toBe('assistant')

@@ -166,7 +166,7 @@ const FILES: Record<Kind, (projectTrusted: boolean) => Files> = {
 const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   assistant: async (tool) => {
     mgr.assistantSlot.configureAssistant(tool)
-    return (await mgr.assistant()).id
+    return (await mgr.assistantSlot.assistant()).id
   },
   // Nothing creates one since the control app went (#372): one an older build left is opened by a new host and woken
   coordinator: async (tool) => {
@@ -181,16 +181,16 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   // An agent another session started in a new worktree (#561), which took the retired worktree manager's place here
   'worktree agent': async (tool) => {
     const parent = ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id
-    return (await mgr.createSession({ projectId, cwd: repo, tool, permissionPreset: 'ask', worktree: true, askedBy: parent })).id
+    return (await mgr.starts.createSession({ projectId, cwd: repo, tool, permissionPreset: 'ask', worktree: true, askedBy: parent })).id
   },
   'project-app agent': (tool) => appAgent(tool, projectId, 'notes'),
   'user-folder-app agent': (tool) => appAgent(tool, null, 'timer'),
   'start_agent child': async (tool) => {
     adapters.get(tool)!.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
     const caller = await MAKE.worker(tool)
-    const result = await mgr.startAgent(caller, { task: 'look around', tool })
+    const result = await mgr.children.start(caller, { task: 'look around', tool })
     expect(result.ok).toBe(true)
-    return mgr.listSessions().find((s) => s.askedBy === caller)!.id
+    return mgr.table.listSessions().find((s) => s.askedBy === caller)!.id
   },
 }
 
@@ -273,7 +273,7 @@ describe.each(['claude', 'codex'] as const)('%s — the session\'s kind decides 
         continue
       }
       for (const preset of PRESETS) {
-        await mgr.updateSettings(id, { permissionPreset: preset })
+        await mgr.sessionSettings.updateSettings(id, { permissionPreset: preset })
         // Trust only takes effect the next time it launches — relaunch through the wake path (resumeSession)
         expect((await mgr.processes.restartSession(id)).resumed).toBe(true)
         await settle()

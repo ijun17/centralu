@@ -1,6 +1,7 @@
 import { isAssistantKind, type NormalizedEvent, type PermissionPreset, type SessionInfo } from '@cc/protocol'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
+import { sessionNotFound } from '../kernel/rpc-error.js'
 
 /** What a session's running process was started with, which can differ from its row (`SessionProcesses.running`) */
 export type RunningConfig = { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset }
@@ -26,7 +27,10 @@ export type SessionCore = {
   orderSessions: (ids: readonly string[]) => void
   readonly store: Store
   readonly adapters: Map<string, AgentAdapter>
-  readonly handles: Map<string, SessionHandle>
+  /** The live processes, read-only to a module, which takes one in or lets it go through the two members below */
+  readonly handles: ReadonlyMap<string, SessionHandle>
+  putHandle: (sessionId: string, handle: SessionHandle) => void
+  dropHandle: (sessionId: string) => void
   readonly emit: (e: NormalizedEvent) => void
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
 }
@@ -38,7 +42,10 @@ export type SessionCore = {
 export class SessionTable {
   private readonly rows = new Map<string, SessionInfo>()
   readonly meta: SessionCore['meta'] = this.rows
-  readonly handles: SessionCore['handles'] = new Map()
+  private readonly live = new Map<string, SessionHandle>()
+  readonly handles: SessionCore['handles'] = this.live
+  readonly putHandle: SessionCore['putHandle'] = (sessionId, handle) => void this.live.set(sessionId, handle)
+  readonly dropHandle: SessionCore['dropHandle'] = (sessionId) => void this.live.delete(sessionId)
   readonly putSession: SessionCore['putSession'] = (info) => void this.rows.set(info.id, info)
   /** In place (#1143): a turn, a wake or a check holding a row saves that object */
   readonly writeSession: SessionCore['writeSession'] = (m, fields) => void Object.assign(m, fields)
@@ -61,6 +68,18 @@ export class SessionTable {
   /** A session that is here (not in the trash); undefined for one that is gone (#1347) */
   sessionInfo(sessionId: string): Readonly<SessionInfo> | undefined {
     return this.rows.get(sessionId)
+  }
+
+  /** Whether a session has a live process */
+  isLive(sessionId: string): boolean {
+    return this.live.has(sessionId)
+  }
+
+  /** A session's row, or `session_not_found` */
+  sessionOf(sessionId: string): Readonly<SessionInfo> {
+    const m = this.rows.get(sessionId)
+    if (!m) throw sessionNotFound(sessionId)
+    return m
   }
 
   /** The Assistant's session, null on a host without one */

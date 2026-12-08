@@ -141,7 +141,7 @@ afterEach(async () => {
 })
 
 const worker = async (permissionPreset: 'ask' | 'auto' = 'ask', tool: ToolName = 'codex') =>
-  (await mgr.createSession({ projectId, cwd: root, tool, permissionPreset })) as SessionInfo
+  (await mgr.starts.createSession({ projectId, cwd: root, tool, permissionPreset })) as SessionInfo
 
 /** An `app` call as Codex sends it through the bridge */
 const appCall = (app: string, tool: string, input: Record<string, unknown> = {}) => ({ name: 'app', arguments: { action: 'call', args: { app, tool, input } } })
@@ -199,7 +199,7 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     await request('initialize', {})
     expect((await request('tools/call', appCall('notes', 'peek'))).result).toMatchObject({ isError: false })
     const pending = request('tools/call', appCall('notes', 'poke', { to: 4 }))
-    const card = await until(() => mgr.listSessions().find((x) => x.id === s.id)?.pendingApproval, (c) => c !== undefined && c !== null, 10_000)
+    const card = await until(() => mgr.table.listSessions().find((x) => x.id === s.id)?.pendingApproval, (c) => c !== undefined && c !== null, 10_000)
     expect(card!.detail).toMatchObject({ kind: 'other', raw: expect.stringContaining('notes: poke {"to":4}'), about: 'app_call' })
     expect(rt.runs({ projectId, appId: 'notes' }).map((r) => r.tool)).toEqual(['peek'])
     await call('agents.respondApproval', { sessionId: s.id, requestId: card!.requestId, decision: 'allow' })
@@ -217,7 +217,7 @@ describe('the bridge — an ACP agent reaches apps through the same host gate an
     const { request } = bridge(s.id)
     await request('initialize', {})
     const denied = request('tools/call', appCall('notes', 'poke', { to: 6 }))
-    const card = await until(() => mgr.listSessions().find((x) => x.id === s.id)?.pendingApproval, (c) => c !== undefined && c !== null, 10_000)
+    const card = await until(() => mgr.table.listSessions().find((x) => x.id === s.id)?.pendingApproval, (c) => c !== undefined && c !== null, 10_000)
     await call('agents.respondApproval', { sessionId: s.id, requestId: card!.requestId, decision: 'deny' })
     expect((await denied).result).toMatchObject({ isError: true })
     expect(JSON.stringify((await denied).result)).toContain('The person denied this call. Nothing ran.')

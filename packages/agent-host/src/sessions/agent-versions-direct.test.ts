@@ -85,7 +85,7 @@ function host() {
   }, undefined, { worktreeRoot: tmpdir() })
   const svc = new AgentVersionService({
     tools: () => [{ tool: 'claude', installedVersion: () => adapter.installedVersion() }],
-    sessions: mgr,
+    sessions: mgr.table,
     processes: mgr.processes,
     notes: mgr.sessionSettings,
     publish: () => {},
@@ -125,7 +125,7 @@ describe('moving a session to a newly installed CLI without a keeper (#297)', ()
     // The idle one's process was disposed and a new one started, on the installed CLI
     expect(h.adapter.created.filter((c) => c.sessionId === idle)).toHaveLength(2)
     expect(h.adapter.created.find((c) => c.sessionId === idle)!.disposed).toBe(true)
-    const info = (id: string) => h.mgr.listSessions().find((s) => s.id === id)!
+    const info = (id: string) => h.mgr.table.listSessions().find((s) => s.id === id)!
     expect(info(idle).agentVersion).toBe('2.1.290')
     // The working one kept its process and its version
     expect(h.adapter.created.filter((c) => c.sessionId === busy)).toHaveLength(1)

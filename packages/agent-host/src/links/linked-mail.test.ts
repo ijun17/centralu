@@ -53,7 +53,7 @@ const startedBy = (machine: Machine, sessionId: string, hub: Hub) => machine.sto
 
 /** The child's `mail` tool, as its session calls it */
 const send = (machine: Machine, text: string, more: { kind?: string; from?: string; to?: string } = {}) =>
-  machine.mgr.runCentraluTool(more.from ?? C1, 'mail', mailInput({ action: 'send', to: more.to ?? 'parent', text, ...(more.kind ? { kind: more.kind } : {}) }))
+  machine.mgr.assistantSlot.runCentraluTool(more.from ?? C1, 'mail', mailInput({ action: 'send', to: more.to ?? 'parent', text, ...(more.kind ? { kind: more.kind } : {}) }))
 
 describe('parent from a session a hub started on a linked machine (#2067 item 1)', () => {
   it('reaches the session that started it on the hub, written there, with a copy here under the same id', async () => {
@@ -111,7 +111,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     await eventually(() => hub.machine().status === 'connected')
     await eventually(() => offered(machine))
     // Work given to another computer waits for the person to trust the project
-    await hub.mgr.setProjectTrusted('p-hub', true)
+    await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
     expect(await hub.mgr.sessions.start(H1, { task: 'say hello', machine: 'Remote box' }, false)).toEqual({ state: 'waiting' })
     await hub.answer('allow')
     await eventually(() => hub.store.settings.appSetting('remote_agents')?.includes(`"callerId":"${H1}"`) === true)
@@ -129,7 +129,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
   it('a parent trashed on the hub is said as gone', async () => {
     const { machine, hub } = await rig()
     expect(await send(machine, 'before')).toMatchObject({ text: expect.stringMatching(/^Sent /) })
-    await hub.mgr.trash.trashSession(H1)
+    await hub.mgr.archive.trash.trashSession(H1)
     expect(await send(machine, 'after')).toEqual({ text: 'Not sent: Hub mac no longer has the session that started you, so no one there waits for your answer.', isError: true })
     expect(hub.heard.map((p) => p.text)).toEqual(['before', 'after'])
   })

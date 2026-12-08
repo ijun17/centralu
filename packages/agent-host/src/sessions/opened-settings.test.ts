@@ -81,7 +81,7 @@ describe('a session whose conversation runs another model than the record', () =
       projectId: p.id, cwd: tmpdir(), tool: 'claude', model: 'gpt-5.6-terra', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string; model: string | null; effort: string | null }
     expect(s).toMatchObject({ model: 'gpt-5.5', effort: 'medium' })
-    const listed = mgr.listSessions().find((x) => x.id === s.id)
+    const listed = mgr.table.listSessions().find((x) => x.id === s.id)
     expect(listed).toMatchObject({ model: 'gpt-5.5', effort: 'medium' })
     // What the process runs is what the record says: nothing is waiting for a restart
     expect(drifted(s.id)).toBe(false)
@@ -98,7 +98,7 @@ describe('a session whose conversation runs another model than the record', () =
 
     await mgr.processes.resumeSession(s.id)
 
-    expect(mgr.listSessions().find((x) => x.id === s.id)).toMatchObject({ model: null, effort: null })
+    expect(mgr.table.listSessions().find((x) => x.id === s.id)).toMatchObject({ model: null, effort: null })
     expect(events.filter((e) => e.type === 'settings_changed')).toEqual([])
   })
 
@@ -121,7 +121,7 @@ describe('a session whose conversation runs another model than the record', () =
 
     expect(registered).toEqual(['gpt-5.5'])
 
-    expect(mgr.listSessions().find((x) => x.id === s.id)?.model).toBe('gpt-5.5')
+    expect(mgr.table.listSessions().find((x) => x.id === s.id)?.model).toBe('gpt-5.5')
     expect(events).toContainEqual(expect.objectContaining({ type: 'settings_changed', sessionId: s.id, model: 'gpt-5.5', by: 'tool' }))
     expect(drifted(s.id)).toBe(false)
   })

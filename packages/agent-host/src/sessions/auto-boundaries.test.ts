@@ -19,7 +19,7 @@ describe('auto Centralu boundaries (#603)', () => {
   })
   const session = async (permissionPreset: PermissionPreset = 'auto', askedBy?: string) =>
     (
-      await w.mgr.createSession({
+      await w.mgr.starts.createSession({
         projectId: w.caller.id,
         cwd: w.caller.path,
         tool: 'claude',
@@ -29,15 +29,15 @@ describe('auto Centralu boundaries (#603)', () => {
     ).id
   const handle = (id: string) => w.adapters.get('claude')!.handles.get(id)!
   const start = (id: string) =>
-    w.mgr.startAgent(id, { task: 'check' })
+    w.mgr.children.start(id, { task: 'check' })
 
   it("does not open the project-trust gate under auto: trust is the person's alone (#2643)", async () => {
-    await w.mgr.setProjectTrusted(w.caller.id, false)
+    await w.mgr.projectRegistry.setProjectTrusted(w.caller.id, false)
     // Until its row is saved, a new session's preset is only in `starting` (#1638)
     w.mgr.apps.starting.set('unborn-auto', { permissionPreset: 'auto', role: 'session' })
     const refusal = `Project "${w.caller.name}" is not trusted, so attaching apps is refused — the person can trust it from the project menu. ${ASK_THE_PERSON}`
     expect(w.mgr.projectRegistry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBe(refusal)
-    await w.mgr.setProjectTrusted(w.caller.id, true)
+    await w.mgr.projectRegistry.setProjectTrusted(w.caller.id, true)
     expect(w.mgr.projectRegistry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBeNull()
   })
 
@@ -65,14 +65,14 @@ describe('auto Centralu boundaries (#603)', () => {
       }
       return id
     }
-    const levelOf = (id: string) => w.mgr.listSessions().find((s) => s.id === id)?.level
+    const levelOf = (id: string) => w.mgr.table.listSessions().find((s) => s.id === id)?.level
 
     it('at the default 2 levels, an auto child cannot start agents, and is told why and what to do', async () => {
       expect(w.mgr.prefs.uiPreferences().agentDepth).toBeUndefined()
       const child = await chainTo(1)
       expect(levelOf(child)).toBe(2)
       expect(await start(child)).toEqual({ ok: false, error: `${atLevel(2)}. Do the work yourself, or say in your reply what is needed; the person can raise the limit.` })
-      expect(w.mgr.listSessions().filter((s) => s.askedBy === child)).toEqual([])
+      expect(w.mgr.table.listSessions().filter((s) => s.askedBy === child)).toEqual([])
       expect(w.events.filter((e) => e.type === 'approval_request')).toEqual([])
     })
 
@@ -85,14 +85,14 @@ describe('auto Centralu boundaries (#603)', () => {
       const at = r.ok ? r.sessionId : ''
       expect(levelOf(at)).toBe(limit + 1)
       expect(await start(at)).toMatchObject({ ok: false, error: expect.stringContaining(atLevel(limit + 1)) })
-      expect(w.mgr.listSessions().filter((s) => s.askedBy === at)).toEqual([])
+      expect(w.mgr.table.listSessions().filter((s) => s.askedBy === at)).toEqual([])
     })
 
     // The first gate, before anything is read or asked: whether the start got as far as the tool's detection, a model check, a card or the consent `auto` opens and logs for it
     it.each(['auto', 'ask'] as const)('%s: a caller at it is refused before the tool is detected, a model checked or a card raised', async (preset) => {
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
       const parent = await session(preset)
-      const child = await w.mgr.startAgent(parent, { task: 'check' })
+      const child = await w.mgr.children.start(parent, { task: 'check' })
       if (!child.ok) throw new Error(child.error)
       const claude = w.adapters.get('claude')!
       const detect = vi.spyOn(claude, 'detect')
@@ -105,7 +105,7 @@ describe('auto Centralu boundaries (#603)', () => {
       })
       expect(detect).not.toHaveBeenCalled()
       expect(models).not.toHaveBeenCalled()
-      expect(w.mgr.listSessions().find((s) => s.id === child.sessionId)?.pendingApproval).toBeFalsy()
+      expect(w.mgr.table.listSessions().find((s) => s.id === child.sessionId)?.pendingApproval).toBeFalsy()
       expect(log.mock.calls.flat().join('\n')).not.toContain('agent_start')
     })
 
@@ -117,8 +117,8 @@ describe('auto Centralu boundaries (#603)', () => {
       const bottom = await start(middle.sessionId)
       if (!bottom.ok) throw new Error(bottom.error)
       expect(await start(bottom.sessionId)).toMatchObject({ ok: false, error: expect.stringContaining(atLevel(3)) })
-      await w.mgr.trash.trashSession(middle.sessionId)
-      expect(w.mgr.listSessions().some((s) => s.id === middle.sessionId)).toBe(false)
+      await w.mgr.archive.trash.trashSession(middle.sessionId)
+      expect(w.mgr.table.listSessions().some((s) => s.id === middle.sessionId)).toBe(false)
       expect(levelOf(bottom.sessionId)).toBe(3)
       expect(await start(bottom.sessionId)).toMatchObject({ ok: false, error: expect.stringContaining(atLevel(3)) })
     })
@@ -138,7 +138,7 @@ describe('auto Centralu boundaries (#603)', () => {
     const owner = await session()
     const child = await start(owner)
     if (!child.ok) throw new Error(child.error)
-    const sent = await w.mgr.runCentraluTool(child.sessionId, 'mail', mailInput({ action: 'send', to: 'parent', text: 'which branch?' }))
+    const sent = await w.mgr.assistantSlot.runCentraluTool(child.sessionId, 'mail', mailInput({ action: 'send', to: 'parent', text: 'which branch?' }))
     expect(sent.isError).toBeFalsy()
     expect(sent.text).not.toContain('You will be told when it ends')
     await w.until(() => handle(owner).sent.length === 1)
@@ -150,7 +150,7 @@ describe('auto Centralu boundaries (#603)', () => {
     const caller = await session(preset)
     const other = await session()
     for (const action of ['delete'] as const) {
-      expect((await w.mgr.runCentraluTool(caller, 'sessions', { action: action === 'delete' ? 'archive' : action, args: { sessionId: other } })).isError).toBe(true)
+      expect((await w.mgr.assistantSlot.runCentraluTool(caller, 'sessions', { action: action === 'delete' ? 'archive' : action, args: { sessionId: other } })).isError).toBe(true)
     }
   })
 
@@ -160,7 +160,7 @@ describe('auto Centralu boundaries (#603)', () => {
     if (!child.ok) throw new Error(child.error)
     handle(child.sessionId).answer('checked')
     for (const kind of [undefined, 'note'] as const) {
-      const sent = await w.mgr.runCentraluTool(owner, 'mail', mailInput({ action: 'send', to: child.sessionId, text: `and the docs ${kind ?? ''}`, ...(kind ? { kind } : {}) }))
+      const sent = await w.mgr.assistantSlot.runCentraluTool(owner, 'mail', mailInput({ action: 'send', to: child.sessionId, text: `and the docs ${kind ?? ''}`, ...(kind ? { kind } : {}) }))
       expect(sent.isError).toBeFalsy()
       expect(sent.text).toMatch(/^Sent to /)
     }

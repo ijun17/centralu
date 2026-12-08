@@ -49,8 +49,8 @@ describe("a session's tool files", () => {
     const live = await start()
     const archived = await start()
     const purged = await start()
-    await mgr.trash.trashSession(archived.id)
-    await mgr.trash.trashSession(purged.id)
+    await mgr.archive.trash.trashSession(archived.id)
+    await mgr.archive.trash.trashSession(purged.id)
     // A purge whose sweep the host did not live to run
     adapter.files.add('gone')
 
@@ -64,7 +64,7 @@ describe("a session's tool files", () => {
 
   it('are kept for a session being started, before it is saved', async () => {
     const { adapter, mgr, start } = world()
-    adapter.duringStart = () => mgr.trash.sweepSessionFiles()
+    adapter.duringStart = () => mgr.archive.trash.sweepSessionFiles()
     const s = await start()
     expect([...adapter.files]).toEqual([s.id])
   })

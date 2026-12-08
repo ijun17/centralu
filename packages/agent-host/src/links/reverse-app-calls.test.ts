@@ -33,7 +33,7 @@ async function world(o: { hubApps?: boolean; mail?: true } = {}) {
   const machine = await machineHost({ sessions: ['w1', 'w2', 'w3'], apps: true, ...(o.mail ? { mail: o.mail } : {}) })
   machine.apps!.plant(kit, 'p-remote', 'board')
   const hub = await hubHost(machine.port, { ...(o.hubApps !== false ? { apps: true } : {}), ...(o.mail ? { mail: o.mail } : {}), children: [child] })
-  await hub.mgr.setProjectTrusted('p-hub', true)
+  await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
   hub.apps?.plant(kit, 'p-hub', 'board')
   await eventually(() => hub.machine().status === 'connected')
   if (o.hubApps !== false) await eventually(() => machine.hubs.appsPeer(hub.id)?.answers === true)
@@ -119,11 +119,11 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     [
       'its project there is no longer trusted',
       async (hub: World['hub']) => {
-        await hub.mgr.setProjectTrusted('p-hub', false)
+        await hub.mgr.projectRegistry.setProjectTrusted('p-hub', false)
         hub.apps!.rt.refresh()
       },
     ],
-    ['the session that started it is archived', (hub: World['hub']) => hub.mgr.trash.trashSession(H1)],
+    ['the session that started it is archived', (hub: World['hub']) => hub.mgr.archive.trash.trashSession(H1)],
   ])('never falls back to the copy once the hub stops listing its app (%s)', async (_why, withdraw) => {
     const { machine, hub, attach } = await world()
     const live = attach(W1)
@@ -274,7 +274,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     // The wait outlasts the first 1 s chunk that brings the run id, with room for a slow machine
     const calling = live.call('app-board', 'hold', {}, told ? { waitMs: 3_000 * SLOW } : {})
     // A write: the agent's own card on the machine asks first
-    const card = await eventually(() => machine.mgr.listSessions().find((s) => s.id === W1)?.pendingApproval)
+    const card = await eventually(() => machine.mgr.table.listSessions().find((s) => s.id === W1)?.pendingApproval)
     machine.mgr.inputs.respondApproval(W1, card!.requestId, 'allow')
     await held
     await eventually(() => boardRuns(hub, 'p-hub').some((r) => r.tool === 'hold' && r.status === 'running'))

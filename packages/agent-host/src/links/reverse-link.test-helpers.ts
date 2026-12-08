@@ -72,7 +72,7 @@ function delivering(mail: HostMail, live: boolean): HostMail {
 function personOf(mgr: HostSessionManager, mail: HostMail): MailPerson {
   return new MailPerson(mail.mailbox, mail.records, {
     session: personSessions((id) => {
-      const s = mgr.sessionInfo(id)
+      const s = mgr.table.sessionInfo(id)
       return s ? { name: s.name, state: s.state } : undefined
     }, mail),
     across: mail.across,
@@ -155,7 +155,7 @@ export async function machineHost(
     })
   let server: HostServer = serve(0)
   const port = await server.listen()
-  await host.mgr.setProjectTrusted('p-remote', true)
+  await host.mgr.projectRegistry.setProjectTrusted('p-remote', true)
   let closed = false
   const close = async () => {
     if (closed) return
@@ -260,7 +260,7 @@ export async function hubHost(
                       selfName: () => name,
                       parentProject: (id) => {
                         const parent = mgr.linkedHost.remoteAgentParent(id)
-                        return parent ? mgr.sessionProject(parent) : null
+                        return parent ? (mgr.table.sessionInfo(parent)?.projectId ?? null) : null
                       },
                       projectName: apps.projectName,
                     }),
@@ -317,7 +317,7 @@ export async function hubHost(
     await server.close()
   }
   cleanups.push(stop)
-  const card = () => mgr.listSessions().find((s) => s.id === H1)?.pendingApproval
+  const card = () => mgr.table.listSessions().find((s) => s.id === H1)?.pendingApproval
   const answer = async (decision: 'allow' | 'deny') => {
     await eventually(() => !!card())
     const c = card()!
@@ -328,7 +328,7 @@ export async function hubHost(
   const machine = () => links.list()[0]!
   /** Ends a hub session's long job (a message with "long job" started it) */
   const finish = (sessionId: string, text: string) => {
-    for (const a of adapters.values()) if (a instanceof ScriptedAdapter && a.tool === mgr.listSessions().find((s) => s.id === sessionId)?.tool) a.finish(sessionId, text)
+    for (const a of adapters.values()) if (a instanceof ScriptedAdapter && a.tool === mgr.table.listSessions().find((s) => s.id === sessionId)?.tool) a.finish(sessionId, text)
   }
   return { store, mgr, links, router, server, card, answer, finish, machine, stop, name, id: hubSelfId(store), projectName, mail, heard, apps }
 }

@@ -20,6 +20,6 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
   declare('usage.history', {
     rights: 'everyday',
     route: { kind: 'machine', result: historyResult },
-    handler: async (p, { mgr }) => mgr.usageHistory(p),
+    handler: async (p, { mgr }) => mgr.toolQueries.usageHistory(p),
   }),
 ]

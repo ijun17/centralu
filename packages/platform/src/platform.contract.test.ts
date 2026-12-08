@@ -178,7 +178,7 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
   // No tool reads an installed version here: this suite never runs a real CLI (#297)
   const agentVersions = new AgentVersionService({
     tools: () => [],
-    sessions: mgr,
+    sessions: mgr.table,
     processes: mgr.processes,
     notes: mgr.sessionSettings,
     publish: (status) => server.broadcast({ type: 'agent_versions', status }),
@@ -1185,7 +1185,7 @@ describe('Platform contract: external app list (web + real host)', () => {
       await waitFor(() => platform.agents.listSessions().then(() => true).catch(() => false))
       expect((await platform.apps.list()).map((a) => [a.appId, a.projectId, a.status])).toEqual([['notes', project.id, 'untrusted']])
 
-      await mgr.setProjectTrusted(project.id, true)
+      await mgr.projectRegistry.setProjectTrusted(project.id, true)
       rt.refresh()
       await waitFor(() => heard.includes('external_apps_changed'))
       expect((await platform.apps.list()).find((a) => a.appId === 'notes')?.status).toBe('stopped')

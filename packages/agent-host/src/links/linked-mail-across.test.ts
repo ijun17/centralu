@@ -22,7 +22,7 @@ type Machine = Awaited<ReturnType<typeof machineHost>>
 const at = (host: Hub | Machine, sessionId: string) => sessionAddress(host.id, sessionId)
 
 /** The `mail` tool of a session on `host`, as the session calls it */
-const tool = (host: Hub | Machine, from: string, action: string, args: Record<string, unknown>) => host.mgr.runCentraluTool(from, 'mail', { action, args })
+const tool = (host: Hub | Machine, from: string, action: string, args: Record<string, unknown>) => host.mgr.assistantSlot.runCentraluTool(from, 'mail', { action, args })
 
 /** The id a send's answer names (W12) */
 const idOf = (r: { text: string }) => / as (\S+?)[.:](?: |$)/.exec(r.text)?.[1] ?? ''
@@ -34,7 +34,7 @@ const replyTo = (host: Hub | Machine, to: string, mailId: string) => host.store.
 async function rig(o: { hubName?: string } = {}) {
   const machine = await machineHost({ sessions: ['w1', 'c1'], fromHub: ['c1'], mail: true })
   const hub = await hubHost(machine.port, { mail: true, children: [remoteChild('c1')], ...(o.hubName ? { name: o.hubName } : {}) })
-  await hub.mgr.setProjectTrusted('p-hub', true)
+  await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.mailHubs().length === 1 && machine.hubs.mailHubs()[0]!.you === 'm1')
   // Mail to the machine goes once it answered the hub's offer on this connection
@@ -130,7 +130,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
   it('a parent archived without answering its child on a machine: the question is handled, and the child is told why (W19)', async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'shall I merge?', needsReply: true }))
-    await hub.mgr.trash.trashSession(H1)
+    await hub.mgr.archive.trash.trashSession(H1)
     const told = () => machine.store.mailbox.feedOf(at(machine, C1), { limit: 10 }).find((m) => m.sender === 'centralu')
     await eventually(() => told() !== undefined)
     expect(told()!.body).toMatch(new RegExp(`^\\[Centralu\\] Notice: .* stopped \\(it was archived\\) without answering your ${id} "shall I merge\\?", so Centralu marked it handled\\.`))
@@ -144,10 +144,10 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     // The child is in its long turn first, and the mail waits for it: mail to a resting child would run a turn of its own, and a stop after
     // that turn's end finds the child resting, stops nothing and tells no one
     await machine.mgr.inputs.send(C1, 'a long job')
-    await eventually(() => machine.mgr.sessionInfo(C1)?.state === 'working')
+    await eventually(() => machine.mgr.table.sessionInfo(C1)?.state === 'working')
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${C1}`, text: 'which branch?', needsReply: true }))
     await eventually(() => machine.store.mailbox.recipient(id, at(machine, C1)) !== undefined)
-    expect((await hub.mgr.runCentraluTool(H1, 'sessions', { action: 'stop', args: { sessionId: `m1.${C1}` } })).isError).toBeFalsy()
+    expect((await hub.mgr.assistantSlot.runCentraluTool(H1, 'sessions', { action: 'stop', args: { sessionId: `m1.${C1}` } })).isError).toBeFalsy()
     const told = () => hub.store.mailbox.feedOf(at(hub, H1), { limit: 10 }).find((m) => m.body.includes(`before answering your ${id}`))
     await eventually(() => told() !== undefined)
     expect(told()!.body).toContain('was stopped (you stopped it) before answering your')
@@ -156,7 +156,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
 
   it('a session gone from its computer is refused by the id the sender used, and the computer it was on', async () => {
     const { machine, hub } = await rig()
-    await machine.mgr.trash.trashSession(W1)
+    await machine.mgr.archive.trash.trashSession(W1)
     expect(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'still there?', needsReply: true })).toEqual({
       text: `Not sent: "a session on Remote box" (m1.${W1.slice(0, 8)}) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "m1.${W1.slice(0, 8)}"}).\nInstead: start a new session.`,
       isError: true,
@@ -168,7 +168,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     const from = { id: hub.id, name: hub.name }
     const sent = { from: at(hub, H1), to: W1, text: 'still there?', id: `${hub.id}.m_01JX000000000000000000000S` }
     expect(machine.mail!.across.fromHub(from, sent)).toMatchObject({ ok: true, to: 'w1' })
-    await machine.mgr.trash.trashSession(W1)
+    await machine.mgr.archive.trash.trashSession(W1)
     expect(machine.mail!.across.fromHub(from, sent)).toMatchObject({ ok: true, messageId: sent.id, to: `m1.${W1}` })
     expect(machine.mail!.across.fromHub(from, { from: sent.from, to: W1, text: 'noted', notice: true })).toMatchObject({ ok: false, why: 'not_allowed', text: expect.stringContaining(`, and m1.${W1} did not,`) })
   })
@@ -176,7 +176,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
   // Design §5.7: only new mail to a session of an untrusted project fails, with its reason; mail out of one is sent as any
   it('mail to a session of an untrusted project across is refused with the reason, and mail out of it goes', async () => {
     const { machine, hub } = await rig()
-    await machine.mgr.setProjectTrusted('p-remote', false)
+    await machine.mgr.projectRegistry.setProjectTrusted('p-remote', false)
     expect((await tool(machine, W1, 'send', { to: `hub-mac.${H1}`, text: 'hello', needsReply: true })).text).toMatch(/^Sent to /)
     const r = await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'hello back', needsReply: true })
     expect(r).toEqual({ text: expect.stringMatching(/^Not sent: ".+" \(m1\.[0-9a-f]{8}\) is in a project the person does not trust on Remote box\.$/), isError: true })
@@ -257,7 +257,7 @@ describe('what became of crossing mail is told after the link or the host was aw
     // w1 is in a turn its tool takes no mail into, so the mail waits unread: a resting w1 is given it whole at once, which reads it, and that
     // read reached the hub before the link went down (the run-20 and run-21 failures)
     await machine.mgr.inputs.send(W1, 'a long job')
-    await eventually(() => machine.mgr.sessionInfo(W1)?.state === 'working')
+    await eventually(() => machine.mgr.table.sessionInfo(W1)?.state === 'working')
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'look at this when you can', needsReply: true }))
     // The machine has the hub's offer first: before it, no hub is listed there, and "every hub away" holds of none
     await eventually(() => machine.hubs.peer(hub.id)?.reachable === true)

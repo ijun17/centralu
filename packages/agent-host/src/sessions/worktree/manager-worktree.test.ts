@@ -120,7 +120,7 @@ describe('worktree sessions', () => {
     expect(existsSync(escaped)).toBe(false)
     // The same holds for a caller that bypasses RPC — the code that builds the path filters it itself.
     await expect(
-      wtMgr.createSession({ projectId: '../escaped', cwd: repo, tool: 'claude', worktree: true, permissionPreset: 'ask' }),
+      wtMgr.starts.createSession({ projectId: '../escaped', cwd: repo, tool: 'claude', worktree: true, permissionPreset: 'ask' }),
     ).rejects.toThrow(/Not a project id/)
     expect(existsSync(escaped)).toBe(false)
     const branches = execFileSync('git', ['branch', '--list', 'centralu/*'], { cwd: repo, encoding: 'utf8' })
@@ -186,7 +186,7 @@ describe('worktree sessions', () => {
      * awaits, which is before the check reaches gh.
      */
     restarted.prLookup = async () => null
-    const found = restarted.listSessions().find((x) => x.id === s.id)
+    const found = restarted.table.listSessions().find((x) => x.id === s.id)
 
     // base (the merge-detection baseline from #69) also survives a restart — losing it drops that session out
     // of automatic detection.
@@ -204,7 +204,7 @@ describe('worktree sessions', () => {
 
     // **It does not quietly fall back to the original directory** — that would be the worst possible outcome
     // for this feature.
-    expect(wtMgr.listSessions().some((x) => x.projectId === p2.id)).toBe(false)
+    expect(wtMgr.table.listSessions().some((x) => x.projectId === p2.id)).toBe(false)
   })
 
   it('leaves no worktree behind when the tool fails to start', async () => {
@@ -256,7 +256,7 @@ describe('worktree sessions', () => {
     const left = existsSync(join(wtRoot, project.id)) ? readdirSync(join(wtRoot, project.id)) : []
     expect(left).toEqual([])
     expect(branches()).toEqual(['main'])
-    expect(wtMgr.listSessions()).toEqual([])
+    expect(wtMgr.table.listSessions()).toEqual([])
   })
 
   it('leaves no worktree or branch behind when a step before the tool starts throws (#774)', async () => {
@@ -335,7 +335,7 @@ describe('worktree sessions', () => {
       const s = (await wtRpc('agents.createSession', {
         projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'feat-x',
       })) as SessionInfo
-      expect(wtMgr.listSessions().some((x) => x.id === s.id)).toBe(true)
+      expect(wtMgr.table.listSessions().some((x) => x.id === s.id)).toBe(true)
       // This checks a case where the copy actually failed — a quietly successful copy would make this test
       // say nothing.
       expect(logged.mock.calls.some(([line]) => String(line).startsWith('[worktree] copy failed: node_modules'))).toBe(true)
@@ -354,10 +354,10 @@ describe('worktree sessions', () => {
   it('a worktree session the person makes stands on its own: no manager is made for it', async () => {
     const isolated = await create(true)
     expect(isolated.parentSessionId).toBeNull()
-    expect(wtMgr.listSessions().map((x) => x.name)).not.toContain('Worktree manager')
+    expect(wtMgr.table.listSessions().map((x) => x.name)).not.toContain('Worktree manager')
     expect(wtMgr.tools.roleOf(isolated.id)).toBe('session')
     const parent = await create(false)
-    const child = await wtMgr.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', worktree: true, askedBy: parent.id })
+    const child = await wtMgr.starts.createSession({ projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', worktree: true, askedBy: parent.id })
     expect(child.parentSessionId).toBe(parent.id)
     // Having a worktree child no longer turns a session into anything else
     expect(wtMgr.tools.roleOf(parent.id)).toBe('session')
@@ -495,8 +495,8 @@ describe('worktree sessions', () => {
       const s = await start('pr/occupied')
       commit(s.worktree!.path, 'occupied.txt')
       git(s.worktree!.path, 'push', '-q', 'origin', 'pr/occupied')
-      const helper = await wtMgr.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
-      wtMgr.rename(helper.id, 'helper')
+      const helper = await wtMgr.starts.createSession({ projectId: project.id, cwd: s.worktree!.path, tool: 'claude', permissionPreset: 'ask', askedBy: s.id })
+      wtMgr.sessionSettings.rename(helper.id, 'helper')
       await wtRpc('agents.deleteSession', { sessionId: s.id })
 
       await expect(start('pr/occupied')).rejects.toThrow(/"helper" working in it/)
@@ -577,7 +577,7 @@ describe('worktree sessions', () => {
         projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBase: 'no-such-branch',
       }),
     ).rejects.toThrow(/Not a branch in this repository/)
-    expect(wtMgr.listSessions().filter((x) => x.worktree).length).toBe(0)
+    expect(wtMgr.table.listSessions().filter((x) => x.worktree).length).toBe(0)
   })
 
   // #1118: reading the fork point now throws git's own error, which escaped without saying what failed
@@ -587,7 +587,7 @@ describe('worktree sessions', () => {
       await expect(wtRpc('agents.createSession', { projectId: project.id, cwd: repo, tool: 'claude', worktree: true })).rejects.toThrow(
         /^Could not create the worktree: .*repo version/,
       )
-      expect(wtMgr.listSessions().filter((x) => x.worktree).length).toBe(0)
+      expect(wtMgr.table.listSessions().filter((x) => x.worktree).length).toBe(0)
     } finally {
       execFileSync('git', ['config', '--file', join(repo, '.git', 'config'), 'core.repositoryformatversion', '0'])
     }
@@ -608,7 +608,7 @@ describe('worktree sessions', () => {
       }),
     ).rejects.toThrow(/Not a valid branch name/)
     // If it was refused, neither the worktree nor the session is left behind.
-    expect(wtMgr.listSessions().filter((x) => x.worktree).length).toBe(0)
+    expect(wtMgr.table.listSessions().filter((x) => x.worktree).length).toBe(0)
   })
 
   it('provisioning (#69): files get copied, and setup runs inside the worktree with deterministic variables', async () => {
@@ -797,7 +797,7 @@ describe('worktree sessions', () => {
 
     await wtMgr.merges.refreshMergedWorktrees(project.id)
 
-    const after = new Map(wtMgr.listSessions().map((x) => [x.id, x]))
+    const after = new Map(wtMgr.table.listSessions().map((x) => [x.id, x]))
     expect(after.get(worked.id)?.worktreeMerged).toBe(true)
     // A freshly created (unworked) branch is an ancestor of HEAD but not merged — the recorded base is what
     // makes the distinction.
@@ -828,7 +828,7 @@ describe('worktree sessions', () => {
     // What was asked about is that branch — a PR for a different branch must not get attached to this
     // session.
     expect(asked).toContain('feat/squashed')
-    const after = wtMgr.listSessions().find((x) => x.id === s.id)!
+    const after = wtMgr.table.listSessions().find((x) => x.id === s.id)!
     expect(after.worktreeMerged).toBe(true)
     expect(after.worktreePr).toEqual({ number: 7, state: 'merged', url: 'https://github.com/x/y/pull/7' })
     // Both events fire: the basis for the chip (worktree_pr) and the basis for the badge (worktree_merged).
@@ -846,14 +846,14 @@ describe('worktree sessions', () => {
     wtMgr.prLookup = async () => ({ number: 3, state, url: 'https://github.com/x/y/pull/3' })
 
     await wtMgr.merges.refreshMergedWorktrees(project.id)
-    let after = wtMgr.listSessions().find((x) => x.id === s.id)!
+    let after = wtMgr.table.listSessions().find((x) => x.id === s.id)!
     expect(after.worktreePr?.state).toBe('open')
     // Open is not yet a conclusion — reading it as merged here would make a branch under review look "done."
     expect(after.worktreeMerged).toBe(false)
 
     state = 'merged'
     await wtMgr.merges.refreshMergedWorktrees(project.id)
-    after = wtMgr.listSessions().find((x) => x.id === s.id)!
+    after = wtMgr.table.listSessions().find((x) => x.id === s.id)!
     expect(after.worktreeMerged).toBe(true)
     // Only a state change becomes an event: one open + one merged — broadcasting the same answer on every
     // sweep would be a storm.
@@ -929,26 +929,26 @@ describe('worktree sessions', () => {
 
     wtMgr.prLookup = async () => ({ number: 9, state: 'merged', url: 'https://github.com/x/y/pull/9' })
     await wtMgr.merges.refreshMergedWorktrees(project.id)
-    expect(wtMgr.listSessions().find((x) => x.id === landed.id)?.worktreeMerged).toBe(true)
+    expect(wtMgr.table.listSessions().find((x) => x.id === landed.id)?.worktreeMerged).toBe(true)
     expect(checked()).not.toContain(landed.id)
   })
 
   describe('a recovery snapshot an earlier build kept goes with its entry, and a crashed purge is repaired (#608, #647)', () => {
     const makeChild = async (branch: string) => {
       const parent = await create(false)
-      const s = await wtMgr.createSession({
+      const s = await wtMgr.starts.createSession({
         projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', worktree: true, worktreeBranch: branch, askedBy: parent.id,
       })
       return { s }
     }
     /** `sessions archive` as the agent calls it: the role table decides who may */
-    const archiveBy = (s: SessionInfo, by: string) => wtMgr.runCentraluTool(by, 'sessions', { action: 'archive', args: { sessionId: s.id } })
+    const archiveBy = (s: SessionInfo, by: string) => wtMgr.assistantSlot.runCentraluTool(by, 'sessions', { action: 'archive', args: { sessionId: s.id } })
     /**
      * A recovery snapshot an earlier build kept for an archived child (#608): capture ended with the agent's removal of its
      * worktree child (#2682), so the test archives the child and plants the folder that build left
      */
     const archivedWithSnapshot = async (s: SessionInfo) => {
-      await wtMgr.trash.trashSession(s.id)
+      await wtMgr.archive.trash.trashSession(s.id)
       const dir = join(worktreeRecoveryDir(s.id), randomUUID())
       mkdirSync(dir, { recursive: true })
       writeFileSync(join(dir, 'snapshot.json'), '{}')
@@ -1002,13 +1002,13 @@ describe('worktree sessions', () => {
       const dir = await archivedWithSnapshot(s)
       const recoveryModule = await import('./worktree-recovery.js')
       const cleanup = vi.spyOn(recoveryModule, 'stageWorktreeRecoveryRemoval').mockRejectedValueOnce(new Error('cannot remove recovery files'))
-      const result = await wtMgr.trash.emptyTrash()
+      const result = await wtMgr.archive.trash.emptyTrash()
       expect(result.purged).toBe(0)
       expect(result.failed[0]!.error).toContain('cannot remove recovery files')
       expect(store.trash.isTrashed(s.id)).toBe(true)
       expect(existsSync(dir)).toBe(true)
       cleanup.mockRestore()
-      expect(await wtMgr.trash.emptyTrash()).toEqual({ purged: 1, failed: [] })
+      expect(await wtMgr.archive.trash.emptyTrash()).toEqual({ purged: 1, failed: [] })
     })
 
     it('keeps the recovery files and the session archive entry when the database step of a purge fails (#647)', async () => {
@@ -1020,7 +1020,7 @@ describe('worktree sessions', () => {
       expect(store.trash.isTrashed(s.id)).toBe(true)
       expect(existsSync(dir)).toBe(true)
       expect((await wtMgr.archive.archived()).sessions.find((t) => t.id === s.id)!.bytes).toBeGreaterThan(100)
-      expect(await wtMgr.trash.emptyTrash()).toEqual({ purged: 1, failed: [] })
+      expect(await wtMgr.archive.trash.emptyTrash()).toEqual({ purged: 1, failed: [] })
       expect(existsSync(worktreeRecoveryDir(s.id))).toBe(false)
     })
 
@@ -1091,7 +1091,7 @@ describe('worktree sessions', () => {
     await wtRpc('worktrees.setTrunk', { projectId: project.id, baseBranch: 'main' })
     expect(store.projects.worktreeTrunk(project.id)).toBe('main')
     await expect(wtRpc('worktrees.setTrunk', { projectId: project.id, baseBranch: 'no..dots' })).rejects.toThrow(/Not a branch name/)
-    expect(wtMgr.listSessions()).toEqual([])
+    expect(wtMgr.table.listSessions()).toEqual([])
   })
 
   /*
@@ -1116,7 +1116,7 @@ describe('worktree sessions', () => {
 
     await wtMgr.merges.refreshMergedWorktrees(project.id)
 
-    expect(wtMgr.listSessions().find((s) => s.id === worked.id)?.worktreeMerged).toBe(true)
+    expect(wtMgr.table.listSessions().find((s) => s.id === worked.id)?.worktreeMerged).toBe(true)
   })
 
   /*
@@ -1156,12 +1156,12 @@ describe('worktree sessions', () => {
   // #561: a child outlives the session that started it; an unmerged worktree child no longer pins its parent (#69)
   it('a session with an unmerged worktree child can be deleted, and the child stays with its worktree', async () => {
     const parent = await create(false)
-    const worked = await wtMgr.createSession({
+    const worked = await wtMgr.starts.createSession({
       projectId: project.id, cwd: repo, tool: 'claude', permissionPreset: 'ask', worktree: true, worktreeBranch: 'feat/pin', askedBy: parent.id,
     })
     writeFileSync(join(worked.worktree!.path, 'w.txt'), 'x\n')
-    await expect(wtMgr.trash.trashSession(parent.id)).resolves.toBeUndefined()
-    const left = wtMgr.listSessions().find((x) => x.id === worked.id)!
+    await expect(wtMgr.archive.trash.trashSession(parent.id)).resolves.toBeUndefined()
+    const left = wtMgr.table.listSessions().find((x) => x.id === worked.id)!
     expect(left.askedBy).toBe(parent.id)
     expect(existsSync(join(worked.worktree!.path, 'w.txt'))).toBe(true)
   })
@@ -1339,7 +1339,7 @@ describe('after the worktree manager (#561 part 3)', () => {
 
     const m2 = boot()
 
-    const all = m2.listSessions()
+    const all = m2.table.listSessions()
     expect(all.map((s) => s.id).sort()).toEqual(['wt-a', 'wt-b'])
     expect(all.find((s) => s.id === 'wt-a')?.parentSessionId).toBeNull()
     expect(all.find((s) => s.id === 'wt-b')?.parentSessionId).toBe('gone-forever')
@@ -1357,19 +1357,19 @@ describe('after the worktree manager (#561 part 3)', () => {
 
     expect(m2.tools.roleOf(OLD_MGR)).toBe('session')
     // Its name stays what it was; nothing renames it now
-    expect(m2.listSessions().find((s) => s.id === OLD_MGR)?.name).toBe('Worktree manager')
+    expect(m2.table.listSessions().find((s) => s.id === OLD_MGR)?.name).toBe('Worktree manager')
     // It acts on its child as on a session it started, by the path of work it gave (idle, so nothing to stop), and on nobody else's
-    const stopped = await m2.runCentraluTool(OLD_MGR, 'sessions', { action: 'stop', args: { sessionId: WT_A } })
+    const stopped = await m2.assistantSlot.runCentraluTool(OLD_MGR, 'sessions', { action: 'stop', args: { sessionId: WT_A } })
     expect(stopped.text).toMatch(/ is already resting; nothing changed\.$/)
-    const notMine = await m2.runCentraluTool(OLD_MGR, 'sessions', { action: 'stop', args: { sessionId: OTHER } })
+    const notMine = await m2.assistantSlot.runCentraluTool(OLD_MGR, 'sessions', { action: 'stop', args: { sessionId: OTHER } })
     expect(notMine).toMatchObject({ isError: true, text: expect.stringContaining(', not by you. You can stop only sessions you started.') })
     // The manager's own verbs are gone
-    expect(await m2.runCentraluTool(OLD_MGR, 'propose_worktree_session', { branch: 'feat/x' })).toMatchObject({ isError: true, text: expect.stringMatching(/^No tool "propose_worktree_session"/) })
+    expect(await m2.assistantSlot.runCentraluTool(OLD_MGR, 'propose_worktree_session', { branch: 'feat/x' })).toMatchObject({ isError: true, text: expect.stringMatching(/^No tool "propose_worktree_session"/) })
     // The trunk its slot held is still the project's
     expect((await m2.projectRegistry.listProjects()).find((x) => x.id === p.id)?.worktreeManager?.baseBranch).toBe('main')
 
-    await expect(m2.trash.trashSession(OLD_MGR)).resolves.toBeUndefined()
-    expect(m2.listSessions().some((s) => s.id === WT_A)).toBe(true)
+    await expect(m2.archive.trash.trashSession(OLD_MGR)).resolves.toBeUndefined()
+    expect(m2.table.listSessions().some((s) => s.id === WT_A)).toBe(true)
   })
 
   // Idle sleep (#568) keeps a session awake while work it waits on runs: a former manager's owned child is such work

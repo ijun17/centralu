@@ -20,7 +20,7 @@ import type { WorktreeHost } from './worktree/index.js'
  * What a session's processes reach of the session manager (#1143), typed as the manager declares each member. The manager builds it with
  * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'> &
+export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'> &
   Pick<SessionStartsHost, 'externals' | 'openSession'> & { readonly worktrees: Pick<SessionWorktree['worktrees'], 'worktreeCleanupBlocks'> } &
   { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
   Pick<SessionRecordHost, 'modelWindows' | 'sessionOf'> &
@@ -205,7 +205,7 @@ export class SessionProcesses {
     if (old) {
       await old.dispose().catch(() => {})
       stillHere()
-      this.host.handles.delete(sessionId)
+      this.host.dropHandle(sessionId)
       this.running.delete(sessionId)
       // The message in progress ends here — kept and indexed (#66), but only once the old process is gone, so its
       // last deltas grow the open row instead of opening a second one (#213, restartSession's comment)
@@ -281,7 +281,7 @@ export class SessionProcesses {
     const h = this.host.handles.get(sessionId)
     if (!h || this.resuming.has(sessionId) || this.host.restartPolicy.deferredRestarts.has(sessionId) || this.sleeping.has(sessionId) || this.leaving.has(sessionId)) return false
     if (!this.sessionIdle(sessionId).idle || this.waitsOn(sessionId).length > 0) return false
-    this.host.handles.delete(sessionId)
+    this.host.dropHandle(sessionId)
     this.running.delete(sessionId)
     // No process to adopt any more: its compaction ceiling is of no use to a later host (#1376)
     this.host.modelWindows.forget(sessionId)
@@ -330,7 +330,7 @@ export class SessionProcesses {
       // Stamped **after** dispose finishes — so even the outgoing process's last flush falls inside the
       // marker
       this.host.externals.stampExternalSynced(sessionId)
-      this.host.handles.delete(sessionId)
+      this.host.dropHandle(sessionId)
       this.running.delete(sessionId)
       /*
        * The dying process's last words are kept (#66), and the message closes only now (#213). Closed before the

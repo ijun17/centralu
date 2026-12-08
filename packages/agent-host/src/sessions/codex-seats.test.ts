@@ -145,7 +145,7 @@ describe("a Codex session gets the one system prompt in the thread's developer i
 
   it("the Assistant: the shared lines, then its role's", async () => {
     mgr.assistantSlot.configureAssistant('codex')
-    const o = await mgr.assistant()
+    const o = await mgr.assistantSlot.assistant()
     await mgr.processes.resumeSession(o.id)
     expect(developerInstructions()).toBe(`${SHARED_PROMPT}\n\n${ASSISTANT_PROMPT}`)
   })

@@ -213,7 +213,7 @@ describe('the initial prompt is recorded too', () => {
       expect.objectContaining({ type: 'user_message', sessionId: s.id, seq: first.seq, text: 'do this from the start' }),
     )
     // What I sent counts as read — the initial prompt must not trigger an unread badge.
-    const after = mgr.listSessions().find((x) => x.id === s.id)!
+    const after = mgr.table.listSessions().find((x) => x.id === s.id)!
     expect(after.lastReadSeq).toBeGreaterThanOrEqual(first.seq)
   })
 })
@@ -499,10 +499,10 @@ describe('a tool call is kept whole in the store and leaves it only as its card 
     expect(leaks(store.messages.loadMessages(a.id, 50))).toEqual([])
     expect(leaks(store.messages.loadMessagesFrom(a.id, 0, 50))).toEqual([])
 
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const tools = adapter.lastCentraluTools!
     // Read in process and through the bridge: the card's title is there, its input and output are not
-    for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
+    for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
       expect(read.isError).toBeFalsy()
       expect(read.text).toContain('npm run build')
       expect(leaks(read.text)).toEqual([])
@@ -623,10 +623,10 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
 
   it('another session never reads them: sessions read and find, search, the handoff record, the memory', async () => {
     const { a } = await setup()
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const tools = adapter.lastCentraluTools!
     // Read in process and through the bridge: the parent's words are there, its subagent's are not
-    for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
+    for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
       expect(read.text).toContain('here is what I know.')
       expect(leaks(read.text)).toEqual([])
     }

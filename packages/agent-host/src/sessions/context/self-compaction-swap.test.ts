@@ -85,7 +85,7 @@ describe('sessions compact with then across a restart (#2024)', () => {
     expect(stepsSentTo(h)).toEqual([])
     // The host after it starts the session's tool anew
     const b = host()
-    b.mgr.startSelfCompaction()
+    b.mgr.context.start()
     await expect.poll(() => (b.claude.last ? stepsSentTo(b.claude.last).length : 0)).toBe(1)
     expect(store.settings.appSetting(`compact_then:${id}`)).toBeNull()
   })
@@ -111,7 +111,7 @@ describe('sessions compact with then across a restart (#2024)', () => {
       await a.mgr.tenure.disposeAll()
       // The restarted host has no process for it: the note is a turn that wakes it, not a note that waits in the store for someone to type
       const b = host()
-      b.mgr.startSelfCompaction()
+      b.mgr.context.start()
       await expect.poll(() => (b.claude.last ? b.claude.last.sent.length : 0)).toBe(1)
       const woken = lastHandle(b)
       expect(woken.sent[0], until).toContain(STEP)

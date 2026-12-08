@@ -100,7 +100,7 @@ function host() {
   const mgr = new HostSessionManager(store, adapters, (e: NormalizedEvent) => ref.svc?.observe(e), undefined, { worktreeRoot: tmpdir() })
   const svc = new AgentVersionService({
     tools: () => [{ tool: 'claude', installedVersion: () => adapter.installedVersion() }],
-    sessions: mgr,
+    sessions: mgr.table,
     processes: mgr.processes,
     notes: mgr.sessionSettings,
     publish: () => {},
@@ -127,7 +127,7 @@ describe('a session’s own process without a keeper, for real', () => {
     expect(await h.mgr.processes.sleepSession(s)).toBe(true)
     expect(alive(first.process.pid!)).toBe(false)
     expect(await goneWithin(first.helper, GONE_MS)).toBe(true)
-    expect(h.mgr.listSessions().find((x) => x.id === s)!.live).toBe(false)
+    expect(h.mgr.table.listSessions().find((x) => x.id === s)!.live).toBe(false)
 
     await h.mgr.inputs.send(s, 'still there?')
     expect(h.adapter.created).toHaveLength(2)
@@ -154,7 +154,7 @@ describe('a session’s own process without a keeper, for real', () => {
     expect(h.adapter.created).toHaveLength(2)
     const second = h.adapter.created.at(-1)!
     expect(alive(second.process.pid!) && alive(second.helper)).toBe(true)
-    expect(h.mgr.listSessions().find((x) => x.id === s)!.agentVersion).toBe('2.1.290')
+    expect(h.mgr.table.listSessions().find((x) => x.id === s)!.agentVersion).toBe('2.1.290')
     await h.mgr.tenure.disposeAll()
     expect(await goneWithin(second.helper, GONE_MS)).toBe(true)
   })

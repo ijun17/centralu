@@ -44,13 +44,13 @@ afterEach(async () => {
 
 const create = async (fromWindow: boolean) => (await rpc('agents.createSession', { projectId: project.id, cwd: dir, tool: 'claude' }, fromWindow)) as SessionInfo
 const starredOf = (id: string) => store.sessions.listSessions().find((s) => s.id === id)?.starred
-const centralu = async (action: string, args: Record<string, unknown>) => mgr.runCentraluTool((await mgr.assistant()).id, 'centralu', { action, args })
+const centralu = async (action: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool((await mgr.assistantSlot.assistant()).id, 'centralu', { action, args })
 
 describe('the star', () => {
   it('is on a session the person makes in their window, and on no other', async () => {
     expect(starredOf((await create(true)).id)).toBe(true)
     expect(starredOf((await create(false)).id)).toBe(false)
-    expect(starredOf((await mgr.assistant()).id)).toBe(false)
+    expect(starredOf((await mgr.assistantSlot.assistant()).id)).toBe(false)
   })
 
   it('is set and taken off by the window, stored, and told to every window once', async () => {
@@ -61,7 +61,7 @@ describe('the star', () => {
     expect(events.filter((e) => e.type === 'session_starred')).toEqual([{ type: 'session_starred', sessionId: s.id, starred: true }])
     await rpc('sessions.setStarred', { sessionId: s.id, starred: false })
     expect(starredOf(s.id)).toBe(false)
-    await expect(rpc('sessions.setStarred', { sessionId: (await mgr.assistant()).id, starred: true })).rejects.toMatchObject({
+    await expect(rpc('sessions.setStarred', { sessionId: (await mgr.assistantSlot.assistant()).id, starred: true })).rejects.toMatchObject({
       message: 'The Assistant is never starred', code: 'refused', data: { reason: 'assistant' },
     })
   })
@@ -71,7 +71,7 @@ describe('the star', () => {
     const flow = mgr.archive.housekeepingFlow
     flow.useRpc((method, params) => rpc(method, params, true))
     const worker = await create(false)
-    expect(await flow.run(worker.id, { action: 'star_session', sessionId: (await mgr.assistant()).id, starred: true })).toEqual({
+    expect(await flow.run(worker.id, { action: 'star_session', sessionId: (await mgr.assistantSlot.assistant()).id, starred: true })).toEqual({
       ok: false, error: 'The Assistant is never starred; nothing changed.',
     })
   })
@@ -100,7 +100,7 @@ describe('a starred session is not archived until its star is off', () => {
   })
   it("refuses the Assistant's sessions archive in W24's words, before anything moves", async () => {
     const s = await create(true)
-    const r = await mgr.runCentraluTool((await mgr.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(s.id) } })
+    const r = await mgr.assistantSlot.runCentraluTool((await mgr.assistantSlot.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(s.id) } })
     expect(r).toMatchObject({ isError: true, text: expect.stringContaining(`is starred. To archive it, unstar it first: centralu(action="unstar", args={sessionId: "${shortId(s.id)}"}).`) })
     expect(store.trash.isTrashed(s.id)).toBe(false)
   })
@@ -122,8 +122,8 @@ describe('a starred session is not archived until its star is off', () => {
 
   it('goes with its project when the project is removed: that is not an archive (provisional, owner question Q1)', async () => {
     const s = await create(true)
-    await mgr.deleteProject(project.id)
-    expect(mgr.sessionInfo(s.id)).toBeUndefined()
+    await mgr.projectDeletion.deleteProject(project.id)
+    expect(mgr.table.sessionInfo(s.id)).toBeUndefined()
   })
 })
 
@@ -132,7 +132,7 @@ describe('an archive refused while the session is busy in the archive', () => {
   it("answers the agent in the tools' words, never the archive's sentence, and moves nothing", async () => {
     const s = await create(false)
     vi.spyOn(mgr.archive.trash, 'trashSession').mockRejectedValueOnce(rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } }))
-    const r = await mgr.runCentraluTool((await mgr.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(s.id) } })
+    const r = await mgr.assistantSlot.runCentraluTool((await mgr.assistantSlot.assistant()).id, 'sessions', { action: 'archive', args: { sessionId: shortId(s.id) } })
     expect(r).toMatchObject({ isError: true, text: expect.stringMatching(/was not archived: it is being deleted right now\. Try again once that is done\.$/) })
     expect(r).not.toMatchObject({ text: expect.stringContaining('That session is already being deleted') })
     expect(store.trash.isTrashed(s.id)).toBe(false)

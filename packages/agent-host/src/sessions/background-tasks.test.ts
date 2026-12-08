@@ -49,8 +49,8 @@ async function setup(opts: { reports?: boolean; stoppable?: boolean } = {}) {
   const events: NormalizedEvent[] = []
   const mgr = new HostSessionManager(new Store(), new Map([['claude', fakeAdapter(handles, opts)]]), (e) => events.push(e))
   const project = await trustedProject(mgr, process.cwd())
-  const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
-  const info = () => mgr.listSessions().find((s) => s.id === session.id)!
+  const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
+  const info = () => mgr.table.listSessions().find((s) => s.id === session.id)!
   const tasks = (live: BackgroundTask[], ended?: BackgroundTask[], h = handles.at(-1)!) =>
     h.emit({ type: 'background_tasks', sessionId: session.id, live, ...(ended ? { ended } : {}) })
   return { mgr, session, handles, events, info, tasks }
@@ -148,16 +148,16 @@ describe('whether a session is idle (#290, for #297)', () => {
   it('the host idle rule over the manager’s list: a finished turn is idle, a waiting question or background work is not', async () => {
     const { mgr, session, handles, tasks } = await setup()
     const h = handles[0]!
-    const busy = () => hostBusy({ sessions: mgr.listSessions(), terminals: 0, commandRuns: 0 })
+    const busy = () => hostBusy({ sessions: mgr.table.listSessions(), terminals: 0, commandRuns: 0 })
     h.emit({ type: 'state_change', sessionId: session.id, state: 'working' })
     expect(busy()).toBe(true)
     h.emit({ type: 'turn_complete', sessionId: session.id })
-    expect(mgr.listSessions()[0]!.state).toBe('waiting_input')
+    expect(mgr.table.listSessions()[0]!.state).toBe('waiting_input')
     expect(busy()).toBe(false)
     // A question comes inside a turn; answered, the turn goes on (waiting_approval → working) until it ends (#428)
     h.emit({ type: 'state_change', sessionId: session.id, state: 'working' })
     h.emit({ type: 'question_request', sessionId: session.id, requestId: 'q2', questions: [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }] })
-    expect(mgr.listSessions()[0]!.state).toBe('waiting_approval')
+    expect(mgr.table.listSessions()[0]!.state).toBe('waiting_approval')
     expect(busy()).toBe(true)
     h.emit({ type: 'question_resolved', sessionId: session.id, requestId: 'q2' })
     expect(busy()).toBe(true)

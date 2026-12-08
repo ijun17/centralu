@@ -161,7 +161,7 @@ export async function crossWorld(): Promise<CrossWorld> {
     adapters,
     caller: { id: caller.id, name: caller.name, path: callerPath },
     target: { id: target.id, name: target.name, path: targetPath },
-    callerSession: async () => (await mgr.createSession({ projectId: caller.id, cwd: callerPath, tool: 'claude', permissionPreset: 'ask' })).id,
+    callerSession: async () => (await mgr.starts.createSession({ projectId: caller.id, cwd: callerPath, tool: 'claude', permissionPreset: 'ask' })).id,
     until,
     dispose: async () => {
       await mgr.tenure.disposeAll()
@@ -173,7 +173,7 @@ export async function crossWorld(): Promise<CrossWorld> {
 
 /** Mail from `callerId` to `childId` that needs its reply (`MailSessionsView.mailTask`): its message id */
 export function giveTask(mgr: HostSessionManager, callerId: string, childId: string, text: string): string {
-  const r = mgr.mail.mailTask(callerId, mgr.sessionInfo(childId)!, text)
+  const r = mgr.mail.mailTask(callerId, mgr.table.sessionInfo(childId)!, text)
   if ('error' in r) throw new Error(r.error)
   return r.messageId
 }

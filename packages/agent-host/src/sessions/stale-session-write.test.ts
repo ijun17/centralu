@@ -16,7 +16,7 @@ describe('a session deleted while a switch waits (#839)', () => {
   })
 
   const session = async () => {
-    const id = (await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
+    const id = (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
     w.adapters.get('claude')!.handles.get(id)!.externalId = 'ext-1'
     w.adapters.get('claude')!.handles.get(id)!.event({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'Ready.' })
     return id
@@ -42,7 +42,7 @@ describe('a session deleted while a switch waits (#839)', () => {
     const switching = w.mgr.processes.switchTool(id, 'codex')
     void switching.catch(() => {})
     await w.until(() => checking)
-    await w.mgr.trash.trashSession(id)
+    await w.mgr.archive.trash.trashSession(id)
     const events = w.events.length
     release()
     await expect(switching).rejects.toMatchObject({ code: 'session_not_found' })

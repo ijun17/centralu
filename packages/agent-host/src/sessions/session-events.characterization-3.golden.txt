@@ -328,7 +328,7 @@ interruptions.trackInterruption({"error":{"code":"adapter_crashed","message":"go
 turnContinue.armAfter({"error":{"code":"adapter_crashed","message":"gone","retryable":false},"sessionId":"id3","type":"error"}, "<session id3 error {\"context\":null,\"externalId\":\"ext-1\",\"interruption\":null}>", false)
 record.persistMessage({"error":{"code":"adapter_crashed","message":"gone","retryable":false},"sessionId":"id3","type":"error"}, "<session id3 error {\"context\":null,\"externalId\":\"ext-1\",\"interruption\":null}>")
 store.sessions.upsertSession("<session id3 error {\"context\":null,\"externalId\":\"ext-1\",\"interruption\":null}>")
-handles.delete("id3")
+dropHandle("id3")
 running.delete("id3")
 emit({"live":false,"reason":"crashed","sessionId":"id3","type":"session_live"})
 emit({"error":{"code":"adapter_crashed","message":"gone","retryable":false},"seq":1,"sessionId":"id3","type":"error"})

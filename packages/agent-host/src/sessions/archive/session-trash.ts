@@ -27,7 +27,7 @@ import type { RunningConfig, SessionCore } from '../session-core.js'
  * it with getters for its fields, so each is read when used, never kept.
  */
 
-export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropSession'> & {
+export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropHandle' | 'dropSession'> & {
   readonly appsHub: SessionAppsHub | null
   /** The children module's record of who owns a child's work (`ChildOwnership.forgetHandedOver`) */
   readonly children: { forgetHandedOver(sessionId: string): void }
@@ -43,7 +43,7 @@ export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropSession
   mailWork: (sessionId: string) => string[] | null
   /** What a handoff's move would give `heir` of its mail if it went now (`Handoffs.handOverPreview`); null when the mailbox could not be read */
   mailHandOverPreview: (sessionId: string, heir: string) => HandedOverMessage[] | null
-  readonly handles: Map<string, SessionHandle>
+  readonly handles: ReadonlyMap<string, SessionHandle>
   handoffHeir: (sessionId: string) => string | null
   /** The cards the host raised (`HostCards.endHostAsks`): one on a session archived now is ended with no answer */
   readonly hostCards: { endHostAsks(sessionId: string): void }
@@ -274,7 +274,7 @@ export class SessionTrash {
     const handle = this.host.handles.get(sessionId)
     if (handle) {
       await handle.dispose().catch(() => {})
-      this.host.handles.delete(sessionId)
+      this.host.dropHandle(sessionId)
     }
     // Its process is gone with it (#648)
     this.host.restartPolicy.forgetBackground(sessionId)

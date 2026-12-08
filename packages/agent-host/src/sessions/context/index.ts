@@ -32,6 +32,14 @@ export function wire(deps: ContextDeps): SessionContext {
     compact: (sessionId, focus, then) => selfCompaction.request(sessionId, focus, then),
     ceilingOf: (m) => plan(m).tokens,
     autoCompactPlan: plan,
+    start: () => {
+      selfCompaction.start()
+      selfCompaction.recover()
+    },
+    stop: () => {
+      selfCompaction.stop()
+      contextNudges.stop()
+    },
     selfCompaction,
     contextNudges,
     modelWindows,

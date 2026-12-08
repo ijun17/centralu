@@ -21,7 +21,7 @@ function coreMembers(source: string): string[] {
 describe('SessionCore', () => {
   it(`gives at most ${MOST_MEMBERS} members: the sessions, their record, the adapters and handles, the events`, () => {
     const members = coreMembers(SOURCE)
-    const given: (keyof SessionCore)[] = ['meta', 'putSession', 'writeSession', 'dropSession', 'orderSessions', 'store', 'adapters', 'handles', 'emit', 'onEvent']
+    const given: (keyof SessionCore)[] = ['meta', 'putSession', 'writeSession', 'dropSession', 'orderSessions', 'store', 'adapters', 'handles', 'putHandle', 'dropHandle', 'emit', 'onEvent']
     expect(members).toEqual(expect.arrayContaining(given))
     expect(members.length).toBeLessThanOrEqual(MOST_MEMBERS)
   })
@@ -71,7 +71,7 @@ describe('the core\'s rows (SessionTable)', () => {
 
   it('lists a session live while it has a process, with the version that process runs, and names the Assistant', () => {
     const table = two()
-    table.handles.set('a', {} as SessionHandle)
+    table.putHandle('a', {} as SessionHandle)
     expect(table.listSessions().map(({ id, live, agentVersion }) => ({ id, live, agentVersion }))).toEqual([
       { id: 'a', live: true, agentVersion: '1' },
       { id: 'b', live: false, agentVersion: null },

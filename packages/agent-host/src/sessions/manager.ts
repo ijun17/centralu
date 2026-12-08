@@ -5,7 +5,7 @@ import { TurnContinue } from './turn-continue.js'
 import { apiAnswers } from './api-answers.js'
 import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
-import { MachineFlow, type MachineFlowHost, type MachineOps } from './machine-flow.js'
+import { MachineFlow, type MachineFlowHost } from './machine-flow.js'
 import { PreferencesFlow, type PreferencesFlowHost } from './preferences-flow.js'
 import { TrustFlow, type TrustFlowHost } from './trust-flow.js'
 import { AppUpkeepFlow, type AppUpkeepFlowHost } from './app-upkeep-flow.js'
@@ -25,7 +25,7 @@ import { MailSessionsView, type MailSessionsHost } from './mail-sessions.js'
 import { TurnInputs, type TurnInputsHost } from './turn-inputs.js'
 import { SessionProcesses, type SessionProcessesHost } from './session-processes.js'
 import { HostTenure, type HostTenureHost } from './host-tenure.js'
-import { wire as wireContext, type AutoCompactPlan, type CompactTexts, type SessionContext } from './context/index.js'
+import { wire as wireContext, type CompactTexts, type SessionContext } from './context/index.js'
 import { ToolRegistry, type ToolRegistryHost } from './tool-registry.js'
 import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js'
 import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
@@ -42,7 +42,6 @@ import type {
   PresetAction,
   SessionInfo,
   ToolName,
-  UsageHistory,
 } from '@cc/protocol'
 import {
   asksAbout,
@@ -57,8 +56,6 @@ import type { AgentAdapter, LinkedSessions, CentraluTools, SessionHandle, Sessio
 import type { SessionTexts } from './session-texts.js'
 
 import { Store } from '../dev-services/store.js'
-import type { UpdateService } from '../updates.js'
-import type { UpdateApplyBroker } from '../update-apply.js'
 import { inTurn } from '../idle.js'
 import type { UpdateResumeFolder } from '../lifecycle/update-resume.js'
 import type { SystemEnd } from '../lifecycle/system-end.js'
@@ -72,7 +69,7 @@ import { SessionTable, type SessionCore } from './session-core.js'
 import { ProjectDeletion, type ProjectDeletionHost } from './project-deletion.js'
 import type { RemoteAgentsHost } from './remote-agents.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
-import { wire as wireWorktree, type SessionWorktree, type WorktreeHost, type WorktreeStatus } from './worktree/index.js'
+import { wire as wireWorktree, type SessionWorktree, type WorktreeHost } from './worktree/index.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { wire as wireCards, type HostCardsHost, type SessionCards } from './cards/index.js'
 import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
@@ -114,7 +111,7 @@ export class SessionManager {
   /** The same requests summed per hour and kept, with the limit windows' readings (docs/agent-host/usage.md "Usage over time") */
   private readonly usageRecorder: UsageRecorder
   /** The compaction and the context meter (sessions/context): where agents compact, a session's own request, the context notices */
-  private readonly context: SessionContext
+  readonly context: SessionContext
   /** A project's git panel, file tree and file operations (dev-services/project-files.ts); the RPC router calls it directly */
   readonly files: ProjectFiles
   /** The agent tools this host runs: the default one, labels, accounts, whether one can start now (tool-registry.ts) */
@@ -134,7 +131,7 @@ export class SessionManager {
   /** What is changed on a session: settings, name, read mark, background tasks, CLI move notices (session-settings.ts) */
   readonly sessionSettings: SessionSettings
   /** start_agent on this computer, and who owns a child session's work (sessions/children) */
-  private readonly children: SessionChildren
+  readonly children: SessionChildren
   /** The children start_agent starts on linked machines, and agent_session on them (remote-agents.ts, #1038) */
   private readonly remoteAgents: RemoteAgents
   /** The handoff: the window's and the Assistant's, its note, and the move of the original's children and apps (sessions/handoff) */
@@ -142,14 +139,14 @@ export class SessionManager {
   /** A session's `interruption` kept with its events, the reconnect clocks, and a quit's stop (interruption-watch.ts) */
   private readonly interruptions: InterruptionWatch
   /** A stopped turn waiting for its cause to clear to be continued: an overloaded provider, the network, a usage limit (turn-continue.ts, #1693, #1415) */
-  private readonly turnContinue: TurnContinue
+  readonly turnContinue: TurnContinue
   /** What a session's process was started with, kept for the next host, and the restart a change needs (launch-records.ts) */
   readonly launches: LaunchRecords
   /** Whether worktree branches have landed on their trunk, by git or by their PR (merge-checks.ts) */
   readonly merges: MergeChecks
   /** A project added or made here, and the Assistant's create_project (project-creation.ts) */
   readonly projectCreation: ProjectCreation
-  private readonly machineFlow: MachineFlow
+  readonly machineFlow: MachineFlow
   /** The Assistant's get_preferences and set_preferences (preferences-flow.ts) */
   private readonly preferencesFlow: PreferencesFlow
   /** The Assistant's trust commands (trust-flow.ts) */
@@ -157,7 +154,7 @@ export class SessionManager {
   /** The Assistant's app upkeep commands (app-upkeep-flow.ts) */
   private readonly appUpkeepFlow: AppUpkeepFlow
   /** An agent's update_centralu: check, install and apply, behind its preset and the person's card (updates-asked.ts) */
-  private readonly updatesAsked: UpdatesAsked
+  readonly updatesAsked: UpdatesAsked
   /** The screen's preferences and workspace layout (ui-preferences.ts) */
   readonly prefs: UiPreferenceStore
   /** The external app runtime as the sessions meet it: attached apps, on-demand access, the broker (session-app-wiring.ts) */
@@ -180,7 +177,7 @@ export class SessionManager {
   readonly worktree: SessionWorktree
   /** The Assistant's reports from linked machines' sessions, and the work they pause on (linked-reports.ts) */
   /** A session's process brought up, for a new session or a wake, and what it launches with (session-start.ts) */
-  private readonly starts: SessionStarts
+  readonly starts: SessionStarts
   /** What a session's tool says, received and settled, and what goes into its conversation (session-events.ts) */
   readonly events: SessionEvents
   /** The mailbox's view of the sessions: its hooks, whether a session can take mail now, stop notices, seat rules (mail-sessions.ts) */
@@ -271,7 +268,7 @@ export class SessionManager {
       texts: this.wiring.texts.compact,
       setting: () => autoCompactOf(this.prefs.uiPreferences()),
       compaction: {
-        sessions: () => this.listSessions(),
+        sessions: () => this.table.listSessions(),
         session: (id) => this.meta.get(id),
         idle: (id) => this.processes.sessionIdle(id),
         running: (id) => this.handles.has(id),
@@ -370,7 +367,7 @@ export class SessionManager {
      * someone. A failure here is no reason to block session restore, so it is not awaited.
      */
     void this.handoffs.handoffNotes.sweepOrphanHandoffNotes().catch(() => {})
-    void this.trash.sweepSessionFiles()
+    void this.archive.trash.sweepSessionFiles()
     // Worktree folders a removal left part way (#2344); listed now, before this host can make one of its own
     this.worktreeSweep = this.worktree.worktrees.sweepLeftoverWorktrees().catch((e: Error) => console.error(`[worktree] the sweep of leftover worktrees stopped: ${e.message}`))
     // Recovery folders a purge moved aside and never finished with (#647): back for an entry still in the session archive, gone otherwise
@@ -395,11 +392,6 @@ export class SessionManager {
     this.machineList = list
   }
 
-  /** The hub's links, for the Assistant's machine commands (#1219); main.ts wires them */
-  useMachineOps(ops: MachineOps): void {
-    this.machineFlow.useOps(ops)
-  }
-
   /** The window's RPC as the router answers it, for the Assistant's settings commands (#1219); main.ts wires it */
   useWindowRpc(rpc: WindowRpc): void {
     this.preferencesFlow.useRpc(rpc)
@@ -407,23 +399,6 @@ export class SessionManager {
     this.trustFlow.useRpc(rpc)
     this.appUpkeepFlow.useRpc(rpc)
     this.archive.housekeepingFlow.useRpc(rpc)
-  }
-
-  sessionsMovedToProject(...a: Parameters<ProjectRegistry['sessionsMovedToProject']>): void {
-    this.projectRegistry.sessionsMovedToProject(...a)
-  }
-
-  deleteProject(projectId: string): Promise<void> {
-    return this.projectDeletion.deleteProject(projectId)
-  }
-
-  /** How many of a project's directories are watched (tests) */
-  watchedDirCount(projectId: string): number {
-    return this.files.watchedDirCount(projectId)
-  }
-
-  setProjectTrusted(projectId: string, trusted: boolean): Promise<void> {
-    return this.projectRegistry.setProjectTrusted(projectId, trusted)
   }
 
   /** The linked machines' sessions, for the Assistant's and a trusted reader's reading tools (#82 phase 4, #984). None without links */
@@ -434,74 +409,10 @@ export class SessionManager {
     this.linkedReader = make(this.wiring.texts.parts.sessionTexts)
   }
 
-
-  listSessions(): SessionInfo[] {
-    return this.table.listSessions()
-  }
-
-  stopSelfCompaction(): void {
-    this.context.selfCompaction.stop()
-    this.context.contextNudges.stop()
-  }
-
-  /** Starts compacting the sessions at rest over the lower share (#1451); the shutdown plan stops it before the sessions are let go of */
-  startSelfCompaction(): void {
-    this.context.selfCompaction.start()
-    // What the last host left of a `sessions` compact (#2024)
-    this.context.selfCompaction.recover()
-  }
-
-
-  /** A session that is here (not in the trash), as the mailbox's relations read it (#1347); undefined for one that is gone */
-  sessionInfo(id: string): Readonly<SessionInfo> | undefined {
-    return this.table.sessionInfo(id)
-  }
-
-  /** Active sessions running in the same directory (the basis for FR-2's concurrent-session warning) */
-  activeSessionsIn(projectId: string): SessionInfo[] {
-    return this.listSessions().filter((s) => s.projectId === projectId)
-  }
-
-  /** `SessionStarts.createSession` (session-start.ts), kept on the manager for its callers */
-  createSession(...a: Parameters<SessionStarts['createSession']>): ReturnType<SessionStarts['createSession']> {
-    return this.starts.createSession(...a)
-  }
-
-
   /** The startup repair of recovery folders an interrupted purge left aside (#647) */
   private recoveryRepair: Promise<void> = Promise.resolve()
   /** The start's sweep of leftover worktree folders (`WorktreeSessions.sweepLeftoverWorktrees`); never rejects */
   readonly worktreeSweep: Promise<void>
-
-  /** `SessionSettings.updateSettings` (session-settings.ts), kept on the manager for its callers */
-  updateSettings(...a: Parameters<SessionSettings['updateSettings']>): ReturnType<SessionSettings['updateSettings']> {
-    return this.sessionSettings.updateSettings(...a)
-  }
-
-  /** Whether a session is one of this host's, without copying the list (#1405: asked at every hello with a session credential) */
-  hasSession(sessionId: string): boolean {
-    return this.meta.has(sessionId)
-  }
-
-  /** A session's name, or null when it has none or is not this host's (#1405: named on a host request) */
-  sessionName(sessionId: string): string | null {
-    return this.meta.get(sessionId)?.name ?? null
-  }
-
-  /** A session's project, or null when it has none or is not this host's (#1938: the project a started agent's parent works in) */
-  sessionProject(sessionId: string): string | null {
-    return this.meta.get(sessionId)?.projectId ?? null
-  }
-
-  /** Whether a session's process is alive (what the UI uses to know if it can be continued) */
-  isLive(sessionId: string): boolean {
-    return this.handles.has(sessionId)
-  }
-
-  /** `SessionWorktree.worktrees`, kept on the manager for its callers */
-  get worktrees(): SessionWorktree['worktrees'] {
-    return this.worktree.worktrees
-  }
 
   /**
    * Usage over time (docs/agent-host/usage.md "Usage over time"): the figures an earlier run of this host stored come back into the
@@ -519,16 +430,6 @@ export class SessionManager {
       () => [...new Set([...this.handles.keys()].map((id) => this.meta.get(id)?.tool).filter((t): t is ToolName => t !== undefined))],
       (tool) => this.toolQueries.usageFor(tool),
     )
-  }
-
-  /** `usage.history` (docs/agent-host/usage.md "Usage over time"): what this host stored of the limit windows and of the tokens per hour */
-  usageHistory(...a: Parameters<ToolQueries['usageHistory']>): UsageHistory {
-    return this.toolQueries.usageHistory(...a)
-  }
-
-  /** A project's working directory. Used by the terminal to decide its own key (cwd) */
-  cwdOfProject(projectId: string): string {
-    return this.projectRegistry.cwdOf(projectId)
   }
 
   /**
@@ -556,19 +457,6 @@ export class SessionManager {
     const derived = m.worktree?.path ?? this.projectRegistry.cwdOf(m.projectId)
     this.store.sessions.setSessionCwd(m.id, derived)
     return derived
-  }
-
-  /** Where a session's agent compacts the next time its process starts, as the launch decides it (`agents.autoCompact`, #1376) */
-  autoCompactFor(sessionId: string): AutoCompactPlan {
-    return this.context.autoCompactPlan(this.sessionOf(sessionId))
-  }
-
-  worktreeStatus(sessionId: string): Promise<WorktreeStatus | null> {
-    return this.worktree.worktrees.worktreeStatus(sessionId)
-  }
-
-  searchMessages(query: string, limit?: number) {
-    return this.record.searchMessages(query, limit)
   }
 
   private partsHost: ManagerParts | undefined
@@ -675,7 +563,7 @@ export class SessionManager {
       get closing() {
         return self.tenure.disposing
       },
-      createSession: (...a) => self.createSession(...a),
+      createSession: (...a) => self.starts.createSession(...a),
       cwdFor: (...a) => self.cwdFor(...a),
       cwdOf: (...a) => self.projectRegistry.cwdOf(...a),
       defaultToolFor: (...a) => self.toolRegistry.defaultToolFor(...a),
@@ -757,10 +645,12 @@ export class SessionManager {
       get selfCompaction() {
         return self.context.selfCompaction
       },
-      stopSelfCompaction: () => self.stopSelfCompaction(),
+      stopSelfCompaction: () => self.context.stop(),
       get handles() {
         return self.handles
       },
+      putHandle: self.table.putHandle,
+      dropHandle: self.table.dropHandle,
       handoffHeir: (...a) => self.handoffs.handoffNotes.handoffHeir(...a),
       get handoffChildren() {
         return self.handoffs.handoffChildren
@@ -790,7 +680,7 @@ export class SessionManager {
         return self.linkedReader
       },
       listCommands: (...a) => self.toolQueries.listCommands(...a),
-      listSessions: (...a) => self.listSessions(...a),
+      listSessions: (...a) => self.table.listSessions(...a),
       migrateApprovedMcpServers: (...a) => self.assistantSlot.proposals.migrateApprovedMcpServers(...a),
       get meta() {
         return self.meta
@@ -808,7 +698,7 @@ export class SessionManager {
       trashWithProject: (sessionId) => self.archive.trash.trashWithProject(sessionId),
       forgetProjectApps: (projectId) => self.apps.appsHub?.rt.forgetProject(projectId),
       get trash() {
-        return self.trash
+        return self.archive.trash
       },
       modelsWithin: (...a) => self.toolQueries.modelsWithin(...a),
       listModels: (...a) => self.toolQueries.listModels(...a),
@@ -817,11 +707,11 @@ export class SessionManager {
       observeCommit: (...a) => self.events.observeCommit(...a),
       openSession: (...a) => self.openSession(...a),
       assistantMemory: (...a) => self.launchInputs.assistantMemory(...a),
-      centraluToolsFor: (...a) => self.centraluToolsFor(...a),
+      centraluToolsFor: (...a) => self.assistantSlot.centraluToolsFor(...a),
       seat: () => self.seat(),
       sessionReads: (...a) => self.sessionReads(...a),
       archive: (_callerId, sessionId) => self.archive.archive(sessionId),
-      startAgent: (...a) => self.startAgent(...a),
+      startAgent: (...a) => self.children.start(...a),
       onEvent: (e: NormalizedEvent, from?: SessionHandle | null) => self.events.onEvent(e, from),
       get proposals() {
         return self.assistantSlot.proposals
@@ -846,7 +736,7 @@ export class SessionManager {
         return self.recoveryRepair
       },
       rememberBackgroundTasks: (...a) => self.launches.rememberBackgroundTasks(...a),
-      rename: (...a) => self.rename(...a),
+      rename: (...a) => self.sessionSettings.rename(...a),
       requireHandle: (...a) => self.requireHandle(...a),
       get restartPolicy() {
         return self.restartPolicy
@@ -861,7 +751,7 @@ export class SessionManager {
       },
       sessionsInside: (...a) => self.sessionsInside(...a),
       sessionOf: (...a) => self.sessionOf(...a),
-      setStarred: (...a) => self.setStarred(...a),
+      setStarred: (...a) => self.archive.star(...a),
       settingFilesFor: (...a) => self.launchInputs.settingFilesFor(...a),
       settleState: (...a) => self.events.settleState(...a),
       linkedChild: (sessionId) => self.remoteAgents.named(sessionId),
@@ -885,9 +775,9 @@ export class SessionManager {
       },
       toolProblem: (...a) => self.toolRegistry.toolProblem(...a),
       refusal: (...a) => self.toolRegistry.refusal(...a),
-      archiveBusy: (...a) => self.trash.archiveBusy(...a),
+      archiveBusy: (...a) => self.archive.trash.archiveBusy(...a),
       get trashing() {
-        return self.trash.trashing
+        return self.archive.trash.trashing
       },
       trunkOf: (...a) => self.projectRegistry.trunkOf(...a),
       turnRunning: (...a) => self.inputs.turnRunning(...a),
@@ -948,7 +838,7 @@ export class SessionManager {
       },
       updateCentraluAsked: (...a) => this.updatesAsked.updateCentraluAsked(...a),
       linkedReader: () => this.linkedReader,
-      updateSettings: (sessionId, settings, by) => this.updateSettings(sessionId, settings, by),
+      updateSettings: (sessionId, settings, by) => this.sessionSettings.updateSettings(sessionId, settings, by),
       createProjectAsked: (sessionId, spec, signal) => this.projectCreation.createProjectAsked(sessionId, spec, signal),
       createProjectOnMachine: (sessionId, reader, machine, spec, signal) => this.projectCreation.createProjectOnMachine(sessionId, reader, machine, spec, signal),
       addFolderAsked: (sessionId, path, signal) => this.projectCreation.addFolderAsked(sessionId, path, signal),
@@ -962,18 +852,8 @@ export class SessionManager {
       housekeepingRequest: (sessionId, req) => this.archive.housekeepingFlow.run(sessionId, req),
       handoff: (callerId, target, opts, signal) => this.handoffs.handoffFlow.handoff(callerId, target, opts, signal),
       handoffRefused: (...a) => this.handoffs.refused(...a),
-      usageHistory: (p) => this.usageHistory(p),
+      usageHistory: (p) => this.toolQueries.usageHistory(p),
     })
-  }
-
-  /** The Assistant's session id, or none while it has not been made (#1447: `mail send to "assistant"`) */
-  assistantId(): string | null {
-    return this.table.assistantId()
-  }
-
-  /** The tools given to an Assistant (FR-11), built over this manager (`assistant-seat.ts`) */
-  centraluToolsFor(sessionId: string): CentraluTools {
-    return this.assistantSlot.centraluToolsFor(sessionId)
   }
 
   /** The sessions port (design §10): this computer's sessions and the linked machines', one port over both */
@@ -997,12 +877,6 @@ export class SessionManager {
     return false
   }
 
-
-  /** `SessionChildren.start` (sessions/children), kept on the manager for its callers */
-  startAgent(...a: Parameters<SessionChildren['start']>): ReturnType<SessionChildren['start']> {
-    return this.children.start(...a)
-  }
-
   /**
    * The other sessions whose folder is inside this worktree (#647): a helper the child started without a worktree of
    * its own works in the child's. One asleep counts too — after a host swap no session has a process, and a message
@@ -1019,29 +893,9 @@ export class SessionManager {
     })
   }
 
-  /** `AssistantSlot.runCentraluTool` (assistant-slot.ts), kept on the manager for its callers */
-  runCentraluTool(...a: Parameters<SessionAssistant['runCentraluTool']>): ReturnType<SessionAssistant['runCentraluTool']> {
-    return this.assistantSlot.runCentraluTool(...a)
-  }
-
   /** Where the installed CLI versions come from (#297) — wired by the host, like the app runtime */
   useVersionHint(hint: (tool: ToolName) => string | null): void {
     this.versionHint = hint
-  }
-
-  /** The same service the window calls; this tool never writes the automatic-apply preference. */
-  useUpdates(updates: UpdateService): void {
-    this.updatesAsked.updates = updates
-  }
-
-  /** The windows' "Apply now" for an agent (#665, update-apply.ts) — wired by the host, which owns the event stream */
-  useUpdateApply(broker: UpdateApplyBroker): void {
-    this.updatesAsked.updateApply = broker
-  }
-
-  /** Whether Automatic updates are on and the host idle, for an agent's apply to go with no card (#1509, updates-asked.ts) — wired by the host */
-  useUpdateAtRest(atRest: (besidesSessionId: string) => boolean): void {
-    this.updatesAsked.updateAtRest = atRest
   }
 
   /**
@@ -1052,42 +906,8 @@ export class SessionManager {
   prLookup: (projectCwd: string, branch: string, signal?: AbortSignal) => Promise<BranchPr | 'unavailable' | null> = gitBranchPr
   prPollMs = 120_000
 
-  /** `AssistantSlot.assistant` (assistant-slot.ts), kept on the manager for its callers */
-  assistant(...a: Parameters<SessionAssistant['assistant']>): ReturnType<SessionAssistant['assistant']> {
-    return this.assistantSlot.assistant(...a)
-  }
-
-  /** `SessionSettings.rename` (session-settings.ts), kept on the manager for its callers */
-  rename(...a: Parameters<SessionSettings['rename']>): ReturnType<SessionSettings['rename']> {
-    return this.sessionSettings.rename(...a)
-  }
-
-  /** `SessionArchive.star`: the person's star, under which the archive refuses a session (`SessionTrash.keptByStar`) */
-  setStarred(sessionId: string, starred: boolean): void {
-    this.archive.star(sessionId, starred)
-  }
-
-  /** `SessionArchive.trash`: a session's way to the session archive, kept on the manager for its callers */
-  get trash(): SessionArchive['trash'] {
-    return this.archive.trash
-  }
-
-  clearError(sessionId: string, seq: number): { cleared: boolean; newer: boolean } {
-    return this.sessionSettings.clearError(sessionId, seq)
-  }
-
-
-  /** Don't continue (#1415): the stop the session waits to be continued from is left for the person. Whether a wait stood */
-  stopContinue(sessionId: string): boolean {
-    this.sessionOf(sessionId)
-    return this.turnContinue.stopContinue(sessionId)
-  }
-
-  /** A session's row, or `session_not_found` */
-  private sessionOf(sessionId: string): SessionInfo {
-    const m = this.meta.get(sessionId)
-    if (!m) throw sessionNotFound(sessionId)
-    return m
+  private sessionOf(sessionId: string): Readonly<SessionInfo> {
+    return this.table.sessionOf(sessionId)
   }
 
   /** Refuses a session whose worktree, or the worktree its folder is in, is being removed (#647) */

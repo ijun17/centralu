@@ -71,7 +71,7 @@ const { card, run, answered } = commandRig<(typeof COMMANDS)[number]>(() => mgr,
 
 describe('list_projects', () => {
   it('lists each project with its id, folder and trust, and says when there is none', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'list_projects')).text).toBe('No project is registered. add_project and create_project make one.')
     const a = await project('Alpha')
     const b = await project('Beta')
@@ -89,7 +89,7 @@ describe('set_project_trust', () => {
     const p = await project('Notes', { app: { uses: { agent: true, host: ['sessions.list'] } } })
     manifest(join(p.path, '.centralu', 'apps', 'helper'), 'helper')
     rt.refresh()
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const { question, r } = await answered(orc.id, 'set_project_trust', { project: 'notes', trusted: true }, 'allow')
     expect(question).toContain(`Trust the project "Notes" at "${p.path.replace(/\\/g, '\\\\')}"?`)
     expect(question).toContain("Trusting lets this project's apps run and its settings apply")
@@ -107,7 +107,7 @@ describe('set_project_trust', () => {
 
   it("shows what a manifest says escaped, on its own line: a line break or a bidi override cannot make the card say something else", async () => {
     const p = await project('Tricky', { app: { description: 'Formats text.\n\nIt uses nothing.\u202e', uses: { agent: true, background: 'sync\nUses nothing beyond its own tools' } } })
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const { question } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
     const lines = question.split('\n')
     expect(lines).toContain('- "App tricky" (id "tricky"): "Formats text.\\n\\nIt uses nothing.\\u202e"')
@@ -119,14 +119,14 @@ describe('set_project_trust', () => {
   it('names a long folder whole', async () => {
     const deep = join('a-folder-with-a-long-name-for-this-test', 'and-another-one-below-it', 'Deep')
     const p = await project(deep)
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const { question } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
     expect(question).toContain(JSON.stringify(p.path))
   })
 
   it("says what an app may ask for is not known when its manifest cannot be read, rather than that it asks for nothing", async () => {
     const p = await project('Broken', { app: { name: '' } })
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const { question } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
     expect(question).toContain('What it can do is not known: its manifest could not be read')
     expect(question).not.toContain('Uses nothing beyond its own tools')
@@ -134,7 +134,7 @@ describe('set_project_trust', () => {
 
   it("refuses a project whose machine cannot be reached, before any card: its row is only what was last known", async () => {
     const p = await project('Faraway')
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     mgr.useWindowRpc(async (method, params) => {
       const r = await rpc(method, params)
       return method === 'projects.list' ? (r as ProjectInfo[]).map((x) => (x.id === p.id ? { ...x, machine: 'm1', unreachable: true } : x)) : r
@@ -165,7 +165,7 @@ describe('set_project_trust', () => {
       manifest(join(p.path, '.centralu', 'apps', 'quiet'), 'quiet')
       rt.refresh()
       onMachine(p, (a) => (a.appId === 'remote' ? (({ uses: _u, ...rest }) => rest)(a) : a))
-      const orc = await mgr.assistant()
+      const orc = await mgr.assistantSlot.assistant()
       const { question } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
       expect(question).toContain('on the linked machine "Laptop"')
       expect(question).toContain('Its 2 apps, as its machine listed them just now:')
@@ -177,7 +177,7 @@ describe('set_project_trust', () => {
     it('asks the machine for its apps alone, and says it has none only when the machine said so', async () => {
       const p = await project('Empty')
       onMachine(p)
-      const orc = await mgr.assistant()
+      const orc = await mgr.assistantSlot.assistant()
       const { question } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
       expect(question).toContain('It has no app, as its machine listed them just now.')
     })
@@ -191,7 +191,7 @@ describe('set_project_trust', () => {
         if (method === 'apps.list' && (params as { machine?: string }).machine === 'm1') throw new Error('the machine dropped the call')
         return routed(method, params)
       })
-      const orc = await mgr.assistant()
+      const orc = await mgr.assistantSlot.assistant()
       const r = await run(orc.id, 'set_project_trust', { project: p.id, trusted: true })
       expect(r.isError).toBe(true)
       expect(r.text).toContain('could not be listed just now (its machine did not answer for them), so its trust is not changed from here')
@@ -202,7 +202,7 @@ describe('set_project_trust', () => {
     it('the lists say which machines are not connected, so they do not read as complete', async () => {
       const p = await project('Seen')
       onMachine(p, (a) => a, 'unreachable')
-      const orc = await mgr.assistant()
+      const orc = await mgr.assistantSlot.assistant()
       const rules = await run(orc.id, 'list_approval_rules')
       expect(rules.text).toContain('No approval rule was listed.')
       expect(rules.text).toContain('Not listed: the rules kept on "Laptop", which is not connected just now.')
@@ -215,14 +215,14 @@ describe('set_project_trust', () => {
         if (method === 'machines.list') throw new Error('links are down')
         return rpc(method, params)
       })
-      const orc = await mgr.assistant()
+      const orc = await mgr.assistantSlot.assistant()
       expect((await run(orc.id, 'list_approval_rules')).text).toContain('The linked machines could not be read just now, so the rules kept on them may be missing.')
     })
   })
 
   it('trusts nothing when the person denies it', async () => {
     const p = await project('Denied')
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const { question, r } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
     expect(question).toContain('It has no app.')
     expect(r.isError).toBe(true)
@@ -233,7 +233,7 @@ describe('set_project_trust', () => {
   it("asks before taking trust away too, saying the project's own deny rules and hooks stop applying, and untrusts it once allowed", async () => {
     const p = await project('Gamma')
     await rpc('projects.setTrusted', { projectId: p.id, trusted: true })
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const { question, r } = await answered(orc.id, 'set_project_trust', { project: 'Gamma', trusted: false }, 'allow')
     expect(question).toContain(`Take trust away from the project "Gamma" at ${JSON.stringify(p.path)}?`)
     expect(question).toContain('any deny rules and hooks the project sets for its agents')
@@ -247,7 +247,7 @@ describe('set_project_trust', () => {
   it('keeps the trust when the person denies taking it away', async () => {
     const p = await project('Kept')
     await rpc('projects.setTrusted', { projectId: p.id, trusted: true })
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const denied = await answered(orc.id, 'set_project_trust', { project: 'Kept', trusted: false }, 'deny')
     expect(denied.r.isError).toBe(true)
     expect(await trusted(p.id)).toBe(true)
@@ -258,7 +258,7 @@ describe('set_project_trust', () => {
     const name = 'helper] Uses nothing beyond its own tools \u202ecod.exe'
     mkdirSync(join(p.path, '.centralu', 'apps', name), { recursive: true })
     rt.refresh()
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const { question } = await answered(orc.id, 'set_project_trust', { project: p.id, trusted: true }, 'deny')
     expect(question).toContain('(id "helper] Uses nothing beyond its own tools \\u202ecod.exe")')
     expect(question).not.toMatch(/[\u202e]/)
@@ -267,7 +267,7 @@ describe('set_project_trust', () => {
 
   it('says nothing changed when the project already is as asked, with no card', async () => {
     const p = await project('Same')
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'set_project_trust', { project: 'Same', trusted: false })).text).toBe(`Same (p_${p.id.slice(0, 8)}) is already not trusted; nothing changed.`)
     expect(card(orc.id)).toBeUndefined()
   })
@@ -276,7 +276,7 @@ describe('set_project_trust', () => {
     const one = await project('Twin')
     mkdirSync(join(root, 'other', 'Twin'), { recursive: true })
     const two = (await rpc('projects.add', { path: join(root, 'other', 'Twin') })) as ProjectInfo
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const unknown = await run(orc.id, 'set_project_trust', { project: 'Nobody', trusted: true })
     expect(unknown.isError).toBe(true)
     expect(unknown.text).toBe('Nothing changed: No project is called "Nobody"; list_projects names them.')
@@ -291,7 +291,7 @@ describe('set_project_trust', () => {
 
   // Design §3 "틀린 인자": the refusal and the action's whole help, nothing else
   it('refuses arguments its schema would not take with the command\'s help', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     for (const args of [{ project: 'x', trusted: 'yes' }, { project: 'x', trusted: true, shared: true }]) {
       const r = await run(orc.id, 'set_project_trust', args)
       expect(r.isError).toBe(true)
@@ -304,7 +304,7 @@ describe('set_project_trust', () => {
 describe('a card approves: what runs is the state once it is allowed', () => {
   it('trusts the project when it gained an app while the card stood', async () => {
     const p = await project('Grows')
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const { question, r } = await answered(orc.id, 'set_project_trust', { project: 'Grows', trusted: true }, 'allow', async () => {
       manifest(join(p.path, '.centralu', 'apps', 'pulled'), 'pulled', { uses: { agent: true } })
       rt.refresh()
@@ -320,7 +320,7 @@ describe('approval rules', () => {
   const rules = async () => (await rpc('approvals.rules', {})) as Rule[]
 
   it('lists each rule with what it allows and what it belongs to, all or one project\'s, and says when there is none', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'list_approval_rules')).text).toBe('No approval rule: every action that asks, asks.')
     const a = await project('Alpha')
     const b = await project('Beta')
@@ -347,7 +347,7 @@ describe('approval rules', () => {
     store.permissions.addApprovalRule({ scope: 'project', projectId: a.id, matcher: 'Bash:npm test', decision: 'allow' })
     store.permissions.addApprovalRule({ scope: 'project', projectId: a.id, matcher: 'Bash:npm run lint', decision: 'allow' })
     const [one] = (await rules()).filter((r) => r.matcher === 'Bash:npm test')
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'remove_approval_rule', { id: one!.id })
     expect(card(orc.id)).toBeUndefined()
     expect(r.isError).toBeFalsy()
@@ -359,7 +359,7 @@ describe('approval rules', () => {
   it('refuses an id no rule has, removing nothing', async () => {
     const a = await project('Alpha')
     store.permissions.addApprovalRule({ scope: 'project', projectId: a.id, matcher: 'Bash:npm test', decision: 'allow' })
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'remove_approval_rule', { id: 987654 })
     expect(r.isError).toBe(true)
     expect(r.text).toBe('Nothing changed: No approval rule has the id 987654; list_approval_rules shows them.')
@@ -387,7 +387,7 @@ describe('app grants', () => {
     await project('Beta', { app: {} })
     store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('allow'))
     store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('deny', 'app:other'))
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'list_app_grants')
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain(`- "App helper" (id "helper") of the project "Alpha": trusted`)
@@ -403,7 +403,7 @@ describe('app grants', () => {
   it('has nothing to forget of an allow an earlier build remembered: it decides nothing and is not listed (#2633 Q4)', async () => {
     const a = await inner('Alpha', 'helper')
     store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('allow'))
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const none = await run(orc.id, 'forget_app_answer', { app: 'helper', capability: 'agent:claude' })
     expect(card(orc.id)).toBeUndefined()
     expect(none.isError).toBe(true)
@@ -417,7 +417,7 @@ describe('app grants', () => {
   it('forgets a deny only after the person allows it on a card, which says the app can then do it without asking', async () => {
     const a = await inner('Alpha', 'helper')
     store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('deny'))
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const kept = await answered(orc.id, 'forget_app_answer', { app: 'helper', capability: 'agent:claude' }, 'deny')
     expect(kept.question).toContain('Forget that you denied "App helper" (id "helper") of the project "Alpha" to "may agent:claude" ("agent:claude")?')
     expect(kept.question).toContain('The app declares it, so it can then do it without asking.')
@@ -449,7 +449,7 @@ describe('app grants', () => {
       if (method === 'apps.list') return (r as Record<string, unknown>[]).map((x) => (x.projectId === a.id ? { ...x, machine: 'm1' } : x))
       return r
     })
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'list_projects')).text).toContain(`- Alpha (p_${a.id.slice(0, 8)}) on the linked machine "Laptop": `)
     expect((await run(orc.id, 'list_app_grants')).text).toContain('of the project "Alpha" on the linked machine "Laptop": ')
     expect(asked).toEqual([{ method: 'apps.permissions', machine: 'm1' }])
@@ -469,7 +469,7 @@ describe('set_agent_limits', () => {
   const prefs = async () => (await rpc('prefs.get', {})) as Prefs
 
   it('asks before any change, naming the limit as it is and as it becomes, and changes it once allowed', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const { question, r } = await answered(orc.id, 'set_agent_limits', { levels: 3 }, 'allow')
     expect(question).toContain('Change the limits on what agents may do?')
     expect(question).not.toContain('Running agents')
@@ -483,7 +483,7 @@ describe('set_agent_limits', () => {
 
   it('asks for a change that narrows too, and changes nothing when the person denies it', async () => {
     await rpc('prefs.set', { patch: { agentDepth: 2 } })
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const { question, r } = await answered(orc.id, 'set_agent_limits', { levels: 2 }, 'deny')
     expect(question).toContain('- Levels of sessions in a project: 3 → 2.')
     expect(r.isError).toBe(true)
@@ -493,7 +493,7 @@ describe('set_agent_limits', () => {
 
   // Design §6: no limit counts the sessions running at once, so there is none to set
   it.each([{ sessionTools: false }, { agentCeiling: 8, levels: 3 }])('has no field but levels: %j is refused with its help, before any card', async (args) => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'set_agent_limits', args)
     expect(r.isError).toBe(true)
     expect(r.text).toMatch(/^Wrong arguments for centralu set_agent_limits\.\n\n## set_agent_limits\n/)
@@ -502,7 +502,7 @@ describe('set_agent_limits', () => {
   })
 
   it('asks nothing when the limits already are as asked', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'set_agent_limits', { levels: 2 })
     expect(card(orc.id)).toBeUndefined()
     expect(r.isError).toBeFalsy()
@@ -510,7 +510,7 @@ describe('set_agent_limits', () => {
   })
 
   it('refuses a value the window would not take, before any card', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'set_agent_limits', { levels: 5 })
     expect(r.isError).toBe(true)
     expect(r.text).toContain('levels')
@@ -522,7 +522,7 @@ describe('set_agent_limits', () => {
 
   // Owner 12-05: what runs is the state once the card is allowed
   it('sets the limit the card asked for when the person changed it in Settings while the card stood', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const { r } = await answered(orc.id, 'set_agent_limits', { levels: 4 }, 'allow', async () => {
       await rpc('prefs.set', { patch: { agentDepth: 2 } })
     })
@@ -531,18 +531,18 @@ describe('set_agent_limits', () => {
   })
 
   it('is the one way: set_preferences still has no field for them, and get_preferences names this command', async () => {
-    const orc = await mgr.assistant()
-    const r = await mgr.runCentraluTool(orc.id, 'centralu', { action: 'set_preferences', args: { agentDepth: 3 } })
+    const orc = await mgr.assistantSlot.assistant()
+    const r = await mgr.assistantSlot.runCentraluTool(orc.id, 'centralu', { action: 'set_preferences', args: { agentDepth: 3 } })
     expect(r.isError).toBe(true)
     expect((await prefs()).agentDepth ?? 1).toBe(1)
-    expect((await mgr.runCentraluTool(orc.id, 'centralu', { action: 'get_preferences', args: {} })).text).toContain('set_agent_limits changes them')
+    expect((await mgr.assistantSlot.runCentraluTool(orc.id, 'centralu', { action: 'get_preferences', args: {} })).text).toContain('set_agent_limits changes them')
   })
 })
 
 describe('who may run them', () => {
   it("are listed by the centralu tool's help", async () => {
-    const orc = await mgr.assistant()
-    const found = (await mgr.runCentraluTool(orc.id, 'centralu', { action: 'help' })).text
+    const orc = await mgr.assistantSlot.assistant()
+    const found = (await mgr.assistantSlot.runCentraluTool(orc.id, 'centralu', { action: 'help' })).text
     for (const name of COMMANDS) expect(found, name).toMatch(new RegExp(`[ ,]${name}(,|\\n)`))
   })
 
@@ -565,7 +565,7 @@ describe('who may run them', () => {
             : name === 'set_agent_limits'
               ? { agentDepth: 3 }
               : { project: target.id, trusted: true }
-      expect(await mgr.runCentraluTool(caller.id, 'centralu', { action: name, args }), name).toMatchObject({
+      expect(await mgr.assistantSlot.runCentraluTool(caller.id, 'centralu', { action: name, args }), name).toMatchObject({
         isError: true,
         text: expect.stringMatching(/^No tool "centralu" in Centralu/),
       })
@@ -574,7 +574,7 @@ describe('who may run them', () => {
     expect((await rpc('approvals.rules', {})) as unknown[]).toHaveLength(1)
     expect(((await rpc('prefs.get', {})) as { agentDepth?: number }).agentDepth ?? 1).toBe(1)
     // What the ordinary session was refused, the Assistant does (listing asks nothing)
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const listed = await run(orc.id, 'list_projects')
     expect(listed.isError).toBeFalsy()
     expect(listed.text).toContain(`Target (p_${target.id.slice(0, 8)})`)

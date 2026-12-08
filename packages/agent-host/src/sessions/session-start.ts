@@ -66,7 +66,7 @@ function externalMissingReason(label: string, cwd: string): string {
  * What starting a session's process reaches of the session manager (#428), typed as the manager declares each member.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'putSession' | 'store' | 'writeSession'> &
+export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'putHandle' | 'putSession' | 'store' | 'writeSession'> &
   {
     /** `SessionProcesses.running`, typed here: session-processes.ts imports back into this file */
     readonly running: Map<string, RunningConfig>
@@ -403,7 +403,7 @@ export class SessionStarts {
         this.host.emit({ type: 'projects_changed' })
       }
     }
-    this.host.handles.set(id, handle)
+    this.host.putHandle(id, handle)
     // A new process holds no background work yet (#648)
     this.host.launches.rememberBackgroundTasks(info)
     // The cache's first request (§6.1): a new conversation, or one taken over from outside in a new process
@@ -847,7 +847,7 @@ export class SessionStarts {
         this.host.store.sessions.upsertSession(m)
         this.host.emit({ type: 'settings_changed', sessionId, model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier, by: 'tool' })
       }
-      this.host.handles.set(sessionId, handle)
+      this.host.putHandle(sessionId, handle)
       this.host.launches.rememberToolPrefix(sessionId)
       this.host.launches.rememberLaunchSettings(m, cwd)
       // A new process holds no background work yet (#648)

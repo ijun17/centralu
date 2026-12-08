@@ -84,7 +84,7 @@ describe('a session a linked computer starts, under the preset it carries (#1273
   it('starts nothing in an untrusted project, whatever preset the hub carries', async () => {
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: true })
     await expect(create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } }, false)).rejects.toThrow('starting sessions is refused')
-    expect(mgr.listSessions()).toEqual([])
+    expect(mgr.table.listSessions()).toEqual([])
   })
 
   it('runs it under normal once the person turns the switch off, and says so to the hub', async () => {
@@ -116,10 +116,10 @@ describe('a session a linked computer starts, under the preset it carries (#1273
   // #1273: the mark lives beside the row, so a session read back from the store must carry it
   it('keeps the mark through a host restart', async () => {
     const child = await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })
-    expect(mgr.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
+    expect(mgr.table.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
     await mgr.tenure.disposeAll()
     mgr = new HostSessionManager(store, scriptedAdapters(), () => {})
-    expect(mgr.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
+    expect(mgr.table.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
   })
 
   it("keeps a normal or safe caller's preset, never above normal, and leaves the window's own start alone", async () => {

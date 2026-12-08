@@ -52,11 +52,11 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
        */
       let cwd: string | null = null
       try {
-        cwd = mgr.cwdOfProject(projectId)
+        cwd = mgr.projectRegistry.cwdOf(projectId)
       } catch {
         // No such project — nothing to clean up
       }
-      await mgr.deleteProject(projectId)
+      await mgr.projectDeletion.deleteProject(projectId)
       if (cwd !== null) {
         terminals?.closeCwd(cwd)
         commands?.stopCwd(cwd)
@@ -79,7 +79,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     route: project(),
     handler: async ({ projectId, trusted }, { mgr, externalApps }) => {
       // The toggle answers at once; the project's idle sessions restart behind it (#663)
-      void mgr.setProjectTrusted(projectId, trusted).catch((err) => console.error('[sessions] restarting for a trust change failed:', err))
+      void mgr.projectRegistry.setProjectTrusted(projectId, trusted).catch((err) => console.error('[sessions] restarting for a trust change failed:', err))
       externalApps?.refresh()
       return { ok: true as const }
     },
@@ -95,7 +95,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     handler: async ({ projectId, commands: saved }, { commands, mgr }) => {
       // A run whose command leaves the list loses the only Stop on screen: it ends first, or the list stays (#2472).
       // Trimmed, as the registry stores a command
-      await commands?.stopDropped(mgr.cwdOfProject(projectId), new Set(saved.map((c) => c.command.trim())))
+      await commands?.stopDropped(mgr.projectRegistry.cwdOf(projectId), new Set(saved.map((c) => c.command.trim())))
       return mgr.projectRegistry.setProjectCommands(projectId, saved)
     },
   }),

@@ -94,7 +94,7 @@ function host(store: Store, folder: UpdateResumeFolder) {
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: dir('wakes-data-'), updateResume: folder })
   hosts.push(mgr)
-  const session = (id: string) => mgr.listSessions().find((s) => s.id === id)!
+  const session = (id: string) => mgr.table.listSessions().find((s) => s.id === id)!
   return { mgr, adapter, events, session, rpc: createRpcHandler(mgr, adapters) }
 }
 

@@ -27,7 +27,7 @@ afterEach(async () => {
   await w.dispose()
 })
 
-const info = (h: HostSessionManager, id: string) => h.listSessions().find((s) => s.id === id)!
+const info = (h: HostSessionManager, id: string) => h.table.listSessions().find((s) => s.id === id)!
 const rowsOf = (id: string) => w.store.messages.loadMessages(id, 20).map((m) => JSON.stringify(m.payload))
 const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
 const crash = (id: string) =>

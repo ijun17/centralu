@@ -45,7 +45,7 @@ describe('deleting a session while it holds work in the mailbox', () => {
  */
 describe('archiving a session that looks idle', () => {
   const archive = (sessionId: string) => world.rpc('agents.archiveIfAtRest', { sessionId }) as Promise<{ archived: boolean; asks?: string[] }>
-  const listed = () => world.mgr.listSessions().map((s) => s.id)
+  const listed = () => world.mgr.table.listSessions().map((s) => s.id)
 
   it('moves a session that holds no work, and nothing is asked', async () => {
     const worker = await create()

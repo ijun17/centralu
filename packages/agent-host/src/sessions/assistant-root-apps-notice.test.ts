@@ -29,7 +29,7 @@ const LINE = `[Centralu] Notice: ${SESSION_TEXTS.rootApps}`
 
 describe('the one-time line on root apps no longer attached (#1205)', () => {
   it('goes before the first turn of an Assistant that had a root app, once', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     // The names it saw: a user-folder app (still given) and a project's root app (given before #1205)
     store.settings.setAppSetting(`${APP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ '_user/timer': 'app-timer', 'p1/board': 'app-board' }))
     await mgr.inputs.send(orc.id, 'what is on the board?')
@@ -49,7 +49,7 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
    */
   it("goes before the mail's words when mail is the first turn", async () => {
     wireHostMail(mgr, store)
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const tools = adapter.lastCentraluTools!
     store.settings.setAppSetting(`${APP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ 'p1/board': 'app-board' }))
     const cwd = dir('cc-notice-')
@@ -61,7 +61,7 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
     expect(worker.sessionId).not.toBe(orc.id)
     expect(worker.sent).toEqual([expect.stringContaining('tell me when done')])
     const [task] = store.mailbox.feedOf(addressOf(worker.sessionId), { limit: 10 })
-    const replied = await mgr.runCentraluTool(worker.sessionId, 'mail', { action: 'reply', args: { mailId: task!.id, text: 'done' } })
+    const replied = await mgr.assistantSlot.runCentraluTool(worker.sessionId, 'mail', { action: 'reply', args: { mailId: task!.id, text: 'done' } })
     expect(replied.isError).toBeFalsy()
     // The reply wakes the Assistant
     await new Promise((r) => setTimeout(r, 0))
@@ -71,7 +71,7 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
   })
 
   it('is not said to an Assistant that had only user-folder apps, nor later when it attaches a root app itself', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     store.settings.setAppSetting(`${APP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ '_user/timer': 'app-timer' }))
     await mgr.inputs.send(orc.id, 'hello')
     // It attaches a root app with app find, which writes its name in the book: that is not a root app it lost
@@ -81,7 +81,7 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
   })
 
   it('is never said to a session that is not the Assistant', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     store.settings.setAppSetting(`${APP_NAMES_PREFIX}${orc.id}`, JSON.stringify({ 'p1/board': 'app-board' }))
     const cwd = dir('cc-notice-')
     const { id: projectId } = await trustedProject(rpc, cwd)

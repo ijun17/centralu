@@ -39,7 +39,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
       let worktreeBase: string | undefined
       // A hub's start_agent (#2067): which hub, from the connection it came in on, never from the call
       const startedByHub = p.fromHub && ctx ? hubs?.on?.(ctx.client) : undefined
-      const info = await mgr.createSession({
+      const info = await mgr.starts.createSession({
         ...p,
         onWorktreeBase: (note) => (worktreeBase = note),
         fromScript: scriptAuthor('agents.createSession', ctx),
@@ -86,7 +86,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     route: session(),
     // Deleting moves the session to the trash (#204); only the trash.* methods (rpc/sessions/archive/rpc.ts) remove anything for good
     handler: async ({ sessionId, deleteWorktree, deleteExternal }, { mgr }) => {
-      return ack(await mgr.trash.trashSession(sessionId, deleteWorktree, deleteExternal))
+      return ack(await mgr.archive.trash.trashSession(sessionId, deleteWorktree, deleteExternal))
     },
   }),
   declare('agents.restartSession', {
@@ -120,7 +120,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
       const { sessionId, by, ...settings } = p
       // `by` comes only from a hub's Assistant, which directs no Assistant here (#1941)
       if (by) mgr.linkedHost.directedFromHub(sessionId)
-      return await mgr.updateSettings(sessionId, settings, by ? 'assistant' : 'person')
+      return await mgr.sessionSettings.updateSettings(sessionId, settings, by ? 'assistant' : 'person')
     },
   }),
   declare('agents.listExternalSessions', {
@@ -174,7 +174,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     rights: 'everyday',
     route: MERGE,
     handler: async ({ query, limit }, { mgr }) => {
-      return mgr.searchMessages(query, limit)
+      return mgr.record.searchMessages(query, limit)
     },
   }),
   declare('messages.load', {
@@ -205,12 +205,12 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     rights: 'everyday',
     route: MERGE,
     raw: true,
-    handler: async (_p: unknown, { mgr }) => mgr.listSessions(),
+    handler: async (_p: unknown, { mgr }) => mgr.table.listSessions(),
   }),
   declare('sessions.rename', {
     rights: 'everyday',
     route: session(),
-    handler: async ({ sessionId, name }, { mgr }) => ack(mgr.rename(sessionId, name)),
+    handler: async ({ sessionId, name }, { mgr }) => ack(mgr.sessionSettings.rename(sessionId, name)),
   }),
   declare('sessions.markRead', {
     rights: 'everyday',
@@ -222,13 +222,16 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     rights: 'window',
     route: session(),
     handler: async ({ sessionId, seq }, { mgr }) => {
-      return { ok: true as const, ...mgr.clearError(sessionId, seq) }
+      return { ok: true as const, ...mgr.sessionSettings.clearError(sessionId, seq) }
     },
   }),
   declare('sessions.stopContinue', {
     rights: 'window',
     route: session(),
-    handler: async ({ sessionId }, { mgr }) => ({ ok: true as const, stopped: mgr.stopContinue(sessionId) }),
+    handler: async ({ sessionId }, { mgr }) => {
+      mgr.table.sessionOf(sessionId)
+      return { ok: true as const, stopped: mgr.turnContinue.stopContinue(sessionId) }
+    },
   }),
   declare('attachments.save', {
     rights: 'everyday',

@@ -261,7 +261,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     callFromSession(session, server, args, signal) {
       return w.appCall(session, server, 'ask_broker', { mode: 'run', ...args }, signal ? { signal } : {})
     },
-    agentSessions: () => mgr.listSessions().filter((s) => s.appId !== null),
+    agentSessions: () => mgr.table.listSessions().filter((s) => s.appId !== null),
     async dispose() {
       // The timers still to fire land while the store is open, before and after the sessions are let go of (#1354)
       await timers.settle()

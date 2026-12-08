@@ -676,7 +676,7 @@ describe('the person’s Disconnect and Connect (#1134)', () => {
      * reconnect before the reply was in it (a full-tier failure of #1238)
      */
     await eventually(async () => (await remote.mgr.record.loadMessages(there, 200)).some((m: any) => m.payload?.text === 'echo: while you were away'))
-    await eventually(() => remote.mgr.listSessions().find((x) => x.id === there)?.state === 'waiting_input')
+    await eventually(() => remote.mgr.table.listSessions().find((x) => x.id === there)?.state === 'waiting_input')
     await expect(hub.call('messages.load', { sessionId: s.id })).rejects.toMatchObject({ data: { reason: 'unreachable' } })
 
     const resyncs = hub.events.filter((e: any) => e.type === 'machine_resync').length
@@ -784,7 +784,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     hubStore.projects.addProject({ id: 'p-hub', path: checkout('https://github.com/me/app'), name: 'app' })
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     const hub = await hubHost(() => lineFor(remote.port), { store: hubStore, ...(o.deps ? { deps: o.deps } : {}) })
-    await hub.mgr.setProjectTrusted('p-hub', true)
+    await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
     await eventually(() => hub.row().status === 'connected')
     if (o.off !== false) {
       await hub.call('machines.setAutoReconnect', { machineId: 'm1', autoReconnect: false })
@@ -1061,7 +1061,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
     hubStore.projects.addProject({ id: 'p-hub', path: checkout('https://github.com/me/app'), name: 'app' })
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     const hub = await hubHost(() => lineFor(remote.port), { store: hubStore, deps: { retryMs: [60_000, 300_000] } })
-    await hub.mgr.setProjectTrusted('p-hub', true)
+    await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
     await eventually(() => hub.row().status === 'connected')
     hub.tunnel().unreachable = true
     hub.tunnel().drop()
@@ -1140,7 +1140,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       tunnel: (line) => Object.assign(new ControlledTunnel(line), { unreachable: true }),
       deps: { retryMs: [60_000, 300_000] },
     })
-    await hub.mgr.setProjectTrusted('p-hub', true)
+    await hub.mgr.projectRegistry.setProjectTrusted('p-hub', true)
     // sessions start gives its task as mail
     wireHostMail(hub.mgr, hubStore)
     await eventually(() => hub.row().status === 'away')
@@ -1188,16 +1188,16 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
   it('sessions start by the bare name tries it too', async () => {
     const { hub, opens, remote } = await rig()
     // The project is found on the machine and the session made there; this rig runs no mail across, so the task mail fails, said as it is (owner 12-05 Q2)
-    const r = await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
+    const r = await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
     expect(r).toMatchObject({ text: 'Not started: its task did not go: that computer is not linked to this computer now.' })
     expect(hub.tunnel().opens).toBe(opens + 1)
-    expect(remote.mgr.listSessions().filter((s) => s.projectId === 'p-new')).toHaveLength(1)
+    expect(remote.mgr.table.listSessions().filter((s) => s.projectId === 'p-new')).toHaveLength(1)
   })
 
   it('sessions start names the machine it could not ask', async () => {
     const { hub } = await rig()
     hub.tunnel().unreachable = true
-    const r = await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
+    const r = await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
     expect(r).toMatchObject({ isError: true, text: expect.stringMatching(/Laptop.*not reachable right now/) })
     expect(r.text).toContain('may be missing')
   })
@@ -1206,7 +1206,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     const { hub, opens } = await rig()
     hub.tunnel().openMs = 5_000 * SLOW
     const at = Date.now()
-    expect(await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'Site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
+    expect(await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'Site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
   })
@@ -1215,7 +1215,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     const { hub, opens } = await rig()
     hub.tunnel().openMs = 5_000 * SLOW
     const at = Date.now()
-    expect(await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
+    expect(await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
   })

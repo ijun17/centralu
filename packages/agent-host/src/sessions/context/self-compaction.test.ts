@@ -2001,7 +2001,7 @@ describe('on the session manager (#1451)', () => {
     h.finishTurn()
     await world.rpc('agents.updateSettings', { sessionId: id, model: 'sonnet' })
     const now = world.adapter.last!
-    world.mgr.startSelfCompaction()
+    world.mgr.context.start()
     await vi.advanceTimersByTimeAsync(30 * MIN)
     expect(now.sent).not.toContain('/compact')
     expect(h.sent).not.toContain('/compact')
@@ -2015,12 +2015,12 @@ describe('on the session manager (#1451)', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     const { id, h } = await session()
     h.finishTurn()
-    world.mgr.startSelfCompaction()
+    world.mgr.context.start()
     await vi.advanceTimersByTimeAsync((IDLE_COMPACT_MINUTES - 1) * MIN)
     expect(h.sent).toEqual(['hello'])
     await vi.advanceTimersByTimeAsync(2 * MIN)
     expect(h.sent).toEqual(['hello', '/compact'])
-    expect(world.mgr.listSessions().find((s) => s.id === id)).toBeDefined()
+    expect(world.mgr.table.listSessions().find((s) => s.id === id)).toBeDefined()
 
     // Off: a second session at rest is left alone
     world.mgr.prefs.setUiPreferences({ autoCompact: { controlled: false } })

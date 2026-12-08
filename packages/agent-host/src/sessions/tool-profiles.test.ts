@@ -78,11 +78,11 @@ describe('through the manager: the same role under either tool and any preset', 
     const { mgr, adapters } = world()
     const project = await trustedProject(mgr, tmpdir())
     for (const permissionPreset of ['ask', 'auto'] as const) {
-      const s = await mgr.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset })
+      const s = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset })
       expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
       expect(mgr.tools.roleOf(s.id)).toBe('session')
       // A session an app started (M4 D-1, app-mail.test.ts) is an ordinary session to the role table
-      const agent = await mgr.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset, appId: 'app-notes' })
+      const agent = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset, appId: 'app-notes' })
       expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
       expect(mgr.tools.roleOf(agent.id)).toBe('session')
     }
@@ -92,7 +92,7 @@ describe('through the manager: the same role under either tool and any preset', 
     for (const tool of ['claude', 'codex'] as const) {
       const { mgr, adapters } = world()
       mgr.assistantSlot.configureAssistant(tool)
-      const o = await mgr.assistant()
+      const o = await mgr.assistantSlot.assistant()
       expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('assistant')
       expect(mgr.tools.roleOf(o.id)).toBe('assistant')
     }

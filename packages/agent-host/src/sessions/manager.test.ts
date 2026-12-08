@@ -42,10 +42,10 @@ describe('registry defaults', () => {
     await expect(emptyRpc('assistant.get', {})).rejects.toMatchObject({
       code: 'tool_not_installed', message: expect.stringContaining('No agent adapter is available'),
     })
-    await expect(emptyManager.createSession({ projectId: project.id, cwd: project.path, tool: null, permissionPreset: 'ask' })).rejects.toMatchObject({
+    await expect(emptyManager.starts.createSession({ projectId: project.id, cwd: project.path, tool: null, permissionPreset: 'ask' })).rejects.toMatchObject({
       code: 'tool_not_installed', message: expect.stringContaining('Install and configure an agent CLI'),
     })
-    expect(emptyManager.listSessions()).toEqual([])
+    expect(emptyManager.table.listSessions()).toEqual([])
   })
 
   it('runs with a third adapter without changing manager code', async () => {
@@ -58,7 +58,7 @@ describe('registry defaults', () => {
     const project = (await trustedProject(thirdRpc, tmpdir())) as { id: string; path: string }
 
     expect(((await thirdRpc('projects.list', {})) as { id: string; defaultTool: string }[]).find((p) => p.id === project.id)?.defaultTool).toBe('fixture-agent')
-    await thirdManager.assistant()
+    await thirdManager.assistantSlot.assistant()
     expect(third.lastOpts?.sessionId).toBeTruthy()
   })
 })
@@ -192,7 +192,7 @@ describe('session lifecycle', () => {
     const p = await addProject()
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })
-    expect(mgr.activeSessionsIn(p.id)).toHaveLength(2)
+    expect(mgr.table.listSessions().filter((s) => s.projectId === p.id)).toHaveLength(2)
   })
 })
 
@@ -228,7 +228,7 @@ describe('deleting a session', () => {
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as SessionInfo
     await rpc('agents.send', { sessionId: s.id, text: 'the codename is BLUEBIRD' })
     await rpc('grid.set', { panels: [{ kind: 'session', sessionId: s.id }] })
-    const orch = await mgr.assistant()
+    const orch = await mgr.assistantSlot.assistant()
     // The reply may still be streaming when the session is deleted; it is written out then, so its time moves
     const said = (rows: unknown) => (rows as StoredMessage[]).map(({ seq, role, kind, payload }) => ({ seq, role, kind, payload }))
     const before = said(await rpc('messages.load', { sessionId: s.id, limit: 100 }))
@@ -237,10 +237,10 @@ describe('deleting a session', () => {
       sessions: ((await rpc('sessions.list', {})) as SessionInfo[]).some((x) => x.id === s.id),
       grid: ((await rpc('grid.get', { tagged: true })) as GridPanel[]).some((x) => x.kind === 'session' && x.sessionId === s.id),
       search: ((await rpc('messages.search', { query: 'BLUEBIRD' })) as unknown[]).length > 0,
-      listTool: (await mgr.runCentraluTool(orch.id, 'sessions', { action: 'find' })).text.includes(`(${s.id.slice(0, 8)})`),
-      recall: /In past conversations, \d+ matches in \d+:\n- .*\(/.test((await mgr.runCentraluTool(orch.id, 'sessions', { action: 'find', args: { words: 'BLUEBIRD' } })).text),
+      listTool: (await mgr.assistantSlot.runCentraluTool(orch.id, 'sessions', { action: 'find' })).text.includes(`(${s.id.slice(0, 8)})`),
+      recall: /In past conversations, \d+ matches in \d+:\n- .*\(/.test((await mgr.assistantSlot.runCentraluTool(orch.id, 'sessions', { action: 'find', args: { words: 'BLUEBIRD' } })).text),
       // An archived session stays readable, and says it is archived
-      read: ((r) => (r.isError ? 'refused' : r.text.includes(`(${s.id.slice(0, 8)}), archived:`) ? 'archived' : 'live'))(await mgr.runCentraluTool(orch.id, 'sessions', { action: 'read', args: { sessionId: s.id } })),
+      read: ((r) => (r.isError ? 'refused' : r.text.includes(`(${s.id.slice(0, 8)}), archived:`) ? 'archived' : 'live'))(await mgr.assistantSlot.runCentraluTool(orch.id, 'sessions', { action: 'read', args: { sessionId: s.id } })),
     })
     expect(await reach()).toEqual({ sessions: true, grid: true, search: true, listTool: true, recall: true, read: 'live' })
 
@@ -294,7 +294,7 @@ describe('restarting an agent', () => {
     expect(r.resumed).toBe(true)
     expect(before.disposed).toBe(true) // The old process gets cleaned up.
     expect(adapter.last).not.toBe(before) // Swapped in a new process.
-    expect(mgr.isLive(s.id)).toBe(true)
+    expect(mgr.table.isLive(s.id)).toBe(true)
 
     const msgs = (await rpc('messages.load', { sessionId: s.id, limit: 100 })) as { payload: { text?: string } }[]
     expect(msgs.some((m) => m.payload.text === 'First words')).toBe(true)
@@ -308,11 +308,11 @@ describe('automatic continuation', () => {
     // The state after a host restart: the record and external_id exist, only the process is missing.
     // Bring down only the process (the same state as a host restart)
     await mgr.tenure.disposeAll()
-    expect(mgr.isLive(s.id)).toBe(false)
+    expect(mgr.table.isLive(s.id)).toBe(false)
 
     await rpc('agents.send', { sessionId: s.id, text: 'keep going' })
 
-    expect(mgr.isLive(s.id)).toBe(true)
+    expect(mgr.table.isLive(s.id)).toBe(true)
     expect(adapter.last!.sent).toContain('keep going')
   })
 
@@ -403,7 +403,7 @@ describe('a settings change actually takes effect', () => {
 
   it('sends nothing for a session that does not exist (#659)', async () => {
     events.length = 0
-    await expect(mgr.updateSettings('nope', { model: 'opus' })).rejects.toMatchObject({ code: 'session_not_found' })
+    await expect(mgr.sessionSettings.updateSettings('nope', { model: 'opus' })).rejects.toMatchObject({ code: 'session_not_found' })
     expect(events.filter((e) => e.type === 'settings_changed')).toEqual([])
   })
 
@@ -419,8 +419,8 @@ describe('a settings change actually takes effect', () => {
     // It does not just quietly fix the metadata — it relaunches the process with the new settings.
     expect(before.disposed).toBe(true)
     expect(adapter.last).not.toBe(before)
-    expect(mgr.listSessions().find((x) => x.id === s.id)!.permissionPreset).toBe('auto')
-    expect(mgr.isLive(s.id)).toBe(true)
+    expect(mgr.table.listSessions().find((x) => x.id === s.id)!.permissionPreset).toBe('auto')
+    expect(mgr.table.isLive(s.id)).toBe(true)
   })
 
   /*
@@ -441,8 +441,8 @@ describe('a settings change actually takes effect', () => {
     expect(before.disposed).toBe(true)
     expect(adapter.last).not.toBe(before)
     expect(adapter.lastOpts?.verbosity).toBe('low')
-    expect(mgr.listSessions().find((x) => x.id === s.id)!.verbosity).toBe('low')
-    expect(mgr.isLive(s.id)).toBe(true)
+    expect(mgr.table.listSessions().find((x) => x.id === s.id)!.verbosity).toBe('low')
+    expect(mgr.table.isLive(s.id)).toBe(true)
   })
 
   /*
@@ -486,8 +486,8 @@ describe('a settings change actually takes effect', () => {
     await mgr.tenure.disposeAll()
 
     await rpc('agents.updateSettings', { sessionId: s.id, permissionPreset: 'auto' })
-    expect(mgr.listSessions().find((x) => x.id === s.id)!.permissionPreset).toBe('auto')
-    expect(mgr.isLive(s.id)).toBe(false)
+    expect(mgr.table.listSessions().find((x) => x.id === s.id)!.permissionPreset).toBe('auto')
+    expect(mgr.table.isLive(s.id)).toBe(false)
   })
 })
 
@@ -515,7 +515,7 @@ describe('settings drift is judged against the process, not the screen value', (
 
     expect(before.disposed).toBe(true)
     expect(adapter.last).not.toBe(before)
-    expect(mgr.isLive(s.id)).toBe(true)
+    expect(mgr.table.isLive(s.id)).toBe(true)
   })
 
   it('leaves it alone when the process and the screen value already match', async () => {
@@ -550,8 +550,8 @@ describe('disposeAll runs to completion even if one fails', () => {
 
     await expect(mgr.tenure.disposeAll()).resolves.toBeUndefined()
     expect(h2.disposed).toBe(true)
-    expect(mgr.isLive(s1.id)).toBe(false)
-    expect(mgr.isLive(s2.id)).toBe(false)
+    expect(mgr.table.isLive(s1.id)).toBe(false)
+    expect(mgr.table.isLive(s2.id)).toBe(false)
   })
 })
 
@@ -573,7 +573,7 @@ describe('messaging a crashed session again revives it and sends', () => {
       error: { code: 'adapter_crashed', message: 'process ended unexpectedly', retryable: true },
     })
 
-    expect(mgr.isLive(s.id)).toBe(false)
+    expect(mgr.table.isLive(s.id)).toBe(false)
     expect(dead.disposed).toBe(true)
 
     // **The newly revived process** must receive this message, not the dead queue.
@@ -595,7 +595,7 @@ describe('messaging a crashed session again revives it and sends', () => {
       error: { code: 'conversation_locked', message: 'This conversation is already open elsewhere', retryable: true },
     })
 
-    expect(mgr.isLive(s.id)).toBe(false)
+    expect(mgr.table.isLive(s.id)).toBe(false)
     expect(held.disposed).toBe(true)
   })
 })
@@ -701,7 +701,7 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
     await r('agents.deleteSession', { sessionId: s.id, deleteExternal: true })
     // In the session archive, not gone: the tool's file is untouched until the person deletes it for good (#204)
     expect(a.deletedExternals).toEqual([])
-    expect(m.listSessions().some((x) => x.id === s.id)).toBe(false)
+    expect(m.table.listSessions().some((x) => x.id === s.id)).toBe(false)
     await r('trash.purge', { sessionId: s.id })
     expect(a.deletedExternals).toEqual([{ externalId: 'ext-1', cwd: tmpdir() }])
   })
@@ -726,8 +726,8 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
 
   it('says so when the adapter does not support it — quietly deleting only our side would be half a delete', async () => {
     const { m, s } = await setupWith(new FakeAdapter())
-    await expect(m.trash.trashSession(s.id, false, true)).rejects.toThrow(/does not support/)
-    expect(m.listSessions().some((x) => x.id === s.id)).toBe(true)
+    await expect(m.archive.trash.trashSession(s.id, false, true)).rejects.toThrow(/does not support/)
+    expect(m.table.listSessions().some((x) => x.id === s.id)).toBe(true)
   })
 
   it('a conversation pulled back from Past conversations meanwhile is not deleted with the archived copy', async () => {

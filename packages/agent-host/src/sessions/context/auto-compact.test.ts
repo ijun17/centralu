@@ -344,7 +344,7 @@ describe('what a session is launched with', () => {
   })
 
   describe('the context a session shows is against the full window of its model (#1553)', () => {
-    const shown = (id: string) => world.mgr.listSessions().find((x) => x.id === id)!.context
+    const shown = (id: string) => world.mgr.table.listSessions().find((x) => x.id === id)!.context
     /** Reads a window, then wakes the session on the point the setting gives */
     const restarted = async (id: string, used: number, window: number, model?: string) => {
       handle(id).emitContext(used, window, model)

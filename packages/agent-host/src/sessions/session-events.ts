@@ -35,7 +35,7 @@ import { notice as noticeHead } from '../kernel/notice.js'
  * What a session's events and inputs reach of the session manager (#428), typed as the manager declares each member.
  * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type SessionEventsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'> &
+export type SessionEventsHost = Pick<SessionCore, 'dropHandle' | 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'> &
   {
     /** `SessionProcesses.running`, typed here: session-processes.ts imports back into this file */
     readonly running: Map<string, RunningConfig>
@@ -242,7 +242,7 @@ export class SessionEvents {
   /** Closed before it is removed — so a message issued during close (notice of an unsent message) still arrives as a message from the registered handle (#157) */
   private retire(sessionId: string, handle: SessionHandle): void {
     void handle.dispose().catch(() => {})
-    this.host.handles.delete(sessionId)
+    this.host.dropHandle(sessionId)
     this.host.running.delete(sessionId)
   }
 

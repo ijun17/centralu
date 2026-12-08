@@ -85,8 +85,8 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const info = (id: string): SessionInfo => mgr.listSessions().find((s) => s.id === id)!
-const named = (name: string) => mgr.listSessions().filter((s) => s.name === name)
+const info = (id: string): SessionInfo => mgr.table.listSessions().find((s) => s.id === id)!
+const named = (name: string) => mgr.table.listSessions().filter((s) => s.name === name)
 
 /**
  * A project with one ordinary session that has said something (under `targetPreset`), and the Assistant under `preset`.
@@ -94,13 +94,13 @@ const named = (name: string) => mgr.listSessions().filter((s) => s.name === name
  */
 async function world(preset: 'ask' | 'auto' = 'ask', targetPreset: 'ask' | 'auto' = 'ask') {
   const project = await mgr.projectCreation.addProject(root)
-  mgr.setProjectTrusted(project.id, true)
-  const target = (await mgr.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: targetPreset, model: 'opus' })).id
-  mgr.rename(target, 'Long run')
+  mgr.projectRegistry.setProjectTrusted(project.id, true)
+  const target = (await mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: targetPreset, model: 'opus' })).id
+  mgr.sessionSettings.rename(target, 'Long run')
   await mgr.inputs.send(target, 'Build the parser')
   claude.handles.get(target)!.answer('Parser half done; tests in parser.test.ts')
-  const orch = (await mgr.assistant()).id
-  if (preset !== 'ask') await mgr.updateSettings(orch, { permissionPreset: preset })
+  const orch = (await mgr.assistantSlot.assistant()).id
+  if (preset !== 'ask') await mgr.sessionSettings.updateSettings(orch, { permissionPreset: preset })
   return { project: project.id, target, orch }
 }
 
@@ -110,7 +110,7 @@ const handoff = (orch: string, args: Record<string, unknown>) => centraluOutcome
 describe('handoff_session (#694)', () => {
   it('called by its bare name, as the bridge can, is refused with the tools there are (#850)', async () => {
     const { target, orch } = await world('auto')
-    expect(await mgr.runCentraluTool(orch, 'handoff_session', { sessionId: target })).toEqual({
+    expect(await mgr.assistantSlot.runCentraluTool(orch, 'handoff_session', { sessionId: target })).toEqual({
       text: 'No tool "handoff_session" in Centralu. The tools you have: mail, sessions, app, centralu.',
       isError: true,
     })
@@ -144,7 +144,7 @@ describe('handoff_session (#694)', () => {
 
   it("moves the original's live children to the successor, which the note lists (#693)", async () => {
     const { target, orch } = await world('auto')
-    const started = await mgr.startAgent(target, { task: 'Write the lexer' })
+    const started = await mgr.children.start(target, { task: 'Write the lexer' })
     if (!started.ok) throw new Error(started.error)
     const child = started.sessionId
     claude.handles.get(target)!.answer('Started the lexer child')
@@ -260,17 +260,17 @@ describe('handoff_session (#694)', () => {
     const self = await handoff(orch, { sessionId: orch })
     expect(self.text).toContain('does not hand itself off')
     // An app's agent (#2162): not ordinary
-    const app = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', appId: 'notes' })).id
+    const app = (await mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', appId: 'notes' })).id
     expect((await handoff(orch, { sessionId: app })).text).toContain("is not a project's ordinary session (an app's agents are not)")
     expect((await handoff(orch, { sessionId: 'nobody' })).text).toBe('Not run: a session is named by its id, and no session you can see matches "nobody".')
-    expect(mgr.listSessions()).toHaveLength(3)
+    expect(mgr.table.listSessions()).toHaveLength(3)
   })
 
   it('is not a tool of an ordinary session: it cannot hand off itself or a neighbour', async () => {
     const { project, target } = await world('auto')
-    const other = (await mgr.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'auto' })).id
+    const other = (await mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'auto' })).id
     expect(await centraluOutcome(mgr, other, { action: 'handoff_session', args: { sessionId: target } })).toMatchObject({ isError: true, text: expect.stringContaining('No tool "centralu" in Centralu') })
-    expect(await mgr.runCentraluTool(other, 'handoff_session', { sessionId: target })).toMatchObject({ isError: true, text: expect.stringContaining('No tool "handoff_session" in Centralu') })
+    expect(await mgr.assistantSlot.runCentraluTool(other, 'handoff_session', { sessionId: target })).toMatchObject({ isError: true, text: expect.stringContaining('No tool "handoff_session" in Centralu') })
     expect(named('Long run')).toHaveLength(1)
   })
 

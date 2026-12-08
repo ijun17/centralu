@@ -49,7 +49,7 @@ function host() {
   adapter.apiUrl = () => API
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: dir })
-  const session = (id: string): SessionInfo => mgr.listSessions().find((s) => s.id === id)!
+  const session = (id: string): SessionInfo => mgr.table.listSessions().find((s) => s.id === id)!
   return { mgr, adapter, session, rpc: createRpcHandler(mgr, adapters) }
 }
 
@@ -174,7 +174,7 @@ describe('a turn the network stopped (#2238)', () => {
     online = true
     await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[4] * 2)
     expect(handle.sent.filter((t) => t === NETWORK_NOTE)).toEqual([])
-    const s = a.mgr.listSessions().find((x) => x.id === id)
+    const s = a.mgr.table.listSessions().find((x) => x.id === id)
     expect(s?.interruption?.autoContinue).toBeUndefined()
   })
 
