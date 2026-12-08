@@ -1,0 +1,88 @@
+## projects.create > makes an empty folder in ~/Centralu, making ~/Centralu when it is missing, and registers it
+
+## projects.create > registers an empty folder as trusted, so its first session reads the project settings (#655)
+
+## projects.create > registering a folder already in the list leaves its trust as it was (#655)
+
+## projects.create > makes it in a parent given as a full path, which has to be a folder already
+
+## projects.create > never reuses what is there: a folder, a file or a broken link of that name is refused, and left as it was
+
+## projects.create > refuses a name that is not one folder name
+
+## projects.create > is refused without a parent on a host that was given no default location — a test never writes in a real home
+
+## projects.create > previews where the folder would go, and why it would be refused, without making anything
+
+## create_project (the Assistant) > an empty folder in a parent given asks first, under every preset: one inside an untrusted project is not trusted unasked (#2643)
+> centralu {"action":"create_project","args":{"name":"auto","parent":"<tmp>/cc-newproj-XXXXXX/cloned"}}
+< Asked the person to create the project "auto" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+> centralu {"action":"create_project","args":{"name":"ask","parent":"<tmp>/cc-newproj-XXXXXX/cloned"}}
+< Asked the person to create the project "ask" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+
+## create_project (the Assistant) > the default location inside an untrusted project asks first, auto included; trusted, it does not (#2643)
+> centralu {"action":"create_project","args":{"name":"inner"}}
+< Asked the person to create the project "inner" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+> centralu {"action":"create_project","args":{"name":"inner"}}
+< Made the project inner (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/inner". Start work in it with sessions(action="start", args={project: "id1", task: "…"}).
+
+## create_project (the Assistant) > the default location inside an untrusted project kept through a link to it asks first too (#2643)
+> centralu {"action":"create_project","args":{"name":"inner"}}
+< Asked the person to create the project "inner" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+
+## create_project (the Assistant) > an empty folder is made and trusted at once, with no card, under every preset (#2643)
+> centralu {"action":"create_project","args":{"name":"auto"}}
+< Made the project auto (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/auto". Start work in it with sessions(action="start", args={project: "id1", task: "…"}).
+> centralu {"action":"create_project","args":{"name":"ask","parent":"  "}}
+< Made the project ask (p_id3), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/ask". Start work in it with sessions(action="start", args={project: "id3", task: "…"}).
+
+## create_project (the Assistant) > auto: create_project follows the caller preset on every call
+> centralu {"action":"create_project","args":{"name":"first","git":"https://127.0.0.1:<port>/shop.git"}}
+<! Nothing was made: git clone failed: <git>
+> centralu {"action":"create_project","args":{"name":"second","git":"https://127.0.0.1:<port>/shop.git","parent":"<tmp>/cc-newproj-XXXXXX"}}
+<! Nothing was made: git clone failed: <git>
+
+## create_project (the Assistant) > ask: create_project follows the caller preset on every call
+> centralu {"action":"create_project","args":{"name":"first","git":"https://127.0.0.1:<port>/shop.git"}}
+< Asked the person to create the project "first" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+> centralu {"action":"create_project","args":{"name":"second","git":"https://127.0.0.1:<port>/shop.git","parent":"<tmp>/cc-newproj-XXXXXX"}}
+< Asked the person to create the project "second" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+
+## create_project (the Assistant) > raises a card with the full path, makes nothing until the person approves, then makes and registers it
+> centralu {"action":"create_project","args":{"name":"shop","git":"https://127.0.0.1:<port>/shop.git"}}
+< Asked the person to create the project "shop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="create_project") failed after the person's card: Nothing was made: git clone failed: <git>
+
+## create_project (the Assistant) > makes nothing when the person denies it
+> centralu {"action":"create_project","args":{"name":"shop","git":"https://127.0.0.1:<port>/shop.git"}}
+< Asked the person to create the project "shop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+
+## create_project (the Assistant) > refuses a taken name before any card, and a name taken while the card stood, after it
+> centralu {"action":"create_project","args":{"name":"old"}}
+<! Nothing was made: Something named "old" is already in <tmp>/cc-newproj-XXXXXX/home/Centralu — choose another name.
+> centralu {"action":"create_project","args":{"name":"late","git":"https://127.0.0.1:<port>/shop.git"}}
+< Asked the person to create the project "late" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="create_project") failed after the person's card: Nothing was made: Something named "late" is already in <tmp>/cc-newproj-XXXXXX/home/Centralu — choose another name.
+
+## create_project (the Assistant) > refuses an address it does not clone, and a folder that is not a full path, in the window's own sentence
+> centralu {"action":"create_project","args":{"name":"x","git":"git://host/repo"}}
+<! Nothing was made: git:// addresses are not cloned — only https://, ssh:// and user@host:path.
+> centralu {"action":"add_project","args":{"path":"relative/folder"}}
+<! Nothing was added: Give the folder's full path: "relative/folder" is not one.
+
+## create_project (the Assistant) > withdraws the card when the call is stopped, and makes nothing
+
+## create_project (the Assistant) > "always" on the card makes this one folder and remembers nothing
+> centralu {"action":"create_project","args":{"name":"one","git":"https://127.0.0.1:<port>/shop.git"}}
+< Asked the person to create the project "one" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="create_project") failed after the person's card: Nothing was made: git clone failed: <git>
+> centralu {"action":"create_project","args":{"name":"two","git":"https://127.0.0.1:<port>/shop.git"}}
+< Asked the person to create the project "two" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.

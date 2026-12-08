@@ -10,7 +10,7 @@ import { HostSessionManager } from '../host-session-manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { itSymlink } from '../link.test-helpers.js'
-import { centraluOutcome } from './assistant-commands.test-helpers.js'
+import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
 /**
  * Making a new project (#515): `projects.create` from a dialog, and the Assistant's create_project (a clone behind an
@@ -298,3 +298,5 @@ describe('create_project (the Assistant)', () => {
     expect(existsSync(join(centralu, 'two'))).toBe(false)
   })
 })
+
+answersGolden(() => mgr, './create-project.answers.golden.txt')

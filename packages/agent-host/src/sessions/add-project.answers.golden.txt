@@ -1,0 +1,67 @@
+## add_project on this computer > shows the card with the path, that it is a folder, and the git repository with its origin; nothing is added before Allow
+> centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/code/site"}}
+< Asked the person to add "<tmp>/cc-addproj-XXXXXX/code/site" as a project (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="add_project") ended after the person's card: Added the folder "<tmp>/cc-addproj-XXXXXX/code/site" as the project site (p_id1). Start work in it with sessions(action="start", args={project: "id1", task: "…"}).
+
+## add_project on this computer > registers it exactly as the sidebar does: the same spelling and trust that projects.add gives the same folder
+> centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/Plain/"}}
+< Asked the person to add "<tmp>/cc-addproj-XXXXXX/Plain/" as a project (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="add_project") ended after the person's card: Added the folder "<tmp>/cc-addproj-XXXXXX/Plain" as the project Plain (p_id1). Start work in it with sessions(action="start", args={project: "id1", task: "…"}).
+
+## add_project on this computer > adds nothing when the person denies it
+> centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/plain"}}
+< Asked the person to add "<tmp>/cc-addproj-XXXXXX/plain" as a project (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="add_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+
+## add_project on this computer > refuses a missing path, a file, a folder already a project and a path that is not full, each before any card
+> centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/nowhere"}}
+<! Nothing was added: nothing is at <tmp>/cc-addproj-XXXXXX/nowhere.
+> centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/notes.txt"}}
+<! Nothing was added: <tmp>/cc-addproj-XXXXXX/notes.txt is a file, not a folder.
+> centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/kept"}}
+<! Nothing was added: <tmp>/cc-addproj-XXXXXX/kept is already the project "kept" [id1].
+> centralu {"action":"add_project","args":{"path":"code/site"}}
+<! Nothing was added: Give the folder's full path: "code/site" is not one.
+
+## add_project on this computer > asks under auto too: an existing folder is never added without the person
+> centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/plain"}}
+< Asked the person to add "<tmp>/cc-addproj-XXXXXX/plain" as a project (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="add_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+
+## add_project on this computer > reads the folder again after Allow: one gone while the card stood is not added
+> centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/plain"}}
+< Asked the person to add "<tmp>/cc-addproj-XXXXXX/plain" as a project (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="add_project") failed after the person's card: Nothing was added: nothing is at <tmp>/cc-addproj-XXXXXX/plain; it changed while the card stood.
+
+## add_project on this computer > reads ~ as this machine's home
+> centralu {"action":"add_project","args":{"path":"~/Desktop/site"}}
+< Asked the person to add "~/Desktop/site" as a project (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="add_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+
+## add_project on this computer > refuses a machine that is not linked, before any card
+> centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX","machine":"laptop"}}
+<! Nothing was added: No machine is linked to this computer; leave machine out.
+
+## list_machines > lists each machine machines.list answers: name, status, OS and shell, and whether it reconnects by itself
+> centralu {"action":"list_machines","args":{}}
+< - "laptop" [m1]: connected; Windows, PowerShell; auto reconnect on
+- "pi" [m2]: unreachable; Linux, Unix shell; auto reconnect on
+- "studio" [m3]: disconnected; Linux in WSL (Ubuntu) on Windows; auto reconnect off (only the person connects it again)
+Pass a machine's name as machine to create_project or add_project.
+
+## list_machines > says when no machine is linked
+> centralu {"action":"list_machines","args":{}}
+< No machine is linked to this computer. The person links one in Settings, Machines.
+
+## who may call them > only the Assistant: they are commands of its centralu tool
+
+## who may call them > runs for the Assistant, and refuses an ordinary session's call through the centralu tool
+> centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/other"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"list_machines","args":{"path":"<tmp>/cc-addproj-XXXXXX/other"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/other"}}
+< Asked the person to add "<tmp>/cc-addproj-XXXXXX/other" as a project (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="add_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+> centralu {"action":"list_machines","args":{}}
+< No machine is linked to this computer. The person links one in Settings, Machines.

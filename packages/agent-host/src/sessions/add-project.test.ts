@@ -9,7 +9,7 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
-import { expectOnlyAssistantRuns, centraluOutcome } from './assistant-commands.test-helpers.js'
+import { expectOnlyAssistantRuns, centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**
@@ -264,3 +264,5 @@ describe('who may call them', () => {
     expect((await centraluOutcome(mgr, orc.id, { action: 'list_machines', args: {} })).isError).toBeFalsy()
   })
 })
+
+answersGolden(() => mgr, './add-project.answers.golden.txt')

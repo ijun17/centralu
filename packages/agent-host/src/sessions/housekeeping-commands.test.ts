@@ -9,7 +9,7 @@ import { NO_LIMITS, type AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
+import { expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
 /**
@@ -245,3 +245,5 @@ describe('who may run them', () => {
     expect(await nameOf(target.id)).toBe('Target')
   })
 })
+
+answersGolden(() => mgr, './housekeeping-commands.answers.golden.txt')

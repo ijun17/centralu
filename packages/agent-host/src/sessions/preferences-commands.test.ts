@@ -10,7 +10,7 @@ import { ThemeFiles } from '../preferences/preferences.test-helpers.js'
 import type { UpdateService } from '../updates/updates.test-helpers.js'
 import type { AgentVersionService } from '../updates/updates.test-helpers.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
+import { commandRig, expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import type { SessionSleeper } from './sleep.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
@@ -933,3 +933,5 @@ describe('theme files and the models for started agents (#1978)', () => {
     expect(await rpc('themes.list', {})).toEqual([])
   })
 })
+
+answersGolden(() => mgr, './preferences-commands.answers.golden.txt')

@@ -7,7 +7,7 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
+import { commandRig, expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import type { MachineOps } from '../machines/machines.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
@@ -812,3 +812,5 @@ describe('who may run them', () => {
     expect(ops.calls).toEqual([])
   })
 })
+
+answersGolden(() => mgr, './machine-commands.answers.golden.txt')

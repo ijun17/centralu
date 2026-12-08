@@ -8,7 +8,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import { centraluOutcome } from './assistant-commands.test-helpers.js'
+import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
 /**
  * The Assistant's handoff_session (#694) over the real manager: who may hand off what, the person's card unless
@@ -367,3 +367,5 @@ describe('handoff_session (#694)', () => {
     expect(lines.some((l) => l.includes(`handoff_session by ${orch.slice(0, 8)} of ${orch.slice(0, 8)} refused`))).toBe(true)
   })
 })
+
+answersGolden(() => mgr, './handoff-session.answers.golden.txt')

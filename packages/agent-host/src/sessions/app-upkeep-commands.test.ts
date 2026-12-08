@@ -10,7 +10,7 @@ import { ExternalApps, storePermissionBook } from '../apps/apps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
+import { commandRig, expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
 /**
@@ -333,3 +333,5 @@ describe('who may run them', () => {
     expect(card(s.id)).toBeUndefined()
   })
 })
+
+answersGolden(() => mgr, './app-upkeep-commands.answers.golden.txt')

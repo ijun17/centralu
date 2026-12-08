@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +8,7 @@ import { MANIFEST_VERSION, ExternalApps, MANIFEST_FILE, storePermissionBook } fr
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
-import { commandRig, expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
+import { commandRig, expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 
@@ -324,9 +324,13 @@ describe('approval rules', () => {
     const b = await project('Beta')
     await rpc('projects.setTrusted', { projectId: a.id, trusted: true })
     const s = (await rpc('agents.createSession', { projectId: a.id, cwd: a.path, tool: 'claude' })) as { id: string; name: string }
+    // A second apart, so the list's newest-first order is one order on every machine (rules made within one millisecond tie)
+    let at = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (at += 1000))
     store.permissions.addApprovalRule({ scope: 'project', projectId: a.id, matcher: 'Bash:npm test', decision: 'allow' })
     store.permissions.addApprovalRule({ scope: 'session', sessionId: s.id, matcher: 'Bash:git status', decision: 'allow' })
     store.permissions.addApprovalRule({ scope: 'project', projectId: b.id, matcher: 'Bash:make', decision: 'allow' })
+    clock.mockRestore()
     const all = await run(orc.id, 'list_approval_rules')
     expect(all.isError).toBeFalsy()
     expect(all.text).toContain('3 approval rules, each a standing answer the person gave on a card')
@@ -578,3 +582,5 @@ describe('who may run them', () => {
     expect(listed.text).toContain(`Target (p_${target.id.slice(0, 8)})`)
   })
 })
+
+answersGolden(() => mgr, './trust-commands.answers.golden.txt')

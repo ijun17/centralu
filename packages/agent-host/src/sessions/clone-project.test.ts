@@ -12,7 +12,7 @@ import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
-import { centraluOutcome } from './assistant-commands.test-helpers.js'
+import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
 /**
  * Cloning a repository as a new project (#515), end to end with the machine's real git: a local bare repository is
@@ -246,3 +246,5 @@ jcAEozu4ULvnujp9eeIbthSpHDBpvW1MgKR3LHmg76IK1f41rPOOJVStGMG18ybu
 kQBJbs6lmHr0mZ8sSNpMPQd/50w4Md/b8dd+23Jo+tfGc2w/lRTLEk8FN/hA/Wfj
 MbRqlWZwayhU6gjovkrdPtY=
 -----END PRIVATE KEY-----\n`
+
+answersGolden(() => mgr, './clone-project.answers.golden.txt')

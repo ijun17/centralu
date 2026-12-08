@@ -18,6 +18,7 @@ import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld, projectDirs, wtRow } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { answersGolden } from './assistant-commands.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
@@ -1000,3 +1001,5 @@ describe('coordinator sessions an older build left — an ordinary session now (
     expect(store.trash.trashedSession(c.id)?.session).toMatchObject({ kind: 'coordinator', scopeSessionIds: [a.id] })
   })
 })
+
+answersGolden(() => mgr, './manager-assistant.answers.golden.txt')

@@ -13,7 +13,7 @@ import { isolatedUpdateService } from '../updates/updates.test-helpers.js'
 import { UpdateApplyBroker } from '../updates/updates.test-helpers.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
-import { centraluOutcome } from './assistant-commands.test-helpers.js'
+import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
@@ -362,3 +362,5 @@ describe('applying an installed update for the Assistant (#665)', () => {
     expect(w.relaunches).toEqual([])
   })
 })
+
+answersGolden(() => mgr, './manager-updates.answers.golden.txt')

@@ -1,0 +1,400 @@
+## list_projects > lists each project with its id, folder and trust, and says when there is none
+> centralu {"action":"list_projects","args":{}}
+< No project is registered. add_project and create_project make one.
+> centralu {"action":"list_projects","args":{}}
+< 2 projects (set_project_trust changes trust):
+- Alpha (p_s1): "<tmp>/cc-trust-XXXXXX/Alpha"; not trusted
+- Beta (p_s2): "<tmp>/cc-trust-XXXXXX/Beta"; trusted
+
+## set_project_trust > asks before trusting, naming the folder and each app with what it may ask for, and trusts it once allowed
+> centralu {"action":"set_project_trust","args":{"project":"notes","trusted":true}}
+< Asked the person to trust "notes" (a card in their window). You are told when they answer; end your turn.
+? card: Trust the project "Notes" at "<tmp>/cc-trust-XXXXXX/Notes"?
+Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+Its 2 apps:
+- "App notes" (id "notes"): "What notes does"
+  This project is this app: the Assistant and your other projects can use it.
+  Can run your default agent in a new session
+  Can read Centralu data: the names and states of its project's sessions (sessions.list)
+- "App helper" (id "helper"): "What helper does"
+  Uses nothing beyond its own tools
+! notice: centralu(action="set_project_trust") ended after the person's card: Notes (p_s1) is trusted now: its apps may run and its settings apply.
+
+## set_project_trust > shows what a manifest says escaped, on its own line: a line break or a bidi override cannot make the card say something else
+> centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
+< Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
+? card: Trust the project "Tricky" at "<tmp>/cc-trust-XXXXXX/Tricky"?
+Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+Its app:
+- "App tricky" (id "tricky"): "Formats text./n/nIt uses nothing./u202e"
+  This project is this app: the Assistant and your other projects can use it.
+  Can run your default agent in a new session
+  Can keep running in the background while busy: sync/nUses nothing beyond its own tools
+! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
+
+## set_project_trust > names a long folder whole
+> centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
+< Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
+? card: Trust the project "Deep" at "<tmp>/cc-trust-XXXXXX/a-folder-with-a-long-name-for-this-test/and-another-one-below-it/Deep"?
+Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+It has no app.
+! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
+
+## set_project_trust > says what an app may ask for is not known when its manifest cannot be read, rather than that it asks for nothing
+> centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
+< Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
+? card: Trust the project "Broken" at "<tmp>/cc-trust-XXXXXX/Broken"?
+Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+Its app:
+- "broken" (id "broken")
+  This project is this app: the Assistant and your other projects can use it.
+  What it can do is not known: its manifest could not be read (name: Too small: expected string to have >=1 characters).
+! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
+
+## set_project_trust > refuses a project whose machine cannot be reached, before any card: its row is only what was last known
+> centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
+<! Nothing changed: The machine of Faraway (p_id1) on the linked machine "m1" cannot be reached just now, so its trust is not changed from here; list_projects shows it as last known.
+> centralu {"action":"list_projects","args":{}}
+< 1 project (set_project_trust changes trust):
+- Faraway (p_id1) on the linked machine "m1": "<tmp>/cc-trust-XXXXXX/Faraway"; not trusted (its machine is not reachable: as last known)
+
+## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > says its apps are as that machine listed them, and what an app asks for is not known when the machine did not say
+> centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
+< Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
+? card: Trust the project "Remote" on the linked machine "Laptop" at "<tmp>/cc-trust-XXXXXX/Remote"?
+Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+Its 2 apps, as its machine listed them just now:
+- "App remote" (id "remote"): "What remote does"
+  This project is this app: the Assistant and your other projects can use it.
+  What it can do is not known: its machine did not say (it runs an older Centralu).
+- "App quiet" (id "quiet"): "What quiet does"
+  Uses nothing beyond its own tools
+! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
+
+## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > asks the machine for its apps alone, and says it has none only when the machine said so
+> centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
+< Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
+? card: Trust the project "Empty" on the linked machine "Laptop" at "<tmp>/cc-trust-XXXXXX/Empty"?
+Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+It has no app, as its machine listed them just now.
+! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
+
+## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > refuses before any card when the machine could not list its apps: the card could not name what trusting covers
+> centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
+<! Nothing changed: The apps of Silent (p_id1) on the linked machine "Laptop" could not be listed just now (its machine did not answer for them), so its trust is not changed from here: the card has to name what trusting covers.
+
+## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > the lists say which machines are not connected, so they do not read as complete
+> centralu {"action":"list_approval_rules","args":{}}
+< No approval rule was listed.
+Not listed: the rules kept on "Laptop", which is not connected just now.
+> centralu {"action":"list_app_grants","args":{}}
+< No app.
+Not listed: the apps and answers kept on "Laptop", which is not connected just now.
+> centralu {"action":"list_projects","args":{}}
+< 1 project (set_project_trust changes trust):
+- Seen (p_s1) on the linked machine "Laptop": "<tmp>/cc-trust-XXXXXX/Seen"; not trusted
+Not listed: the projects on "Laptop", which is not connected just now.
+
+## set_project_trust > a linked machine's project, through the window's answers as the hub merges them > a list says when the linked machines could not be read at all, rather than reading as complete
+> centralu {"action":"list_approval_rules","args":{}}
+< No approval rule was listed.
+The linked machines could not be read just now, so the rules kept on them may be missing.
+
+## set_project_trust > trusts nothing when the person denies it
+> centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
+< Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
+? card: Trust the project "Denied" at "<tmp>/cc-trust-XXXXXX/Denied"?
+Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+It has no app.
+! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
+
+## set_project_trust > asks before taking trust away too, saying the project's own deny rules and hooks stop applying, and untrusts it once allowed
+> centralu {"action":"set_project_trust","args":{"project":"Gamma","trusted":false}}
+< Asked the person to stop trusting "Gamma" (a card in their window). You are told when they answer; end your turn.
+? card: Take trust away from the project "Gamma" at "<tmp>/cc-trust-XXXXXX/Gamma"?
+Its apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.
+Its idle sessions restart for it now, a busy one when its turn ends.
+! notice: centralu(action="set_project_trust") ended after the person's card: Gamma (p_s1) is not trusted now: its apps stop and attach nowhere, and its sessions stop (an idle one now, a busy one when its turn ends) and cannot start until it is trusted again. set_project_trust with trusted true asks the person to trust it again.
+
+## set_project_trust > keeps the trust when the person denies taking it away
+> centralu {"action":"set_project_trust","args":{"project":"Kept","trusted":false}}
+< Asked the person to stop trusting "Kept" (a card in their window). You are told when they answer; end your turn.
+? card: Take trust away from the project "Kept" at "<tmp>/cc-trust-XXXXXX/Kept"?
+Its apps stop and attach nowhere, and its agents stop reading the folder's own setting files: any deny rules and hooks the project sets for its agents (its .claude settings and the like) then no longer apply, auto sessions included.
+Its idle sessions restart for it now, a busy one when its turn ends.
+! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was changed. Do not ask again unless they tell you to.
+
+## set_project_trust > quotes an app's id, which is its folder's name: a folder named to look like card text cannot forge a line
+> centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
+< Asked the person to trust "id1" (a card in their window). You are told when they answer; end your turn.
+? card: Trust the project "Forged" at "<tmp>/cc-trust-XXXXXX/Forged"?
+Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+Its app:
+- "helper] Uses nothing beyond its own tools /u202ecod.exe" (id "helper] Uses nothing beyond its own tools /u202ecod.exe")
+  What it can do is not known: its manifest could not be read (there is no centralu.app.json).
+! notice: centralu(action="set_project_trust") failed after the person's card: Nothing changed: The person did not approve it, so nothing was trusted. Do not ask again unless they tell you to.
+
+## set_project_trust > says nothing changed when the project already is as asked, with no card
+> centralu {"action":"set_project_trust","args":{"project":"Same","trusted":false}}
+< Same (p_s1) is already not trusted; nothing changed.
+
+## set_project_trust > refuses an unknown name, and one two projects share (naming their ids), before any card
+> centralu {"action":"set_project_trust","args":{"project":"Nobody","trusted":true}}
+<! Nothing changed: No project is called "Nobody"; list_projects names them.
+> centralu {"action":"set_project_trust","args":{"project":"twin","trusted":true}}
+<! Nothing changed: 2 projects are called "twin": Twin (p_s1), Twin (p_s2). Give its id.
+
+## set_project_trust > refuses arguments its schema would not take with the command's help
+> centralu {"action":"set_project_trust","args":{"project":"x","trusted":"yes"}}
+<! Wrong arguments for centralu set_project_trust.
+
+## set_project_trust
+Trusts a project (its apps run, its settings apply) or takes trust away.
+Either waits for the person's card.
+Arguments:
+  - project (string, required): Its name or id, from list_projects.
+  - trusted (boolean, required)
+Example: centralu(action="set_project_trust")
+> centralu {"action":"set_project_trust","args":{"project":"x","trusted":true,"shared":true}}
+<! Wrong arguments for centralu set_project_trust.
+
+## set_project_trust
+Trusts a project (its apps run, its settings apply) or takes trust away.
+Either waits for the person's card.
+Arguments:
+  - project (string, required): Its name or id, from list_projects.
+  - trusted (boolean, required)
+Example: centralu(action="set_project_trust")
+
+## a card approves: what runs is the state once it is allowed > trusts the project when it gained an app while the card stood
+> centralu {"action":"set_project_trust","args":{"project":"Grows","trusted":true}}
+< Asked the person to trust "Grows" (a card in their window). You are told when they answer; end your turn.
+? card: Trust the project "Grows" at "<tmp>/cc-trust-XXXXXX/Grows"?
+Trusting lets this project's apps run and its settings apply: its agents read the folder's own setting files. Trust it only if you trust the code in this folder.
+It has no app.
+! notice: centralu(action="set_project_trust") ended after the person's card: Grows (p_s1) is trusted now: its apps may run and its settings apply.
+
+## approval rules > lists each rule with what it allows and what it belongs to, all or one project's, and says when there is none
+> centralu {"action":"list_approval_rules","args":{}}
+< No approval rule: every action that asks, asks.
+> centralu {"action":"list_approval_rules","args":{}}
+< 3 approval rules, each a standing answer the person gave on a card (remove_approval_rule removes one; adding one is the person's own "always" on a card):
+- [3] allow "Bash:make" for the project Beta (p_s1), since <date>
+- [2] allow "Bash:git status" for the session "New session" (s2), since <date>
+- [1] allow "Bash:npm test" for the project Alpha (p_s3), since <date>
+> centralu {"action":"list_approval_rules","args":{"project":"Beta"}}
+< 1 approval rule of "Beta", each a standing answer the person gave on a card (remove_approval_rule removes one; adding one is the person's own "always" on a card):
+- [3] allow "Bash:make" for the project Beta (p_s1), since <date>
+> centralu {"action":"list_approval_rules","args":{"project":"Nobody"}}
+<! Nothing changed: No project is called "Nobody"; list_projects names them.
+
+## approval rules > removes a rule at once, with no card, through the window's call, naming what it was
+> centralu {"action":"remove_approval_rule","args":{"id":1}}
+< Removed the approval rule [1] allow "Bash:npm test" for the project Alpha (p_s1), since <date>. That action asks again from now on (a running session takes it at its next start).
+
+## approval rules > refuses an id no rule has, removing nothing
+> centralu {"action":"remove_approval_rule","args":{"id":987654}}
+<! Nothing changed: No approval rule has the id 987654; list_approval_rules shows them.
+
+## approval rules > has no command that adds or widens a rule
+
+## app grants > lists each app with its trust and the remembered answers
+> centralu {"action":"list_app_grants","args":{}}
+< 2 apps, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one):
+- "App helper" (id "helper") of the project "Alpha": trusted
+  Denied: "app:other" ("may app:other"), since <date>
+- "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust
+> centralu {"action":"list_app_grants","args":{"app":"helper"}}
+< 1 app, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one):
+- "App helper" (id "helper") of the project "Alpha": trusted
+  Denied: "app:other" ("may app:other"), since <date>
+
+## app grants > has nothing to forget of an allow an earlier build remembered: it decides nothing and is not listed (#2633 Q4)
+> centralu {"action":"forget_app_answer","args":{"app":"helper","capability":"agent:claude"}}
+<! Nothing changed: "App helper" (id "helper") of the project "Alpha" has no remembered answer for "agent:claude"; list_app_grants names them.
+
+## app grants > forgets a deny only after the person allows it on a card, which says the app can then do it without asking
+> centralu {"action":"forget_app_answer","args":{"app":"helper","capability":"agent:claude"}}
+< Asked the person to forget their answer to "helper" for "agent:claude" (a card in their window). You are told when they answer; end your turn.
+? card: Forget that you denied "App helper" (id "helper") of the project "Alpha" to "may agent:claude" ("agent:claude")?
+The app declares it, so it can then do it without asking.
+! notice: centralu(action="forget_app_answer") failed after the person's card: Nothing changed: The person did not approve it, so nothing was forgotten. Do not ask again unless they tell you to.
+> centralu {"action":"forget_app_answer","args":{"app":"helper","capability":"agent:claude"}}
+< Asked the person to forget their answer to "helper" for "agent:claude" (a card in their window). You are told when they answer; end your turn.
+? card: Forget that you denied "App helper" (id "helper") of the project "Alpha" to "may agent:claude" ("agent:claude")?
+The app declares it, so it can then do it without asking.
+! notice: centralu(action="forget_app_answer") ended after the person's card: Forgot the answer denying "agent:claude" for "App helper" (id "helper") of the project "Alpha": the app can use that again.
+> centralu {"action":"forget_app_answer","args":{"app":"helper","capability":"agent:claude"}}
+< Asked the person to forget their answer to "helper" for "agent:claude" (a card in their window). You are told when they answer; end your turn.
+? card: Forget that you denied "App helper" (id "helper") of the project "Alpha" to "may agent:claude" ("agent:claude")?
+The app declares it, so it can then do it without asking.
+! notice: centralu(action="forget_app_answer") ended after the person's card: Forgot the answer denying "agent:claude" for "App helper" (id "helper") of the project "Alpha": the app can use that again.
+
+## app grants > asks the app's own machine for its answers, to list and to forget, and names the machine in both lists
+> centralu {"action":"list_projects","args":{}}
+< 1 project (set_project_trust changes trust):
+- Alpha (p_s1) on the linked machine "Laptop": "<tmp>/cc-trust-XXXXXX/Alpha"; trusted
+> centralu {"action":"list_app_grants","args":{}}
+< 1 app, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one):
+- "App helper" (id "helper") of the project "Alpha" on the linked machine "Laptop": trusted
+  Denied: "agent:claude" ("may agent:claude"), since <date>
+> centralu {"action":"forget_app_answer","args":{"app":"helper","capability":"agent:claude"}}
+< Asked the person to forget their answer to "helper" for "agent:claude" (a card in their window). You are told when they answer; end your turn.
+? card: Forget that you denied "App helper" (id "helper") of the project "Alpha" on the linked machine "Laptop" to "may agent:claude" ("agent:claude")?
+The app declares it, so it can then do it without asking.
+! notice: centralu(action="forget_app_answer") ended after the person's card: Forgot the answer denying "agent:claude" for "App helper" (id "helper") of the project "Alpha" on the linked machine "Laptop": the app can use that again.
+
+## set_agent_limits > asks before any change, naming the limit as it is and as it becomes, and changes it once allowed
+> centralu {"action":"set_agent_limits","args":{"levels":3}}
+< Asked the person to change the limits on agents (a card in their window). You are told when they answer; end your turn.
+? card: Change the limits on what agents may do?
+- Levels of sessions in a project: 2 → 3. A session the person starts is level 1 and its children level 2; no session starts a child past the last level.
+You can change them back in Settings.
+! notice: centralu(action="set_agent_limits") ended after the person's card: Changed: Levels of sessions in a project 3. A session reads them when it starts or calls a tool.
+
+## set_agent_limits > asks for a change that narrows too, and changes nothing when the person denies it
+> centralu {"action":"set_agent_limits","args":{"levels":2}}
+< Asked the person to change the limits on agents (a card in their window). You are told when they answer; end your turn.
+? card: Change the limits on what agents may do?
+- Levels of sessions in a project: 3 → 2. A session the person starts is level 1 and its children level 2; no session starts a child past the last level.
+You can change them back in Settings.
+! notice: centralu(action="set_agent_limits") failed after the person's card: Nothing changed: The person did not approve it, so nothing was changed. Do not ask again unless they tell you to.
+
+## set_agent_limits > has no field but levels: {"sessionTools":false} is refused with its help, before any card
+> centralu {"action":"set_agent_limits","args":{"sessionTools":false}}
+<! Wrong arguments for centralu set_agent_limits.
+
+## set_agent_limits
+Changes how many levels of sessions a project may have.
+Waits for the person's card.
+Arguments:
+  - levels (integer, required): 2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level.
+Example: centralu(action="set_agent_limits")
+
+## set_agent_limits > has no field but levels: {"agentCeiling":8,"levels":3} is refused with its help, before any card
+> centralu {"action":"set_agent_limits","args":{"agentCeiling":8,"levels":3}}
+<! Wrong arguments for centralu set_agent_limits.
+
+## set_agent_limits
+Changes how many levels of sessions a project may have.
+Waits for the person's card.
+Arguments:
+  - levels (integer, required): 2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level.
+Example: centralu(action="set_agent_limits")
+
+## set_agent_limits > asks nothing when the limits already are as asked
+> centralu {"action":"set_agent_limits","args":{"levels":2}}
+< The limits already are as asked: Levels of sessions in a project 2. Nothing changed.
+
+## set_agent_limits > refuses a value the window would not take, before any card
+> centralu {"action":"set_agent_limits","args":{"levels":5}}
+<! Wrong arguments for centralu set_agent_limits.
+
+## set_agent_limits
+Changes how many levels of sessions a project may have.
+Waits for the person's card.
+Arguments:
+  - levels (integer, required): 2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level.
+Example: centralu(action="set_agent_limits")
+> centralu {"action":"set_agent_limits","args":{}}
+<! Wrong arguments for centralu set_agent_limits.
+
+## set_agent_limits
+Changes how many levels of sessions a project may have.
+Waits for the person's card.
+Arguments:
+  - levels (integer, required): 2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level.
+Example: centralu(action="set_agent_limits")
+
+## set_agent_limits > sets the limit the card asked for when the person changed it in Settings while the card stood
+> centralu {"action":"set_agent_limits","args":{"levels":4}}
+< Asked the person to change the limits on agents (a card in their window). You are told when they answer; end your turn.
+? card: Change the limits on what agents may do?
+- Levels of sessions in a project: 2 → 4. A session the person starts is level 1 and its children level 2; no session starts a child past the last level.
+You can change them back in Settings.
+! notice: centralu(action="set_agent_limits") ended after the person's card: Changed: Levels of sessions in a project 4. A session reads them when it starts or calls a tool.
+
+## set_agent_limits > is the one way: set_preferences still has no field for them, and get_preferences names this command
+> centralu {"action":"set_preferences","args":{"agentDepth":3}}
+<! Wrong arguments for centralu set_preferences.
+
+## set_preferences
+Changes settings the window offers, as it does; give only what changes (get_preferences shows the values and the choices).
+Turning on autoUpdate, or turning off the approval notification (or the sound while it notifies), asks the person first; the rest act at once.
+Arguments:
+  - theme (string): A theme by id or name. It sets the dark or light side by its base and shows that side.
+  - textSize (number): 0.85, 0.925, 1, 1.1 or 1.25; another number lands on the nearest.
+  - bodyFont (string): A font family; empty for the default.
+  - codeFont (string): A font family; empty for the default.
+  - lineHeight ("compact" | "normal" | "relaxed")
+  - idleSleepMinutes (integer | string): Minutes before an idle session sleeps, or "never".
+  - autoUpdate (boolean): Automatic updates: check for, install, and apply a newer Centralu when idle.
+  - moveIdleSessionsToNewAgentCli (boolean)
+  - sendWithModifierEnter (boolean): Send a message with Ctrl+Enter (or Cmd+Enter) instead of Enter.
+  - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
+  - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
+  - foldedGroups (object): Which sidebar groups of children are folded; the rest stay as they are.
+  - agentModels (object): The model (and effort) sessions(action="start", args={difficulty: "…"}) runs, per tool then light, standard or heavy; null clears one. The rest stay.
+  - themeFile (object): Writes a theme file as Settings does; pick it afterwards with theme (its id or name).
+  - deleteThemeFile (string): The id of a theme file to remove (kept in the themes folder under .removed); a side that showed it goes back to its preset.
+  - notifications (object): The notification switches to change; the rest stay.
+  - autoCompact (object): When agents compact by themselves.
+Example: centralu(action="set_preferences")
+> centralu {"action":"get_preferences","args":{}}
+< Appearance
+- Theme mode: dark; dark theme "Dark" [dark]; light theme "Light" [light]
+- Themes to choose from (set_preferences theme): "Dark" [dark] (dark), "Light" [light] (light), "High contrast dark" [hc-dark] (dark), "High contrast light" [hc-light] (light)
+- Text size: 1 (0.85, 0.925, 1, 1.1, 1.25; 1 is the default)
+- Body font: the app's own; code font: the app's own
+- Line height: normal (compact, normal, relaxed)
+- Models for the agents a session starts (set_preferences agentModels): none chosen (each project keeps its last choice)
+Notifications (set_preferences notifications)
+- Approval needed: on; a session finishes out of sight: on; even while the app is focused: off; sound: on; turning the approval one off, or the sound while it notifies, asks the person
+Auto compact (set_preferences autoCompact)
+- agents compact at 65% of the model's window, set by Centralu; a session at rest is compacted over 40%; a session is told quietly to call sessions(action="compact") at 45% and 55%
+Background
+- Idle sleep: not available on this host
+Updates
+- Updates: not available on this host
+- Agent CLI versions: not available on this host
+- Continue a turn by itself after a usage limit resets: on (continueAfterLimit); when the network is back: on (continueOnNetwork)
+Interface
+- Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)
+- Sidebar groups folded: 0 (set_preferences foldedGroups folds or unfolds a session's children)
+Limits on agents (set_agent_limits changes them, behind the person's card)
+- Levels of sessions in a project: 2
+
+## who may run them > are listed by the centralu tool's help
+> centralu {"action":"help"}
+< centralu: manage Centralu. Call a command as centralu(action="<command>", args={…}).
+- updates: update_centralu, apply_agent_versions, agent_status, agent_models
+- projects: create_project, add_project, list_projects, set_project_trust, project_git_status, search_project_files
+- sessions: update_session_settings, rename_session, star, unstar, clear_background_tasks, handoff_session
+- archive: list_archive, restore_subagent_steps, archive_subagent_steps, delete_archived, delete_all_archived
+- machines: list_machines, add_machine, install_machine, remove_machine, reconnect_machine, set_machine_auto_reconnect, set_machine_autostart, disconnect_machine, rollback_machine, uninstall_machine, machine_activity, list_ssh_hosts
+- apps: list_app_versions, restore_app_version, restart_app, check_app, list_app_runs, list_app_errors, app_usage, remove_app, list_app_grants, forget_app_answer, propose_mcp_server
+- preferences: get_preferences, set_preferences, propose_skill
+- limits: set_agent_limits, list_approval_rules, remove_approval_rule, usage_history
+One area's commands: centralu(action="help", args={area: "…"}). One command's arguments: centralu(action="help", args={action: "…"}).
+
+## who may run them > only the Assistant: they are commands of its centralu tool
+
+## who may run them > refuses an ordinary session's calls through the centralu tool, and trusts nothing
+> centralu {"action":"list_projects","args":{"project":"id1","trusted":true}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"set_project_trust","args":{"project":"id1","trusted":true}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"list_approval_rules","args":{"id":1}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"remove_approval_rule","args":{"id":1}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"list_app_grants","args":{"project":"id1","trusted":true}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"forget_app_answer","args":{"app":"x","capability":"agent:claude"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"set_agent_limits","args":{"agentDepth":3}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"list_projects","args":{}}
+< 2 projects (set_project_trust changes trust):
+- Safe (p_s3): "<tmp>/cc-trust-XXXXXX/Safe"; trusted
+- Target (p_id1): "<tmp>/cc-trust-XXXXXX/Target"; not trusted
