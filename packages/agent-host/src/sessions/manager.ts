@@ -265,7 +265,7 @@ export class SessionManager {
         sessions: () => this.table.listSessions(),
         session: (id) => this.meta.get(id),
         idle: (id) => this.processes.sessionIdle(id),
-        running: (id) => this.handles.has(id),
+        running: (id) => this.table.isLive(id),
         ready: (id) => this.mail.view.takesTurn(id),
         command: (id, tool, focus) => {
           const handle = this.handles.get(id)
@@ -310,7 +310,7 @@ export class SessionManager {
       writeSession: this.table.writeSession,
       leaving: () => this.tenure.disposing,
       compactTurn: (id) => this.context.selfCompaction.compactTurn(id),
-      running: (id) => this.handles.has(id),
+      running: (id) => this.table.isLive(id),
       settings: () => autoContinueOf(this.prefs.uiPreferences()),
       reachable: async (tool) => {
         const url = await this.adapters.get(tool)?.apiUrl?.()
