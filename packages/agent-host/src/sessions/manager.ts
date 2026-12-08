@@ -83,7 +83,7 @@ export type ManagerWiring = {
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'> } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'> } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
 
 /**
@@ -858,7 +858,6 @@ export class SessionManager {
       get projectLookupTexts() {
         return parts.projectLookupTexts
       },
-      updateCentraluAsked: (...a) => this.updatesAsked.updateCentraluAsked(...a),
       linkedReader: () => this.linkedReader,
       updateSettings: (sessionId, settings, by) => this.sessionSettings.updateSettings(sessionId, settings, by),
       createProjectAsked: (sessionId, spec, signal) => this.projects.creation.createProjectAsked(sessionId, spec, signal),

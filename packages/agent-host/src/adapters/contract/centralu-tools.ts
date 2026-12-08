@@ -8,7 +8,6 @@ import type {
   SessionInfo,
   PermissionPreset,
   ToolName,
-  UpdateStatus,
 } from '@cc/protocol'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 
@@ -462,15 +461,6 @@ export type SessionReads = {
 }
 
 export type CentraluTools = {
-  /**
-   * Checks or starts installing Centralu itself; ordinary sessions need the person's consent first. "apply" (#665) asks
-   * a window to relaunch into the installed build, by the caller's own preset: auto applies, normal asks, safe is
-   * refused. `relaunched` says a relaunch started, with the version it starts when known.
-   */
-  updateCentralu?(
-    action: 'check' | 'install' | 'apply',
-    signal?: AbortSignal,
-  ): Promise<{ ok: boolean; error?: string; status?: UpdateStatus; relaunched?: { version?: string } }>
   /**
    * Changes a session's performance settings (#30).
    *

@@ -84,6 +84,7 @@ export type GivenPorts = {
   mail?: MailPort | null
   apps?: Partial<Record<keyof AppsPort, (...a: never[]) => unknown>>
   usage?: Pick<ToolContext['usage'], 'historyFor'>
+  updates?: ToolContext['updates']
 }
 
 /** A call's context for `sessionId`, its role read from the world's row */
@@ -98,6 +99,7 @@ export function contextFor(sessionId: string, w: ReturnType<typeof world>, given
     bodyRefusal,
     osOf,
     usage: { ...TOOL_USAGE, ...given.usage },
+    updates: given.updates ?? recorded<ToolContext['updates']>({}, calls),
     appsModule: TOOL_APPS,
     sessions: { ...sessionsOf(sessions), directory: w.dir },
     apps: recorded<AppsPort>(given.apps ?? {}, calls),

@@ -46,7 +46,6 @@ beforeEach(() => {
     proposals: { proposeMcpServer: vi.fn(), proposeSkill: vi.fn() },
     linkedReader: () => linked,
     emit: vi.fn(),
-    updateCentraluAsked: vi.fn(),
     updateSettings: vi.fn(),
     sessionTexts: SESSION_TEXTS,
     seatTexts: SEAT_TEXTS,

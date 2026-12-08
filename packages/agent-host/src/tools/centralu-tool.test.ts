@@ -5,6 +5,7 @@ import { COMMANDS, runCentralu } from './centralu-tool.js'
 import { AREAS } from './centralu/command.js'
 import { ASSISTANT, contextFor, world } from './tools.test-helpers.js'
 import type { HistoryRequest } from '../usage/index.js'
+import type { ToolContext } from './context.js'
 import { DAY_MS, HOUR_MS } from '../kernel/time-constants.js'
 
 /*
@@ -130,7 +131,8 @@ describe('update_centralu', () => {
     ok: true,
     status: { current: '0.1.0', latest: '0.1.0', newer: false, auto: true, autoApply: false, phase: 'idle' as const, error: null, checkedAt: null, ...status },
   })
-  const update = (u: CentraluTools['updateCentralu'], action: string) => run(toolsWith({ updateCentralu: u }), 'update_centralu', { action })
+  const update = (u: (action: 'check' | 'install' | 'apply') => Promise<Awaited<ReturnType<ToolContext['updates']['updateCentraluAsked']>>>, action: string) =>
+    runCentralu(contextFor(ASSISTANT, world(), { updates: { updateCentraluAsked: (_caller, a) => u(a) } }, [], null), 'update_centralu', { action })
   const applies = 'The person applies the installed build from Centralu, or centralu(action="update_centralu", args={action: "apply"}) does; their automatic-update setting was not changed.'
 
   it('checks and installs through the shared update method, and has no action that changes a setting', async () => {

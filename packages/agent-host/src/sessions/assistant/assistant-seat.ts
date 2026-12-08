@@ -1,5 +1,5 @@
 import { errorMessage } from '@cc/protocol'
-import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName, UpdateStatus } from '@cc/protocol'
+import type { MachineInfo, NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied, ToolName } from '@cc/protocol'
 import type { ProjectCreation, ProjectLookupTexts, ProjectRegistry, SessionProjects, TrustAnswer, TrustRequest } from '../../projects/port.js'
 import type { HandoffRefused, HandoffResult, HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
@@ -39,11 +39,6 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'cr
   /** The links to other machines, once wired (`useLinkedReader`), else null */
   linkedReader(): LinkedSessions | null
   emit(e: NormalizedEvent): void
-  updateCentraluAsked(
-    sessionId: string,
-    action: 'check' | 'install' | 'apply',
-    signal?: AbortSignal,
-  ): Promise<{ ok: boolean; error?: string; status?: UpdateStatus; relaunched?: { version?: string } }>
   updateSettings(
     sessionId: string,
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null; permissionPreset?: PermissionPreset },
@@ -101,8 +96,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
   const scopeError = (id: string, doing: 'send' | 'act' = 'act') => hinted(host.seatTexts.noSuchSession(id), staleSessionHint(host, id, readable, () => true, doing))
 
   const tools: CentraluTools = {
-    updateCentralu: async (action, signal) => host.updateCentraluAsked(assistantId, action, signal),
-
     updateSessionSettings: async (sessionId, s) => {
       if (sessionId === assistantId) {
         // Changing its own settings restarts its own process — that would be suicide in the middle of a

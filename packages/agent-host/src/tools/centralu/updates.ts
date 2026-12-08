@@ -19,7 +19,7 @@ export const UPDATES = [
     asks: (a) => `to ${a.action} the Centralu update`,
     args: z.object({ action: z.enum(['check', 'install', 'apply']) }),
     run: async ({ action }, ctx) => {
-      const r = ctx.ops.updateCentralu ? await ctx.ops.updateCentralu(action, ctx.signal) : { ok: false, error: 'Update checks are unavailable' }
+      const r = await ctx.updates.updateCentraluAsked(ctx.sessionId, action, ctx.signal)
       if (action === 'apply') {
         if (!r.ok) return { text: `Centralu update was not applied: ${r.error ?? 'unavailable'}`, isError: true }
         const v = r.relaunched?.version
