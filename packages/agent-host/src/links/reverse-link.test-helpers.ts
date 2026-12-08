@@ -304,7 +304,7 @@ export async function hubHost(
   across?.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
   // The machines' sessions, as main.ts wires them: what its sessions read, mail by id and start children on
   mgr.layout.links.set(links)
-  mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
+  mgr.late.reader.set(linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
   const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()
   links.start()

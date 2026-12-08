@@ -1,5 +1,5 @@
-import { APP_VERSION, PROTOCOL_VERSION, type MachineInfo, type NormalizedEvent, type ToolName } from '@cc/protocol'
-import type { AgentAdapter, LinkedSessions } from './adapters/contract.js'
+import { APP_VERSION, PROTOCOL_VERSION, type NormalizedEvent, type ToolName } from '@cc/protocol'
+import type { AgentAdapter } from './adapters/contract.js'
 import type { Store } from './dev-services/store.js'
 import type { Drain } from './drain.js'
 import { activityCounts, activityOf } from './idle.js'
@@ -16,7 +16,6 @@ import { wire as wireProjects, type SessionProjects } from './projects/index.js'
 import { windowHost, type WindowHost } from './rpc/host-runtime.js'
 import { wire as wireSessions } from './sessions/index.js'
 import type { SessionsDeps, SessionsModule } from './sessions/port.js'
-import type { WindowRpc } from './sessions/window-rpc.js'
 import type { HostTerminal } from './terminal/index.js'
 import { HOST_TEXTS } from './tools/host-texts.js'
 import { MAIL_TEXTS } from './tools/mail-texts.js'
@@ -24,7 +23,7 @@ import { SessionTools } from './tools/session-tools.js'
 import { bridgeAddress, viewPort } from './transport/keeper-control.js'
 import { DEFAULT_ALLOWED_ORIGINS, parseAllowedOrigins } from './transport/server.js'
 import { familyOf, installedCopyPath } from './os.js'
-import { wire as wireUpdates, type AgentVersionService, type HostUpdates } from './updates/index.js'
+import { wire as wireUpdates, type HostUpdates } from './updates/index.js'
 import { wire as wireUsage, type HostUsage } from './usage/index.js'
 
 /** What the host is built with: the sessions module's own, as the MCP module (its words and tools) is plugged in here */
@@ -82,6 +81,16 @@ export function wireHost(deps: HostDeps): Host {
 /** The modules the assembly builds over the sessions, whole: the sessions take what `SessionsModules` names of them */
 export type HostModules = Pick<Host, 'projects' | 'usage' | 'preferences' | 'updates' | 'machines' | 'mail'> & { readonly apps: HostApps }
 
+/** The values the host reads that are made after it (`SessionsDeps.late`): the assembly sets them, and a test sets what it has */
+export function hostLater(): HostDeps['late'] {
+  return {
+    window: later('the window RPC'),
+    reader: later('the linked machines reader'),
+    machineList: later('the linked machines list'),
+    versions: later('the agent CLI versions'),
+  }
+}
+
 /** What the start hands the assembly (main.ts): what only it holds, made in the steps before the services */
 export type AssembleDeps = {
   store: Store
@@ -113,10 +122,7 @@ export type Assembled = ReturnType<typeof assemble>
 /** The services (`services`, lifecycle/start.ts): the modules, made over the sessions, and what each makes with what only the start holds */
 export function assemble(deps: AssembleDeps) {
   const { store, adapters, launch, env } = deps
-  const window = later<WindowRpc>('the window RPC')
-  const reader = later<LinkedSessions>('the linked machines reader')
-  const machineList = later<() => MachineInfo[]>('the linked machines list')
-  const versions = later<AgentVersionService>('the agent CLI versions')
+  const late = hostLater()
   const door = later<WindowHost>("the window's door")
   const mgr = wireHost({
     store,
@@ -125,10 +131,7 @@ export function assemble(deps: AssembleDeps) {
     // The bridge of an adapter that cannot attach a tool in-process connects back through the host's address, known after listen
     endpoint: (sessionId) => bridgeAddress(launch.frontDoor, deps.listening(), deps.token, sessionId),
     keeperOpts: deps.keeperOpts,
-    window: () => window.peek() ?? null,
-    linkedReader: () => reader.peek() ?? null,
-    machineList: () => machineList.peek()?.() ?? [],
-    versionHint: (tool) => versions.peek()?.installedNow(tool) ?? null,
+    late,
     sleepAfterMs: env.CC_SLEEP_AFTER_MS,
   })
   mgr.tenure.restore()
@@ -166,10 +169,10 @@ export function assemble(deps: AssembleDeps) {
     activity,
     drain: deps.drain,
   })
-  versions.set(hostUpdates.agentVersions)
+  late.versions.set(hostUpdates.agentVersions)
   // Custom themes are files in <data>/themes, watched so a hand edit shows up live (#312, themes.ts)
   const themes = mgr.preferences.themes(deps.themesFolder, () => deps.events({ type: 'themes_changed' }))
-  return { mgr, apps, hostMailbox, terminals, commandRuns, hostUpdates, themes, activity, allowedOrigins, late: { window, reader, machineList, door } }
+  return { mgr, apps, hostMailbox, terminals, commandRuns, hostUpdates, themes, activity, allowedOrigins, late: { ...late, door } }
 }
 
 /** What only the start holds for the links and the window's door: the computer's name, and how a request stops this host */

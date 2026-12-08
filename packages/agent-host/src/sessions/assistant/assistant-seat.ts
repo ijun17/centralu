@@ -17,7 +17,7 @@ export type AssistantSeatHost = Pick<ProjectRegistry, 'projectTrusted'> & { read
   readonly store: Store
   readonly meta: SessionCore['meta']
   readonly projects: Pick<SessionProjects, 'listedProject'>
-  /** The links to other machines, once wired (`useLinkedReader`), else null */
+  /** The links to other machines, once the links exist (`SessionsDeps.late`), else null */
   linkedReader(): LinkedSessions | null
   emit(e: NormalizedEvent): void
 }

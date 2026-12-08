@@ -36,7 +36,7 @@ beforeEach(() => {
   mgr.apps.attachRuntime(rt)
   const handler = createRpcHandler(mgr, agents, { externalApps: rt })
   rpc = (method, params) => handler(method, params)
-  mgr.useWindowRpc(rpc)
+  mgr.late.window.set(rpc)
   rt.refresh()
 })
 afterEach(async () => {
@@ -134,7 +134,7 @@ describe('set_project_trust', () => {
   it("refuses a project whose machine cannot be reached, before any card: its row is only what was last known", async () => {
     const p = await project('Faraway')
     const orc = await mgr.assistantSlot.assistant()
-    mgr.useWindowRpc(async (method, params) => {
+    mgr.late.window.set(async (method, params) => {
       const r = await rpc(method, params)
       return method === 'projects.list' ? (r as ProjectInfo[]).map((x) => (x.id === p.id ? { ...x, machine: 'm1', unreachable: true } : x)) : r
     })
@@ -157,7 +157,7 @@ describe('set_project_trust', () => {
         if (method === 'apps.list') return (r as Record<string, unknown>[]).map((a) => (a.projectId === p.id ? apps({ ...a, machine: 'm1' }) : a))
         return r
       }
-      mgr.useWindowRpc(routed)
+      mgr.late.window.set(routed)
       return routed
     }
 
@@ -186,7 +186,7 @@ describe('set_project_trust', () => {
     it('refuses before any card when the machine could not list its apps: the card could not name what trusting covers', async () => {
       const p = await project('Silent', { app: { uses: { agent: true } } })
       const routed = onMachine(p)
-      mgr.useWindowRpc(async (method, params) => {
+      mgr.late.window.set(async (method, params) => {
         if (method === 'apps.list' && (params as { machine?: string }).machine === 'm1') throw new Error('the machine dropped the call')
         return routed(method, params)
       })
@@ -210,7 +210,7 @@ describe('set_project_trust', () => {
     })
 
     it('a list says when the linked machines could not be read at all, rather than reading as complete', async () => {
-      mgr.useWindowRpc(async (method, params) => {
+      mgr.late.window.set(async (method, params) => {
         if (method === 'machines.list') throw new Error('links are down')
         return rpc(method, params)
       })
@@ -444,7 +444,7 @@ describe('app grants', () => {
     const a = await inner('Alpha', 'helper')
     store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('deny'))
     const asked: { method: string; machine?: string }[] = []
-    mgr.useWindowRpc(async (method, params) => {
+    mgr.late.window.set(async (method, params) => {
       if (method === 'machines.list') return [{ id: 'm1', name: 'Laptop', sshTarget: 'me@laptop', status: 'connected' }]
       if (method === 'apps.permissions' || method === 'apps.forgetPermission') asked.push({ method, machine: (params as { machine?: string }).machine })
       const r = await rpc(method, params)

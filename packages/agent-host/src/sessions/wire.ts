@@ -8,6 +8,7 @@ import type { HostMachines, MachineFlowHost } from '../machines/port.js'
 import type { HostPreferences, PreferencesFlowHost, UiPreferenceStoreHost } from '../preferences/port.js'
 import type { ProjectCreationHost, ProjectDeletionHost, ProjectRegistryHost, SessionProjects, TrustFlowHost } from '../projects/port.js'
 import { windowCalls, type WindowRpc } from './window-rpc.js'
+import type { Later } from '../kernel/later.js'
 import type { HostUpdates, UpdatesAskedHost } from '../updates/port.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 import { localApps, type LocalPortsHost } from './local-ports.js'
@@ -101,18 +102,17 @@ export type SessionsDeps<T extends AgentTools = AgentTools> = SessionsWiring<T> 
   }
   /** The modules built over this one's parts, read when used */
   modules: () => SessionsModules
-  /** The window's RPC as the router answers it, for the Assistant's settings commands (#1219); none until the router is made */
-  window?: () => WindowRpc | null
-  /** The linked machines' sessions, for the Assistant's and a trusted reader's reading tools (#82 phase 4, #984); none without links */
-  linkedReader?: () => LinkedSessions | null
-  /** The linked machines as `machines.list` answers (#1220), for the Assistant's list_machines; none until the links are made */
-  machineList?: () => MachineInfo[]
   /**
-   * The installed version of a tool as last read (#297, agent-versions.ts), or null. A process started now runs it, so a session
-   * carries it as its `agentVersion` until the process reports its own; it is also what the keeper's tag records, because a
-   * process the next host adopts does not report again
+   * What the host makes after the sessions, each set once it exists (kernel/later.ts): the window's RPC as the router answers it
+   * (#1219), the linked machines' sessions (#82 phase 4, #984) and list (#1220), and the installed agent CLIs' versions (#297),
+   * whose version a process started now runs: a session carries it as its `agentVersion` until the process reports its own
    */
-  versionHint?: (tool: ToolName) => string | null
+  late: {
+    window: Later<WindowRpc>
+    reader: Later<LinkedSessions>
+    machineList: Later<() => MachineInfo[]>
+    versions: Later<{ installedNow(tool: ToolName): string | null }>
+  }
   /** `CC_SLEEP_AFTER_MS` as set: a shorter quiet period before an idle session sleeps, over the setting, for probes and tests */
   sleepAfterMs?: string
 }
@@ -391,7 +391,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return processes.leaving
     },
     get linkedReader() {
-      return deps.linkedReader?.() ?? null
+      return deps.late.reader.peek() ?? null
     },
     listCommands: (...a) => toolQueries.listCommands(...a),
     listSessions: (...a) => table.listSessions(...a),
@@ -504,7 +504,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
     uiPreferences: (...a) => modules().preferences.store.uiPreferences(...a),
     untilWakeWithdrawn: (...a) => processes.untilWakeWithdrawn(...a),
-    machineList: () => deps.machineList?.() ?? [],
+    machineList: () => deps.late.machineList.peek()?.() ?? [],
     seatTarget: (...a) => assistantSlot.target(...a),
     get handoffs() {
       return handoffs
@@ -522,16 +522,14 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return archive.housekeepingFlow
     },
     window: () => {
-      const rpc = deps.window?.()
+      const rpc = deps.late.window.peek()
       return rpc ? windowCalls(rpc) : null
     },
     updateSettings: (...a) => sessionSettings.updateSettings(...a),
     get updateApplyConsents() {
       return modules().updates.asked.updateApplyConsents
     },
-    get versionHint() {
-      return deps.versionHint ?? null
-    },
+    versionHint: (tool) => deps.late.versions.peek()?.installedNow(tool) ?? null,
     get worktreeRoot() {
       return worktreeRoot
     },
@@ -555,7 +553,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const cards = wireCards({ host: parts })
   const children = wireChildren({ host: parts })
   const handoffs = wireHandoff({ host: parts })
-  const sessions = remote.across({ reader: () => deps.linkedReader?.() ?? null, sessionTexts: deps.texts.parts.sessionTexts, noLinks: deps.texts.parts.remoteTexts.noLinks, address: (id) => modules().mail.view.addressOf(id) })
+  const sessions = remote.across({ reader: () => deps.late.reader.peek() ?? null, sessionTexts: deps.texts.parts.sessionTexts, noLinks: deps.texts.parts.remoteTexts.noLinks, address: (id) => modules().mail.view.addressOf(id) })
   const tools = deps.tools(hosts.tools, { sessions, apps: localApps(parts) })
   const apps = new SessionAppWiring(parts)
   const access = new SessionAccess({
@@ -673,7 +671,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get projectLookupTexts() {
       return deps.texts.parts.projectLookupTexts
     },
-    linkedReader: () => deps.linkedReader?.() ?? null,
+    linkedReader: () => deps.late.reader.peek() ?? null,
   }
 
   const module: SessionsModule<T> = {

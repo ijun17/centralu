@@ -110,7 +110,7 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles
     toolLabel: (tool: ToolName) => string
     readonly tools: AgentTools
     /** The installed version of a tool as last read (#297), or null */
-    readonly versionHint: ((tool: ToolName) => string | null) | null
+    versionHint: (tool: ToolName) => string | null
     readonly worktrees: Pick<SessionWorktree['worktrees'], 'createWorktree' | 'discardNewWorktree'>
   }
 
@@ -275,7 +275,7 @@ export class SessionStarts {
       ...(params.fromHub ? { startedFromHub: true } : {}),
       ...sessionLiveDefaults(),
       // Started from what is installed now, until the process says (#297)
-      agentVersion: this.host.versionHint?.(params.tool) ?? null,
+      agentVersion: this.host.versionHint(params.tool),
     }
     // Fixed now and never after (levels.ts); a session the person makes in their window is starred, and a handoff's heir has its
     // original's star (owner 12-05 Q3); the Assistant never is
@@ -766,7 +766,7 @@ export class SessionStarts {
       permissionPreset: m.permissionPreset,
     }
     // The CLI version this process runs, until it says (#297): a new process starts from what is installed now
-    this.host.writeSession(m, { agentVersion: this.host.versionHint?.(tool) ?? null })
+    this.host.writeSession(m, { agentVersion: this.host.versionHint(tool) })
     try {
       const creating = startFit(
         adapter,

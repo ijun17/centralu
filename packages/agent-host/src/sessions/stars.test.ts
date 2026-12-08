@@ -31,7 +31,7 @@ beforeEach(async () => {
   mgr = testHost(store, agents, (e) => events.push(e))
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params, fromWindow = false) => handler(method, params, fromWindow ? { client: 1, rights: 'full' as const, window: true as const } : undefined)
-  mgr.useWindowRpc((method, params) => handler(method, params))
+  mgr.late.window.set((method, params) => handler(method, params))
   dir = namedFolder(root, 'proj')
   project = (await rpc('projects.add', { path: dir })) as ProjectInfo
   await rpc('projects.setTrusted', { projectId: project.id, trusted: true })
@@ -68,7 +68,7 @@ describe('the star', () => {
 
   // Another computer's Assistant reached through a link (a hub's star on it) is refused there by the fact, worded here (design §10)
   it("answers a star on an Assistant by its fact, in the tools' words", async () => {
-    mgr.useWindowRpc((method, params) => rpc(method, params, true))
+    mgr.late.window.set((method, params) => rpc(method, params, true))
     const worker = await create(false)
     expect(await mgr.archive.housekeepingFlow.star(worker.id, (await mgr.assistantSlot.assistant()).id, true)).toEqual({
       ok: false, error: 'The Assistant is never starred; nothing changed.',

@@ -46,7 +46,7 @@ beforeEach(() => {
   mgr.apps.attachRuntime(rt)
   const handler = createRpcHandler(mgr, agents, { externalApps: rt })
   rpc = (method, params) => handler(method, params)
-  mgr.useWindowRpc(rpc)
+  mgr.late.window.set(rpc)
   rt.refresh()
 })
 afterEach(async () => {
@@ -127,7 +127,7 @@ describe('list_app_versions and restore_app_version', () => {
 /** The window's RPC with some answers replaced: what a linked machine's host, or a run in progress, would say */
 function answeringWith(over: (method: string, params: unknown) => unknown): { calls: string[] } {
   const calls: string[] = []
-  mgr.useWindowRpc(async (method, params) => {
+  mgr.late.window.set(async (method, params) => {
     calls.push(method)
     const given = over(method, params)
     return given === undefined ? rpc(method, params) : given

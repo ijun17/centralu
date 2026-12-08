@@ -216,7 +216,7 @@ describe('list_machines', () => {
       machine({ id: 'm2', name: 'pi', shell: 'posix', status: 'unreachable', autostart: { on: true, how: 'systemd', linger: true } }),
       machine({ id: 'm3', name: 'studio', shell: 'wsl', wslDistro: 'Ubuntu', status: 'disconnected', autoReconnect: false }),
     ]
-    mgr.useMachineList(() => list)
+    mgr.late.machineList.set(() => list)
     const orc = await mgr.assistantSlot.assistant()
     const r = await centraluOutcome(mgr, orc.id, { action: 'list_machines', args: {} })
     expect(r.isError).toBeFalsy()

@@ -200,7 +200,7 @@ beforeEach(() => {
   mgr = testHost(store, agents, () => {})
   ops = fakeOps()
   mgr.machines.flow.ops.set(ops.ops)
-  mgr.useMachineList(() => ops.ops.list())
+  mgr.late.machineList.set(() => ops.ops.list())
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)
 })

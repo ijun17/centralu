@@ -105,7 +105,7 @@ beforeEach(() => {
   mkdirSync(join(root, 'themes'), { recursive: true })
   const handler = createRpcHandler(mgr, agents, { themes, updates: updates.service, sleeper: sleeper.service, agentVersions: versions.service })
   rpc = (method, params) => handler(method, params)
-  mgr.useWindowRpc(rpc)
+  mgr.late.window.set(rpc)
 })
 afterEach(async () => {
   await mgr.tenure.disposeAll()
@@ -166,7 +166,7 @@ describe('get_preferences', () => {
 
   it('still answers when a part cannot be read (no update service on this host)', async () => {
     const agents = new Map<ToolName, AgentAdapter>([['claude', new CrossAdapter('claude') as unknown as AgentAdapter]])
-    mgr.useWindowRpc(createRpcHandler(mgr, agents, { sleeper: sleeper.service }))
+    mgr.late.window.set(createRpcHandler(mgr, agents, { sleeper: sleeper.service }))
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'get_preferences')
     expect(r.isError).toBeFalsy()
@@ -392,7 +392,7 @@ describe('the notification switches (#1306)', () => {
 
     it('asks when the switches cannot be read, as if it were on', async () => {
       const orc = await mgr.assistantSlot.assistant()
-      mgr.useWindowRpc((method, params) => (method === 'prefs.get' ? Promise.reject(new Error('unreadable')) : rpc(method, params)))
+      mgr.late.window.set((method, params) => (method === 'prefs.get' ? Promise.reject(new Error('unreadable')) : rpc(method, params)))
       await rpc('prefs.set', { patch: { notifyPolicy: { approval: false } } })
       const { question } = await answered(orc.id, { notifications: { approval: false } }, 'deny')
       expect(question).toContain('Stop the "awaiting approval" notification?')
@@ -467,7 +467,7 @@ describe('the notification switches (#1306)', () => {
       const on = await run(orc.id, 'set_preferences', { notifications: { sound: true } })
       expect(on.isError).toBeFalsy()
       expect(card(orc.id)).toBeUndefined()
-      mgr.useWindowRpc((method, params) => (method === 'prefs.get' ? Promise.reject(new Error('unreadable')) : rpc(method, params)))
+      mgr.late.window.set((method, params) => (method === 'prefs.get' ? Promise.reject(new Error('unreadable')) : rpc(method, params)))
       const { question } = await answered(orc.id, { notifications: { sound: false } }, 'deny')
       expect(question).toContain('Turn off the notification sound?')
     })
@@ -556,7 +556,7 @@ describe('set_preferences: idle sleep and the update switches', () => {
     it('asks when the switches cannot be read, as if off', async () => {
       updates.set({ auto: true, autoApply: true })
       const orc = await mgr.assistantSlot.assistant()
-      mgr.useWindowRpc((method, params) => (method === 'updates.status' ? Promise.reject(new Error('unreadable')) : rpc(method, params)))
+      mgr.late.window.set((method, params) => (method === 'updates.status' ? Promise.reject(new Error('unreadable')) : rpc(method, params)))
       const { question } = await answered(orc.id, { autoUpdate: true }, 'deny')
       expect(question).toContain('Turn on "Automatic updates"?')
     })
@@ -564,7 +564,7 @@ describe('set_preferences: idle sleep and the update switches', () => {
     it('turns off without reading the switches first, and says which half is on when it stops halfway', async () => {
       updates.set({ auto: true, autoApply: true })
       const orc = await mgr.assistantSlot.assistant()
-      mgr.useWindowRpc((method, params) =>
+      mgr.late.window.set((method, params) =>
         method === 'updates.setAuto' ? Promise.reject(new Error('the store is busy')) : rpc(method, params),
       )
       const r = await run(orc.id, 'set_preferences', { autoUpdate: false })
@@ -633,7 +633,7 @@ describe('set_preferences: idle sleep and the update switches', () => {
 
   it('reports a part that could not be changed and still makes the rest (no update service on this host)', async () => {
     const agents = new Map<ToolName, AgentAdapter>([['claude', new CrossAdapter('claude') as unknown as AgentAdapter]])
-    mgr.useWindowRpc(createRpcHandler(mgr, agents, { sleeper: sleeper.service }))
+    mgr.late.window.set(createRpcHandler(mgr, agents, { sleeper: sleeper.service }))
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'set_preferences', { idleSleepMinutes: 5, autoUpdate: false })
     expect(r.isError).toBeFalsy()
@@ -871,7 +871,7 @@ describe('theme files and the models for started agents (#1978)', () => {
   it('a theme file removed between its write and the pick is reported as not picked, and the rest of the call is applied', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const real = rpc
-    mgr.useWindowRpc(async (method, params) => {
+    mgr.late.window.set(async (method, params) => {
       const result = await real(method, params)
       if (method === 'themes.save') await real('themes.remove', { id: (result as { id: string }).id })
       return result

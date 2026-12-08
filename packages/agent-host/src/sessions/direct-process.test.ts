@@ -107,7 +107,7 @@ function host() {
     quietMs: 0,
   })
   ref.svc = svc
-  mgr.useVersionHint((tool) => svc.installedNow(tool))
+  mgr.late.versions.set(svc)
   return { adapter, mgr, svc, rpc: createRpcHandler(mgr, adapters, { agentVersions: svc }) }
 }
 

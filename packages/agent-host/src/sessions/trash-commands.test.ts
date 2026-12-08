@@ -36,7 +36,7 @@ beforeEach(async () => {
   mgr = testHost(store, agents, () => {})
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)
-  mgr.useWindowRpc(rpc)
+  mgr.late.window.set(rpc)
   dir = join(root, 'proj')
   mkdirSync(dir)
   const project = (await trustedProject(rpc, dir)) as { id: string }
