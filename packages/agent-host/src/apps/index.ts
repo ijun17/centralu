@@ -1,6 +1,6 @@
 import { AppAccess, writeAppOff } from './app-access.js'
 import { RUN_STATUS_TOOL } from './app-call-bounds.js'
-import { findApp, onMachine } from './app-lookup.js'
+import { appFinder, onMachine } from './app-lookup.js'
 import { AppSessions } from './app-sessions.js'
 import { AppUpkeepFlow } from './app-upkeep-flow.js'
 import { proposedMcpServerNameError } from './contract.js'
@@ -32,7 +32,8 @@ export function wire(deps: AppsDeps): HostApps {
     SessionAppsHub,
     APP_NAMES_PREFIX,
     namedApp,
-    findApp,
+    // Read when called: the projects are wired after the apps
+    findApp: (...a) => appFinder(deps.host.projects.findProject)(...a),
     onMachine,
     proposedMcpServerNameError,
     RUN_STATUS_TOOL,

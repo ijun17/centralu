@@ -1,6 +1,6 @@
 import { ASSISTANT_CHANGE, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
 import type { AskChange } from '../sessions/port.js'
-import { findApp, onMachine, type LookupTexts } from './app-lookup.js'
+import { appFinder, onMachine, type LookupTexts } from './app-lookup.js'
 import type { Projects, SessionProjects } from '../projects/port.js'
 import { appPlaceLabel, shown } from '../kernel/place-labels.js'
 import { type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
@@ -84,7 +84,7 @@ export class AppUpkeepFlow {
   private onApp(named: string, project: string | undefined, run: (call: Calls, f: Found) => Promise<AppUpkeepAnswer>): Promise<AppUpkeepAnswer> {
     return withWindow(this.host.window(), this.texts.noWindow, async (call) => {
       const [apps, all] = await Promise.all([call('apps.list', {}), this.host.projects.readProjects(call)])
-      const found = findApp(apps, all, named, project, this.texts, this.host.projects.findProject, this.texts.findHint)
+      const found = appFinder(this.host.projects.findProject)(apps, all, named, project, this.texts, this.texts.findHint)
       if ('error' in found) return { ok: false, error: found.error }
       const app = found.app
       return run(call, { app, all, label: appPlaceLabel(app, all), ref: { appId: app.appId, projectId: app.projectId, ...onMachine(app) } })

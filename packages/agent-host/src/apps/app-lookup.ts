@@ -17,13 +17,11 @@ export type LookupTexts = ProjectFindTexts & {
   appsCalled(named: string, labels: readonly string[]): string
 }
 
-/**
- * The app an argument names: its id or name, in the named project when one is given; refused when several match.
- * `find`: projects' lookup of the named project. `listedBy` is the command that lists them, named in the refusal
- */
-export function findApp(
-  apps: readonly ExternalAppInfo[], all: Projects, named: string, project: string | undefined, texts: LookupTexts, find: SessionProjects['findProject'], listedBy = texts.appsListedBy,
-): { app: ExternalAppInfo } | { error: string } {
+/** The app an argument names: its id or name, in the named project when one is given; refused when several match. `listedBy` is the command that lists them, named in the refusal */
+export type FindApp = (apps: readonly ExternalAppInfo[], all: Projects, named: string, project: string | undefined, texts: LookupTexts, listedBy?: string) => { app: ExternalAppInfo } | { error: string }
+
+/** The app lookup over the projects' lookup of the named project (`find`), which the apps wire binds once */
+export const appFinder = (find: SessionProjects['findProject']): FindApp => (apps, all, named, project, texts, listedBy = texts.appsListedBy) => {
   const want = named.trim().toLowerCase()
   if (!want) return { error: texts.noAppArg(listedBy) }
   let pool = apps

@@ -1,6 +1,6 @@
 import type { AppAccess, writeAppOff } from './app-access.js'
 import type { RUN_STATUS_TOOL } from './app-call-bounds.js'
-import type { findApp, onMachine } from './app-lookup.js'
+import type { FindApp, onMachine } from './app-lookup.js'
 import type { AppSessions, AppSessionsHost } from './app-sessions.js'
 import type { AppUpkeepFlow, AppUpkeepFlowHost } from './app-upkeep-flow.js'
 import type { proposedMcpServerNameError } from './contract.js'
@@ -49,7 +49,7 @@ export type HostApps = {
   readonly SessionAppsHub: typeof SessionAppsHub
   readonly APP_NAMES_PREFIX: typeof APP_NAMES_PREFIX
   readonly namedApp: typeof namedApp
-  readonly findApp: typeof findApp
+  readonly findApp: FindApp
   readonly onMachine: typeof onMachine
   readonly proposedMcpServerNameError: typeof proposedMcpServerNameError
   readonly RUN_STATUS_TOOL: typeof RUN_STATUS_TOOL

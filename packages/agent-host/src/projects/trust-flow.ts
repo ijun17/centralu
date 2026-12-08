@@ -273,7 +273,7 @@ export class TrustFlow {
       const [apps, all] = await Promise.all([call('apps.list', {}), readProjects(call)])
       let pool = apps
       if (named?.trim()) {
-        const found = this.host.appsModule.findApp(apps, all, named, project, this.texts, findProject)
+        const found = this.host.appsModule.findApp(apps, all, named, project, this.texts)
         if ('error' in found) return { ok: false, error: found.error }
         pool = [found.app]
       } else if (project?.trim()) {
@@ -316,7 +316,7 @@ export class TrustFlow {
   /** The app a caller names, with the projects it was found among and its label */
   private async namedApp(call: Calls, named: string, project: string | undefined): Promise<{ error: string } | { a: ExternalAppInfo; all: Projects; label: string }> {
     const [apps, all] = await Promise.all([call('apps.list', {}), readProjects(call)])
-    const found = this.host.appsModule.findApp(apps, all, named, project, this.texts, findProject)
+    const found = this.host.appsModule.findApp(apps, all, named, project, this.texts)
     return 'error' in found ? found : { a: found.app, all, label: appPlaceLabel(found.app, all) }
   }
 
