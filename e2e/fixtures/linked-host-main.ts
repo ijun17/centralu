@@ -6,7 +6,7 @@ import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../../packages/agent-ho
 import { TerminalService } from '../../packages/agent-host/src/dev-services/terminal.js'
 import { CommandRunner } from '../../packages/agent-host/src/dev-services/commands.js'
 import { HostServer } from '../../packages/agent-host/src/transport/server.js'
-import { Links } from '../../packages/agent-host/src/links/links-registry.js'
+import { Links } from '../../packages/agent-host/src/machines/links-registry.js'
 import { Router } from '../../packages/agent-host/src/links/router.js'
 import { DirectTunnel, SshTunnel, type RemoteSpec } from '../../packages/agent-host/src/links/tunnel.js'
 import { storeMirror, storeProjectDeletes, storeProjectOrder, storeRegistry } from '../../packages/agent-host/src/links/stored.js'

@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { fakeRegistry, fakeServe, hungHolderAlive, hungListening, linuxRemote, type FakePackage, type FakeRegistry } from './fake-registry.test-helpers.js'
+import { fakeRegistry, fakeServe, hungHolderAlive, hungListening, linuxRemote, type FakePackage, type FakeRegistry } from '../links/fake-registry.test-helpers.js'
 import { installRemote, installScript, type RemoteRuntime } from './install.js'
-import { SshTunnel, SwitchUnderWay } from './tunnel.js'
+import { SshTunnel, SwitchUnderWay } from '../links/tunnel.js'
 import { parseStopLine, readSwitchStatus, rollbackRemote, stopRemoteHost, uninstallRemote, updateRemote, type HostControl, type UpdateStep } from './update.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 

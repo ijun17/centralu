@@ -8,13 +8,13 @@ import type {
   MachineUninstallResult,
   SshHostList,
 } from '@cc/protocol'
-import { probeTarget } from './probe.js'
+import { probeTarget } from '../links/probe.js'
 import { listSshHosts, resolveAlias, type ResolvedHost } from './ssh-config.js'
-import { ownHubLabel, qualifiedMachine, newMachineId } from './machine-ids.js'
-import { dataDirError, wslDistroError, type RemoteSpec } from './tunnel.js'
+import { ownHubLabel, qualifiedMachine, newMachineId } from '../links/machine-ids.js'
+import { dataDirError, wslDistroError, type RemoteSpec } from '../links/tunnel.js'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import type { MachineRecord } from './link-deps.js'
+import type { MachineRecord } from '../links/link-deps.js'
 import type { MachineDeps } from './linked-machine-life.js'
 import { LinkedMachine } from './linked-machine-ops.js'
 

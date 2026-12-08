@@ -756,7 +756,7 @@ const HOST_SRC = 'packages/agent-host/src'
  * The folders of the host's source that guard/comments reads, and those it does not yet (#2355): a folder moves from the second
  * list to the first when its comments have been swept. The unit test requires every folder on disk to be in one of them.
  */
-export const COMMENTS_SWEPT_HOST_FOLDERS = ['adapters', 'apps', 'dev-services', 'keeper', 'kernel', 'lifecycle', 'links', 'mail', 'os', 'projects', 'rpc', 'sessions', 'tools', 'transport']
+export const COMMENTS_SWEPT_HOST_FOLDERS = ['adapters', 'apps', 'dev-services', 'keeper', 'kernel', 'lifecycle', 'links', 'machines', 'mail', 'os', 'projects', 'rpc', 'sessions', 'tools', 'transport']
 export const COMMENTS_UNSWEPT_HOST_FOLDERS = []
 /** Where guard/comments reads: a folder joins when its comments have been swept (#2355) */
 const COMMENTS_SWEPT = [
@@ -792,7 +792,7 @@ export const guardConfigs = [
    */
   {
     files: [`${HOST_SRC}/**/*.{ts,mts,js,mjs}`],
-    ignores: [...TESTS, `${HOST_SRC}/os/real.ts`, `${HOST_SRC}/os/kill-tree.ts`, `${HOST_SRC}/env-path.ts`, `${HOST_SRC}/tool-launch.ts`, `${HOST_SRC}/links/remote-install.mjs`],
+    ignores: [...TESTS, `${HOST_SRC}/os/real.ts`, `${HOST_SRC}/os/kill-tree.ts`, `${HOST_SRC}/env-path.ts`, `${HOST_SRC}/tool-launch.ts`, `${HOST_SRC}/machines/remote-install.mjs`],
     rules: { 'guard/timed-start': 'error' },
   },
   // The scripts, tests and their helpers ask tools too (the drift checks, the measurements): a probe is read in them all (#2346)

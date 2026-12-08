@@ -278,7 +278,7 @@ describe('guard/git-start', () => {
   it('lets git-exec.ts and the remote installer through, and reads tests no more than the old guard did', async () => {
     const code = "execFileSync('git')"
     expect(await lines('packages/agent-host/src/dev-services/git-exec.ts', code, 'git-start')).toEqual([])
-    expect(await lines('packages/agent-host/src/links/remote-install.mjs', code, 'git-start')).toEqual([])
+    expect(await lines('packages/agent-host/src/machines/remote-install.mjs', code, 'git-start')).toEqual([])
     expect(await lines('packages/agent-host/src/links/other.mjs', code, 'git-start')).toEqual([1])
     expect(await lines('packages/agent-host/src/sessions/x.test.ts', code, 'git-start')).toEqual([])
   })

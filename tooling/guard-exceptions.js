@@ -28,7 +28,7 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/dev-services/git-exec.ts': {
       reason: 'The one place that starts git (runGit): every other file goes through it, so a new call is locked before trust by default (#407)',
     },
-    'packages/agent-host/src/links/remote-install.mjs': {
+    'packages/agent-host/src/machines/remote-install.mjs': {
       reason: "Runs on another machine, on its own Node, and imports nothing of the host: a dev build there checks the maintainer's working copy with the git on that machine's PATH (#1036, devBuild)",
     },
   },

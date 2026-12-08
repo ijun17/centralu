@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { fakeExe, fakeNodeExe } from '../fake-exe.test-helpers.js'
 import { pinnedRuntime, sha256, type FakePackage } from './fake-registry.test-helpers.js'
-import type { RemoteRuntime } from './install.js'
+import type { RemoteRuntime } from '../machines/install.js'
 import { PS_PREAMBLE, type RemoteCommand, type RemoteRun } from './tunnel.js'
 
 /**

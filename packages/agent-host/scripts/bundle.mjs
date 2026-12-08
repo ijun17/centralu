@@ -227,7 +227,7 @@ writeFileSync(join(OUT, 'bundle-info.json'), bundleInfoText({ root: ROOT, buildI
  * is: `scripts/release-npm.mts` compares the bundle's copy with the pin byte for byte.
  */
 cpSync(join(ROOT, 'packaging/remote-runtime.json'), join(OUT, 'remote-runtime.json'))
-cpSync(join(ROOT, 'packages/agent-host/src/links/remote-install.mjs'), join(OUT, 'remote-install.mjs'))
+cpSync(join(ROOT, 'packages/agent-host/src/machines/remote-install.mjs'), join(OUT, 'remote-install.mjs'))
 // The Node floor lives in one place, `engines.node` of the npm package; the hub reads it from this copy (#699)
 cpSync(join(ROOT, 'packaging/npm/centralu/package.json'), join(OUT, 'centralu-package.json'))
 

@@ -3,8 +3,8 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, parse, sep } from 'node:path'
 import { familyOf } from '../os.js'
 import { expandHome } from '../os/rules.js'
-import { runSsh, SshRunFailure } from './ssh-run.js'
-import { lastLine } from './tunnel.js'
+import { runSsh, SshRunFailure } from '../links/ssh-run.js'
+import { lastLine } from '../links/tunnel.js'
 
 /**
  * The hosts of the person's ssh config, for the Add machine dialog (#514): the dialog lists them,

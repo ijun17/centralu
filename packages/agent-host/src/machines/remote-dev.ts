@@ -8,8 +8,8 @@ import { LinkedMachineRecords } from '../dev-services/store/linked-machines.js'
 import { SettingsRecords } from '../dev-services/store/settings.js'
 import { devUpdateRemote } from './dev-build.js'
 import { installScript, type InstallResult } from './install.js'
-import type { MachineRecord } from './link-deps.js'
-import { connectionCommand, NOT_FOUND, parseConnectionLine, SshTunnel, type ConnectionLine, type RemoteSpec, type SshTunnelOptions } from './tunnel.js'
+import type { MachineRecord } from '../links/link-deps.js'
+import { connectionCommand, NOT_FOUND, parseConnectionLine, SshTunnel, type ConnectionLine, type RemoteSpec, type SshTunnelOptions } from '../links/tunnel.js'
 import type { HostControl, UpdateStep } from './update.js'
 
 /**

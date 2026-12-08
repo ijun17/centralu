@@ -5,7 +5,7 @@ import type { HandoffRefused, HandoffResult, HousekeepingRequest, LinkedSessions
 import type { Store } from '../../dev-services/store.js'
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { SessionTexts } from '../session-texts.js'
-import type { MachineAnswer, MachineRequest } from '../machine-flow.js'
+import type { MachineAnswer, MachineRequest } from '../../machines/machine-flow.js'
 import type { PreferencesAnswer, PreferencesRequest } from '../preferences-flow.js'
 import type { AppUpkeepAnswer, AppUpkeepRequest } from '../../apps/port.js'
 import { staleSessionHint } from '../stale-session-id.js'

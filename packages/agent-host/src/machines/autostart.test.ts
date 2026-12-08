@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { autostartRemote, parseAutostartLine, removeAutostart } from './autostart.js'
-import { autostartCommand, parseConnectionLine, WINDOWS_INLINE_MAX, type RemoteRun, type RemoteSpec } from './tunnel.js'
+import { autostartCommand, parseConnectionLine, WINDOWS_INLINE_MAX, type RemoteRun, type RemoteSpec } from '../links/tunnel.js'
 
 /**
  * Starting a linked machine's host at boot from the hub (docs/plans/remote-hub.md §10.4, owner decision 4): the

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { APP_VERSION, PROTOCOL_VERSION } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { Links } from './links-registry.js'
+import { Links } from '../machines/links-registry.js'
 import { storeMirror, storeRegistry } from './stored.js'
 import { nothingOwed } from './links-world.test-helpers.js'
 import type { Tunnel } from './tunnel.js'

@@ -2,7 +2,7 @@ import type { MailSessionsView } from '../mail/port.js'
 import { HIDDEN_CHARS, errorMessage, MACHINE_CHANGE, turnsRunning, type HostActivity, type MachineInfo, type MachineProbe, type RemoteShell, type SshHostList } from '@cc/protocol'
 import type { MachineRequest } from '../adapters/contract.js'
 import { raceTimeout } from '../timing.js'
-import type { AskChange } from './port.js'
+import type { AskChange } from '../sessions/port.js'
 import { plainQuoted, withoutStop } from '../kernel/tool-answers.js'
 
 /**

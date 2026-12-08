@@ -731,6 +731,13 @@ jobs:
           packages/agent-host/src/mail/mail-switch.test
           packages/agent-host/src/apps/linked-apps.test
           packages/agent-host/src/apps/linked-views.test
+          packages/agent-host/src/machines/autostart.test
+          packages/agent-host/src/machines/dev-build.test
+          packages/agent-host/src/machines/hub-auto.test
+          packages/agent-host/src/machines/install.test
+          packages/agent-host/src/machines/remote-dev.test
+          packages/agent-host/src/machines/ssh-config.test
+          packages/agent-host/src/machines/update.test
 
       # The tests that reach the OS, by the rule Windows picks by (tooling/os-tests.ts), and the tests that make folders in the
       # temp folder (`--macos`); the rest run once, on Linux, in `verify`'s test shards (`verify-tests`). Within the host, the protocol and tooling/.

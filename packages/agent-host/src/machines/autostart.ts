@@ -1,4 +1,4 @@
-import { autostartCommand, lastLine, NOT_FOUND, parseAutostart, type RemoteAutostart, type RemoteRun, type RemoteSpec } from './tunnel.js'
+import { autostartCommand, lastLine, NOT_FOUND, parseAutostart, type RemoteAutostart, type RemoteRun, type RemoteSpec } from '../links/tunnel.js'
 import { tryParseJson } from '../kernel/json-value.js'
 
 /**

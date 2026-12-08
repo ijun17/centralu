@@ -3,9 +3,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
-import { NotPublished, VERSION_WORD, verifiedPackage, type RegistryOptions, type VerifiedPackage } from './registry.js'
-import { floorOf } from './node-floor.js'
-import { lastLine, remoteScript, type RemoteCommand, type RemoteRun, type RemoteSpec } from './tunnel.js'
+import { NotPublished, VERSION_WORD, verifiedPackage, type RegistryOptions, type VerifiedPackage } from '../links/registry.js'
+import { floorOf } from '../links/node-floor.js'
+import { lastLine, remoteScript, type RemoteCommand, type RemoteRun, type RemoteSpec } from '../links/tunnel.js'
 
 /**
  * The hub's installer for a linked machine (docs/plans/remote-hub.md §10.2): over the link's ssh, with nothing on the remote

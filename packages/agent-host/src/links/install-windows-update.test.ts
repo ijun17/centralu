@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { readSwitchStatus, type HostControl } from './update.js'
+import { readSwitchStatus, type HostControl } from '../machines/update.js'
 import { WIN_NODE_V, pwsh7ModulePath } from './windows-remote.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { windowsRemote } from './install-windows.test-helpers.js'
