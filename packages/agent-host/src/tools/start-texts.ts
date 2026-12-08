@@ -1,6 +1,6 @@
 import { oneLineText } from '@cc/protocol'
 import { call, FILL } from '../kernel/call-shape.js'
-import { firstLineOf } from '../mail/rules.js'
+import { firstLineOf } from '../kernel/quoting.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
 import type { Started, StartTexts, StartTold } from '../sessions/port.js'
 import { withoutStop, quittingNow } from '../kernel/tool-answers.js'

@@ -2,13 +2,6 @@ import type { MailDelivered } from '@cc/protocol'
 
 /* The words Centralu puts around what another party wrote, where a session reads it */
 
-/** Every line of `text` behind `> `, whatever its line breaks (U+2028 and U+2029 included), so none can start a line of its own */
-export const quoted = (text: string): string =>
-  text
-    .split(/\r\n|[\n\r\u0085\u2028\u2029]/)
-    .map((line) => `> ${line}`)
-    .join('\n')
-
 /** The line a conversation keeps of a delivery: how many, from whom, in Centralu's words only; the window draws the mail icon (#2332) */
 export function deliveryLine(messages: number, relations: ReadonlySet<string>): string {
   const parties = [...relations]

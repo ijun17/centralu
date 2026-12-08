@@ -85,7 +85,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | window | 2 |
 | mail | apps | 2 |
 | mail | base/agents | 2 |
-| mail | base/kernel | 29 |
+| mail | base/kernel | 31 |
 | mail | base/link | 6 |
 | mail | base/store | 19 |
 | mail | base/transport | 1 |
@@ -96,12 +96,12 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | window | 2 |
 | mcp | apps | 15 |
 | mcp | base/agents | 25 |
-| mcp | base/kernel | 90 |
+| mcp | base/kernel | 93 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
 | mcp | machines | 2 |
-| mcp | mail | 15 |
+| mcp | mail | 12 |
 | mcp | preferences | 4 |
 | mcp | projects | 6 |
 | mcp | sessions | 11 |
@@ -327,7 +327,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | mail | window | 2 |
 | module-front-door | mcp | apps | 16 |
 | module-front-door | mcp | machines | 2 |
-| module-front-door | mcp | mail | 11 |
+| module-front-door | mcp | mail | 8 |
 | module-front-door | mcp | preferences | 4 |
 | module-front-door | mcp | updates | 1 |
 | module-front-door | mcp | usage | 1 |
@@ -455,7 +455,7 @@ other's port is no cycle.
 | mcp | apps | 15 |
 | mcp | base/link | 1 |
 | mcp | machines | 2 |
-| mcp | mail | 9 |
+| mcp | mail | 6 |
 | mcp | preferences | 4 |
 | mcp | projects port | 6 |
 | mcp | sessions | 7 |

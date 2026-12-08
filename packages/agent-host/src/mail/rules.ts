@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { oneLineText } from '@cc/protocol'
 import { asObj } from '../kernel/json-value.js'
 import { rpcError, type RpcError } from '../kernel/rpc-error.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
@@ -92,11 +91,6 @@ export const WARNING_TEXT = {
   noStoreCopy: (short: { free: string; needed: string } | null) =>
     `This update changed Centralu's data on this computer without keeping a copy first: ${short ? `the disk has ${short.free === short.needed ? 'just under ' : ''}${short.free} free, and the copy is made only when ${short.needed} is free (twice the size of the data)` : 'the copy could not be written'}. The change cannot be undone, and there is no copy to go back to. Centralu works as usual.`,
 } as const
-
-/** The first line of a text on one line, cut at `max`: how a message or a call is quoted in a notice, a card or a record */
-export function firstLineOf(text: string, max = Infinity): string {
-  return oneLineText(text.split(/\r\n|[\n\r]/)[0] ?? '', max)
-}
 
 /** The first 16 hex digits of the sha256 of the parts: the stable part of a Centralu dedupe key (§6.5) */
 export function hash16(parts: readonly string[]): string {
