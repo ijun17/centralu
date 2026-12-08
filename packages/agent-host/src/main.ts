@@ -409,17 +409,7 @@ const apps = mgr.appsModule.runtime({
  * The mailbox (docs/plans/mailbox.md, M3a): messages addressed to parties, the reach and the one hold, the turns and guards, the delivery that
  * wakes a receiver with its mail and the version-1 tool mapped onto the message service. Delivery starts once the host is ready (below).
  */
-const hostMailbox = mgr.mail.hostMail(store, mgr.mail.mailSessionsOf(mgr), { hostId: hubSelfId(store), texts: MAIL_TEXTS })
-mgr.mail.view.useMail(hostMailbox.hooks)
-// The person's side of the mailbox (design §8): the window reads and writes mail through the host's one mailbox
-const mailPerson = new mgr.mail.MailPerson(hostMailbox.mailbox, store.mailbox, {
-  session: mgr.mail.personSessions((id) => {
-    const s = mgr.table.sessionInfo(id)
-    return s ? { name: s.name, state: s.state } : undefined
-  }, hostMailbox),
-  across: hostMailbox.across,
-})
-hostMailbox.mailbox.onChange((c) => events.push(mailPerson.changeEvent(c)))
+const hostMailbox = mgr.mail.host({ store, sessions: mgr, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: events.push })
 // Terminal and command output can arrive before the server exists: a restarted one writes as it starts (HO11, lifecycle/gate.ts)
 const terminals = new terminalModule.TerminalService(screens.push, ptyBroker ? terminalModule.brokerPtyModule(ptyBroker) : undefined)
 // Runner for frequently used commands (#60) — its output rides the same frame lane as the terminal
@@ -586,8 +576,6 @@ const hubs: LinkedHubs = new LinkedHubs({
 })
 // What a linked machine may call on this hub (#550): mail and apps put theirs in the link's table
 const reverseCalls = new ReverseCallTable()
-// Every session on a machine mails every session this hub reaches, and finds them (#2067, docs/plans/linked-mail.md §5 to §8)
-mgr.mail.mailReverse(reverseCalls, hostMailbox.across)
 const links = mgr.machines.links(linkDepsFor(store, {
   hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: BUILD === 'dev' },
   // The Assistant also hears a machine's events: a report it asked for waits on a turn there (#82 phase 4)
@@ -617,9 +605,7 @@ const links = mgr.machines.links(linkDepsFor(store, {
   reverse: reverseCalls.answer,
 } satisfies Omit<MachineDeps, 'mirror' | 'registry' | 'tunnelFor' | 'projectDeletes'>))
 // Mail across linked machines (#2067 items 2 and 3): the machines this host links, and the hubs that link it
-hostMailbox.across.usePeers(
-  mgr.mail.mailPeers({ hostId: hubSelfId(store), selfName: hubName, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id), hubs, settings: store.settings }),
-)
+hostMailbox.linked({ reverse: reverseCalls, selfName: hubName, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id), hubs, settings: store.settings })
 // A project's app used across the machines (#1938): the hosts whose apps a session here uses, and what they may call on this hub
 apps.across({
   machines: links,
@@ -729,7 +715,7 @@ const router: Router = new Router({
     mailAcross: hostMailbox.across,
     // This machine's project apps used by its hub's sessions (#1938)
     appsAcross: apps.machineCalls,
-    mailPerson,
+    mailPerson: hostMailbox.person,
     requests,
   }),
   machines: () => links.all(),

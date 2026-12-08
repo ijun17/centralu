@@ -1,12 +1,10 @@
 import { MailNotAtRest } from './delivery.js'
 import { mailLine } from './frame.js'
-import { hostMail, mailReverse, mailSessionsOf } from './host-mail.js'
 import { isHubSender } from './hub-sender.js'
 import { takeInput } from './mail-accept.js'
-import { mailPeers } from './mail-peers.js'
 import { MailSessionsView } from './mail-sessions.js'
 import { mailSwitchRollbackText, rollbackCrossesMailSwitch } from './mail-switch.js'
-import { MailPerson, personSessions } from './person.js'
+import { mailHost } from './host-runtime.js'
 import { bodyRefusal } from './rules.js'
 import type { MailDeps, SessionMail } from './port.js'
 
@@ -20,12 +18,6 @@ export { DECLARATIONS } from './rpc.js'
 export function wire(deps: MailDeps): SessionMail {
   return {
     view: new MailSessionsView(deps.host),
-    hostMail,
-    mailSessionsOf,
-    mailReverse,
-    mailPeers,
-    MailPerson,
-    personSessions,
     MailNotAtRest,
     takeInput,
     mailLine,
@@ -33,5 +25,6 @@ export function wire(deps: MailDeps): SessionMail {
     bodyRefusal,
     rollbackCrossesMailSwitch,
     mailSwitchRollbackText,
+    host: mailHost,
   }
 }

@@ -4,13 +4,12 @@ import type { AcrossFact } from '../kernel/across-fact.js'
 import type { MailAcross } from './across.js'
 import type { MailNotAtRest } from './delivery.js'
 import type { mailLine } from './frame.js'
-import type { hostMail, mailReverse, mailSessionsOf } from './host-mail.js'
 import type { isHubSender } from './hub-sender.js'
 import type { takeInput } from './mail-accept.js'
-import type { mailPeers } from './mail-peers.js'
 import type { MailSessionsHost, MailSessionsView } from './mail-sessions.js'
 import type { mailSwitchRollbackText, rollbackCrossesMailSwitch } from './mail-switch.js'
-import type { MailPerson, personSessions } from './person.js'
+import type { MailPerson } from './person.js'
+import type { mailHost } from './host-runtime.js'
 import type { bodyRefusal } from './rules.js'
 
 /* The mailbox port (design §10): local-mail.ts and remote-mail.ts implement it; a refusal is `MailRefused` with facts the MCP module words */
@@ -96,12 +95,6 @@ export type MailDeps = { readonly host: MailSessionsHost }
  */
 export type SessionMail = {
   readonly view: MailSessionsView
-  readonly hostMail: typeof hostMail
-  readonly mailSessionsOf: typeof mailSessionsOf
-  readonly mailReverse: typeof mailReverse
-  readonly mailPeers: typeof mailPeers
-  readonly MailPerson: typeof MailPerson
-  readonly personSessions: typeof personSessions
   readonly MailNotAtRest: typeof MailNotAtRest
   readonly takeInput: typeof takeInput
   readonly mailLine: typeof mailLine
@@ -109,4 +102,6 @@ export type SessionMail = {
   readonly bodyRefusal: typeof bodyRefusal
   readonly rollbackCrossesMailSwitch: typeof rollbackCrossesMailSwitch
   readonly mailSwitchRollbackText: typeof mailSwitchRollbackText
+  /** The host's mailbox, made once by the assembly: the mailbox, its person's side, and mail across the linked machines */
+  readonly host: typeof mailHost
 }
