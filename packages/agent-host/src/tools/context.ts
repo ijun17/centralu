@@ -3,6 +3,7 @@ import type { HostApps } from '../apps/port.js'
 import type { MailPort, SessionMail } from '../mail/port.js'
 import type { HostMachines } from '../machines/port.js'
 import type { AppsPort, SessionsPort } from '../sessions/port.js'
+import type { HostUsage } from '../usage/index.js'
 import type { GuideSeats } from './app-guide.js'
 import { ROLES, type Role, type RoleName, type Seat } from './roles.js'
 import { resolve, unresolvedText, type SessionRow } from '../kernel/session-ref.js'
@@ -21,6 +22,8 @@ export type ToolContext = {
   bodyRefusal: SessionMail['bodyRefusal']
   /** The OS and shell the hub reaches a machine with, in words, for list_machines */
   osOf: HostMachines['osOf']
+  /** The row sums usage_history's text takes */
+  usage: Pick<HostUsage, 'addRow' | 'tokensOf'>
   /** What the app tool reads of apps: an app by its name, why one cannot be reached or asked, where apps live, and the run_status tool's name */
   appsModule: Pick<HostApps, 'namedApp' | 'appsNotAsked' | 'offRefusal' | 'insideProjectRefusal' | 'appPlaces' | 'RUN_STATUS_TOOL'>
   sessions: SessionsPort

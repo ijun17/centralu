@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { readJson } from '../../kernel/json.js'
+import { HOUR_MS } from '../../kernel/time-constants.js'
 
 /** How far a request with a `then` has come; the next host reads it to know what it can still do */
 export type ThenStage = 'asked' | 'sent' | 'compacted' | 'refused' | 'sending'
@@ -39,7 +40,6 @@ export type ThenSettings = {
 const thenKey = (id: string) => `compact_then:${id}`
 const notesKey = (id: string) => `compact_notes:${id}`
 const cyclesKey = (id: string) => `compact_cycles:${id}`
-const HOUR_MS = 60 * 60_000
 
 /** A stored step reads as null when it is not one (never written, cleared, or a shape this build does not know) */
 const Stored = z.object({

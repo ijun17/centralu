@@ -4,6 +4,7 @@ import { CENTRALU, PERSON, isPerson, parseAddress, senderKind } from '../kernel/
 import { mailLine, type ListedMail } from './frame.js'
 import type { Mailbox } from './mailbox.js'
 import { WARNING_TEXT, WARN_HOST_TURNS_PER_HOUR, WARN_PAIR_TURNS_PER_HOUR, hourlyKey } from './rules.js'
+import { HOUR_MS } from '../kernel/time-constants.js'
 
 /*
  * Delivery (#2633, docs/agent-host/tool-profiles.md "Mail"): every mail wakes its reader. All the mail waiting for a session goes to it
@@ -75,7 +76,6 @@ export type MailDeliveryOptions = {
 }
 
 const DEFAULTS = { sweepEveryMs: 60_000, warnPairTurns: WARN_PAIR_TURNS_PER_HOUR, warnHostTurns: WARN_HOST_TURNS_PER_HOUR }
-const HOUR_MS = 60 * 60_000
 
 /** Who a mail is from, in the window's words for the conversation's line */
 function relationOf(sender: string): string {

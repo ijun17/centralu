@@ -1,6 +1,5 @@
-import type { CacheLedger } from '../usage/cache-ledger.js'
+import type { CacheLedger, HostUsage, UsageRecorder } from '../usage/index.js'
 import { remember } from './folder-cache.js'
-import type { UsageRecorder } from '../usage/usage-recorder.js'
 import {
   errorMessage,
   type CacheStats,
@@ -17,7 +16,6 @@ import type { Store } from '../dev-services/store.js'
 import { withTimeout } from '../timing.js'
 import { isFromTheFuture } from '../kernel/usage-clock.js'
 import type { SessionCore } from './session-core.js'
-import { usageHistory } from '../usage/usage-history.js'
 
 /** How long one read of a tool's model list may run, whoever waits on it (#660) */
 const MODEL_LIST_READ_MS = 60_000
@@ -43,6 +41,7 @@ export type ToolQueriesHost = {
   readonly adapters: Map<string, AgentAdapter>
   readonly cacheLedger: CacheLedger
   readonly usageRecorder: UsageRecorder
+  readonly usage: Pick<HostUsage, 'history'>
   cwdFor: (m: SessionInfo) => string
   readonly handles: ReadonlyMap<string, SessionHandle>
   readonly meta: SessionCore['meta']
@@ -111,7 +110,7 @@ export class ToolQueries {
   usageHistory(p: { from: string; to: string; groupBy: 'day' | 'hour'; by: UsageHistoryBy; tool?: ToolName }): UsageHistory {
     this.host.usageRecorder.flush() // what is still in memory counts too
     const projects = new Map(this.host.store.projects.listProjects().map((x) => [x.id, x.name]))
-    return usageHistory(
+    return this.host.usage.history(
       this.host.store.usage,
       { from: Date.parse(p.from), to: Date.parse(p.to), groupBy: p.groupBy, by: p.by, ...(p.tool ? { tool: p.tool } : {}) },
       { session: (id) => this.host.meta.get(id)?.name ?? this.host.store.trash.trashedSession(id)?.session.name, project: (id) => projects.get(id) },

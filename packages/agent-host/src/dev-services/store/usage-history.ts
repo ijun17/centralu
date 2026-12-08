@@ -2,14 +2,13 @@ import type Database from 'better-sqlite3'
 import { UsageSnapshot, type ToolName } from '@cc/protocol'
 import { isFromTheFuture } from '../../kernel/usage-clock.js'
 import { tryParseJson } from '../../kernel/json-value.js'
+import { addCounts } from '../../kernel/count-maps.js'
 
 /** One window of a limit reading, as `agents.usage` names it */
 export type StoredWindow = { id: string; scope: string | null; label: string; percent: number; resetsAt: number | null }
 
 /** A stored reading of one window */
 export type StoredReading = StoredWindow & { tool: ToolName; account: string; at: number }
-
-export const HOUR_MS = 60 * 60_000
 
 /** The requests of one hour for one session, project, tool, model and machine (`usage_buckets`, v62) */
 export type UsageBucket = {
@@ -156,7 +155,7 @@ export class UsageRecords {
     this.db.transaction(() => {
       for (const b of buckets) {
         const old = causesOf.get(b.hour, b.sessionId, b.projectId, b.tool, b.model, b.machine)
-        const causes = mergeCauses(parseCauses(old?.causes), b.causes)
+        const causes = addCounts(parseCauses(old?.causes), b.causes)
         upsert.run({ ...b, causes: JSON.stringify(causes) })
       }
     })()
@@ -209,9 +208,3 @@ function parseCauses(text: string | undefined): Record<string, number> {
   return out
 }
 
-/** Sums two counts of rebuilds by cause */
-export function mergeCauses(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
-  const out = { ...a }
-  for (const [k, n] of Object.entries(b)) out[k] = (out[k] ?? 0) + n
-  return out
-}

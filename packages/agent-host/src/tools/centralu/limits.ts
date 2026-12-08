@@ -6,9 +6,9 @@ import { awayLine } from './words.js'
 import { shown } from '../../kernel/place-labels.js'
 import { sessionLabel, projectLabel, projectShortId, shortId } from '../../kernel/session-ref.js'
 import { rows } from './projects.js'
-import { addRow, tokensOf } from '../../usage/usage-history.js'
 import type { UsageHistory, UsageHistoryRow } from '@cc/protocol'
 import { trustFlow, command } from './command.js'
+import type { ToolContext } from '../context.js'
 
 /*
  * Limits: on agents (how deep sessions start others), the standing approval rules, and the usage history a
@@ -49,7 +49,7 @@ export const LIMITS = [
     run: async (args, ctx) => {
       if (!ctx.ops.usageHistory) return { text: 'This session cannot read the usage history.', isError: true }
       const days = Math.min(90, Math.max(1, Math.round(args.days !== undefined && Number.isFinite(args.days) ? args.days : 7)))
-      return { text: usageHistoryText(await ctx.ops.usageHistory({ days, by: args.by ?? 'session' }), days) }
+      return { text: usageHistoryText(await ctx.ops.usageHistory({ days, by: args.by ?? 'session' }), days, ctx.usage) }
     },
   }),
 ]
@@ -98,20 +98,20 @@ const num = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >=
  * The Assistant's `usage_history` (docs/agent-host/usage.md "Usage over time"): the top keys by tokens with their cache hit rate and
  * rebuilds, then how each limit window moved. A few lines: it is read to pace work, so it stays short.
  */
-export function usageHistoryText(h: UsageHistory, days: number): string {
+export function usageHistoryText(h: UsageHistory, days: number, sums: ToolContext['usage']): string {
   const total = new Map<string, { name: string; row: UsageHistoryRow }>()
   for (const r of h.rows) {
     const t = total.get(r.key)
     if (!t) total.set(r.key, { name: r.name, row: { ...r, rebuildCauses: { ...r.rebuildCauses } } })
-    else addRow(t.row, r)
+    else sums.addRow(t.row, r)
   }
   const lines = [`Usage over the last ${days} day${days === 1 ? '' : 's'} on this computer, by ${h.by}:`]
-  const top = [...total.values()].sort((a, b) => tokensOf(b.row) - tokensOf(a.row)).slice(0, 15)
+  const top = [...total.values()].sort((a, b) => sums.tokensOf(b.row) - sums.tokensOf(a.row)).slice(0, 15)
   if (top.length === 0) lines.push('No requests recorded in this range.')
   for (const { name, row: r } of top) {
     const input = r.inputTokens + r.cacheReadTokens + r.cacheCreationTokens
     const hit = input > 0 ? `${Math.round((r.cacheReadTokens / input) * 100)}%` : '–'
-    lines.push(`- ${name}: ${num(tokensOf(r))} tokens (in ${num(r.inputTokens)}, cache read ${num(r.cacheReadTokens)}, cache write ${num(r.cacheCreationTokens)}, out ${r.outputTokens > 0 ? num(r.outputTokens) : 'n/a'}), cache hit ${hit}, ${r.requests} requests, ${r.rebuilds} rebuilds`)
+    lines.push(`- ${name}: ${num(sums.tokensOf(r))} tokens (in ${num(r.inputTokens)}, cache read ${num(r.cacheReadTokens)}, cache write ${num(r.cacheCreationTokens)}, out ${r.outputTokens > 0 ? num(r.outputTokens) : 'n/a'}), cache hit ${hit}, ${r.requests} requests, ${r.rebuilds} rebuilds`)
   }
   if (h.recordedSince) lines.push(`Recorded since ${h.recordedSince.slice(0, 16).replace('T', ' ')} UTC.`)
   for (const s of h.readings) {

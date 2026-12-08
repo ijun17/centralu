@@ -39,6 +39,7 @@ agent-host/src/
 ├─ data-dir.ts          # locating and migrating the data directory
 ├─ idle.ts              # the one rule for "is anything running a person would lose" (#352)
 ├─ updates/             # update checks, installing, "apply automatically when idle"; update-apply.ts: an agent's apply (#665); keeper-link.ts: what the host tells the keeper, and its own build; agent-versions.ts: moving sessions to a newly installed agent CLI (#297)
+├─ usage/               # the prompt cache's figures per request (cache-ledger.ts) and usage over time, kept per hour (usage-recorder.ts, usage-history.ts)
 └─ preferences/         # this host's preferences, and the themes folder (#312)
 ```
 

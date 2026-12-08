@@ -1,6 +1,7 @@
 import { APP_NAME, APP_SLUG, APP_VERSION, errorMessage, isNewerVersion, keepsInstalledCopy, type UpdateStatus } from '@cc/protocol'
 import { sleep } from '../timing.js'
 import { wellFormedAtLeast, failureLine, OFFLINE_UPDATES_ENV, offlineUpdateMachine, realUpdateMachine, stderrOf, type UpdateMachine } from './updates-machine.js'
+import { HOUR_MS, MINUTE_MS } from '../kernel/time-constants.js'
 
 /**
  * The in-app update check (#43), run in the host rather than the launcher: the launcher's copy is the one already on the
@@ -15,7 +16,7 @@ import { wellFormedAtLeast, failureLine, OFFLINE_UPDATES_ENV, offlineUpdateMachi
  * How often to look again while the app runs: an app left open for days would never hear of Wednesday's release from a
  * startup-only check; six hours is at most four requests a day. Explicit checks and installs refresh sooner (#635)
  */
-const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
+const CHECK_INTERVAL_MS = 6 * HOUR_MS
 
 /**
  * Two deadlines: the scheduled check is background noise and gives up quickly and silently; "Check now" has a person waiting
@@ -23,9 +24,9 @@ const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
  */
 const SCHEDULED_TIMEOUT_MS = 3_000
 const FORCED_TIMEOUT_MS = 8_000
-const INSTALL_CHECK_MAX_AGE_MS = 60_000
+const INSTALL_CHECK_MAX_AGE_MS = MINUTE_MS
 // A recent observation may outpace an npm edge; older tags must yield to a rollback
-const STORED_RELEASE_MAX_AGE_MS = 60 * 60 * 1000
+const STORED_RELEASE_MAX_AGE_MS = HOUR_MS
 
 /**
  * How long automatic installs wait before retrying a failed one (#645): soon the first time, then a step back, then the check
@@ -33,7 +34,7 @@ const STORED_RELEASE_MAX_AGE_MS = 60 * 60 * 1000
  * that has not caught up does not switch them off for the host's life (#636). In memory only: a new host starts over, which
  * fixes most causes
  */
-const AUTO_RETRY_DELAYS_MS = [10 * 60 * 1000, 60 * 60 * 1000, 6 * 60 * 60 * 1000]
+const AUTO_RETRY_DELAYS_MS = [10 * MINUTE_MS, HOUR_MS, 6 * HOUR_MS]
 
 // npm can publish the dist-tag before every registry edge has the tarball: wait for propagation, not a person
 const NPM_RETRY_DELAY_MS = 30_000

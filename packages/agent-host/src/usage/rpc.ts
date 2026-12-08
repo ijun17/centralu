@@ -1,10 +1,15 @@
 import { declare, type Declaration } from '../rpc/declare.js'
-import type { WholeHostContext } from '../rpc/whole-host.js'
 import { historyResult, usageResult } from '../links/routes.js'
+import type { ToolQueries, ToolRegistry } from '../sessions/port.js'
 
 /** The RPC methods of usage (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+/** What the handlers reach: a tool's usage and account, and the usage over time, which the session core's tool queries answer */
+type UsageContext = {
+  mgr: { readonly toolQueries: Pick<ToolQueries, 'usageFor' | 'usageHistory'>; readonly toolRegistry: Pick<ToolRegistry, 'accountFor'> }
+}
+
+export const DECLARATIONS: readonly Declaration<UsageContext>[] = [
   declare('agents.usage', {
     rights: 'everyday',
     route: { kind: 'machine', result: usageResult, sharesAccount: true },

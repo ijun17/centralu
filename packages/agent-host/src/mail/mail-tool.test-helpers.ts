@@ -7,6 +7,7 @@ import type { MailPort } from './port.js'
 import { bodyRefusal } from './rules.js'
 import { TOOL_APPS } from '../apps/apps.test-helpers.js'
 import { osOf } from '../machines/machines.test-helpers.js'
+import { addRow, tokensOf } from '../usage/usage.test-helpers.js'
 import type { SessionsPort } from '../sessions/port.js'
 
 /** A session as a test's table holds it */
@@ -29,7 +30,7 @@ export function mailToolOver(sessions: () => readonly ToolSession[], mail: MailP
     const me = sessions().find((s) => s.id === sessionId)
     const none = () => Promise.reject(new Error('the mail tool reaches no session'))
     const sessionsPort: SessionsPort = { directory: dir, recall: none, read: none, start: none, stop: none, archive: none, compact: () => ({ state: 'no_command' }) }
-    const ctx = { sessionId, role: roleOf(me?.assistant === true), me: { id: sessionId, projectId: me?.projectId ?? null }, mail, bodyRefusal, osOf, appsModule: TOOL_APPS, sessions: sessionsPort, apps: {} as never, ops: {} as CentraluTools, guide: () => ({ assistant: [], session: [] }), building: () => null }
+    const ctx = { sessionId, role: roleOf(me?.assistant === true), me: { id: sessionId, projectId: me?.projectId ?? null }, mail, bodyRefusal, osOf, usage: { addRow, tokensOf }, appsModule: TOOL_APPS, sessions: sessionsPort, apps: {} as never, ops: {} as CentraluTools, guide: () => ({ assistant: [], session: [] }), building: () => null }
     return runTool(ctx, 'mail', { action, args })
   }
 }

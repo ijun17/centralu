@@ -27,8 +27,7 @@ import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
 import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, type SeatTexts, type SessionAssistant } from './assistant/index.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
-import { CacheLedger } from '../usage/cache-ledger.js'
-import { UsageRecorder } from '../usage/usage-recorder.js'
+import { wire as wireUsage, type HostUsage } from '../usage/index.js'
 import { worktreesFolder } from '../data-dir.js'
 import type {
   MachineInfo,
@@ -68,6 +67,7 @@ import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 import { wire as wireApps, type AppSessionsHost, type AppUpkeepFlowHost, type HostApps } from '../apps/index.js'
 import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type SessionArchive } from './archive/index.js'
+import { HOUR_MS, hourFloor } from '../kernel/time-constants.js'
 
 
 /** What the modules moved out of the manager reach of it (`SessionManager.parts`): every module's host type at once */
@@ -83,7 +83,7 @@ export type ManagerWiring = {
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'> } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'history' | 'addRow' | 'tokensOf'> } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
 
 /**
@@ -97,10 +97,11 @@ export class SessionManager {
   /** The sessions port the MCP module calls (design §10): this computer's sessions and the linked machines' */
   readonly sessions: SessionsPort
   private readonly meta = this.table.meta
-  /** Every model request's cache figures over the last day, per tool (docs/agent-host/prompt-cache.md); read by `usageFor` */
-  private readonly cacheLedger = new CacheLedger(Date.now(), (tool) => this.adapters.get(tool)?.cacheBilling ?? 'anthropic')
-  /** The same requests summed per hour and kept, with the limit windows' readings (docs/agent-host/usage.md "Usage over time") */
-  private readonly usageRecorder: UsageRecorder
+  /**
+   * The usage (usage/): every model request's cache figures over the last day, per tool (docs/agent-host/prompt-cache.md), read by
+   * `usageFor`; the same requests summed per hour and kept, with the limit windows' readings (docs/agent-host/usage.md "Usage over time")
+   */
+  private readonly usage: HostUsage
   /** The compaction and the context meter (sessions/context): where agents compact, a session's own request, the context notices */
   readonly context: SessionContext
   /**
@@ -235,7 +236,11 @@ export class SessionManager {
     this.sessionSettings = new SessionSettings(this.parts())
     this.cards = wireCards({ host: this.parts() })
     this.children = wireChildren({ host: this.parts() })
-    this.usageRecorder = new UsageRecorder(store.usage, { accountOf: async (tool) => (await this.toolRegistry.accountFor(tool)).fingerprint ?? '' })
+    this.usage = wireUsage({
+      billingOf: (tool) => this.adapters.get(tool)?.cacheBilling ?? 'anthropic',
+      usage: store.usage,
+      accountOf: async (tool) => (await this.toolRegistry.accountFor(tool)).fingerprint ?? '',
+    })
     this.startUsageHistory()
     this.handoffs = wireHandoff({ host: this.parts() })
     this.sessions = this.sessionsPort()
@@ -410,11 +415,11 @@ export class SessionManager {
     try {
       this.store.usage.sweepOrphans()
       const now = Date.now()
-      this.cacheLedger.restore(this.store.usage.buckets(Math.floor((now - 24 * 3_600_000) / 3_600_000) * 3_600_000, now + 3_600_000))
+      this.usage.ledger.restore(this.store.usage.buckets(hourFloor(now - 24 * HOUR_MS), now + HOUR_MS))
     } catch (err) {
       console.error(`[usage] could not restore the cache figures: ${errorMessage(err)}`)
     }
-    this.usageRecorder.start(
+    this.usage.recorder.start(
       () => [...new Set([...this.handles.keys()].map((id) => this.meta.get(id)?.tool).filter((t): t is ToolName => t !== undefined))],
       (tool) => this.toolQueries.usageFor(tool),
     )
@@ -515,15 +520,18 @@ export class SessionManager {
       get linkedMail() {
         return self.mail.view.linkedMail
       },
+      get usage() {
+        return self.usage
+      },
       get cacheLedger() {
-        return self.cacheLedger
+        return self.usage.ledger
       },
       get usageRecorder() {
-        return self.usageRecorder
+        return self.usage.recorder
       },
       forgetUsage: (id) => {
-        self.usageRecorder.forget(id)
-        self.cacheLedger.forget(id)
+        self.usage.recorder.forget(id)
+        self.usage.ledger.forget(id)
       },
       usageFor: (...a) => self.toolQueries.usageFor(...a),
       get modelWindows() {

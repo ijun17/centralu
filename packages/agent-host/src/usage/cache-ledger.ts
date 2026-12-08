@@ -2,6 +2,7 @@ import type { UsageBucket } from '../dev-services/store/usage-history.js'
 import type { CacheBilling } from '../adapters/contract.js'
 import { cacheCost } from './cache-cost.js'
 import type { CacheSessionStats, CacheStats, CacheWindowStats, RebuildCause, RequestInput, ToolName } from '@cc/protocol'
+import { HOUR_MS } from '../kernel/time-constants.js'
 
 /**
  * What the prompt cache did lately, per tool (docs/agent-host/prompt-cache.md).
@@ -36,18 +37,17 @@ export const REBUILD_MIN_TOKENS = 4_096
  * minutes (Claude Code asks for an hour only in some cases, and says which in its usage; Codex does not say).
  */
 export const DEFAULT_TTL_MS = 5 * 60_000
-const TTL_MS = { '5m': 5 * 60_000, '1h': 60 * 60_000 } as const
+const TTL_MS = { '5m': 5 * 60_000, '1h': HOUR_MS } as const
 
 /** How long an entry is kept: the longest window is "today", which never reaches back more than a day */
-const KEEP_MS = 24 * 60 * 60_000
+const KEEP_MS = 24 * HOUR_MS
 /** At most this many entries per tool, oldest dropped first: a bound on memory however busy a day gets (~120 bytes each) */
 const MAX_ENTRIES = 50_000
 /** At most this many lanes (a session's conversation, or one of its subagents) and sessions with notes held at once */
 const MAX_LANES = 5_000
 /** How many sessions a window names */
 const TOP_SESSIONS = 3
-const FIVE_HOURS_MS = 5 * 60 * 60_000
-const HOUR_MS = 60 * 60_000
+const FIVE_HOURS_MS = 5 * HOUR_MS
 
 /**
  * The causes the host is told about between two requests (`note`), strongest evidence first. Which of them is named

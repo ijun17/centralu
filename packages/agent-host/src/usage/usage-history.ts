@@ -1,5 +1,7 @@
 import type { ToolName, UsageHistory, UsageHistoryBy, UsageHistoryReadings, UsageHistoryRow } from '@cc/protocol'
-import { mergeCauses, type StoredReading, type UsageBucket, type UsageRecords } from '../dev-services/store/usage-history.js'
+import type { StoredReading, UsageBucket, UsageRecords } from '../dev-services/store/usage-history.js'
+import { hourFloor } from '../kernel/time-constants.js'
+import { addCounts } from '../kernel/count-maps.js'
 
 /**
  * Answers `usage.history` (docs/agent-host/usage.md "Usage over time") from what `UsageRecorder` stored: the readings of the limit
@@ -19,8 +21,6 @@ export type HistoryNames = {
 }
 
 export type HistoryParams = { from: number; to: number; groupBy: 'day' | 'hour'; by: UsageHistoryBy; tool?: ToolName }
-
-const HOUR_MS = 60 * 60_000
 
 /** The host's local midnight at or before `ms` */
 function dayStart(ms: number): number {
@@ -105,7 +105,7 @@ function add(r: UsageHistoryRow, b: UsageBucket): void {
   r.cacheCreation1hTokens += b.cacheWrite1h
   r.outputTokens += b.output
   r.rebuilds += b.rebuilds
-  r.rebuildCauses = mergeCauses(r.rebuildCauses, b.causes)
+  r.rebuildCauses = addCounts(r.rebuildCauses, b.causes)
 }
 
 export function addRow(o: UsageHistoryRow, r: UsageHistoryRow): void {
@@ -117,7 +117,7 @@ export function addRow(o: UsageHistoryRow, r: UsageHistoryRow): void {
   o.cacheCreation1hTokens += r.cacheCreation1hTokens
   o.outputTokens += r.outputTokens
   o.rebuilds += r.rebuilds
-  o.rebuildCauses = mergeCauses(o.rebuildCauses, r.rebuildCauses)
+  o.rebuildCauses = addCounts(o.rebuildCauses, r.rebuildCauses)
 }
 
 /** The readings as one series per tool, account and window */
@@ -136,7 +136,7 @@ function readingSeries(readings: readonly StoredReading[]): UsageHistoryReadings
 /** `usage.history`: the readings taken in `[from, to)` and the token rows of the hours that begin in it */
 export function usageHistory(usage: UsageRecords, p: HistoryParams, names: HistoryNames): UsageHistory {
   const firstHour = usage.firstHour(p.tool)
-  const fromHour = Math.floor(p.from / HOUR_MS) * HOUR_MS
+  const fromHour = hourFloor(p.from)
   return {
     by: p.by,
     readings: readingSeries(usage.readings(p.from, p.to, p.tool)),

@@ -1,6 +1,7 @@
 import { errorMessage, type RequestInput, type ToolName, type UsageSnapshot } from '@cc/protocol'
-import { HOUR_MS, type StoredWindow, type UsageBucket, type UsageRecords } from '../dev-services/store/usage-history.js'
+import type { StoredWindow, UsageBucket, UsageRecords } from '../dev-services/store/usage-history.js'
 import { paidTokens, type Counted } from './cache-ledger.js'
+import { HOUR_MS, hourFloor } from '../kernel/time-constants.js'
 
 /**
  * Keeps usage over time (docs/agent-host/usage.md "Usage over time"): the requests `CacheLedger` counts, summed into hourly buckets and
@@ -49,7 +50,7 @@ export class UsageRecorder {
 
   /** Counts one request in its hour's bucket, in memory until the next flush */
   request(src: RequestSource, r: RequestInput, counted: Counted, at: number = this.now()): void {
-    const hour = Math.floor(at / HOUR_MS) * HOUR_MS
+    const hour = hourFloor(at)
     const projectId = src.projectId ?? ''
     // The model that served the request when the tool says (Claude), else the session's setting
     const model = r.model || src.model || ''

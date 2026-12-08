@@ -11,6 +11,7 @@ import type { AppUpkeepAnswer, AppUpkeepRequest } from '../../apps/port.js'
 import { staleSessionHint } from '../stale-session-id.js'
 import { hinted, readable } from '../session-reads.js'
 import type { SessionCore } from '../session-core.js'
+import { HOUR_MS } from '../../kernel/time-constants.js'
 
 /** The seat's refusals an agent reads, which the MCP module words (`SEAT_TEXTS`, tools/seat-texts.ts) */
 /** What the session archive's and the housekeeping commands answer: the text the agent reads, or its error */
@@ -195,7 +196,7 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
 
     usageHistory: async ({ days, by }) => {
       const now = Date.now()
-      return host.usageHistory({ from: new Date(now - days * 24 * 3_600_000).toISOString(), to: new Date(now + 3_600_000).toISOString(), groupBy: 'day', by })
+      return host.usageHistory({ from: new Date(now - days * 24 * HOUR_MS).toISOString(), to: new Date(now + HOUR_MS).toISOString(), groupBy: 'day', by })
     },
     // A handoff (#694) of a session of this computer in its view. The rest of the rule (which sessions, mid-turn, the person's card) is HandoffFlow's
     handoffSession: async (spec, signal) => {
