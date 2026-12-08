@@ -148,8 +148,6 @@ packages/agent-host/src/app-secrets.test.ts @typescript-eslint/no-unnecessary-ty
 packages/agent-host/src/apps/app-access.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/apps/app-home-view.test.ts @typescript-eslint/no-base-to-string 1
 packages/agent-host/src/apps/app-home-view.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/agent-host/src/apps/app-sessions.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/apps/app-sessions.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/apps/csp.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/apps/external/app-calls.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/apps/external/app-calls.ts @typescript-eslint/no-unsafe-type-assertion 2

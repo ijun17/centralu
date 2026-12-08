@@ -12,8 +12,7 @@ import { expectOnlyAssistantRuns } from './assistant-commands.test-helpers.js'
 import { APP_TOOL } from '../tools/app-tool.js'
 import { MAIL_TOOL } from '../tools/mail-tool.js'
 import { SESSIONS_TOOL } from '../tools/sessions-tool.js'
-import { BROKER_TOOLS } from '../apps/external/broker.js'
-import { HOST_CAPABILITIES } from '../apps/external/capabilities.js'
+import { BROKER_TOOLS, HOST_CAPABILITIES } from '../apps/apps.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**

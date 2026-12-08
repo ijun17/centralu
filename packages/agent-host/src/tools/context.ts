@@ -1,4 +1,5 @@
 import type { CentraluTools } from '../adapters/contract.js'
+import type { HostApps } from '../apps/port.js'
 import type { MailPort, SessionMail } from '../mail/port.js'
 import type { AppsPort, SessionsPort } from '../sessions/port.js'
 import type { GuideSeats } from './app-guide.js'
@@ -17,6 +18,8 @@ export type ToolContext = {
   mail: MailPort | null
   /** The mailbox's limit on a body: a start's task goes as mail, so it is refused before a session is made for it */
   bodyRefusal: SessionMail['bodyRefusal']
+  /** What the app tool reads of apps: an app by its name, why one cannot be reached or asked, where apps live, and the run_status tool's name */
+  appsModule: Pick<HostApps, 'namedApp' | 'appsNotAsked' | 'offRefusal' | 'insideProjectRefusal' | 'appPlaces' | 'RUN_STATUS_TOOL'>
   sessions: SessionsPort
   apps: AppsPort
   ops: CentraluTools

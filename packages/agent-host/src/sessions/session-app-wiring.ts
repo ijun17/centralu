@@ -5,19 +5,14 @@ import { parseJson } from '../kernel/json.js'
 import type { RestartPolicy } from './restart-policy.js'
 import { isObj } from '../kernel/json-value.js'
 import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, type ToolName, isAssistantKind, sameApp } from '@cc/protocol'
-import { LINKED_FRESH_MS } from '../apps/linked-apps.js'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
-import type { AppRef, BrokerHost, ExternalApps } from '../apps/external/runtime.js'
+import type { AppAccess, AppCallTexts, AppRef, AppSessions, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, HostApps, SessionAppsHub } from '../apps/port.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { AppAccess, writeAppOff, type AttachTexts } from '../apps/app-access.js'
-import type { AppCallTexts } from '../apps/app-results.js'
-import type { AppSessions } from '../apps/app-sessions.js'
 import type { AppMail } from '../mail/port.js'
 import type { SessionCards } from './cards/index.js'
 import type { RestartHost } from './restart-policy.js'
-import { APP_NAMES_PREFIX, SessionAppsHub, type LinkedApprove } from '../apps/session-apps.js'
 import type { ToolQueriesHost } from './tool-queries.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
 
@@ -31,6 +26,7 @@ export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
 export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEvent' | 'store'> &
   Pick<ProjectRegistry, 'trustGate'> &
   { readonly projects: Pick<SessionProjects, 'matchProjects'> } &
+  { readonly appsModule: Pick<HostApps, 'AppAccess' | 'SessionAppsHub' | 'writeAppOff' | 'LINKED_FRESH_MS' | 'APP_NAMES_PREFIX'> } &
   { readonly sessionTexts: SessionTexts } &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
@@ -49,7 +45,7 @@ export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEv
     /** The MCP module's words for an app call and an attach, and the `run_status` tool it adds to every app (tools/app-call-texts.ts) */
     readonly appCallTexts: AppCallTexts
     readonly attachTexts: AttachTexts
-    readonly runStatusSpec: AppToolSpec
+    readonly runStatusSpec: Omit<AppToolSpec, 'name'>
   }
 
 /**
@@ -124,7 +120,7 @@ export class SessionAppWiring {
     const hub = this.appsHub
     if (!m || !hub || this.isAppAgentSession(m)) throw rpcError('That session is not here')
     const ref = { projectId: qualify(hostId, p.projectId), appId: p.appId }
-    await hub.opts.linked?.refresh(m.id, LINKED_FRESH_MS, undefined, hostId)
+    await hub.opts.linked?.refresh(m.id, this.host.appsModule.LINKED_FRESH_MS, undefined, hostId)
     const key = { id: m.id, kind: m.kind, projectId: m.projectId }
     if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this app')
     this.host.mail.view.appMail(ref, m.id, { text: p.text, needsReply: false })
@@ -137,7 +133,7 @@ export class SessionAppWiring {
      * port — the hub keeps no copy, so trust and an app's state are read fresh each time.
      */
     const settings = this.host.store.settings
-    this.appsHub = new SessionAppsHub(rt, {
+    this.appsHub = new this.host.appsModule.SessionAppsHub(rt, {
       ...opts,
       texts: this.host.appCallTexts,
       runStatus: this.host.runStatusSpec,
@@ -150,10 +146,10 @@ export class SessionAppWiring {
       // The names a session has seen stay with their apps for its life (#1141), kept with the session
       names: {
         load: (id) => {
-          const raw = parseJson(settings.appSetting(`${APP_NAMES_PREFIX}${id}`))
+          const raw = parseJson(settings.appSetting(`${this.host.appsModule.APP_NAMES_PREFIX}${id}`))
           return isObj(raw) ? Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string')) : {}
         },
-        save: (id, names) => settings.setAppSetting(`${APP_NAMES_PREFIX}${id}`, JSON.stringify(names)),
+        save: (id, names) => settings.setAppSetting(`${this.host.appsModule.APP_NAMES_PREFIX}${id}`, JSON.stringify(names)),
       },
       projectName: (id) => this.host.store.projects.listProjects().find((p) => p.id === id)?.name,
       onDemand: {
@@ -171,7 +167,7 @@ export class SessionAppWiring {
       },
     })
     if (this.linkedApprove) this.appsHub.useLinkedApprovals(this.linkedApprove)
-    this.appAccess = new AppAccess({
+    this.appAccess = new this.host.appsModule.AppAccess({
       texts: this.host.attachTexts,
       trustGate: (...a) => this.host.trustGate(...a),
       hub: this.appsHub,
@@ -245,7 +241,7 @@ export class SessionAppWiring {
     const key = `${ROOT_APPS_NOTICE_PREFIX}${sessionId}`
     if (settings.appSetting(key) !== null) return null
     settings.setAppSetting(key, '1')
-    const book = parseJson(settings.appSetting(`${APP_NAMES_PREFIX}${sessionId}`))
+    const book = parseJson(settings.appSetting(`${this.host.appsModule.APP_NAMES_PREFIX}${sessionId}`))
     if (!isObj(book)) return null
     const attached = new Set((this.appAccess?.attached(sessionId) ?? []).map((x) => appKeyOf(x.ref)))
     const hadRootApp = Object.keys(book).some((k) => !k.startsWith(`${USER_APP_SCOPE}/`) && !attached.has(k))
@@ -262,7 +258,7 @@ export class SessionAppWiring {
     if (!rt.list().some((a) => sameApp(a, ref))) {
       throw rpcError(`No such app: ${ref.appId}`)
     }
-    writeAppOff(this.host.store.settings, ref, off)
+    this.host.appsModule.writeAppOff(this.host.store.settings, ref, off)
     rt.appSettingsChanged(ref)
   }
 

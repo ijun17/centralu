@@ -1,4 +1,4 @@
-import type { SessionAppsHub } from '../../apps/session-apps.js'
+import type { SessionAppsHub } from '../../apps/port.js'
 import type { TurnWait } from '../turn-wait.js'
 import { plainQuoted } from '../../kernel/tool-answers.js'
 import { existsSync } from 'node:fs'

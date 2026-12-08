@@ -1,5 +1,4 @@
 import { declare, ack, type Declaration } from '../rpc/declare.js'
-import type { WholeHostContext } from '../rpc/whole-host.js'
 import { notSwitchedOn } from '../transport/method-rights.js'
 import { session, project, view, app, HUB, MERGE, each, appInfo } from '../links/routes.js'
 import { RpcMethods, noSuchAppText, sameApp, type LinkedAppNoticeParams } from '@cc/protocol'
@@ -10,27 +9,51 @@ import { openHomeView } from './app-home-view.js'
 import type { CallContext } from '../transport/server.js'
 import type { ExternalApps } from './external/runtime.js'
 import type { ViewHost } from './view-host.js'
+import type { InlineViews } from './inline-views.js'
+import type { LinkedAppCalls } from './linked-app-calls.js'
+import type { AppSessions } from './app-sessions.js'
+import type { SessionAppWiring, TurnInputs } from '../sessions/port.js'
+import type { SessionProjects } from '../projects/port.js'
 
 /** The RPC methods of apps (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
-const requireExternalApps = (externalApps: WholeHostContext['externalApps']): ExternalApps => {
+/**
+ * What the handlers reach: the sessions' app wiring and inputs, the app sessions, the projects' list, the external app runtime,
+ * the views, and the hub that offered apps on a connection (the services of rpc/whole-host.ts `RpcServices` it names; that file
+ * takes the assembly, which builds this module)
+ */
+type AppsContext = {
+  mgr: {
+    readonly apps: Pick<SessionAppWiring, 'appReach' | 'setAppOff' | 'linkedApproveIn'>
+    readonly appsModule: { readonly sessions: Pick<AppSessions, 'checkApp'> }
+    readonly inputs: Pick<TurnInputs, 'sendFromApp'>
+    readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'listProjects'> }
+  }
+  externalApps?: ExternalApps
+  views?: ViewHost
+  inlineViews?: InlineViews
+  hubs?: { appsOn?(client: number): { id: string; name: string } | undefined }
+  appsAcross?: { calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>; notice(hub: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void> }
+}
+
+const requireExternalApps = (externalApps: AppsContext['externalApps']): ExternalApps => {
   if (!externalApps) throw rpcError('External apps are unavailable')
   return externalApps
 }
 
-const requireViews = (views: WholeHostContext['views']): ViewHost => {
+const requireViews = (views: AppsContext['views']): ViewHost => {
   if (!views) throw rpcError('App views are unavailable')
   return views
 }
 
 /** The hub that offered apps on the connection a call came in on, and what answers it there (#1938) */
-const appsHub = ({ hubs, appsAcross }: WholeHostContext, ctx: CallContext | undefined) => {
+const appsHub = ({ hubs, appsAcross }: AppsContext, ctx: CallContext | undefined) => {
   const hub = ctx ? hubs?.appsOn?.(ctx.client) : undefined
   if (!appsAcross || !hub) throw rpcError("Only a hub that offered apps on this connection uses this computer's apps")
   return { hub, calls: appsAcross.calls, notice: (p: LinkedAppNoticeParams) => appsAcross.notice(hub, p) }
 }
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+export const DECLARATIONS: readonly Declaration<AppsContext>[] = [
   declare('apps.viewFrame', {
     // App views: drawing and clicking an app's screen means a window
     rights: 'window',
@@ -208,7 +231,7 @@ export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
     // It may name the view it came from, whose instance is qualified like any view's (plan §11)
     route: project(),
     handler: async ({ appId, projectId }, { mgr }) => {
-      const r = await mgr.appSessions.checkApp({ appId, projectId })
+      const r = await mgr.appsModule.sessions.checkApp({ appId, projectId })
       return { ok: r.ok, text: r.text, findings: r.findings }
     },
   }),

@@ -1,16 +1,12 @@
 import type { AppToolSpec } from '../adapters/contract.js'
-import { RUN_NEEDS_ID, RUN_STATUS_TOOL, unknownRun } from '../apps/app-call-bounds.js'
-import type { AttachTexts } from '../apps/app-access.js'
-import type { AppCallTexts } from '../apps/app-results.js'
-import type { AppCheckTexts } from '../apps/app-sessions.js'
+import type { AttachTexts, AppCallTexts, AppCheckTexts } from '../apps/port.js'
 import { durationText } from '../timing.js'
 import { projectChoice } from './project-texts.js'
 
 /* What an app call, an attach and app check tell an agent, worded from the facts the sessions module passes, and the run_status tool */
 
-/** The host's `run_status` tool, added to every app's list (sessions/session-apps.ts `withRunStatus`) */
-export const RUN_STATUS_SPEC: AppToolSpec = {
-  name: RUN_STATUS_TOOL,
+/** The words of the host's `run_status` tool, which apps adds to every app's list under its name (apps/session-apps.ts `withRunStatus`) */
+export const RUN_STATUS_SPEC: Omit<AppToolSpec, 'name'> = {
   title: 'Run status',
   description:
     'If a call to this app took long and you got "still running" with a run id (run_…) first, pass that id here to see its state now and its result once it has finished. Check with this instead of calling the tool again.',
@@ -31,10 +27,8 @@ export const APP_CALL_TEXTS: AppCallTexts = {
     `The person did not answer the card for this call within ${seconds} s, so it was withdrawn and nothing ran. Tell them what you want to do, and call again once they agree.`,
   appCardWithdrawn: 'The card for this call was withdrawn. Nothing ran.',
   appLinkedCannotAsk: "That computer's Centralu cannot ask about it; update it. Nothing ran.",
-  runNeedsId: RUN_NEEDS_ID,
   runRunning: (runId, seconds) => `Run ${runId} is still running${seconds === undefined ? '' : ` (${seconds} s so far)`}. Check again a little later.`,
   runFinished: (runId, status, durationMs) => `Run ${runId} has finished (${status}${durationMs === undefined ? '' : `, ${durationText(durationMs)}`}). Its result:`,
-  runUnknown: unknownRun,
   runLogged: (runId, status, error) => `Run ${runId}: ${status}${error ? ` — ${error}` : ''}${status === 'running' ? '' : ' (its result is no longer kept)'}`,
   appCallEnded: (status, error) => `The app call ${status === 'cancelled' ? 'was cancelled' : status === 'rejected' ? 'was refused' : 'failed'} — ${error ?? 'no reason was given'}`,
 }

@@ -8,7 +8,7 @@ import type { PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { ClaudeAdapter } from '../adapters/claude/index.js'
 import { CodexAdapter } from '../adapters/codex/index.js'
-import { ExternalApps } from '../apps/external/runtime.js'
+import { ExternalApps } from '../apps/apps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { HostSessionManager } from '../host-session-manager.js'
@@ -204,7 +204,7 @@ async function appAgent(tool: ToolName, appProjectId: string | null, appId: stri
   const adapter = adapters.get(tool)!
   adapter.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
   vi.spyOn(mgr.mail.view, 'appMail').mockReturnValue('m_task')
-  const { sessionId } = await mgr.appSessions.startAppAgent({ app: { projectId: appProjectId, appId }, appName: `App ${appId}`, tool, task: 'look around', callers: [{ kind: 'person' }] })
+  const { sessionId } = await mgr.appsModule.sessions.startAppAgent({ app: { projectId: appProjectId, appId }, appName: `App ${appId}`, tool, task: 'look around', callers: [{ kind: 'person' }] })
   return sessionId
 }
 

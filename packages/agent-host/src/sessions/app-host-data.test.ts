@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
-import { gitStatusForApp } from '../apps/app-sessions.js'
+import { gitStatusForApp } from '../apps/apps.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**

@@ -191,11 +191,11 @@ describe('the app rules (#81, M4 A), keyed to where the files go', () => {
 
   it.each([
     ['src/sessions/x.ts', 'src/apps/external/a.ts', ['host-core-blind-to-apps']],
-    ['src/apps/session-apps.ts', 'src/apps/external/a.ts', ['host-core-blind-to-apps']],
-    ['src/sessions/x.ts', 'src/apps/external/runtime.ts', []],
+    ['src/sessions/x.ts', 'src/apps/external/runtime.ts', ['host-core-blind-to-apps']],
+    ['src/apps/session-apps.ts', 'src/apps/external/a.ts', []],
+    ['src/apps/port.ts', 'src/apps/external/runtime.ts', []],
     ['src/sessions/x.ts', 'src/apps/contract.ts', []],
-    ['src/sessions/x.ts', 'src/apps/session-apps.ts', []],
-  ])('the rest of the host takes the external app runtime by its door only: %s -> %s', async (from, to, rules) => {
+  ])('nothing outside apps reaches the external app runtime; apps itself does: %s -> %s', async (from, to, rules) => {
     expect(await refusedBy(from, to)).toEqual(rules)
   })
 })

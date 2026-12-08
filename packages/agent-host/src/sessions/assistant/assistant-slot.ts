@@ -1,7 +1,7 @@
 import type { SessionCore } from '../session-core.js'
 import type { LaunchDemands, SessionInfo, ToolName } from '@cc/protocol'
 import type { ToolRegistry } from '../tool-registry.js'
-import type { SessionAppsHub } from '../../apps/session-apps.js'
+import type { SessionAppsHub, HostApps } from '../../apps/port.js'
 import { ASSISTANT_DEMANDS, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { BRIDGE_ANSWER_MS, type CentraluTools } from '../../adapters/contract.js'
@@ -22,6 +22,7 @@ export type AssistantSlotHost = Pick<SessionCore, 'meta' | 'store' | 'emit'> &
   Pick<SessionStarts, 'createSession'> &
   Pick<SessionSettings, 'rename'> &
   { readonly appsHub: SessionAppsHub | null } &
+  { readonly appsModule: Pick<HostApps, 'proposedMcpServerNameError'> } &
   Pick<RestartHost, 'restartSession'> &
   Pick<SessionStartsHost, 'tools'> & {
     /** Why a tool cannot run a session that demands this, or null (`ToolRegistry.refusal`) */
@@ -45,6 +46,7 @@ export class AssistantSlot {
     this.proposals = new AssistantProposals(
       host.store.settings,
       () => this.host.appsHub?.rt,
+      host.appsModule.proposedMcpServerNameError,
       // The manager wraps its `emit` after its modules are made; the callback looks it up when a list changes, not now
       () => this.host.emit({ type: 'assistant_proposals_changed' }),
     )

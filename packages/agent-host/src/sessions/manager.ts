@@ -7,7 +7,6 @@ import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
 import { MachineFlow, type MachineFlowHost } from './machine-flow.js'
 import { PreferencesFlow, type PreferencesFlowHost } from './preferences-flow.js'
 import { wire as wireProjects, type ProjectCreationHost, type ProjectDeletionHost, type ProjectRegistryHost, type SessionProjects, type TrustFlowHost } from '../projects/index.js'
-import { AppUpkeepFlow, type AppUpkeepFlowHost } from '../apps/app-upkeep-flow.js'
 import type { WindowRpc } from './window-rpc.js'
 import { UpdatesAsked, type UpdatesAskedHost } from './updates-asked.js'
 import { UiPreferenceStore, type UiPreferenceStoreHost } from './ui-preferences.js'
@@ -68,7 +67,7 @@ import { wire as wireCards, type HostCardsHost, type SessionCards } from './card
 import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
 import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
-import { AppSessions, type AppSessionsHost } from '../apps/app-sessions.js'
+import { wire as wireApps, type AppSessionsHost, type AppUpkeepFlowHost, type HostApps } from '../apps/index.js'
 import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type SessionArchive } from './archive/index.js'
 
 
@@ -85,7 +84,7 @@ export type ManagerWiring = {
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+export type ManagerParts = ToolsParts & { readonly appsModule: HostApps } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
 
 /**
@@ -141,7 +140,8 @@ export class SessionManager {
   /** The Assistant's get_preferences and set_preferences (preferences-flow.ts) */
   private readonly preferencesFlow: PreferencesFlow
   /** The Assistant's app upkeep commands (app-upkeep-flow.ts) */
-  private readonly appUpkeepFlow: AppUpkeepFlow
+  /** The apps (apps/index.ts): the sessions an app owns, the app upkeep commands, and what main.ts builds the app parts with */
+  readonly appsModule: HostApps
   /** An agent's update_centralu: check, install and apply, behind its preset and the person's card (updates-asked.ts) */
   readonly updatesAsked: UpdatesAsked
   /** The screen's preferences and workspace layout (ui-preferences.ts) */
@@ -157,7 +157,6 @@ export class SessionManager {
   /** What the host asks a tool outside a turn: commands, usage, models (tool-queries.ts) */
   readonly toolQueries: ToolQueries
   /** The sessions an external app owns: the agents it asks for (app-sessions.ts) */
-  readonly appSessions: AppSessions
   /** The session archive, the purge and the person's star, and the Assistant's archive and housekeeping commands (sessions/archive) */
   readonly archive: SessionArchive
   /** When a session's process is replaced, and the background work a restart waits for (restart-policy.ts) */
@@ -244,7 +243,7 @@ export class SessionManager {
     this.updatesAsked = new UpdatesAsked(this.parts())
     this.machineFlow = new MachineFlow(this.parts())
     this.preferencesFlow = new PreferencesFlow(this.parts())
-    this.appUpkeepFlow = new AppUpkeepFlow(this.parts())
+    this.appsModule = wireApps({ host: this.parts() })
     this.merges = new MergeChecks(this.parts())
     this.launches = new LaunchRecords(this.parts())
     this.interruptions = new InterruptionWatch(this.parts())
@@ -288,7 +287,6 @@ export class SessionManager {
     this.externals = new ExternalConversations(this.parts())
     this.record = new SessionRecord(this.parts())
     this.toolQueries = new ToolQueries(this.parts())
-    this.appSessions = new AppSessions(this.parts())
     this.archive = wireArchive({ host: this.parts(), housekeepingTexts: wiring.texts.housekeeping })
     this.restartPolicy = new RestartPolicy(this.parts())
     this.worktree = wireWorktree({ host: this.parts() })
@@ -383,7 +381,7 @@ export class SessionManager {
     this.preferencesFlow.useRpc(rpc)
     this.archive.trashFlow.useRpc(rpc)
     this.projects.trust.useRpc(rpc)
-    this.appUpkeepFlow.useRpc(rpc)
+    this.appsModule.upkeep.useRpc(rpc)
     this.archive.housekeepingFlow.useRpc(rpc)
   }
 
@@ -481,7 +479,10 @@ export class SessionManager {
         return self.apps.appsHub
       },
       get appSessions() {
-        return self.appSessions
+        return self.appsModule.sessions
+      },
+      get appsModule() {
+        return self.appsModule
       },
       get apps() {
         return self.apps
@@ -844,7 +845,7 @@ export class SessionManager {
       preferencesRequest: (sessionId, req, signal) => this.preferencesFlow.run(sessionId, req, signal),
       trashRequest: (sessionId, req, signal) => this.archive.trashFlow.run(sessionId, req, signal),
       trustRequest: (sessionId, req, signal) => this.projects.trust.run(sessionId, req, signal),
-      appUpkeepRequest: (sessionId, req, signal) => this.appUpkeepFlow.run(sessionId, req, signal),
+      appUpkeepRequest: (sessionId, req, signal) => this.appsModule.upkeep.run(sessionId, req, signal),
       housekeepingRequest: (sessionId, req) => this.archive.housekeepingFlow.run(sessionId, req),
       handoff: (callerId, target, opts, signal) => this.handoffs.handoffFlow.handoff(callerId, target, opts, signal),
       handoffRefused: (...a) => this.handoffs.refused(...a),

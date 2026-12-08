@@ -18,11 +18,9 @@ export type AppCallTexts = {
   appCardWithdrawn: string
   /** A hop for a linked host's session whose host does not answer the ask (an older build) */
   appLinkedCannotAsk: string
-  runNeedsId: string
   /** `seconds`: unknown for a run on a linked host */
   runRunning(runId: string, seconds?: number): string
   runFinished(runId: string, status: string, durationMs?: number): string
-  runUnknown(runId: string): string
   /** A run whose result is no longer kept: its status from the app's run log */
   runLogged(runId: string, status: string, error: string | null): string
   /** An app call that ended with no result of the app's: cancelled, refused or failed */

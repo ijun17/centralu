@@ -13,16 +13,16 @@ import type { LinkedApproveParams, LinkedApproveResult } from '@cc/protocol'
 import { linkedRunStatus, runsNotHere, standIns, type GivenApp } from './linked-session-apps.js'
 import { failure, toResult, type AppCallTexts } from './app-results.js'
 import { raceTimeout, withTimeout } from '../timing.js'
-import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from './app-call-bounds.js'
+import { DETACHED_KEEP_MS, RUN_NEEDS_ID, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS, unknownRun } from './app-call-bounds.js'
 
 /**
  * Attaches external apps to a session (M4 A-5) — **which session gets which app**, and the path a session's agent calls an app
  * through, are both decided once, here. The adapter does not know this decision. It attaches the list it is given in its own
  * way (Claude through an in-process proxy server, Codex through a stdio bridge), and every call goes through `call`. `call`
  * invokes the runtime's single path (`ExternalApps.call`) with the caller `{ kind: 'session' }` so a call made by an agent
- * passes the same visibility check, gets the same run id and is recorded as one made by the UI is (A-4, A-6). The one door the
- * core knows about external apps through is `apps/external/runtime.ts` (`host-core-blind-to-apps`). This file uses only that
- * door too.
+ * passes the same visibility check, gets the same run id and is recorded as one made by the UI is (A-4, A-6). The rest of the
+ * host knows external apps only through apps' front door (`host-core-blind-to-apps`); that door is for files outside apps, and
+ * this file, inside apps, is the module's own.
  */
 
 /** The shape of a session needed to decide which apps to attach — this is the whole of what decision 4 sees */
@@ -186,7 +186,7 @@ export class SessionAppsHub {
       /** The words of a call's refusals (tools/app-call-texts.ts) */
       texts: AppCallTexts
       /** The host's `run_status` tool, added to every app's list (tools/app-call-texts.ts `RUN_STATUS_SPEC`) */
-      runStatus: AppToolSpec
+      runStatus: Omit<AppToolSpec, 'name'>
       toolListWaitMs?: number
       callJoinWaitMs?: number
       onDemand?: OnDemandApps
@@ -765,7 +765,7 @@ class Attachment implements SessionAppAttachment {
   private async runStatus(hit: Hit, args: Record<string, unknown>): Promise<AppToolResult> {
     const runId = typeof args.run_id === 'string' ? args.run_id.trim() : ''
     const texts = this.hub.opts.texts
-    if (!runId) return failure(texts.runNeedsId)
+    if (!runId) return failure(RUN_NEEDS_ID)
     const d = this.hub.detached.get(detachedKey(this.session.id, runId))
     const linked = LinkedApps.owns(hit.ref) ? this.hub.opts.linked : undefined
     // A run on a linked host whose call lost its link (#1938): its outcome is that host's to say
@@ -788,7 +788,7 @@ class Attachment implements SessionAppAttachment {
       }
     }
     const row = linked ? undefined : this.hub.rt.runs(hit.ref, 500).find((r) => r.id === runId && r.callerKind === 'session' && r.callerSessionId === this.session.id)
-    if (!row) return failure(texts.runUnknown(runId))
+    if (!row) return failure(unknownRun(runId))
     return {
       content: [{ type: 'text', text: texts.runLogged(runId, row.status, row.error ?? null) }],
       isError: row.status !== 'ok' && row.status !== 'running',
@@ -920,9 +920,9 @@ function stable(v: unknown): string {
   return JSON.stringify(v) ?? 'null'
 }
 
-/** Adds the host's `run_status` to an app's tool list — an app tool with the same name is hidden */
-function withRunStatus(tools: AppToolSpec[], spec: AppToolSpec): AppToolSpec[] {
-  return [...tools.filter((t) => t.name !== RUN_STATUS_TOOL), spec]
+/** Adds the host's `run_status` to an app's tool list, under its name here — an app tool with the same name is hidden */
+function withRunStatus(tools: AppToolSpec[], spec: Omit<AppToolSpec, 'name'>): AppToolSpec[] {
+  return [...tools.filter((t) => t.name !== RUN_STATUS_TOOL), { name: RUN_STATUS_TOOL, ...spec }]
 }
 
 /** A runtime tool (MCP `Tool`) → the shape exposed to a session. outputSchema is dropped (see below) */

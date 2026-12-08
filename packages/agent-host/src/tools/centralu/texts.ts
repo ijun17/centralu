@@ -1,7 +1,7 @@
 import type { HousekeepingTexts } from '../../sessions/archive/index.js'
 import type { TrustTexts } from '../../projects/port.js'
 import { cardDenied, cardWithdrawn } from '../../kernel/tool-answers.js'
-import type { AppUpkeepTexts } from '../../apps/app-upkeep-flow.js'
+import type { AppUpkeepTexts } from '../../apps/port.js'
 import { APP_TRUST_TEXTS, APP_UPKEEP_TEXTS } from './app-texts.js'
 import type { PreferencesTexts } from '../../sessions/preferences-flow.js'
 import { PREFERENCES_TEXTS } from './preference-texts.js'

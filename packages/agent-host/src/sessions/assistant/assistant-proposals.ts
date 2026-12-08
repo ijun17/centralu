@@ -1,8 +1,7 @@
 import { errorMessage } from '@cc/protocol'
 import type { CentraluTools, ProposalAnswer } from '../../adapters/contract.js'
-import type { ExternalApps } from '../../apps/external/runtime.js'
+import type { ExternalApps, HostApps } from '../../apps/port.js'
 import type { SettingsRecords } from '../../dev-services/store/settings.js'
-import { proposedMcpServerNameError } from '../../apps/contract.js'
 import { readJsonObjects } from '../../kernel/json.js'
 
 /** One line of app description — within the manifest's cap (2000 characters), so a long command
@@ -58,6 +57,7 @@ export class AssistantProposals {
     private readonly store: Pick<SettingsRecords, 'appSetting' | 'setAppSetting' | 'deleteAppSetting' | 'list'>,
     /** The external app runtime, or undefined on a host without one */
     private readonly apps: () => ExternalApps | undefined,
+    private readonly proposedMcpServerNameError: HostApps['proposedMcpServerNameError'],
     /**
      * Called after a proposal list changed (a proposal saved, approved or dismissed), once the change is saved.
      * The host turns it into the `assistant_proposals_changed` event, so a screen re-reads after the write, not
@@ -88,7 +88,7 @@ export class AssistantProposals {
      * checked — the same letters carry a different weight. An `app-` prefix is blocked right here,
      * since that namespace belongs to external apps (M4 A-5, proposedMcpServerNameError).
      */
-    const nameError = proposedMcpServerNameError(spec.name)
+    const nameError = this.proposedMcpServerNameError(spec.name)
     if (nameError) return { ok: false, refused: { why: 'serverName', error: nameError } }
     // Once approved, it becomes the user-folder app `<name>` (M4 A-7): it cannot take an existing user app's id either. Overwriting one is exactly swapping out a command
     if (this.userAppExists(spec.name)) return { ok: false, refused: { why: 'installed', name: spec.name } }

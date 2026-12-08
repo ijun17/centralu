@@ -34,7 +34,7 @@ export const MODULES = [
   { id: 'projects', home: 'src/projects/', testDoor: ['src/projects/projects.test-helpers.ts'] },
   { id: 'projects/workspace', home: 'src/projects/workspace/' },
   { id: 'mail', home: 'src/mail/', testDoor: ['src/mail/mail.test-helpers.ts'] },
-  { id: 'apps', home: 'src/apps/', also: ['app-runtime/src/'] },
+  { id: 'apps', home: 'src/apps/', also: ['app-runtime/src/'], testDoor: ['src/apps/apps.test-helpers.ts', 'src/apps/apps-across.test-helpers.ts', 'src/apps/session-apps.test-helpers.ts', 'src/apps/external/app-template.test-helpers.ts', 'src/apps/external/test-helpers.ts', 'src/apps/external/zip.test-helpers.ts'] },
   { id: 'machines', home: 'src/machines/', files: ['src/links/autostart.ts', 'src/links/dev-build.ts', 'src/links/hub-auto.ts', 'src/links/install.ts', 'src/links/linked-machine-ops.ts', 'src/links/links-registry.ts', 'src/links/remote-dev.ts', 'src/links/remote-install.mjs', 'src/links/ssh-config.ts', 'src/links/update.ts', 'src/rpc/machines/rpc.ts', 'src/sessions/machine-flow.ts', 'src/this-machine.ts'] },
   { id: 'preferences', home: 'src/preferences/', files: ['src/links/hub-settings.ts', 'src/rpc/preferences/rpc.ts', 'src/sessions/opened-settings.ts', 'src/sessions/preferences-coverage.ts', 'src/sessions/preferences-flow.ts', 'src/sessions/ui-preferences.ts', 'src/themes.ts'] },
   { id: 'updates', home: 'src/updates/', files: ['src/agent-versions.ts', 'src/keeper-control.ts', 'src/keeper-link.ts', 'src/lifecycle/update-ended.ts', 'src/lifecycle/update-resume.ts', 'src/lifecycle/update-stopped.ts', 'src/rpc/updates/rpc.ts', 'src/sessions/updates-asked.ts', 'src/update-apply.ts', 'src/update-switches.ts', 'src/updates-machine.ts', 'src/updates.ts'] },
@@ -47,7 +47,7 @@ export const MODULES = [
 ]
 
 /** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */
-export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail']
+export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps']
 
 /**
  * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; one with `to`, its

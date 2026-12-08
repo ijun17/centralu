@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ExternalApps } from '../../apps/external/runtime.js'
+import type { ExternalApps } from '../../apps/port.js'
 import { AssistantProposals } from './assistant-proposals.js'
 import { listSetting } from '../../dev-services/store/settings.js'
 import type { Obj } from '../../kernel/json-value.js'
+import { proposedMcpServerNameError } from '../../apps/apps.test-helpers.js'
 
 /** The three lists in app_settings, as another build or a hand edit may have left them (#384) */
 function withRows(rows: Record<string, string>, changed: () => void = () => {}, apps?: Pick<ExternalApps, 'installUserApp' | 'list'>) {
@@ -12,7 +13,7 @@ function withRows(rows: Record<string, string>, changed: () => void = () => {}, 
     deleteAppSetting: (k: string) => void delete rows[k],
   }
   const store = { ...access, list: <T extends object>(key: string, has: (x: Obj) => boolean) => listSetting<T>(access, key, has) }
-  return { proposals: new AssistantProposals(store, () => apps as ExternalApps | undefined, changed), rows }
+  return { proposals: new AssistantProposals(store, () => apps as ExternalApps | undefined, proposedMcpServerNameError, changed), rows }
 }
 
 describe('assistant proposals read from a row another build wrote', () => {

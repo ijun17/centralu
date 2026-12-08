@@ -1,7 +1,7 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
 import type { AskChange, LevelsAllowed } from '../sessions/port.js'
-import { findApp, onMachine, type LookupTexts } from '../apps/app-lookup.js'
+import type { LookupTexts, HostApps } from '../apps/port.js'
 import { findProject, readProjects, type Projects } from './project-find.js'
 import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { plainQuoted } from '../kernel/tool-answers.js'
@@ -48,7 +48,12 @@ export type TrustTexts = LookupTexts & {
 }
 
 /** What the trust commands reach of the session manager: its cards, and the words of their answers */
-export type TrustFlowHost = { readonly askChange: AskChange; readonly levelsAllowed: LevelsAllowed; readonly trustTexts: TrustTexts }
+export type TrustFlowHost = {
+  readonly askChange: AskChange
+  readonly levelsAllowed: LevelsAllowed
+  readonly trustTexts: TrustTexts
+  readonly appsModule: Pick<HostApps, 'findApp' | 'onMachine'>
+}
 
 /** A folder, quoted and escaped but not cut: the end of a path is what tells two projects apart */
 
@@ -264,7 +269,7 @@ export class TrustFlow {
     const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
     let pool = apps
     if (named?.trim()) {
-      const found = findApp(apps, all, named, project, this.texts, findProject)
+      const found = this.host.appsModule.findApp(apps, all, named, project, this.texts, findProject)
       if ('error' in found) return { ok: false, error: found.error }
       pool = [found.app]
     } else if (project?.trim()) {
@@ -273,7 +278,7 @@ export class TrustFlow {
       pool = apps.filter((a) => a.projectId === found.project.id && (a.machine ?? null) === (found.project.machine ?? null))
     }
     const listed: AppGrants[] = []
-    for (const app of pool.slice(0, GRANT_ROWS)) listed.push({ app, answers: await callWindow(rpc, 'apps.permissions', { appId: app.appId, projectId: app.projectId, ...onMachine(app) }).catch(() => null) })
+    for (const app of pool.slice(0, GRANT_ROWS)) listed.push({ app, answers: await callWindow(rpc, 'apps.permissions', { appId: app.appId, projectId: app.projectId, ...this.host.appsModule.onMachine(app) }).catch(() => null) })
     return { ok: true, text: this.texts.grants({ apps: listed, more: Math.max(0, pool.length - GRANT_ROWS), all }) }
   }
 
@@ -286,7 +291,7 @@ export class TrustFlow {
     if ('error' in found) return { ok: false, error: found.error }
     const { a, all, label } = found
     const remembered = async () =>
-      (await callWindow(rpc, 'apps.permissions', { appId: a.appId, projectId: a.projectId, ...onMachine(a) })).find((p) => p.capability === capability.trim())
+      (await callWindow(rpc, 'apps.permissions', { appId: a.appId, projectId: a.projectId, ...this.host.appsModule.onMachine(a) })).find((p) => p.capability === capability.trim())
     const answer = await remembered()
     if (!answer) return { ok: false, error: this.texts.noAnswer(label, capability.trim()) }
     if (answer.decision !== 'allow') {
@@ -297,14 +302,14 @@ export class TrustFlow {
       const refused = await this.ask(caller, question, signal, 'forgotten')
       if (refused) return { ok: false, error: refused }
     }
-    await callWindow(rpc, 'apps.forgetPermission', { appId: a.appId, projectId: a.projectId, capability: answer.capability, ...onMachine(a) })
+    await callWindow(rpc, 'apps.forgetPermission', { appId: a.appId, projectId: a.projectId, capability: answer.capability, ...this.host.appsModule.onMachine(a) })
     return { ok: true, text: this.texts.forgot(label, answer) }
   }
 
   /** The app a caller names, with the projects it was found among and its label */
   private async namedApp(rpc: WindowRpc, named: string, project: string | undefined): Promise<{ error: string } | { a: ExternalAppInfo; all: Projects; label: string }> {
     const [apps, all] = await Promise.all([callWindow(rpc, 'apps.list', {}), readProjects(rpc)])
-    const found = findApp(apps, all, named, project, this.texts, findProject)
+    const found = this.host.appsModule.findApp(apps, all, named, project, this.texts, findProject)
     return 'error' in found ? found : { a: found.app, all, label: appPlaceLabel(found.app, all) }
   }
 

@@ -1,6 +1,6 @@
 import { HIDDEN_CHARS, SessionId, type RpcResult, type SessionInfo } from '@cc/protocol'
 import type { HousekeepingRequest } from '../../adapters/contract.js'
-import type { LookupTexts } from '../../apps/app-lookup.js'
+import type { LookupTexts } from '../../apps/port.js'
 import type { SessionProjects } from '../../projects/port.js'
 import { projectPlace } from '../../kernel/place-labels.js'
 import { callWindow, issuesOf, type WindowRpc, withWindow } from '../window-rpc.js'

@@ -1,19 +1,15 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { appGuide } from './app-guide.js'
-import { namedApp } from '../apps/session-apps.js'
-import { RUN_STATUS_TOOL } from '../apps/app-call-bounds.js'
 import { appToolsText, counted, toolOutputOf } from '../kernel/tool-answers.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolDone, quote, toolRefusal, wordsRefused } from './answer.js'
 import { call } from '../kernel/call-shape.js'
-import { appPlaces, insideProjectRefusal, offRefusal } from '../apps/external/runtime.js'
-import type { NotAttachable } from '../apps/app-access.js'
+import type { NotAttachable } from '../apps/port.js'
 import type { ToolContext } from './context.js'
 import type { AppChecked } from '../sessions/port.js'
 import { find, givenWords, wordsTooLong } from '../kernel/find.js'
-import { appsNotAsked } from '../apps/linked-apps.js'
 
 const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('app', action, args)
 
@@ -25,12 +21,12 @@ async function findApps(args: { words?: string | string[]; app?: string }, ctx: 
   await live?.ready?.()
   const own = live?.current() ?? []
   if (args.app) {
-    const reached = namedApp(own, args.app) ?? (await attached(args.app, ctx))
+    const reached = ctx.appsModule.namedApp(own, args.app) ?? (await attached(args.app, ctx))
     const entry = reached && !('error' in reached) ? reached : undefined
     if (!entry || !live) return unusable('found', args.app, reached, ctx)
     const tools = await live.tools(entry.server)
     const help = tools.find((t) => t.name === 'help')
-    const here = namedApp(own, args.app) ? ' (this project)' : ''
+    const here = ctx.appsModule.namedApp(own, args.app) ? ' (this project)' : ''
     return toolDone(`${entry.name}${here}, ${tools.length} tools.${help ? ' It has a help tool: call it first for which tool does what.' : ''}\n${appToolsText(entry.name, tools)}`, {
       next: `${appCall('call', { app: entry.name, tool: help ? 'help' : '…' })}.`,
     })
@@ -42,17 +38,17 @@ async function findApps(args: { words?: string | string[]; app?: string }, ctx: 
     ...others.map((a) => ({ name: a.ref, what: [a.name, a.description].filter(Boolean).join(': '), where: a.project === null ? "the person's own" : `project ${a.project}${a.machine ? ` on ${a.machine}` : ''}` })),
   ]
   const listed = find(words, rows, (r) => [r.name, r.what, r.where])
-  const away = more.ok ? (more.away ?? []).map((m) => `${trustedJsonText(m.name)} ${appsNotAsked(m.why)}.`) : [more.error]
+  const away = more.ok ? (more.away ?? []).map((m) => `${trustedJsonText(m.name)} ${ctx.appsModule.appsNotAsked(m.why)}.`) : [more.error]
   const [first] = listed
   if (!first) return toolDone(['No app matches.', ...away].join('\n'), { next: `${appCall('guide')} says how to build one.` })
   return toolDone([...listed.map((r) => `- ${r.name} (${r.where}): ${trustedJsonText(r.what)}`), ...away].join('\n'), { next: `${appCall('find', { app: first.name })} lists its tools.` })
 }
 
 /** Why an app cannot be attached to the caller */
-function notAttachableText(n: NotAttachable): string {
+function notAttachableText(n: NotAttachable, ctx: ToolContext): string {
   switch (n.why) {
     case 'off':
-      return offRefusal(n.ref)
+      return ctx.appsModule.offRefusal(n.ref)
     case 'own':
       return `${n.ref} is this project's own app; it is attached already when the project is trusted.`
     case 'untrusted':
@@ -60,7 +56,7 @@ function notAttachableText(n: NotAttachable): string {
     case 'cannotRun':
       return `${n.ref} cannot run now (${n.status}${n.error !== null ? `: ${n.error}` : ''}).`
     case 'insideProject':
-      return insideProjectRefusal(n.ref)
+      return ctx.appsModule.insideProjectRefusal(n.ref)
     case 'other':
       return `${n.ref} cannot be attached to this session.`
   }
@@ -70,9 +66,9 @@ function notAttachableText(n: NotAttachable): string {
 async function attached(app: string, ctx: ToolContext) {
   const r = await ctx.apps.reach(ctx.sessionId, app)
   // The host's reason (not trusted, inside its project, refused by the person) is the one the caller is told
-  if (!r.ok) return 'unknown' in r ? undefined : { error: 'notAttachable' in r ? notAttachableText(r.notAttachable) : r.error }
+  if (!r.ok) return 'unknown' in r ? undefined : { error: 'notAttachable' in r ? notAttachableText(r.notAttachable, ctx) : r.error }
   const now = ctx.apps.live(ctx.sessionId)?.current() ?? []
-  return namedApp(now, app) ?? now.find((a) => a.server === r.server)
+  return ctx.appsModule.namedApp(now, app) ?? now.find((a) => a.server === r.server)
 }
 
 /**
@@ -89,19 +85,19 @@ async function unusable(verb: string, app: string, reached: { error: string } | 
 }
 
 /** A call past its bound, left running (session-apps.ts): its run id and the run_status call that gives its result */
-const stillRunningText = (waitMs: number, app: string, runId: string) =>
+const stillRunningText = (waitMs: number, app: string, runId: string, runStatusTool: string) =>
   `This call is still running (past ${Math.round(waitMs / 1000)} s). Run id: ${runId}\n` +
-  `The call has not stopped and carries on. Do not call it again: ${appCall('call', { app, tool: RUN_STATUS_TOOL, input: { run_id: runId } })} gives its result.`
+  `The call has not stopped and carries on. Do not call it again: ${appCall('call', { app, tool: runStatusTool, input: { run_id: runId } })} gives its result.`
 
 async function callApp(args: { app: string; tool: string; input?: Record<string, unknown> }, ctx: ToolContext): Promise<ToolOutput> {
   const live = ctx.apps.live(ctx.sessionId)
   await live?.ready?.()
-  const reached = namedApp(live?.current() ?? [], args.app) ?? (await attached(args.app, ctx))
+  const reached = ctx.appsModule.namedApp(live?.current() ?? [], args.app) ?? (await attached(args.app, ctx))
   const entry = reached && !('error' in reached) ? reached : undefined
   if (!entry || !live) return unusable('called', args.app, reached, ctx)
   const out = toolOutputOf(await live.call(entry.server, args.tool, args.input ?? {}, { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.callId ? { callId: ctx.callId } : {}), ...(ctx.waitMs ? { waitMs: ctx.waitMs } : {}) }))
   const runId = out.structuredContent?.status === 'running' ? out.structuredContent.runId : undefined
-  const still = typeof runId === 'string' && ctx.waitMs ? stillRunningText(ctx.waitMs, entry.name, runId) : null
+  const still = typeof runId === 'string' && ctx.waitMs ? stillRunningText(ctx.waitMs, entry.name, runId, ctx.appsModule.RUN_STATUS_TOOL) : null
   const r = still === null ? out : { ...out, text: still, content: [{ type: 'text', text: still }] }
   const from = quote(r.text, entry.name)
   return { ...r, text: from, ...(r.content ? { content: [{ type: 'text', text: from.split('\n')[0] }, ...r.content] } : {}) }
@@ -142,7 +138,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     name: 'guide',
     summary: 'how to build or change an app. Read it before you do.',
     args: z.object({}),
-    run: (_a, ctx) => ({ text: appGuide(ctx.guide(), appPlaces()) }),
+    run: (_a, ctx) => ({ text: appGuide(ctx.guide(), ctx.appsModule.appPlaces()) }),
   }),
   action({
     name: 'check',

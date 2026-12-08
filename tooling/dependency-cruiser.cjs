@@ -195,13 +195,12 @@ module.exports = {
     },
     {
       name: 'host-core-blind-to-apps',
-      comment: 'All the host core can take from the external app runtime is its door (#81, M4 A).',
+      comment: 'Nothing outside apps reaches the external app runtime (#81, M4 A).',
       severity: 'error',
-      from: { path: '^packages/agent-host/src', pathNot: [APP_RUNTIME, APP_CONTRACT, TEST] },
-      // external/runtime.ts is the **one and only door** the external app runtime opens into
-      // the core — discovery, processes and brokering behind it are unknown to the core. The contract is the core's to take;
-      // the rest of apps is reached through its module's front door (module-front-door)
-      to: { path: APP_RUNTIME, pathNot: ['^packages/agent-host/src/apps/external/runtime\\.ts$'] },
+      // Discovery, processes and brokering are unknown to the rest of the host: it takes the runtime, and the contract, through
+      // apps' front door (module-front-door), which apps/port.ts and apps/index.ts open onto apps/external/runtime.ts
+      from: { path: '^packages/agent-host/src', pathNot: ['^packages/agent-host/src/apps/', TEST] },
+      to: { path: APP_RUNTIME },
     },
     {
       name: 'core-no-io',

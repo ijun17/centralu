@@ -13,7 +13,7 @@
  * too), and tool names left in the hand-written text are checked against it by app-guide.test.ts.
  */
 
-import type { AppPlaces } from '../apps/external/runtime.js'
+import type { AppPlaces } from '../apps/port.js'
 
 const APP_GUIDE_TOPICS =['overview', 'sessions', 'assistant', 'apps', 'approvals', 'settings', 'updates'] as const
 type AppGuideTopic = (typeof APP_GUIDE_TOPICS)[number]

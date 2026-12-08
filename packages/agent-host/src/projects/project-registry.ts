@@ -5,7 +5,7 @@ import { gitSummary } from '../dev-services/git.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import type { Store } from '../dev-services/store.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import { atAdoptedFolder } from '../apps/user-app-adoption.js'
+import type { HostApps } from '../apps/port.js'
 import { assistantHome } from '../data-dir.js'
 
 /** The project-trust gate's refusal, which the MCP module words (`REGISTRY_TEXTS`, tools/project-texts.ts) */
@@ -34,6 +34,8 @@ export type ProjectRegistryHost = {
   /** `ToolRegistry.firstTool`, typed here: tool-registry.ts imports back into this file */
   firstTool: (preferred?: ToolName | null) => ToolName | null
   readonly registryTexts: ProjectRegistryTexts
+  /** Apps' rule on a folder of the user folder registered in place (#1141) */
+  readonly appsModule: Pick<HostApps, 'atAdoptedFolder'>
   /** Root under which worktrees are created, one of "our own folders" (`folderRoots`) */
   readonly worktreeRoot: string
   /** Merge detection (#69, merge-checks.ts), started without waiting for it */
@@ -121,7 +123,7 @@ export class ProjectRegistry {
       worktreeSetup: this.host.store.projects.worktreeSetup(id),
       // A folder of the user folder registered in place (#1141), or a project added again at one: deleting the project moves the
       // folder to app-trash/ (#1204, #1301)
-      ...(adopted.projects.has(id) || atAdoptedFolder(path, adopted.folders) ? { fromUserFolder: true } : {}),
+      ...(adopted.projects.has(id) || this.host.appsModule.atAdoptedFolder(path, adopted.folders) ? { fromUserFolder: true } : {}),
       // Manager slot and trunk (#76). Treated as absent if the pointed-to session does not exist or
       // is archived — so the screen never navigates to a ghost slot, this side (which knows about
       // sessions) does the check

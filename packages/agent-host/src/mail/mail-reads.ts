@@ -4,7 +4,7 @@ import type { MailReach } from './reach.js'
 import { shortId } from '../kernel/session-ref.js'
 import { find } from '../kernel/find.js'
 import { MailRefused, type ReaderMail, type MailRead, type MailView } from './port.js'
-import type { AppRef } from '../apps/external/runtime.js'
+import type { AppRef } from '../apps/port.js'
 
 /** `find`'s filters, as the mailbox reads them: `party` an address, `since` a time */
 export type MailQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; party?: string }
