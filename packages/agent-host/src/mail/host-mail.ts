@@ -4,7 +4,7 @@ import type { SessionAppWiring, SessionRecord, SessionTable, StopWhy } from '../
 import type { SessionRemote } from '../sessions/remote/port.js'
 import type { SessionProjects } from '../projects/port.js'
 import type { Store } from '../dev-services/store.js'
-import type { MailHooks, MailSessionsView } from '../sessions/mail-sessions.js'
+import type { MailHooks, MailSessionsView } from './mail-sessions.js'
 import { PERSON, appAddress, parseAddress, sessionAddress } from '../kernel/address.js'
 import { notice } from '../kernel/notice.js'
 import { MailDelivery, type MailDeliveryOptions, type MailSessions } from './delivery.js'

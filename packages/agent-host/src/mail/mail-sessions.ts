@@ -1,15 +1,15 @@
-import type { AgentTools, SessionCore, SessionEvents, StopWhy } from './port.js'
+import type { AgentTools, SessionCore, SessionEvents, StopWhy } from '../sessions/port.js'
 import type { SessionInfo } from '@cc/protocol'
 import type { BusyAnswer } from '../adapters/contract.js'
 import { cardOrTurn, errorMessage } from '@cc/protocol'
-import type { MailSessions, ReceiverState } from '../mail/delivery.js'
-import type { HandedOverMessage } from '../mail/handoff.js'
-import type { MailPort } from '../mail/port.js'
-import type { AppAnswers, AppMail } from '../mail/mail-reads.js'
+import type { MailSessions, ReceiverState } from './delivery.js'
+import type { HandedOverMessage } from './handoff.js'
+import type { MailPort } from './port.js'
+import type { AppAnswers, AppMail } from './mail-reads.js'
 import type { AppRef } from '../apps/external/runtime.js'
 import type { HandOverScope } from '../dev-services/store/mailbox.js'
-import type { LinkedMail } from '../mail/across-core.js'
-import type { SessionContext } from './context/port.js'
+import type { LinkedMail } from './across-core.js'
+import type { SessionContext } from '../sessions/context/port.js'
 
 /** What the mailbox hears from the manager (#1347): a session gone or stopped, a session that may now take mail, a turn that ended */
 export type MailHooks = {

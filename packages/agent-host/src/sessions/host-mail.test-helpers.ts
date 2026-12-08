@@ -9,7 +9,7 @@ import { sessionAddress } from '../kernel/address.js'
 import type { MailDeliveryOptions } from '../mail/delivery.js'
 import { hostMail, mailSessionsOf, type HostMail } from '../mail/host-mail.js'
 import type { SessionManager } from './manager.js'
-import type { MailHooks } from './mail-sessions.js'
+import type { MailHooks } from '../mail/mail-sessions.js'
 
 export const MAIL_HOST = 'hub-aaaaaaaa'
 /** A session's mail address on the test host */

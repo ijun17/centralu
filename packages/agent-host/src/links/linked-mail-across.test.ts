@@ -4,7 +4,7 @@ import { C1, H1, W1, hubHost, machineHost, remoteChild } from './reverse-link.te
 import { startedByHubKey } from './starting-hub.js'
 import { sessionAddress } from '../kernel/address.js'
 import { MailAcross } from '../mail/across.js'
-import { mailPeers } from './mail-peers.js'
+import { mailPeers } from '../mail/mail-peers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**

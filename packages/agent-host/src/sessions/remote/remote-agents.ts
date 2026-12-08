@@ -9,7 +9,7 @@ import type { SessionCore } from '../session-core.js'
 import type { UiPreferenceStore } from '../ui-preferences.js'
 import type { StartOpts, StartPlace } from '../ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
-import type { MailSessionsView } from '../mail-sessions.js'
+import type { MailSessionsView } from '../../mail/mail-sessions.js'
 
 /** The task as one line on a card; past `max` characters it says how much there is in all (#838) */
 function cardTask(task: string, max = 160): string {

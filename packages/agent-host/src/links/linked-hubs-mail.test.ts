@@ -6,7 +6,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { startingHub } from './starting-hub.js'
 import { peerAnswer, rpcError } from '../kernel/rpc-error.js'
 import { MailAcross } from '../mail/across.js'
-import { mailPeers } from './mail-peers.js'
+import { mailPeers } from '../mail/mail-peers.js'
 
 /**
  * The machine's side of `hub.mail` (#2067 item 1, docs/plans/linked-mail.md §3): which hubs it keeps for mail, and what

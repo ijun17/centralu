@@ -29,7 +29,7 @@ import { TOKEN, cleanups, folder, lineFor as worldLine, nothingOwed, runCleanups
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { LinkedHubs } from './linked-hubs.js'
 import { hubSelfId } from './self-id.js'
-import { mailPeers } from './mail-peers.js'
+import { mailPeers } from '../mail/mail-peers.js'
 import { reverseTable } from './reverse-link.test-helpers.js'
 import { recordStartingHub } from './starting-hub.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'

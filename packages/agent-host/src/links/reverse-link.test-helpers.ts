@@ -19,7 +19,7 @@ import { ScriptedAdapter, scriptedAdapters } from './scripted-agent.test-helpers
 import { TOKEN, cleanups, folder, lineFor, seedSession } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { fixtureGit, namedFolder } from '../temp-dir.test-helpers.js'
-import { mailPeers } from './mail-peers.js'
+import { mailPeers } from '../mail/mail-peers.js'
 import type { HostMail } from '../mail/host-mail.js'
 import { MailPerson, personSessions } from '../mail/person.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'

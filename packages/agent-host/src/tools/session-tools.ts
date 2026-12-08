@@ -1,4 +1,4 @@
-import type { MailSessionsView } from '../sessions/mail-sessions.js'
+import type { MailSessionsView } from '../mail/mail-sessions.js'
 import type { UiPreferenceStore } from '../sessions/ui-preferences.js'
 import type { AgentTools, AppsPort, LevelsAllowed, SessionCore, SessionsPort } from '../sessions/port.js'
 import { isAssistantKind, type SessionInfo } from '@cc/protocol'

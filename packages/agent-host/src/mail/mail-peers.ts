@@ -1,14 +1,14 @@
 import { BackgroundTask } from '@cc/protocol'
 import { z } from 'zod'
-import { NOT_REACHABLE } from './machine-reach.js'
+import { NOT_REACHABLE } from '../links/machine-reach.js'
 import { isObj } from '../kernel/json-value.js'
 import { sessionAddress } from '../kernel/address.js'
-import type { AcrossPeers } from '../mail/across-core.js'
-import { entryOf, type FoundEntry } from '../mail/find.js'
-import { startingHub } from './starting-hub.js'
-import { awayFact } from './machine-reach.js'
-import type { LinkedHubs } from './linked-hubs.js'
-import { onMachine } from './qualifier.js'
+import type { AcrossPeers } from './across-core.js'
+import { entryOf, type FoundEntry } from './find.js'
+import { startingHub } from '../links/starting-hub.js'
+import { awayFact } from '../links/machine-reach.js'
+import type { LinkedHubs } from '../links/linked-hubs.js'
+import { onMachine } from '../links/qualifier.js'
 
 /**
  * What mail across linked machines reaches (#2067 items 2 and 3, `MailAcross.usePeers`), wired one way for main.ts and

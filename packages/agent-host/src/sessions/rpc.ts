@@ -18,7 +18,7 @@ import type { SessionSettings } from './session-settings.js'
 import type { SessionStarts } from './session-start.js'
 import type { TurnContinue } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
-import type { MailSessionsView } from './mail-sessions.js'
+import type { MailSessionsView } from '../mail/mail-sessions.js'
 import type { SessionRemote } from './remote/port.js'
 /** What the sessions' handlers are given: each member they call, typed by its owner; the hubs' offers; the sleeper */
 type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
