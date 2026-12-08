@@ -537,7 +537,7 @@
     "packages/agent-host/src/ui-crash-log.test.ts": 0.1,
     "packages/agent-host/src/updates.machine.test.ts": 0.3,
     "packages/agent-host/src/updates/agent-versions.test.ts": 0,
-    "packages/agent-host/src/updates/keeper-control.test.ts": 0,
+    "packages/agent-host/src/transport/keeper-control.test.ts": 0,
     "packages/agent-host/src/updates/keeper-link.test.ts": 0,
     "packages/agent-host/src/updates/update-apply.test.ts": 0.3,
     "packages/agent-host/src/updates/update-ended.test.ts": 0.1,

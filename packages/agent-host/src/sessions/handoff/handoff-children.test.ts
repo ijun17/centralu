@@ -10,10 +10,10 @@ import { Store } from '../../dev-services/store.js'
 import { HostSessionManager } from '../../host-session-manager.js'
 import { Adapter } from '../fake-claude.test-helpers.js'
 import { addressOf, wireHostMail } from '../host-mail.test-helpers.js'
-import type { UpdateResumeFolder } from '../../updates/update-resume.js'
+import type { UpdateResumeFolder } from '../../updates/updates.test-helpers.js'
 import { eventually } from '../../../../../tooling/test-timing.js'
 import { shortId } from '../../kernel/session-ref.js'
-import { memoryUpdateFolder } from '../../updates/update-resume.test-helpers.js'
+import { memoryUpdateFolder } from '../../updates/updates.test-helpers.js'
 
 /**
  * A handoff moves the original session's children to the session that took over (#693): the answers of the tasks the

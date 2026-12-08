@@ -1,7 +1,7 @@
 import type { Readable } from 'node:stream'
-import { bridgeToken } from '../transport/bridge-token.js'
-import { sessionToken } from '../transport/session-token.js'
-import { lineSplitter } from '../transport/json-lines.js'
+import { bridgeToken } from './bridge-token.js'
+import { sessionToken } from './session-token.js'
+import { lineSplitter } from './json-lines.js'
 import { isObj, tryParseJson } from '../kernel/json-value.js'
 
 /**

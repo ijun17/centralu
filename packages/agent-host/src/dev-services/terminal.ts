@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { whichTool } from '../env-path.js'
 import { commandInterpreter, powershell } from '../os.js'
 import { PtySlot, isPtyModule, type PtyModule, type PtyStreamSink, type ShellLaunch } from './pty-slot.js'
-import type { EndedTerminal } from '../updates/update-ended.js'
+import type { EndedTerminal } from '../updates/port.js'
 
 /**
  * The project terminal (M2.7).

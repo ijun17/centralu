@@ -8,7 +8,7 @@ import { wire as wireMachines, type HostMachines, type MachineFlowHost } from '.
 import { wire as wirePreferences, type HostPreferences, type PreferencesFlowHost, type UiPreferenceStore, type UiPreferenceStoreHost } from '../preferences/index.js'
 import { wire as wireProjects, type ProjectCreationHost, type ProjectDeletionHost, type ProjectRegistryHost, type SessionProjects, type TrustFlowHost } from '../projects/index.js'
 import type { WindowRpc } from './window-rpc.js'
-import { UpdatesAsked, type UpdatesAskedHost } from '../updates/updates-asked.js'
+import { wire as wireUpdates, type HostUpdates, type UpdatesAsked, type UpdatesAskedHost } from '../updates/index.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 // The MCP module (design §10), plugged in where the sessions module is built: a session's tools over the ports, and the words of a start's facts
 import { localApps, type LocalPortsHost } from './local-ports.js'
@@ -53,7 +53,7 @@ import type { SessionTexts } from './session-texts.js'
 
 import { Store } from '../dev-services/store.js'
 import { inTurn } from '../idle.js'
-import type { UpdateResumeFolder } from '../updates/update-resume.js'
+import type { UpdateResumeFolder } from '../updates/port.js'
 import type { SystemEnd } from '../lifecycle/system-end.js'
 import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
 import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './handoff/index.js'
@@ -83,7 +83,7 @@ export type ManagerWiring = {
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'> } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'> } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
 
 /**
@@ -144,6 +144,8 @@ export class SessionManager {
   readonly appsModule: HostApps
   /** An agent's update_centralu: check, install and apply, behind its preset and the person's card (updates-asked.ts) */
   readonly updatesAsked: UpdatesAsked
+  /** The updates (updates/): main.ts makes the update service, the apply broker and the agent versions through it */
+  readonly updatesModule: HostUpdates
   /** The screen's preferences and workspace layout (ui-preferences.ts) */
   readonly prefs: UiPreferenceStore
   /** The external app runtime as the sessions meet it: attached apps, on-demand access, the broker (session-app-wiring.ts) */
@@ -241,7 +243,8 @@ export class SessionManager {
     this.apps = new SessionAppWiring(this.parts())
     this.preferences = wirePreferences({ host: this.parts() })
     this.prefs = this.preferences.store
-    this.updatesAsked = new UpdatesAsked(this.parts())
+    this.updatesModule = wireUpdates({ host: this.parts() })
+    this.updatesAsked = this.updatesModule.asked
     this.machines = wireMachines({ host: this.parts() })
     this.appsModule = wireApps({ host: this.parts() })
     this.merges = new MergeChecks(this.parts())
@@ -296,6 +299,7 @@ export class SessionManager {
     this.inputs = new TurnInputs(this.parts())
     this.processes = new SessionProcesses(this.parts())
     this.turnContinue = new TurnContinue({
+      updates: this.updatesModule,
       texts: this.wiring.texts.parts.sessionTexts,
       meta: this.meta,
       writeSession: this.table.writeSession,
@@ -489,6 +493,9 @@ export class SessionManager {
       },
       get preferences() {
         return self.preferences
+      },
+      get updates() {
+        return self.updatesModule
       },
       get apps() {
         return self.apps

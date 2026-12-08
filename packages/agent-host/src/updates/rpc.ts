@@ -1,25 +1,37 @@
 import { declare, type Declaration } from '../rpc/declare.js'
-import type { WholeHostContext } from '../rpc/whole-host.js'
+import type { MachinesPort } from '../machines/port.js'
 import { switchedOn, applyAsks } from '../transport/method-rights.js'
 import { HUB, fields, each, id } from '../links/routes.js'
 import { RpcMethods } from '@cc/protocol'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { AgentVersionService } from './agent-versions.js'
+import type { UpdateApplyBroker } from './update-apply.js'
 import type { UpdateService } from './updates.js'
 
 /** The RPC methods of updates (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
-const requireAgentVersions = (agentVersions: WholeHostContext['agentVersions']): AgentVersionService => {
+/**
+ * What the handlers reach: the agent versions, the update service and an agent's apply, and the links that follow this hub's
+ * version (the services of rpc/whole-host.ts `RpcServices` it names; that file takes the assembly, which builds this module)
+ */
+type UpdatesContext = {
+  agentVersions?: AgentVersionService
+  updates?: UpdateService
+  updateApply?: Pick<UpdateApplyBroker, 'answer' | 'report'>
+  machines?: Pick<MachinesPort, 'followHub'>
+}
+
+const requireAgentVersions = (agentVersions: UpdatesContext['agentVersions']): AgentVersionService => {
   if (!agentVersions) throw rpcError('Agent version checks are unavailable')
   return agentVersions
 }
 
-const requireUpdates = (updates: WholeHostContext['updates']): UpdateService => {
+const requireUpdates = (updates: UpdatesContext['updates']): UpdateService => {
   if (!updates) throw rpcError('Update checks are unavailable')
   return updates
 }
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+export const DECLARATIONS: readonly Declaration<UpdatesContext>[] = [
   declare('agents.versions', {
     rights: 'everyday',
     route: { kind: 'machine' },

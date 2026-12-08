@@ -37,7 +37,7 @@ export const MODULES = [
   { id: 'apps', home: 'src/apps/', also: ['app-runtime/src/'], testDoor: ['src/apps/apps.test-helpers.ts', 'src/apps/apps-across.test-helpers.ts', 'src/apps/session-apps.test-helpers.ts', 'src/apps/external/app-template.test-helpers.ts', 'src/apps/external/test-helpers.ts', 'src/apps/external/zip.test-helpers.ts'] },
   { id: 'machines', home: 'src/machines/', testDoor: ['src/machines/machines.test-helpers.ts'] },
   { id: 'preferences', home: 'src/preferences/', testDoor: ['src/preferences/preferences.test-helpers.ts'] },
-  { id: 'updates', home: 'src/updates/' },
+  { id: 'updates', home: 'src/updates/', testDoor: ['src/updates/updates.test-helpers.ts'] },
   { id: 'usage', home: 'src/usage/', files: ['src/rpc/usage/rpc.ts','src/sessions/cache-cost.ts', 'src/sessions/cache-ledger.ts', 'src/sessions/usage-history.ts', 'src/sessions/usage-recorder.ts'] },
   { id: 'terminal', home: 'src/terminal/', files: ['src/dev-services/broker-pty.ts', 'src/dev-services/commands.ts', 'src/dev-services/pty-broker.mjs', 'src/dev-services/pty-slot.ts', 'src/dev-services/strays.ts', 'src/dev-services/terminal.ts', 'src/rpc/terminal/rpc.ts'] },
   { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/declare.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/routes-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
@@ -47,7 +47,7 @@ export const MODULES = [
 ]
 
 /** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */
-export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps', 'machines', 'preferences']
+export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps', 'machines', 'preferences', 'updates']
 
 /**
  * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; the rest's is a

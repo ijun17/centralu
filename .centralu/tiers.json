@@ -120,7 +120,7 @@
         "packages/agent-host/src/sessions/remote/linked-host.ts",
         "packages/agent-host/src/sessions/remote/linked-reader.test-helpers.ts",
         "packages/agent-host/src/updates/keeper-link.ts",
-        "packages/agent-host/src/updates/keeper-control.ts",
+        "packages/agent-host/src/transport/keeper-control.ts",
         "packages/agent-host/src/lifecycle/**",
         "apps/desktop/src-tauri/keeper/**",
         "packaging/npm/centralu/bin/**",

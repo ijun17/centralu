@@ -14,6 +14,7 @@ agent-host/src/
 ├─ transport/
 │  ├─ server.ts         # ws server, handshake, RPC routing
 │  ├─ event-log.ts      # assigns seq, ring buffer, afterSeq replay (protocol §1)
+│  ├─ keeper-control.ts # the control lines on stdin, and the addresses that outlive a host (lifecycle/front-door.md)
 │  └─ json-lines.ts     # newline-delimited JSON: split at \n only (never readline, which also splits at U+2028), pending requests (#428)
 ├─ adapters/
 │  ├─ contract.ts       # AgentAdapter interface + capability types
@@ -24,13 +25,11 @@ agent-host/src/
 │  └─ codex/            # app-server JSON-RPC client (written here, incl. the stdio bridge)
 ├─ sessions/            # SessionManager and the parts moved out of it: starts, levels, handoff, the session archive (`archive/session-trash.ts`),
 │                       #   session apps (folder-structure.md §1); Centralu's tools are tools/
-├─ apps/external/       # external apps: manifest, discovery, runs, broker, capabilities (apps/README.md)
-├─ views/               # app views: the view host, its CSP, the proxy page, drag relay
-├─ links/               # linked machines (#82): links, the remote client, install and update over ssh
+├─ apps/                # apps: the session side, the app views (the view host, its CSP, the proxy page, drag relay, open views across a stop for an update); external/: manifest, discovery, runs, broker, capabilities (apps/README.md)
+├─ links/               # linked machines (#82): links, the remote client
+├─ machines/            # linked machines: install and update over ssh
 ├─ dev-services/        # git/fs/store, terminals, commands (not dev-only — it is where messages live, store-migrations.md)
-├─ keeper-control.ts    # the control lines on stdin, and the addresses that outlive a host (lifecycle/front-door.md); drain.ts: a stop's wait for calls
-├─ keeper-link.ts       # what the host tells the keeper, and its own build
-├─ view-handover.ts     # open app views across a stop for an update (#280 step 4)
+├─ drain.ts             # a stop's wait for calls
 ├─ log-file.ts          # tees stderr to ~/.centralu/host.log (stdout is reserved, see below)
 ├─ env-path.ts          # PATH augmentation — a GUI app inherits no login-shell PATH
 ├─ stream-text.ts       # text read off a child's stream: a kept tail, lines, decoded as one stream (#428)
@@ -39,9 +38,8 @@ agent-host/src/
 ├─ os.ts                # what differs between OSes, asked by name (architecture.md §2)
 ├─ data-dir.ts          # locating and migrating the data directory
 ├─ idle.ts              # the one rule for "is anything running a person would lose" (#352)
-├─ updates.ts           # update checks, installing, "apply automatically when idle"; update-apply.ts: an agent's apply (#665)
-├─ agent-versions.ts    # moving sessions to a newly installed agent CLI (#297); cli-version.ts finds the version
-└─ themes.ts            # the themes folder (#312)
+├─ updates/             # update checks, installing, "apply automatically when idle"; update-apply.ts: an agent's apply (#665); keeper-link.ts: what the host tells the keeper, and its own build; agent-versions.ts: moving sessions to a newly installed agent CLI (#297)
+└─ preferences/         # this host's preferences, and the themes folder (#312)
 ```
 
 Usage parsing and the Assistant's MCP surface do **not** have their own directories:

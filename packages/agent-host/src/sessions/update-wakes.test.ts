@@ -3,8 +3,7 @@ import { SESSION_TEXTS } from '../tools/session-texts.js'
 import type { AdapterCapabilities, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, ExternalSessionSummary, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { recordUpdateCut, type UpdateResumeFolder } from '../updates/update-resume.js'
-import { memoryUpdateFolder } from '../updates/update-resume.test-helpers.js'
+import { memoryUpdateFolder, recordUpdateCut, updateNote, type UpdateResumeFolder } from '../updates/updates.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { HostSessionManager } from '../host-session-manager.js'
@@ -132,6 +131,7 @@ function engine(n: number) {
   const sent: string[] = []
   const steps: string[] = []
   const engine = new TurnContinue({
+    updates: { updateNote },
     texts: SESSION_TEXTS, meta, writeSession: new SessionTable().writeSession, leaving: () => false, compactTurn: () => false, running: () => true, settings: () => ({ network: true, limit: true }), reachable: async () => true,
     note: () => {}, changed: () => {}, updateStep: (c, step) => void steps.push(`${c.sessionId}:${step}`),
     send: async (id, _note, gate) => {

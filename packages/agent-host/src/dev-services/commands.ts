@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { commandShell, type PtyModule } from './terminal.js'
-import type { EndedRun } from '../updates/update-ended.js'
+import type { EndedRun } from '../updates/port.js'
 import { PtySlot, isPtyModule, type PtyStreamSink } from './pty-slot.js'
 import { KILL_GRACE_MS } from '../os/kill-tree.js'
 

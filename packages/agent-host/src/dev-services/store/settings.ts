@@ -180,6 +180,11 @@ export class SettingsRecords {
     this.db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, value)
   }
 
+  /** A setting that is on or off, as more than one build reads and rewrites it (`flagSetting`) */
+  flag(key: string, byDefault: boolean): { read(): boolean; write(on: boolean): void } {
+    return flagSetting(this, key, byDefault)
+  }
+
   /** A list of objects kept in one row, as more than one build reads and rewrites it (`listSetting`) */
   list<T extends object>(key: string, has: (x: Obj) => boolean): { read(): T[]; write(items: readonly T[]): void } {
     return listSetting<T>(this, key, has)

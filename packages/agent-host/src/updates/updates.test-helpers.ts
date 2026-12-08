@@ -15,3 +15,13 @@ export const TEST_HOST_ENV: Record<string, string> = { CI: '1', [OFFLINE_UPDATES
 export function isolatedUpdateService(publish: (status: UpdateStatus) => void = () => {}, deps: Partial<UpdateMachine> & UpdateServiceOptions = {}): UpdateService {
   return new UpdateService(publish, { ...offlineUpdateMachine, ...deps })
 }
+
+/* What a test outside updates builds or reads of it without a manager: the values its front door gives the host through `wire()` */
+
+export { AgentVersionService } from './agent-versions.js'
+export { UpdateApplyBroker } from './update-apply.js'
+export { recordUpdateCut, UpdateResumeLists, type UpdateResumeFolder } from './update-resume.js'
+export { updateNote } from './update-stopped.js'
+export { hostUpdateService, UpdateService } from './updates.js'
+export { memoryUpdateFolder } from './update-resume.test-helpers.js'
+export { OFFLINE_UPDATES_ENV } from './updates-machine.js'

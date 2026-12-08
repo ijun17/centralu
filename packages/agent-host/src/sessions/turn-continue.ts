@@ -3,7 +3,7 @@ import { errorMessage, type NormalizedEvent, type SessionInfo, type ToolName } f
 import { LIMIT_NOTE, NETWORK_NOTE, RETRY_NOTE } from '../adapters/input-receipts.js'
 import { RATE_LIMITED, RETRY_LATER_REASONS, SERVER_OVERLOADED, type RetryLaterReason } from '../adapters/overloaded.js'
 import { inTurn } from '../idle.js'
-import { updateNote, type Stopped } from '../updates/update-stopped.js'
+import type { HostUpdates, Stopped } from '../updates/port.js'
 import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE } from './interruptions.js'
 import type { SessionTexts } from './session-texts.js'
 import type { SessionCore } from './session-core.js'
@@ -100,6 +100,8 @@ type Probe = { step: number; next: number; out: boolean; failed: number }
 
 /** What the engine reaches of the host */
 export type TurnContinueHost = {
+  /** The words of what an update's stop ended in a session (updates/) */
+  readonly updates: Pick<HostUpdates, 'updateNote'>
   /** The line a held retry's end adds to the turn's error (tools/session-texts.ts) */
   readonly texts: Pick<SessionTexts, 'retryEnded'>
   meta: SessionCore['meta']
@@ -565,7 +567,7 @@ export class TurnContinue {
     this.host.updateStep(w, 'going')
     const live = () => this.updates.get(id) === w && (!w.turn || inTurn(this.host.meta.get(id)?.state ?? 'idle'))
     let handed = false
-    const note = { cause: 'update' as const, text: updateNote(w.turn, w.stopped), line: w.turn ? UPDATE_CONTINUE_LINE : UPDATE_TASKS_LINE, label: 'update' }
+    const note = { cause: 'update' as const, text: this.host.updates.updateNote(w.turn, w.stopped), line: w.turn ? UPDATE_CONTINUE_LINE : UPDATE_TASKS_LINE, label: 'update' }
     try {
       await this.host.send(id, note, {
         live,

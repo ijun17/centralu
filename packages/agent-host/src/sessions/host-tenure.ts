@@ -5,9 +5,7 @@ import { errorMessage } from '@cc/protocol'
 import type { ProjectFiles } from '../projects/workspace/port.js'
 import { cutTurns, inTurn, turnCut } from '../idle.js'
 import { crashedInSystemEnd, cutBySystemEnd, type SystemEnd } from '../lifecycle/system-end.js'
-import type { Ended } from '../updates/update-ended.js'
-import { recordUpdateCut, UpdateResumeLists, type UpdateResumeFolder } from '../updates/update-resume.js'
-import { stoppedAtUpdate, type Stopped } from '../updates/update-stopped.js'
+import type { Ended, HostUpdates, Stopped, UpdateResumeFolder, UpdateResumeLists } from '../updates/port.js'
 import { refusedWith } from '../kernel/rpc-error.js'
 import type { SessionCards } from './cards/index.js'
 import type { SessionRemote } from './remote/port.js'
@@ -35,6 +33,8 @@ export type HostTenureHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit
   Pick<MailSessionsHost, 'events'> & {
     /** What the stops before this start left (the manager's constructor options) */
     readonly keeperOpts: { updateResume?: UpdateResumeFolder; systemEnd?: SystemEnd | null }
+    /** What an update's stop records for the next host, and how this one reads it (updates/) */
+    readonly updates: Pick<HostUpdates, 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>
     readonly apps: SessionAppWiring
     readonly cardRests: Pick<SessionCards['cardRests'], 'restore'>
     readonly remoteAgents: Pick<SessionRemote['remoteAgents'], 'restore'>
@@ -207,7 +207,7 @@ export class HostTenure {
      * as its process ends, and the store's record of them is emptied at the next start. Idle sessions count: a dev server
      * outlives the turn that started it.
      */
-    const stopped = stoppedAtUpdate(sessions, (id, callId) => this.host.store.messages.toolCallInput(id, callId), woken.flatMap((w) => (w.stopped ? [w.stopped] : [])))
+    const stopped = this.host.updates.stoppedAtUpdate(sessions, (id, callId) => this.host.store.messages.toolCallInput(id, callId), woken.flatMap((w) => (w.stopped ? [w.stopped] : [])))
     // The messages in progress are written as they stand — a shutdown must not swallow the last two seconds (#66).
     // Written, not closed: the supervisor may kill the host before the processes are down
     for (const [id, run] of this.host.record.streams) this.host.record.flushStream(id, run)
@@ -223,7 +223,7 @@ export class HostTenure {
     if ((cut.length || stopped.length) && this.host.keeperOpts.updateResume) {
       // One mark for both, read now: the processes are down and their last rows written, which the next start's reading must find
       const mark = (id: string) => this.host.store.messages.nextSeq(id) - 1
-      recordUpdateCut(this.host.keeperOpts.updateResume, cut.map((t) => ({ ...t, seq: mark(t.id) })), stopped.map((x) => ({ ...x, seq: mark(x.id) })))
+      this.host.updates.recordUpdateCut(this.host.keeperOpts.updateResume, cut.map((t) => ({ ...t, seq: mark(t.id) })), stopped.map((x) => ({ ...x, seq: mark(x.id) })))
     }
     // Stamped after dispose finishes (see the comment on stampExternalSynced). Never stamped on a
     // crash — stamping the current time when the actual moment of death is unknown could swallow
@@ -259,7 +259,7 @@ export class HostTenure {
     const cutByUpdate: SessionInfo[] = []
     /** What an update's stop ended in each session besides its turn (#1902), by session: told once the start is done (`TurnContinue.wakeAfterUpdate`) */
     const stoppedBy = new Map<string, Stopped>()
-    const lists = keeperOpts.updateResume ? new UpdateResumeLists(keeperOpts.updateResume) : null
+    const lists = keeperOpts.updateResume ? new this.host.updates.UpdateResumeLists(keeperOpts.updateResume) : null
     this.updateLists = lists
     for (const s of store.sessions.listSessions()) {
       const { fixed, lost, goesOn, bySystem } = resetLiveState(s, lists, store, keeperOpts.systemEnd)

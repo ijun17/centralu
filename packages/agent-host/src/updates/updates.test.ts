@@ -1313,7 +1313,7 @@ describe('the hub updating its linked machines (hubUpdatesMachines)', () => {
     expect(hubUpdatesMachines({ ...on, autoApply: false })).toBe(false)
     expect(hubUpdatesMachines({ ...on, draining: true })).toBe(false)
     const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
-    expect(main).toContain('autoUpdate: () => hubUpdatesMachines({ build: BUILD, current: APP_VERSION,')
+    expect(main).toContain('autoUpdate: () => mgr.updatesModule.hubUpdatesMachines({ build: BUILD, current: APP_VERSION,')
   })
 })
 

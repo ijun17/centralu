@@ -8,7 +8,6 @@ import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mkdirSync, readFileSync, writeSync } from 'node:fs'
 import { APP_VERSION, errorMessage, PROTOCOL_VERSION, RESERVED_APP_IDS, type HostHandover, type HostLogon, type NormalizedEvent, type ToolName } from '@cc/protocol'
-import { hostBuild, startActivityReport } from './updates/keeper-link.js'
 import { activityCounts, updateAtRest as updateAtRestOf, type ActivitySnapshot } from './idle.js'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 import { DEFAULT_ALLOWED_ORIGINS, HostServer, parseAllowedOrigins } from './transport/server.js'
@@ -21,16 +20,13 @@ import { recordStartingHub } from './links/starting-hub.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
 import { createAdapters } from './adapters/registry.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from './rpc.js'
-import { UpdateApplyBroker } from './updates/update-apply.js'
 import { TerminalService } from './dev-services/terminal.js'
 import { CommandRunner } from './dev-services/commands.js'
 import { ensureToolPath } from './env-path.js'
-import { hostUpdateService, hubUpdatesMachines } from './updates/updates.js'
-import { copyFollowsHost, installsByDefault, updateSwitches } from './updates/update-switches.js'
 import { copySwapMayPrompt, familyOf, installedCopyPath } from './os.js'
-import { AgentVersionService } from './updates/agent-versions.js'
 import { ToolSignIns } from './tool-sign-ins.js'
 import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSetting } from './sessions/sleep.js'
+import type { AgentVersionService } from './updates/index.js'
 import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
 import { markOwnChildren } from './dev-services/strays.js'
 import { hostLogPath, startupBanner, teeStderrToFile } from './log-file.js'
@@ -49,9 +45,7 @@ import { Shutdown, stopPlan } from './lifecycle/shutdown.js'
 import { crashRecorder, holdSignals, wireEndings } from './lifecycle/endings.js'
 import { SystemEndNotice, askSystemStopping } from './lifecycle/system-end.js'
 import { clearStoppedMark, markQuit, takeSystemEnd, updateResumeFolder, writeSystemEnd } from './lifecycle/stopped-mark.js'
-import { recordUpdateEnded } from './updates/update-resume.js'
-import { restartEnded } from './updates/update-ended.js'
-import { bridgeAddress, ControlChannel, viewPort } from './updates/keeper-control.js'
+import { bridgeAddress, ControlChannel, viewPort } from './transport/keeper-control.js'
 import { endHeld } from './lifecycle/keeper-held.js'
 import { keeperHeldIo } from './keeper/children-client.js'
 import { linkPort } from './links/link-port.js'
@@ -60,7 +54,6 @@ import { hubSelfId } from './links/self-id.js'
 import { linkDepsFor, storeProjectOrder } from './links/stored.js'
 import { LinkedHubs } from './links/linked-hubs.js'
 import { ReverseCallTable } from './links/reverse-calls.js'
-import { flagSetting } from './dev-services/store/settings.js'
 import { joinWorkJob, workJobLine, workJobWanted } from './lifecycle/work-job.js'
 import { PtyBroker, brokerPtyModule, personOpener } from './dev-services/broker-pty.js'
 import { detectToken } from './elevation.js'
@@ -463,7 +456,7 @@ const terminals = new TerminalService(screens.push, ptyBroker ? brokerPtyModule(
 // Runner for frequently used commands (#60) — its output rides the same frame lane as the terminal
 const commandRuns = new CommandRunner(screens.push)
 // The terminals and Run commands a linked hub's update ended come back (#1902), before any screen asks for them
-restartEnded(mgr.tenure.takeUpdateEnded(), {
+mgr.updatesModule.restartEnded(mgr.tenure.takeUpdateEnded(), {
   projectFolders: new Set(store.projects.listProjects().map((p) => mgr.projects.registry.cwdOf(p.id))),
   terminals,
   runs: commandRuns,
@@ -483,20 +476,20 @@ restartEnded(mgr.tenure.takeUpdateEnded(), {
  * window's step.
  */
 // Both on for a person who never chose (2026-10-20); installing only in the person's desktop app: update-switches.ts
-const installByDefault = installsByDefault({
+const installByDefault = mgr.updatesModule.installsByDefault({
   build: BUILD,
   startedBy: launch.startedBy,
-  bundlePath: hostBuild(BUILD, launch.keeperSource).bundlePath ?? null,
+  bundlePath: mgr.updatesModule.hostBuild(BUILD, launch.keeperSource).bundlePath ?? null,
   installedCopy: installedCopyPath(),
   env: process.env,
   family: familyOf(),
 })
-const { auto: autoUpdateCheck, autoApply: autoApplyUpdates } = updateSwitches(store.settings, { installByDefault })
+const { auto: autoUpdateCheck, autoApply: autoApplyUpdates } = mgr.updatesModule.updateSwitches(store.settings, { installByDefault })
 // Custom themes are files in <data>/themes, watched so a hand edit shows up live (#312, themes.ts)
 const themes = mgr.preferences.themes(join(dataRoot(), 'themes'), () => events.push({ type: 'themes_changed' }))
 await themes.start().catch((e: Error) => console.error(`[themes] the themes folder is unavailable: ${e.message}`))
 
-const updates = hostUpdateService((status) => events.push({ type: 'update_status', status }), process.env, {
+const updates = mgr.updatesModule.hostUpdateService((status) => events.push({ type: 'update_status', status }), process.env, {
   // A host from source never installs by itself, whatever is stored (#1501 review, `installsByItself`)
   build: BUILD,
   // On by default when nothing has been saved yet. Since the check is read-only and every failure
@@ -513,7 +506,7 @@ mgr.updatesAsked.updates = updates
  * An agent's "Apply now" (#665): the windows are asked over the event stream and answer by RPC (update-apply.ts). The
  * server is made further down; it is only read once a call runs, after listen.
  */
-const updateApply = new UpdateApplyBroker({ push: (e) => events.push(e), windows: () => server.clientCount, status: () => updates.current() })
+const updateApply = new mgr.updatesModule.UpdateApplyBroker({ push: (e) => events.push(e), windows: () => server.clientCount, status: () => updates.current() })
 mgr.updatesAsked.updateApply = updateApply
 /*
  * The installed agent CLIs, and moving idle sessions onto them (#297). "Move idle sessions to a newly installed agent
@@ -521,8 +514,8 @@ mgr.updatesAsked.updateApply = updateApply
  * the session would be lost, the conversation continues through resume, and a line in the conversation says so.
  */
 const AUTO_APPLY_AGENT_VERSIONS_KEY = 'agents.autoApplyVersions'
-const autoApplyAgentVersions = flagSetting(store.settings, AUTO_APPLY_AGENT_VERSIONS_KEY, true)
-const agentVersions = new AgentVersionService({
+const autoApplyAgentVersions = store.settings.flag(AUTO_APPLY_AGENT_VERSIONS_KEY, true)
+const agentVersions = new mgr.updatesModule.AgentVersionService({
   tools: () => [...adapters.values()].map((a) => ({ tool: a.tool, installedVersion: a.installedVersion?.bind(a) })),
   sessions: mgr.table,
   processes: mgr.processes,
@@ -717,7 +710,7 @@ const links = mgr.machines.links(linkDepsFor(store, {
   // When agents compact, how deep and how many: this hub's settings govern the machines it links (#1376, #2621)
   hubSettings: () => mgr.preferences.hubOffer(mgr.prefs),
   // Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop
-  autoUpdate: () => hubUpdatesMachines({ build: BUILD, current: APP_VERSION, autoApply: autoApplyUpdates.read(), draining: hostDrain.draining }),
+  autoUpdate: () => mgr.updatesModule.hubUpdatesMachines({ build: BUILD, current: APP_VERSION, autoApply: autoApplyUpdates.read(), draining: hostDrain.draining }),
   reverse: reverseCalls.answer,
 } satisfies Omit<MachineDeps, 'mirror' | 'registry' | 'tunnelFor' | 'projectDeletes'>))
 // Mail across linked machines (#2067 items 2 and 3): the machines this host links, and the hubs that link it
@@ -900,7 +893,7 @@ const server = new HostServer({
   // Every HTTP route sits behind this secret (transport/http.ts)
   http: { secret: httpSecret, routes: views.routes },
   // Which build this is and where it came from, in every hello_ok (#280, keeper-link.ts)
-  build: hostBuild(BUILD, launch.keeperSource),
+  build: mgr.updatesModule.hostBuild(BUILD, launch.keeperSource),
   // Whether it runs with administrator rights, for a hub linked to it (#702); asked once below
   elevated: () => elevated,
   // Which Windows logon it runs in, for a hub linked to it (#1224); asked with the elevation
@@ -927,7 +920,7 @@ const shutdown = new Shutdown({
       recordEnded: () => {
         if (!updateResume || !stoppingForUpdate) return
         try {
-          recordUpdateEnded(updateResume, { terminals: terminals.snapshot(), runs: commandRuns.runningSnapshot() })
+          mgr.updatesModule.recordUpdateEnded(updateResume, { terminals: terminals.snapshot(), runs: commandRuns.runningSnapshot() })
         } catch (err) {
           console.error(`[agent-host] could not list the terminals and commands an update ends: ${errorMessage(err)}`)
         }
@@ -1020,7 +1013,7 @@ setTimeout(() => {
  */
 updates.start()
 // A host a linked hub installed brings this machine's desktop copy to its own version (#1736): the hub's update has none
-if (copyFollowsHost({ build: BUILD, startedBy: launch.startedBy, env: process.env, entry: process.argv[1], hubInstall: join(dataRoot(), 'remote'), swapMayPrompt: copySwapMayPrompt(), family: familyOf() })) {
+if (mgr.updatesModule.copyFollowsHost({ build: BUILD, startedBy: launch.startedBy, env: process.env, entry: process.argv[1], hubInstall: join(dataRoot(), 'remote'), swapMayPrompt: copySwapMayPrompt(), family: familyOf() })) {
   void updates.followHost()
 }
 // The linked machines (#82): each opens its ssh link in the background and reports through `machine_status`
@@ -1039,7 +1032,7 @@ void mgr.launches.refreshToolDefinitions()
  * stdout is otherwise the ready line's alone.
  */
 if (launch.underKeeper) {
-  stopActivity = startActivityReport(
+  stopActivity = mgr.updatesModule.startActivityReport(
     activity,
     // The same stream as the ready line, so the two keep their order
     (line) => void process.stdout.write(`${line}\n`),

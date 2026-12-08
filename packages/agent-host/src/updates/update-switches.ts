@@ -1,4 +1,4 @@
-import { flagSetting, type SettingAccess } from '../dev-services/store/settings.js'
+import type { SettingsRecords } from '../dev-services/store/settings.js'
 import { isInside, samePath, type OsFamily } from '../os/rules.js'
 
 export const AUTO_UPDATE_CHECK_KEY = 'updates.auto'
@@ -11,9 +11,9 @@ export const AUTO_APPLY_UPDATES_KEY = 'updates.autoApply'
  * Check now would otherwise install by itself. `installByDefault` false keeps installing off unless turned on, on every host that is
  * not the person's desktop app (`installsByDefault`); checking stays on there (read-only)
  */
-export function updateSwitches(settings: SettingAccess, { installByDefault }: { installByDefault: boolean }) {
-  const auto = flagSetting(settings, AUTO_UPDATE_CHECK_KEY, true)
-  const stored = flagSetting(settings, AUTO_APPLY_UPDATES_KEY, false)
+export function updateSwitches(settings: Pick<SettingsRecords, 'appSetting' | 'flag'>, { installByDefault }: { installByDefault: boolean }) {
+  const auto = settings.flag(AUTO_UPDATE_CHECK_KEY, true)
+  const stored = settings.flag(AUTO_APPLY_UPDATES_KEY, false)
   return {
     auto,
     autoApply: {
