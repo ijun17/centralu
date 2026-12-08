@@ -453,7 +453,7 @@
     "packages/agent-host/src/sessions/manager-usage.test.ts": 1.6,
     "packages/agent-host/src/sessions/manager.test.ts": 5,
     "packages/agent-host/src/sessions/mcp-apps.test.ts": 3.6,
-    "packages/agent-host/src/sessions/message-image.test.ts": 2,
+    "packages/agent-host/src/sessions/message-image-rpc.test.ts": 2,
     "packages/agent-host/src/sessions/one-assistant.test.ts": 0.7,
     "packages/agent-host/src/sessions/opened-settings.test.ts": 0.5,
     "packages/agent-host/src/sessions/preferences-commands.test.ts": 5.4,
