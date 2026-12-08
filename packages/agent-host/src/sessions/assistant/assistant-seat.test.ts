@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { sessionLiveDefaults, type AdapterCapabilities, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, LinkedSessions, SessionHandle } from '../../adapters/contract.js'
 import { Store } from '../../dev-services/store.js'
@@ -14,7 +14,6 @@ const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => se
 type Seat = ReturnType<typeof seatTools>
 import { trustedProject } from '../trusted-project.test-helpers.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
-import { PROJECT_LOOKUP_TEXTS } from '../../tools/project-texts.js'
 import { PROJECT_HELPERS } from '../../projects/projects.test-helpers.js'
 
 /*
@@ -43,9 +42,7 @@ beforeEach(() => {
     meta,
     projects: PROJECT_HELPERS,
     linkedReader: () => linked,
-    emit: vi.fn(),
     sessionTexts: SESSION_TEXTS,
-    projectLookupTexts: PROJECT_LOOKUP_TEXTS,
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
   }
 })

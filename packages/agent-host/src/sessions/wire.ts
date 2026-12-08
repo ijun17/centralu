@@ -54,7 +54,7 @@ import type { AppSessionsHost, AppUpkeepFlowHost, HostApps } from '../apps/port.
 import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type SessionArchive } from './archive/index.js'
 
 /**
- * What the host plugs in where it wires the ports (design §10 "의존 역전 … 호스트가 시작할 때 꽂아 줌"): each module's words, which the MCP
+ * What the host plugs in where it wires the ports (design §10, the dependency turned around: plugged in as the host starts): each module's words, which the MCP
  * module writes (tools/), and the MCP module itself over the ports. The sessions module imports neither
  */
 export type SessionsWiring<T extends AgentTools = AgentTools> = {
@@ -649,7 +649,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
 
   /**
    * What the Centralu tools reach of the sessions (#428). Its fields are read when a tool runs, never kept: a kept value would
-   * leave the tools on an old one (#757 review, when `reorderSessions` still replaced `meta`; it sorts it in place since #1143).
+   * leave the tools on an old one (#757 review).
    */
   const seat: AssistantSeatHost = {
     get store() {
@@ -658,18 +658,12 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get meta() {
       return meta
     },
-    get emit() {
-      return emit
-    },
     projectTrusted: (...a) => parts.projectTrusted(...a),
     get sessionTexts() {
       return deps.texts.parts.sessionTexts
     },
     get projects() {
       return modules().projects
-    },
-    get projectLookupTexts() {
-      return deps.texts.parts.projectLookupTexts
     },
     linkedReader: () => deps.late.reader.peek() ?? null,
   }

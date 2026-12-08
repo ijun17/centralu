@@ -297,7 +297,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions | mcp | 24 |
 | module-front-door | sessions | window | 53 |
 | module-front-door | sessions/archive | window | 5 |
-| module-front-door | sessions/assistant | mcp | 4 |
+| module-front-door | sessions/assistant | mcp | 3 |
 | module-front-door | sessions/assistant | window | 2 |
 | module-front-door | sessions/cards | window | 1 |
 | module-front-door | sessions/context | mcp | 2 |
