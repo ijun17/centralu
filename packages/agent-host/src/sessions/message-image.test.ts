@@ -1,7 +1,3 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { IMAGE_PREVIEW_MAX_BYTES, type ApprovalDecision, type MessageImage, type NormalizedEvent, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
@@ -10,6 +6,12 @@ import { HostSessionManager } from '../host-session-manager.js'
 import { createRpcHandler } from '../rpc.js'
 import { itSymlink } from '../link.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { realOs } from '../os/real.js'
+import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
+
+const { mkdirSync, symlinkSync, writeFileSync } = realOs().files
+const join = (...parts: string[]) => realOs().paths.path.join(...parts)
+const pathToFileURL = (path: string) => realOs().paths.toFileUrl(path)
 
 /**
  * `messages.image` through the RPC handler and a real store: an image a reply names is read wherever it is, and every
@@ -63,8 +65,7 @@ let project: ProjectInfo
 let session: SessionInfo
 
 beforeEach(async () => {
-  // native: the host answers with the expanded path, and Windows' temp folder can be an 8.3 short name (RUNNER~1)
-  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-reply-image-')))
+  root = tempRoot('cc-reply-image-')
   // Outside the project: a reply's image may be anywhere on the machine
   elsewhere = join(root, 'elsewhere')
   mkdirSync(join(root, 'project', 'out'), { recursive: true })
@@ -76,8 +77,8 @@ beforeEach(async () => {
   session = (await rpc('agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude' })) as SessionInfo
 })
 
-afterEach(() => {
-  rmSync(root, { recursive: true, force: true })
+afterEach(async () => {
+  await removeTree(root)
 })
 
 const agent = () => adapter.handles.get(session.id)!
@@ -115,7 +116,7 @@ describe('an image a reply names', () => {
       sessionId: session.id,
       parentCallId: 'task-1',
       step: { type: 'message_delta', sessionId: session.id, role: 'assistant', text: `![sub](${file})` },
-    } as NormalizedEvent)
+    })
     expect(await image(file)).toMatchObject({ ok: true })
   })
 })

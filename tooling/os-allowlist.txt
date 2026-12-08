@@ -270,7 +270,6 @@ packages/agent-host/src/sessions/manager-resume.test.ts
 packages/agent-host/src/sessions/manager-updates.test.ts
 packages/agent-host/src/sessions/manager.test.ts
 packages/agent-host/src/sessions/mcp-apps.test.ts
-packages/agent-host/src/sessions/message-image.test.ts
 packages/agent-host/src/sessions/opened-settings.test.ts
 packages/agent-host/src/sessions/preferences-commands.test.ts
 packages/agent-host/src/sessions/project-creation.ts

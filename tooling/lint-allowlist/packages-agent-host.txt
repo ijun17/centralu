@@ -304,7 +304,6 @@ packages/agent-host/src/sessions/manager-handoff.test.ts @typescript-eslint/no-u
 packages/agent-host/src/sessions/manager-resume.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/manager.ts @typescript-eslint/no-unsafe-type-assertion 2
 packages/agent-host/src/sessions/memory-gate.ts @typescript-eslint/no-unsafe-type-assertion 1
-packages/agent-host/src/sessions/message-image.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/preferences-commands.test.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/agent-host/src/sessions/preferences-flow.ts @typescript-eslint/no-non-null-assertion 2
 packages/agent-host/src/sessions/preferences-flow.ts @typescript-eslint/no-unsafe-type-assertion 3
