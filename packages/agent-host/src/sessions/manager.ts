@@ -83,7 +83,7 @@ export type ManagerWiring = {
 /** What the MCP module reads of the manager besides the hosts above: the mail port its `mail` tool calls, the Assistant's commands */
 type ToolsParts = { mailPort: () => MailPort | null; centraluToolsFor: (sessionId: string) => CentraluTools }
 
-export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'>; readonly proposals: SessionAssistant['proposals']; machineList(): MachineInfo[] } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
+export type ManagerParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>; readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'>; readonly proposals: SessionAssistant['proposals']; machineList(): MachineInfo[]; readonly handoffs: Pick<SessionHandoff, 'handoffSession'> } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & ProjectCreationHost & UpdatesAskedHost & UiPreferenceStoreHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & ProjectRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & MailSessionsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost & TrustFlowHost & AppUpkeepFlowHost & MachineFlowHost & PreferencesFlowHost & ProjectDeletionHost
 
 /**
@@ -805,6 +805,10 @@ export class SessionManager {
       uiPreferences: (...a) => self.prefs.uiPreferences(...a),
       untilWakeWithdrawn: (...a) => self.processes.untilWakeWithdrawn(...a),
       machineList: () => self.machineList(),
+      seatTarget: (...a) => self.assistantSlot.target(...a),
+      get handoffs() {
+        return self.handoffs
+      },
       updateSettings: (...a) => self.sessionSettings.updateSettings(...a),
       get updateApplyConsents() {
         return self.updatesAsked.updateApplyConsents
@@ -867,8 +871,6 @@ export class SessionManager {
       trustRequest: (sessionId, req, signal) => this.projects.trust.run(sessionId, req, signal),
       appUpkeepRequest: (sessionId, req, signal) => this.appsModule.upkeep.run(sessionId, req, signal),
       housekeepingRequest: (sessionId, req) => this.archive.housekeepingFlow.run(sessionId, req),
-      handoff: (callerId, target, opts, signal) => this.handoffs.handoffFlow.handoff(callerId, target, opts, signal),
-      handoffRefused: (...a) => this.handoffs.refused(...a),
     })
   }
 

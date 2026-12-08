@@ -79,10 +79,9 @@ export const SESSIONS = [
     }),
     run: async (args, ctx) => {
       // Who may hand off what is HandoffFlow's (handoff-flow.ts)
-      if (!ctx.ops.handoffSession) return { text: 'This session cannot hand sessions off.', isError: true }
       const { tool } = args
       const instructions = args.instructions?.trim() ? args.instructions : undefined
-      const r = await ctx.ops.handoffSession({ sessionId: args.sessionId, ...(tool ? { tool } : {}), ...(instructions ? { instructions } : {}) }, ctx.signal)
+      const r = await ctx.handoff.handoffSession(ctx.sessionId, { sessionId: args.sessionId, ...(tool ? { tool } : {}), ...(instructions ? { instructions } : {}) }, ctx.signal)
       if (!r.ok) return { text: handoffRefused(r.refused), isError: true }
       return {
         text:

@@ -107,6 +107,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mcp | sessions/assistant | 4 |
 | mcp | sessions/cards | 1 |
 | mcp | sessions/context | 1 |
+| mcp | sessions/handoff | 1 |
 | mcp | updates | 2 |
 | mcp | usage | 1 |
 | preferences | apps | 1 |
@@ -397,6 +398,7 @@ other's port is no cycle.
 | mcp | sessions port | 11 |
 | mcp | sessions/assistant port | 3 |
 | mcp | sessions/context port | 1 |
+| mcp | sessions/handoff port | 1 |
 | mcp | updates port | 2 |
 | mcp | usage | 1 |
 | preferences | apps port | 1 |

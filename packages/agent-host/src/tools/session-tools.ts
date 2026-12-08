@@ -28,6 +28,7 @@ export type SessionToolsHost = Pick<SessionCore, 'meta'> & Pick<UiPreferenceStor
   readonly appsModule: ToolContext['appsModule']
   readonly updates: { readonly asked: ToolContext['updates'] }
   readonly proposals: ToolContext['proposals']
+  readonly handoffs: ToolContext['handoff']
   /** The Assistant's centralu commands (sessions/assistant/assistant-seat.ts) */
   centraluToolsFor: (sessionId: string) => CentraluTools
 }
@@ -92,7 +93,7 @@ export class SessionTools implements AgentTools {
     if (!role) return null
     const cards = { raised: (fn: () => void) => this.host.hostCards.watchRaised(sessionId, fn), notice: (text: string) => this.host.notice(sessionId, text) }
     const me = { id: sessionId, projectId: this.host.meta.get(sessionId)?.projectId ?? null }
-    return { sessionId, role, me, mail: this.host.mailPort(), bodyRefusal: this.host.mail.bodyRefusal, machines: { list: () => this.host.machineList(), osOf: this.host.machines.osOf }, usage: this.host.usage, appsModule: this.host.appsModule, updates: this.host.updates.asked, proposals: this.host.proposals, ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, cards, ...call }
+    return { sessionId, role, me, mail: this.host.mailPort(), bodyRefusal: this.host.mail.bodyRefusal, machines: { list: () => this.host.machineList(), osOf: this.host.machines.osOf }, usage: this.host.usage, appsModule: this.host.appsModule, updates: this.host.updates.asked, proposals: this.host.proposals, handoff: this.host.handoffs, ...this.ports, ops: this.host.centraluToolsFor(sessionId), guide: guideSeats, cards, ...call }
   }
 }
 

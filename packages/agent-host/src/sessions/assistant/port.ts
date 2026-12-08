@@ -14,6 +14,7 @@ export type SessionAssistant = Pick<
   | 'renameFromOldName'
   | 'runCentraluTool'
   | 'centraluToolsFor'
+  | 'target'
   | 'mcpProposals'
   | 'resolveMcpProposal'
   | 'skillProposals'

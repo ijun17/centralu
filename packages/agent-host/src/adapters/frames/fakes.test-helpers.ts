@@ -102,7 +102,7 @@ export function toolCallsOver(ports: Ports, o: { sessionId?: string; dir?: Sessi
     role: 'session',
     served: () => servedTools('session'),
     run: (name, input, call) =>
-      runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, mail: ports.mail ?? null, bodyRefusal, machines: { list: () => [], osOf }, usage: TOOL_USAGE, updates: { updateCentraluAsked: async () => ({ ok: false }) }, proposals: { proposeMcpServer: () => ({ ok: true }), proposeSkill: () => ({ ok: true }) }, appsModule: TOOL_APPS, sessions, apps, ops: (ports.ops ?? {}) as CentraluTools, guide: () => ({ assistant: [], session: [] }), ...call }, name, input),
+      runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, mail: ports.mail ?? null, bodyRefusal, machines: { list: () => [], osOf }, usage: TOOL_USAGE, updates: { updateCentraluAsked: async () => ({ ok: false }) }, proposals: { proposeMcpServer: () => ({ ok: true }), proposeSkill: () => ({ ok: true }) }, handoff: { handoffSession: async () => ({ ok: false, refused: { why: 'self' } }) }, appsModule: TOOL_APPS, sessions, apps, ops: (ports.ops ?? {}) as CentraluTools, guide: () => ({ assistant: [], session: [] }), ...call }, name, input),
   }
 }
 

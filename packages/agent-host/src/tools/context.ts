@@ -7,6 +7,7 @@ import type { AppsPort, SessionsPort } from '../sessions/port.js'
 import type { HostUsage } from '../usage/index.js'
 import type { UpdatesAsked } from '../updates/port.js'
 import type { SessionAssistant } from '../sessions/assistant/port.js'
+import type { SessionHandoff } from '../sessions/handoff/port.js'
 import type { GuideSeats } from './app-guide.js'
 import { ROLES, type Role, type RoleName, type Seat } from './roles.js'
 import { resolve, unresolvedText, type SessionRow } from '../kernel/session-ref.js'
@@ -33,6 +34,8 @@ export type ToolContext = {
   updates: Pick<UpdatesAsked, 'updateCentraluAsked'>
   /** propose_mcp_server and propose_skill: saved for the person to approve, nothing more */
   proposals: Pick<SessionAssistant['proposals'], 'proposeMcpServer' | 'proposeSkill'>
+  /** handoff_session: the session handed off to a fresh one, by the Assistant that calls */
+  handoff: Pick<SessionHandoff, 'handoffSession'>
   sessions: SessionsPort
   apps: AppsPort
   ops: CentraluTools

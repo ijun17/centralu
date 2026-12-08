@@ -494,13 +494,4 @@ export type CentraluTools = {
   housekeeping?(req: HousekeepingRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
   /** The app upkeep commands (#1219, fourth slice) */
   appUpkeep?(req: AppUpkeepRequest, signal?: AbortSignal): Promise<{ ok: true; text: string } | { ok: false; error: string }>
-  /**
-   * Hands a session off to a fresh one (#694), the Assistant's alone: the note from the record, the original's children
-   * moved to the successor and its attached apps copied (#693, #1638), the original kept.
-   * The rules of who may hand off what are `HandoffFlow`'s (handoff-flow.ts). Absent on seats that cannot hand off.
-   */
-  handoffSession?(
-    spec: { sessionId: string; tool?: ToolName; instructions?: string },
-    signal?: AbortSignal,
-  ): Promise<HandoffResult>
 }

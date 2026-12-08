@@ -6,7 +6,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, LinkedSessions, Sessio
 import { Store } from '../../dev-services/store.js'
 import { createRpcHandler } from '../../rpc.js'
 import { HostSessionManager } from '../../host-session-manager.js'
-import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
+import { centraluToolsFor, seatTarget, type AssistantSeatHost } from './assistant-seat.js'
 import { sessionReads } from '../session-reads.js'
 
 /** A seat's commands and its reads, as one session's calls reach both */
@@ -58,8 +58,6 @@ beforeEach(() => {
     trustRequest: vi.fn(),
     appUpkeepRequest: vi.fn(),
     housekeepingRequest: vi.fn(),
-    handoff: vi.fn(async () => ({ ok: false as const, refused: { why: 'failed' as const, error: 'reached the flow' } })),
-    handoffRefused: (_caller, _target, refused) => ({ ok: false, refused }),
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
   }
 })
@@ -115,17 +113,14 @@ describe('the scope of a seat', () => {
     }
   })
 
-  it('reaches a handoff of a session on this computer in its view (#694)', async () => {
-    const central = seatTools(host, 'orch')
-    expect(await central.handoffSession!({ sessionId: 'orch' })).toEqual({ ok: false, refused: { why: 'self' } })
-    expect(await central.handoffSession!({ sessionId: 'nobody' })).toEqual({ ok: false, refused: { why: 'unknown', id: 'nobody', hint: '' } })
+  it('acts on a session of this computer in its view: a handoff names one (#694)', () => {
+    expect(seatTarget(host, 'orch', 'orch')).toEqual({ ok: false, refused: { why: 'self' } })
+    expect(seatTarget(host, 'orch', 'nobody')).toEqual({ ok: false, refused: { why: 'unknown', id: 'nobody', hint: '' } })
     // A linked machine's session is handed off there
     const far: Pick<LinkedSessions, 'machineOf'> = { machineOf: (id) => (id === 'far' ? 'Far' : null) }
     linked = far as LinkedSessions
-    expect(await central.handoffSession!({ sessionId: 'far' })).toEqual({ ok: false, refused: { why: 'remote' } })
-    expect(host.handoff).not.toHaveBeenCalled()
-    expect(await central.handoffSession!({ sessionId: 'a', tool: 'codex', instructions: 'go on' })).toEqual({ ok: false, refused: { why: 'failed', error: 'reached the flow' } })
-    expect(host.handoff).toHaveBeenCalledWith('orch', meta.get('a'), { tool: 'codex', instructions: 'go on' }, undefined)
+    expect(seatTarget(host, 'orch', 'far')).toEqual({ ok: false, refused: { why: 'remote' } })
+    expect(seatTarget(host, 'orch', 'a')).toEqual({ ok: true, target: meta.get('a') })
   })
 
   it('reaches the trust commands (#1219)', async () => {

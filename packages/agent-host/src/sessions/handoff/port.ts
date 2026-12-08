@@ -1,3 +1,4 @@
+import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { HandoffRefused, HandoffResult } from '../../adapters/contract.js'
 import type { HandoffChildren, HandoffChildrenHost } from './handoff-children.js'
 import type { HandoffFlow, HandoffFlowHost } from './handoff-flow.js'
@@ -17,9 +18,14 @@ export type SessionHandoff = {
   noteBytes(projectId: string, sessionId: string): Promise<number>
   /** A refused handoff_session, logged once as the module's own refusals are */
   refused(callerId: string, targetId: string, refused: HandoffRefused): HandoffResult & { ok: false }
+  /** The Assistant's handoff_session: the session it names, if its seat may act on it (`seatTarget`), handed off by `handoffFlow` */
+  handoffSession(callerId: string, spec: { sessionId: string; tool?: ToolName; instructions?: string }, signal?: AbortSignal): Promise<HandoffResult>
 }
 
 /** What the module is built from: the session manager's members it reaches, read when used */
 export type HandoffDeps = {
-  readonly host: HandoffFlowHost & HandoffNotesHost & HandoffChildrenHost
+  readonly host: HandoffFlowHost & HandoffNotesHost & HandoffChildrenHost & {
+    /** The session an Assistant names, if its seat may act on it (the assistant module's `target`) */
+    seatTarget(callerId: string, sessionId: string): { ok: true; target: SessionInfo } | { ok: false; refused: HandoffRefused }
+  }
 }

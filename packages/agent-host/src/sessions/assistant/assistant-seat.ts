@@ -1,6 +1,6 @@
-import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
+import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import type { ProjectCreation, ProjectLookupTexts, ProjectRegistry, SessionProjects, TrustAnswer, TrustRequest } from '../../projects/port.js'
-import type { HandoffRefused, HandoffResult, HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../../adapters/contract.js'
+import type { HousekeepingRequest, LinkedSessions, CentraluTools, TrashRequest } from '../../adapters/contract.js'
 import type { Store } from '../../dev-services/store.js'
 import type { SessionTexts } from '../session-texts.js'
 import type { MachineAnswer, MachineRequest } from '../../machines/port.js'
@@ -46,15 +46,17 @@ export type AssistantSeatHost = Pick<ProjectCreation, 'createProjectAsked' | 'cr
   appUpkeepRequest(sessionId: string, req: AppUpkeepRequest, signal?: AbortSignal): Promise<AppUpkeepAnswer>
   /** The housekeeping and read commands (#1219): `HousekeepingFlow.run`, with the Assistant as the caller */
   housekeepingRequest(sessionId: string, req: HousekeepingRequest): Promise<ArchiveAnswer>
-  /** A refused handoff_session, logged as the handoff's own refusals are (`SessionHandoff.refused`) */
-  handoffRefused(callerId: string, targetId: string, refused: HandoffRefused): HandoffResult & { ok: false }
-  /** handoff_session (#694): `HandoffFlow.handoff`, after this seat's own scope checks */
-  handoff(
-    callerId: string,
-    target: SessionInfo,
-    opts: { tool?: ToolName; instructions?: string },
-    signal?: AbortSignal,
-  ): Promise<HandoffResult>
+}
+
+/** The session an Assistant acts on (handoff_session, #694): one of this computer's in its view, or why not (itself, a linked machine's, unknown) */
+export type SeatTarget = { ok: true; target: SessionInfo } | { ok: false; refused: { why: 'self' | 'remote' } | { why: 'unknown'; id: string; hint: string } }
+
+export function seatTarget(host: AssistantSeatHost, assistantId: string, id: string): SeatTarget {
+  if (id === assistantId) return { ok: false, refused: { why: 'self' } }
+  if (host.linkedReader()?.machineOf(id)) return { ok: false, refused: { why: 'remote' } }
+  const target = host.meta.get(id)
+  if (!target || !readable(target)) return { ok: false, refused: { why: 'unknown', id, hint: staleSessionHint(host, id, readable, () => true, 'act') } }
+  return { ok: true, target }
 }
 
 /**
@@ -75,11 +77,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
     if (!reader) return { error: host.seatTexts.noMachineLinked(nothing) }
     const machine = reader.machineNamed(named)
     return machine ? { reader, machine } : { error: host.seatTexts.noMachineNamed(named, nothing) }
-  }
-  /** The links, when this id names a linked machine's session */
-  const remoteOf = (id: string) => {
-    const reader = linked()
-    return reader?.machineOf(id) ? reader : null
   }
 
   const tools: CentraluTools = {
@@ -124,16 +121,6 @@ export function centraluToolsFor(host: AssistantSeatHost, assistantId: string): 
     // App upkeep (#1219): removing an app waits for the person's card
     appUpkeep: async (req, signal) => host.appUpkeepRequest(assistantId, req, signal),
 
-    // A handoff (#694) of a session of this computer in its view. The rest of the rule (which sessions, mid-turn, the person's card) is HandoffFlow's
-    handoffSession: async (spec, signal) => {
-      const id = spec.sessionId
-      const refuse = (refused: HandoffRefused) => host.handoffRefused(assistantId, id, refused)
-      if (id === assistantId) return refuse({ why: 'self' })
-      if (remoteOf(id)) return refuse({ why: 'remote' })
-      const target = host.meta.get(id)
-      if (!target || !readable(target)) return refuse({ why: 'unknown', id, hint: staleSessionHint(host, id, readable, () => true, 'act') })
-      return host.handoff(assistantId, target, { ...(spec.tool ? { tool: spec.tool } : {}), ...(spec.instructions ? { instructions: spec.instructions } : {}) }, signal)
-    },
 
   }
   return tools

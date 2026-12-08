@@ -10,7 +10,7 @@ import { AssistantProposals, type ProposalOutcome } from './assistant-proposals.
 import type { RestartHost } from '../restart-policy.js'
 import type { SessionStartsHost, SessionStarts } from '../session-start.js'
 import { unfitError } from '../tool-fit.js'
-import { centraluToolsFor, type AssistantSeatHost } from './assistant-seat.js'
+import { centraluToolsFor, seatTarget, type AssistantSeatHost, type SeatTarget } from './assistant-seat.js'
 import type { SessionSettings } from '../session-settings.js'
 
 /**
@@ -95,6 +95,11 @@ export class AssistantSlot {
   private async afterProposal({ restart, ...result }: ProposalOutcome): Promise<{ ok: boolean; error?: string }> {
     if (restart) await this.restartAssistant()
     return result
+  }
+
+  /** The session the Assistant `assistantId` acts on, or why not (`seatTarget`) */
+  target(assistantId: string, id: string): SeatTarget {
+    return seatTarget(this.host.seat(), assistantId, id)
   }
 
   /** The tools given to an Assistant (FR-11), built over the manager (`assistant-seat.ts`) */
