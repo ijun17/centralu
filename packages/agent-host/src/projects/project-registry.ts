@@ -24,7 +24,7 @@ export type ProjectRegistryHost = {
   readonly meta: ReadonlyMap<string, Readonly<SessionInfo>>
   writeSession: (m: Readonly<SessionInfo>, fields: Partial<SessionInfo>) => void
   readonly store: Store
-} & Pick<ProjectFiles, 'workspace'> & {
+} & {
   /** `LaunchRecords.refreshLaunchSettings`, typed here: launch-records.ts imports back into this file */
   refreshLaunchSettings: (projectId?: string, trustChange?: boolean) => Promise<void>
   /** A live session's app attachment follows its move (`SessionAppsHub.sessionMoved`), typed here: the projects module does not import apps */
@@ -34,8 +34,6 @@ export type ProjectRegistryHost = {
   /** `ToolRegistry.firstTool`, typed here: tool-registry.ts imports back into this file */
   firstTool: (preferred?: ToolName | null) => ToolName | null
   readonly registryTexts: ProjectRegistryTexts
-  /** Apps' rule on a folder of the user folder registered in place (#1141) */
-  readonly appsModule: Pick<HostApps, 'atAdoptedFolder'>
   /** Root under which worktrees are created, one of "our own folders" (`folderRoots`) */
   readonly worktreeRoot: string
   /** Merge detection (#69, merge-checks.ts), started without waiting for it */
@@ -50,7 +48,13 @@ export type ProjectRegistryHost = {
  * Moved out of the session manager as it was (#1143); what it reaches of the manager is `ProjectRegistryHost`.
  */
 export class ProjectRegistry {
-  constructor(private readonly host: ProjectRegistryHost) {}
+  constructor(
+    private readonly host: ProjectRegistryHost,
+    /** Apps' rule on a folder of the user folder registered in place (#1141) */
+    private readonly apps: () => Pick<HostApps, 'atAdoptedFolder'>,
+    /** This module's files, read when used: they are made over the registry */
+    private readonly files: () => Pick<ProjectFiles, 'workspace'>,
+  ) {}
 
   /** A registered project's row, read now (trust and paths change under a running host) */
   projectRow(projectId: string | null | undefined): ReturnType<Store['projects']['listProjects']>[number] | undefined {
@@ -105,7 +109,7 @@ export class ProjectRegistry {
      * writing to it either, nobody would notice.
      */
     const row = this.projectRow(id)
-    const git = await gitSummary(this.host.workspace(id, path).git)
+    const git = await gitSummary(this.files().workspace(id, path).git)
     const stored = row?.defaultTool
     return {
       id, path, name: basename(path), defaultTool: this.host.firstTool(stored),
@@ -123,7 +127,7 @@ export class ProjectRegistry {
       worktreeSetup: this.host.store.projects.worktreeSetup(id),
       // A folder of the user folder registered in place (#1141), or a project added again at one: deleting the project moves the
       // folder to app-trash/ (#1204, #1301)
-      ...(adopted.projects.has(id) || this.host.appsModule.atAdoptedFolder(path, adopted.folders) ? { fromUserFolder: true } : {}),
+      ...(adopted.projects.has(id) || this.apps().atAdoptedFolder(path, adopted.folders) ? { fromUserFolder: true } : {}),
       // Manager slot and trunk (#76). Treated as absent if the pointed-to session does not exist or
       // is archived — so the screen never navigates to a ghost slot, this side (which knows about
       // sessions) does the check

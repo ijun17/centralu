@@ -117,7 +117,7 @@ export type SessionsDeps<T extends AgentTools = AgentTools> = SessionsWiring<T> 
 }
 
 /** What the MCP module reads of the sessions besides the hosts below: the mail port its `mail` tool calls */
-type ToolsParts = { mailPort: () => MailPort | null }
+type ToolsParts = { mailPort: () => MailPort | null; readonly mail: Pick<SessionMail, 'bodyRefusal'> }
 
 /** What the modules built over the sessions reach of them (`SessionsModule.parts`): every module's host type at once */
 export type SessionsParts = ToolsParts & { readonly appsModule: HostApps; readonly machines: HostMachines; readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings' | 'flow'>; readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>; readonly usage: Pick<HostUsage, 'historyFor' | 'addRow' | 'tokensOf'>; readonly proposals: SessionAssistant['proposals']; machineList(): MachineInfo[]; readonly handoffs: Pick<SessionHandoff, 'handoffSession'>; readonly projectCreation: Pick<ProjectCreation, 'createProjectWhere' | 'addFolderWhere'>; readonly trust: TrustFlow; readonly archiveCommands: SessionArchive['trashFlow']; readonly housekeeping: SessionArchive['housekeepingFlow'] } & HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & AppSessionsHost & ToolQueriesHost &
@@ -246,7 +246,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     presetAsks: (...a) => access.presetAsks(...a),
     backgroundTasksKey: (...a) => launches.backgroundTasksKey(...a),
     mailTask: (...a) => modules().mail.view.mailTask(...a),
-    appMail: (...a) => modules().mail.view.appMail(...a),
     stoppedBy: (id, by) => {
       const address = modules().mail.view.addressOf(by)
       if (address) modules().mail.view.stoppedBy(id, address)
@@ -434,7 +433,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get prCheckedAt() {
       return merges.prCheckedAt
     },
-    projectInfo: (...a) => modules().projects.registry.projectInfo(...a),
     projectRow: (...a) => modules().projects.registry.projectRow(...a),
     projectTrusted: (...a) => modules().projects.registry.projectTrusted(...a),
     trustGate: (...a) => modules().projects.registry.trustGate(...a),

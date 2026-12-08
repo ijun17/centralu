@@ -18,9 +18,10 @@ export { DECLARATIONS } from './rpc.js'
 
 /** The apps, built once for the host (docs/architecture.md §2) */
 export function wire(deps: AppsDeps): HostApps {
+  const findApp = appFinder(deps.projects.findProject)
   return {
-    sessions: new AppSessions(deps.host),
-    upkeep: new AppUpkeepFlow(deps.host),
+    sessions: new AppSessions(deps.host, deps.mail, (...a) => deps.projects.files.workspace(...a)),
+    upkeep: new AppUpkeepFlow(deps.host, deps.projects, findApp),
     appPlaces,
     insideProjectRefusal,
     offRefusal,
@@ -32,8 +33,7 @@ export function wire(deps: AppsDeps): HostApps {
     SessionAppsHub,
     APP_NAMES_PREFIX,
     namedApp,
-    // Read when called: the projects are wired after the apps
-    findApp: (...a) => appFinder(deps.host.projects.findProject)(...a),
+    findApp,
     onMachine,
     proposedMcpServerNameError,
     RUN_STATUS_TOOL,

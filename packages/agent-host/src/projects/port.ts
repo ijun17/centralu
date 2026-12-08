@@ -6,7 +6,7 @@ import type { findProject, readProjects } from './project-find.js'
 import type { projectNamed } from './project-lookup.js'
 import type { matchProjects } from './project-match.js'
 import type { ProjectRegistry, ProjectRegistryHost } from './project-registry.js'
-import type { TrustFlow, TrustFlowHost } from './trust-flow.js'
+import type { ProjectApps, TrustFlow, TrustFlowHost } from './trust-flow.js'
 import type { ProjectFilesHost, ProjectWorkspace } from './workspace/port.js'
 
 export type { FolderAdded, FolderRefused, ProjectCreationTexts, ProjectMade } from './project-creation.js'
@@ -43,5 +43,7 @@ export type DeleteOutlook = (projectId: string) => Promise<'stays' | 'may_move' 
 /** `files`: the workspace's host but for the folder and trust, which the registry answers */
 export type ProjectsDeps = {
   readonly host: ProjectRegistryHost & ProjectCreationHost & ProjectDeletionHost & TrustFlowHost
+  /** The apps module's port, read when used: the apps are wired after the projects */
+  readonly apps: () => ProjectApps
   readonly files: Omit<ProjectFilesHost, 'rootOf' | 'trusted'>
 }

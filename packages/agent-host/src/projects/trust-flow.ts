@@ -71,8 +71,10 @@ export type TrustFlowHost = {
   readonly askChange: AskChange
   readonly levelsAllowed: LevelsAllowed
   readonly trustTexts: TrustTexts
-  readonly appsModule: Pick<HostApps, 'findApp' | 'onMachine'>
 }
+
+/** What the projects reach of the apps (the apps module's port, handed by the assembly): an app found by the model's words, and where it runs */
+export type ProjectApps = Pick<HostApps, 'atAdoptedFolder' | 'findApp' | 'onMachine'>
 
 /** A folder, quoted and escaped but not cut: the end of a path is what tells two projects apart */
 
@@ -142,7 +144,10 @@ const GRANT_ROWS = 50
  * applying with it (`untrust`).
  */
 export class TrustFlow {
-  constructor(private readonly host: TrustFlowHost) {}
+  constructor(
+    private readonly host: TrustFlowHost,
+    private readonly apps: () => Pick<ProjectApps, 'findApp' | 'onMachine'>,
+  ) {}
 
   private get texts(): TrustTexts {
     return this.host.trustTexts
@@ -273,7 +278,7 @@ export class TrustFlow {
       const [apps, all] = await Promise.all([call('apps.list', {}), readProjects(call)])
       let pool = apps
       if (named?.trim()) {
-        const found = this.host.appsModule.findApp(apps, all, named, project, this.texts)
+        const found = this.apps().findApp(apps, all, named, project, this.texts)
         if ('error' in found) return { ok: false, error: found.error }
         pool = [found.app]
       } else if (project?.trim()) {
@@ -282,7 +287,7 @@ export class TrustFlow {
         pool = apps.filter((a) => a.projectId === found.project.id && (a.machine ?? null) === (found.project.machine ?? null))
       }
       const listed: AppGrants[] = []
-      for (const app of pool.slice(0, GRANT_ROWS)) listed.push({ app, answers: await call('apps.permissions', { appId: app.appId, projectId: app.projectId, ...this.host.appsModule.onMachine(app) }).catch(() => null) })
+      for (const app of pool.slice(0, GRANT_ROWS)) listed.push({ app, answers: await call('apps.permissions', { appId: app.appId, projectId: app.projectId, ...this.apps().onMachine(app) }).catch(() => null) })
       return { ok: true, text: this.texts.grants({ apps: listed, more: Math.max(0, pool.length - GRANT_ROWS), all }) }
     })
   }
@@ -297,7 +302,7 @@ export class TrustFlow {
       if ('error' in found) return { ok: false, error: found.error }
       const { a, all, label } = found
       const remembered = async () =>
-        (await call('apps.permissions', { appId: a.appId, projectId: a.projectId, ...this.host.appsModule.onMachine(a) })).find((p) => p.capability === capability.trim())
+        (await call('apps.permissions', { appId: a.appId, projectId: a.projectId, ...this.apps().onMachine(a) })).find((p) => p.capability === capability.trim())
       const answer = await remembered()
       if (!answer) return { ok: false, error: this.texts.noAnswer(label, capability.trim()) }
       if (answer.decision !== 'allow') {
@@ -308,7 +313,7 @@ export class TrustFlow {
         const refused = await this.ask(caller, question, signal, 'forgotten')
         if (refused) return { ok: false, error: refused }
       }
-      await call('apps.forgetPermission', { appId: a.appId, projectId: a.projectId, capability: answer.capability, ...this.host.appsModule.onMachine(a) })
+      await call('apps.forgetPermission', { appId: a.appId, projectId: a.projectId, capability: answer.capability, ...this.apps().onMachine(a) })
       return { ok: true, text: this.texts.forgot(label, answer) }
     })
   }
@@ -316,7 +321,7 @@ export class TrustFlow {
   /** The app a caller names, with the projects it was found among and its label */
   private async namedApp(call: Calls, named: string, project: string | undefined): Promise<{ error: string } | { a: ExternalAppInfo; all: Projects; label: string }> {
     const [apps, all] = await Promise.all([call('apps.list', {}), readProjects(call)])
-    const found = this.host.appsModule.findApp(apps, all, named, project, this.texts)
+    const found = this.apps().findApp(apps, all, named, project, this.texts)
     return 'error' in found ? found : { a: found.app, all, label: appPlaceLabel(found.app, all) }
   }
 

@@ -3,8 +3,8 @@ import type { LinkedAppCalls } from './linked-app-calls.js'
 import type { AppAccess, writeAppOff } from './app-access.js'
 import type { RUN_STATUS_TOOL } from './app-call-bounds.js'
 import type { FindApp, onMachine } from './app-lookup.js'
-import type { AppSessions, AppSessionsHost } from './app-sessions.js'
-import type { AppUpkeepFlow, AppUpkeepFlowHost } from './app-upkeep-flow.js'
+import type { AppSessions, AppSessionsHost, AppsMail } from './app-sessions.js'
+import type { AppUpkeepFlow, AppUpkeepFlowHost, AppsProjects } from './app-upkeep-flow.js'
 import type { proposedMcpServerNameError } from './contract.js'
 import type { appPlaces, ExternalApps, insideProjectRefusal, offRefusal } from './external/runtime.js'
 import type { appsNotAsked, LINKED_FRESH_MS, LinkedApps } from './linked-apps.js'
@@ -33,7 +33,13 @@ export type { RuntimeTiming } from './external/runtime-types.js'
 export type { AppAccess, AppSessions, AppSessionsHost, AppUpkeepFlow, AppUpkeepFlowHost, ExternalApps, LinkedApps, OriginPorts, SessionAppsHub, UserAppAdoption, ViewHost }
 
 /** What `wire()` is handed: the manager, as the app sessions and the app upkeep commands reach it */
-export type AppsDeps = { readonly host: AppSessionsHost & AppUpkeepFlowHost }
+export type AppsDeps = {
+  readonly host: AppSessionsHost & AppUpkeepFlowHost
+  /** The projects module's port: the projects are wired before the apps */
+  readonly projects: AppsProjects
+  /** The mail module's port, read when used: mail is wired after the apps */
+  readonly mail: () => AppsMail
+}
 
 /**
  * The apps as the host takes them (docs/architecture.md §2), built once by `wire()`: the sessions an app owns and the Assistant's

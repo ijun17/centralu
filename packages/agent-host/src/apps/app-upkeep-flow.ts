@@ -1,6 +1,6 @@
 import { ASSISTANT_CHANGE, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
 import type { AskChange } from '../sessions/port.js'
-import { appFinder, onMachine, type LookupTexts } from './app-lookup.js'
+import { onMachine, type FindApp, type LookupTexts } from './app-lookup.js'
 import type { Projects, SessionProjects } from '../projects/port.js'
 import { appPlaceLabel, shown } from '../kernel/place-labels.js'
 import { type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
@@ -53,7 +53,10 @@ export type AppUpkeepMethod =
 type Calls = WindowCalls<AppUpkeepMethod>
 
 /** What the app upkeep commands reach of the sessions: the window, its cards, and the words of their answers */
-export type AppUpkeepFlowHost = { readonly window: WindowPort<AppUpkeepMethod>; readonly askChange: AskChange; readonly appUpkeepTexts: AppUpkeepTexts; readonly projects: Pick<SessionProjects, 'readProjects' | 'findProject'> }
+/** What the app upkeep reaches of the projects (the projects module's port): the window's lists, and a project by the model's words */
+export type AppsProjects = Pick<SessionProjects, 'readProjects' | 'findProject' | 'files'>
+
+export type AppUpkeepFlowHost = { readonly window: WindowPort<AppUpkeepMethod>; readonly askChange: AskChange; readonly appUpkeepTexts: AppUpkeepTexts }
 
 /** An app as the window's calls name it: its id, its project (null for a user-folder app), and its machine when it is a linked one's */
 type Ref = { appId: string; projectId: string | null; machine?: string }
@@ -74,7 +77,13 @@ type Found = { app: ExternalAppInfo; all: Projects; label: string; ref: Ref }
  * refuses a project app (git withdraws that one).
  */
 export class AppUpkeepFlow {
-  constructor(private readonly host: AppUpkeepFlowHost) {}
+  constructor(
+    private readonly host: AppUpkeepFlowHost,
+    /** The projects module's port: the window's lists of projects */
+    private readonly projects: AppsProjects,
+    /** An app by the model's words, its project found through the projects module (`HostApps.findApp`) */
+    private readonly findApp: FindApp,
+  ) {}
 
   private get texts(): AppUpkeepTexts {
     return this.host.appUpkeepTexts
@@ -83,8 +92,8 @@ export class AppUpkeepFlow {
   /** A command on the app `named` (in `project`) names: refused without the window, or when no app or several match */
   private onApp(named: string, project: string | undefined, run: (call: Calls, f: Found) => Promise<AppUpkeepAnswer>): Promise<AppUpkeepAnswer> {
     return withWindow(this.host.window(), this.texts.noWindow, async (call) => {
-      const [apps, all] = await Promise.all([call('apps.list', {}), this.host.projects.readProjects(call)])
-      const found = appFinder(this.host.projects.findProject)(apps, all, named, project, this.texts, this.texts.findHint)
+      const [apps, all] = await Promise.all([call('apps.list', {}), this.projects.readProjects(call)])
+      const found = this.findApp(apps, all, named, project, this.texts, this.texts.findHint)
       if ('error' in found) return { ok: false, error: found.error }
       const app = found.app
       return run(call, { app, all, label: appPlaceLabel(app, all), ref: { appId: app.appId, projectId: app.projectId, ...onMachine(app) } })

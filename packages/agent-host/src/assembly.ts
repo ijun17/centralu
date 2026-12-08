@@ -53,8 +53,9 @@ export function wireHost(deps: HostDeps): Host {
   const sessions: SessionsModule<SessionTools> = wireSessions({ ...deps, texts: HOST_TEXTS, tools: (parts, ports) => new SessionTools(parts, ports), modules: () => modules })
   const { store, adapters } = deps
   const { parts, table, toolRegistry } = sessions
+  const projects = wireProjects({ host: parts, apps: () => modules.apps, files: { session: (sessionId) => table.meta.get(sessionId), store, emit: (e) => parts.emit(e) } })
   const modules: SessionsModules = {
-    projects: wireProjects({ host: parts, files: { session: (sessionId) => table.meta.get(sessionId), store, emit: (e) => parts.emit(e) } }),
+    projects,
     usage: wireUsage({
       billingOf: (tool) => adapters.get(tool)?.cacheBilling ?? 'anthropic',
       usage: store.usage,
@@ -67,7 +68,7 @@ export function wireHost(deps: HostDeps): Host {
     preferences: wirePreferences({ host: parts }),
     updates: wireUpdates({ host: parts }),
     machines: wireMachines({ host: parts }),
-    apps: wireApps({ host: parts }),
+    apps: wireApps({ host: parts, projects, mail: () => modules.mail }),
     mail: wireMail({ host: parts }),
   }
   return Object.assign(sessions, {

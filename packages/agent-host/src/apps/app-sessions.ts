@@ -23,8 +23,11 @@ export type AppCheckTexts = {
   notEditable(given: string): string
 }
 
+/** What an app's session start reaches of mail (the mail module's port): the limit on a body, and mail from an app to a session, its task (`MailSessionsView.appMail`) */
+export type AppsMail = Pick<SessionMail, 'bodyRefusal'> & { readonly view: Pick<SessionMail['view'], 'appMail'> }
+
 /**
- * What the app sessions reach of the sessions (#428), typed as the sessions wire declares each member. The manager
+ * What the app sessions reach of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
  * builds it with getters for its fields, so each is read when used, never kept.
  */
 export type AppSessionsHost = {
@@ -36,10 +39,6 @@ export type AppSessionsHost = {
   readonly adapters: Map<string, AgentAdapter>
   readonly appsHub: SessionAppsHub | null
   createSession: (params: Omit<CreateSessionParams, "projectId" | "tool"> & { projectId: string | null; tool: ToolName | null; kind?: Exclude<SessionInfo["kind"], "coordinator">; roleAppend?: string; appId?: string | null; askedBy?: string; lsp?: boolean; }) => Promise<SessionInfo>
-  /** A project's folder with its trust bound in, as a git read needs it (`ProjectFiles.workspace`) */
-  workspace: ProjectFiles['workspace']
-  /** Mail from an app to a session, its task (`MailSessionsView.appMail`): the mail's id */
-  appMail: (app: AppRef, toSessionId: string, mail: { text: string; needsReply: boolean; choices?: readonly string[] }) => string
   listSessions: () => SessionInfo[]
   /** The person's star keeps it, for a caller that cannot take the star off (`ARCHIVE_TEXTS`) */
   readonly archiveTexts: { starredByPerson(label: string): string }
@@ -48,8 +47,6 @@ export type AppSessionsHost = {
   readonly meta: ReadonlyMap<string, Readonly<SessionInfo>>
   rename: (sessionId: string, name: string) => void
   readonly store: Store
-  /** The mailbox's limit on a body, as a start's task goes as mail */
-  readonly mail: Pick<SessionMail, 'bodyRefusal'>
 }
 
 /**
@@ -57,7 +54,13 @@ export type AppSessionsHost = {
  * `AppSessionsHost`.
  */
 export class AppSessions {
-  constructor(private readonly host: AppSessionsHost) {}
+  constructor(
+    private readonly host: AppSessionsHost,
+    /** The mailbox's limit on a body, as a start's task goes as mail (the mail module's port, read when used: mail is wired after the apps) */
+    private readonly mail: () => AppsMail,
+    /** A project's folder with its trust bound in, as a git read needs it (the projects module's `ProjectFiles.workspace`) */
+    private readonly workspace: ProjectFiles['workspace'],
+  ) {}
 
   /**
    * The app `app check` restarts for a session: one it can edit, which is an app in its folder (design §6 "app check").
@@ -125,7 +128,7 @@ export class AppSessions {
         }
         const project = this.host.store.projects.listProjects().find((p) => p.id === app.projectId)
         if (!project) throw new Error('the project of this app is gone')
-        const { git } = this.host.workspace(project.id, project.path)
+        const { git } = this.workspace(project.id, project.path)
         return gitStatusForApp(await gitSummary(git), () => gitStatusFiles(git))
       }
     }
@@ -144,7 +147,7 @@ export class AppSessions {
    */
   async startAppAgent(req: AgentRunRequest): Promise<AgentRunResult> {
     // The task goes as mail: one the mailbox would refuse is refused before anything is made, in the mailbox's words
-    const tooLong = this.host.mail.bodyRefusal(req.task)
+    const tooLong = this.mail().bodyRefusal(req.task)
     if (tooLong) throw new MailRefused(tooLong)
     const adapter = this.host.adapters.get(req.tool)
     if (!adapter) throw new Error(`${req.tool} is not an agent this Centralu has, so ${req.appName}'s request cannot run`)
@@ -184,7 +187,7 @@ export class AppSessions {
     // Several requests from the same app would otherwise share the same name — a timestamp is appended to tell them apart
     // in the list. The name is never coined from the app's own text (it is someone else's words)
     this.host.rename(info.id, `${req.appName} · agent ${new Date().toTimeString().slice(0, 5)}`)
-    const mailId = this.host.appMail(req.app, info.id, { text: req.task, needsReply: true, ...(req.choices ? { choices: req.choices } : {}) })
+    const mailId = this.mail().view.appMail(req.app, info.id, { text: req.task, needsReply: true, ...(req.choices ? { choices: req.choices } : {}) })
     return { sessionId: info.id, mailId }
   }
 

@@ -64,7 +64,7 @@ describe('before anything is checked out', () => {
     const dir = repo('untrusted')
     const asked: string[] = []
     // The manager's gate over this test's store, which has no project p1 registered: not trusted
-    const registry = registryOver({ store, registryTexts: REGISTRY_TEXTS, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never)
+    const registry = registryOver({ store, registryTexts: REGISTRY_TEXTS, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never, () => ({ atAdoptedFolder: () => false }))
     const wt = new WorktreeSessions(hostWith({
       workspace: workspaceOf(false),
       trustGate: (...a) => registry.trustGate(...a),

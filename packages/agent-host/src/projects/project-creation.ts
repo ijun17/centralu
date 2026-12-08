@@ -6,6 +6,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, resolve } from 'node:path'
 import type { GitSource, ProjectInfo, RpcResult } from '@cc/protocol'
+import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
 import type { AcrossRefusal, LinkedSessions } from '../adapters/contract.js'
 import { gitOriginUrl, isRepo } from '../dev-services/git.js'
@@ -43,7 +44,6 @@ export type ProjectCreationHost = Pick<SessionCore, 'emit' | 'onEvent' | 'store'
   readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
   readonly appsHub: SessionAppsHub | null
   readonly creationTexts: ProjectCreationTexts
-  projectInfo: (id: string, path: string) => Promise<ProjectInfo>
   /** The links to other machines, once wired, else null */
   readonly linkedReader: LinkedSessions | null
 }
@@ -64,7 +64,11 @@ export type FolderAdded = { ok: true; projectId: string; name: string; path: str
  * `ProjectCreationHost`.
  */
 export class ProjectCreation {
-  constructor(private readonly host: ProjectCreationHost) {}
+  constructor(
+    private readonly host: ProjectCreationHost,
+    /** This module's registry: a project's row as the window shows it */
+    private readonly registry: Pick<ProjectRegistry, 'projectInfo'>,
+  ) {}
 
   /**
    * `trusted` is the trust a project new to this host starts with (#655); registering a folder that is already a
@@ -82,7 +86,7 @@ export class ProjectCreation {
     const at = existing?.path ?? spelled
     const id = existing?.id ?? randomUUID()
     this.host.store.projects.addProject({ id, path: at, name: basename(at), ...(opts.trusted ? { trusted: true } : {}) })
-    return this.host.projectInfo(id, at)
+    return this.registry.projectInfo(id, at)
   }
 
   /**
