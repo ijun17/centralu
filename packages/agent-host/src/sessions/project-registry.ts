@@ -1,14 +1,12 @@
 import type { ProjectFiles } from '../dev-services/project-files.js'
-import type { SessionCore } from './session-core.js'
 import { basename } from 'node:path'
-import type { ProjectInfo, SavedCommand, ToolName } from '@cc/protocol'
+import type { NormalizedEvent, ProjectInfo, SavedCommand, SessionInfo, ToolName } from '@cc/protocol'
 import { gitSummary } from '../dev-services/git.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import type { Store } from '../dev-services/store.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { atAdoptedFolder } from '../user-app-adoption.js'
 import { assistantHome } from '../data-dir.js'
-import type { MergeChecks } from './merge-checks.js'
 
 /** The project-trust gate's refusal, which the MCP module words (`REGISTRY_TEXTS`, tools/project-texts.ts) */
 export type ProjectRegistryTexts = {
@@ -17,10 +15,16 @@ export type ProjectRegistryTexts = {
 }
 
 /**
- * What the project registry reaches of the session manager (#1143), typed as the manager declares each member. The
- * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the project registry reaches of the session manager (#1143), the core's members (`SessionCore`) as its own shape: the
+ * core's port closes a cycle through launch-records. The manager builds it with getters for its fields (`SessionManager.parts`),
+ * so each is read when used, never kept.
  */
-export type ProjectRegistryHost = Pick<SessionCore, 'emit' | 'meta' | 'store' | 'writeSession'> & Pick<ProjectFiles, 'workspace'> & {
+export type ProjectRegistryHost = {
+  readonly emit: (e: NormalizedEvent) => void
+  readonly meta: ReadonlyMap<string, Readonly<SessionInfo>>
+  writeSession: (m: Readonly<SessionInfo>, fields: Partial<SessionInfo>) => void
+  readonly store: Store
+} & Pick<ProjectFiles, 'workspace'> & {
   /** `LaunchRecords.refreshLaunchSettings`, typed here: launch-records.ts imports back into this file */
   refreshLaunchSettings: (projectId?: string, trustChange?: boolean) => Promise<void>
   /** A live session's app attachment follows its move (`SessionAppsHub.sessionMoved`), typed here: the projects module does not import apps */
@@ -33,7 +37,7 @@ export type ProjectRegistryHost = Pick<SessionCore, 'emit' | 'meta' | 'store' | 
   /** Root under which worktrees are created, one of "our own folders" (`folderRoots`) */
   readonly worktreeRoot: string
   /** Merge detection (#69, merge-checks.ts), started without waiting for it */
-  readonly merges: Pick<MergeChecks, 'checkMergedInBackground'>
+  readonly merges: { checkMergedInBackground(projectId: string): void }
   /** The folders of the user folder that were registered as projects in place (#1141), for the mark on `ProjectInfo` (#1301); none without the app runtime */
   userAppFolders: () => readonly string[]
 }

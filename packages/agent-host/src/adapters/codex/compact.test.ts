@@ -1,6 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { sessionLiveDefaults, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
-import type { SessionRecordHost } from '../../sessions/session-record.js'
+import type { NormalizedEvent } from '@cc/protocol'
 import { recordedNotifications } from './recorded.test-helpers.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
@@ -58,8 +57,6 @@ vi.mock('./client.js', () => ({
 }))
 
 const { CodexAdapter } = await import('./index.js')
-const { Store } = await import('../../dev-services/store.js')
-const { SessionRecord } = await import('../../sessions/session-record.js')
 
 const methods = () => state.requests.map((r) => r.method)
 const tick = () => new Promise((r) => setTimeout(r, 0))
@@ -512,36 +509,32 @@ describe('codex /goal — runs as a function', () => {
   })
 
   /*
-   * The confirmation is Centralu's line, not the model's: sent mid-turn, it named no message, and the record joined
-   * it onto the model's open reply as one row ("…looking at the tests.Goal set: …"). Run through the real record.
+   * The confirmation is Centralu's line, not the model's: sent mid-turn, it names a message of its own, so the record
+   * starts a row for it instead of joining it onto the model's open reply (session-record.test.ts reads these chunks).
    */
-  it("the confirmation is a row of its own, never glued onto the model's open reply", async () => {
-    const store = new Store()
-    store.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
-    store.sessions.upsertSession({
-      id: 's1', projectId: 'p1', kind: 'worker', tool: 'codex', externalId: null, name: 's1', autoNamed: false, state: 'idle',
-      lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,
-      verbosity: null, serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null,
-      parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
+  it("the confirmation names a message of its own, never the model's open reply", async () => {
+    const chunks: { messageId?: string; text?: string }[] = []
+    const h = await session((e) => {
+      const d = e as { type: string; messageId?: string; text?: string }
+      if (d.type === 'message_delta') chunks.push({ messageId: d.messageId, text: d.text })
     })
-    const m = { id: 's1', lastSeq: 0 } as SessionInfo
-    const rec = new SessionRecord({ store, meta: new Map([['s1', m]]), writeSession: (row: object, fields: object) => Object.assign(row, fields) } as unknown as SessionRecordHost)
-    try {
-      const h = await session((e) => void rec.persistMessage(e as NormalizedEvent, m))
-      const say = (itemId: string, delta: string) =>
-        state.handlers!.onNotification({ method: 'item/agentMessage/delta', params: { threadId: 't1', itemId, delta } })
-      say('msg-1', 'Looking at the tests.')
-      h.send('/goal all tests green')
-      await tick()
-      say('msg-1', ' Still looking.')
-      h.send('/goal')
-      await tick()
-      rec.closeStream('s1')
-      const rows = store.messages.loadMessages('s1', 50).filter((r) => r.kind === 'text').map((r) => (r.payload as { text: string }).text)
-      expect(rows).toEqual(['Looking at the tests.', 'Goal set: all tests green', ' Still looking.', 'No goal set.'])
-    } finally {
-      store.close()
-    }
+    const say = (itemId: string, delta: string) =>
+      state.handlers!.onNotification({ method: 'item/agentMessage/delta', params: { threadId: 't1', itemId, delta } })
+    say('msg-1', 'Looking at the tests.')
+    h.send('/goal all tests green')
+    await tick()
+    say('msg-1', ' Still looking.')
+    h.send('/goal')
+    await tick()
+    const notice = expect.stringMatching(/^centralu-notice-/)
+    expect(chunks).toEqual([
+      { messageId: 'msg-1', text: 'Looking at the tests.' },
+      { messageId: notice, text: 'Goal set: all tests green' },
+      { messageId: 'msg-1', text: ' Still looking.' },
+      { messageId: notice, text: 'No goal set.' },
+    ])
+    // Each notice is a row of its own, as the record reads them (four rows, not three)
+    expect(chunks[1]!.messageId).not.toBe(chunks[3]!.messageId)
   })
 
   /*

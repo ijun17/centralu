@@ -161,7 +161,10 @@ on the map's `STRICT` list (a base layer's reach up: the `BLIND` list, whole or 
 - `module-front-door`: another module takes a module through its front door only, its home's `port.ts` (the types two
   modules pass each other) and `index.ts` (those types, `wire()` and the module's RPC declarations, `DECLARATIONS`, which
   `rpc.ts` gathers; lint refuses `export *` and anything else there). A test outside the module keeps to it too; a test that
-  starts the whole host takes the assembly's test builder, `host-session-manager.ts`. The base layers have no front door: what they hold is shared small types and helpers.
+  starts the whole host takes the assembly's test builder, `host-session-manager.ts`, and one outside a module may take the
+  test helpers the module names (`testDoor`; the session core's three). The files that build a module (`builtBy`: for the
+  session core, `sessions/manager.ts` and `main.ts`) reach inside it until the assembly is one place. The base layers have no
+  front door: what they hold is shared small types and helpers.
 - `sub-module-siblings`: a sub-module uses its parent freely; its siblings reach it only through the parent.
 - `store-through-repositories`: a module takes the store's types, the interfaces it is handed, never its code; the assembly
   makes the store, and a test may.

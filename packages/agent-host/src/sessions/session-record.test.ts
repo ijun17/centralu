@@ -63,6 +63,16 @@ describe('a streamed message', () => {
     expect(rec.persistMessage(delta(''), m)).toBeNull()
   })
 
+  it("a notice an adapter sends mid-reply is a row of its own, and the reply goes on in a row after it", () => {
+    // The chunks Codex's adapter sends for /goal while the model writes (adapters/codex/compact.test.ts)
+    rec.persistMessage(delta('Looking at the tests.', 'msg-1'), m)
+    rec.persistMessage(delta('Goal set: all tests green', 'centralu-notice-1'), m)
+    rec.persistMessage(delta(' Still looking.', 'msg-1'), m)
+    rec.persistMessage(delta('No goal set.', 'centralu-notice-2'), m)
+    rec.closeStream('s')
+    expect(texts()).toEqual(['Looking at the tests.', 'Goal set: all tests green', ' Still looking.', 'No goal set.'])
+  })
+
   it('a tool call is its own row and closes the message before it', () => {
     rec.persistMessage(delta('Let me look.'), m)
     const call = rec.persistMessage({ type: 'tool_call', sessionId: 's', callId: 'c1', name: 'Read', input: {} } as unknown as NormalizedEvent, m)

@@ -1,5 +1,5 @@
 import { declare, ack, type Declaration } from '../rpc/declare.js'
-import type { WholeHostContext } from '../rpc/whole-host.js'
+import type { RpcServices } from '../rpc/whole-host.js'
 import { presetAbove, createAbove } from '../transport/method-rights.js'
 import { session, project, MERGE, sessionInfo, sessionResult, messages, type ScriptTextCall } from '../links/routes.js'
 import { isObj } from '../kernel/json-value.js'
@@ -8,10 +8,39 @@ import { rpcError } from '../kernel/rpc-error.js'
 import { scriptLabel } from '../mail/script-label.js'
 import type { CallContext } from '../transport/server.js'
 import type { SessionSleeper } from './sleep.js'
+import type { SessionArchive } from './archive/index.js'
+import type { ExternalConversations } from './external-conversations.js'
+import type { SessionTable } from './session-core.js'
+import type { SessionLayout } from './session-layout.js'
+import type { SessionProcesses } from './session-processes.js'
+import type { SessionRecord } from './session-record.js'
+import type { SessionSettings } from './session-settings.js'
+import type { SessionStarts } from './session-start.js'
+import type { TurnContinue } from './turn-continue.js'
+import type { TurnInputs } from './turn-inputs.js'
+import type { MailSessionsView } from './mail-sessions.js'
+import type { LinkedHost } from './linked-host.js'
+/** What the sessions' handlers are given: each member they call, typed by its owner; the hubs' offers; the sleeper */
+type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
+  mgr: {
+    readonly archive: Pick<SessionArchive, 'trash'>
+    readonly externals: Pick<ExternalConversations, 'listExternalSessions'>
+    readonly inputs: Pick<TurnInputs, 'interrupt' | 'send'>
+    readonly layout: Pick<SessionLayout, 'reorderSessions'>
+    readonly linkedHost: Pick<LinkedHost, 'directedFromHub'>
+    readonly mail: Pick<MailSessionsView, 'stoppedBy'>
+    readonly processes: Pick<SessionProcesses, 'restartSession' | 'resumeSession' | 'switchTool'>
+    readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'searchMessages'>
+    readonly sessionSettings: Pick<SessionSettings, 'clearBackgroundTasks' | 'clearError' | 'markRead' | 'rename' | 'stopBackgroundTask' | 'updateSettings'>
+    readonly starts: Pick<SessionStarts, 'createSession'>
+    readonly table: Pick<SessionTable, 'listSessions' | 'sessionOf'>
+    readonly turnContinue: Pick<TurnContinue, 'stopContinue'>
+  }
+}
 
 /** The RPC methods of sessions (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
-const requireSleeper = (sleeper: WholeHostContext['sleeper']): SessionSleeper => {
+const requireSleeper = (sleeper: RpcServices['sleeper']): SessionSleeper => {
   if (!sleeper) throw rpcError('Putting sessions to sleep is unavailable on this host')
   return sleeper
 }
@@ -23,7 +52,7 @@ const requireSleeper = (sleeper: WholeHostContext['sleeper']): SessionSleeper =>
  */
 const scriptAuthor = (_call: ScriptTextCall, ctx?: CallContext) => (ctx?.rights === 'limited' && !ctx.trustedDev ? { credential: scriptLabel(ctx.label) } : undefined)
 
-export const DECLARATIONS: readonly Declaration<WholeHostContext>[] = [
+export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
   declare('agents.createSession', {
     rights: { asks: createAbove, when: "it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)" },
     route: project(sessionInfo, (p, q) => {

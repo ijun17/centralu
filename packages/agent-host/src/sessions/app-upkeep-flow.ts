@@ -1,6 +1,6 @@
 import { ASSISTANT_CHANGE, type ExternalAppInfo, type RpcResult } from '@cc/protocol'
 import type { AppUpkeepRequest } from '../adapters/contract.js'
-import type { AskChange } from './change-card.js'
+import type { AskChange } from './port.js'
 import { findApp, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
 import { appPlaceLabel, shown } from '../kernel/place-labels.js'
 import { callWindow, type WindowRpc, withWindow } from './window-rpc.js'

@@ -1,0 +1,30 @@
+/*
+ * The session core as the other modules take it (docs/architecture.md §2): types only. The assembly builds the core and hands
+ * each module the members its host names; the MCP's ports are ports.ts.
+ */
+export type { AskChange } from './change-card.js'
+export type { StopWhy } from './interruptions.js'
+export type { LevelsAllowed } from './levels.js'
+export type { LocalPortsTexts } from './local-ports.js'
+export type { ActOutcome, AgentTools, AppChecked, AppsPort, SessionsPort, StartOpts, StartOutcome } from './ports.js'
+export type { SessionAppWiring } from './session-app-wiring.js'
+export type { SessionCore } from './session-core.js'
+export type { SessionEvents } from './session-events.js'
+export type {
+  AppMessageSource,
+  AppViewPlace,
+  ForkNote,
+  HandedOffBy,
+  HandoffRecordFacts,
+  MovedChild,
+  MovedState,
+  ReadStopped,
+  RecordBackground,
+  RecordChild,
+  RetryEnded,
+  SessionTexts,
+  StaleId,
+  WakeRefused,
+} from './session-texts.js'
+export type { SessionSleeper } from './sleep.js'
+export type { RemoteStartTexts, Started, StartTexts, StartTold } from './start-facts.js'

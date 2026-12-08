@@ -1,5 +1,5 @@
 import type { SeatTexts } from '../sessions/assistant/index.js'
-import type { LocalPortsTexts } from '../sessions/local-ports.js'
+import type { LocalPortsTexts } from '../sessions/port.js'
 import type { MailSessionTexts } from '../sessions/mail-sessions.js'
 import type { UpdatesAskedTexts } from '../sessions/updates-asked.js'
 import { questionWithdrawn } from '../kernel/tool-answers.js'

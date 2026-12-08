@@ -5,7 +5,7 @@ import { call, FILL } from '../kernel/call-shape.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { shortId } from '../kernel/session-ref.js'
 import { durationText } from '../timing.js'
-import type { RemoteStartTexts } from '../sessions/start-facts.js'
+import type { RemoteStartTexts } from '../sessions/port.js'
 import { ASK_THE_PERSON, startDeniedText } from './start-texts.js'
 import { LINK_BACK, unreachableSentence } from '../links/machine-reach.js'
 

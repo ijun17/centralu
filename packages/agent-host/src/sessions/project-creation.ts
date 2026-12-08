@@ -1,4 +1,4 @@
-import type { SessionCore } from './session-core.js'
+import type { SessionCore } from './port.js'
 import type { SessionCards } from './cards/index.js'
 import { randomUUID } from 'node:crypto'
 import type { SessionAppsHub } from './session-apps.js'

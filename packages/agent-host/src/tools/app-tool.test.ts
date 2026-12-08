@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runTool } from './runner.js'
 import { PARENT, contextFor, world } from './tools.test-helpers.js'
-import type { AppsPort } from '../sessions/ports.js'
+import type { AppsPort } from '../sessions/port.js'
 import type { NotAttachable } from '../sessions/app-access.js'
 
 /** app check's refusals (design §13 W24): only an app the caller cannot edit is pointed to a session of its project */

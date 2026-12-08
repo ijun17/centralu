@@ -1,6 +1,6 @@
 import { HubMethods, errorMessage, sameApp, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
-import type { StopWhy } from '../sessions/interruptions.js'
+import type { StopWhy } from '../sessions/port.js'
 import type { Store } from '../dev-services/store.js'
 import type { SessionManager } from '../sessions/manager.js'
 import type { MailHooks } from '../sessions/mail-sessions.js'

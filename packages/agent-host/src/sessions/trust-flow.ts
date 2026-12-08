@@ -1,11 +1,10 @@
 import { ASSISTANT_CHANGE, UiPreferencesPatch, appCanLines, usesLines, type ExternalAppInfo, type ProjectInfo, type RpcResult, type UiPreferences } from '@cc/protocol'
 import type { AgentLimitChanges, TrustRequest } from '../adapters/contract.js'
-import type { AskChange } from './change-card.js'
+import type { AskChange, LevelsAllowed } from './port.js'
 import { findApp, findProject, onMachine, readProjects, type Projects, type LookupTexts } from './app-lookup.js'
 import { appPlaceLabel, projectPlace, shown, shownPath, whereText } from '../kernel/place-labels.js'
 import { plainQuoted } from '../kernel/tool-answers.js'
 import { callWindow, issuesOf, type WindowRpc, withWindow } from './window-rpc.js'
-import type { LevelsAllowed } from './levels.js'
 import { refusedReason } from '../kernel/rpc-error.js'
 
 export type { TrustRequest }

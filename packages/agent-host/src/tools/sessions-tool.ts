@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AgentDifficulty, isInTurn } from '@cc/protocol'
-import type { ActOutcome, StartOpts, StartOutcome } from '../sessions/ports.js'
+import type { ActOutcome, StartOpts, StartOutcome } from '../sessions/port.js'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { bodyRefusal } from '../mail/rules.js'
 import { mailTooLong } from './mail-texts.js'

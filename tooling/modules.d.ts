@@ -6,6 +6,7 @@ export type Module = {
   readonly base?: boolean
   readonly open?: boolean
   readonly testDoor?: readonly string[]
+  readonly builtBy?: readonly string[]
 }
 export type ModuleMap = {
   readonly modules: readonly Module[]

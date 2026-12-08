@@ -1,12 +1,11 @@
-import type { SessionCore } from './session-core.js'
-import type { AutoCompact, UiPreferences, UiPreferencesPatch } from '@cc/protocol'
+import type { AutoCompact, NormalizedEvent, UiPreferences, UiPreferencesPatch } from '@cc/protocol'
+import type { Store } from '../dev-services/store.js'
 import type { SessionAppsHub } from './session-apps.js'
 import { HubSettingsStamp, MIN_NUDGE_SECOND, MIN_NUDGE_SHARE, NUDGE_MARGIN, parseUiPreferences, readAutoCompact, readAutoCompactChosen, readNotifyPolicy } from '@cc/protocol'
 import { parseJson } from '../kernel/json.js'
 import { isObj } from '../kernel/json-value.js'
 import { hubSelfId } from '../links/self-id.js'
 import { rpcError, type RpcError } from '../kernel/rpc-error.js'
-import type { TurnContinue } from './turn-continue.js'
 
 /**
  * The single app_setting key where the whole set of screen preferences lives.
@@ -34,8 +33,8 @@ const COMPACT_BESIDE_FIELDS = ['idleShare', 'nudge', 'nudgeFirst', 'nudgeSecond'
  * What the screen preferences reach of the session manager (#428), typed as the manager declares each member. The
  * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
  */
-export type UiPreferenceStoreHost = Pick<SessionCore, 'emit' | 'store'> &
-  { readonly appsHub: SessionAppsHub | null } & { readonly turnContinue: Pick<TurnContinue, 'settingsChanged'> }
+export type UiPreferenceStoreHost = { readonly emit: (e: NormalizedEvent) => void; readonly store: Store } &
+  { readonly appsHub: SessionAppsHub | null } & { readonly turnContinue: { settingsChanged(): void } }
 
 /**
  * The screen's preferences (UiPreferences) and its workspace layout, kept in the store for every window: read as one

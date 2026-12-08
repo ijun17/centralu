@@ -1,7 +1,7 @@
 import { oneLineText } from '@cc/protocol'
 import { call } from '../kernel/call-shape.js'
 import { shortId } from '../kernel/session-ref.js'
-import type { HandedOffBy, MovedChild, MovedState, SessionTexts, StaleId } from '../sessions/session-texts.js'
+import type { HandedOffBy, MovedChild, MovedState, SessionTexts, StaleId } from '../sessions/port.js'
 import { cardDenied, cardWithdrawn, plainQuoted } from '../kernel/tool-answers.js'
 import { trustedJsonText } from '../kernel/json-value.js'
 import type { HandoffRefused } from '../adapters/contract.js'

@@ -11,7 +11,8 @@ export const HOST = 'packages/agent-host/'
  * `files` are its files outside those, listed by name until its move. A test or test helper (`x.test.ts`, `x.test-helpers.ts`)
  * is in the module of the file it is named after, or else the module of its folder. `base`: the layers the modules stand on,
  * which take no module (base-blind-to-modules); `open`: a base layer with no front door. A sub-module (`sessions/context`)
- * uses its parent freely; its siblings reach it only through the parent.
+ * uses its parent freely; its siblings reach it only through the parent. `testDoor`: files a test outside may take besides the door;
+ * `builtBy`: the assembly's files that build the module and reach inside it until the assembly is one place (W3).
  */
 export const MODULES = [
   { id: 'base/kernel', base: true, open: true, home: 'src/kernel/' },
@@ -21,7 +22,7 @@ export const MODULES = [
   { id: 'base/transport', base: true, open: true, home: 'src/transport/' },
   { id: 'base/lifecycle', base: true, open: true, home: 'src/lifecycle/', also: ['src/keeper/'], files: ['src/data-dir.ts', 'src/dev-services/data-folder.ts', 'src/dev-services/instance-lock.ts', 'src/drain.ts', 'src/elevation.ts', 'src/env-path.ts', 'src/exit-after-drain.ts', 'src/idle.ts', 'src/log-file.ts', 'src/timing.ts'] },
   { id: 'base/link', base: true, open: true, home: 'src/links/' },
-  { id: 'sessions', home: 'src/sessions/' },
+  { id: 'sessions', home: 'src/sessions/', builtBy: ['src/sessions/manager.ts', 'src/main.ts'], testDoor: ['src/sessions/assistant-commands.test-helpers.ts', 'src/sessions/host-mail.test-helpers.ts', 'src/sessions/trusted-project.test-helpers.ts'] },
   { id: 'sessions/context', home: 'src/sessions/context/' },
   { id: 'sessions/archive', home: 'src/sessions/archive/' },
   { id: 'sessions/handoff', home: 'src/sessions/handoff/' },
@@ -46,7 +47,7 @@ export const MODULES = [
 ]
 
 /** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */
-export const STRICT = ['sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant']
+export const STRICT = ['sessions', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant']
 
 /**
  * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; one with `to`, its

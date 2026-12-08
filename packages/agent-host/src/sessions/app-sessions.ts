@@ -1,6 +1,5 @@
 import { assistantHome } from '../data-dir.js'
 import type { SessionAppsHub } from './session-apps.js'
-import type { ArchiveHere } from './ports.js'
 import { sessionLabel } from '../kernel/session-ref.js'
 import type { AgentRunRequest, AgentRunResult, AppCheckReport, AppRef, HostCapability } from '../apps/external/runtime.js'
 import type { CreateSessionParams, ExternalAppInfo, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
@@ -45,8 +44,8 @@ export type AppSessionsHost = {
   listSessions: () => SessionInfo[]
   /** The person's star keeps it, for a caller that cannot take the star off (`ARCHIVE_TEXTS`) */
   readonly archiveTexts: { starredByPerson(label: string): string }
-  /** The one archive (`TrashFlow.archive`), as the sessions port's archive reaches it */
-  archive: (callerId: string, sessionId: string) => Promise<ArchiveHere>
+  /** The one archive (`TrashFlow.archive`, the core port's `ArchiveHere`) as its own shape: the port closes a cycle through session-app-wiring */
+  archive: (callerId: string, sessionId: string) => Promise<{ state: 'done' } | { state: 'refused'; text: string } | { state: 'starred' }>
   readonly meta: ReadonlyMap<string, Readonly<SessionInfo>>
   rename: (sessionId: string, name: string) => void
   readonly store: Store

@@ -1,7 +1,7 @@
 import { call, FILL } from '../kernel/call-shape.js'
 import { notice } from '../kernel/notice.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
-import type { ForkNote, ReadStopped, RetryEnded, SessionTexts, WakeRefused } from '../sessions/session-texts.js'
+import type { ForkNote, ReadStopped, RetryEnded, SessionTexts, WakeRefused } from '../sessions/port.js'
 import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { appMessageFrame } from './app-messages.js'
 import { buildHandoffRecord, shiftPartLines } from './handoff-record.js'

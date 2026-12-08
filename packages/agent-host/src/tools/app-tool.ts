@@ -11,7 +11,7 @@ import { call } from '../kernel/call-shape.js'
 import { appPlaces, insideProjectRefusal, offRefusal } from '../apps/external/runtime.js'
 import type { NotAttachable } from '../sessions/app-access.js'
 import type { ToolContext } from './context.js'
-import type { AppChecked } from '../sessions/ports.js'
+import type { AppChecked } from '../sessions/port.js'
 import { find, givenWords, wordsTooLong } from '../kernel/find.js'
 import { appsNotAsked } from '../links/linked-apps.js'
 

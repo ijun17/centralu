@@ -2,7 +2,7 @@ import type { CentraluTools, SessionApps, SessionAppTools, SessionToolCalls } fr
 import { runTool, servedTools } from '../../tools/runner.js'
 import type { SessionDirectory } from '../../kernel/session-ref.js'
 import type { MailPort } from '../../mail/port.js'
-import type { AppsPort, SessionsPort } from '../../sessions/ports.js'
+import type { AppsPort, SessionsPort } from '../../sessions/port.js'
 
 /**
  * What a recorded session is given in place of a host (#1498): Centralu's own tools and an attached app, answered with fixed words.

@@ -49,7 +49,7 @@ describe('no-orphans', () => {
 const MODULES: Module[] = [
   { id: 'base/store', base: true, open: true, home: 'src/store/' },
   { id: 'base/os', base: true, open: true, home: 'src/os/' },
-  { id: 'a', home: 'src/a/' },
+  { id: 'a', home: 'src/a/', builtBy: ['src/main.ts'] },
   { id: 'a/x', home: 'src/a/x/' },
   { id: 'a/y', home: 'src/a/y/' },
   { id: 'b', home: 'src/b/', files: ['src/b-loose.ts'] },
@@ -92,6 +92,11 @@ describe('module-front-door', () => {
     expect(await findings('src/b/whole.test.ts', ['src/builder.ts'])).toEqual([])
     expect(await findings('src/b/whole.test.ts', ['src/main.ts'])).toEqual(['module-front-door warn src/b/whole.test.ts -> src/main.ts'])
     expect(await findings('src/b/inner2.ts', ['src/builder.ts'])).toEqual(['module-front-door warn src/b/inner2.ts -> src/builder.ts'])
+  })
+
+  it('lets the files that build a module reach inside it, and no other file of the assembly', async () => {
+    expect(await findings('src/main.ts', ['src/a/inner.ts'], { strict: ['a'] })).toEqual([])
+    expect(await findings('src/builder.ts', ['src/a/inner.ts'], { strict: ['a'] })).toEqual(['module-front-door error src/builder.ts -> src/a/inner.ts'])
   })
 
   it('refuses the parent reaching into a sub-module past its port', async () => {

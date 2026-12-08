@@ -4,7 +4,7 @@ import { roleOf } from '../tools/roles.js'
 import { runTool } from '../tools/runner.js'
 import type { SessionDirectory, SessionRow } from '../kernel/session-ref.js'
 import type { MailPort } from './port.js'
-import type { SessionsPort } from '../sessions/ports.js'
+import type { SessionsPort } from '../sessions/port.js'
 
 /** A session as a test's table holds it */
 export type ToolSession = { id: string; name: string; projectId: string | null; askedBy?: string | null; assistant?: boolean }
