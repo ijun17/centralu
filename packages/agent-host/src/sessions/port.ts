@@ -8,8 +8,9 @@ export type { LevelsAllowed } from './levels.js'
 export type { LocalPortsTexts } from './local-ports.js'
 export type { ActOutcome, AgentTools, AppChecked, AppsPort, SessionsPort, StartOpts, StartOutcome } from './ports.js'
 export type { SessionAppWiring } from './session-app-wiring.js'
-export type { SessionCore } from './session-core.js'
+export type { SessionCore, SessionTable } from './session-core.js'
 export type { SessionEvents } from './session-events.js'
+export type { SessionRecord } from './session-record.js'
 export type {
   AppMessageSource,
   AppViewPlace,

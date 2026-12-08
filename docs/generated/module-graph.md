@@ -84,14 +84,15 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | sessions | 1 |
 | machines | window | 2 |
 | mail | apps | 2 |
-| mail | assembly | 1 |
 | mail | base/agents | 2 |
 | mail | base/kernel | 29 |
 | mail | base/link | 6 |
 | mail | base/store | 19 |
 | mail | base/transport | 1 |
+| mail | projects | 1 |
 | mail | sessions | 2 |
 | mail | sessions/context | 1 |
+| mail | sessions/remote | 1 |
 | mail | window | 2 |
 | mcp | apps | 15 |
 | mcp | base/agents | 25 |
@@ -322,7 +323,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | machines | mail | 2 |
 | module-front-door | machines | window | 2 |
 | module-front-door | mail | apps | 2 |
-| module-front-door | mail | assembly | 1 |
 | module-front-door | mail | mcp | 2 |
 | module-front-door | mail | window | 2 |
 | module-front-door | mcp | apps | 16 |
@@ -446,10 +446,11 @@ other's port is no cycle.
 | machines | sessions port | 1 |
 | machines | window | 2 |
 | mail | apps | 2 |
-| mail | assembly | 1 |
 | mail | base/link | 6 |
+| mail | projects port | 1 |
 | mail | sessions port | 2 |
 | mail | sessions/context port | 1 |
+| mail | sessions/remote port | 1 |
 | mail | window | 2 |
 | mcp | apps | 15 |
 | mcp | base/link | 1 |
@@ -496,7 +497,7 @@ other's port is no cycle.
 | sessions | updates | 4 |
 | sessions | usage | 5 |
 | sessions | window | 11 |
-| sessions port | sessions | 11 |
+| sessions port | sessions | 12 |
 | sessions/archive port | sessions | 6 |
 | sessions/assistant port | sessions | 3 |
 | sessions/cards port | sessions | 3 |

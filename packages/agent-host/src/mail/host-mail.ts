@@ -1,9 +1,10 @@
 import { HubMethods, errorMessage, sameApp, type SessionInfo } from '@cc/protocol'
 import { bytesText } from '../kernel/bytes-text.js'
-import type { StopWhy } from '../sessions/port.js'
+import type { SessionAppWiring, SessionRecord, SessionTable, StopWhy } from '../sessions/port.js'
+import type { SessionRemote } from '../sessions/remote/port.js'
+import type { SessionProjects } from '../projects/port.js'
 import type { Store } from '../dev-services/store.js'
-import type { SessionManager } from '../sessions/manager.js'
-import type { MailHooks } from '../sessions/mail-sessions.js'
+import type { MailHooks, MailSessionsView } from '../sessions/mail-sessions.js'
 import { PERSON, appAddress, parseAddress, sessionAddress } from '../kernel/address.js'
 import { notice } from '../kernel/notice.js'
 import { MailDelivery, type MailDeliveryOptions, type MailSessions } from './delivery.js'
@@ -43,8 +44,18 @@ export type HostMailSessions = {
   sharedId?(word: string): string
 }
 
+/** The members of the session core and its neighbours that mail's sessions are read from (the manager holds them), by their ports */
+export type MailSessionsSource = {
+  readonly table: Pick<SessionTable, 'sessionInfo' | 'listSessions' | 'assistantId'>
+  readonly record: Pick<SessionRecord, 'labelOf'>
+  readonly mail: Pick<MailSessionsView, 'mailSessions' | 'onLinkedMachine'>
+  readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'projectTrusted'> }
+  readonly apps: Pick<SessionAppWiring, 'appsHub'>
+  readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'sharedId'> }
+}
+
 /** What the manager answers for mail (`main.ts` and the tests that run a real manager both wire mail through it) */
-export function mailSessionsOf(mgr: Pick<SessionManager, 'table' | 'record' | 'mail' | 'projects' | 'apps' | 'remote'>): HostMailSessions {
+export function mailSessionsOf(mgr: MailSessionsSource): HostMailSessions {
   return {
     sessionInfo: (id) => mgr.table.sessionInfo(id),
     labelOf: (s) => mgr.record.labelOf(s),
