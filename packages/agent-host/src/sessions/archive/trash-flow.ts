@@ -127,7 +127,7 @@ export class TrashFlow {
 
   /**
    * The one archive (design §6 "세션 보관은 카드 없이"): `sessions` archive of this computer's session comes here (a linked machine's
-   * goes to its own archive, sessions/remote-sessions.ts). No card, no refusal by kind, and a busy session is archived too: its process
+   * goes to its own archive, sessions/remote/remote-sessions.ts). No card, no refusal by kind, and a busy session is archived too: its process
    * stops, and W19 tells the senders of the mail it owed (§5.7). Who may archive whom is the role table's, checked before (tools/roles.ts);
    * the person's star is checked once, where every archive passes (`SessionTrash`, `Starred`)
    */

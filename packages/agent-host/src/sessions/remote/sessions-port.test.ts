@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, sidebarParentOf, type SessionInfo } from '@cc/protocol'
-import type { LinkedSessions, RecallHit } from '../adapters/contract.js'
-import type { AcrossFact } from '../kernel/across-fact.js'
-import { Store } from '../dev-services/store.js'
-import { localSessions, type LocalPortsHost } from './local-ports.js'
-import type { ActOutcome, SessionsImpl } from './ports.js'
-import { remoteSessions } from './remote/remote-sessions.js'
-import { Qualifier } from '../links/qualifier.js'
+import type { LinkedSessions, RecallHit } from '../../adapters/contract.js'
+import type { AcrossFact } from '../../kernel/across-fact.js'
+import { Store } from '../../dev-services/store.js'
+import { localSessions, type LocalPortsHost } from '../local-ports.js'
+import type { ActOutcome, SessionsImpl } from '../ports.js'
+import { remoteSessions } from './remote-sessions.js'
+import { Qualifier } from '../../links/qualifier.js'
 
 /**
  * One suite for the sessions port's two implementations (design §10 "포트마다 시험 묶음 하나를 로컬·원격 구현에 두 번"): this computer's over

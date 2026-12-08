@@ -30,7 +30,7 @@ export const MODULES = [
   { id: 'sessions/cards', home: 'src/sessions/cards/' },
   { id: 'sessions/worktree', home: 'src/sessions/worktree/' },
   { id: 'sessions/assistant', home: 'src/sessions/assistant/' },
-  { id: 'sessions/remote', home: 'src/sessions/remote/' },
+  { id: 'sessions/remote', home: 'src/sessions/remote/', testDoor: ['src/sessions/remote/linked-reader.test-helpers.ts'] },
   { id: 'projects', home: 'src/projects/', files: ['src/dev-services/project-clone.ts', 'src/dev-services/project-files.ts', 'src/dev-services/project-folder.ts', 'src/links/pending-project-deletes.ts', 'src/rpc/projects/rpc.ts', 'src/sessions/listed-project.ts', 'src/sessions/project-creation.ts', 'src/sessions/project-lookup.ts', 'src/sessions/project-match.ts', 'src/sessions/project-deletion.ts', 'src/sessions/project-registry.ts', 'src/sessions/trust-flow.ts'] },
   { id: 'projects/workspace', home: 'src/projects/workspace/', files: ['src/dev-services/attachments.ts', 'src/dev-services/file-search.ts', 'src/dev-services/fs.ts', 'src/dev-services/git-attrib.ts', 'src/dev-services/git-exec.ts', 'src/dev-services/git-pr.ts', 'src/dev-services/git-worktree.ts', 'src/dev-services/git-write.ts', 'src/dev-services/git.ts', 'src/dev-services/watch.ts', 'src/rpc/projects/workspace/rpc.ts'] },
   { id: 'mail', home: 'src/mail/', files: ['src/links/mail-peers.ts', 'src/links/mail-switch.ts', 'src/rpc/mail/rpc.ts', 'src/sessions/hub-sender.ts', 'src/sessions/mail-accept.ts', 'src/sessions/mail-sessions.ts'] },
@@ -47,7 +47,7 @@ export const MODULES = [
 ]
 
 /** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */
-export const STRICT = ['sessions', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant']
+export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant']
 
 /**
  * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; one with `to`, its

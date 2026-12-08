@@ -93,6 +93,7 @@
         "packages/agent-host/src/sessions/remote/linked-sessions.test.ts",
         "packages/agent-host/src/sessions/remote/linked-sessions.ts",
         "packages/agent-host/src/sessions/remote/linked-host.ts",
+        "packages/agent-host/src/sessions/remote/linked-reader.test-helpers.ts",
         "packages/agent-host/src/keeper-link.ts",
         "packages/agent-host/src/keeper-control.ts",
         "packages/agent-host/src/lifecycle/**",

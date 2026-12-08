@@ -100,6 +100,8 @@ export function listSetting(
  */
 /** The tool the Assistant runs on, and the default of an app's agent with no project (`ToolRegistry.defaultToolFor`) */
 const ASSISTANT_TOOL_KEY = 'assistant_tool'
+/** The hub's children on linked machines (sessions/remote/remote-agents.ts): one app setting, so an older build leaves it alone */
+const REMOTE_AGENTS_KEY = 'remote_agents'
 
 const OLD_SETTING_KEYS: ReadonlyMap<string, string> = new Map([
   [ASSISTANT_TOOL_KEY, 'orchestrator_tool'],
@@ -190,6 +192,15 @@ export class SettingsRecords {
 
   setAssistantTool(tool: string): void {
     this.setAppSetting(ASSISTANT_TOOL_KEY, tool)
+  }
+
+  /** The hub's record of its children on linked machines, as JSON; null when there is none */
+  remoteAgents(): string | null {
+    return this.appSetting(REMOTE_AGENTS_KEY)
+  }
+
+  setRemoteAgents(list: readonly object[]): void {
+    this.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify(list))
   }
 
   /**

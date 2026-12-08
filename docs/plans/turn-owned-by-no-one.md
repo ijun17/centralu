@@ -372,7 +372,7 @@ That is stricter, which floor b allows.
 
 Mail does not cross a link (`mail/reach.ts:87`, `:91`; refusal text `mail/rules.ts:159`). Work on another machine goes
 by `send_to_session` / `start_agent` there and comes back by `LinkedReports` (`sessions/linked-reports.ts`) and
-`RemoteAgents` (`sessions/remote-agents.ts`). Until mail crosses links (mailbox §14), this design changes only what
+`RemoteAgents` (`sessions/remote/remote-agents.ts`). Until mail crosses links (mailbox §14), this design changes only what
 depends on a turn owner:
 
 - **The hub stops reading whose a turn was.** `saidTurn` (`linked-reports.ts:70`) and `by === 'person'` → reported

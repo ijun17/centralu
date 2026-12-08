@@ -9,7 +9,7 @@ import { HostSessionManager } from '../host-session-manager.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
-import { linkedReader } from './linked-reader.test-helpers.js'
+import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { Router, type RoutedMachine } from './router.js'
 import { Qualifier } from './qualifier.js'
 import type { ConnectionLine, Endpoint, Tunnel } from './tunnel.js'
@@ -112,7 +112,7 @@ async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
     broadcast: (e) => {
       events.push(e)
       server.broadcast(e)
-      mgr.linkedHost.observeLinked(e)
+      mgr.remote.linkedHost.observeLinked(e)
     },
     terminal: (f) => server.pushTerminal(f),
     mirror: storeMirror(store),

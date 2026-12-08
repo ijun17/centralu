@@ -6,7 +6,7 @@ import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
 import { LinkedHubs } from './linked-hubs.js'
-import { linkedReader } from './linked-reader.test-helpers.js'
+import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { ReverseCallTable } from './reverse-calls.js'
 import type { ReverseCalls } from './link-deps.js'
 import { appsReverse } from './apps-across.js'
@@ -24,7 +24,6 @@ import type { HostMail } from '../mail/host-mail.js'
 import { MailPerson, personSessions } from '../mail/person.js'
 import { wireHostMail } from '../sessions/host-mail.test-helpers.js'
 import { recordStartingHub, startedFromHubKey } from './starting-hub.js'
-import { REMOTE_AGENTS_KEY, type RemoteAgent } from '../sessions/remote/remote-agents.js'
 import { appsBackNotice, appsBackOn, appsPeers, hubAppCalls, linkedApprovals, linkedNotices, machineAppCalls } from './apps-across.js'
 import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
 import { hostApps } from './apps-across.test-helpers.js'
@@ -51,7 +50,7 @@ export const X1 = sid('x1')
 export const H1 = sid('h1')
 
 /** The hub's record of a child its session `callerId` started on the machine `m1` (`remote_agents`), named `name` there */
-export function remoteChild(name: string, callerId = H1): RemoteAgent {
+export function remoteChild(name: string, callerId = H1): object {
   return { sessionId: `m1.${sid(name)}`, callerId, machineId: 'm1', machine: 'Remote box', name, tool: 'claude', project: 'remote-project', startedAt: 1 }
 }
 
@@ -218,7 +217,7 @@ export async function machineHost(
  */
 export async function hubHost(
   machinePort: number,
-  o: { name?: string; reverse?: boolean; project?: string; preset?: SessionInfo['permissionPreset']; mail?: true | 'before' | 'delivered'; children?: readonly RemoteAgent[]; origin?: string; apps?: true; deps?: Partial<LinkDeps>; store?: Store } = {},
+  o: { name?: string; reverse?: boolean; project?: string; preset?: SessionInfo['permissionPreset']; mail?: true | 'before' | 'delivered'; children?: readonly object[]; origin?: string; apps?: true; deps?: Partial<LinkDeps>; store?: Store } = {},
 ) {
   const store = o.store ?? new Store()
   const projectName = o.project ?? 'hub-project'
@@ -227,7 +226,7 @@ export async function hubHost(
     seedSession(store, 'p-hub', H1, 'worker', 'ext-h1', { name: 'h1', permissionPreset: o.preset ?? 'ask' })
   }
   // The children start_agent started on the machine, as the hub's record keeps them (read once, when the manager first asks)
-  if (o.children) store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify(o.children))
+  if (o.children) store.settings.setRemoteAgents(o.children)
   const adapters = scriptedAdapters()
   const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
   const name = o.name ?? 'Hub mac'
@@ -259,7 +258,7 @@ export async function hubHost(
                     calls: hubAppCalls(apps.rt, {
                       selfName: () => name,
                       parentProject: (id) => {
-                        const parent = mgr.linkedHost.remoteAgentParent(id)
+                        const parent = mgr.remote.linkedHost.remoteAgentParent(id)
                         return parent ? (mgr.table.sessionInfo(parent)?.projectId ?? null) : null
                       },
                       projectName: apps.projectName,
@@ -282,7 +281,7 @@ export async function hubHost(
     hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
     broadcast: (e) => {
       server.broadcast(e)
-      mgr.linkedHost.observeLinked(e)
+      mgr.remote.linkedHost.observeLinked(e)
     },
     terminal: (f) => server.pushTerminal(f),
     mirror: storeMirror(store),
@@ -292,7 +291,7 @@ export async function hubHost(
     tunnelFor: () => new DirectTunnel(() => lineFor(machinePort)),
     retryMs: [50, 200],
     client: { maxBackoffMs: 100 },
-    ...(o.origin ? { ownerOf: (sessionId: string) => mgr.linkedHost.remoteAgentParent(sessionId) } : {}),
+    ...(o.origin ? { ownerOf: (sessionId: string) => mgr.remote.linkedHost.remoteAgentParent(sessionId) } : {}),
     ...reverse,
     ...o.deps,
   })
@@ -301,7 +300,7 @@ export async function hubHost(
   if (apps) mgr.apps.useLinkedNotices(linkedNotices({ machines: links }))
   if (apps) mgr.apps.useLinkedApprovals(linkedApprovals({ machines: links }))
   // Mail across linked machines (#2067 items 2 and 3), as main.ts wires it
-  across?.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.linkedHost.remoteAgentParent(id) }))
+  across?.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => name, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
   // The machines' sessions, as main.ts wires them: what its sessions read, mail by id and start children on
   mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
   mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))

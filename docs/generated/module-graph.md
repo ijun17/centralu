@@ -42,7 +42,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | sessions/children | 1 |
 | assembly | sessions/context | 1 |
 | assembly | sessions/handoff | 1 |
-| assembly | sessions/remote | 5 |
+| assembly | sessions/remote | 1 |
 | assembly | sessions/worktree | 1 |
 | assembly | terminal | 4 |
 | assembly | updates | 10 |
@@ -223,8 +223,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/remote | mail | 1 |
 | sessions/remote | preferences | 2 |
 | sessions/remote | projects | 4 |
-| sessions/remote | sessions | 18 |
-| sessions/remote | window | 2 |
+| sessions/remote | sessions | 20 |
+| sessions/remote | window | 1 |
 | sessions/worktree | base/kernel | 3 |
 | sessions/worktree | base/lifecycle | 5 |
 | sessions/worktree | base/link | 1 |
@@ -307,7 +307,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | assembly | preferences | 4 |
 | module-front-door | assembly | projects | 6 |
 | module-front-door | assembly | projects/workspace | 2 |
-| module-front-door | assembly | sessions/remote | 4 |
 | module-front-door | assembly | terminal | 4 |
 | module-front-door | assembly | updates | 10 |
 | module-front-door | assembly | usage | 2 |
@@ -327,10 +326,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | base/link | apps | 8 |
 | module-front-door | base/link | machines | 14 |
 | module-front-door | base/link | mail | 15 |
-| module-front-door | base/link | mcp | 1 |
 | module-front-door | base/link | preferences | 2 |
 | module-front-door | base/link | projects | 2 |
-| module-front-door | base/link | sessions/remote | 2 |
 | module-front-door | base/link | updates | 3 |
 | module-front-door | base/link | window | 7 |
 | module-front-door | base/transport | mail | 1 |
@@ -367,7 +364,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions | preferences | 3 |
 | module-front-door | sessions | projects | 9 |
 | module-front-door | sessions | projects/workspace | 7 |
-| module-front-door | sessions | sessions/remote | 4 |
 | module-front-door | sessions | updates | 17 |
 | module-front-door | sessions | usage | 5 |
 | module-front-door | sessions | window | 49 |
@@ -394,10 +390,10 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | sessions/handoff | window | 1 |
 | module-front-door | sessions/remote | machines | 1 |
 | module-front-door | sessions/remote | mail | 2 |
-| module-front-door | sessions/remote | mcp | 7 |
+| module-front-door | sessions/remote | mcp | 8 |
 | module-front-door | sessions/remote | preferences | 2 |
 | module-front-door | sessions/remote | projects | 5 |
-| module-front-door | sessions/remote | window | 2 |
+| module-front-door | sessions/remote | window | 1 |
 | module-front-door | sessions/worktree | assembly | 1 |
 | module-front-door | sessions/worktree | mcp | 3 |
 | module-front-door | sessions/worktree | projects | 2 |
@@ -417,7 +413,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | window | preferences | 2 |
 | module-front-door | window | projects | 1 |
 | module-front-door | window | projects/workspace | 1 |
-| module-front-door | window | sessions/remote | 1 |
 | module-front-door | window | terminal | 3 |
 | module-front-door | window | updates | 4 |
 | module-front-door | window | usage | 1 |
@@ -446,7 +441,7 @@ other's port is no cycle.
 | assembly | mcp | 12 |
 | assembly | preferences | 4 |
 | assembly | projects | 8 |
-| assembly | sessions | 40 |
+| assembly | sessions | 36 |
 | assembly | terminal | 4 |
 | assembly | updates | 10 |
 | assembly | usage | 2 |
@@ -517,10 +512,11 @@ other's port is no cycle.
 | sessions | sessions/children port | 1 |
 | sessions | sessions/context port | 7 |
 | sessions | sessions/handoff port | 2 |
+| sessions | sessions/remote port | 3 |
 | sessions | sessions/worktree port | 2 |
 | sessions | updates | 4 |
 | sessions | usage | 5 |
-| sessions | window | 12 |
+| sessions | window | 11 |
 | sessions port | sessions | 11 |
 | sessions/archive port | sessions | 6 |
 | sessions/assistant port | sessions | 3 |
@@ -528,6 +524,7 @@ other's port is no cycle.
 | sessions/children port | sessions | 2 |
 | sessions/context port | sessions | 5 |
 | sessions/handoff port | sessions | 3 |
+| sessions/remote port | sessions | 7 |
 | sessions/worktree port | sessions | 2 |
 | terminal | base/link | 1 |
 | terminal | updates | 2 |

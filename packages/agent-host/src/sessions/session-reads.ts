@@ -28,7 +28,7 @@ export type SessionReadsHost = Pick<ProjectRegistry, 'projectTrusted'> &
 
 /**
  * What a session reads of the others (design §6 "권한": every session but an Assistant's, archived ones too): their list, their
- * turns and past conversations, on this computer (a linked machine's are the remote implementation's, sessions/remote-sessions.ts).
+ * turns and past conversations, on this computer (a linked machine's are the remote implementation's, sessions/remote/remote-sessions.ts).
  * `hubView`: what a hub's window reads of this host, with no calling session.
  */
 export function sessionReads(host: SessionReadsHost, callerId: string, hubView?: boolean): SessionReads {

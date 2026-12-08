@@ -1,6 +1,6 @@
 # Starting an agent on a linked machine
 
-**On a linked machine** (#1038, `sessions/remote-agents.ts`). `sessions` start's `machine` (a linked machine's id or name) starts the
+**On a linked machine** (#1038, `sessions/remote/remote-agents.ts`). `sessions` start's `machine` (a linked machine's id or name) starts the
 child on that machine, in its checkout of the project named (or of the caller's own project): the same `origin` remote on both
 sides (`projects.origin`, compared by `gitRemoteKey`, so `git@github.com:me/app.git` and `https://github.com/me/app` are
 one repository). No such checkout is refused with that machine's projects and their origins; two checkouts are

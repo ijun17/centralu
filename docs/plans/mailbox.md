@@ -738,7 +738,7 @@ These were the owner's decisions and live checks of 2026-10-20 (old plan §7.1, 
 - `adapters/codex/background-resume.ts` is a 150 s watchdog for a lazy resume, not a background-work signal. Codex's
   background work is `codex/child-tracker.ts` (child agents).
 - `ownTasksRunning` is written twice: `sessions/child-reports.ts:255` and `sessions/linked-reports.ts:320`.
-- `endOwed` lives in `sessions/remote-agents.ts:224`, not in `mail/delegation.ts`.
+- `endOwed` lives in `sessions/remote/remote-agents.ts:224`, not in `mail/delegation.ts`.
 - `relations.ts`' comment table lists `ask_project` as a way to another project's session. No code path allows it:
   the last line refuses (`relations.ts:100`).
 - `to: "parent"` is not a word the tool knows (`tool.ts:229-238`), so it is taken as a session id.

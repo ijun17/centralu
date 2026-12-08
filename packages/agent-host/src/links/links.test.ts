@@ -14,7 +14,7 @@ import type { StartOpts } from '../sessions/port.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
 import { Links, type LinkDeps } from './links.js'
-import { linkedReader } from './linked-reader.test-helpers.js'
+import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { fakeRegistry } from './fake-registry.test-helpers.js'
 import { Router } from './router.js'
 import { DirectTunnel, HostWorksOnStore, StartedNotServing, type ConnectionLine, type HostStart, type Tunnel } from './tunnel.js'
@@ -194,7 +194,7 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
     hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: false },
     broadcast: (e) => {
       server.broadcast(e)
-      mgr.linkedHost.observeLinked(e)
+      mgr.remote.linkedHost.observeLinked(e)
     },
     terminal: (f) => server.pushTerminal(f),
     mirror: storeMirror(store),
@@ -203,11 +203,11 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
     tunnelFor: () => new DirectTunnel(line),
     retryMs: [50, 200],
     client: { maxBackoffMs: 100 },
-    ownerOf: (sessionId) => mgr.linkedHost.remoteAgentParent(sessionId),
+    ownerOf: (sessionId) => mgr.remote.linkedHost.remoteAgentParent(sessionId),
     ...reverse,
     ...extra,
   })
-  across?.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Hub mac', machines: links, parentOf: (id) => mgr.linkedHost.remoteAgentParent(id) }))
+  across?.usePeers(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Hub mac', machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
   mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
   mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
   mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
@@ -2540,7 +2540,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const { store } = seeded([['long', 'worker', true]])
     talk(store, 'long', Array.from({ length: 150 }, (_, i): [string, string] => [`ask ${i} quokka`, `answer ${i} quokka`]))
     const remote = await remoteHost(0, store)
-    const reader = remote.mgr.linkedHost.hostReader()
+    const reader = remote.mgr.remote.linkedHost.hostReader()
     for (const [asked, got] of [[1, 1], [40, 40], [199, 199], [200, 200], [201, 200], [5000, 200]] as const) {
       expect((await reader.read('long', asked, { maxChars: 40_000 })).lines).toHaveLength(got)
     }

@@ -19,7 +19,7 @@ import type { SessionStarts } from './session-start.js'
 import type { TurnContinue } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
 import type { MailSessionsView } from './mail-sessions.js'
-import type { LinkedHost } from './remote/linked-host.js'
+import type { SessionRemote } from './remote/port.js'
 /** What the sessions' handlers are given: each member they call, typed by its owner; the hubs' offers; the sleeper */
 type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   mgr: {
@@ -27,7 +27,7 @@ type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
     readonly externals: Pick<ExternalConversations, 'listExternalSessions'>
     readonly inputs: Pick<TurnInputs, 'interrupt' | 'send'>
     readonly layout: Pick<SessionLayout, 'reorderSessions'>
-    readonly linkedHost: Pick<LinkedHost, 'directedFromHub'>
+    readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'directedFromHub'> }
     readonly mail: Pick<MailSessionsView, 'stoppedBy'>
     readonly processes: Pick<SessionProcesses, 'restartSession' | 'resumeSession' | 'switchTool'>
     readonly record: Pick<SessionRecord, 'loadMessages' | 'loadSubagentMessages' | 'messageFile' | 'messageImage' | 'saveAttachment' | 'searchMessages'>
@@ -148,7 +148,7 @@ export const DECLARATIONS: readonly Declaration<SessionsContext>[] = [
        */
       const { sessionId, by, ...settings } = p
       // `by` comes only from a hub's Assistant, which directs no Assistant here (#1941)
-      if (by) mgr.linkedHost.directedFromHub(sessionId)
+      if (by) mgr.remote.linkedHost.directedFromHub(sessionId)
       return await mgr.sessionSettings.updateSettings(sessionId, settings, by ? 'assistant' : 'person')
     },
   }),

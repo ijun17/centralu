@@ -47,9 +47,6 @@ const LEGACY = ['owed', 'whose', 'given', 'queued', 'sent', 'turn'] as const
 /** A machine's event as the hub relays it to its windows (qualified, links.ts): only the fields `RemoteAgents.observe` reads */
 export type LinkedEvent = { type: string; sessionId?: unknown; machineId?: unknown; to?: unknown }
 
-/** Where the hub keeps its children on linked machines: one app setting, so an older build leaves it alone */
-export const REMOTE_AGENTS_KEY = 'remote_agents'
-
 
 /**
  * What a child on another machine runs under when its caller's `auto` is not carried (#1038): `ask`. An `auto` caller's is
@@ -338,7 +335,7 @@ export class RemoteAgents {
   private records(): StoredRemoteAgent[] {
     // A preset an older build stored (`safe`, `normal`, `edits`) or a newer one's is read as this build reads any (`readPreset`)
     this.loaded ??= readJsonObjects<StoredRemoteAgent>(
-      this.host.store.settings.appSetting(REMOTE_AGENTS_KEY),
+      this.host.store.settings.remoteAgents(),
       (x) => typeof x.sessionId === 'string' && typeof x.callerId === 'string' && typeof x.machineId === 'string',
     ).map((r) => (r.preset === undefined ? r : { ...r, preset: readPreset(r.preset) }))
     return this.loaded
@@ -346,7 +343,7 @@ export class RemoteAgents {
 
   private save(list: StoredRemoteAgent[]): void {
     this.loaded = list
-    this.host.store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify(list))
+    this.host.store.settings.setRemoteAgents(list)
   }
 
   /**

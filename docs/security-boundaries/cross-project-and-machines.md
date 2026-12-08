@@ -6,7 +6,7 @@ named project, whose report comes back to the caller by mail ([tool-matrix.md](t
 
 - **Only the Assistant** (owner 12-05 B-21). The role table's `startsIn` is `any` for the Assistant and `own` for every
   other session: a start naming another project is refused before anything is asked or made (`placeOf`,
-  `sessions/sessions-across.ts`), with one sentence that says to mail the Assistant. A linked machine's project counts
+  `sessions/remote/sessions-across.ts`), with one sentence that says to mail the Assistant. A linked machine's project counts
   as the caller's own when it is a checkout of the same repository (the same `origin` by `gitRemoteKey`, as a start with
   `machine` finds the checkout); that start goes behind the machine's card like any start on a machine. A session of no
   project (an Assistant's child) starts only children outside any project (provisional). No card asks for the pair of

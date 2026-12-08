@@ -71,7 +71,6 @@ import { keeperHeldIo } from './keeper/children-client.js'
 import { installScript, remoteRuntime } from './links/install.js'
 import { Links } from './links/links.js'
 import { hubOffer } from './links/hub-settings.js'
-import { linkedSessions } from './sessions/remote/linked-sessions.js'
 import { linkPort } from './links/link-port.js'
 import { linkedViews } from './links/linked-views.js'
 import { Router } from './links/router.js'
@@ -706,7 +705,7 @@ appsReverse(reverseCalls, {
     selfName: hubName,
     // The project a started agent works for: its parent's, from this hub's own record of it
     parentProject: (id) => {
-      const parent = mgr.linkedHost.remoteAgentParent(id)
+      const parent = mgr.remote.linkedHost.remoteAgentParent(id)
       return parent ? (mgr.table.sessionInfo(parent)?.projectId ?? null) : null
     },
     projectName: projectNameHere,
@@ -719,13 +718,13 @@ const links = new Links(linkDepsFor(store, {
   // The Assistant also hears a machine's events: a report it asked for waits on a turn there (#82 phase 4)
   broadcast: (e) => {
     events.push(e)
-    mgr.linkedHost.observeLinked(e)
+    mgr.remote.linkedHost.observeLinked(e)
   },
   terminal: screens.push,
   installer: { runtime: remoteRuntime, script: installScript },
   log: (line) => console.error(line),
   // A child start_agent started on a machine names the session here that started it as its `askedBy` (#1038); the window draws it in that machine's project and points to it from that session (#1416)
-  ownerOf: (sessionId) => mgr.linkedHost.remoteAgentParent(sessionId),
+  ownerOf: (sessionId) => mgr.remote.linkedHost.remoteAgentParent(sessionId),
   // The reverse direction (#550, docs/plans/remote-hub.md §12.7): who this hub is, offered to a machine whose switch is on
   hubSelf: () => ({ id: hubSelfId(store), name: hubName() }),
   hubMail: true,
@@ -743,7 +742,7 @@ const links = new Links(linkDepsFor(store, {
 }))
 // Mail across linked machines (#2067 items 2 and 3): the machines this host links, and the hubs that link it
 hostMailbox.across.usePeers(
-  mailPeers({ hostId: hubSelfId(store), selfName: hubName, machines: links, parentOf: (id) => mgr.linkedHost.remoteAgentParent(id), hubs, settings: store.settings }),
+  mailPeers({ hostId: hubSelfId(store), selfName: hubName, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id), hubs, settings: store.settings }),
 )
 // The hosts whose apps a session here uses (#1938): this hub's machines, and the hub that started a session here
 linkedApps.usePeers(appsPeers({ machines: links, hubs, settings: store.settings }), appsBackNotice(hostMailbox.mailbox, hubSelfId(store)))
@@ -753,7 +752,7 @@ mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
 // Grid panels of a linked machine's apps are kept while that machine, and a project app's project, are known (#82)
 mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
 // The Assistant reaches every linked machine's sessions too, each through its own machine (#82 phase 4)
-mgr.useLinkedReader((texts) => linkedSessions(linkPort(() => links.all(), (method, params) => router.handle(method, params)), { texts }))
+mgr.useLinkedReader((texts) => mgr.remote.reader(linkPort(() => links.all(), (method, params) => router.handle(method, params)), { texts }))
 // The Assistant's list_machines reads the list Settings shows (#1220)
 mgr.useMachineList(() => links.list())
 // And changes them, behind the person's card where it matters (#1219)

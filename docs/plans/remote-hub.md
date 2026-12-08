@@ -1370,7 +1370,7 @@ and its tools stay there).
   sessions out of scope, so `host.readSession` refuses one by id as "not a session this machine shares". A read is
   capped at 200 lines and a search at 50 hits per call, five times the tools' defaults, so one call cannot ask a
   machine for its whole store.
-- **On the hub** (`links/linked-sessions.ts`, wired in `main.ts` as `useLinkedReader`). One call per machine, in
+- **On the hub** (`sessions/remote/linked-sessions.ts`, wired in `main.ts` as `useLinkedReader`). One call per machine, in
   parallel, each bounded by the link's call timeout; a list or a search waits at most 4 s for each machine (`LOOKUP_MS`,
   #984) and treats one past it as away. A machine that is away contributes its mirrored sessions with
   "not reachable right now" (list) or its name under "Not searched" (recall), and is not asked; one that predates step
@@ -1676,7 +1676,7 @@ attach step: it works for that project.
 
 - The machine knows the session was started from a hub (`started_from_hub_by:<session>`, `recordStartingHub` in links/starting-hub.ts) but not
   its parent. It asks that hub `hub.apps {session}`; the hub answers from its own record (`remote_agents`,
-  sessions/remote-agents.ts l.30-77: the qualified session id and its `callerId`, so the parent's project) with the
+  sessions/remote/remote-agents.ts l.30-77: the qualified session id and its `callerId`, so the parent's project) with the
   apps `givesApp` (session-apps.ts l.155-160) gives a session of that project. The asking machine is the link's, never
   a parameter, so a machine can only ask for its own sessions.
 - For such a session the parent project's app takes the name, and the app of the same id in its own checkout is not

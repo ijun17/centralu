@@ -6,7 +6,7 @@ that project** with the task, and answers at once, as every start does ([start-a
 ([tool-profiles.md](../tool-profiles.md) "Roles").
 
 **Only the Assistant starts in another project** (owner 12-05 B-21). Any other session starts sessions only in its own
-project: a start that names another is refused (`placeOf`, `sessions/sessions-across.ts`) with one sentence that says to
+project: a start that names another is refused (`placeOf`, `sessions/remote/sessions-across.ts`) with one sentence that says to
 mail the Assistant. Its own project on a linked machine counts as its own: a linked machine's project named is the
 caller's when it is a checkout of the same repository (`origin`, compared by `gitRemoteKey`, the rule a start with
 `machine` uses to find the checkout there; `RemoteAgents.ownCheckout`). A session outside any project (the Assistant's

@@ -8,7 +8,7 @@ import type { ChildRunResult, LinkedSessions, OrchestratedSession } from '../../
 import { Store } from '../../dev-services/store.js'
 import type { LinkedMail } from '../../mail/across-core.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
-import { RemoteAgents, REMOTE_AGENTS_KEY, type RemoteAgentsHost } from './remote-agents.js'
+import { RemoteAgents, type RemoteAgentsHost } from './remote-agents.js'
 import type { StartPlace } from '../ports.js'
 import { REGISTRY_TEXTS } from '../../tools/project-texts.js'
 import { ProjectRegistry, type ProjectRegistryHost } from '../project-registry.js'
@@ -304,19 +304,19 @@ describe('a record an older build kept', () => {
   const legacy = { sessionId: CHILD, callerId: 'h1', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'app', startedAt: 1 }
 
   it('tells the caller of a child it owed a report once, and drops the old fields', () => {
-    store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, owed: {}, whose: 'caller', sent: 'TASK', turn: 't1', given: [3], queued: [{ id: 'q', text: 'x' }] }]))
+    store.settings.setRemoteAgents([{ ...legacy, owed: {}, whose: 'caller', sent: 'TASK', turn: 't1', given: [3], queued: [{ id: 'q', text: 'x' }] }])
     agents()
     expect(told).toEqual([
       `Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "${CHILD}"}) shows where it stands.\n` +
         'Centralu was updated while a message from this session waited for "Child" on Box to be free. It was not sent; send again what still matters.',
     ])
-    expect(JSON.parse(store.settings.appSetting(REMOTE_AGENTS_KEY)!)).toEqual([legacy])
+    expect(JSON.parse(store.settings.remoteAgents()!)).toEqual([legacy])
     agents()
     expect(told).toHaveLength(1)
   })
 
   it('tells a caller of two such children once, in one notice', () => {
-    store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, owed: {} }, { ...legacy, sessionId: 'm1.c2', name: 'Other', owed: {} }]))
+    store.settings.setRemoteAgents([{ ...legacy, owed: {} }, { ...legacy, sessionId: 'm1.c2', name: 'Other', owed: {} }])
     agents()
     expect(told).toEqual([
       `Centralu was updated while "Child" on Box was working on a task from this session, so its report will not arrive. sessions(action="read", args={sessionId: "${CHILD}"}) shows where it stands.\n` +
@@ -325,17 +325,17 @@ describe('a record an older build kept', () => {
   })
 
   it('tells the caller of messages it held for a busy child, owed nothing else, that they were not sent', () => {
-    store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, queued: [{ id: 'q1', text: 'x' }, { id: 'q2', text: 'y' }] }]))
+    store.settings.setRemoteAgents([{ ...legacy, queued: [{ id: 'q1', text: 'x' }, { id: 'q2', text: 'y' }] }])
     agents()
     expect(told).toEqual(['Centralu was updated while 2 messages from this session waited for "Child" on Box to be free. They were not sent; send again what still matters.'])
-    expect(JSON.parse(store.settings.appSetting(REMOTE_AGENTS_KEY)!)).toEqual([legacy])
+    expect(JSON.parse(store.settings.remoteAgents()!)).toEqual([legacy])
   })
 
   it('tells nobody of one it owed nothing, nor a caller that is gone, and drops the old fields all the same', () => {
-    store.settings.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify([{ ...legacy, whose: 'other' }, { ...legacy, sessionId: 'm1.c2', callerId: 'gone', owed: {} }]))
+    store.settings.setRemoteAgents([{ ...legacy, whose: 'other' }, { ...legacy, sessionId: 'm1.c2', callerId: 'gone', owed: {} }])
     agents()
     expect(told).toEqual([])
-    expect(JSON.parse(store.settings.appSetting(REMOTE_AGENTS_KEY)!)).toEqual([legacy, { ...legacy, sessionId: 'm1.c2', callerId: 'gone' }])
+    expect(JSON.parse(store.settings.remoteAgents()!)).toEqual([legacy, { ...legacy, sessionId: 'm1.c2', callerId: 'gone' }])
   })
 })
 

@@ -16,7 +16,7 @@ import { UiPreferenceStore, type UiPreferenceStoreHost } from './ui-preferences.
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 // The MCP module (design §10), plugged in where the sessions module is built: a session's tools over the ports, and the words of a start's facts
 import { localApps, type LocalPortsHost } from './local-ports.js'
-import { sessionsAcross, type AcrossHost } from './remote/sessions-across.js'
+import { wire as wireRemote, type AcrossHost, type LinkedHostHost, type RemoteAgentsHost, type SessionRemote } from './remote/index.js'
 import type { AgentTools, AppsPort, SessionsPort } from './ports.js'
 import type { MailPort } from '../mail/port.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
@@ -31,7 +31,6 @@ import { ProjectRegistry, type ProjectRegistryHost } from './project-registry.js
 import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
 import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, type SeatTexts, type SessionAssistant } from './assistant/index.js'
-import { LinkedHost, type LinkedHostHost } from './remote/linked-host.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
 import { CacheLedger } from './cache-ledger.js'
 import { UsageRecorder } from './usage-recorder.js'
@@ -66,10 +65,8 @@ import { gitBranchPr, type BranchPr } from '../dev-services/git-pr.js'
 import { ProjectFiles } from '../dev-services/project-files.js'
 import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './handoff/index.js'
 import { wire as wireChildren, type ChildrenDeps, type SessionChildren } from './children/index.js'
-import { RemoteAgents } from './remote/remote-agents.js'
 import { SessionTable, type SessionCore } from './session-core.js'
 import { ProjectDeletion, type ProjectDeletionHost } from './project-deletion.js'
-import type { RemoteAgentsHost } from './remote/remote-agents.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { wire as wireWorktree, type SessionWorktree, type WorktreeHost } from './worktree/index.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
@@ -128,14 +125,15 @@ export class SessionManager {
   private readonly launchInputs: LaunchInputs
   /** The sidebar order of sessions and the grid's panels (session-layout.ts) */
   readonly layout: SessionLayout
-  /** A linked machine's events and work owed there, and what a hub reads of and sends to this host (linked-host.ts) */
-  readonly linkedHost: LinkedHost
   /** What is changed on a session: settings, name, read mark, background tasks, CLI move notices (session-settings.ts) */
   readonly sessionSettings: SessionSettings
   /** start_agent on this computer, and who owns a child session's work (sessions/children) */
   readonly children: SessionChildren
-  /** The children start_agent starts on linked machines, and agent_session on them (remote-agents.ts, #1038) */
-  private readonly remoteAgents: RemoteAgents
+  /**
+   * The linked machines' sessions (sessions/remote): a linked machine's events and what a hub reads of this host (linkedHost), the
+   * children start_agent starts there (remoteAgents), the sessions port across them, and the reader main.ts plugs in
+   */
+  readonly remote: SessionRemote
   /** The handoff: the window's and the Assistant's, its note, and the move of the original's children and apps (sessions/handoff) */
   readonly handoffs: SessionHandoff
   /** A session's `interruption` kept with its events, the reconnect clocks, and a quit's stop (interruption-watch.ts) */
@@ -243,7 +241,7 @@ export class SessionManager {
     this.projectDeletion = new ProjectDeletion(this.parts())
     this.launchInputs = new LaunchInputs(this.parts())
     this.layout = new SessionLayout(this.parts())
-    this.linkedHost = new LinkedHost(this.parts())
+    this.remote = wireRemote({ host: this.parts() })
     this.sessionSettings = new SessionSettings(this.parts())
     this.cards = wireCards({ host: this.parts() })
     this.children = wireChildren({ host: this.parts() })
@@ -300,7 +298,6 @@ export class SessionManager {
         hasCompactTool: (id) => this.mail.canReadMail(id),
       },
     })
-    this.remoteAgents = new RemoteAgents(this.parts())
     this.externals = new ExternalConversations(this.parts())
     this.record = new SessionRecord(this.parts())
     this.toolQueries = new ToolQueries(this.parts())
@@ -573,7 +570,7 @@ export class SessionManager {
       cwdOf: (...a) => self.projectRegistry.cwdOf(...a),
       defaultToolFor: (...a) => self.toolRegistry.defaultToolFor(...a),
       get remoteAgents() {
-        return self.remoteAgents
+        return self.remote.remoteAgents
       },
       get disposing() {
         return self.tenure.disposing
@@ -759,7 +756,7 @@ export class SessionManager {
       setStarred: (...a) => self.archive.star(...a),
       settingFilesFor: (...a) => self.launchInputs.settingFilesFor(...a),
       settleState: (...a) => self.events.settleState(...a),
-      linkedChild: (sessionId) => self.remoteAgents.named(sessionId),
+      linkedChild: (sessionId) => self.remote.remoteAgents.named(sessionId),
       assistantSkills: () => self.launchInputs.assistantSkills(),
       stopWatchingReconnect: (...a) => self.interruptions.stopWatchingReconnect(...a),
       get store() {
@@ -863,7 +860,7 @@ export class SessionManager {
 
   /** The sessions port (design §10): this computer's sessions and the linked machines', one port over both */
   private sessionsPort(): SessionsPort {
-    return sessionsAcross(this.parts(), { reader: () => this.linkedReader, remote: () => this.remoteAgents, sessionTexts: this.wiring.texts.parts.sessionTexts, noLinks: this.wiring.texts.parts.remoteTexts.noLinks, address: (id) => this.mail.addressOf(id) })
+    return this.remote.across({ reader: () => this.linkedReader, sessionTexts: this.wiring.texts.parts.sessionTexts, noLinks: this.wiring.texts.parts.remoteTexts.noLinks, address: (id) => this.mail.addressOf(id) })
   }
 
   /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */
