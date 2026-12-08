@@ -420,12 +420,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get merges() {
       return merges
     },
-    get files() {
-      return modules().projects.files
-    },
-    get projectRegistry() {
-      return modules().projects.registry
-    },
     get projects() {
       return modules().projects
     },

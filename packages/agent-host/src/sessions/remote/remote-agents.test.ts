@@ -111,7 +111,7 @@ function agents(): RemoteAgents {
     uiPreferences: () => ({}),
     adapters: new Map(),
     hostCards: { askHost: async () => 'allow' },
-    files: { projectOrigin: async () => 'https://github.com/me/app' },
+    projects: { files: { projectOrigin: async () => 'https://github.com/me/app' } },
     ...more,
   } as unknown as RemoteAgentsHost
   // The manager's project-trust gate over this host's store and its `auto` (#2159)

@@ -39,7 +39,7 @@ export type HostTenureHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit
     readonly cardRests: Pick<SessionCards['cardRests'], 'restore'>
     readonly remoteAgents: Pick<SessionRemote['remoteAgents'], 'restore'>
     readonly externals: ExternalConversations
-    readonly files: ProjectFiles
+    readonly projects: { readonly files: Pick<ProjectFiles, 'close'> }
     readonly hostCards: Pick<SessionCards['hostCards'], 'endHostAsks'>
     readonly inputs: TurnInputs
     readonly mail: Pick<SessionMail, 'view'>
@@ -241,7 +241,7 @@ export class HostTenure {
   private leaveHost(why: string): void {
     // Reconnect clocks die with the host (#698); the next one starts its own from the session's next event
     this.host.interruptions.stopAll()
-    this.host.files.close()
+    this.host.projects.files.close()
     // Ends a merge check's gh; the check itself is waited for with the processes (#368). The next host checks merges
     // again at its start
     this.host.merges.mergeChecksStop.abort()

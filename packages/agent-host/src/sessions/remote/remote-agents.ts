@@ -70,7 +70,7 @@ export type RemoteAgentsHost = AgentStartGateHost &
     /** `HostCardsHost.presetAsks`: whether the session's preset raises a card for `action`; one let through is logged when `log` is given */
     presetAsks: (sessionId: string, action: PresetAction, risky: boolean, log?: string) => boolean
     readonly linkedReader: LinkedSessions | null
-    readonly files: Pick<ProjectFiles, 'projectOrigin'>
+    readonly projects: { readonly files: Pick<ProjectFiles, 'projectOrigin'> }
     readonly remoteTexts: RemoteStartTexts
     /** Tells a start's caller how a start that answered before it ended came out, in the MCP module's words (design §5.8) */
     tellStart: (callerId: string, told: StartTold) => void
@@ -164,7 +164,7 @@ export class RemoteAgents {
     let target: LinkedProject
     if (direct && place.anywhere) target = direct
     else {
-      const origin = place.there ? await reader.origin(place.there) : { ok: true as const, origin: await this.host.files.projectOrigin(project.id) }
+      const origin = place.there ? await reader.origin(place.there) : { ok: true as const, origin: await this.host.projects.files.projectOrigin(project.id) }
       if (!origin.ok) return { ok: false, error: this.texts.notStarted(place.there?.machine ?? machine.name, origin.said) }
       // A linked project named by a caller that starts only in its own: it is its own when it has the same `origin`, as `checkoutOn` reads it
       if (place.there && !place.anywhere && !(await this.ownCheckout(place.here, origin.origin))) return { ok: false, error: this.host.startTexts.otherProject(place.there.name) }
@@ -232,7 +232,7 @@ export class RemoteAgents {
 
   /** Whether `origin`, a linked project's, is the caller's own project's: the same repository (`gitRemoteKey`) */
   private async ownCheckout(own: { id: string } | null, origin: string | null): Promise<boolean> {
-    const mine = own && (await this.host.files.projectOrigin(own.id))
+    const mine = own && (await this.host.projects.files.projectOrigin(own.id))
     const key = mine ? gitRemoteKey(mine) : null
     return !!key && !!origin && gitRemoteKey(origin) === key
   }

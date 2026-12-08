@@ -4,8 +4,7 @@ import type { ProjectRegistry } from './project-registry.js'
 
 /** What deleting a project reaches: its sessions, the archive and the apps typed here, as the projects module imports neither */
 export type ProjectDeletionHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & {
-  readonly projectRegistry: Pick<ProjectRegistry, 'projectRow'>
-  readonly files: Pick<ProjectFiles, 'forgetProject'>
+  readonly projects: { readonly registry: Pick<ProjectRegistry, 'projectRow'>; readonly files: Pick<ProjectFiles, 'forgetProject'> }
   /** `SessionTrash.trashWithProject`: a session archived as its project goes */
   trashWithProject: (sessionId: string) => Promise<void>
   /** A deleted project's apps' secrets let go (`AppRuntime.forgetProject`); nothing without the app runtime */
@@ -28,7 +27,7 @@ export class ProjectDeletion {
       (a, b) => Number(!!b.parentSessionId) - Number(!!a.parentSessionId),
     )
     for (const s of leavesFirst) await this.host.trashWithProject(s.id).catch(() => {})
-    const row = this.host.projectRegistry.projectRow(projectId)
+    const row = this.host.projects.registry.projectRow(projectId)
     const root = row?.path
     this.host.store.trash.deleteProject(projectId)
     // Every window but the caller's reads the projects again, and so does a hub this machine is linked to (#2330): it kept the row
@@ -36,6 +35,6 @@ export class ProjectDeletion {
     // Its apps' secrets too, as their grants above (#1141): a project id is never reused, so nobody could read them again
     this.host.forgetProjectApps(projectId)
     // What was held for the project's folder goes with it (#392): its watchers and its `@` file index
-    this.host.files.forgetProject(projectId, root)
+    this.host.projects.files.forgetProject(projectId, root)
   }
 }
