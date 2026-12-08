@@ -1,6 +1,6 @@
-import type { CacheLedger } from './cache-ledger.js'
+import type { CacheLedger } from '../usage/cache-ledger.js'
 import { remember } from './folder-cache.js'
-import type { UsageRecorder } from './usage-recorder.js'
+import type { UsageRecorder } from '../usage/usage-recorder.js'
 import {
   errorMessage,
   type CacheStats,
@@ -17,7 +17,7 @@ import type { Store } from '../dev-services/store.js'
 import { withTimeout } from '../timing.js'
 import { isFromTheFuture } from '../kernel/usage-clock.js'
 import type { SessionCore } from './session-core.js'
-import { usageHistory } from './usage-history.js'
+import { usageHistory } from '../usage/usage-history.js'
 
 /** How long one read of a tool's model list may run, whoever waits on it (#660) */
 const MODEL_LIST_READ_MS = 60_000

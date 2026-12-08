@@ -21,7 +21,7 @@ import type { SessionProcesses } from './session-processes.js'
 import type { SessionRecord } from './session-record.js'
 import type { UpdateCut, UpdateStep } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
-import type { UsageRecorder } from './usage-recorder.js'
+import type { UsageRecorder } from '../usage/usage-recorder.js'
 import { quittingNow } from '../kernel/tool-answers.js'
 
 /**

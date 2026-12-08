@@ -6,7 +6,7 @@ import { awayLine } from './words.js'
 import { shown } from '../../kernel/place-labels.js'
 import { sessionLabel, projectLabel, projectShortId, shortId } from '../../kernel/session-ref.js'
 import { rows } from './projects.js'
-import { addRow, tokensOf } from '../../sessions/usage-history.js'
+import { addRow, tokensOf } from '../../usage/usage-history.js'
 import type { UsageHistory, UsageHistoryRow } from '@cc/protocol'
 import { trustFlow, command } from './command.js'
 

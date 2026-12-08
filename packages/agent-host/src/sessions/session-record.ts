@@ -1,6 +1,6 @@
 import { sep } from 'node:path'
 import type { SessionContext } from './context/port.js'
-import type { CacheLedger } from './cache-ledger.js'
+import type { CacheLedger } from '../usage/cache-ledger.js'
 import {
   appViewRecord,
   continuesStreamRow,

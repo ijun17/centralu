@@ -284,7 +284,6 @@ packages/agent-host/src/sessions/assistant/assistant-seat.test.ts @typescript-es
 packages/agent-host/src/sessions/assistant/assistant-seat.ts @typescript-eslint/no-non-null-assertion 1
 packages/agent-host/src/sessions/assistant/assistant-seat.ts @typescript-eslint/no-unsafe-type-assertion 3
 packages/agent-host/src/sessions/assistant/assistant-slot.ts @typescript-eslint/no-non-null-assertion 1
-packages/agent-host/src/sessions/cache-ledger.ts @typescript-eslint/no-non-null-assertion 6
 packages/agent-host/src/sessions/cards/approval-rules.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/cards/host-cards.test.ts @typescript-eslint/no-unnecessary-type-assertion 4
 packages/agent-host/src/sessions/cards/host-cards.ts @typescript-eslint/no-unsafe-type-assertion 1
@@ -372,3 +371,4 @@ packages/agent-host/src/updates/agent-versions.ts @typescript-eslint/no-non-null
 packages/agent-host/src/updates/agent-versions.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/updates/keeper-link.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/updates/update-switches.ts @typescript-eslint/unbound-method 1
+packages/agent-host/src/usage/cache-ledger.ts @typescript-eslint/no-non-null-assertion 6

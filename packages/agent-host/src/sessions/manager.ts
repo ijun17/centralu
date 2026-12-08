@@ -27,8 +27,8 @@ import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
 import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
 import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, type SeatTexts, type SessionAssistant } from './assistant/index.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
-import { CacheLedger } from './cache-ledger.js'
-import { UsageRecorder } from './usage-recorder.js'
+import { CacheLedger } from '../usage/cache-ledger.js'
+import { UsageRecorder } from '../usage/usage-recorder.js'
 import { worktreesFolder } from '../data-dir.js'
 import type {
   MachineInfo,
