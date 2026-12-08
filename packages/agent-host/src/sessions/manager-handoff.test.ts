@@ -84,7 +84,7 @@ describe('the contents of a handoff record (#1481)', () => {
     const p = await addProject()
     const orig = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' })) as SessionInfo
     const kid = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' })) as SessionInfo
-    const meta = (mgr as unknown as { meta: Map<string, SessionInfo> }).meta
+    const meta = (mgr.parts as unknown as { meta: Map<string, SessionInfo> }).meta
     meta.get(kid.id)!.askedBy = orig.id
     meta.get(orig.id)!.backgroundTasks = [
       { id: 'bg-run', kind: 'shell', description: 'usage watcher', status: 'running' },

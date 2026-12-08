@@ -1,5 +1,5 @@
 /**
- * SessionManager through RPC with an in-memory adapter: projects, their trust, order and defaults.
+ * The host through RPC with an in-memory adapter: projects, their trust, order and defaults.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,7 @@ import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { plantedRepo } from '../dev-services/planted-repo.test-helpers.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
-import { SessionManager } from './manager.js'
+import type { TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
@@ -19,7 +19,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
-let mgr: SessionManager
+let mgr: TestHost
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -289,12 +289,12 @@ describe('reordering within a project does not disturb the global order', () => 
     const a1 = await mk()
     const a2 = await mk()
     // What a module reaching the manager's sessions holds, taken before the reorder
-    const held = (mgr as unknown as { meta: Map<string, SessionInfo> }).meta
+    const held = (mgr.parts as unknown as { meta: Map<string, SessionInfo> }).meta
 
     mgr.layout.reorderSessions(p1.id, [a2, a1])
 
     expect([...held.keys()]).toEqual([a2, a1])
-    expect((mgr as unknown as { meta: Map<string, SessionInfo> }).meta).toBe(held)
+    expect((mgr.parts as unknown as { meta: Map<string, SessionInfo> }).meta).toBe(held)
   })
 })
 

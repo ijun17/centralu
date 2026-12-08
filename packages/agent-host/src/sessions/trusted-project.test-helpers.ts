@@ -1,5 +1,5 @@
 import type { ProjectInfo } from '@cc/protocol'
-import type { SessionManager } from './manager.js'
+import type { TestHost } from '../test-host.js'
 
 type Rpc = (method: string, params: unknown) => Promise<unknown>
 
@@ -8,7 +8,7 @@ type Rpc = (method: string, params: unknown) => Promise<unknown>
  * manager, then trusted, as no session starts in an untrusted project (#2643). A test about an untrusted project
  * registers it as it is and says so.
  */
-export async function trustedProject(via: Rpc | Pick<SessionManager, 'projects'>, path: string): Promise<ProjectInfo> {
+export async function trustedProject(via: Rpc | Pick<TestHost, 'projects'>, path: string): Promise<ProjectInfo> {
   if (typeof via === 'function') {
     const p = (await via('projects.add', { path })) as ProjectInfo
     await via('projects.setTrusted', { projectId: p.id, trusted: true })

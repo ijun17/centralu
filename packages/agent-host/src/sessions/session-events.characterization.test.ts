@@ -6,7 +6,7 @@
  */
 import { afterAll, describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-import { SessionEvents, type SessionEventsHost } from './session-events.js'
+import type { SessionEventsHost } from './session-events.js'
 import { type FakeHandle, managerWorld } from './manager.test-helpers.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -69,13 +69,13 @@ function recording<T extends object>(target: T, log: string[], show: (v: unknown
   })
 }
 
-/** A manager whose `SessionEvents` reaches it through the recording host, a project, and a session started in it */
+/** A host whose `SessionEvents` reaches it through the recording host, a project, and a session started in it */
 async function world() {
   const w = managerWorld()
   const log: string[] = []
   const show = shower()
-  const parts: SessionEventsHost = Reflect.apply(Reflect.get(w.mgr, 'parts'), w.mgr, [])
-  Reflect.set(w.mgr, 'events', new SessionEvents(recording(parts, log, show)))
+  const parts: SessionEventsHost = w.mgr.parts
+  Reflect.set(w.mgr.events, 'host', recording(parts, log, show))
   const project = await trustedProject(w.rpc, root)
   const start = async (more: { askedBy?: string } = {}) => {
     const s = (await w.mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask', ...more }))

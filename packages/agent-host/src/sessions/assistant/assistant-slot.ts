@@ -46,8 +46,8 @@ export class AssistantSlot {
     this.proposals = new AssistantProposals(
       host.store.settings,
       () => this.host.appsHub?.rt,
-      host.appsModule.proposedMcpServerNameError,
-      // The manager wraps its `emit` after its modules are made; the callback looks it up when a list changes, not now
+      // The apps module is built over the sessions after them: its check is looked up when a proposal comes, not now
+      (...a) => this.host.appsModule.proposedMcpServerNameError(...a),
       () => this.host.emit({ type: 'assistant_proposals_changed' }),
     )
   }

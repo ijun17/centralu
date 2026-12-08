@@ -22,7 +22,7 @@ export const MODULES = [
   { id: 'base/transport', base: true, open: true, home: 'src/transport/' },
   { id: 'base/lifecycle', base: true, open: true, home: 'src/lifecycle/', also: ['src/keeper/'], files: ['src/data-dir.ts', 'src/dev-services/data-folder.ts', 'src/dev-services/instance-lock.ts', 'src/drain.ts', 'src/elevation.ts', 'src/env-path.ts', 'src/exit-after-drain.ts', 'src/idle.ts', 'src/log-file.ts', 'src/timing.ts'] },
   { id: 'base/link', base: true, open: true, home: 'src/links/' },
-  { id: 'sessions', home: 'src/sessions/', builtBy: ['src/sessions/manager.ts', 'src/main.ts'], testDoor: ['src/sessions/assistant-commands.test-helpers.ts', 'src/sessions/host-mail.test-helpers.ts', 'src/sessions/trusted-project.test-helpers.ts'] },
+  { id: 'sessions', home: 'src/sessions/', builtBy: ['src/main.ts'], testDoor: ['src/sessions/assistant-commands.test-helpers.ts', 'src/sessions/host-mail.test-helpers.ts', 'src/sessions/manager.test-helpers.ts', 'src/sessions/trusted-project.test-helpers.ts'] },
   { id: 'sessions/context', home: 'src/sessions/context/' },
   { id: 'sessions/archive', home: 'src/sessions/archive/' },
   { id: 'sessions/handoff', home: 'src/sessions/handoff/' },
@@ -43,7 +43,7 @@ export const MODULES = [
   { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/declare.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/routes-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
   { id: 'mcp', home: 'src/tools/' },
   // The tests that start the whole host take the assembly through its test builder only, so no coupling hides in a test
-  { id: 'assembly', testDoor: ['src/test-host.ts'], files: ['src/host-session-manager.ts', 'src/main.ts', 'src/sessions/manager.ts', 'src/test-host.ts'] },
+  { id: 'assembly', testDoor: ['src/test-host.ts'], files: ['src/assembly.ts', 'src/main.ts', 'src/test-host.ts'] },
 ]
 
 /** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */

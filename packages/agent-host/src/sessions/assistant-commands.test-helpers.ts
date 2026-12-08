@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { realOs } from '../os/real.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import type { SessionManager } from './manager.js'
+import type { TestHost } from '../test-host.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 import { ROLES } from '../tools/roles.js'
 
@@ -9,7 +9,7 @@ import { ROLES } from '../tools/roles.js'
  * The calls the `*-commands.test.ts` files share: the Assistant runs a command through its `centralu` tool, the card it
  * raises (the one whose `about` is given) stands in its session until the person answers
  */
-export function commandRig<C extends string>(mgr: () => SessionManager, about: string) {
+export function commandRig<C extends string>(mgr: () => TestHost, about: string) {
   /** The card standing in a session, if one is */
   function card(sessionId: string) {
     const pending = mgr().table.listSessions().find((s) => s.id === sessionId)?.pendingApproval
@@ -39,7 +39,7 @@ export function commandRig<C extends string>(mgr: () => SessionManager, about: s
  * A centralu command as its caller ends up hearing it: its answer, or, when it raised a card, the outcome Centralu's
  * notice tells once the person answers (the call itself answers at once that it asked)
  */
-export async function centraluOutcome(mgr: SessionManager, sessionId: string, input: { action: string; args?: Record<string, unknown> }) {
+export async function centraluOutcome(mgr: TestHost, sessionId: string, input: { action: string; args?: Record<string, unknown> }) {
   const notice = vi.spyOn(mgr.mail.view, 'notice')
   try {
     const first = await mgr.assistantSlot.runCentraluTool(sessionId, 'centralu', input)
@@ -79,7 +79,7 @@ let noted: ((line: string) => void) | null = null
  * builds itself is not recorded. Ids by first appearance in their test, the temp and home folders as placeholders,
  * every `\\` as `/`, so the file reads the same on every OS.
  */
-export function answersGolden(mgr: () => SessionManager, golden: string): void {
+export function answersGolden(mgr: () => TestHost, golden: string): void {
   const tests = new Map<string, string[]>()
   beforeEach(() => {
     const lines: string[] = []

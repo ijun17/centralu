@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Store } from '../dev-services/store.js'
 import type { FakeAdapter } from './manager.test-helpers.js'
 import { managerWorld, projectDirs } from './manager.test-helpers.js'
-import type { SessionManager } from './manager.js'
+import type { TestHost } from '../test-host.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
 import { APP_NAMES_PREFIX } from '../apps/apps.test-helpers.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
@@ -17,7 +17,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
-let mgr: SessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof managerWorld>['rpc']
 const dir = projectDirs()
 

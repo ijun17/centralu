@@ -179,7 +179,7 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
     const hold = async (id: string, a: Awaited<ReturnType<typeof working>>['a']) => {
       let release!: () => void
       const gate = new Promise<void>((r) => (release = r))
-      ;(a.mgr as unknown as { restartPolicy: { deferredRestarts: Map<string, Promise<void>> } }).restartPolicy.deferredRestarts.set(id, gate)
+      ;(a.mgr.parts as unknown as { restartPolicy: { deferredRestarts: Map<string, Promise<void>> } }).restartPolicy.deferredRestarts.set(id, gate)
       await vi.advanceTimersByTimeAsync(DELAYS_MS[0])
       return release
     }

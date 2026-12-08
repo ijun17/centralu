@@ -1,5 +1,5 @@
 /**
- * SessionManager through RPC with an in-memory adapter: messages, approvals and what the store keeps of a turn.
+ * The host through RPC with an in-memory adapter: messages, approvals and what the store keeps of a turn.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import type { NormalizedEvent, SessionInfo, StoredMessage } from '@cc/protocol'
 import { NormalizedEvent as NormalizedEventSchema } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
+import type { TestHost } from '../test-host.js'
 import type { RestartPolicy } from './restart-policy.js'
 import { normalizeNotification } from '../adapters/codex/normalize.js'
 import { createRpcHandler } from '../rpc.js'
@@ -19,7 +19,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 let store: Store
 let adapter: FakeAdapter
 let codexAdapter: FakeAdapter
-let mgr: SessionManager
+let mgr: TestHost
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -137,7 +137,7 @@ describe('approvals, read state, and messages', () => {
   })
 
   it('keeps nothing per session for a turn that ended or a session deleted mid-turn (#392)', async () => {
-    const internals = mgr as unknown as {
+    const internals = mgr.parts as unknown as {
       events: { pendingCommits: Map<string, string> }
       restartPolicy: RestartPolicy
     }

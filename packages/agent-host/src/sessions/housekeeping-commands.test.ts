@@ -112,7 +112,7 @@ describe('rename_session', () => {
 describe('rename_session and clear_background_tasks: which sessions they act on', () => {
   it('refuse a session whose machine cannot be reached, changing nothing', async () => {
     const orc = await mgr.assistantSlot.assistant()
-    const meta = (id: string) => (mgr as unknown as { meta: Map<string, { kind: string; unreachable?: boolean }> }).meta.get(id)!
+    const meta = (id: string) => (mgr.parts as unknown as { meta: Map<string, { kind: string; unreachable?: boolean }> }).meta.get(id)!
     const far = await newSession('Far')
     meta(far.id).unreachable = true
     for (const command of ['rename_session', 'clear_background_tasks'] as const) {
@@ -128,7 +128,7 @@ describe('clear_background_tasks', () => {
     const orc = await mgr.assistantSlot.assistant()
     const s = await newSession('Worker')
     expect((await run(orc.id, 'clear_background_tasks', { sessionId: s.id })).text).toContain('has no ended background task on its list; nothing changed.')
-    const meta = (mgr as unknown as { meta: Map<string, { backgroundTasks: { id: string; kind: string; description: string; status: string }[] }> }).meta.get(s.id)
+    const meta = (mgr.parts as unknown as { meta: Map<string, { backgroundTasks: { id: string; kind: string; description: string; status: string }[] }> }).meta.get(s.id)
     expect(meta).toBeDefined()
     meta!.backgroundTasks = [
       { id: 'a', kind: 'shell', description: 'dev server', status: 'running' },

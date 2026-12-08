@@ -1,7 +1,6 @@
-import type { HostSessionManager } from '../host-session-manager.js'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { UiCrash } from '../ui-crash-log.js'
-import type { DeleteOutlook } from '../projects/port.js'
+import type { DeleteOutlook, SessionProjects } from '../projects/port.js'
 import type { CommandRunner, TerminalService } from '../terminal/index.js'
 import type { UpdateService } from '../updates/port.js'
 import type { UpdateApplyBroker } from '../updates/port.js'
@@ -9,7 +8,7 @@ import type { HostRequests } from '../host-requests.js'
 import type { DevTabs } from '../transport/dev-tabs.js'
 import type { AgentVersionService } from '../updates/port.js'
 import type { ToolSignIns } from '../tool-sign-ins.js'
-import type { SessionSleeper } from '../sessions/port.js'
+import type { SessionSleeper, SessionsModule } from '../sessions/port.js'
 import type { StopGate } from '../lifecycle/stop-gate.js'
 import type {
   ExternalApps,
@@ -17,8 +16,11 @@ import type {
   LinkedAppCalls,
   ViewHost,
 } from '../apps/port.js'
-import type { ThemeFiles } from '../preferences/port.js'
-import type { MailPerson, MailAcross } from '../mail/port.js'
+import type { HostApps } from '../apps/port.js'
+import type { HostUsage } from '../usage/port.js'
+import type { SessionTools } from '../tools/session-tools.js'
+import type { ThemeFiles, UiPreferenceStore } from '../preferences/port.js'
+import type { MailPerson, MailAcross, SessionMail } from '../mail/port.js'
 import type { MachinesPort } from '../machines/port.js'
 import type { CredentialsReport } from '../lifecycle/serve-credentials.js'
 import type {
@@ -97,7 +99,13 @@ export type RpcServices = {
 }
 
 /** The sessions module's members the handlers reach, flat as the services are */
-export type RpcMembers = Pick<HostSessionManager, 'apps' | 'appsModule' | 'archive' | 'assistantSlot' | 'cards' | 'context' | 'externals' | 'handoffs' | 'inputs' | 'layout' | 'mail' | 'prefs' | 'processes' | 'projects' | 'record' | 'remote' | 'sessionSettings' | 'starts' | 'table' | 'toolQueries' | 'toolRegistry' | 'tools' | 'turnContinue' | 'usage' | 'worktree'>
+export type RpcMembers = Pick<SessionsModule<SessionTools>, 'apps' | 'archive' | 'assistantSlot' | 'cards' | 'context' | 'externals' | 'handoffs' | 'inputs' | 'layout' | 'processes' | 'record' | 'remote' | 'sessionSettings' | 'starts' | 'table' | 'toolQueries' | 'toolRegistry' | 'tools' | 'turnContinue' | 'worktree'> & {
+  readonly appsModule: HostApps
+  readonly mail: SessionMail
+  readonly prefs: UiPreferenceStore
+  readonly projects: SessionProjects
+  readonly usage: HostUsage
+}
 
 /** What the handler table is given (docs/architecture.md §2): every declaration names the part of it its handlers reach, and none takes it whole (rpc.test.ts) */
 export type WholeHostContext = RpcServices & RpcMembers & {

@@ -72,7 +72,7 @@ describe('a session whose conversation runs another model than the record', () =
     mgr = testHost(new Store(), adapters, (e) => events.push(e))
     rpc = createRpcHandler(mgr, adapters)
   })
-  const drifted = (id: string) => (mgr as unknown as { restartPolicy: { settingsDrifted(id: string): boolean } }).restartPolicy.settingsDrifted(id)
+  const drifted = (id: string) => (mgr.parts as unknown as { restartPolicy: { settingsDrifted(id: string): boolean } }).restartPolicy.settingsDrifted(id)
   const addProject = () => trustedProject(rpc, tmpdir())
 
   it('an imported one is recorded with the model that runs, saved and announced', async () => {

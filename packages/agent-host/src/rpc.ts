@@ -1,6 +1,5 @@
 import type { CallContext } from './transport/server.js'
 import { RpcMethods, type ToolName } from '@cc/protocol'
-import type { HostSessionManager } from './host-session-manager.js'
 import type { AgentAdapter } from './adapters/contract.js'
 import type { Rights } from './transport/method-rights.js'
 import type { Route } from './links/routes.js'
@@ -65,13 +64,13 @@ export const METHOD_RIGHTS: ReadonlyMap<string, Rights> = new Map(DECLARATIONS.m
 export const ROUTES: ReadonlyMap<string, Route> = new Map(DECLARATIONS.map((d) => [d.method, d.route]))
 
 /** The members of the sessions module the handlers reach (`RpcMembers`), taken from it once */
-function rpcMembers(mgr: HostSessionManager): RpcMembers {
+function rpcMembers(mgr: RpcMembers): RpcMembers {
   const { apps, appsModule, archive, assistantSlot, cards, context, externals, handoffs, inputs, layout, mail, prefs, processes, projects, record, remote, sessionSettings, starts, table, toolQueries, toolRegistry, tools, turnContinue, usage, worktree } = mgr
   return { apps, appsModule, archive, assistantSlot, cards, context, externals, handoffs, inputs, layout, mail, prefs, processes, projects, record, remote, sessionSettings, starts, table, toolQueries, toolRegistry, tools, turnContinue, usage, worktree }
 }
 
 /** RPC routing. Parameters are validated exactly once, at the boundary (docs/protocol.md §4) */
-export function createRpcHandler(mgr: HostSessionManager, adapters: Map<ToolName, AgentAdapter>, services: RpcServices = {}) {
+export function createRpcHandler(mgr: RpcMembers, adapters: Map<ToolName, AgentAdapter>, services: RpcServices = {}) {
   const host: WholeHostContext = { ...services, ...rpcMembers(mgr), adapters, reportUiCrash: createUiCrashLog((line) => console.error(line)) }
 
   return async (method: string, params: unknown, ctx?: CallContext): Promise<unknown> => {

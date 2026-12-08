@@ -7,14 +7,16 @@ import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mkdirSync, readFileSync, writeSync } from 'node:fs'
-import { APP_VERSION, errorMessage, PROTOCOL_VERSION, RESERVED_APP_IDS, type HostHandover, type HostLogon, type NormalizedEvent, type ToolName } from '@cc/protocol'
+import { APP_VERSION, errorMessage, PROTOCOL_VERSION, RESERVED_APP_IDS, type HostHandover, type HostLogon, type MachineInfo, type NormalizedEvent, type ToolName } from '@cc/protocol'
 import { activityCounts, updateAtRest as updateAtRestOf, type ActivitySnapshot } from './idle.js'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 import { DEFAULT_ALLOWED_ORIGINS, HostServer, parseAllowedOrigins } from './transport/server.js'
 import { deriveHttpSecret } from './transport/http.js'
 import type { PortBook, ViewHost } from './apps/index.js'
 import type { MachineDeps } from './machines/index.js'
-import { HostSessionManager } from './host-session-manager.js'
+import { wireHost } from './assembly.js'
+import type { LinkedSessions } from './adapters/contract.js'
+import type { WindowRpc } from './sessions/window-rpc.js'
 import { PERSON } from './kernel/address.js'
 import { recordStartingHub } from './links/starting-hub.js'
 import { Store, StoreTooNewError } from './dev-services/store.js'
@@ -356,6 +358,8 @@ const events = new Gate<NormalizedEvent>()
 const versionsRef: { current?: AgentVersionService } = {}
 // Putting idle sessions to sleep (#568) hears every session event too: a session that said anything is not quiet
 const sleeperRef: { current?: SessionSleeper } = {}
+/** What the sessions reach once it is made below: the window's calls through the router, the links, and the reader over them */
+const late: { window?: WindowRpc; machineList?: () => MachineInfo[]; reader?: LinkedSessions } = {}
 // A turn that found its tool signed out tells every window's tool line at once (tool-sign-ins.ts); the manager it asks is made below
 const signIns: ToolSignIns = new ToolSignIns(
   (e) => events.push(e),
@@ -366,22 +370,27 @@ const signIns: ToolSignIns = new ToolSignIns(
  * attach a tool in-process connects back through it, and the port is only known after listen().
  */
 let port: number | undefined
-const mgr = new HostSessionManager(
+const mgr = wireHost({
   store,
   adapters,
-  (e) => {
+  emit: (e) => {
     events.push(e)
     versionsRef.current?.observe(e)
     sleeperRef.current?.observe(e)
     signIns.observe(e)
   },
-  (sessionId) => bridgeAddress(launch.frontDoor, port, token, sessionId),
-  {
+  endpoint: (sessionId) => bridgeAddress(launch.frontDoor, port, token, sessionId),
+  keeperOpts: {
     ...(updateResume ? { updateResume } : {}),
     // The last host recorded that the system was ending (#1397)
     ...(systemEnd ? { systemEnd } : {}),
   },
-)
+  window: () => late.window ?? null,
+  linkedReader: () => late.reader ?? null,
+  machineList: () => late.machineList?.() ?? [],
+  versionHint: (tool) => versionsRef.current?.installedNow(tool) ?? null,
+})
+mgr.restore()
 // A new project's default home is this machine's ~/Centralu (#515); wired here, never in tests
 mgr.projects.creation.useProjectsHome(() => mgr.projects.projectsHome())
 /*
@@ -530,7 +539,6 @@ for (const a of adapters.values()) {
   void a.setup?.checkUpdate?.()
 }
 versionsRef.current = agentVersions
-mgr.useVersionHint((tool) => agentVersions.installedNow(tool))
 /*
  * Idle sessions go to sleep (#568, sessions/sleep.ts): after 15 minutes by default ("Put idle sessions to sleep after",
  * saved as `agents.sleepAfterMinutes`, `off` for never). `CC_SLEEP_AFTER_MS` sets a shorter quiet period over the
@@ -723,13 +731,13 @@ mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
 // Grid panels of a linked machine's apps are kept while that machine, and a project app's project, are known (#82)
 mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
 // The Assistant reaches every linked machine's sessions too, each through its own machine (#82 phase 4)
-mgr.useLinkedReader((texts) => mgr.remote.reader(linkPort(() => links.all(), (method, params) => router.handle(method, params)), { texts, listedProject: mgr.projects.listedProject, readHubAuto: mgr.machines.readHubAuto }))
+late.reader = mgr.remote.reader(linkPort(() => links.all(), (method, params) => router.handle(method, params)), { texts: mgr.parts.sessionTexts, listedProject: mgr.projects.listedProject, readHubAuto: mgr.machines.readHubAuto })
 // The Assistant's list_machines reads the list Settings shows (#1220)
-mgr.useMachineList(() => links.list())
+late.machineList = () => links.list()
 // And changes them, behind the person's card where it matters (#1219)
 mgr.machines.flow.useOps(links)
 // And the window's own calls, for its settings commands: the same router the window's socket reaches (#1219)
-mgr.useWindowRpc((method, params) => router.handle(method, params))
+late.window = (method, params) => router.handle(method, params)
 /**
  * What is running right now, for the one idle rule (`hostBusy`, idle.ts). The keeper's idle exit,
  * the switch's question and applying an update when idle (#352) all read it through the activity

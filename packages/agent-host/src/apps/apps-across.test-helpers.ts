@@ -3,7 +3,7 @@ import { storeRunLedger } from './app-run-ledger.js'
 import { ExternalApps } from './external/runtime.js'
 import type { Store } from '../dev-services/store.js'
 import { readAppOff } from './app-access.js'
-import type { SessionManager } from '../sessions/manager.js'
+import type { Host } from '../assembly.js'
 import { plantAttachApp, type PlantKit } from './session-apps.test-helpers.js'
 import { LinkedApps } from './linked-apps.js'
 import { cleanups, folder } from '../links/links-world.test-helpers.js'
@@ -13,7 +13,7 @@ import { cleanups, folder } from '../links/links-world.test-helpers.js'
  * manager as main.ts wires it: the runtime over the store's projects, and the linked apps a session reaches beside them.
  * Its hosts (`appsPeers`) and the answers to the other side are wired by `machineHost` / `hubHost`.
  */
-export function hostApps(store: Store, mgr: SessionManager) {
+export function hostApps(store: Store, mgr: Host) {
   const dataRoot = folder()
   const logs = folder()
   const rt = new ExternalApps({

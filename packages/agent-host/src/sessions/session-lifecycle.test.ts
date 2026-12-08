@@ -476,7 +476,7 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
   it('a worktree session deleted while checking its PR does not leave behind a row with no id', async () => {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    const internals = mgr as unknown as { meta: Map<string, { worktree: unknown }> }
+    const internals = mgr.parts as unknown as { meta: Map<string, { worktree: unknown }> }
     internals.meta.get(s.id)!.worktree = { path: tmpdir(), branch: 'centralu/x', base: 'main' }
     mgr.prLookup = async () => {
       await rpc('agents.deleteSession', { sessionId: s.id })

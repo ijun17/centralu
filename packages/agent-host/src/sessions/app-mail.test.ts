@@ -8,7 +8,7 @@ import type { HostMail } from '../mail/port.js'
 import type { createRpcHandler } from '../rpc.js'
 import { brokerSaid, brokerWorld, type BrokerWorld, type FakeAdapter } from './app-broker.test-helpers.js'
 import { MAIL_HOST } from './host-mail.test-helpers.js'
-import type { SessionManager } from './manager.js'
+import type { TestHost } from '../test-host.js'
 import { assistantHome } from '../data-dir.js'
 import { HostRequests } from '../host-requests.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
@@ -29,7 +29,7 @@ let store: Store
 let rt: ExternalApps
 let claude: FakeAdapter
 let codex: FakeAdapter
-let mgr: SessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let events: NormalizedEvent[] = []
 let projectId = ''

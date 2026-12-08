@@ -8,7 +8,7 @@ import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { sessionAddress } from '../kernel/address.js'
 import type { MailDeliveryOptions, HostMail, MailHooks } from '../mail/port.js'
 import { hostMail, mailSessionsOf } from '../mail/mail.test-helpers.js'
-import type { SessionManager } from './manager.js'
+import type { TestHost } from '../test-host.js'
 
 export const MAIL_HOST = 'hub-aaaaaaaa'
 /** A session's mail address on the test host */
@@ -19,7 +19,7 @@ export const addressOf = (sessionId: string): string => sessionAddress(MAIL_HOST
  * its timers run only when the test schedules them (`delivery.schedule`, default: never)
  */
 export function wireHostMail(
-  mgr: SessionManager,
+  mgr: TestHost,
   store: Store,
   opts: { now?: () => number; delivery?: MailDeliveryOptions; hooks?: Partial<MailHooks>; hostId?: string } = {},
 ): HostMail {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import type { NormalizedEvent } from '@cc/protocol'
-import { SessionManager } from './manager.js'
+import type { TestHost } from '../test-host.js'
 import type { FakeAdapter } from './manager.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -14,7 +14,7 @@ import type { createRpcHandler } from '../rpc.js'
  */
 
 let adapter: FakeAdapter
-let mgr: SessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let events: NormalizedEvent[]
 
