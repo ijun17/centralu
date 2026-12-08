@@ -8,7 +8,8 @@ import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
-import { Links, type LinkDeps } from './links.js'
+import { Links } from './links-registry.js'
+import type { MachineDeps } from './linked-machine-life.js'
 import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { Router, type RoutedMachine } from './router.js'
 import { Qualifier } from './qualifier.js'
@@ -95,7 +96,7 @@ class ControlledTunnel implements Tunnel {
   }
 }
 
-type HubOptions = { autoReconnect?: boolean; store?: Store; tunnel?: (line: () => ConnectionLine) => Tunnel; deps?: Partial<LinkDeps> }
+type HubOptions = { autoReconnect?: boolean; store?: Store; tunnel?: (line: () => ConnectionLine) => Tunnel; deps?: Partial<MachineDeps> }
 
 async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
   const store = o.store ?? new Store()
@@ -108,7 +109,7 @@ async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
   }
   const tunnels: Tunnel[] = []
   const events: NormalizedEvent[] = []
-  const deps: LinkDeps = {
+  const deps: MachineDeps = {
     mailSwitch: MAIL_SWITCH,
     hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
     broadcast: (e) => {
@@ -377,7 +378,7 @@ describe('a machine with Auto reconnect off (#1341)', () => {
 })
 
 describe('a call that needs a machine that is connecting (#1341)', () => {
-  async function connecting(deps: Partial<LinkDeps> = {}) {
+  async function connecting(deps: Partial<MachineDeps> = {}) {
     const remoteStore = new Store()
     remoteStore.projects.addProject({ id: 'p-app', path: checkout('git@github.com:me/app.git'), name: 'app-checkout' })
     seedSession(remoteStore, 'p-app', 'w1', 'worker', 'ext-w1')
@@ -442,7 +443,7 @@ describe('a machine that does not answer (#1398)', () => {
     'ssh could not reach laptop: ssh: connect to host laptop port 22: Connection refused',
   ]
 
-  async function down(failure: string, deps: Partial<LinkDeps> = {}, autoReconnect = true, port?: number) {
+  async function down(failure: string, deps: Partial<MachineDeps> = {}, autoReconnect = true, port?: number) {
     let tunnel: ControlledTunnel | undefined
     const remote = await remoteHost()
     const hub = await hubHost(() => lineFor(port ?? remote.port), {
@@ -777,7 +778,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
    * session h1 asks. The hub connected once, so its mirror knows the machine; then its Auto reconnect is off and the
    * link is gone, as it stands after a drop
    */
-  async function rig(o: { off?: boolean; deps?: Partial<LinkDeps> } = {}) {
+  async function rig(o: { off?: boolean; deps?: Partial<MachineDeps> } = {}) {
     const remoteStore = new Store()
     remoteStore.projects.addProject({ id: 'p-app', path: checkout('git@github.com:me/app.git'), name: 'app-checkout' })
     seedSession(remoteStore, 'p-app', 'w1', 'worker', 'ext-w1')
@@ -849,7 +850,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
 
 describe("an agent's call that needs a machine whose link is down makes it connect now (#1532)", () => {
   /** A hub with a machine that has a session w1, connected; its backoff is long (a minute, to five), so the next try is far off */
-  async function rig(o: { autoReconnect?: boolean; deps?: Partial<LinkDeps> } = {}) {
+  async function rig(o: { autoReconnect?: boolean; deps?: Partial<MachineDeps> } = {}) {
     const remoteStore = new Store()
     remoteStore.projects.addProject({ id: 'p-app', path: checkout('git@github.com:me/app.git'), name: 'app-checkout' })
     seedSession(remoteStore, 'p-app', 'w1', 'worker', 'ext-w1')

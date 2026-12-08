@@ -24,5 +24,5 @@ export { oldWake, type OldWakeItem } from './old-wake.test-helpers.js'
 /** The steps of a delivery that are mail's, as session-events takes them (`SessionEventsHost.mail`) */
 export const DELIVERY_STEPS: Pick<SessionMail, 'isHubSender' | 'takeInput' | 'mailLine' | 'MailNotAtRest'> = { isHubSender, takeInput, mailLine, MailNotAtRest }
 
-/** Mail's rollback rule as the links take it (`LinkDeps.mailSwitch`) */
+/** Mail's rollback rule as the links take it (`MachineDeps.mailSwitch`) */
 export const MAIL_SWITCH: Pick<SessionMail, 'rollbackCrossesMailSwitch' | 'mailSwitchRollbackText'> = { rollbackCrossesMailSwitch, mailSwitchRollbackText }

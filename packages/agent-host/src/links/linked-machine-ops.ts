@@ -3,8 +3,7 @@ import type { InstalledVersion, MachineAutostartResult, MachineInfo, MachineInst
 import { autostartRemote } from './autostart.js'
 import { askHubAuto, type HubAuto } from './hub-auto.js'
 import { installRemote, type InstallResult } from './install.js'
-import type { LinkInstaller } from './link-deps.js'
-import { LinkedMachineConnection } from './linked-machine-connection.js'
+import { LinkedMachineLife, type LinkInstaller } from './linked-machine-life.js'
 import { belowFloor, NodeTooOld, switchedSentence, updateNodeSentence } from './node-floor.js'
 import { installVersion, type InstallVersion } from './registry.js'
 import { RemoteClient } from './remote-client.js'
@@ -14,7 +13,7 @@ import { rpcError } from '../kernel/rpc-error.js'
 import { durationText, sleep, withTimeout } from '../timing.js'
 
 /**
- * A linked machine (links.ts): its connection (linked-machine-connection.ts), and what the person
+ * A linked machine (links-registry.ts): its life over its link (linked-machine-life.ts), and what the person
  * asks of it: install, update, rollback, uninstall, start at boot, and what would stop if it updated
  */
 
@@ -47,7 +46,7 @@ type FollowState = {
   timer?: ReturnType<typeof setTimeout>
 }
 
-export class LinkedMachine extends LinkedMachineConnection {
+export class LinkedMachine extends LinkedMachineLife {
   /** One install, update, rollback, uninstall or start-at-boot change at a time per machine (`begin`; the remote also holds `install.lock`) */
   private busy: MachineOperation['kind'] | null = null
   /** The person removed what the hub installed (`machines.uninstall`); it does not come back unasked, until they install again */
@@ -242,7 +241,7 @@ export class LinkedMachine extends LinkedMachineConnection {
 
   /**
    * Whether an idle update of this machine is the hub's catch-up that needs no one's approval (#1508): the hub's automatic
-   * updates are on (`LinkDeps.autoUpdate`), this hub can update it (`operationRefusal`), the person did not remove what the
+   * updates are on (`MachineDeps.autoUpdate`), this hub can update it (`operationRefusal`), the person did not remove what the
    * hub installed there, and the machine runs an older release of the hub's channel, which the update brings to this hub's
    * own version. A local build on either side never follows: the hub's is not what it would install, and the machine's was
    * put there on purpose. The one check for both the hub starting an update by itself (`followHub`) and an agent's

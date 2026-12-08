@@ -25,11 +25,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | base/agents | 3 |
 | assembly | base/kernel | 2 |
 | assembly | base/lifecycle | 26 |
-| assembly | base/link | 8 |
+| assembly | base/link | 7 |
 | assembly | base/os | 5 |
 | assembly | base/store | 3 |
 | assembly | base/transport | 3 |
-| assembly | machines | 2 |
+| assembly | machines | 4 |
 | assembly | mail | 2 |
 | assembly | mcp | 12 |
 | assembly | preferences | 4 |
@@ -60,12 +60,10 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
 | base/link | base/kernel | 22 |
-| base/link | base/lifecycle | 5 |
+| base/link | base/lifecycle | 3 |
 | base/link | base/os | 6 |
 | base/link | base/store | 4 |
 | base/link | base/transport | 2 |
-| base/link | machines | 4 |
-| base/link | preferences | 1 |
 | base/os | base/agents | 2 |
 | base/os | base/kernel | 8 |
 | base/os | base/lifecycle | 6 |
@@ -74,13 +72,14 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/transport | base/kernel | 5 |
 | base/transport | base/lifecycle | 4 |
 | machines | base/agents | 1 |
-| machines | base/kernel | 8 |
-| machines | base/lifecycle | 4 |
-| machines | base/link | 21 |
+| machines | base/kernel | 9 |
+| machines | base/lifecycle | 6 |
+| machines | base/link | 27 |
 | machines | base/os | 3 |
 | machines | base/store | 2 |
 | machines | base/transport | 1 |
 | machines | mail | 1 |
+| machines | preferences | 1 |
 | machines | sessions | 1 |
 | machines | window | 2 |
 | mail | apps | 2 |
@@ -281,8 +280,6 @@ The window layer owns each method's declared rights; the judging is the transpor
 
 | Rule | From | To | Imports |
 |---|---|---|---|
-| base-blind-to-modules | base/link | machines | 4 |
-| base-blind-to-modules | base/link | preferences | 1 |
 | module-front-door | (none) | machines | 1 |
 | module-front-door | (none) | mcp | 8 |
 | module-front-door | (none) | terminal | 4 |
@@ -292,7 +289,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | apps | machines | 1 |
 | module-front-door | apps | mcp | 4 |
 | module-front-door | apps | window | 6 |
-| module-front-door | assembly | machines | 2 |
+| module-front-door | assembly | machines | 4 |
 | module-front-door | assembly | mcp | 12 |
 | module-front-door | assembly | preferences | 4 |
 | module-front-door | assembly | terminal | 4 |
@@ -305,12 +302,13 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | base/kernel | mcp | 1 |
 | module-front-door | base/lifecycle | terminal | 3 |
 | module-front-door | base/lifecycle | updates | 3 |
-| module-front-door | base/link | machines | 14 |
-| module-front-door | base/link | preferences | 2 |
+| module-front-door | base/link | machines | 18 |
+| module-front-door | base/link | preferences | 1 |
 | module-front-door | base/link | updates | 3 |
 | module-front-door | base/link | window | 7 |
 | module-front-door | base/transport | mcp | 2 |
 | module-front-door | base/transport | window | 5 |
+| module-front-door | machines | preferences | 1 |
 | module-front-door | machines | window | 2 |
 | module-front-door | mail | mcp | 2 |
 | module-front-door | mail | window | 1 |
@@ -377,7 +375,6 @@ other's port is no cycle.
 | From | To | Imports |
 |---|---|---|
 | apps | apps port | 1 |
-| apps | base/link | 11 |
 | apps | machines | 1 |
 | apps | mail port | 2 |
 | apps | projects port | 4 |
@@ -386,8 +383,7 @@ other's port is no cycle.
 | apps | window | 2 |
 | apps port | apps | 26 |
 | assembly | apps | 2 |
-| assembly | base/link | 8 |
-| assembly | machines | 2 |
+| assembly | machines | 4 |
 | assembly | mail | 1 |
 | assembly | mail port | 1 |
 | assembly | mcp | 12 |
@@ -410,8 +406,6 @@ other's port is no cycle.
 | base/lifecycle | base/os | 28 |
 | base/lifecycle | base/store | 3 |
 | base/lifecycle | base/transport | 1 |
-| base/link | machines | 4 |
-| base/link | preferences | 1 |
 | base/os | base/agents | 2 |
 | base/os | base/kernel | 8 |
 | base/os | base/lifecycle | 6 |
@@ -419,12 +413,11 @@ other's port is no cycle.
 | base/store | base/os | 5 |
 | base/transport | base/kernel | 5 |
 | base/transport | base/lifecycle | 4 |
-| machines | base/link | 21 |
 | machines | mail port | 1 |
+| machines | preferences | 1 |
 | machines | sessions port | 1 |
 | machines | window | 2 |
 | mail | apps port | 2 |
-| mail | base/link | 6 |
 | mail | mail port | 15 |
 | mail | projects port | 1 |
 | mail | sessions port | 2 |
@@ -433,7 +426,6 @@ other's port is no cycle.
 | mail | window | 1 |
 | mail port | mail | 16 |
 | mcp | apps port | 8 |
-| mcp | base/link | 1 |
 | mcp | machines | 2 |
 | mcp | mail port | 7 |
 | mcp | preferences | 4 |
@@ -444,11 +436,9 @@ other's port is no cycle.
 | mcp | updates | 1 |
 | mcp | usage | 1 |
 | preferences | apps port | 1 |
-| preferences | base/link | 2 |
 | preferences | sessions port | 1 |
 | preferences | window | 3 |
 | projects | apps port | 4 |
-| projects | base/link | 2 |
 | projects | projects port | 3 |
 | projects | projects/workspace port | 3 |
 | projects | sessions | 1 |
@@ -459,7 +449,6 @@ other's port is no cycle.
 | projects port | projects/workspace port | 1 |
 | projects/workspace port | projects | 2 |
 | sessions | apps port | 8 |
-| sessions | base/link | 13 |
 | sessions | machines | 2 |
 | sessions | mail port | 9 |
 | sessions | mcp | 2 |
@@ -487,19 +476,15 @@ other's port is no cycle.
 | sessions/handoff port | sessions | 3 |
 | sessions/remote port | sessions | 7 |
 | sessions/worktree port | sessions | 2 |
-| terminal | base/link | 1 |
 | terminal | updates | 2 |
 | terminal | window | 2 |
-| updates | base/link | 1 |
 | updates | sessions | 1 |
 | updates | sessions port | 1 |
 | updates | window | 2 |
-| usage | base/link | 1 |
 | usage | window | 2 |
 | window | apps | 1 |
 | window | apps port | 1 |
 | window | assembly | 2 |
-| window | base/link | 6 |
 | window | machines | 1 |
 | window | mail | 1 |
 | window | mail port | 1 |

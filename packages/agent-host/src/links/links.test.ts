@@ -13,7 +13,8 @@ import { HostSessionManager } from '../host-session-manager.js'
 import type { StartOpts } from '../sessions/port.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
-import { Links, type LinkDeps } from './links.js'
+import { Links } from './links-registry.js'
+import type { MachineDeps } from './linked-machine-life.js'
 import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { fakeRegistry } from './fake-registry.test-helpers.js'
 import { Router } from './router.js'
@@ -173,12 +174,12 @@ function without(handler: ReturnType<typeof createRpcHandler>, methods: readonly
 type Hub = Awaited<ReturnType<typeof hubHost>>
 
 /** `mail`: the hub's mail wired and delivering, and the machines' mail and tasks taken, as main.ts wires them (#1948 step 6) */
-async function hubHost(line: () => ConnectionLine, store = new Store(), add = true, extra: Partial<LinkDeps> = {}, o: { mail?: boolean } = {}) {
+async function hubHost(line: () => ConnectionLine, store = new Store(), add = true, extra: Partial<MachineDeps> = {}, o: { mail?: boolean } = {}) {
     const adapters = scriptedAdapters()
   const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
   const mail = o.mail ? withMail(mgr, store) : null
   const across = mail?.across
-  const reverse: Partial<LinkDeps> = across
+  const reverse: Partial<MachineDeps> = across
     ? {
         hubSelf: () => ({ id: hubSelfId(store), name: 'Hub mac' }),
         reverse: reverseTable({
@@ -783,7 +784,7 @@ describe('a hub linked to another host (#82)', () => {
         crashAtBoot?: boolean
         /** The machine cannot be reached just now (asleep): asking for the line fails */
         asleep?: () => boolean
-        extra?: Partial<LinkDeps>
+        extra?: Partial<MachineDeps>
       } = {},
     ) {
       let host: Awaited<ReturnType<typeof remoteHost>> | null = null
@@ -1690,7 +1691,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       noActivity?: boolean
       script?: (Partial<HostActivity> | 'fail')[]
       fails?: boolean
-      deps?: Partial<LinkDeps>
+      deps?: Partial<MachineDeps>
       old?: string
       gate?: Promise<void>
       /** The machine runs a host from before #1618, which lists no turn as it stops */
@@ -1954,7 +1955,7 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
   describe("follows the hub's version while automatic updates are on (#1508)", () => {
     const auto = (on = true) => {
       const state = { on }
-      return { state, deps: { autoUpdate: () => state.on, followRetryMs: 150 } satisfies Partial<LinkDeps>, old: OLDER }
+      return { state, deps: { autoUpdate: () => state.on, followRetryMs: 150 } satisfies Partial<MachineDeps>, old: OLDER }
     }
     /** An older release of the hub's own channel: versions of two channels are never ranked, so none is older */
     const OLDER = '0.1.0-beta.88'

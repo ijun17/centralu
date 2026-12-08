@@ -52,7 +52,7 @@ function installsByItself(build: string | undefined, current: string): boolean {
 }
 
 /**
- * Whether this hub updates its linked machines by itself to its own version (#1508, `LinkDeps.autoUpdate`): "Automatic updates"
+ * Whether this hub updates its linked machines by itself to its own version (#1508, `MachineDeps.autoUpdate`): "Automatic updates"
  * on, not mid-swap, from a build that may install by itself (`installsByItself`). A dev hub's machines would refuse anyway
  * (`channel('0.0.0-dev')` is `dev`); this does not rely on it
  */

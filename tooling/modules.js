@@ -35,7 +35,7 @@ export const MODULES = [
   { id: 'projects/workspace', home: 'src/projects/workspace/' },
   { id: 'mail', home: 'src/mail/', testDoor: ['src/mail/mail.test-helpers.ts'] },
   { id: 'apps', home: 'src/apps/', also: ['app-runtime/src/'], testDoor: ['src/apps/apps.test-helpers.ts', 'src/apps/apps-across.test-helpers.ts', 'src/apps/session-apps.test-helpers.ts', 'src/apps/external/app-template.test-helpers.ts', 'src/apps/external/test-helpers.ts', 'src/apps/external/zip.test-helpers.ts'] },
-  { id: 'machines', home: 'src/machines/', files: ['src/links/autostart.ts', 'src/links/dev-build.ts', 'src/links/hub-auto.ts', 'src/links/install.ts', 'src/links/linked-machine-ops.ts', 'src/links/links-registry.ts', 'src/links/remote-dev.ts', 'src/links/remote-install.mjs', 'src/links/ssh-config.ts', 'src/links/update.ts', 'src/rpc/machines/rpc.ts', 'src/sessions/machine-flow.ts', 'src/this-machine.ts'] },
+  { id: 'machines', home: 'src/machines/', files: ['src/links/autostart.ts', 'src/links/dev-build.ts', 'src/links/hub-auto.ts', 'src/links/install.ts', 'src/links/linked-machine-life.ts', 'src/links/linked-machine-ops.ts', 'src/links/links-registry.ts', 'src/links/remote-dev.ts', 'src/links/remote-install.mjs', 'src/links/ssh-config.ts', 'src/links/update.ts', 'src/rpc/machines/rpc.ts', 'src/sessions/machine-flow.ts', 'src/this-machine.ts'] },
   { id: 'preferences', home: 'src/preferences/', files: ['src/links/hub-settings.ts', 'src/rpc/preferences/rpc.ts', 'src/sessions/opened-settings.ts', 'src/sessions/preferences-coverage.ts', 'src/sessions/preferences-flow.ts', 'src/sessions/ui-preferences.ts', 'src/themes.ts'] },
   { id: 'updates', home: 'src/updates/', files: ['src/agent-versions.ts', 'src/keeper-control.ts', 'src/keeper-link.ts', 'src/lifecycle/update-ended.ts', 'src/lifecycle/update-resume.ts', 'src/lifecycle/update-stopped.ts', 'src/rpc/updates/rpc.ts', 'src/sessions/updates-asked.ts', 'src/update-apply.ts', 'src/update-switches.ts', 'src/updates-machine.ts', 'src/updates.ts'] },
   { id: 'usage', home: 'src/usage/', files: ['src/rpc/usage/rpc.ts','src/sessions/cache-cost.ts', 'src/sessions/cache-ledger.ts', 'src/sessions/usage-history.ts', 'src/sessions/usage-recorder.ts'] },
@@ -50,10 +50,10 @@ export const MODULES = [
 export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps']
 
 /**
- * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; one with `to`, its
- * reach into those modules (and their sub-modules) only, the rest a warning until its step
+ * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; the rest's is a
+ * warning until its step
  */
-export const BLIND = ['base/agents', 'base/kernel', 'base/store', 'base/lifecycle', { id: 'base/link', to: ['mail', 'apps'] }]
+export const BLIND = ['base/agents', 'base/kernel', 'base/store', 'base/lifecycle', 'base/link']
 
 const CODE = /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/
 const TEST = /\.test(?:-helpers)?\.[cm]?tsx?$/

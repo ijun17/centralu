@@ -400,7 +400,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/lifecycle/launch-env.ts': 44,
     'packages/agent-host/src/lifecycle/serve-credentials.ts': 37,
     'packages/agent-host/src/lifecycle/start.ts': 36,
-    'packages/agent-host/src/links/link-deps.ts': 48,
+    'packages/agent-host/src/links/link-deps.ts': 41,
     'packages/agent-host/src/links/machine-reach.ts': 46,
     'packages/agent-host/src/links/node-floor.ts': 40,
     'packages/agent-host/src/links/tunnel.ts': 39,

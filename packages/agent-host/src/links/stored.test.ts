@@ -278,7 +278,7 @@ describe('this host’s id (#550, and the host id in every mail address)', () =>
       deps.registry.add({ id: 'm1', name: 'box', sshTarget: 'box', remote: { shell: 'posix' as const }, addedAt: 0, acceptedVersions: null })
       expect(storeRegistry(store).list().map((m) => m.id)).toEqual(['m1'])
       // Even handed one past the type, the store's is what is made
-      const own = linkDepsFor(store, { ...rest, tunnelFor: () => { throw new Error('not taken') } } as never)
+      const own = linkDepsFor(store, { ...rest, tunnelFor: () => { throw new Error('not taken') } } as typeof rest)
       expect((own.tunnelFor(record) as SshTunnel).pairsAs).toBe((deps.tunnelFor(record) as SshTunnel).pairsAs)
     } finally {
       store.close()

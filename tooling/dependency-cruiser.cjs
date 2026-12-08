@@ -78,13 +78,13 @@ function moduleRules(map, files) {
       })
     }
     if (m.base) {
-      const rule = { name: m.id === 'base/store' ? 'store-blind-to-modules' : 'base-blind-to-modules', comment: `${m.id} is a base layer: it takes no module above it.`, from: { path: exactly(filesOf(m.id)), pathNot: TEST } }
-      const blind = map.blind.find((b) => (typeof b === 'string' ? b : b.id) === m.id)
-      if (typeof blind !== 'object') rules.push({ ...rule, severity: severity(blind !== undefined), to: { path: exactly(up) } })
-      else {
-        const into = map.modules.filter((x) => blind.to.some((t) => x.id === t || x.id.startsWith(`${t}/`))).flatMap((x) => filesOf(x.id).filter((f) => !isTest(f)))
-        rules.push({ ...rule, severity: 'error', to: { path: exactly(into) } }, { ...rule, severity: 'warn', to: { path: exactly(up), pathNot: exactly(into) } })
-      }
+      rules.push({
+        name: m.id === 'base/store' ? 'store-blind-to-modules' : 'base-blind-to-modules',
+        comment: `${m.id} is a base layer: it takes no module above it.`,
+        severity: severity(map.blind.includes(m.id)),
+        from: { path: exactly(filesOf(m.id)), pathNot: TEST },
+        to: { path: exactly(up) },
+      })
     }
   }
   return rules

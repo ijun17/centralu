@@ -41,7 +41,7 @@ export function tunnelsFor(store: Store, log: (line: string) => void): (record: 
  * main.ts cannot hand any of them in (the type leaves them out), so the key a tunnel pairs under is always drawn from the
  * store's id, and a test drives this very function (#1405)
  */
-export function linkDepsFor(store: Store, rest: Omit<LinkDeps, 'mirror' | 'registry' | 'tunnelFor' | 'projectDeletes'>): LinkDeps {
+export function linkDepsFor<T extends Omit<LinkDeps, 'mirror' | 'registry' | 'tunnelFor' | 'projectDeletes'>>(store: Store, rest: T): T & LinkDeps {
   const log = rest.log ?? (() => {})
   return { ...rest, mirror: storeMirror(store), registry: storeRegistry(store), tunnelFor: tunnelsFor(store, log), projectDeletes: storeProjectDeletes(store) }
 }

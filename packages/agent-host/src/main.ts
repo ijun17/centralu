@@ -55,7 +55,8 @@ import { bridgeAddress, ControlChannel, viewPort } from './keeper-control.js'
 import { endHeld } from './lifecycle/keeper-held.js'
 import { keeperHeldIo } from './keeper/children-client.js'
 import { installScript, remoteRuntime } from './links/install.js'
-import { Links } from './links/links.js'
+import { Links } from './links/links-registry.js'
+import type { MachineDeps } from './links/linked-machine-life.js'
 import { hubOffer } from './links/hub-settings.js'
 import { linkPort } from './links/link-port.js'
 import { Router } from './links/router.js'
@@ -722,7 +723,7 @@ const links = new Links(linkDepsFor(store, {
   // Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop
   autoUpdate: () => hubUpdatesMachines({ build: BUILD, current: APP_VERSION, autoApply: autoApplyUpdates.read(), draining: hostDrain.draining }),
   reverse: reverseCalls.answer,
-}))
+} satisfies Omit<MachineDeps, 'mirror' | 'registry' | 'tunnelFor' | 'projectDeletes'>))
 // Mail across linked machines (#2067 items 2 and 3): the machines this host links, and the hubs that link it
 hostMailbox.across.usePeers(
   mgr.mail.mailPeers({ hostId: hubSelfId(store), selfName: hubName, machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id), hubs, settings: store.settings }),

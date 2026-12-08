@@ -62,7 +62,7 @@ export type RpcServices = {
   signIns?: ToolSignIns
   /** Putting idle sessions to sleep (#568, sessions/sleep.ts) */
   sleeper?: SessionSleeper
-  /** Linked machines (#82, links/links.ts). Without it this host links to nothing */
+  /** Linked machines (#82, links/links-registry.ts). Without it this host links to nothing */
   machines?: MachinesPort
   /**
    * Ends this host as a signal would (`host.stop`, `centralu serve --stop`), after the answer is on its way. Absent under the
@@ -106,7 +106,7 @@ export type RpcServices = {
   serveCredentials?: (nonce?: string) => CredentialsReport | null
 }
 
-/** What the `machines.*` methods need from the hub's links (links/links.ts) */
+/** What the `machines.*` methods need from the hub's links (links/links-registry.ts) */
 export type MachinesPort = {
   list(): MachineInfo[]
   add(spec: { name: string; sshTarget: string; shell: RemoteShell; wslDistro?: string | null; command?: string | null; dataDir?: string | null }): MachineInfo

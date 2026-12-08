@@ -4,7 +4,8 @@ import { Store } from '../dev-services/store.js'
 import { HostSessionManager } from '../host-session-manager.js'
 import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
-import { Links, type LinkDeps } from './links.js'
+import { Links } from './links-registry.js'
+import type { MachineDeps } from './linked-machine-life.js'
 import { LinkedHubs } from './linked-hubs.js'
 import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { ReverseCallTable } from './reverse-calls.js'
@@ -214,7 +215,7 @@ export async function machineHost(
  */
 export async function hubHost(
   machinePort: number,
-  o: { name?: string; reverse?: boolean; project?: string; preset?: SessionInfo['permissionPreset']; mail?: true | 'before' | 'delivered'; children?: readonly object[]; origin?: string; apps?: true; deps?: Partial<LinkDeps>; store?: Store } = {},
+  o: { name?: string; reverse?: boolean; project?: string; preset?: SessionInfo['permissionPreset']; mail?: true | 'before' | 'delivered'; children?: readonly object[]; origin?: string; apps?: true; deps?: Partial<MachineDeps>; store?: Store } = {},
 ) {
   const store = o.store ?? new Store()
   const projectName = o.project ?? 'hub-project'
@@ -235,7 +236,7 @@ export async function hubHost(
   const apps = o.apps ? hostApps(store, mgr) : null
   const registry = storeRegistry(store)
   if (!o.store) registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
-  const reverse: Partial<LinkDeps> =
+  const reverse: Partial<MachineDeps> =
     o.reverse === false
       ? {}
       : {

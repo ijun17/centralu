@@ -14,16 +14,17 @@ import { ownHubLabel, qualifiedMachine, newMachineId } from './machine-ids.js'
 import { dataDirError, wslDistroError, type RemoteSpec } from './tunnel.js'
 import { isObj } from '../kernel/json-value.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import type { LinkDeps, MachineRecord } from './link-deps.js'
+import type { MachineRecord } from './link-deps.js'
+import type { MachineDeps } from './linked-machine-life.js'
 import { LinkedMachine } from './linked-machine-ops.js'
 
-/** The hub's machines, each a `LinkedMachine` (links.ts) */
+/** The hub's machines, each a `LinkedMachine` (linked-machine-ops.ts) */
 
 /** Every link of this hub, and the registry they come from */
 export class Links {
   private machines = new Map<string, LinkedMachine>()
 
-  constructor(private readonly deps: LinkDeps) {}
+  constructor(private readonly deps: MachineDeps) {}
 
   /** Starts a link for every machine in the registry. Auto reconnect (#1341) decides what happens after the first attempt */
   start(): void {
