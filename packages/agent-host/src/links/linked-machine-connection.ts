@@ -16,7 +16,7 @@ import {
 import type { LinkDeps, MachineRecord } from './link-deps.js'
 import { PendingProjectDeletes } from './pending-project-deletes.js'
 import { Qualifier } from './qualifier.js'
-import { RemoteClient, type RemoteHello } from './remote-client.js'
+import { RemoteClient, type RemoteHello, type RemoteRefusal } from './remote-client.js'
 import { dataDirError, shimNames, type Endpoint, type Tunnel } from './tunnel.js'
 import type { RoutedMachine } from './router.js'
 import { isNoAnswer } from './away.js'
@@ -320,7 +320,8 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
   /** The machine did not answer ssh */
   protected abstract notReached(): void
   /** The host refused the link's credential (4001): why, in the row's words, or null for a token it does not take */
-  protected abstract refusedHere(reason: string, client: RemoteClient): string | null
+  /** A token refusal (4001) the machine's host said why of, worded for the row; null for the token's own */
+  protected abstract refusedHere(refusal: RemoteRefusal & { code: 4001 }, client: RemoteClient): string | null
   /** The host said hello */
   protected abstract hello(): void
   /** The host that said hello stayed up `STABLE_MS` */
@@ -657,7 +658,7 @@ export abstract class LinkedMachineConnection implements RoutedMachine {
            * from before it (updated without a restart, or rolled back). Said as that, not as a token problem.
            */
           const serve = `${shimNames(this.record.remote).centralu} serve`
-          const why = r.code === 4002 ? (r.error?.message ?? 'The remote host speaks another protocol') : (this.refusedHere(r.reason, client) ?? `${this.name} refused the link's token`)
+          const why = r.code === 4002 ? (r.error?.message ?? 'The remote host speaks another protocol') : (this.refusedHere({ ...r, code: r.code }, client) ?? `${this.name} refused the link's token`)
           if (!this.refusedOnce) {
             this.refusedOnce = true
             this.setStatus('connecting', why)

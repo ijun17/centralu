@@ -36,7 +36,7 @@ export type RemoteHello = {
   updateContinued?: { sessionId: string; at: number }[]
 }
 
-type RemoteRefusal = { code: 4001 | 4002; reason: string; error?: ProtocolError }
+export type RemoteRefusal = { code: 4001 | 4002; reason: string; error?: ProtocolError }
 
 export type RemoteClientOptions = {
   url: string

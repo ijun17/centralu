@@ -10,7 +10,7 @@ import { LinkedMachineConnection, WAITS_FOR_PERSON } from '../links/linked-machi
 import { ownHubLabel } from '../links/machine-ids.js'
 import { belowFloor, NodeTooOld } from '../links/node-floor.js'
 import type { RegistryOptions } from '../links/registry.js'
-import type { RemoteClient } from '../links/remote-client.js'
+import type { RemoteClient, RemoteRefusal } from '../links/remote-client.js'
 import { credentialsOf, HostWorksOnStore, shimNames, StartedNotServing, SwitchUnderWay, thisHubName, type ConnectionLine, type Endpoint, type HostStart, type RemoteAutostart, type RemoteCredential, type RemoteInstall, type Tunnel } from '../links/tunnel.js'
 import { readSwitchStatus, switchResult, type SwitchState } from './update.js'
 import { acceptanceKey, compareVersions, mayConnect } from '../links/versions.js'
@@ -735,7 +735,7 @@ export abstract class LinkedMachineLife extends LinkedMachineConnection {
     this.startAsked = false
   }
 
-  protected refusedHere(reason: string, client: RemoteClient): string | null {
+  protected refusedHere({ reason }: RemoteRefusal & { code: 4001 }, client: RemoteClient): string | null {
     /*
      * Its credential withdrawn there while the link held it (#1405): pairing again is the way on, and the row
      * keeps saying it happened. Not when this hub had already paired anew (its own earlier link, closed late)
