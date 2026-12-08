@@ -1,4 +1,4 @@
-import { isAssistantKind, type NormalizedEvent, type PermissionPreset, type SessionInfo } from '@cc/protocol'
+import { isAssistantKind, withoutToolRecord, type NormalizedEvent, type PermissionPreset, type SessionInfo } from '@cc/protocol'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { sessionNotFound } from '../kernel/rpc-error.js'
@@ -82,8 +82,35 @@ export class SessionTable {
     return m
   }
 
+  /** A session's live handle, or `session_not_found` */
+  requireHandle(sessionId: string): SessionHandle {
+    const h = this.live.get(sessionId)
+    if (!h) throw sessionNotFound(sessionId)
+    return h
+  }
+
   /** The Assistant's session, null on a host without one */
   assistantId(): string | null {
     return [...this.rows.values()].find((m) => isAssistantKind(m.kind))?.id ?? null
+  }
+}
+
+/**
+ * Every event leaves the host here, and a tool's whole record does not leave with it (#221): the store keeps a
+ * call's `input` and a result's `output`, and the UI and the apps get the card. One `cat` of a large file would
+ * otherwise go to every window and sit in the reconnect log (transport/event-log.ts). A listener (`hear`) hears each event after it leaves
+ */
+export class EventsOut {
+  private readonly heard: ((e: NormalizedEvent) => void)[] = []
+  constructor(private readonly out: (e: NormalizedEvent) => void) {}
+
+  readonly emit = (full: NormalizedEvent): void => {
+    const e = withoutToolRecord(full)
+    this.out(e)
+    for (const listener of this.heard) listener(e)
+  }
+
+  hear(listener: (e: NormalizedEvent) => void): void {
+    this.heard.push(listener)
   }
 }

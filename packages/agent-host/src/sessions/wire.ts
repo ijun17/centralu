@@ -29,8 +29,8 @@ import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSettin
 import { ToolSignIns } from '../tool-sign-ins.js'
 import type { HostUsage } from '../usage/port.js'
 import { worktreesFolder } from '../data-dir.js'
-import type { MachineInfo, NormalizedEvent, PresetAction, SessionInfo, ToolName } from '@cc/protocol'
-import { asksAbout, UNKNOWN_PRESET, autoContinueOf, autoCompactOf, withoutToolRecord } from '@cc/protocol'
+import type { MachineInfo, NormalizedEvent, ToolName } from '@cc/protocol'
+import { autoContinueOf, autoCompactOf } from '@cc/protocol'
 import { labelOf } from './transcript-view.js'
 import { askChange } from './change-card.js'
 import { levelsAllowed } from './levels.js'
@@ -38,13 +38,12 @@ import type { AgentAdapter, LinkedSessions, SessionHandle, SessionReads } from '
 import type { Store } from '../dev-services/store.js'
 import type { UpdateResumeFolder } from '../updates/port.js'
 import type { SystemEnd } from '../lifecycle/system-end.js'
-import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
 import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './handoff/index.js'
 import { wire as wireChildren, type ChildrenDeps, type SessionChildren } from './children/index.js'
-import { SessionTable, type SessionCore } from './session-core.js'
+import { EventsOut, SessionTable, type SessionCore } from './session-core.js'
+import { SessionAccess } from './session-access.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 import { wire as wireWorktree, type SessionWorktree, type WorktreeHost } from './worktree/index.js'
-import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { wire as wireCards, type HostCardsHost, type SessionCards } from './cards/index.js'
 import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
 import { SessionRecord, type SessionRecordHost } from './session-record.js'
@@ -200,17 +199,8 @@ export type SessionsModule<T extends AgentTools = AgentTools> = {
 export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModule<T> {
   const { store, adapters, modules } = deps
   const keeperOpts = deps.keeperOpts ?? {}
-  /*
-   * Every event leaves the host here, and a tool's whole record does not leave with it (#221): the store keeps a
-   * call's `input` and a result's `output`, and the UI and the apps get the card. One `cat` of a large file would
-   * otherwise go to every window and sit in the reconnect log (transport/event-log.ts).
-   */
-  const heard: ((e: NormalizedEvent) => void)[] = []
-  const emit = (full: NormalizedEvent): void => {
-    const e = withoutToolRecord(full)
-    deps.emit(e)
-    for (const listener of heard) listener(e)
-  }
+  const out = new EventsOut(deps.emit)
+  const { emit } = out
   const worktreeRoot = keeperOpts.worktreeRoot ?? worktreesFolder()
   const table = new SessionTable()
   const { handles, meta } = table
@@ -253,7 +243,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     askChange: (card) => askChange(cards.hostCards, card),
     levelsAllowed,
     isAppAgentSession: (m) => apps.isAppAgentSession(m),
-    presetAsks: (...a) => presetAsks(...a),
+    presetAsks: (...a) => access.presetAsks(...a),
     backgroundTasksKey: (...a) => launches.backgroundTasksKey(...a),
     mailTask: (...a) => modules().mail.view.mailTask(...a),
     appMail: (...a) => modules().mail.view.appMail(...a),
@@ -319,7 +309,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return tenure.disposing
     },
     createSession: (...a) => starts.createSession(...a),
-    cwdFor: (...a) => cwdFor(...a),
+    cwdFor: (...a) => access.cwdFor(...a),
     cwdOf: (...a) => modules().projects.registry.cwdOf(...a),
     defaultToolFor: (...a) => toolRegistry.defaultToolFor(...a),
     get remoteAgents() {
@@ -428,9 +418,9 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     modelsWithin: (...a) => toolQueries.modelsWithin(...a),
     listModels: (...a) => toolQueries.listModels(...a),
     moveChildren: (...a) => handoffs.handoffChildren.moveChildren(...a),
-    notBeingRemoved: (...a) => notBeingRemoved(...a),
+    notBeingRemoved: (...a) => access.notBeingRemoved(...a),
     observeCommit: (...a) => events.observeCommit(...a),
-    openSession: (...a) => openSession(...a),
+    openSession: (...a) => access.openSession(...a),
     assistantMemory: (...a) => launchInputs.assistantMemory(...a),
     seat: () => seat,
     sessionReads: (callerId, hubView) => module.sessionReads(callerId, hubView),
@@ -467,7 +457,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       ),
     rememberBackgroundTasks: (...a) => launches.rememberBackgroundTasks(...a),
     rename: (...a) => sessionSettings.rename(...a),
-    requireHandle: (...a) => requireHandle(...a),
+    requireHandle: (...a) => table.requireHandle(...a),
     get restartPolicy() {
       return restartPolicy
     },
@@ -479,7 +469,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get running() {
       return processes.running
     },
-    sessionsInside: (...a) => sessionsInside(...a),
+    sessionsInside: (...a) => access.sessionsInside(...a),
     sessionOf: (...a) => table.sessionOf(...a),
     setStarred: (...a) => archive.star(...a),
     settingFilesFor: (...a) => launchInputs.settingFilesFor(...a),
@@ -569,6 +559,14 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const sessions = remote.across({ reader: () => deps.linkedReader?.() ?? null, sessionTexts: deps.texts.parts.sessionTexts, noLinks: deps.texts.parts.remoteTexts.noLinks, address: (id) => modules().mail.view.addressOf(id) })
   const tools = deps.tools(parts, { sessions, apps: localApps(parts) })
   const apps = new SessionAppWiring(parts)
+  const access = new SessionAccess({
+    store,
+    meta,
+    cwdOf: (projectId) => modules().projects.registry.cwdOf(projectId),
+    cleanupBlocks: (sessionId) => worktree.worktrees.worktreeCleanupBlocks(sessionId),
+    sessionOf: (sessionId) => table.sessionOf(sessionId),
+    starting: apps.starting,
+  })
   const merges = new MergeChecks(parts)
   const launches = new LaunchRecords(parts)
   const interruptions = new InterruptionWatch(parts)
@@ -623,7 +621,8 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   })
   // A turn that found its tool signed out tells every window's tool line at once (tool-sign-ins.ts)
   const signIns = new ToolSignIns(deps.emit, (sessionId) => table.sessionInfo(sessionId)?.tool)
-  heard.push((e) => sleeper.observe(e), (e) => signIns.observe(e))
+  out.hear((e) => sleeper.observe(e))
+  out.hear((e) => signIns.observe(e))
   const turnContinue = new TurnContinue({
     get updates() {
       return modules().updates
@@ -652,33 +651,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const assistantSlot = wireAssistant({ host: parts })
 
   /**
-   * Where this session actually runs. **The stored path beats the recomputed one** (issue #28).
-   *
-   * Recomputing this on every start is what orphaned the Assistant. The data directory was
-   * renamed, `assistantHome()` dutifully answered with the new path, and Claude Code — which
-   * files conversations **by working directory** — went looking somewhere this session's history
-   * had never been written. The tool said "not found"; the app called it a deletion. A session's
-   * history lives where the session started, so that is the path we read back, not one we
-   * re-derive from things that can move underneath it.
-   *
-   * A worktree session was the first case of this rule: reverting to the project path on resume
-   * would silently break isolation while the person still believed it was isolated. Now a worktree's
-   * path is also just this same single value, stamped once at creation — not a special case, part of
-   * the rule itself.
-   *
-   * Rows written before v14 have no stored path — the migration deliberately leaves the
-   * assistant NULL rather than touching the user's home (see step 14 in store/migrations/v13-v27.ts). Derive
-   * theirs once, here, and write it down; from then on the next rename cannot move them either.
-   */
-  function cwdFor(m: SessionInfo): string {
-    const stored = store.sessions.sessionCwd(m.id)
-    if (stored) return stored
-    const derived = m.worktree?.path ?? modules().projects.registry.cwdOf(m.projectId)
-    store.sessions.setSessionCwd(m.id, derived)
-    return derived
-  }
-
-  /**
    * What the Centralu tools reach of the sessions (#428). Its fields are read when a tool runs, never kept: a kept value would
    * leave the tools on an old one (#757 review, when `reorderSessions` still replaced `meta`; it sorts it in place since #1143).
    */
@@ -703,50 +675,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return deps.texts.parts.projectLookupTexts
     },
     linkedReader: () => deps.linkedReader?.() ?? null,
-  }
-
-  /**
-   * Whether `action` raises a card for this session (`PRESET_ASKS`), by the caller's own preset read at the boundary, never
-   * its project's or parent's; one still starting has its created one (#2159), one gone is `UNKNOWN_PRESET`
-   */
-  function presetAsks(sessionId: string, action: PresetAction, risky: boolean, log?: string): boolean {
-    const preset = (meta.get(sessionId) ?? apps.starting.get(sessionId))?.permissionPreset ?? UNKNOWN_PRESET
-    if (asksAbout(preset, action, risky)) return true
-    if (log) console.error(`[permissions] ${preset} session ${sessionId}: ${log} allowed`)
-    return false
-  }
-
-  /**
-   * The other sessions whose folder is inside this worktree (#647): a helper the child started without a worktree of
-   * its own works in the child's. One asleep counts too — after a host swap no session has a process, and a message
-   * wakes it right there. Removing the worktree under it would lose what it writes next, so cleanup is refused.
-   */
-  function sessionsInside(target: SessionInfo): SessionInfo[] {
-    const root = target.worktree?.path
-    if (!root) return []
-    const folder = canonicalPath(root)
-    return [...meta.values()].filter((s) => {
-      if (s.id === target.id) return false
-      const cwd = store.sessions.sessionCwd(s.id) ?? s.worktree?.path
-      return !!cwd && isInside(folder, canonicalPath(cwd))
-    })
-  }
-
-  /** Refuses a session whose worktree, or the worktree its folder is in, is being removed (#647) */
-  function notBeingRemoved(sessionId: string): void {
-    if (worktree.worktrees.worktreeCleanupBlocks(sessionId)) throw rpcError('The session worktree is being removed')
-  }
-
-  /** A session that may be woken, sent to or changed now: it exists and no worktree removal holds it (#647) */
-  function openSession(sessionId: string): SessionInfo {
-    notBeingRemoved(sessionId)
-    return table.sessionOf(sessionId)
-  }
-
-  function requireHandle(sessionId: string): SessionHandle {
-    const h = handles.get(sessionId)
-    if (!h) throw sessionNotFound(sessionId)
-    return h
   }
 
   const module: SessionsModule<T> = {
@@ -778,7 +706,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     assistantSlot,
     sleeper,
     signIns,
-    hear: (listener) => void heard.push(listener),
+    hear: (listener) => out.hear(listener),
     parts,
     sessionReads: (callerId, hubView) => sessionReads(seat, callerId, hubView),
   }
