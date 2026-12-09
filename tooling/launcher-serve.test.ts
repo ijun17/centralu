@@ -2573,6 +2573,9 @@ describe('a host that works on its store before it answers (#2334)', () => {
       vi.setSystemTime(Date.now() + 35_000)
       const before = looked()
       await vi.waitFor(() => expect(looked()).toBeGreaterThan(before + 2), { timeout: 10_000 * SLOW })
+      // No signal yet, read off the stop's own calls: the host dies a moment after one, so a stop that sent it may
+      // still find the host alive here
+      expect(looks.mock.calls.filter(([, s]) => s !== 0)).toEqual([])
     } finally {
       looks.mockRestore()
       said.mockRestore()
