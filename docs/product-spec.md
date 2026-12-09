@@ -536,7 +536,7 @@ as the operating system's Recycle Bin and permanently deleted 108 sessions; the 
   frees the larger half of what it took (the index was 71MB of a 137MB store measured for #96).
 - **Files outside the database stay where they are**, and the delete dialog's two choices say what
   goes with the session when it is deleted for good:
-  - *the tool's conversation file* (Claude JSONL, Codex rollout) stays where the tool keeps it. It is
+  - *the tool's conversation file* (Claude JSONL, Codex rollout, OpenCode's and Grok Build's stored session) stays where the tool keeps it. It is
     the tool's file in the tool's layout, and only the tool's own delete knows that layout; left in
     place it is also a second way back (the tool, and **+ → Past conversations**, still have it). If
     a live session has pulled the same conversation back meanwhile, deleting for good leaves the file.

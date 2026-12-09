@@ -185,10 +185,10 @@ change to.
 
 | Part | OpenCode 1.19.4, measured |
 |---|---|
-| Presets | All four, the same promise as for Claude and Codex, through an inline `OPENCODE_CONFIG_CONTENT` that OpenCode merges after the person's global and project files (`config.ts`). It is built from what the person's OpenCode would read (`config-files.ts`: the global files, `OPENCODE_CONFIG`, the project's `opencode.json(c)` up to its repository's root, the `.opencode` folders, `OPENCODE_CONFIG_DIR`, the managed folder, and the agents their markdown files define), with the person's own inline value kept under it. The asks below are made under the agent Centralu runs (`build` under Safe, the person's `default_agent` or `build` otherwise); under every other agent, which only runs as a subagent, each of them is a deny (Subagents, below). **Safe** asks before every edit (`edit` covers `write` and `patch`), command (`bash`), and web fetch or search (`webfetch`, `websearch`, as Claude's default asks), whatever the rules of any agent say: OpenCode's own, each the person names in a config file or `mode`, and each their markdown files define; handing work (`task`) to an agent it cannot see (one a plugin adds) asks too. A deny of the person's stays a deny (in `permission` or legacy `tools`), a deny of every `task` included. **Normal** asks before edits and commands where the person's rules say nothing about them; each rule of theirs wins over that base for the calls it names: one for every call of the tool (`bash: allow`, `*`, a one-word `permission`, legacy `tools`) leaves no base, one for some (`bash: {"git *": "allow"}`) decides those and the rest ask; the rules of an agent defined in a markdown file come after the base anyway, unless it is the person's `default_agent`, whose asks Centralu sets under its own name and so after its markdown rules. **Edits** starts as Normal and the adapter allows the edits inside the folder itself, so commands ask. **Auto** adds nothing; the adapter answers whatever is asked. Not held under any preset: MCP tools (the person's servers' and Centralu's own), `todowrite`, `skill`, reads. What can still loosen Safe: a managed config (`%ProgramData%\opencode`, `/Library/Application Support/opencode`, `/etc/opencode`) or an OpenCode account organisation's config, both merged after Centralu's; an agent a plugin adds runs its own rules once its `task` card is allowed. OpenCode's `plan` and `explore` agents, which deny edits by themselves, ask instead under Normal when Centralu runs them (Centralu's rule comes after theirs) |
-| Subagents | OpenCode drops an ask made in a subagent's session (one `task` started): its ACP side answers only for the session it opened (`session.tryGet` finds no other), so no `session/request_permission` is sent, nothing answers, and the turn waits until it is stopped (#1565 Mac re-check, case E). So under Safe and Normal (and Edits), under every agent but the one Centralu runs, whatever would ask is denied: the preset's tools, OpenCode's own asks (a `.env` read, a loop) and each tool the person's rules for that agent ask before (`task` and `OPENCODE_PERMISSION` included); their allows and denies stay. The subagent is told and its run ends; `task` hands its last text back to the agent Centralu runs, which can ask, and work is never handed to that agent as a subagent. Still waiting under every preset: an ask for a folder outside the project from inside a subagent (OpenCode's own `external_directory` rule, whose allowed folders are its own), an ask written for every tool at once (`"*": "ask"`) or in a markdown agent's frontmatter, and, under Auto, any subagent's ask |
+| Presets | Both, `ask` and `auto` ([presets.md](../security-boundaries/presets.md), #2682), through an inline `OPENCODE_CONFIG_CONTENT` that OpenCode merges after the person's global and project files (`config.ts`). Under `ask` it is built from what the person's OpenCode would read (`config-files.ts`: the global files, `OPENCODE_CONFIG`, the project's `opencode.json(c)` up to its repository's root, the `.opencode` folders, `OPENCODE_CONFIG_DIR`, the managed folder, and the agents their markdown files define), with the person's own inline value kept under it, and adds no ask of Centralu's: the person's own rules decide, as OpenCode runs on its own. Its one rule is a hang, not a permission: under every agent but the one Centralu runs (the person's `default_agent`, else `build`), which only runs as a subagent, each ask is a deny (Subagents, below). `auto` sets no inline config, and the adapter answers whatever OpenCode asks. Until #2682 there were four presets (Safe, Normal, Edits, Auto), which the review below (§0.8) was held to |
+| Subagents | OpenCode drops an ask made in a subagent's session (one `task` started): its ACP side answers only for the session it opened (`session.tryGet` finds no other), so no `session/request_permission` is sent, nothing answers, and the turn waits until it is stopped (#1565 Mac re-check, case E). So under `ask`, under every agent but the one Centralu runs, whatever would ask is denied: the preset's tools, OpenCode's own asks (a `.env` read, a loop) and each tool the person's rules for that agent ask before (`task` and `OPENCODE_PERMISSION` included); their allows and denies stay. The subagent is told and its run ends; `task` hands its last text back to the agent Centralu runs, which can ask, and work is never handed to that agent as a subagent. Still waiting under every preset: an ask for a folder outside the project from inside a subagent (OpenCode's own `external_directory` rule, whose allowed folders are its own), an ask written for every tool at once (`"*": "ask"`) or in a markdown agent's frontmatter, and, under `auto`, any subagent's ask |
 | A deny | A call denied by a rule ends the turn (OpenCode stops its loop on a deny unless `experimental.continue_loop_on_deny`), so a call later in the same turn, a write after a denied command, is never tried |
-| Trust and role | Trusted projects only for a session that reads the project's files (it reads `AGENTS.md` and the project's `opencode.json`, which can add plugins and servers); a project's plugin (`.opencode/plugin/*.js`) runs its code when the session starts, under every preset, Safe included. `OPENCODE_DISABLE_PROJECT_CONFIG` and `OPENCODE_DISABLE_EXTERNAL_SKILLS` keep out its instruction files, config, agents, tools and skills, but it still imports the project's plugins at the first prompt (1.19.4; #2592, `probe-opencode-project-plugins.mts`). A session that reads no setting files (the Assistant, a coordinator) runs in any project with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, the folder's plugins still loading (accepted, project-trust.md, #2712). Its role text is a lead block before the first prompt of a new conversation, so it can be the Assistant |
+| Trust and role | Trusted projects only for a session that reads the project's files (it reads `AGENTS.md` and the project's `opencode.json`, which can add plugins and servers); a project's plugin (`.opencode/plugin/*.js`) runs its code when the session starts, under both presets. `OPENCODE_DISABLE_PROJECT_CONFIG` and `OPENCODE_DISABLE_EXTERNAL_SKILLS` keep out its instruction files, config, agents, tools and skills, but it still imports the project's plugins at the first prompt (1.19.4; #2592, `probe-opencode-project-plugins.mts`). A session that reads no setting files (the Assistant, a coordinator) runs in any project with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, the folder's plugins still loading (accepted, project-trust.md, #2712). Its role text is a lead block before the first prompt of a new conversation, so it can be the Assistant |
 | Centralu's own tools | Not asked about under any preset (only `edit` and `bash` ask, measured in the `basic` and `approval` recordings), so no `centraluToolOf` is needed |
 | Compaction | Its `/compact` sends no protocol frame. Marked only at the end of the compact turn Centralu itself started (`SessionEvents.sendCompact`, `compact: true`), ended `end_turn` with a context reading smaller than the one before it: `trigger: manual`, no summary. A `/compact` the person types is never taken for one (`AcpSessionDeps.infersCompaction`) |
 | Input during a turn | Folded into the running turn by OpenCode; Centralu queues it for the turn's end instead (`midTurnInput: false`), the fold off |
@@ -579,14 +579,12 @@ or name**, since the ids differ per tool:
 Centralu and which the person cannot see or undo from here; the rule Centralu shows, saves and removes has to be the
 one that decides (#838). A request with no option of the needed kind is answered `cancelled` and logged, never guessed.
 
-The permission presets:
+The permission presets, the two of [presets.md](../security-boundaries/presets.md) (#2682):
 
 | Preset | What the adapter does |
 |---|---|
-| `normal` | the tool's own configuration decides what it asks; every question becomes a card. OpenCode, whose default asks nothing: Centralu's base asks before edits and commands, under the person's own rules (§0.7) |
+| `ask` | the tool's own configuration decides what it asks; every question becomes a card. OpenCode runs under the person's own config, with one rule of Centralu's that is a hang, not a permission: an ask under any agent but the one Centralu runs is a deny (§0.7, `opencode/config.ts`) |
 | `auto` | the adapter answers every question `allow_once` itself |
-| `edits` (#1525) | `auto` for `kind: edit` calls inside the session's folder, a card for the rest (a `delete` or a `move` is not an edit, as for Codex) |
-| `safe` | needs the tool to ask before every write and command. OpenCode: through `OPENCODE_CONFIG_CONTENT` (measured; §0.7) |
 
 An ACP session can be the Assistant answering a session's request: since #2411 no tool needs a hook before every
 tool call for that.
@@ -709,7 +707,7 @@ capability may be decided at detect time):
 | `sleep` | false | [sleep-every-tool.md](sleep-every-tool.md) |
 | `compactCommand` (method) | absent on the adapter; the session's is `/compact` when the agent advertises `compact` (Grok Build) or the profile `infersCompaction` (OpenCode), else null (Antigravity) | §5.6 |
 | `listExternalSessions`, `readExternalHistory` (methods) | every ACP tool; each refuses, unasked, when `initialize` does not offer `sessionCapabilities.list` or `loadSession` | §8 |
-| `deleteExternalConversation` (method) | absent for every ACP tool: its conversation file is kept when a session is archived or purged (§8) | no `session/delete` |
+| `deleteExternalConversation` (method) | OpenCode and Grok Build, with their own CLI; absent for Antigravity, whose conversation file is kept when a session is archived or purged | §8 |
 | `keepsRepoFilesOut` | false: trusted projects only, except a session that reads no setting files (the Assistant, a coordinator; #2712) | §0.1 |
 | `roleText` | unread since #2712: every ACP tool takes the role text, so any can be the Assistant | §0.1, §6 |
 
@@ -744,10 +742,17 @@ session's own process ended with code 1 at its stop's 2 s grace, as a killed tre
   for every tool, the person's and the agent's text by line and each tool call as the live normalizer makes it (the
   Codex import's `historyEvents` and `lastLines`). A call the replay never ended is ended failed, so no card spins.
 - **No fork** (owner 12-07): sessions are no longer forked, so `session/fork` (#2575, OpenCode's) is not asked.
-- **Delete:** none of the three offers `session/delete`, so `deleteExternalConversation` stays absent and the tool's
-  conversation file is kept (owner decision 43): archiving a session, an archiving handoff and a purge never refuse for
-  it (`conversationRemover` in `sessions/archive/session-purge.ts`), and the window, reading
-  `ToolStatus.deletesConversation`, neither offers nor promises the file.
+- **Delete:** none of the three offers `session/delete`, so the delete is the tool's own CLI where it has one (owner
+  decision 43, #2711), run outside any session. OpenCode: `opencode session delete --pure <id>` (`--pure` keeps its
+  plugins out, `OPENCODE_DISABLE_PROJECT_CONFIG=1` the host folder's config); one already gone exits 1 with `Session not
+  found: <id>`, which is what was asked for. Grok Build: `grok sessions delete <id>`, which exits 0 either way, so its
+  stdout decides: `Deleted session <id>`, or `Session '<id>' not found.`, and any other answer is a failure. Both find
+  the session by id from any folder (measured under a temporary home: OpenCode 1.19.4 deleted a session of another git
+  project; Grok Build 1.0.106 one of another folder, signed out, so a signed-in account's cloud copy was not measured).
+  Antigravity has none measured (#2718), so `deleteExternalConversation` stays absent there and its file is kept:
+  archiving a session, an archiving handoff and a purge never refuse for it (`conversationRemover` in
+  `sessions/archive/session-purge.ts`), and the window, reading `ToolStatus.deletesConversation`, neither offers nor
+  promises the file.
 
 - **No lookup where a session would be refused.** One check, the owner's: a session's gone check and catch-up ask
   `SessionProcesses.toolRefusal`;
@@ -767,7 +772,7 @@ session's own process ended with code 1 at its stop's 2 s grace, as a killed tre
   retitles a new conversation with a model call after that. The slack is picked, not measured: a turn taken outside
   Centralu within it waits for the next change to be read. Claude and Codex keep their catch-up for every session.
 
-Recorded as the `history` scenario (OpenCode and Grok Build) and the `fork` scenario (OpenCode); a lookup's process is
+Recorded as the `history` scenario (OpenCode and Grok Build); a lookup's process is
 recorded among its scenario's (`CC_RECORD_LOOKUPS_AS`). Antigravity keeps its conversations in Centralu's data folder,
 so no recording of it is made yet; its gate is tested on its recorded `initialize` answers.
 
@@ -787,8 +792,9 @@ so no recording of it is made yet; its gate is tested on its recorded `initializ
 
 ### 10.1 The recorder
 
-A dev-only switch on the host, `CC_ACP_RECORD=<folder>`, makes `connection.ts` write every line both ways, in order,
-with its time, to one file per session. Recordings become fixtures only through a scrubber:
+A dev-only switch on the host, `CC_RECORD_FRAMES=<folder>`, makes the process tap (`core/tool-process.ts`,
+`frames/recorder.ts`) write every line both ways, in order, with its time, and how the process ended, to one file per
+process (`<session id>.<n>.jsonl`). Recordings become fixtures only through a scrubber:
 
 - paths under the session folder → `<cwd>`, the home folder → `<home>`; session ids, tool call ids, message ids and
   permission ids → stable placeholders (`ses-1`, `call-1`), consistent within a file;
@@ -820,7 +826,7 @@ frames stay here and say so, as #1498 asks.
 
 | Scenario | OpenCode 1.19.4 | Grok Build 1.0.106 |
 |---|---|---|
-| a plain turn, a tool call, a file edit | recorded (the write under `auto`: Normal asks before a write, and `basic` answers no card) | recorded |
+| a plain turn, a tool call, a file edit | recorded (under `auto`, as `basic` answers no card) | recorded |
 | a file written, then a delete (`files`) | recorded (its model found no delete tool and stopped; the replay checks no delete call is made) | recorded |
 | approval: allow, deny, "always" answered once | recorded | recorded (a denied card's turn ends `cancelled`, read as finished, §5.1) |
 | input during a turn (`queued`) | recorded (folds) | recorded |

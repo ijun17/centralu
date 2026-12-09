@@ -71,6 +71,7 @@ folder, the folder renamed, and the tool run from the new name. Codex was measur
 | Cursor agent 2026.10.22 | `cwd` in `~/.cursor/acp-sessions/<id>/meta.json` | a load works and the turn runs in the new folder. Its list filters by the stored folder, which the host reads when a load fails (`goneOr`) | rewrote `cwd` until Cursor was removed (#2716) |
 | Codex 0.172.0 | `threads.cwd` in its state db, and the rollout's first line | a resume without `cwd` keeps the old folder, and the turn's commands failed (macOS, signed in). With `cwd` the command ran in the new one, and Codex recorded it | nothing: `thread/resume` sends the session's folder (`resumeThreadParams`), and the check before a resume lists under the folder's old name too (below) |
 | Antigravity 1.5.2 | inside its own conversation db | the turn runs in the folder the load names. Its list ignores the folder | nothing |
+| Grok Build 1.0.106 | `info.cwd` in `<grok home>/sessions/<the folder, percent-encoded>/<id>/summary.json` (seen under a temporary home) | not measured | nothing: no build ran Grok Build in the old folders (the move came with #2597, before Grok Build with #2714, which can be the Assistant only since #2712). A later rename of these folders would need this row measured |
 
 Codex stores the folder as `thread/start` was given it, but the canonical path after a resume (macOS `/var/…` became
 `/private/var/…`), and `thread/list` filters by the string it stored. Its list keeps a thread under the folder it started
