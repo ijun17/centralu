@@ -158,7 +158,7 @@ export const AdapterCapabilities = z.object({
   sleep: z.boolean().optional(),
   /** Can be kept from the repository's own files (`AGENTS.md`, a tool's rule files) when untrusted. Absent: true; false: trusted only */
   keepsRepoFilesOut: z.boolean().optional(),
-  /** Takes Centralu's role text (`systemPromptAppend`), absent: true. False: it cannot run the Assistant, nor a session reading no setting files */
+  /** Unread: every tool takes the role text (#2712). Kept for an older window, which greys a tool sending false; it still greys one that cannot keep repo files out for the Assistant, by its own rule (protocol.md §4) */
   roleText: z.boolean().optional(),
 })
 export type AdapterCapabilities = z.infer<typeof AdapterCapabilities>
@@ -168,30 +168,21 @@ export type LaunchDemands = {
   /** Absent means untrusted, as for the adapters (`CreateSessionOpts.projectTrusted`) */
   projectTrusted?: boolean
   noSettingFiles?: boolean
-  /** Role text is `systemPromptAppend` */
-  roleText?: boolean
 }
 
-/** What the Assistant asks of its tool: no project's files, and Centralu's role text (`AssistantSlot`) */
+/** What the Assistant asks of its tool: no project's files (`AssistantSlot`) */
 export const ASSISTANT_DEMANDS: LaunchDemands = {
   projectTrusted: false,
   noSettingFiles: true,
-  roleText: true,
 }
 
-/**
- * Why `label`'s tool cannot run a session that demands this, or null when it can. The one rule for both sides: the host
- * refuses a launch with it, and a picker shows the same words beside a tool it greys out.
- */
+/** Why `label`'s tool cannot run a session that demands this, or null when it can. The host and the pickers say it alike */
 export function launchRefusal(
   caps: AdapterCapabilities,
   label: string,
   demands: LaunchDemands,
 ): string | null {
-  if (caps.roleText === false && (demands.roleText || demands.noSettingFiles)) {
-    return `${label} cannot take Centralu's role instructions yet, so it cannot run the Assistant.`
-  }
-  if (caps.keepsRepoFilesOut === false && !demands.projectTrusted) {
+  if (caps.keepsRepoFilesOut === false && !demands.projectTrusted && !demands.noSettingFiles) {
     return `${label} cannot be kept from reading a project's own files (such as AGENTS.md and its rules), so it runs only in trusted projects.`
   }
   return null

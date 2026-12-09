@@ -18,8 +18,8 @@ import { GROK_SURFACE } from './surface.js'
  *   every request; Grok's own always-approve (`_meta.yoloMode`) would skip Centralu and is never set
  * - Its vendor defaults are its character and stay as shipped: it also reads the person's Claude Code and Cursor hooks,
  *   MCP servers, rules and skills from the home folder (`grok inspect`, "Harness Compatibility")
- * - Not counted as keeping out a project's files (the ACP default, so trusted projects only and never the Assistant): a folder
- *   it was not told to trust kept its AGENTS.md out, but its hooks and MCP servers there were not measured
+ * - Not counted as keeping out a project's files (the ACP default, so trusted projects only): a folder it was not told to
+ *   trust kept its AGENTS.md and .mcp.json out (1.0.106), but its hooks there were not measured (project-trust.md)
  * - Centralu's text goes into its system prompt (`_meta.rules`, 15-agent-mode.md "Session `_meta` options")
  * - No `usage_update` in its recordings (its counts ride in the prompt answer's `_meta`, not read): no context share is shown
  */
@@ -27,7 +27,6 @@ const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   contextUsage: 'none',
   instructionChannel: 'developer',
-  roleText: true,
 }
 
 const DESCRIPTOR: ToolDescriptor = {

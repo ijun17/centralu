@@ -2,8 +2,8 @@ import { setupOfDetection, type AdapterCapabilities, type ToolName, type ToolSet
 import type { Emit } from './event-bus.js'
 import type { AgentPort, MachineRef } from '../ports/index.js'
 
-/** What the ACP-based tools declare on the real host: no role text, subagents or peer messaging */
-const NO_ROLE_TEXT: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'toolDeferral' | 'processModel' | 'builtInSubagents' | 'peerMessaging' | 'roleText'> = { verbosities: [], exclusiveWriter: false, toolDeferral: false, processModel: 'per-session', builtInSubagents: false, peerMessaging: false, roleText: false }
+/** What the ACP-based tools declare on the real host: no subagents or peer messaging */
+const ACP_TOOL: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'toolDeferral' | 'processModel' | 'builtInSubagents' | 'peerMessaging'> = { verbosities: [], exclusiveWriter: false, toolDeferral: false, processModel: 'per-session', builtInSubagents: false, peerMessaging: false }
 
 /** The agent tools the mock knows: what is detected, their models and capabilities, and the slash command list */
 export class ToolsMock {
@@ -39,7 +39,7 @@ export class ToolsMock {
   /** The mock's adapter catalogue follows the same data shape as the host registry, not branches in its ports. */
   private readonly mockToolProfiles = new Map<ToolName, {
     models: { id: string; label: string; efforts: string[]; defaultEffort: string | null; tiers: { id: string; name: string; description: string }[] }[]
-    capabilities: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'toolDeferral' | 'instructionChannel' | 'processModel' | 'builtInSubagents' | 'peerMessaging' | 'roleText'>
+    capabilities: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'toolDeferral' | 'instructionChannel' | 'processModel' | 'builtInSubagents' | 'peerMessaging'>
   }>([
     // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
     ['claude', {
@@ -60,11 +60,11 @@ export class ToolsMock {
       capabilities: { verbosities: ['low', 'medium', 'high'], exclusiveWriter: true, toolDeferral: false, instructionChannel: 'developer', processModel: 'per-session', builtInSubagents: true, peerMessaging: false },
     }],
     // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
-    ['antigravity', { models: [], capabilities: { ...NO_ROLE_TEXT, instructionChannel: 'developer', roleText: true } }],
+    ['antigravity', { models: [], capabilities: { ...ACP_TOOL, instructionChannel: 'developer' } }],
     // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
-    ['grok', { models: [], capabilities: { ...NO_ROLE_TEXT, instructionChannel: 'developer', roleText: true } }],
+    ['grok', { models: [], capabilities: { ...ACP_TOOL, instructionChannel: 'developer' } }],
     // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
-    ['opencode', { models: [], capabilities: { ...NO_ROLE_TEXT, instructionChannel: 'server' } }],
+    ['opencode', { models: [], capabilities: { ...ACP_TOOL, instructionChannel: 'server' } }],
   ])
 
   firstRegisteredTool(): ToolName {
@@ -81,7 +81,7 @@ export class ToolsMock {
       ready: true,
       commands: [],
     }
-  /** What a tool declares it cannot keep (`keepsRepoFilesOut`, `roleText`) */
+  /** What a tool declares it cannot keep (`keepsRepoFilesOut`) */
   capabilityLimits: Record<ToolName, Partial<AdapterCapabilities>> = {}
   commandsError: string | null = null
   /** Moves a tool to a setup and tells the app, as the host's `tool_setup` event does; detect answers it from then on */

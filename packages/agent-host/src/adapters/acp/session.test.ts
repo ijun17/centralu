@@ -5,13 +5,15 @@ import { isInTurn, transition, type AdapterCapabilities, type Attachment, type N
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { IMAGE_MAX_BYTES } from '../images.js'
 import type { CreateSessionOpts } from '../contract.js'
-import { SHARED_PROMPT } from '../contract/system-prompt.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../contract/system-prompt.js'
 import type { SessionApps } from '../contract/session-apps.js'
 import { AcpAdapter } from './adapter.js'
 import { FakeAcpPeer, INIT_RESULT, type PeerScript } from './fake-peer.test-helpers.js'
 import type { AcpProfile } from './profile.js'
 import { servedTools } from '../../tools/runner.js'
 import { grokProfile } from '../grok/index.js'
+import { openCodeProfile } from '../opencode/index.js'
+import { antigravityProfile } from '../antigravity/index.js'
 
 /**
  * What the adapter does with frames a real tool cannot be made to send on cue (docs/plans/acp-adapter.md §10.3). Every
@@ -115,6 +117,37 @@ describe('the ACP session against a scripted agent', () => {
       [{ type: 'text', text: 'second' }],
     ])
     expect(await prompts(SID, ['again'])).toEqual([[{ type: 'text', text: 'again' }]])
+  })
+
+  // The shared text tells how to use Centralu's tools: with no bridge they never reach the tool, as on Grok and Antigravity
+  it('leads with no shared text when the session has Centralu tools but no bridge to serve them', async () => {
+    const w = world(base, { centraluTools: { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) } })
+    const s = await w.start()
+    s.send('first')
+    const prompt = (await w.peers[0]!.next((m) => isPrompt(m))) as { params: { prompt: { text?: string }[] } }
+    expect(prompt.params.prompt.map((b) => b.text)).toEqual(['first'])
+    await s.dispose()
+  })
+
+  // The Assistant on any tool (#2712): its role text is told once, by the tool's own channel. A tool with a system-prompt
+  // channel (`developer`: Grok's `_meta.rules`, Antigravity's `_meta.antigravity.systemPrompt.append`; Claude and Codex in
+  // contract/agent-text.test.ts) takes it in `session/new`, never again in the first prompt; one without (OpenCode) reads
+  // it ahead of the first prompt
+  it.each([
+    ['opencode', openCodeProfile(), true],
+    ['grok', grokProfile(), false],
+    ['antigravity', antigravityProfile(), false],
+  ] as const)("tells the Assistant on %s its role text once: in the first prompt only without a system-prompt channel", async (_tool, real, leads) => {
+    const centraluTools = { role: 'assistant' as const, served: () => servedTools('assistant'), run: async () => ({ text: '' }) }
+    const told = `${SHARED_PROMPT}\n\n${ASSISTANT_PROMPT}`
+    const w = world(base, { centraluTools, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' }, systemPromptAppend: ASSISTANT_PROMPT, noSettingFiles: true }, { ...profile, capabilities: real.capabilities, ...(real.shape ? { shape: real.shape } : {}) })
+    const s = await w.start()
+    s.send('hello')
+    const prompt = (await w.peers[0]!.next((m) => isPrompt(m))) as { params: { prompt: { text?: string }[] } }
+    const opened = JSON.stringify(w.peers[0]!.received.find((m) => m.method === 'session/new'))
+    expect(prompt.params.prompt.map((b) => b.text)).toEqual(leads ? [told, 'hello'] : ['hello'])
+    expect(opened.includes(JSON.stringify(told))).toBe(!leads)
+    await s.dispose()
   })
 
   it('reports a conversation it cannot load, and does not start a new one in its place', async () => {

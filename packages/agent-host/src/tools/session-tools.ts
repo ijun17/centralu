@@ -26,6 +26,9 @@ export type SessionToolsHost = Pick<SessionCore, 'meta'> & {
   readonly housekeeping: ToolContext['housekeeping']
 }
 
+/** What a session's tools are read from: its kind for the role, its level and asker for the standing */
+type ToolsRow = Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>
+
 /** The module ports a session's tools call (design §10), as the assembly hands them: read when a call runs */
 export type ToolModules = {
   readonly mail: Pick<SessionMail, 'bodyRefusal'> & { readonly view: Pick<MailSessionsView, 'notice' | 'hooks'> }
@@ -48,8 +51,22 @@ export class SessionTools implements AgentTools {
     private readonly modules: () => ToolModules,
   ) {}
 
+  /** Sessions whose process starts before their row is stored: a tool's bridge asks for its tools during the start (`starting`) */
+  private readonly unstored = new Map<string, ToolsRow>()
+
+  starting(m: ToolsRow): () => void {
+    this.unstored.set(m.id, m)
+    return () => {
+      if (this.unstored.get(m.id) === m) this.unstored.delete(m.id)
+    }
+  }
+
+  rowOf(sessionId: string): ToolsRow | null {
+    return this.host.meta.get(sessionId) ?? this.unstored.get(sessionId) ?? null
+  }
+
   roleOf(sessionId: string): RoleName | null {
-    const m = this.host.meta.get(sessionId)
+    const m = this.rowOf(sessionId)
     return m ? roleOf(isAssistantKind(m.kind)) : null
   }
 
@@ -62,7 +79,7 @@ export class SessionTools implements AgentTools {
   }
 
   /** A session's tools as an adapter serves them: its role, and the one door its calls go through, read at each call */
-  calls(m: Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): SessionToolCalls {
+  calls(m: ToolsRow): SessionToolCalls {
     const role = this.roleOfRow(m)
     const standing = this.standingOf(m)
     return {

@@ -309,9 +309,8 @@ empty: one channel, said once.
 | OpenCode (ACP) | prepended to the first prompt of a new conversation: its ACP server takes no system prompt (measured: the model followed it 3 of 3) |
 | Grok Build (ACP) | `_meta.rules` on `session/new`, `session/load` and `session/resume`: its system prompt |
 
-OpenCode still refuses the Assistant's role (`roleText: false`, `launchRefusal`): its lines would arrive as the
-person's words in the first prompt, not as the system's. Grok Build takes them as the system's, and is refused the role
-by the same check because it is not counted as keeping a project's files out (#2712).
+Every tool can run the Assistant (#2712): its role lines travel with the shared text, so on OpenCode they arrive in the
+first prompt's lead block, as the person's words rather than the system's.
 
 ## The centralu tool
 

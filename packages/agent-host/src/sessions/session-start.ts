@@ -293,6 +293,8 @@ export class SessionStarts {
     let apps: SessionApps | undefined
     let noCodeIntelligence = false
     this.host.record.unborn.set(id, [])
+    // Its tools are its role's while it starts, before the row is stored: an ACP tool's bridge asks for them in `session/new`
+    const started = this.host.tools.starting(info)
     // Everything from here until the session is saved is inside the cleanup below: a throw before the adapter starts
     // left the new worktree with no session pointing at it (#774)
     try {
@@ -340,6 +342,7 @@ export class SessionStarts {
       }
     } catch (err) {
       this.host.apps.starting.delete(id)
+      started()
       // A handoff's copy of the original's apps (#1638) goes with a start that did not come up: no row of a session that never was
       if (params.handoff?.fromSessionId) this.host.apps.appsHub?.sessionGone(id)
       this.host.record.unborn.delete(id)
@@ -371,6 +374,7 @@ export class SessionStarts {
     Object.assign(info, this.modules().preferences.adoptOpenedSettings(handle, info, { model: info.model, effort: info.effort }, !!params.resumeExternalId))
     this.host.putSession(info)
     this.host.apps.starting.delete(id)
+    started()
     this.host.store.sessions.upsertSession(info)
     if (noCodeIntelligence) this.host.store.settings.setAppSetting(codeIntelligenceKey(id), 'off')
     if (params.fromHub) this.host.store.settings.setAppSetting(startedFromHubKey(id), 'true')
@@ -939,11 +943,7 @@ export class SessionStarts {
  */
 function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSink, untrusted: string | null): Promise<SessionHandle> {
   if (untrusted) return Promise.reject(rpcError(untrusted, 'refused', { retryable: false }))
-  const reason = launchRefusal(adapter.capabilities, adapter.descriptor.label, {
-    projectTrusted: opts.projectTrusted,
-    noSettingFiles: opts.noSettingFiles,
-    roleText: !!opts.systemPromptAppend,
-  })
+  const reason = launchRefusal(adapter.capabilities, adapter.descriptor.label, { projectTrusted: opts.projectTrusted, noSettingFiles: opts.noSettingFiles })
   return reason ? Promise.reject(unfitError(reason)) : adapter.createSession(opts, sink)
 }
 

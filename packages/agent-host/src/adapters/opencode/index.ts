@@ -5,7 +5,7 @@ import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
 import type { ToolRecords } from '../folder-records.js'
 import { realOs } from '../../os/real.js'
 import { openCodeDb, openCodeRecords, openCodeRunning } from './folder-records.js'
-import type { DetectResult } from '../contract.js'
+import { readsRepoFiles, type DetectResult } from '../contract.js'
 import { readOpenCodeConfigs } from './config-files.js'
 import { presetEnv } from './config.js'
 import { findOpenCode } from './install.js'
@@ -27,9 +27,10 @@ import { keptFor } from '../kept-for.js'
  * What OpenCode through ACP can keep (docs/plans/acp-adapter.md §7), measured on 1.19.4. Its `usage_update` is the
  * context in tokens and the model's window, so the share is exact. Every preset, through its inline config
  * (`config.ts`), which reads the person's own (`config-files.ts`). Nothing keeps it from running a project's own plugin
- * code (its switches for the project's files still import plugins, #2592), so trusted projects only; ACP has no field for Centralu's role text, so it cannot be the Assistant
- * (a way to give it is #2479). A second prompt during a turn is folded into it (measured), so input waits for
- * the turn's end instead (`midTurnInput: false`, the core's queue).
+ * code (its switches for the project's files still import plugins, #2592), so trusted projects only; as the Assistant it
+ * runs the Assistant folder's plugins, a risk the owner accepted (docs/security-boundaries/project-trust.md, #2712). A
+ * second prompt during a turn is folded into it (measured), so input waits for the turn's end instead
+ * (`midTurnInput: false`, the core's queue).
  */
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
@@ -88,7 +89,11 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     localUsage,
     async launch(opts) {
       const l = findOpenCode()
-      return l ? { command: l.command, args: [...l.args, 'acp', '--print-logs', '--log-level', 'ERROR'], env: presetEnv(opts.permissionPreset, process.env, readOpenCodeConfigs(opts.cwd, process.env)) } : null
+      if (!l) return null
+      // A session that reads no folder's files (the Assistant, a coordinator): the folder's config and rules stay out, as Grok's folder trust keeps them; its plugins still load (project-trust.md)
+      const own: Record<string, string> = readsRepoFiles(opts) ? {} : { OPENCODE_DISABLE_PROJECT_CONFIG: '1' }
+      const env = { ...process.env, ...own }
+      return { command: l.command, args: [...l.args, 'acp', '--print-logs', '--log-level', 'ERROR'], env: { ...own, ...presetEnv(opts.permissionPreset, env, readOpenCodeConfigs(opts.cwd, env)) } }
     },
     installedVersion: version,
     async detect(): Promise<DetectResult> {

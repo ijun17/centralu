@@ -1,6 +1,7 @@
 /**
  * A bridge's credential stays well-formed after its session is purged (it is derived from the session id, #382), so what keeps
- * it from acting is the host's answer to each call: a session it no longer holds lists no tool and runs none (#1677)
+ * it from acting is the host's answer to each call: a session it no longer holds lists no tool and runs none (#1677). One
+ * still starting, its row not yet stored, lists its role's tools
  */
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
@@ -41,4 +42,20 @@ it('lists no tool and runs none for a session purged since its bridge started', 
   await w.mgr.archive.purgeSession(orc.id)
   expect(await bridge.tools()).toEqual([])
   await expect(bridge.run()).rejects.toThrow('This session is not here')
+})
+
+it("lists its role's tools to a bridge that asks while the session starts, before its row is stored (an ACP session/new)", async () => {
+  const asked: string[][] = []
+  const create = w.adapter.createSession.bind(w.adapter)
+  w.adapter.createSession = async (opts, emit) => {
+    asked.push(((await w.rpc('assistant.tools', { sessionId: opts.sessionId })) as { name: string }[]).map((t) => t.name))
+    return create(opts, emit)
+  }
+  await w.mgr.starts.createSession({ projectId: null, cwd, tool: 'claude', permissionPreset: 'auto', kind: 'orchestrator' })
+  await w.mgr.starts.createSession({ projectId: null, cwd, tool: 'claude', permissionPreset: 'auto' })
+  // The Assistant's tools, then an ordinary session's: each its role's, none empty
+  expect(asked).toHaveLength(2)
+  expect(asked[0]).toEqual(expect.arrayContaining(['sessions', 'mail', 'centralu']))
+  expect(asked[1]).toEqual(expect.arrayContaining(['sessions', 'mail']))
+  expect(asked[1]).not.toContain('centralu')
 })

@@ -396,30 +396,36 @@ export function toolSetupTests(): void {
   })
 
   test.describe('first run (#59)', () => {
-    for (const [name, tool] of [
-      ['not installed', { installed: false, loggedIn: false, setup: { state: 'not_installed', install: 'centralu', signIn: 'centralu' } }],
-      ['installed, signed out', { installed: true, loggedIn: false, setup: { state: 'signed_out', install: 'centralu', signIn: 'centralu' } }],
-      ['installed and signed in', { installed: true, loggedIn: true, setup: { state: 'ready', install: 'centralu', signIn: 'centralu' } }],
+    for (const [name, tool, action] of [
+      ['not installed', { installed: false, loggedIn: false, setup: { state: 'not_installed', install: 'centralu', signIn: 'centralu' } }, 'install'],
+      ['installed, signed out', { installed: true, loggedIn: false, setup: { state: 'signed_out', install: 'centralu', signIn: 'centralu' } }, 'sign-in'],
+      ['installed and signed in', { installed: true, loggedIn: true, setup: { state: 'ready', install: 'centralu', signIn: 'centralu' } }, null],
     ] as const) {
-      test(`the first-run card of Antigravity (${name}) is a refused card: the reason, dimmed whole, no Install or Sign in`, async ({ page }) => {
+      // Any tool can be the Assistant (#2712), one that cannot keep a project's files out included: its card holds its own
+      // Install or Sign in, as on the new-session dialog, and is picked once it is ready
+      test(`the first-run card of Antigravity (${name}) is not refused: ${action ? `its ${action} is in the card` : 'it can be picked'}`, async ({ page }) => {
         await page.goto('/?mock=1')
         await expect(page.getByTestId('intro')).toBeVisible()
         await page.evaluate((t) => {
           const m = (window as unknown as MockWindow).__mock
-          // The real adapter cannot keep a project's own files out, so the Assistant (projectTrusted: false) refuses it
+          // As the real adapter says: it cannot keep a project's own files out, which the Assistant does not need
           m.capabilityLimits.antigravity = { keepsRepoFilesOut: false }
           const claude = m.detected.find((x: any) => x.name === 'claude')
           m.detected = [claude, { name: 'antigravity', label: 'Antigravity', mark: 'A', install: 'Installed from Centralu', login: 'Sign in with Google', detail: 'agent 1.4.3', ...t }]
         }, tool)
         await page.getByTestId('redetect').click()
         const card = page.getByTestId('intro-card-antigravity')
-        await expect(page.getByTestId('intro-card-antigravity-status')).toContainText('runs only in trusted projects')
-        await expect(card.getByRole('button')).toHaveCount(0)
-        await expect(card).toBeDisabled()
-        // The same dimming and reason type as the other refused cards: the whole card, not only its title
-        await expect(card).toHaveClass(/opacity-40/)
-        await expect(page.getByTestId('intro-card-antigravity-status')).toHaveClass(/text-sm/)
-        await expect(page.getByTestId('intro-card-antigravity-setup')).toHaveCount(0)
+        await expect(card).toBeVisible()
+        await expect(page.getByTestId('intro-card-antigravity-status')).toHaveCount(0)
+        await expect(card).not.toContainText('runs only in trusted projects')
+        if (action) {
+          await expect(page.getByTestId(`intro-card-antigravity-setup-${action}`)).toBeVisible()
+          await expect(card).not.toHaveAttribute('role', 'button')
+        } else {
+          await expect(page.getByTestId('intro-card-antigravity-setup')).toHaveCount(0)
+          await expect(card).toHaveAttribute('role', 'button')
+          await expect(card).toContainText('agent 1.4.3')
+        }
       })
     }
   })

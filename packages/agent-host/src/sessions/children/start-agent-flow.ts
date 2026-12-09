@@ -1,6 +1,6 @@
 import { launchRefusal } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
-import type { SessionInfo } from '@cc/protocol'
+import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { ChildRunResult, StartAgentOpts } from '../../adapters/contract.js'
 import type { SessionCore } from '../session-core.js'
 import type { ToolRegistry } from '../tool-registry.js'
@@ -82,17 +82,19 @@ export class AgentStartFlow {
     // Trust and level. The trust is read again where the child's session is made (`SessionStarts.untrusted`, #2643), through the same gate (`trustGate`)
     const gated = agentStartGateError(this.host, this.modules, callerId, project.id)
     if (gated) return done({ ok: false, error: gated })
-    const tool = opts.tool ?? this.host.firstTool(project.defaultTool)
+    // The Assistant's child launches with no project's trust (#2577): a tool that cannot keep its folder's files out cannot run it
+    const runsOutside = (t: ToolName) => {
+      const a = this.host.adapters.get(t)
+      return !!a && !launchRefusal(a.capabilities, a.descriptor.label, { projectTrusted: false })
+    }
+    const preferred = this.host.firstTool(project.defaultTool)
+    // None named outside any project: the caller's tool where it can run, else the first that can; a named one is refused below
+    const tool = opts.tool ?? (outside && preferred && !runsOutside(preferred) ? ([...this.host.adapters.keys()].find(runsOutside) ?? preferred) : preferred)
     if (!tool) return done({ ok: false, error: NO_AGENT_ADAPTER })
     const adapter = this.host.adapters.get(tool)
     if (!adapter) return done({ ok: false, error: this.host.startTexts.startNoTool(tool, [...this.host.adapters.keys()]) })
-    // The Assistant's child launches with no project's trust (#2577): a tool that cannot keep its folder's files out is refused
-    if (outside) {
-      const asked = { projectTrusted: false }
-      if (launchRefusal(adapter.capabilities, adapter.descriptor.label, asked)) {
-        const can = [...this.host.adapters.values()].filter((a) => !launchRefusal(a.capabilities, a.descriptor.label, asked)).map((a) => a.descriptor.name)
-        return done({ ok: false, error: this.host.startTexts.startCannotOutside(adapter.descriptor.label, can) })
-      }
+    if (outside && !runsOutside(tool)) {
+      return done({ ok: false, error: this.host.startTexts.startCannotOutside(adapter.descriptor.label, [...this.host.adapters.keys()].filter(runsOutside)) })
     }
     // The model named, else the person's for the difficulty named (#729), else the project's remembered one (#107)
     const { model, effort, difficulty, fellBack } = agentChoice(
