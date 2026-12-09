@@ -10,9 +10,13 @@
 > centralu {"action":"handoff_session","args":{"sessionId":"id1"}}
 < Handed off "Long run" (id1) to a fresh codex session s5 of the same name, starting from a note built from the record ("<tmp>/data/handoff/id3/id1.md"). The sessions the original started are now the new session's children, and the apps it reached go with it (one it was allowed only once does not: the note says so). The original stays.
 
-## handoff_session (#694) > a session whose tool this build no longer runs, with a conversation file that tool kept > is handed off from the window and archived after: the file stays where that tool keeps it, nothing refuses
+## handoff_session (#694) > a session whose tool has no delete for its conversation file > is handed off from the window and archived after: the file stays where that tool keeps it, nothing refuses
 
-## handoff_session (#694) > a session whose tool this build no longer runs, with a conversation file that tool kept > is archived when its file was asked to go too, the file kept
+## handoff_session (#694) > a session whose tool has no delete for its conversation file > is archived when its file was asked to go too, the file kept
+
+## handoff_session (#694) > a session whose tool is one this build no longer runs > is handed off from the window and archived after: the file stays where that tool keeps it, nothing refuses
+
+## handoff_session (#694) > a session whose tool is one this build no longer runs > is archived when its file was asked to go too, the file kept
 
 ## handoff_session (#694) > moves the original's live children to the successor, which the note lists (#693)
 > centralu {"action":"handoff_session","args":{"sessionId":"id1"}}

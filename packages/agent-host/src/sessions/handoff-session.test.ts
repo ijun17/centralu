@@ -157,9 +157,9 @@ describe('handoff_session (#694)', () => {
 
   // The fake claude here has no delete for its file, as OpenCode, Antigravity and Grok Build (decision 43)
   describe.each([
-    ['has no delete for', false],
-    ['this build no longer runs', true],
-  ])('a session whose tool %s its conversation file', (_, removed) => {
+    ['has no delete for its conversation file', false],
+    ['is one this build no longer runs', true],
+  ])('a session whose tool %s', (_, removed) => {
     async function gone() {
       const { target } = await world('auto')
       expect(info(target).externalId).toBe(`ext-${target}`)
