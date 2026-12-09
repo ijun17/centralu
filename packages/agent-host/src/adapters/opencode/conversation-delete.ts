@@ -1,11 +1,11 @@
 import { isExecFailure } from '../../os/exec.js'
 
 /**
- * A session id as OpenCode 1.19.4 makes it (`src/id/id.ts`): `ses_`, 12 hex digits of time, 14 base62 characters. Its CLI
- * reads the id as an argument it cannot mark with `--` (it refuses one), so an id of another shape (`--help`, empty)
- * could be read as an option, which exits 0 having deleted nothing
+ * What its CLI could read as an option or as nothing: it refuses `--`, and `--help`, `-v` or an empty id exits 0 having
+ * deleted nothing (1.19.4). Any other id is OpenCode's to judge: one it does not know answers `Session not found`, one of
+ * another shape fails, so a newer id shape still deletes
  */
-const SESSION_ID = /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/
+const NOT_AN_ARGUMENT = /^$|^-|\s/
 
 /**
  * Deletes an OpenCode conversation with its own CLI, `opencode session delete <id>` (measured on 1.19.4): it finds the
@@ -13,7 +13,7 @@ const SESSION_ID = /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/
  * asked for. `--pure` keeps the plugins out; any other failure is thrown, so the purge stops (contract.ts)
  */
 export async function deleteOpenCodeConversation(externalId: string, run: (args: readonly string[]) => Promise<unknown>): Promise<void> {
-  if (!SESSION_ID.test(externalId)) throw new Error(`Not an OpenCode session id, so nothing was deleted: ${JSON.stringify(externalId)}`)
+  if (NOT_AN_ARGUMENT.test(externalId)) throw new Error(`OpenCode could read ${JSON.stringify(externalId)} as an option, so nothing was deleted`)
   try {
     await run(['session', 'delete', '--pure', externalId])
   } catch (e) {

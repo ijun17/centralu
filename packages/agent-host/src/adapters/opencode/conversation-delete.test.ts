@@ -28,17 +28,27 @@ describe("OpenCode's conversation delete", () => {
     await expect(deleteOpenCodeConversation(ID, () => Promise.reject(error))).rejects.toBe(error)
   })
 
-  // An id OpenCode could read as an option (`--help`, `-v`) exits 0 having deleted nothing (measured on 1.19.4), and its
-  // CLI refuses `--`: an id not of its own shape is refused before anything runs
-  it.each(['--help', '-v', '', 'ses_da4b70112ffe', 'ses_da4b70112ffeBHbka5Judi8MU3 --help', 'msg_da4b70112ffeBHbka5Judi8MU3'])('refuses the id %j without running its CLI', async (id) => {
+  // An id OpenCode could read as an option (`--help`, `-v`) or as nothing exits 0 having deleted nothing (measured on
+  // 1.19.4), and its CLI refuses `--`: such an id is refused before anything runs
+  it.each(['--help', '-v', '', ' ', 'ses_da4b70112ffeBHbka5Judi8MU3 --help', 'ses_da4b\n70112ffe'])('refuses the id %j without running its CLI', async (id) => {
     const asked: (readonly string[])[] = []
     await expect(
       deleteOpenCodeConversation(id, async (args) => {
         asked.push(args)
         return { stdout: '', stderr: '' }
       }),
-    ).rejects.toThrow('Not an OpenCode session id')
+    ).rejects.toThrow('as an option, so nothing was deleted')
     expect(asked).toEqual([])
+  })
+
+  // Any other id is OpenCode's to judge, so an id of a shape a newer OpenCode makes still reaches it
+  it.each(['ses_da4b70112ffeBHbka5Judi8MU3', 'ses_01JABCDEFGHJKMNPQRSTVWXYZ', 'msg_da4b70112ffeBHbka5Judi8MU3'])('runs its CLI for the id %j', async (id) => {
+    const asked: (readonly string[])[] = []
+    await deleteOpenCodeConversation(id, async (args) => {
+      asked.push(args)
+      return { stdout: '', stderr: '' }
+    })
+    expect(asked).toEqual([['session', 'delete', '--pure', id]])
   })
 
   it("throws a 'not found' of another session's id", async () => {
