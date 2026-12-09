@@ -164,7 +164,8 @@ Implementation rules:
   `data: {reason: 'server_overloaded'}`. A turn whose requests Codex retried until each was answered HTTP 429
   (`responseTooManyFailedAttempts` with 429, #2543) is marked `rate_limited` and held the same way, with its own words. No usage
   limit or other error is marked: the marker comes from Codex's kind (`retryLaterReason`, `adapters/overloaded.ts`), not from
-  the sentence. The host does not let it end the turn: the session stays `working` (so whoever gave the turn is told nothing
+  the sentence. An ACP tool's turn refused with its `rateLimitCode` (Grok Build's per-minute `-32003`, not its spent quota:
+  `AcpToolShape.quotaSpent`, and not one that comes after the person's Stop) is marked `rate_limited` the same way. The host does not let it end the turn: the session stays `working` (so whoever gave the turn is told nothing
   yet), a `notice` (label `retry`) says "in 30 s (retry 1 of 4)", and after the wait the turn is continued through Centralu's
   channel (`deliverMail`: no message of the person's, as an update's continue). The waits are 30 s, 2, 5 and 10 minutes. A
   fifth failure ends the turn as before, with "Centralu retried this turn 4 times" added. The count starts over when the turn
@@ -172,7 +173,8 @@ Implementation rules:
   a Stop does, also while the note is on its way (it is handed to the tool only if the retry still stands). Once the note is
   handed to the tool the turn is the tool's: a Stop stops that turn like any, and a message joins it like any message into a running
   turn. **A message of the person's** before that takes the retry away first, so theirs goes in and the note does not; if
-  theirs is refused, the error the retry stood in for ends the turn. The note asks the agent to check what already happened before repeating a step, and is
+  theirs is refused, the error the retry stood in for ends the turn. A turn the tool opens from a message it had queued behind
+  the failed one (an ACP tool's queue drains as the turn ends) takes the retry away the same way: `observe` sees it go `working`. The note asks the agent to check what already happened before repeating a step, and is
   Centralu's own in the history read-back (`isCentraluNote`: the catch-up never stores it as the person's message). **The
   host leaving** (a quit, an update or a swap): the wait lives in that host only and nothing is stored. The turn's end was the error the
   host swallowed, which no later process replays, so the leaving host ends the turn with that error now ("Centralu was

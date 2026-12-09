@@ -32,8 +32,6 @@ const PROFILES: Record<string, (version: () => Promise<string>) => AcpProfile> =
 
 /** What a tool's recordings show apart from the other ACP tools', each as recorded */
 type Recorded = {
-  /** It ends the turn whose call the person refused (`cancelled`) */
-  endsRefusedTurn?: true
   /** It has no delete tool: it asked only about the write in `files` */
   noDeleteTool?: true
   /** A command's output arrives with its end, in one piece, not streamed */
@@ -52,7 +50,6 @@ const RECORDED: Record<string, Recorded> = {
   // Its first 30 KB, then no more until the end
   opencode: { streamedLines: [1, 2977] },
   grok: {
-    endsRefusedTurn: true,
     noDeleteTool: true,
     // Its one update while the command ran carries the last 10,000 characters
     streamedLines: [5001, 6000],
@@ -169,7 +166,9 @@ for (const dir of readdirSync(RECORDINGS)) {
         expect(cards).toHaveLength(3)
         expect(cards.map((c) => (c.detail.kind === 'command' ? c.detail.command : c.detail.kind))).toEqual([1, 2, 3].map((n) => commandAsked(tool, n)))
         expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['allow', 'deny', 'always'])
-        expect(of(events, 'turn_complete')).toHaveLength(recorded.endsRefusedTurn ? 3 : 4)
+        // Grok ends the turn whose card was denied `cancelled`: a finished turn all the same, no interruption
+        expect(of(events, 'turn_complete')).toHaveLength(4)
+        expect(of(events, 'state_change').filter((e) => e.state === 'waiting_input' && e.reason)).toEqual([])
       })
 
       it('approval: each command reads its output, and the refused one ends not ok', async () => {

@@ -9,7 +9,7 @@ import type { AgentProcess } from '../contract.js'
  * recording. Everything a real tool can be made to do is a recording (`replay.test.ts`).
  */
 
-export type Answer = { result: unknown } | { error: { code: number; message: string } } | { hold: true }
+export type Answer = { result: unknown } | { error: { code: number; message: string; data?: unknown } } | { hold: true }
 
 export type PeerScript = (method: string, params: Record<string, unknown>, peer: FakeAcpPeer) => Answer | Promise<Answer>
 

@@ -13,6 +13,7 @@ import type { ToolStart } from '../core/tool-process.js'
 import { fileEditDetail, lineDiff, type FileChange } from '../file-changes.js'
 import { CardIds, PendingCards } from '../session-kit.js'
 import { UnmappedTypes } from '../unmapped.js'
+import { RATE_LIMITED } from '../overloaded.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { KNOWN_UPDATES } from './known-updates.js'
 import { effortOptionOf, modelOptionOf } from './models.js'
@@ -115,8 +116,8 @@ export function acpFailure(err: unknown, deps: FailureWords): Error {
   return err instanceof Error ? err : new Error(String(err))
 }
 
-/** `edit`: the asked call is an edit whose run may come as a new call (`AcpToolShape.editRunsAsNewCall`), with its files */
-type Card = { callId: string; options: PermissionOption[]; edit: string[] | null; answer(outcome: PermissionOutcome): void }
+/** `edit`: the asked call is an edit whose run may come as a new call (`AcpToolShape.editRunsAsNewCall`), with its files; `turn`: the turn that asked */
+type Card = { callId: string; options: PermissionOption[]; edit: string[] | null; turn: Turn; answer(outcome: PermissionOutcome): void }
 
 /** A question the agent asked through a permission request (`AcpToolShape.isQuestion`): one option per answer */
 type QuestionCard = { callId: string; question: string; options: PermissionOption[]; answer(outcome: PermissionOutcome): void }
@@ -142,6 +143,8 @@ type Turn = {
   refusal: string | null
   /** The text the agent answered with in this turn (`agent_message_chunk`s joined), for `AcpToolShape.refusalIn` */
   answer: string
+  /** The person denied a card of this turn */
+  denied: boolean
 }
 
 /** While a command runs, how often its process tree is noted (`AgentProcess.noteTree`): a shell it starts may be late */
@@ -548,7 +551,7 @@ class AcpWire implements ToolWire {
   }
 
   startTurn(input: TurnInput, core: RunningTurn): void {
-    const turn: Turn = { core, input, sent: false, cancelResent: false, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, answer: '' }
+    const turn: Turn = { core, input, sent: false, cancelResent: false, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, answer: '', denied: false }
     this.turn = turn
     // `session/prompt` has no earlier answer: the write is the nearest the agent says it took the input (§2.3)
     this.io.inputAccepted(input.id)
@@ -598,19 +601,25 @@ class AcpWire implements ToolWire {
         turn.core.end({ how: 'failed', error: { code: 'not_logged_in', message: failure.message, retryable: false }, inputError: failure })
         return
       }
-      turn.core.end({ how: 'failed', error: { code: 'internal', message: `${this.label}: ${failure.message}`, retryable: true }, inputError: failure })
+      // Sent too often, after the tool's own retries: the host holds the turn and retries it (`TurnContinue`), as for Codex's 429. Not one the person stopped
+      const shape = this.deps.shape
+      const limited = !turn.core.stopAsked && failure instanceof RpcError && failure.code === shape?.rateLimitCode && !shape.quotaSpent?.(failure)
+      const error = { code: 'internal' as const, message: `${this.label}: ${failure.message}`, retryable: true, ...(limited ? { data: { reason: RATE_LIMITED } } : {}) }
+      turn.core.end({ how: 'failed', error, inputError: failure })
       return
     }
     // A refusal said as the answer itself, with a finished turn and no error (`AcpToolShape.refusalIn`)
     const said = !turn.refusal && result.stopReason === 'end_turn' && !turn.core.stopAsked ? this.deps.shape?.refusalIn?.(turn.answer) : null
     if (said) turn.refusal = `${this.label}'s model refused the turn: ${said}`
-    turn.core.end(turn.refusal ? this.refusedEnding(turn.refusal) : this.endingOf(result), () => this.endEvents(result, turn))
+    turn.core.end(turn.refusal ? this.refusedEnding(turn.refusal) : this.endingOf(result, turn), () => this.endEvents(result, turn))
   }
 
-  private endingOf(result: PromptResult): TurnEnding {
+  private endingOf(result: PromptResult, turn: Turn): TurnEnding {
     switch (result.stopReason) {
       case 'cancelled':
-        return { how: 'interrupted' }
+        // A tool may end the turn whose card the person denied (Grok 1.0.106, recording `approval`): with no Stop of ours, that
+        // is the turn's answer, finished, not an interruption
+        return turn.denied && !turn.core.stopAsked ? { how: 'complete' } : { how: 'interrupted' }
       case 'refusal':
         return { how: 'failed', error: { code: 'internal', message: `${this.label} refused to go on with this turn.`, retryable: true }, inputError: null }
       case 'max_tokens':
@@ -795,7 +804,7 @@ class AcpWire implements ToolWire {
   }
 
   /** Whether a question asked now belongs to a turn that still runs: none after Stop or a refusal (both cancelled), after the turn's end or the close */
-  private askable(turn: Turn | null): boolean {
+  private askable(turn: Turn | null): turn is Turn {
     return turn !== null && this.turn === turn && !turn.core.stopAsked && !turn.refusal
   }
 
@@ -824,7 +833,7 @@ class AcpWire implements ToolWire {
     }
     const requestId = this.cardIds.next('acp-req')
     return new Promise<PermissionOutcome>((resolve) => {
-      this.cards.set(requestId, { callId: req.toolCall.toolCallId, options: req.options, edit, answer: resolve })
+      this.cards.set(requestId, { callId: req.toolCall.toolCallId, options: req.options, edit, turn, answer: resolve })
       this.emit({ type: 'approval_request', sessionId: this.sessionId, requestId, detail })
     })
   }
@@ -904,6 +913,7 @@ class AcpWire implements ToolWire {
     const option = pick(card.options, decision === 'deny' ? 'reject_once' : 'allow_once')
     if (decision === 'deny' || !option) this.normalizer.refuse(card.callId)
     else this.allowedEdit(card.callId, card.edit)
+    if (decision === 'deny') card.turn.denied = true
     card.answer(option ? selected(option) : CANCELLED)
     this.emit({ type: 'approval_resolved', sessionId: this.sessionId, requestId, decision })
     return true

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { asObj } from '../../kernel/json-value.js'
 import { isAcpToolKind } from '../acp/normalize.js'
+import type { RpcError } from '../acp/connection.js'
 import type { ToolCallFields } from '../acp/wire.js'
 import { centraluToolOfName } from '@cc/protocol'
 
@@ -60,6 +61,14 @@ export function grokListPartial(page: unknown): boolean {
 
 /** What Grok refuses any request with while it is sent too often (`RATE_LIMITED_ERROR_CODE` in its source; seen live on the Free plan) */
 export const GROK_RATE_LIMITED = -32003
+
+/**
+ * A -32003 that is the free plan's usage spent (`AcpToolShape.quotaSpent`), not the per-minute limit: Grok tells them
+ * apart only by this code in the error's text (`is_free_usage_exhausted_error` in its source, sampling/error.rs)
+ */
+export function grokQuotaSpent(err: RpcError): boolean {
+  return `${err.message} ${JSON.stringify(err.data ?? '')}`.includes('subscription:free-usage-exhausted')
+}
 
 /**
  * Grok's own notifications, left out (`AcpToolShape.ownNotifications`), as 1.0.106 sent them in its recordings: its TUI's

@@ -14,12 +14,12 @@ by itself" for these two causes only); #1693 (2026-10-28) the overload retry sta
 
 | Cause | Stop | Clears when | Tries in a row |
 |---|---|---|---|
-| `overloaded` (#1693, #2543) | Codex's `serverOverloaded` error, or the error of a turn whose requests Codex retried until each was answered HTTP 429 (`responseTooManyFailedAttempts` with 429, a rate limit on requests: recorded, `codex-0.172.0/rate-limited.jsonl`), is held: the turn stays `working`, a `retry` notice says when and which | after `DELAYS_MS` (30 s, 2, 5, 10 min), unchanged | 4 (the delays) |
+| `overloaded` (#1693, #2543) | Codex's `serverOverloaded` error, or the error of a turn whose requests Codex retried until each was answered HTTP 429 (`responseTooManyFailedAttempts` with 429, a rate limit on requests: recorded, `codex-0.172.0/rate-limited.jsonl`), or Grok Build's `-32003` after its own retries (the per-minute limit, seen on 1.0.106; not its free plan's spent quota, which carries `subscription:free-usage-exhausted` under the same code), is held: the turn stays `working`, a `retry` notice says when and which | after `DELAYS_MS` (30 s, 2, 5, 10 min), unchanged | 4 (the delays) |
 | `network` | a turn ends in an error the network caused (`interruption.reason: 'network'`, [turn-endings-and-mail.md](turn-endings-and-mail.md)) | the tool's API host answers a probe | 5 |
 | `update` (#1618, #1913) | an update's stop listed the turn it cut, or the background work it ended in a session at rest | at once, `UPDATE_WAKES_AT_ONCE` (3) at a time, each slot until the woken session's first answer | 1 (once per turn) |
 | `limit` | a turn ends on the account's usage limit: the tool's `limit_reached`, or an error in the tools' own limit words ("You've hit your … limit", "Claude AI usage limit reached", `isPlanLimit`; `interruption.reason: 'limit'`). A 429, a gateway's quota or a plan upgrade notice is not one: nothing says it resets for the account | the reset the tool said, plus `RESET_MARGIN_MS` (60 s): its data's first (`limit_reached.resumeAt`), else its words' (`planLimitResetAt`: Codex's 429 "… try again at 6:17 PM.", Claude's "resets 7:50pm", on the computer's clock); no reset said: 30 minutes after the stop | 3 |
 
-**Why those N.** Overloaded keeps its four delays (#1693); a 429 Codex gave up on shares them (#2543): it is the same refusal
+**Why those N.** Overloaded keeps its four delays (#1693); a 429 Codex gave up on, and Grok Build's per-minute `-32003`, share them (#2543): it is the same refusal
 of the moment, which a request a little later gets past, and Claude Code retries its own 429 and 529 itself, so no second
 path is stacked on either. Network: an outage can flap, and each continue is made only after
 the API answered, so a sixth failure in a row says the turn itself fails there, not the network. Limit: one reset can be

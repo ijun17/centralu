@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { AdapterCapabilities, ModelOption, ToolDescriptor } from '@cc/protocol'
 import type { AgentSpawnSpec, CreateSessionOpts, DetectResult, LimitsAnswer, LocalUsage } from '../contract.js'
 import type { AdapterSurface } from '../contract/surface.js'
+import type { RpcError } from './connection.js'
 import type { ConfigOption, RequestPermission, ToolCallFields } from './wire.js'
 
 /** What every ACP tool keeps alike (Cursor, OpenCode, Antigravity): each profile spreads it and overrides what differs */
@@ -113,6 +114,8 @@ export type AcpToolShape = {
   readonly listPartial?: (page: unknown) => boolean
   /** The code the tool refuses any request with while it is sent too often: it says nothing of the request's subject */
   readonly rateLimitCode?: number
+  /** A refusal with `rateLimitCode` that is a quota spent for hours, not a per-minute limit: the host does not retry it */
+  readonly quotaSpent?: (err: RpcError) => boolean
   /** The tool's own `_`-led notifications left out on purpose, so only one it adds later is logged as unmapped */
   readonly ownNotifications?: readonly string[]
   /** The error for a conversation the tool refused as not signed in (`-32000`), for a tool Centralu signs in; the profile also notes the tool signed out */
