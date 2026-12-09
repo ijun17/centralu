@@ -10,6 +10,7 @@ import type { AppState } from '../../../store/store.js'
 let tools = [
   { name: 'claude', label: 'Claude Code', mark: 'C', install: '', deletesConversation: true },
   { name: 'codex', label: 'Codex', mark: 'X', install: '', deletesConversation: true },
+  { name: 'grok', label: 'Grok Build', mark: 'G', install: '', deletesConversation: false },
 ]
 vi.mock('../../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../store/store.js')>()
@@ -18,7 +19,7 @@ vi.mock('../../../store/store.js', async (importOriginal) => {
 })
 vi.mock('../../../components/Modal.jsx', () => ({ Modal: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
 
-const { ConfirmHandoff, KeepNote } = await import('./ConfirmHandoff.jsx')
+const { ConfirmHandoff, KeepNote, heirOf } = await import('./ConfirmHandoff.jsx')
 
 const render = (over: Partial<Parameters<typeof ConfirmHandoff>[0]> = {}) =>
   renderToStaticMarkup(
@@ -54,21 +55,32 @@ describe('the handoff dialog defaults (#1477)', () => {
     expect(of(render({ tool: 'claude', dead: true }))).toBe('codex')
   })
 
-  it('drops the clause about the conversation file for a tool this build does not run, which nothing here can delete', () => {
-    const html = render({ tool: 'gone' })
+  it.each(['grok', 'gone'])('drops the clause about the conversation file for %s, which has no delete for it, or is not run here', (tool) => {
+    const html = render({ tool })
     expect(html).toContain('this session is archived. Until it is deleted for good there, Settings → Archive reads it.')
     expect(html).not.toContain('conversation file')
     expect(html).not.toContain('text-danger')
   })
 
-  it('offers no Hand off while no tool this build runs is listed', () => {
+  it('offers Hand off while a tool this build runs is listed, and none while none is', () => {
+    const button = (html: string) => /<button[^>]*data-testid="confirm-handoff-yes"[^>]*>/.exec(html)![0]
+    expect(button(render({ tool: 'gone' }))).not.toMatch(/\sdisabled=""/)
     const listed = tools
     tools = []
     try {
-      expect(/<button[^>]*data-testid="confirm-handoff-yes"[^>]*>/.exec(render({ tool: 'gone' }))![0]).toContain('disabled')
+      expect(button(render({ tool: 'gone' }))).toMatch(/\sdisabled=""/)
     } finally {
       tools = listed
     }
+  })
+
+  it('hands off to a listed tool whatever the list became after the pick', () => {
+    const named = (...n: string[]) => n.map((name) => ({ name }))
+    expect(heirOf(named('claude', 'codex'), 'codex', 'claude')).toBe('codex')
+    // The pick left the list: another listed tool, else the session's own, the one listed
+    expect(heirOf(named('claude', 'grok'), 'codex', 'claude')).toBe('grok')
+    expect(heirOf(named('claude'), 'codex', 'claude')).toBe('claude')
+    expect(heirOf([], 'codex', 'claude')).toBeNull()
   })
 
   it('starts on for a dead session too, with the note from the record', () => {

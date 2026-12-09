@@ -39,8 +39,7 @@ export function ConfirmHandoff({
   const otherTool = tools.find((t) => t.name !== tool)?.name ?? tool
   const runs = useRunsTool(tool)
   const [heirTool, setHeirTool] = useState<ToolName>(dead || !runs ? otherTool : tool)
-  // The pick, while it is a tool this build runs (the list may come after the dialog opened); none: nothing to hand off to
-  const picked = tools.find((t) => t.name === heirTool)?.name ?? tools.find((t) => t.name !== tool)?.name ?? null
+  const picked = heirOf(tools, heirTool, tool)
   const [deleteOld, setDeleteOld] = useState(true)
   const deletesFile = useDeletesConversationFile(tool)
   const toolLabel = useToolMeta(tool).label
@@ -130,6 +129,14 @@ export function ConfirmHandoff({
       </div>
     </Modal>
   )
+}
+
+/**
+ * The tool a handoff goes to: the pick while this build runs it (the list may change after the dialog opened), else another
+ * listed tool, else the one listed; with none listed, none
+ */
+export function heirOf(tools: readonly { name: ToolName }[], pick: ToolName, from: ToolName): ToolName | null {
+  return tools.find((t) => t.name === pick)?.name ?? tools.find((t) => t.name !== from)?.name ?? tools[0]?.name ?? null
 }
 
 /** The note when the original is kept; its running background work is the cost named (#1477) */

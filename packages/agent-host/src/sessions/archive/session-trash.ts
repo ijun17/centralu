@@ -350,7 +350,8 @@ export class SessionTrash {
           deletedAt: r.deletedAt,
           messages: r.messages,
           bytes: r.bytes + files,
-          conversationFile: !r.hasConversationFile ? 'none' : record.removeExternal ? 'remove' : 'keep',
+          // What the purge will do: a file asked to go goes only while a tool here can delete it (an older row may ask, `conversationRemover`)
+          conversationFile: !r.hasConversationFile ? 'none' : record.removeExternal && conversationRemover(this.host.adapters, r.tool) ? 'remove' : 'keep',
           // Only a worktree still on disk is listed — the merged-worktree cleanup removes the folder before the session archive is emptied
           worktree: r.worktree && existsSync(r.worktree.path) ? { ...r.worktree, remove: record.removeWorktree } : null,
         }
