@@ -174,8 +174,9 @@ session sends mail, mail wakes a session) is no cycle; a sub-module counts as it
 cycle through a module's `port.ts` that has a type-only import, and refuses one whose imports are all values, which runs when
 its files load. `docs/generated/module-graph.md`
 (`pnpm docs:modules`) lists the imports between modules, the rules' findings and the cycles: a test fails while it is stale,
-on an import between two modules main has none of, and on a finding or cycle that is new or grown past main's. More imports
-along a dependency main already has pass: every feature adds some (a new adapter file using the OS layer).
+on an import or cycle row between two modules main has none of (a new dependency, a new cycle or a module joining one), and
+on a finding that is new or grown past main's. More imports along a pair main already has pass: every feature adds some (a
+new adapter file using the OS layer). The base layers' own cycle is #2713.
 
 **Each RPC method is declared once, by the module that owns it** (`declare(method, { rights, route, handler })`,
 `agent-host/src/rpc/declare.ts`): what the limited credential may do with it (judged by `transport/method-rights.ts`), how it

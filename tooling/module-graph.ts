@@ -111,8 +111,8 @@ export function renderModuleGraph(map: ModuleMap, { imports, findings }: { impor
     '# Imports between the host\'s modules',
     '',
     'Generated from `tooling/modules.js` by `pnpm docs:modules`; do not edit by hand. The module rules are in',
-    '[architecture.md](../architecture.md) §2. A test fails while this file is stale, and on an import between modules main has',
-    'none of, or a finding or cycle new or grown past main\'s.',
+    '[architecture.md](../architecture.md) §2. A test fails while this file is stale, on an import or cycle row between two',
+    'modules main has none of, and on a finding new or grown past main\'s.',
     'The window layer owns each method\'s declared rights; the judging is the transport\'s.',
     '',
     '## Imports',
@@ -134,9 +134,9 @@ export function renderModuleGraph(map: ModuleMap, { imports, findings }: { impor
 }
 
 /**
- * The rows of `doc` past main's `base`, each named by its section: an import between two modules main's does not have, and a
- * finding or cycle row it does not have or has fewer of. More imports along a dependency main already has is ordinary work
- * (a new adapter file using the OS layer), so only a new dependency counts there
+ * The rows of `doc` past main's `base`, each named by its section: an import or cycle row between two modules main's does not
+ * have, and a finding it does not have or has fewer of. More imports along a pair main already has is ordinary work (a new
+ * adapter file using the OS layer, which is in the base layers' cycle, #2713), so only a new pair counts there
  */
 export function rowsPastMain(base: string, doc: string): string[] {
   const rows = (text: string) => {
@@ -150,7 +150,7 @@ export function rowsPastMain(base: string, doc: string): string[] {
     )
   }
   const before = rows(base)
-  const past = ([key, count]: readonly [string, number]) => (key.startsWith('Imports: ') ? !before.has(key) : count > (before.get(key) ?? 0))
+  const past = ([key, count]: readonly [string, number]) => (key.startsWith('Findings: ') ? count > (before.get(key) ?? 0) : !before.has(key))
   return [...rows(doc)].filter(past).map(([key, count]) => `${key}: ${count} (main: ${before.get(key) ?? 0})`)
 }
 

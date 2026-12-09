@@ -46,7 +46,15 @@ type Recorded = {
   centraluMailCalls?: string[]
 }
 const RECORDED: Record<string, Recorded> = {
-  grok: { endsRefusedTurn: true, noDeleteTool: true, outputWithItsEnd: true, oneFailingCommand: true, textInRules: true, centraluMailCalls: [] },
+  grok: {
+    endsRefusedTurn: true,
+    noDeleteTool: true,
+    outputWithItsEnd: true,
+    oneFailingCommand: true,
+    textInRules: true,
+    // It looks the tools up first, then calls each through its own `use_tool` (mail, sessions, mail: grok/centralu-tool.test.ts)
+    centraluMailCalls: ['search_tool', 'use_tool', 'use_tool', 'use_tool'],
+  },
 }
 
 const profile = (dir: string, version: string): AcpProfile => {

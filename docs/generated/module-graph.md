@@ -1,8 +1,8 @@
 # Imports between the host's modules
 
 Generated from `tooling/modules.js` by `pnpm docs:modules`; do not edit by hand. The module rules are in
-[architecture.md](../architecture.md) §2. A test fails while this file is stale, and on an import between modules main has
-none of, or a finding or cycle new or grown past main's.
+[architecture.md](../architecture.md) §2. A test fails while this file is stale, on an import or cycle row between two
+modules main has none of, and on a finding new or grown past main's.
 The window layer owns each method's declared rights; the judging is the transport's.
 
 ## Imports
