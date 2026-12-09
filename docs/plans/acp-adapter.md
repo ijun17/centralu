@@ -108,7 +108,7 @@ Recorded through the adapter itself (`scripts/frames-record.mts`, §10.5) in eig
 ### 0.4 The lessons PR 1 is held to
 
 1. **A turn's end says whether the session is still usable.** A clean end is `turn_complete`, or `state_change
-   waiting_input` with `interrupted` (our Stop) or `interrupted_by_tool` (the agent's own `cancelled`). A failed prompt
+   waiting_input` with `interrupted` (our Stop) or `interrupted_by_tool` (the agent's own `cancelled`, unless the person denied a card of that turn: then `turn_complete`). A failed prompt
    (a JSON-RPC error) is an `error` that leaves the session usable. A process that ended in a turn is `error
    adapter_crashed`, on which the manager drops the handle and the next message opens the conversation again; one that
    ended while idle is `session_live` with `asleep`. A refusal is a non-retryable `error`.
@@ -537,7 +537,7 @@ sends neither `initialize` nor `session/load` again. Two things need care:
 | `compaction_update`, `compaction_summary_chunk` | `compaction` | §5.6 |
 | `notice` | `notice` | `from` the descriptor's label |
 | prompt answer `end_turn` | `turn_complete` | |
-| `cancelled` | the turn ends stopped (`interrupted`) | only after our cancel; otherwise `INTERRUPTED_BY_TOOL` |
+| `cancelled` | the turn ends stopped (`interrupted`) | only after our cancel; after the person denied a card of the turn, a finished turn (Grok 1.0.106 ends such a turn `cancelled`; owner, #2711); otherwise `INTERRUPTED_BY_TOOL` |
 | `max_tokens`, `max_turn_requests` | a retryable `error` saying why it stopped (Q7 of #1654; no `turn_complete`) | |
 | `refusal` | a retryable `error`, the turn's text kept | |
 | a JSON-RPC error on the prompt | `error` | auth (§4.2) and "model not available" get their own wording |

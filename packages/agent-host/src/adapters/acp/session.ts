@@ -143,6 +143,8 @@ type Turn = {
   refusal: string | null
   /** The text the agent answered with in this turn (`agent_message_chunk`s joined), for `AcpToolShape.refusalIn` */
   answer: string
+  /** The person denied a card of this turn */
+  denied: boolean
 }
 
 /** While a command runs, how often its process tree is noted (`AgentProcess.noteTree`): a shell it starts may be late */
@@ -549,7 +551,7 @@ class AcpWire implements ToolWire {
   }
 
   startTurn(input: TurnInput, core: RunningTurn): void {
-    const turn: Turn = { core, input, sent: false, cancelResent: false, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, answer: '' }
+    const turn: Turn = { core, input, sent: false, cancelResent: false, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, answer: '', denied: false }
     this.turn = turn
     // `session/prompt` has no earlier answer: the write is the nearest the agent says it took the input (§2.3)
     this.io.inputAccepted(input.id)
@@ -609,13 +611,15 @@ class AcpWire implements ToolWire {
     // A refusal said as the answer itself, with a finished turn and no error (`AcpToolShape.refusalIn`)
     const said = !turn.refusal && result.stopReason === 'end_turn' && !turn.core.stopAsked ? this.deps.shape?.refusalIn?.(turn.answer) : null
     if (said) turn.refusal = `${this.label}'s model refused the turn: ${said}`
-    turn.core.end(turn.refusal ? this.refusedEnding(turn.refusal) : this.endingOf(result), () => this.endEvents(result, turn))
+    turn.core.end(turn.refusal ? this.refusedEnding(turn.refusal) : this.endingOf(result, turn), () => this.endEvents(result, turn))
   }
 
-  private endingOf(result: PromptResult): TurnEnding {
+  private endingOf(result: PromptResult, turn: Turn): TurnEnding {
     switch (result.stopReason) {
       case 'cancelled':
-        return { how: 'interrupted' }
+        // A tool may end the turn whose card the person denied (Grok 1.0.106, recording `approval`): with no Stop of ours, that
+        // is the turn's answer, finished, not an interruption
+        return turn.denied && !turn.core.stopAsked ? { how: 'complete' } : { how: 'interrupted' }
       case 'refusal':
         return { how: 'failed', error: { code: 'internal', message: `${this.label} refused to go on with this turn.`, retryable: true }, inputError: null }
       case 'max_tokens':
@@ -909,6 +913,7 @@ class AcpWire implements ToolWire {
     const option = pick(card.options, decision === 'deny' ? 'reject_once' : 'allow_once')
     if (decision === 'deny' || !option) this.normalizer.refuse(card.callId)
     else this.allowedEdit(card.callId, card.edit)
+    if (decision === 'deny' && this.turn) this.turn.denied = true
     card.answer(option ? selected(option) : CANCELLED)
     this.emit({ type: 'approval_resolved', sessionId: this.sessionId, requestId, decision })
     return true
