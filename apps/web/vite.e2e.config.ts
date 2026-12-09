@@ -19,6 +19,8 @@ export default mergeConfig(
   {
     plugins: [tailwind({ optimize: false })],
     build: {
+      // The project's own folder (E2E_WEB_OUT, from the suite's config), which `vite preview` serves too
+      outDir: process.env.E2E_WEB_OUT,
       minify: false,
       cssMinify: false,
       rolldownOptions: { input: Object.fromEntries(pages.map((f) => [f.slice(0, -'.html'.length), `${folder}${f}`])) },

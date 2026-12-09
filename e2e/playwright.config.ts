@@ -86,12 +86,14 @@ process.env.E2E_WEB_BUILDS ??= join(tmpdir(), `centralu-e2e-web-${process.pid}-$
  * `import.meta.env.DEV` and React's own checks stay as they were. Each project bakes its token and host address in (its
  * `env`), so each builds its own. The command is one argument to the keeper, which starts it again whole when it dies.
  */
-const BUILD_ENV = { NODE_ENV: 'development' }
-const BUILT = (project: string, url: string) => {
-  const out = join(process.env.E2E_WEB_BUILDS!, project)
+const BUILT = (project: string, url: string, env: Record<string, string> = {}) => {
   const vite = 'pnpm --filter @cc/web exec vite'
   const config = '--config vite.e2e.config.ts'
-  return `${SERVE(url)} "${vite} build ${config} --outDir \\"${out}\\" --emptyOutDir --logLevel warn && ${vite} preview ${config} --outDir \\"${out}\\" --host 127.0.0.1 --port ${new URL(url).port} --strictPort"`
+  return {
+    command: `${SERVE(url)} "${vite} build ${config} --emptyOutDir --logLevel warn && ${vite} preview ${config} --host 127.0.0.1 --port ${new URL(url).port} --strictPort"`,
+    // The build's folder (apps/web/vite.e2e.config.ts reads it), outside the command: no shell reads the path
+    env: { NODE_ENV: 'development', E2E_WEB_OUT: join(process.env.E2E_WEB_BUILDS!, project), ...env },
+  }
 }
 
 const replayPart = e2eReplayPart()
@@ -113,11 +115,10 @@ const servers: [project: string, server: WebServer][] = [
   [
     'app',
     {
-      command: BUILT('app', MAIN_URL),
-      url: MAIN_URL,
-      env: BUILD_ENV,
       // Every checkout's `pnpm dev` listens there too: `pnpm e2e` (tooling/with-e2e-lock.ts) says to reuse it only when it
       // serves this checkout, outside CI, and refuses any other (#2451). Unset, as for Playwright started by hand: never
+      ...BUILT('app', MAIN_URL),
+      url: MAIN_URL,
       reuseExistingServer: process.env[REUSE_ENV] === 'true',
       timeout: 60000,
     },
@@ -125,11 +126,10 @@ const servers: [project: string, server: WebServer][] = [
   [
     'startup',
     {
-      command: BUILT('startup', STARTUP_URL),
-      url: STARTUP_URL,
       // An empty value makes bootstrap treat it as 'absent' — this way even a person who has
       // exported a token in their shell gets the same test
-      env: { ...BUILD_ENV, VITE_HOST_TOKEN: '' },
+      ...BUILT('startup', STARTUP_URL, { VITE_HOST_TOKEN: '' }),
+      url: STARTUP_URL,
       reuseExistingServer: false,
       timeout: 60000,
     },
@@ -137,10 +137,9 @@ const servers: [project: string, server: WebServer][] = [
   [
     'recovery',
     {
-      command: BUILT('recovery', RECOVERY_URL),
-      url: RECOVERY_URL,
       // Must match RECOVERY_TOKEN and RECOVERY_RELAY_PORT in e2e/fixtures/real-host.ts
-      env: { ...BUILD_ENV, VITE_HOST_TOKEN: 'e2e-recovery-token', VITE_HOST_URL: 'ws://127.0.0.1:5178' },
+      ...BUILT('recovery', RECOVERY_URL, { VITE_HOST_TOKEN: 'e2e-recovery-token', VITE_HOST_URL: 'ws://127.0.0.1:5178' }),
+      url: RECOVERY_URL,
       reuseExistingServer: false,
       timeout: 60000,
     },
@@ -148,10 +147,9 @@ const servers: [project: string, server: WebServer][] = [
   [
     'linked',
     {
-      command: BUILT('linked', LINKED_URL),
-      url: LINKED_URL,
       // Must match LINKED_TOKEN and LINKED_RELAY_PORT in e2e/fixtures/linked-hosts.ts
-      env: { ...BUILD_ENV, VITE_HOST_TOKEN: 'e2e-linked-token', VITE_HOST_URL: 'ws://127.0.0.1:5180' },
+      ...BUILT('linked', LINKED_URL, { VITE_HOST_TOKEN: 'e2e-linked-token', VITE_HOST_URL: 'ws://127.0.0.1:5180' }),
+      url: LINKED_URL,
       reuseExistingServer: false,
       timeout: 60000,
     },
@@ -159,10 +157,9 @@ const servers: [project: string, server: WebServer][] = [
   [
     'replay',
     {
-      command: BUILT('replay', REPLAY_URL),
-      url: REPLAY_URL,
       // Must match REPLAY_TOKEN and REPLAY_RELAY_PORT in e2e/fixtures/replay-host.ts
-      env: { ...BUILD_ENV, VITE_HOST_TOKEN: 'e2e-replay-token', VITE_HOST_URL: 'ws://127.0.0.1:5182' },
+      ...BUILT('replay', REPLAY_URL, { VITE_HOST_TOKEN: 'e2e-replay-token', VITE_HOST_URL: 'ws://127.0.0.1:5182' }),
+      url: REPLAY_URL,
       reuseExistingServer: false,
       timeout: 60000,
     },
