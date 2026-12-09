@@ -2,6 +2,7 @@ import { expect, test, type FrameLocator, type Locator, type Page } from '@playw
 import { THEME_PRESETS } from '../../packages/ui/src/app/theme.js'
 import { fixtureViewHtml, startFixtureHost, type FixtureHost } from './app-views.js'
 import { expectCoveredInSight, expectFrameTakesPointer, expectOutOfSight, hiddenAround, dragRow, newSession } from './project-screen.js'
+import { openMock } from './mock-page.js'
 
 /**
  * Apps on the grid (#288): an app's sidebar row dropped on the grid stands there as a panel, moves and leaves like a
@@ -213,7 +214,7 @@ export function gridAppTests(): void {
 
     /** A trusted project `alpha` with the slider app in it, and one session; returns the project and the session */
     async function alphaWithSlider(page: Page): Promise<{ pid: string; s: string }> {
-      await page.goto('/?mock=1')
+      await openMock(page)
       await useFixtureViews(page)
       await page.evaluate(() => ((window as any).__mock.nextPickedDirectory = '/tmp/alpha'))
       await page.getByTestId('add-project').click()
@@ -227,7 +228,7 @@ export function gridAppTests(): void {
     }
 
     test('a project that is an app (#1141) is dragged onto the grid by its own line, as an app row is', async ({ page }) => {
-      await page.goto('/?mock=1')
+      await openMock(page)
       await useFixtureViews(page)
       await page.evaluate(() => ((window as any).__mock.nextPickedDirectory = '/tmp/alpha'))
       await page.getByTestId('add-project').click()
@@ -397,7 +398,7 @@ export function gridAppTests(): void {
     test('an untrusted app and an invalid one say why in their panels instead of a blank frame, and open nothing', async ({
       page,
     }) => {
-      await page.goto('/?mock=1')
+      await openMock(page)
       await useFixtureViews(page)
       await page.evaluate(() => ((window as any).__mock.nextPickedDirectory = '/tmp/alpha'))
       await page.getByTestId('add-project').click()

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup } from './control.js'
 import { openSessionDialog, startSession } from './new-session.js'
+import { openMock } from './mock-page.js'
 
 /**
  * A tool's setup line and the top bar's signed-out donuts (#59, owner 2026-10-27): Antigravity's Install and Sign in inside
@@ -404,7 +405,7 @@ export function toolSetupTests(): void {
       // Any tool can be the Assistant (#2712), one that cannot keep a project's files out included: its card holds its own
       // Install or Sign in, as on the new-session dialog, and is picked once it is ready
       test(`the first-run card of Antigravity (${name}) is not refused: ${action ? `its ${action} is in the card` : 'it can be picked'}`, async ({ page }) => {
-        await page.goto('/?mock=1')
+        await openMock(page)
         await expect(page.getByTestId('intro')).toBeVisible()
         await page.evaluate((t) => {
           const m = (window as unknown as MockWindow).__mock

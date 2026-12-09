@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { setup, newSession, pickSetting, emitEvent, dropFile, seedLongChat, distanceFromBottom, nextFrames } from './fixtures/control.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * The control loop's scenarios on the grid: adding and arranging panels, their composers, drafts and answering look. Moved out of control-loop.spec.ts by subject (#845); the
@@ -707,7 +708,7 @@ test('Closing and restarting from the grid returns to the grid', async ({ page }
 
   // Restart — only the snapshot survives. The intro screen does not come back (introSeen also
   // lives in the snapshot)
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('add-project')).toBeVisible()
   await expect(page.getByTestId('intro')).toHaveCount(0)
   await page.evaluate((p: string) => {

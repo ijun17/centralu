@@ -1,6 +1,7 @@
 import { expect, test, type FrameLocator, type Locator, type Page } from '@playwright/test'
 import { fixtureViewHtml, startFixtureHost, type FixtureHost } from './app-views.js'
 import { newSession as controlNewSession, setup as controlSetup } from './control.js'
+import { openMock } from './mock-page.js'
 
 /**
  * Helpers for the project screen's scenarios (#203), and the scenarios that run in two engines.
@@ -418,7 +419,7 @@ export function appPanelTests(): void {
           runId: `run-${instanceId}`,
         }
       })
-      await page.goto('/?mock=1')
+      await openMock(page)
       await page.evaluate(() => {
         const w = window as any
         w.__mock.viewFrameProvider = (a: string, i: string, o: unknown) => w.__viewFrame(a, i, o)

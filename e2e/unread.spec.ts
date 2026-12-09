@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { startSession } from './fixtures/new-session.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * Unread reflects only what the person actually saw (#161) — real UI on a mock platform.
@@ -19,7 +20,7 @@ test('an answer that finishes while the app is behind another window does not be
   test.setTimeout(30000)
   // The page's timers run on a clock the test can move, so "3 seconds went by" is something the test makes happen
   await page.clock.install()
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.evaluate(() => ((window as any).__mock.nextPickedDirectory = '/tmp/alpha'))
   await page.getByTestId('add-project').click()
   await startSession(page, 'alpha')

@@ -18,6 +18,7 @@ import { HostServer } from '../packages/agent-host/src/transport/server.js'
 import { OriginPorts } from '../packages/agent-host/src/apps/origin-ports.js'
 import { ViewHost } from '../packages/agent-host/src/apps/view-host.js'
 import { startSession } from './fixtures/new-session.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * The refresh loop of an open view (M4 B-5 regression) — reconstructed exactly as it was measured.
@@ -201,7 +202,7 @@ test.afterEach(async () => {
 
 /** One trusted project and one session in it — left with the session visible */
 async function projectAndSession(page: Page): Promise<{ pid: string; sid: string }> {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.evaluate(() => ((window as any).__mock.nextPickedDirectory = '/tmp/alpha'))
   await page.getByTestId('add-project').click()
   await page.getByTestId('trust-ask-yes-alpha').click()

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * Settings' switches and remembered grants (#850 item 12, `SettingToggle`, `GrantList`): a switch whose change is
@@ -6,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
  */
 
 async function openSettings(page: Page, tab: string) {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro')).toBeVisible()
   await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
   await page.getByTestId(`settings-tab-${tab}`).click()
@@ -38,7 +39,7 @@ test('the background switch takes no second click while its change is saving', a
 test('a rule that cannot be deleted says so and stays listed', async ({ page }) => {
   const unhandled: string[] = []
   page.on('pageerror', (e) => unhandled.push(e.message))
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro')).toBeVisible()
   await page.evaluate(() => {
     const m = (window as any).__mock

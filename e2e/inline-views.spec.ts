@@ -1,6 +1,7 @@
 import { expect, test, type FrameLocator, type Locator, type Page } from '@playwright/test'
 import { fixtureViewHtml, startFixtureHost, type FixtureHost } from './fixtures/app-views.js'
 import { startSession } from './fixtures/new-session.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * App views inline in a conversation (M4 B-1) — real UI on a mock platform, a real ViewHost, and
@@ -72,7 +73,7 @@ test.beforeEach(async ({ page }) => {
   })
   // Reopen also opens a new instance on the same ViewHost — the input and result are what the mock held onto, the way the host would
   await page.exposeFunction('__openInline', (appId: string, projectId: string | null) => fx.open({ projectId, appId }, `ui://${appId}/main`))
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.evaluate(() => {
     const w = window as any
     w.__mock.viewFrameProvider = (a: string, i: string, o: unknown) => w.__viewFrame(a, i, o)

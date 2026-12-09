@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { openSessionDialog, startSession, trustProjects } from './new-session.js'
+import { openMock } from './mock-page.js'
 
 /**
  * Meets the M1 Phase 5 completion criteria. Drives the UI with the mock platform (?mock).
@@ -12,7 +13,7 @@ import { openSessionDialog, startSession, trustProjects } from './new-session.js
  * none in an untrusted project (#2643). `trusted: false` leaves them as a new folder is, for a case about that.
  */
 export async function setup(page: Page, opts: { projects?: string[]; trusted?: boolean } = {}) {
-  await page.goto('/?mock=1')
+  await openMock(page)
   // On first run the intro screen comes first (#63). Its card and the folder pickers are control-first-run.spec.ts's
   // subject (and add-project's in the specs that click it); here they are setup, so what they leave is made through the
   // store's own actions, the ones their buttons call: the Assistant's tool chosen, then each folder added as a project

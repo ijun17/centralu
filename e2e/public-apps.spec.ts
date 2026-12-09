@@ -7,6 +7,7 @@ import {
   type ToolResult,
 } from './fixtures/public-apps.js'
 import { startSession } from './fixtures/new-session.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * Compatibility: public MCP Apps built for other hosts render inline, unmodified (M4 F-3).
@@ -71,7 +72,7 @@ test.beforeEach(async ({ page }) => {
     (appId: string, tool: string, args: Record<string, unknown>, from: { projectId?: string | null }) =>
       fx.callAsView({ appId, projectId: from?.projectId ?? null }, tool, args),
   )
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.evaluate(() => {
     const w = window as any
     w.__mock.viewFrameProvider = (a: string, i: string, o: unknown) => w.__viewFrame(a, i, o)

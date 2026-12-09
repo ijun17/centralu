@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './fixtures/project-screen.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * Idle sessions put to sleep by the host (#568), on the mock platform: the host's `session_live` event is what the
@@ -147,7 +148,7 @@ test('a session kept awake by a /loop wake-up says why on its background mark', 
 })
 
 test('"Put idle sessions to sleep after" is 15 minutes by default, and saves through the host', async ({ page }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro')).toBeVisible()
   await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
   await page.getByTestId('settings-tab-background').click()

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { trustProjects } from './fixtures/new-session.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * The Assistant's project cards (#515, #82): create_project and add_project raise a card in the approval slot, and
@@ -9,7 +10,7 @@ import { trustProjects } from './fixtures/new-session.js'
  */
 
 async function start(page: Page) {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.getByTestId('intro-card-claude').click()
   await expect(page.getByTestId('assistant-suggestions')).toBeVisible()
 }

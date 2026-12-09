@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { setup } from './fixtures/control.js'
 import { openSessionDialog } from './fixtures/new-session.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * The control loop's scenarios on the first run: the intro screen, its tool cards, and registering the first project. Moved out of control-loop.spec.ts by subject (#845); the
@@ -38,7 +39,7 @@ test('Canceling the folder picker registers nothing', async ({ page }) => {
 test('First run: intro screen -> pick a card -> empty assistant conversation (no session yet)', async ({
   page,
 }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro')).toBeVisible()
   // What the app is remains the first sentence, and the Assistant's role stands out clearly
   // One line is all there is — what this screen sells is just "there is someone to talk to"
@@ -64,7 +65,7 @@ test('First run: intro screen -> pick a card -> empty assistant conversation (no
 test('Clicking a suggested question sends it immediately — only then is the Assistant born (#63 lazy startup)', async ({
   page,
 }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro')).toBeVisible()
   await page.getByTestId('intro-card-codex').click()
   await expect(page.getByTestId('assistant-suggestions')).toBeVisible()
@@ -87,7 +88,7 @@ test('Clicking a suggested question sends it immediately — only then is the As
 test('A project can be created from the intro screen too — the sidebar appears alongside it (#63)', async ({
   page,
 }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro')).toBeVisible()
 
   // Without picking a tool card, register right from where the intro was being read
@@ -113,7 +114,7 @@ test('A project can be created from the intro screen too — the sidebar appears
  * conversation".
  */
 test('The intro can be skipped — the grid button actually works (#63)', async ({ page }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro')).toBeVisible()
 
   // Go to the grid without picking a tool card
@@ -130,7 +131,7 @@ test('The intro can be skipped — the grid button actually works (#63)', async 
 test('First-run escape hatch: does not force a conversation — picking a folder leads into creating a session', async ({
   page,
 }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.getByTestId('intro-card-claude').click()
   await page.evaluate(() => {
     ;(window as any).__mock.nextPickedDirectory = '/tmp/alpha'
@@ -151,7 +152,7 @@ test('First-run escape hatch: does not force a conversation — picking a folder
 test('Intro screen: the card doubles as the tool-detection display — "not installed" and "not logged in" get different remedies (E-1)', async ({
   page,
 }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.evaluate(() => {
     const m = (window as any).__mock
     // Keep the mock's tool description (name, display name, install/login commands) as is, only
@@ -178,7 +179,7 @@ test('Intro screen: the card doubles as the tool-detection display — "not inst
 test('Intro screen: does not block when only one tool is ready — proceed through that card (#11)', async ({
   page,
 }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.evaluate(() => {
     const m = (window as any).__mock
     const as = (name: string, s: object) => ({ ...m.detected.find((t: any) => t.name === name), ...s })

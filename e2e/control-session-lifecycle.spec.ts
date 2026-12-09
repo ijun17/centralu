@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { tokenColor } from './fixtures/tokens.js'
 import { setup, newSession, pickSetting, unstar } from './fixtures/control.js'
 import { openSessionDialog, startSession } from './fixtures/new-session.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * The control loop's scenarios on a session from creation to deletion: names, waking, restarts, handoff, disconnects and the palette. Moved out of control-loop.spec.ts by subject (#845); the
@@ -479,7 +480,7 @@ test('Startup works even when attaching after the host is already ready (regress
   page,
 }) => {
   // The mock platform is ready instantly, so this only checks that the screen appears even if attach is late
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro')).toBeVisible({ timeout: 5000 })
   // It must not be the "could not start" failure screen
   await expect(page.getByText('Could not start the agent host')).toHaveCount(0)

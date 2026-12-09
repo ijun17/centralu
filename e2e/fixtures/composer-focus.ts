@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { fixtureViewHtml, startFixtureHost, type FixtureHost } from './app-views.js'
 import { slider, setApps } from './grid-apps.js'
 import { newSession, setup } from './project-screen.js'
+import { openMock } from './mock-page.js'
 
 /**
  * The keyboard stays with the composer (#115: "the composer sometimes stops accepting keystrokes").
@@ -125,7 +126,7 @@ export function composerFocusTests(): void {
             runId: `run-${instanceId}`,
           }
         })
-        await page.goto('/?mock=1')
+        await openMock(page)
         await page.evaluate(() => {
           const w = window as any
           w.__mock.viewFrameProvider = (a: string, i: string, o: unknown) => w.__viewFrame(a, i, o)

@@ -1,6 +1,7 @@
 import { expect, test, type FrameLocator, type Locator, type Page } from '@playwright/test'
 import { appScreenHtml, startFixtureHost, type FixtureHost } from './app-views.js'
 import { newSession } from './project-screen.js'
+import { openMock } from './mock-page.js'
 
 /**
  * An item dragged out of an app view into a session's composer (#308), run in Chromium (app-drag.spec.ts) and in
@@ -124,7 +125,7 @@ export function appDragTests(): void {
 
     /** Projects alpha (with the board) and beta, a session in each, and the grid: alpha's session, beta's, the board */
     async function boardBesideSessions(page: Page): Promise<{ pid: string; alpha: string; beta: string }> {
-      await page.goto('/?mock=1')
+      await openMock(page)
       await page.evaluate((state) => {
         const w = window as any
         w.__mock.viewFrameProvider = (a: string, i: string, o: unknown) => w.__viewFrame(a, i, o)

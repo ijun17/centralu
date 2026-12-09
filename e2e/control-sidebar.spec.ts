@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { tokenColor } from './fixtures/tokens.js'
 import { setup, newSession, injectApproval, emitEvent } from './fixtures/control.js'
 import { entrancesOver } from './fixtures/motion.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * The control loop's scenarios on the sidebar: projects and session rows, folding, menus, renaming and reordering. Moved out of control-loop.spec.ts by subject (#845); the
@@ -239,7 +240,7 @@ test('Sidebar: folding survives a restart (#205)', async ({ page }) => {
     if (await page.getByTestId('new-session-dialog').isVisible()) await page.keyboard.press('Escape')
     return page.evaluate(() => Object.keys((window as any).__store.getState().projects)[0] as string)
   }
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.getByTestId('grid-button').click()
   const id = await register()
 

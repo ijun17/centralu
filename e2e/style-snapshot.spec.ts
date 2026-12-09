@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { openSessionDialog } from './fixtures/new-session.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * A record of every colour and type metric the main screens paint, for changes that must not move
@@ -201,7 +202,7 @@ async function openSession(page: Page, name: string): Promise<void> {
 }
 
 test('first-run intro', async ({ page }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro-role')).toBeVisible()
   await snapshot(page, 'intro')
 })
