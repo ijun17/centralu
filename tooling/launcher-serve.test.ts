@@ -2561,6 +2561,8 @@ describe('a host that works on its store before it answers (#2334)', () => {
     const looks = vi.spyOn(process, 'kill')
     const looked = () => looks.mock.calls.filter(([p, s]) => p === pid && s === 0).length
     const hubStop = stop({ CENTRALU_STOP_BY: 'hub', CENTRALU_STOP_FOR: 'update' }).then((r) => ((ended = true), r))
+    // The grace runs from the stop's first look at the folder held
+    await vi.waitFor(() => expect(looked()).toBeGreaterThan(0), { timeout: 10_000 * SLOW })
     pastTheGrace()
     // Three looks past the grace: a start counted as one that hung would have its host ended by now
     const before = looked()
