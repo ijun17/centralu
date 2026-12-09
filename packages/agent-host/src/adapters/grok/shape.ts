@@ -5,11 +5,13 @@ import type { ToolCallFields } from '../acp/wire.js'
 import { centraluToolOfName } from '@cc/protocol'
 
 const GrokTool = z.looseObject({ _meta: z.looseObject({ 'x.ai/tool': z.looseObject({ kind: z.string() }) }) })
+const McpAnswer = z.looseObject({ output: z.looseObject({ OkayOutput: z.string() }) })
 
 /**
  * A Grok call in the shape the core reads (`AcpToolShape.readCall`), measured on 1.0.106: its first `tool_call` names the
- * kind only in its own `_meta` and its file only in its input (`file_path`, `target_file`), and a command's result says
- * `exit_code`, where the core reads ACP's `kind`, `locations` and `exitCode`
+ * kind only in its own `_meta` and its file only in its input (`file_path`, `target_file`), a command's result says
+ * `exit_code`, and an MCP tool's answer is only in `output.OkayOutput`, where the core reads ACP's `kind`, `locations`,
+ * `exitCode` and a text `output`
  */
 export function readGrokCall(call: ToolCallFields): Partial<ToolCallFields> {
   const out: Partial<ToolCallFields> = {}
@@ -22,6 +24,8 @@ export function readGrokCall(call: ToolCallFields): Partial<ToolCallFields> {
   if (!call.locations?.length && file) out.locations = [{ path: file }]
   const output = asObj(call.rawOutput)
   if (typeof output.exit_code === 'number') out.rawOutput = { ...output, exitCode: output.exit_code }
+  const answer = McpAnswer.safeParse(call.rawOutput)
+  if (answer.success) out.rawOutput = { ...output, output: answer.data.output.OkayOutput }
   return out
 }
 

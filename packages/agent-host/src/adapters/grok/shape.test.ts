@@ -29,4 +29,10 @@ describe("Grok's calls read in the core's shape", () => {
     expect(readGrokCall(ended).rawOutput).toEqual({ type: 'Bash', exit_code: 3, exitCode: 3 })
     expect(readGrokCall(ToolCallFields.parse({ toolCallId: 'c', rawOutput: { type: 'Bash' } })).rawOutput).toBeUndefined()
   })
+
+  it("reads an MCP tool's answer as the call's output (recording `centralu-mail`), and leaves another output alone", () => {
+    const answered = ToolCallFields.parse({ toolCallId: 'c', status: 'completed', rawOutput: { type: 'MCP', tool_name: 'mail', output: { OkayOutput: 'Sent.' } } })
+    expect(readGrokCall(answered).rawOutput).toMatchObject({ type: 'MCP', output: 'Sent.' })
+    expect(readGrokCall(ToolCallFields.parse({ toolCallId: 'c', rawOutput: { type: 'MCP', output: 'plain' } })).rawOutput).toBeUndefined()
+  })
 })
