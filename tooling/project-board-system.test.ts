@@ -1,5 +1,5 @@
 import { mkdtempSync, realpathSync } from 'node:fs'
-import { setTimeout as sleep } from 'node:timers/promises'
+import type { ChildProcess } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +20,9 @@ const SYSTEM = new URL('../.centralu/apps/project-board/system.mjs', import.meta
 type ExecFile = (file: string, args: string[], options: Record<string, unknown>, callback: (error: (Error & { code?: unknown }) | null, stdout: string, stderr: string) => void) => { stdin: { on(e: string, f: () => void): unknown; end(s?: string): void } }
 type Failure = Error & { code?: unknown; killed?: boolean; timedOut?: boolean; aborted?: boolean; stdout: string; stderr: string }
 type RunOptions = { timeoutMs?: number; input?: string; maxBuffer?: number; stderrTail?: number; tree?: boolean; signal?: AbortSignal }
-type System = { execFile: ExecFile; runProgram(file: string, args: string[], options?: RunOptions): Promise<{ stdout: string; stderr: string }> }
+type System = { execFile: ExecFile; runProgram(file: string, args: string[], options?: RunOptions): Promise<{ stdout: string; stderr: string }> & { child: ChildProcess } }
+/** Once the child of a run has written its first output: it is up, and what it starts is started */
+const wrote = (run: { child: ChildProcess }) => new Promise((resolve) => run.child.stdout?.once('data', resolve))
 type Gh = (args: string[], call: { input?: string | null; cwd?: string; env?: Record<string, string> }) => { code: number; stdout: string; stderr: string }
 
 /** system.mjs as the app loads it, with `env` set while it is read (it reads PROJECT_BOARD_FAKE_PROGRAMS then) */
@@ -247,8 +249,9 @@ describe("the board app's runProgram", { timeout: 60_000 * SLOW }, () => {
     expect(timedOut.timedOut).toBe(true)
     await grandchild(timedOut.stdout)
     const controller = new AbortController()
-    const run = failureOf(sys.runProgram(NODE, ['-e', parent], { tree: true, signal: controller.signal }))
-    await sleep(2000 * SLOW)
+    const started = sys.runProgram(NODE, ['-e', parent], { tree: true, signal: controller.signal })
+    const run = failureOf(started)
+    await wrote(started)
     controller.abort()
     const aborted = await run
     expect([aborted.aborted, aborted.killed, aborted.timedOut]).toEqual([true, true, undefined])
@@ -297,8 +300,9 @@ describe("the board app's runProgram", { timeout: 60_000 * SLOW }, () => {
     const timedOut = await failureOf(sys.runProgram(NODE, ['-e', trap], { timeoutMs: 2000 * SLOW }))
     expect([timedOut.timedOut, timedOut.killed]).toEqual([true, true])
     const controller = new AbortController()
-    const run = failureOf(sys.runProgram(NODE, ['-e', trap], { signal: controller.signal }))
-    await sleep(2000 * SLOW)
+    const started = sys.runProgram(NODE, ['-e', trap], { signal: controller.signal })
+    const run = failureOf(started)
+    await wrote(started)
     controller.abort()
     expect((await run).aborted).toBe(true)
   })
@@ -306,8 +310,9 @@ describe("the board app's runProgram", { timeout: 60_000 * SLOW }, () => {
   it.skipIf(process.platform !== 'win32')('ends the child alone, and throws nothing, when taskkill cannot be started', async () => {
     const sys = await system()
     const controller = new AbortController()
-    const run = failureOf(sys.runProgram(NODE, ['-e', 'setInterval(() => {}, 1000)'], { tree: true, signal: controller.signal }))
-    await sleep(1500 * SLOW)
+    const started = sys.runProgram(NODE, ['-e', 'process.stdout.write("up"); setInterval(() => {}, 1000)'], { tree: true, signal: controller.signal })
+    const run = failureOf(started)
+    await wrote(started)
     vi.stubEnv('SystemRoot', join(tmpdir(), 'cc-no-system-root'))
     controller.abort()
     expect((await run).aborted).toBe(true)
