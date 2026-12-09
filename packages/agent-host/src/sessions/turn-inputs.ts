@@ -63,14 +63,8 @@ export class TurnInputs {
     const m = this.host.meta.get(sessionId)
 
     // A card the host raised (#371) — the adapter has never heard of this card, so it is resolved right here
-    if (this.host.hostCards.answerHostAsk(sessionId, requestId, decision)) {
-      // The agent is still inside that tool call: with no other pending question, it is working again
-      const after = this.host.meta.get(sessionId)
-      if (after?.state === 'waiting_approval' && !after.pendingApproval && after.pendingQuestions.length === 0) {
-        this.host.events.onEvent({ type: 'state_change', sessionId, state: 'working' })
-      }
-      return
-    }
+    // Its `approval_resolved` moves the session on (`stepSessionState`): back to work, or to the other card still open
+    if (this.host.hostCards.answerHostAsk(sessionId, requestId, decision)) return
 
     /*
      * No rule is recorded unless the answer landed: a command that never ran must not pass silently next time as 'always allow'.
