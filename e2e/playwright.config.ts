@@ -70,7 +70,7 @@ const BROWSER = ENGINE === 'webkit' ? 'webkit' : 'chromium'
 const WEBKIT_TWIN = /-webkit\.spec\.ts/
 const WEBKIT_ONLY = /grid-ring\.spec\.ts/
 /**
- * Every dev server runs under scripts/e2e-web-server.mjs (#651): Playwright starts a `webServer` once, so a vite
+ * Every web server runs under scripts/e2e-web-server.mjs (#651): Playwright starts a `webServer` once, so a vite
  * that died mid-run (a V8 abort under Node 26.9) failed every later test with ERR_CONNECTION_RESET. The script
  * says that it died and how, and starts it again. A `webServer` command runs in this file's folder.
  */
@@ -91,7 +91,7 @@ const BUILT = (project: string, url: string) => {
   const out = join(process.env.E2E_WEB_BUILDS!, project)
   const vite = 'pnpm --filter @cc/web exec vite'
   const config = '--config vite.e2e.config.ts'
-  return `${SERVE(url)} "${vite} build ${config} --outDir ${out} --emptyOutDir --logLevel warn && ${vite} preview ${config} --outDir ${out} --host 127.0.0.1 --port ${new URL(url).port} --strictPort"`
+  return `${SERVE(url)} "${vite} build ${config} --outDir \\"${out}\\" --emptyOutDir --logLevel warn && ${vite} preview ${config} --outDir \\"${out}\\" --host 127.0.0.1 --port ${new URL(url).port} --strictPort"`
 }
 
 const replayPart = e2eReplayPart()
@@ -107,7 +107,7 @@ const projects = [
   { name: 'linked', testMatch: LINKED_SPEC, testIgnore: leftOut, use: { baseURL: LINKED_URL }, workers: 1 },
 ].filter((p) => (replayPart === 'only' ? p.name === 'replay' : replayPart === 'skip' ? p.name !== 'replay' : true))
 
-/** Each dev server, by the project whose `baseURL` it serves */
+/** Each web server, by the project whose `baseURL` it serves */
 type WebServer = Exclude<NonNullable<PlaywrightTestConfig['webServer']>, readonly unknown[]>
 const servers: [project: string, server: WebServer][] = [
   [
@@ -190,7 +190,7 @@ export default defineConfig({
   reporter: [['list'], ['./flaky-report.ts']],
   // The engine's first page on a machine is slow (WebKit builds its caches): opened here, not in a test (warm-engine.ts)
   globalSetup: './warm-engine.ts',
-  // A dev server that died and was started again is said as a warning, even in a green run (#651)
+  // A web server that died and was started again is said as a warning, even in a green run (#651)
   globalTeardown: './web-server-report.ts',
   use: { baseURL: MAIN_URL, trace: 'off', browserName: BROWSER },
   projects,
