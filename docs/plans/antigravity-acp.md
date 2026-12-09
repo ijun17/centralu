@@ -19,7 +19,7 @@ it did then.
 | Antigravity runs as Google's ACP agent on Centralu's ACP adapter, not `agy -p` with a `PreToolUse` hook (owner 2026-10-27) | The hook path is fail-open: an empty hook answer allows, the hook file is writable by the agent's own commands, and command rules depend on parsing shell text. Over ACP an unanswered, cancelled or unknown answer denies (spike §5), turns, cancel and resume are the ACP core's, and Windows has an official build |
 | Sign-in happens inside Centralu (owner 2026-10-27) | The agent has no terminal sign-in; it signs in through ACP `authenticate` with a browser and a loopback redirect. Its state folder is Centralu's own, so a CLI sign-in does not carry over; sharing the CLI's folder would bring the person's global hooks and MCP servers in |
 | Antigravity runs as Google ships it: Centralu does not reach into the agent's internals (owner 2026-10-28, [#59](https://github.com/ijun17/centralu/issues/59#issuecomment-6461617566)) | The rule every other tool follows (Cursor writes files without asking, and Centralu adjusts what it offers rather than stopping it). No token store is forced, no built-in tool is switched off, no client read is offered, and no request is refused for the path it names (§4.2) |
-| The sign-in action sits where the "needs a login" line is; the header donut shows a tool installed but signed out (owner 2026-10-27, both, wording on screenshots) | One shared piece (§12). It ships in the new-session dialog and the empty session's tool capsule only for this beta: the first-run card and the new-app dialog show the refusal reason instead, until Antigravity can take role text (owner, 2026-10-28). The host side gives the state and the actions; the screens are drawn in the stacked pull request |
+| The sign-in action sits where the "needs a login" line is; the header donut shows a tool installed but signed out (owner 2026-10-27, both, wording on screenshots) | One shared piece (§12). It ships in the new-session dialog and the empty session's tool capsule only for this beta: the first-run card and the new-app dialog show the refusal reason instead, until Antigravity can take role text (owner, 2026-10-28). It takes it since #2712, and both show its setup line. The host side gives the state and the actions; the screens are drawn in the stacked pull request |
 | The header shows a signed-out donut (a solid ring in the signal ink, no red; dashed since #1823) for **every** tool installed but signed out: Claude Code, Codex, Cursor, and OpenCode where its detection can tell (owner 2026-10-27) | Every tool reports one shape, `ToolStatus.setup` (§8); OpenCode reports `signIn: none` (its free models need no account, so it is never signed out) |
 | Install inside Centralu: one pinned version, sha256, atomic, progress, cancel (owner 2026-10-27) | §3 |
 | Centralu's tools (the MCP bridge) ship in this beta, at parity with Cursor and OpenCode (owner 2026-10-27, replacing "next beta") | §7 |
@@ -431,9 +431,10 @@ shell call. **(live)** That a Stop under Centralu ends a `sleep` the agent start
 
 ## 6. Capabilities
 
-`approvals`, `contextUsage: exact`, `resume`, every preset. Not offered yet: role text (`roleText: false`; the agent
-offers `_meta.antigravity.systemPrompt.append`, untried), untrusted projects (`keepsRepoFilesOut: false`: it reads the
-project's own instruction files, as the other ACP tools), the model and effort menus (the agent
+`approvals`, `contextUsage: exact`, `resume`, every preset, and role text through `_meta.antigravity.systemPrompt.append`,
+so it can be the Assistant or a coordinator (#2712). Not offered yet: untrusted projects (`keepsRepoFilesOut: false`: it
+reads the project's own instruction files, as the other ACP tools; a session that reads no setting files, the Assistant
+or a coordinator, is not refused, #2712), the model and effort menus (the agent
 offers `configOptions` `model` and `thinking_level`; `set_config_option` unmeasured), sleep, apps (`appAttachment`
 answers `failed`, as for every ACP tool).
 
@@ -586,7 +587,7 @@ CLI changed in the frames (#2048 has the ones that matter):
 ## 11. Open questions and follow-ups
 
 1. Role text through `_meta.antigravity.systemPrompt.append`, which would let Antigravity be the orchestrator or an
-   app's agent: measure, then decide.
+   app's agent: answered, it goes there and Antigravity can be the Assistant (#2712).
 2. The model and effort menus (`configOptions`): `set_config_option` unmeasured; does it persist like Cursor's?
 3. Forwarding the sign-in redirect for a linked machine (owner: follow-up).
 4. The other sign-in methods (`gemini-api-key`, `agent-platform`, `oauth-business`) take keys or project settings, not a
@@ -602,10 +603,10 @@ CLI changed in the frames (#2048 has the ones that matter):
 ## 12. The screens (#59, owner 2026-10-27)
 
 One piece, `ToolSetupLine` (`packages/ui/src/features/tools/`), draws a tool's setup where its "needs a login" line was:
-the new-session dialog's tool line and the empty session's tool capsule (below). The first-run orchestrator card and the new-app dialog use the same piece, but for
-Antigravity they show its refusal ("cannot take Centralu's role instructions yet…", `roleText: false`) and no Install
-or Sign in, as for Cursor and OpenCode; the setup there is separate future work, once Antigravity takes role text (owner,
-2026-10-28: this beta ships what the real host does). It reads the tool's `ToolStatus.setup`, with this computer's live `tool_setup`
+the new-session dialog's tool line and the empty session's tool capsule (below). The first-run Assistant card and the new-app dialog use the same piece, for
+Antigravity too since it takes role text (#2712); until then they showed its refusal ("cannot take Centralu's role
+instructions yet…", `roleText: false`) and no Install or Sign in (owner, 2026-10-28: that beta shipped what the real
+host did). It reads the tool's `ToolStatus.setup`, with this computer's live `tool_setup`
 events over it (`withLiveSetups`), so Start enables the moment a sign-in succeeds. `setupView` (`setupLine.ts`) is the one
 mapping from a setup to a line:
 
@@ -647,9 +648,9 @@ session's real tool and the picked one is undimmed, an ordinary ready tool; one 
 gone back and started talking meanwhile). Without this, before install the tool was reachable only from the
 command palette.
 
-**The first-run card.** Antigravity's card is a refused card, drawn as Cursor's and OpenCode's are: dimmed whole, with the
-refusal reason in the same type and no button, whether it is installed or not. (A managed tool the orchestrator can take
-would show the setup line there, dimmed only before install; the code keeps that path, no tool uses it yet.)
+**The first-run card.** Every tool can be the Assistant (#2712), so no card is refused for the role. Antigravity, a
+managed tool, shows its setup line there, dimmed only before install. A card refused for another reason is dimmed
+whole, with the refusal reason in the same type and no button.
 
 **Not eligible (owner 2026-10-28).** `failure.reason = ineligible` with `verifyUri` (Google's page): "Google needs to
 verify this account." with **Verify account** (opens the address in the browser) and **Sign in again**, both on one line.
