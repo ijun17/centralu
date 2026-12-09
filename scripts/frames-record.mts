@@ -219,9 +219,9 @@ function claudeFlags(spec: AgentSpawnSpec, settings: Scenario['settings'], confi
 }
 
 /**
- * Grok on the person's sign-in (its Grok home), or none for a signed-out scenario, in a home folder of its own: by default it also reads the person's Claude Code
- * and Cursor settings from the home folder (their hooks and MCP servers, `grok inspect`), which would run in the recording
- * and put their names in it
+ * Grok on the person's sign-in (their Grok home, whose own config it still reads), or none for a signed-out scenario, in a
+ * home folder of its own: by default it also reads the person's Claude Code and Cursor settings from the home folder (their
+ * hooks and MCP servers, `grok inspect`), which would run in the recording and put their names in it
  */
 function grokAway(spec: AgentSpawnSpec, data: string, signedOut: boolean): AgentSpawnSpec {
   const home = join(data, 'grok-run-home')

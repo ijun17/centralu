@@ -21,6 +21,7 @@ import { execText } from '../../os/exec.js'
 import { xdgDataFile } from '../../os.js'
 import { OPENCODE_AUTH_FILE } from './usage-contract.js'
 import { dataRoot } from '../../data-dir.js'
+import { keptFor } from '../../kernel/kept-for.js'
 
 /**
  * What OpenCode through ACP can keep (docs/plans/acp-adapter.md §7), measured on 1.19.4. Its `usage_update` is the
@@ -53,7 +54,6 @@ export type OpenCodeProfileDeps = {
 }
 
 export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
-  let known: { at: number; version: string | null } | null = null
   const localUsage = openCodeUsageReader(async (timeout) => {
     const l = findOpenCode()
     if (!l) throw new Error('OpenCode not found')
@@ -70,12 +70,9 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
   })
   const version =
     deps.version ??
-    (async (): Promise<string | null> => {
-      if (known && Date.now() - known.at < VERSION_FOR_MS) return known.version
+    keptFor(VERSION_FOR_MS, async (): Promise<string | null> => {
       const l = findOpenCode()
-      const v = l ? await execText(l.command, [...l.args, '--version'], { timeoutMs: 20_000 }).then((r) => r.stdout.trim() || null, () => null) : null
-      known = { at: Date.now(), version: v }
-      return v
+      return l ? await execText(l.command, [...l.args, '--version'], { timeoutMs: 20_000 }).then((r) => r.stdout.trim() || null, () => null) : null
     })
   const offered = offeredModels(realOs().paths.path.join(dataRoot(), 'acp-models', 'opencode.json'), version)
   return {

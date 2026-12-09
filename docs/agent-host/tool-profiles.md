@@ -307,9 +307,11 @@ empty: one channel, said once.
 | Codex | the thread's developer instructions (read at `thread/start` only, so a thread keeps the text it started with) |
 | Antigravity | `_meta.antigravity.systemPrompt.append` |
 | OpenCode, Cursor (ACP) | prepended to the first prompt of a new conversation: their ACP servers take no system prompt (measured: the model followed it 3 of 3) |
+| Grok Build (ACP) | `_meta.rules` on `session/new`, `session/load` and `session/resume`: its system prompt |
 
-The ACP tools still refuse the Assistant's role (`roleText: false`, `launchRefusal`): its lines would arrive as the
-person's words in the first prompt, not as the system's.
+OpenCode and Cursor still refuse the Assistant's role (`roleText: false`, `launchRefusal`): its lines would arrive as the
+person's words in the first prompt, not as the system's. Grok Build takes them as the system's, and is refused the role
+by the same check because it is not counted as keeping a project's files out (#2712).
 
 ## The centralu tool
 

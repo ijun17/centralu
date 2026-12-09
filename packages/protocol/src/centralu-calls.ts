@@ -13,6 +13,15 @@ export function mcpNameParts(name: string): { server: string; tool: string } | n
 }
 
 /**
+ * The tool of Centralu's own server a Claude name calls, else null: by the full server name, not a prefix, and none whose tool
+ * part holds `__`, as `mcp__centralu__pw__navigate` is a server named `centralu__pw` (measured, #93)
+ */
+export function centraluToolOfName(name: string): string | null {
+  const parts = mcpNameParts(name)
+  return parts?.server === RESERVED_NAME_PREFIX && !parts.tool.includes('__') ? parts.tool : null
+}
+
+/**
  * `app-<id>` is only a name's shape: a repository's `.mcp.json` or the person's CLI config may name a server
  * `app-notes`. So an adapter keeps an app's mark only for an attached app (`keepAttachedAppMarks`), and the screen
  * reads an unmarked `mcp__app-<id>__…` as an app's only for an app it knows.

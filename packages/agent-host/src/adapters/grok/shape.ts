@@ -1,10 +1,9 @@
 import { z } from 'zod'
 import { asObj } from '../../kernel/json-value.js'
+import { isAcpToolKind } from '../acp/normalize.js'
 import type { ToolCallFields } from '../acp/wire.js'
-import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
+import { centraluToolOfName } from '@cc/protocol'
 
-/** The ACP kinds Grok's own tool kind can be read as; its `write` is ACP's `edit`, as its next update says (1.0.106) */
-const ACP_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch'])
 const GrokTool = z.looseObject({ _meta: z.looseObject({ 'x.ai/tool': z.looseObject({ kind: z.string() }) }) })
 
 /**
@@ -15,8 +14,9 @@ const GrokTool = z.looseObject({ _meta: z.looseObject({ 'x.ai/tool': z.looseObje
 export function readGrokCall(call: ToolCallFields): Partial<ToolCallFields> {
   const out: Partial<ToolCallFields> = {}
   const own = GrokTool.safeParse(call)
+  // Its `write` is ACP's `edit`, as its next update for the call says (1.0.106)
   const kind = own.success ? (own.data._meta['x.ai/tool'].kind === 'write' ? 'edit' : own.data._meta['x.ai/tool'].kind) : null
-  if (!call.kind && kind && ACP_KINDS.has(kind)) out.kind = kind
+  if (!call.kind && kind && isAcpToolKind(kind)) out.kind = kind
   const input = asObj(call.rawInput)
   const file = typeof input.file_path === 'string' ? input.file_path : typeof input.target_file === 'string' ? input.target_file : null
   if (!call.locations?.length && file) out.locations = [{ path: file }]
@@ -28,9 +28,8 @@ export function readGrokCall(call: ToolCallFields): Partial<ToolCallFields> {
 /** Grok calls an MCP tool through its own `use_tool` (measured on 1.0.106: asked as kind `other`, title `centralu__mail`) */
 const UseTool = z.looseObject({ variant: z.literal('UseTool'), tool_name: z.string() })
 
-/** Which of Centralu's own tools a call is, by the server and tool Grok names in `use_tool`, or null */
+/** Which of Centralu's own tools a call is, by the `<server>__<tool>` Grok names in `use_tool` read as Claude's, or null */
 export function grokCentraluTool(call: ToolCallFields): string | null {
   const used = UseTool.safeParse(call.rawInput)
-  const prefix = `${CENTRALU_MCP_NAME}__`
-  return used.success && used.data.tool_name.startsWith(prefix) ? used.data.tool_name.slice(prefix.length) || null : null
+  return used.success ? centraluToolOfName(`mcp__${used.data.tool_name}`) : null
 }

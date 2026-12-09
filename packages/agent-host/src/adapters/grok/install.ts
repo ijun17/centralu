@@ -1,3 +1,4 @@
+import { parseCliVersion } from '@cc/protocol'
 import type { Os } from '../../os/port.js'
 import type { ToolLaunch } from '../../os/rules.js'
 import { execText } from '../../os/exec.js'
@@ -23,8 +24,8 @@ export function findGrok(os: Pick<Os, 'env' | 'paths' | 'files' | 'tools'>): Too
 }
 
 /** Measured answer: `grok 1.0.106 (f5c6f2a85b5a)`. Another program named `grok` answers otherwise */
-export function grokVersionOf(stdout: string): string | null {
-  return /^grok (\d+\.\d+\.\d+\S*)/.exec(stdout.trim())?.[1] ?? null
+function grokVersionOf(stdout: string): string | null {
+  return stdout.trim().startsWith('grok ') ? parseCliVersion(stdout) : null
 }
 
 export async function installedGrok(os: Pick<Os, 'env' | 'paths' | 'files' | 'tools' | 'processes'>): Promise<{ launch: ToolLaunch; version: string } | null> {

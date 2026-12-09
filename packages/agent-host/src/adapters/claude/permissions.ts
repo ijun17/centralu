@@ -1,8 +1,7 @@
 import { resolveSettings, filterEscalatingDefaultMode, type PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import { homedir } from 'node:os'
-import { mcpNameParts, type Question } from '@cc/protocol'
+import { centraluToolOfName, type Question } from '@cc/protocol'
 import type { CreateSessionOpts } from '../contract.js'
-import { CENTRALU_MCP_NAME } from './centralu-mcp.js'
 
 /**
  * AskUserQuestion's arguments to our own `Question[]`, read from the raw shape (a boundary rule). A shape that is off
@@ -32,18 +31,9 @@ export function parseQuestions(input: unknown): Question[] {
   return out
 }
 
-/** A Claude tool name's server and tool, when the tool part holds no `__`: with one, the name is another server's, however it begins (#93) */
-function ownServerTool(toolName: string): { server: string; tool: string } | null {
-  const parts = mcpNameParts(toolName)
-  return parts && !parts.tool.includes('__') ? parts : null
-}
-
-/**
- * Whether this tool is **our own in-process server's** (the approval exception), judged by the full server name, not a prefix:
- * `mcp__centralu__pw__navigate` is a server named `centralu__pw` (measured, #93)
- */
+/** Whether this tool is **our own in-process server's** (the approval exception) */
 export function isCentraluToolName(toolName: string): boolean {
-  return ownServerTool(toolName)?.server === CENTRALU_MCP_NAME
+  return centraluToolOfName(toolName) !== null
 }
 
 /**

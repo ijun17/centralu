@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { memoryOs, type MemoryOs } from '../../os/memory.js'
-import { findGrok, GROK_ACP_ARGS, grokSignedIn, installedGrok } from './install.js'
+import { findGrok, grokSignedIn, installedGrok } from './install.js'
 import { grokProfile } from './index.js'
 
 /** A program answering `--version` as Grok 1.0.106 did, or with `answer` */
@@ -83,7 +83,6 @@ describe('the Grok Build line', () => {
     expect(await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask' })).toBeNull()
     grokAt(os, '/home/person/.grok/bin/grok')
     expect(await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask' })).toMatchObject({ command: '/home/person/.grok/bin/grok', args: ['agent', '--no-leader', 'stdio'] })
-    expect(GROK_ACP_ARGS).toContain('--no-leader')
   })
 
   // A trusted project's AGENTS.md was followed only under `0` (recordings `repo-rules-trusted` and `repo-rules-untrusted`)

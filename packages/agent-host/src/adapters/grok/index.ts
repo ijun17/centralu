@@ -5,6 +5,7 @@ import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
 import { agentTextOf } from '../contract/agent-text.js'
 import { readsRepoFiles, type AgentProcess, type AgentSpawnSpec, type DetectResult } from '../contract.js'
 import { dataRoot } from '../../data-dir.js'
+import { keptFor } from '../../kernel/kept-for.js'
 import type { Os } from '../../os/port.js'
 import { realOs } from '../../os/real.js'
 import { GROK_ACP_ARGS, grokSignedIn, installedGrok } from './install.js'
@@ -17,7 +18,8 @@ import { GROK_SURFACE } from './surface.js'
  *   every request; Grok's own always-approve (`_meta.yoloMode`) would skip Centralu and is never set
  * - Its vendor defaults are its character and stay as shipped: it also reads the person's Claude Code and Cursor hooks,
  *   MCP servers, rules and skills from the home folder (`grok inspect`, "Harness Compatibility")
- * - It reads the project's own files (AGENTS.md among them), so trusted projects only and never the Assistant (the ACP default)
+ * - Not counted as keeping out a project's files (the ACP default, so trusted projects only and never the Assistant): a folder
+ *   it was not told to trust kept its AGENTS.md out, but its hooks and MCP servers there were not measured
  * - Centralu's text goes into its system prompt (`_meta.rules`, 15-agent-mode.md "Session `_meta` options")
  * - No `usage_update` in its recordings (its counts ride in the prompt answer's `_meta`, not read): no context share is shown
  */
@@ -49,13 +51,7 @@ export type GrokProfileDeps = {
 
 export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
   const os = deps.os ?? realOs()
-  let known: { at: number; install: Awaited<ReturnType<typeof installedGrok>> } | null = null
-  const installed = async () => {
-    if (known && Date.now() - known.at < INSTALL_FOR_MS) return known.install
-    const install = await installedGrok(os)
-    known = { at: Date.now(), install }
-    return install
-  }
+  const installed = keptFor(INSTALL_FOR_MS, () => installedGrok(os))
   const version = deps.version ?? (async () => (await installed())?.version ?? null)
   const offered = offeredModels(os.paths.path.join(dataRoot(), 'acp-models', 'grok.json'), version)
   return {

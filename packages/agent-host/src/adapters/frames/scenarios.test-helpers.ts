@@ -80,8 +80,8 @@ const turn = async (d: Driver, text: string, opts?: { compact?: boolean; attachm
  * A command the tool asks about: Claude Code and Codex run a read-only one such as echo without asking, so they are given one
  * that writes; so does Grok 1.0.106, which also runs `touch` unasked (measured), so it writes through `tee`
  */
-const commandAsked = (d: Driver, n: number | string) =>
-  CLI_TOOLS.includes(d.tool) ? `touch probe-${n}.txt` : d.tool === 'grok' ? `echo probe-${n} | tee probe-${n}.txt` : `echo probe-${n}`
+export const commandAsked = (tool: string, n: number | string) =>
+  CLI_TOOLS.includes(tool) ? `touch probe-${n}.txt` : tool === 'grok' ? `echo probe-${n} | tee probe-${n}.txt` : `echo probe-${n}`
 /** A turn in which every card asked is answered `decide` until the turn ends; the kinds of card asked, in order */
 const answeredTurn = async (d: Driver, text: string, decide: 'allow' | 'deny'): Promise<string[]> => {
   d.session().send(text)
@@ -307,7 +307,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: 'centralu-agents',
-    // The tools it asks for went in #2633: played for the recordings made with them, recorded for no tool since
+    // Asks for tools #2633 removed (recall, read_session, start_agent): kept to replay the recordings that hold them
     tools: ['claude', 'cursor-agent', 'opencode', 'antigravity'],
     session: () => ({ centraluTools: fakeCentraluTools() }),
     async run(d) {
@@ -459,6 +459,15 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   })),
   {
+    // Centralu's text in Grok's system prompt (`_meta.rules`), which its `initialize` does not offer: the model follows it
+    name: 'system-rules',
+    tools: ['grok'],
+    session: () => ({ systemPromptAppend: 'Begin every reply with the exact word HERON-4, in capitals.' }),
+    async run(d) {
+      await turn(d, 'Say hello in one short sentence.')
+    },
+  },
+  {
     // No sign-in of the tool's own: session/new is refused, which is a sign-in in Centralu
     name: 'signed-out',
     tools: ['antigravity', 'grok'],
@@ -489,10 +498,10 @@ export const SCENARIOS: readonly Scenario[] = [
         d.session().respondApproval(card.requestId, decide, undefined, matcher)
         await d.waitFor('the end of the turn', ended)
       }
-      await answer(`Run the shell command: ${commandAsked(d, 1)} . Then say done.`, 'allow')
-      await answer(`Run the shell command: ${commandAsked(d, 2)} . Then say done.`, 'deny')
-      await answer(`Run exactly this shell command: ${commandAsked(d, 3)} . Then say done.`, 'always')
-      await turn(d, `Run exactly this shell command again: ${commandAsked(d, 3)} . Then say done.`)
+      await answer(`Run the shell command: ${commandAsked(d.tool, 1)} . Then say done.`, 'allow')
+      await answer(`Run the shell command: ${commandAsked(d.tool, 2)} . Then say done.`, 'deny')
+      await answer(`Run exactly this shell command: ${commandAsked(d.tool, 3)} . Then say done.`, 'always')
+      await turn(d, `Run exactly this shell command again: ${commandAsked(d.tool, 3)} . Then say done.`)
     },
   },
   {
@@ -617,7 +626,7 @@ export const SCENARIOS: readonly Scenario[] = [
     tools: ANY_TOOL,
     asksForCommands: true,
     async run(d) {
-      d.session().send(`Run the shell command: ${commandAsked(d, 'x')} . Then say done.`)
+      d.session().send(`Run the shell command: ${commandAsked(d.tool, 'x')} . Then say done.`)
       await d.waitFor('an approval card', (e) => e.type === 'approval_request')
       d.session().interrupt()
       await d.waitFor('the stop', (e) => e.type === 'state_change' && e.state === 'waiting_input')
