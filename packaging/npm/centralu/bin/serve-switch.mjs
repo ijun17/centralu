@@ -326,7 +326,9 @@ function switchWork(dataDir, state, { env, platform, touch = () => {} }) {
    * there can come to answer, and none is waited for (#2697)
    */
   const known = new Map()
-  const mayAnswer = () => startingNow(dataDir, known) || isLockWriter(lockHolder(dataDir), known)
+  // What each start record's writer was found to be, apart from what host.lock's was (`known`), as --stop keeps them
+  const startKnown = new Map()
+  const mayAnswer = () => startingNow(dataDir, startKnown) || isLockWriter(lockHolder(dataDir), known)
   const hear = async (asker, version, ms = CHECK_MS) => {
     let until = Date.now() + ms
     for (;;) {
