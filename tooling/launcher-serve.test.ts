@@ -2557,19 +2557,22 @@ describe('a host that works on its store before it answers (#2334)', () => {
     }
     let ended = false
     fakeClock()
-    // Each look of the wait asks whether the start's process lives
+    // Each look of the wait asks whether the start's process lives; the stop says when it waits for the work
     const looks = vi.spyOn(process, 'kill')
+    const said = vi.spyOn(process.stderr, 'write')
     const looked = () => looks.mock.calls.filter(([p, s]) => p === pid && s === 0).length
     const hubStop = stop({ CENTRALU_STOP_BY: 'hub', CENTRALU_STOP_FOR: 'update' }).then((r) => ((ended = true), r))
-    // The grace runs from the stop's first look at the folder held
-    await vi.waitFor(() => expect(looked()).toBeGreaterThan(0), { timeout: 10_000 * SLOW })
-    pastTheGrace()
-    // Three looks past the grace: a start counted as one that hung would have its host ended by now
-    const before = looked()
     try {
+      // The grace runs from the stop's first look at the folder held
+      await vi.waitFor(() => expect(looked()).toBeGreaterThan(0), { timeout: 10_000 * SLOW })
+      pastTheGrace()
+      // Past the grace the stop waits for the work, not for the start that hung: it says so, then looks again and again
+      await vi.waitFor(() => expect(said.mock.calls.some(([t]) => String(t).includes('waiting for it to finish before it is stopped'))).toBe(true), { timeout: 10_000 * SLOW })
+      const before = looked()
       await vi.waitFor(() => expect(looked()).toBeGreaterThan(before + 2), { timeout: 10_000 * SLOW })
     } finally {
       looks.mockRestore()
+      said.mockRestore()
     }
     expect(ended).toBe(false)
     expect(isAlive(pid)).toBe(true)
