@@ -90,7 +90,7 @@ const BUILD_ENV = { NODE_ENV: 'development' }
 const BUILT = (project: string, url: string) => {
   const out = join(process.env.E2E_WEB_BUILDS!, project)
   const vite = 'pnpm --filter @cc/web exec vite'
-  const config = '--config ../../e2e/web-build.vite.ts'
+  const config = '--config vite.e2e.config.ts'
   return `${SERVE(url)} "${vite} build ${config} --outDir ${out} --emptyOutDir --logLevel warn && ${vite} preview ${config} --outDir ${out} --host 127.0.0.1 --port ${new URL(url).port} --strictPort"`
 }
 

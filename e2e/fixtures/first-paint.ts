@@ -24,7 +24,8 @@ async function beforeTheBundle(page: Page, cache: unknown) {
   await page.route(/\/src\/main\.tsx|\/assets\/[^?]*\.(?:js|css)(?:\?|$)/, (route) => route.abort())
   await page.goto('/?mock=1')
   return page.evaluate(() => ({
-    sheets: document.styleSheets.length,
+    // A refused <link> still lists an empty sheet: what counts is a sheet with rules
+    sheets: [...document.styleSheets].filter((s) => s.cssRules.length > 0).length,
     root: document.getElementById('root')!.childElementCount,
     background: getComputedStyle(document.documentElement).backgroundColor,
     scheme: getComputedStyle(document.documentElement).colorScheme,
