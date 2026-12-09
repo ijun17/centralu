@@ -21,7 +21,7 @@ import { execText } from '../../os/exec.js'
 import { xdgDataFile } from '../../os.js'
 import { OPENCODE_AUTH_FILE } from './usage-contract.js'
 import { dataRoot } from '../../data-dir.js'
-import { keptFor } from '../../kernel/kept-for.js'
+import { keptFor } from '../kept-for.js'
 
 /**
  * What OpenCode through ACP can keep (docs/plans/acp-adapter.md §7), measured on 1.19.4. Its `usage_update` is the
