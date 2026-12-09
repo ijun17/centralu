@@ -108,6 +108,16 @@ export const MachineAutostart = z.object({
 })
 export type MachineAutostart = z.infer<typeof MachineAutostart>
 
+/**
+ * Whether a linked machine can be asked now (R5): the one fact the screen and the agents' answers read. Not reachable: nothing
+ * here connects it until the person does (`waitsForPerson`), or how this computer's attempt to connect it went (`attempt`)
+ */
+export const MachineReach = z.discriminatedUnion('reachable', [
+  z.object({ reachable: z.literal(true) }),
+  z.object({ reachable: z.literal(false), waitsForPerson: z.literal(true).optional(), attempt: z.string().optional() }),
+])
+export type MachineReach = z.infer<typeof MachineReach>
+
 /** The fields not noted here are in docs/protocol.md §6 `MachineInfo` and §3's `machines` row */
 export const MachineInfo = z.object({
   id: MachineId,
@@ -156,6 +166,8 @@ export const MachineInfo = z.object({
   handover: HostHandover.nullable().catch(null).default(null),
   /** Absent from an older hub, which reads as on */
   autoReconnect: z.boolean().catch(true).default(true),
+  /** Absent from an older hub, or unreadable: the window reads `status` (`machineReach`, core) */
+  reach: MachineReach.optional().catch(undefined),
   /** How a switch the machine ran itself ended, when this hub did not follow it (remote-hub.md §10.5a); said once */
   switchNote: z.string().nullable().catch(null).optional(),
   /** `retryAt` null: no retry for this version, though the person's Update still can */

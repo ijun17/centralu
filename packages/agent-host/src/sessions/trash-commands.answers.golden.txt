@@ -1,0 +1,148 @@
+## list_archive > says the session archive is empty
+> centralu {"action":"list_archive","args":{}}
+< The session archive: 0 sessions, 0 app runs, subagent steps of 0 sessions; 0 B in all.
+The session archive is empty.
+
+## list_archive > lists an archived session with its project, size and what deleting for good takes, the steps in the session archive and the sessions holding steps
+> centralu {"action":"list_archive","args":{}}
+< The session archive: 1 session, 1 app run, subagent steps of 1 session; 260 B in all.
+Sessions (delete_archived deletes one for good):
+- "Old /"plan/"" [id1]: project "proj"; archived <date>; 0 messages, 0 B
+Kept app runs (only delete_all_archived deletes these):
+- "Notes · agent 10:00" of the app "Notes": 1 message, 40 B, kept <date>
+Subagent steps in the session archive (restore_subagent_steps; delete_archived what "steps"):
+- "Steps away" [id3]: 2 steps in 1 run, 220 B, moved <date>
+Sessions holding subagent steps that archive_subagent_steps can move to the session archive:
+- "Busy one" [id5]: 3 steps in 1 run, 330 B
+
+## restore_subagent_steps and archive_subagent_steps > move a session's subagent steps to the session archive and back, with no card
+> centralu {"action":"archive_subagent_steps","args":{"sessionId":"id1"}}
+< Moved 4 subagent steps (440 B) of id1 to the session archive. Its conversation and launch cards stay; a subagent still running goes on writing its new steps under its card. restore_subagent_steps puts them back.
+> centralu {"action":"restore_subagent_steps","args":{"sessionId":"id1"}}
+< Put the archived subagent steps of id1 back under their launch cards.
+
+## restore_subagent_steps and archive_subagent_steps > says so when a session holds no steps to move, and refuses a session with none in the session archive, as the window does
+> centralu {"action":"archive_subagent_steps","args":{"sessionId":"id1"}}
+< id1 holds no subagent steps to move.
+> centralu {"action":"restore_subagent_steps","args":{"sessionId":"id1"}}
+<! Nothing changed: No subagent steps of “Live” are in the session archive
+> centralu {"action":"restore_subagent_steps","args":{"sessionId":"not an id"}}
+<! Not run: a session is named by its id, and no session you can see matches "not an id".
+
+## the Assistant's sessions archive > moves an idle session with no card, keeping what the window's delete keeps (#1512)
+> sessions {"action":"archive","args":{"sessionId":"id1"}}
+< Archived "Old work" (id1); it stays readable.
+Next: sessions(action="read", args={sessionId: "id1"}) still reads it.
+
+## the Assistant's sessions archive > refuses before moving anything: itself, an id no session has, a bad id
+> sessions {"action":"archive","args":{"sessionId":"id1"}}
+<! Not archived: no session you can see has the id "id1".
+> sessions {"action":"archive","args":{"sessionId":"id3"}}
+<! Not archived: no session you can see has the id "id3".
+> sessions {"action":"archive","args":{"sessionId":"../x"}}
+<! Not archived: a session is named by its id, and no session you can see matches "../x".
+
+## the Assistant's sessions archive > archives a busy session, a coordinator and its own child at once, with no card
+> sessions {"action":"archive","args":{"sessionId":"id1"}}
+< Archived "Busy" (id1); it stays readable.
+Next: sessions(action="read", args={sessionId: "id1"}) still reads it.
+> sessions {"action":"archive","args":{"sessionId":"id3"}}
+< Archived "Lead" (id3); it stays readable.
+Next: sessions(action="read", args={sessionId: "id3"}) still reads it.
+> sessions {"action":"archive","args":{"sessionId":"id5"}}
+< Archived "Child" (id5); it stays readable.
+Next: sessions(action="read", args={sessionId: "id5"}) still reads it.
+
+## delete_archived > asks naming the session, what it holds and that it cannot be undone, then deletes it for good on Allow
+> centralu {"action":"delete_archived","args":{"sessionId":"id1"}}
+< Asked the person to delete "Old plan" from the archive (a card in their window). You are told when they answer; end your turn.
+? card: Delete the archived session "Old plan" for good? Its 0 messages (0 B), attachments and handoff note leave this computer. This cannot be undone.
+! notice: centralu(action="delete_archived") ended after the person's card: Deleted "Old plan" [id1] for good.
+
+## delete_archived > deletes nothing when the person denies it, under every preset, and "always" remembers nothing
+> centralu {"action":"delete_archived","args":{"sessionId":"id1"}}
+< Asked the person to delete "A" from the archive (a card in their window). You are told when they answer; end your turn.
+? card: Delete the archived session "A" for good? Its 0 messages (0 B), attachments and handoff note leave this computer. This cannot be undone.
+! notice: centralu(action="delete_archived") failed after the person's card: Nothing changed: The person did not approve it, so nothing was deleted. Do not ask again unless they tell you to.
+> centralu {"action":"delete_archived","args":{"sessionId":"id1"}}
+< Asked the person to delete "A" from the archive (a card in their window). You are told when they answer; end your turn.
+? card: Delete the archived session "A" for good? Its 0 messages (0 B), attachments and handoff note leave this computer. This cannot be undone.
+! notice: centralu(action="delete_archived") ended after the person's card: Deleted "A" [id1] for good.
+> centralu {"action":"delete_archived","args":{"sessionId":"id3"}}
+< Asked the person to delete "B" from the archive (a card in their window). You are told when they answer; end your turn.
+? card: Delete the archived session "B" for good? Its 0 messages (0 B), attachments and handoff note leave this computer. This cannot be undone.
+! notice: centralu(action="delete_archived") failed after the person's card: Nothing changed: The person did not approve it, so nothing was deleted. Do not ask again unless they tell you to.
+
+## delete_archived > refuses a live session, or one that is not there, before any card: only the session archive can be deleted from
+> centralu {"action":"delete_archived","args":{"sessionId":"id1"}}
+<! Nothing changed: id1 is not in the session archive (only a session in the session archive can be deleted for good); list_archive shows what is. Nothing was deleted.
+> centralu {"action":"delete_archived","args":{"sessionId":"nothing-like-an-id"}}
+<! Not run: a session is named by its id, and no session you can see matches "nothing-like-an-id".
+
+## delete_archived > deletes the archived subagent steps the card named, and keeps those archived after it
+> centralu {"action":"delete_archived","args":{"sessionId":"id1","what":"steps"}}
+< Asked the person to delete "Stepped" from the archive (a card in their window). You are told when they answer; end your turn.
+? card: Delete the archived subagent steps of "Stepped" for good? 2 steps in 1 run (220 B) leave this computer. The session, its conversation and the steps not in the session archive stay. This cannot be undone.
+! notice: centralu(action="delete_archived") ended after the person's card: Deleted the archived subagent steps of "Stepped" for good.
+
+## delete_archived > refuses steps that are not in the session archive, before any card
+> centralu {"action":"delete_archived","args":{"sessionId":"id1","what":"steps"}}
+<! Nothing changed: id1 has no subagent steps in the session archive; list_archive shows what is there. Nothing was deleted.
+
+## delete_all_archived > asks naming the counts, the size and some names, then deletes the sessions, the kept runs and the archived steps
+> centralu {"action":"delete_all_archived","args":{}}
+< Asked the person to empty the archive (a card in their window). You are told when they answer; end your turn.
+? card: Delete everything in the session archive: delete 2 sessions, 1 kept app run and the archived subagent steps of 1 session for good (260 B)? Sessions: "Second", "First". Their conversations, attachments and handoff notes leave this computer. What reaches the session archive after this card is not deleted. This cannot be undone.
+! notice: centralu(action="delete_all_archived") ended after the person's card: Deleted for good: 2 sessions, 1 app run, the subagent steps of 1 session.
+
+## delete_all_archived > names every session it deletes, however many (owner 12-05 Q5: no cap nobody stated)
+> centralu {"action":"delete_all_archived","args":{}}
+< Asked the person to empty the archive (a card in their window). You are told when they answer; end your turn.
+? card: Delete everything in the session archive: delete 12 sessions for good (0 B)? Sessions: "Session 12", "Session 11", "Session 10", "Session 9", "Session 8", "Session 7", "Session 6", "Session 5", "Session 4", "Session 3", "Session 2", "Session 1". Their conversations, attachments and handoff notes leave this computer. What reaches the session archive after this card is not deleted. This cannot be undone.
+! notice: centralu(action="delete_all_archived") failed after the person's card: Nothing changed: The person did not approve it, so nothing was deleted. Do not ask again unless they tell you to.
+
+## delete_all_archived > deletes nothing when the person denies it
+> centralu {"action":"delete_all_archived","args":{}}
+< Asked the person to empty the archive (a card in their window). You are told when they answer; end your turn.
+? card: Delete everything in the session archive: delete 1 session for good (0 B)? Sessions: "Keep me". Their conversations, attachments and handoff notes leave this computer. What reaches the session archive after this card is not deleted. This cannot be undone.
+! notice: centralu(action="delete_all_archived") failed after the person's card: Nothing changed: The person did not approve it, so nothing was deleted. Do not ask again unless they tell you to.
+
+## delete_all_archived > never deletes what the card did not name: one deleted meanwhile is said, one trashed meanwhile stays
+> centralu {"action":"delete_all_archived","args":{}}
+< Asked the person to empty the archive (a card in their window). You are told when they answer; end your turn.
+? card: Delete everything in the session archive: delete 2 sessions for good (0 B)? Sessions: "Goes", "Deleted meanwhile". Their conversations, attachments and handoff notes leave this computer. What reaches the session archive after this card is not deleted. This cannot be undone.
+! notice: centralu(action="delete_all_archived") ended after the person's card: Deleted for good: 1 session. Not what the card named when it was answered (deleted meanwhile), so left alone: "Deleted meanwhile". The session archive now holds 1 session, 0 app runs and subagent steps of 0 sessions.
+
+## delete_all_archived > asks nothing when the session archive is already empty
+> centralu {"action":"delete_all_archived","args":{}}
+< The session archive is already empty.
+
+## delete_all_archived > shows a name that hides characters as escapes on the card
+> centralu {"action":"delete_all_archived","args":{}}
+< Asked the person to empty the archive (a card in their window). You are told when they answer; end your turn.
+? card: Delete everything in the session archive: delete 1 session for good (0 B)? Sessions: "Plan/u202egnp.txt". Their conversations, attachments and handoff notes leave this computer. What reaches the session archive after this card is not deleted. This cannot be undone.
+! notice: centralu(action="delete_all_archived") failed after the person's card: Nothing changed: The person did not approve it, so nothing was deleted. Do not ask again unless they tell you to.
+
+## who may run them > only the Assistant: commands of its centralu tool, which no other role is shown
+
+## who may run them > refuses an ordinary session's calls by name and through the centralu tool, and deletes nothing
+> centralu {"action":"list_archive","args":{"sessionId":"id1"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> list_archive {"sessionId":"id1"}
+<! No tool "list_archive" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"restore_subagent_steps","args":{"sessionId":"id1"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> restore_subagent_steps {"sessionId":"id1"}
+<! No tool "restore_subagent_steps" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"archive_subagent_steps","args":{"sessionId":"id1"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> archive_subagent_steps {"sessionId":"id1"}
+<! No tool "archive_subagent_steps" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"delete_archived","args":{"sessionId":"id1"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> delete_archived {"sessionId":"id1"}
+<! No tool "delete_archived" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"delete_all_archived","args":{"sessionId":"id1"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> delete_all_archived {"sessionId":"id1"}
+<! No tool "delete_all_archived" in Centralu. The tools you have: mail, sessions, app.

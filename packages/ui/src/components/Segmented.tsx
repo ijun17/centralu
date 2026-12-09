@@ -18,6 +18,8 @@ export type SegmentedOption<T extends string> = {
 }
 
 const SIZE = { sm: 'px-2 py-0.5 text-xs', md: 'px-2.5 py-1 text-sm' } as const
+export const SEGMENTED_SIZES = ['sm', 'md'] as const satisfies readonly (keyof typeof SIZE)[]
+export const SEGMENTED_LAYOUTS = ['row', 'column', 'wrap'] as const
 
 /** Where an arrow key lands from `from`: the next enabled option, wrapping; null when nothing moves */
 export function segmentedTarget(disabled: readonly boolean[], from: number, key: string): number | null {
@@ -59,8 +61,8 @@ export function Segmented<T extends string>({
   value: T | null | undefined
   options: readonly SegmentedOption<T>[]
   onChange: (value: T) => void
-  size?: 'sm' | 'md'
-  layout?: 'row' | 'column' | 'wrap'
+  size?: (typeof SEGMENTED_SIZES)[number]
+  layout?: (typeof SEGMENTED_LAYOUTS)[number]
   className?: string
   optionClassName?: string
   testId?: string

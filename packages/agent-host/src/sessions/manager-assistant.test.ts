@@ -1,5 +1,5 @@
 /**
- * HostSessionManager through RPC with an in-memory adapter: the Assistant, its tools and sight.
+ * The host through RPC with an in-memory adapter: the Assistant, its tools and sight.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -9,20 +9,21 @@ import { tmpdir } from 'node:os'
 import type { NormalizedEvent, SessionInfo, ToolName, Attachment } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionToolCalls } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { COMMANDS } from '../tools/centralu-tool.js'
 import { servedTools } from '../tools/runner.js'
-import { shortId } from '../session-ref.js'
+import { shortId } from '../kernel/session-ref.js'
 import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
+import { FakeAdapter, managerWorld, projectDirs, wtRow } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
+import { answersGolden } from './assistant-commands.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
 let codexAdapter: FakeAdapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -145,7 +146,7 @@ describe("the Centralu tools see only this app's sessions", () => {
       const { old, now, tools } = await staleWorld()
       const sentBefore = adapter.handleOf(now)?.sent.length ?? 0
       expect(await act(tools, 'mail', 'send', { to: old, text: 'hi', needsReply: false })).toEqual({
-        text: `Not sent: "Fix login" (${shortId(old)}) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "${shortId(old)}"}).\nInstead: start a new session, or ask the person to restore it.`,
+        text: `Not sent: "Fix login" (${shortId(old)}) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "${shortId(old)}"}).\nInstead: start a new session.`,
         isError: true,
       })
       expect(adapter.handleOf(now)?.sent.length ?? 0).toBe(sentBefore)
@@ -311,14 +312,14 @@ describe("the Centralu tools see only this app's sessions", () => {
   it("the tool-execution door runs a session's own role's tools: the Centralu commands are the Assistant's alone", async () => {
     const { a, orc } = await setup()
     const refused = { text: 'No tool "centralu" in Centralu. The tools you have: mail, sessions, app.', isError: true }
-    expect(await mgr.runCentraluTool(a.id, 'centralu', { action: 'list_projects' })).toEqual(refused)
+    expect(await mgr.assistantSlot.runCentraluTool(a.id, 'centralu', { action: 'list_projects' })).toEqual(refused)
     // An "off" an older window sends changes nothing (2026-10-20)
     await rpc('prefs.set', { patch: { sessionTools: false } })
-    expect(await mgr.runCentraluTool(a.id, 'centralu', { action: 'list_projects' })).toEqual(refused)
+    expect(await mgr.assistantSlot.runCentraluTool(a.id, 'centralu', { action: 'list_projects' })).toEqual(refused)
     // It does not see the Assistant, so it cannot stop it
-    expect((await mgr.runCentraluTool(a.id, 'sessions', { action: 'stop', args: { sessionId: orc.id } })).isError).toBe(true)
-    expect((await mgr.runCentraluTool(orc.id, 'sessions', { action: 'find' })).text).toContain(shortId(a.id))
-    expect((await mgr.runCentraluTool(orc.id, 'centralu', { action: 'list_projects' })).text).not.toMatch(/^No tool/)
+    expect((await mgr.assistantSlot.runCentraluTool(a.id, 'sessions', { action: 'stop', args: { sessionId: orc.id } })).isError).toBe(true)
+    expect((await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'find' })).text).toContain(shortId(a.id))
+    expect((await mgr.assistantSlot.runCentraluTool(orc.id, 'centralu', { action: 'list_projects' })).text).not.toMatch(/^No tool/)
   })
 
   it('a plain session can be switched', async () => {
@@ -336,11 +337,11 @@ describe("the Centralu tools see only this app's sessions", () => {
    * (a handoff, not a resume).
    */
   it('an Assistant that switched tools inherits the past conversation', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     await mgr.inputs.send(orc.id, 'Look at the Alpha project status')
-    mgr['store'].messages.appendMessages([
+    mgr.parts.store.messages.appendMessages([
       {
-        sessionId: orc.id, seq: mgr['store'].messages.nextSeq(orc.id), role: 'assistant', kind: 'text',
+        sessionId: orc.id, seq: mgr.parts.store.messages.nextSeq(orc.id), role: 'assistant', kind: 'text',
         payload: { text: 'Alpha has two tests failing.' }, ts: Date.now(),
       },
     ])
@@ -357,14 +358,14 @@ describe("the Centralu tools see only this app's sessions", () => {
   })
 
   it("an old row that has a source is not carried into the Assistant's handoff memory", async () => {
-    const orc = await mgr.assistant()
-    mgr['store'].messages.appendMessages([
+    const orc = await mgr.assistantSlot.assistant()
+    mgr.parts.store.messages.appendMessages([
       {
-        sessionId: orc.id, seq: mgr['store'].messages.nextSeq(orc.id), role: 'user', kind: 'text',
+        sessionId: orc.id, seq: mgr.parts.store.messages.nextSeq(orc.id), role: 'user', kind: 'text',
         payload: { text: 'HOSTILE_LEGACY_FROM_SENTINEL', from: { sessionId: 'worker-1', name: 'worker' } }, ts: Date.now(),
       },
       {
-        sessionId: orc.id, seq: mgr['store'].messages.nextSeq(orc.id) + 1, role: 'user', kind: 'text',
+        sessionId: orc.id, seq: mgr.parts.store.messages.nextSeq(orc.id) + 1, role: 'user', kind: 'text',
         payload: { text: 'HUMAN_MEMORY_CONTROL' }, ts: Date.now(),
       },
     ])
@@ -457,7 +458,7 @@ describe("an ordinary session's tools (#320)", () => {
   const setup = async () => {
     const shop = await project()
     const other = await project()
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const b = await session(other, 'other-project')
     await rpc('agents.send', { sessionId: b.id, text: 'the zanzibar secret lives here' })
     const a2 = await session(shop, 'sibling')
@@ -500,10 +501,10 @@ describe("an ordinary session's tools (#320)", () => {
     expect(pgdump).toContain(`"sibling" (${shortId(a2.id)})`)
 
     // The same through the bridge's door — what a Codex session would call
-    const viaBridge = await mgr.runCentraluTool(a1.id, 'sessions', { action: 'read', args: { sessionId: shortId(b.id) } })
+    const viaBridge = await mgr.assistantSlot.runCentraluTool(a1.id, 'sessions', { action: 'read', args: { sessionId: shortId(b.id) } })
     expect(viaBridge.isError).toBeFalsy()
     expect(viaBridge.text).toContain('zanzibar')
-    const recalled = await mgr.runCentraluTool(a1.id, 'sessions', { action: 'find', args: { words: 'zanzibar' } })
+    const recalled = await mgr.assistantSlot.runCentraluTool(a1.id, 'sessions', { action: 'find', args: { words: 'zanzibar' } })
     expect(recalled.text).toContain(`"other-project" (${shortId(b.id)})`)
     expect(recalled.text).toMatch(new RegExp(`Next: sessions\\(action="read", args=\\{sessionId: "${shortId(b.id)}", around: \\d+\\}\\) opens it there\\.`))
     expect(recalled.text).not.toContain(shortId(orc.id))
@@ -512,7 +513,7 @@ describe("an ordinary session's tools (#320)", () => {
   // #2594: a name runs nothing; it is answered with the sessions it reads of that name, and the Assistant is none of them
   it('answers a name with the sessions it reads of that name, and reads an archived one by its id', async () => {
     const { shop, a1, a2, b, orc } = await setup()
-    const read = async (id: string) => mgr.runCentraluTool(a1.id, 'sessions', { action: 'read', args: { sessionId: id } })
+    const read = async (id: string) => mgr.assistantSlot.runCentraluTool(a1.id, 'sessions', { action: 'read', args: { sessionId: id } })
     const sibling = await read('sibling')
     expect(sibling.isError).toBe(true)
     expect(sibling.text).toContain(`"sibling" (${shortId(a2.id)})`)
@@ -537,7 +538,7 @@ describe("an ordinary session's tools (#320)", () => {
       expect(r.text).toMatch(new RegExp(`^Not (stopped|archived): "sibling" \\(${shortId(a2.id)}\\) was started by the person, not by you\\. You can ${action} only sessions you started\\.`))
     }
     expect(adapter.handleOf(a2.id)!.disposed).toBe(false)
-    expect(mgr.listSessions().some((s) => s.id === a2.id)).toBe(true)
+    expect(mgr.table.listSessions().some((s) => s.id === a2.id)).toBe(true)
     expect((await act(a1.tools, 'centralu', 'list_projects')).text).toMatch(/^No tool "centralu" in Centralu/)
   })
 
@@ -591,7 +592,7 @@ describe('the Assistant', () => {
     expect(mgr.assistantSlot.assistantPeek()).toBeNull()
 
     mgr.assistantSlot.configureAssistant('codex')
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     expect(orc.tool).toBe('codex')
     // A codex assistant gets its tool wiring too — the same stdio bridge path #13 laid down.
     expect(codexAdapter.lastOpts?.centraluTools).toBeDefined()
@@ -603,14 +604,14 @@ describe('the Assistant', () => {
   it('sessions start — starts one in a project named by name, and refuses a start with no task', async () => {
     mailOn()
     const p = await addProject()
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const projName = ((await rpc('projects.list', {})) as { id: string; name: string }[]).find((x) => x.id === p.id)!.name
 
-    const missing = await mgr.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { project: projName } })
+    const missing = await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { project: projName } })
     expect(missing.isError).toBe(true)
     expect(missing.text).toMatch(/^Wrong arguments for sessions start/)
 
-    const made = await mgr.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'do the work', project: projName, name: 'New worker' } })
+    const made = await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'do the work', project: projName, name: 'New worker' } })
     expect(made.isError).toBeFalsy()
     expect(made.text).toMatch(/^Started "New worker" \(/)
     // W20 names the project as the person's sidebar does, not as the call wrote it
@@ -626,19 +627,19 @@ describe('the Assistant', () => {
   it("sessions start in a project — the difficulty runs on the person's model for it, and code intelligence is off unless asked", async () => {
     mailOn()
     const p = await addProject()
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const projName = ((await rpc('projects.list', {})) as { id: string; name: string }[]).find((x) => x.id === p.id)!.name
-    mgr.prefs.setUiPreferences({ agentModels: { claude: { heavy: { model: 'opus', effort: 'max' } } } })
+    mgr.preferences.store.setUiPreferences({ agentModels: { claude: { heavy: { model: 'opus', effort: 'max' } } } })
 
-    await mgr.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'hard work', project: projName, difficulty: 'heavy' } })
+    await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'hard work', project: projName, difficulty: 'heavy' } })
     expect(adapter.lastOpts).toMatchObject({ model: 'opus', effort: 'max', noCodeIntelligence: true })
-    await mgr.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'typed work', project: projName, lsp: true } })
+    await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'typed work', project: projName, lsp: true } })
     expect(adapter.lastOpts?.noCodeIntelligence).toBeFalsy()
   })
 
   /**
    * There is no project boundary in its sight. This is a property that must remain after the
-   * project stage was removed, and reintroducing a boundary would get caught here — the manager's
+   * project stage was removed, and reintroducing a boundary would get caught here — the sessions module's
    * (#69) childrenOf is the only narrowing that exists.
    */
   it('listing and directing cross project boundaries', async () => {
@@ -651,13 +652,13 @@ describe('the Assistant', () => {
     const there = (await rpc('agents.createSession', {
       projectId: p2.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
 
-    const list = await mgr.runCentraluTool(orc.id, 'sessions', { action: 'find' })
+    const list = await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'find' })
     expect(list.text).toContain(shortId(here.id))
     expect(list.text).toContain(shortId(there.id))
 
-    const sent = await mgr.runCentraluTool(orc.id, 'mail', { action: 'send', args: { to: there.id, text: 'give it a try', needsReply: false } })
+    const sent = await mgr.assistantSlot.runCentraluTool(orc.id, 'mail', { action: 'send', args: { to: there.id, text: 'give it a try', needsReply: false } })
     expect(sent.isError).toBeFalsy()
     expect(sent.text).toMatch(/^Sent /)
   })
@@ -673,14 +674,14 @@ describe('the Assistant', () => {
  */
 describe("the Assistant's app guide and settings (#30)", () => {
   /** A Centralu command, run by the Assistant through the bridge's door */
-  const command = async (orcId: string, name: string, args: Record<string, unknown>) => mgr.runCentraluTool(orcId, 'centralu', { action: name, args })
+  const command = async (orcId: string, name: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(orcId, 'centralu', { action: name, args })
 
   it('app guide — takes no args and gives the whole guide; an argument is answered with its usage', async () => {
-    const orc = await mgr.assistant()
-    const top = await mgr.runCentraluTool(orc.id, 'app', { action: 'guide' })
+    const orc = await mgr.assistantSlot.assistant()
+    const top = await mgr.assistantSlot.runCentraluTool(orc.id, 'app', { action: 'guide' })
     expect(top.text).toContain('# Centralu overview')
     expect(top.text).toContain('Approval')
-    const bad = await mgr.runCentraluTool(orc.id, 'app', { action: 'guide', args: { topic: 'approvals' } })
+    const bad = await mgr.assistantSlot.runCentraluTool(orc.id, 'app', { action: 'guide', args: { topic: 'approvals' } })
     expect(bad.isError).toBe(true)
   })
 
@@ -689,11 +690,11 @@ describe("the Assistant's app guide and settings (#30)", () => {
     const s = (await rpc('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
 
     const r = await command(orc.id, 'update_session_settings', { sessionId: s.id, effort: 'high' })
     expect(r.isError).toBeFalsy()
-    expect(mgr.listSessions().find((x) => x.id === s.id)?.effort).toBe('high')
+    expect(mgr.table.listSessions().find((x) => x.id === s.id)?.effort).toBe('high')
     const ev = events.find((e) => e.type === 'settings_changed' && e.sessionId === s.id)
     expect(ev).toBeDefined()
     expect((ev as { effort: string | null }).effort).toBe('high')
@@ -708,7 +709,7 @@ describe("the Assistant's app guide and settings (#30)", () => {
     const s = (await rpc('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const worker = adapter.handleOf(s.id)!
     worker.emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
 
@@ -737,10 +738,10 @@ describe("the Assistant's app guide and settings (#30)", () => {
  */
 describe('assistant skills — propose -> approve -> load into prompt (#71)', () => {
   /** A Centralu command, run by the Assistant through the bridge's door */
-  const command = async (orcId: string, name: string, args: Record<string, unknown>) => mgr.runCentraluTool(orcId, 'centralu', { action: name, args })
+  const command = async (orcId: string, name: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(orcId, 'centralu', { action: name, args })
 
   it('only an approved skill is loaded into the role prompt, and deleting removes it immediately', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const skill = await command(orc.id, 'propose_skill', {
       name: 'weekly-report',
       content: 'Every Friday: go through the sessions and write a summary of the week.',
@@ -766,11 +767,11 @@ describe('assistant skills — propose -> approve -> load into prompt (#71)', ()
   })
 
   it("an MCP server proposal lands as the person's card, and a command is not a tool by its own name (#512)", async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const server = await command(orc.id, 'propose_mcp_server', { name: 'playwright', command: 'npx', args: ['-y', '@playwright/mcp'] })
     expect(server.isError).toBeFalsy()
     expect(mgr.assistantSlot.mcpProposals()).toEqual([expect.objectContaining({ name: 'playwright', command: 'npx', args: ['-y', '@playwright/mcp'] })])
-    expect(await mgr.runCentraluTool(orc.id, 'propose_skill', { name: 'other', content: 'x' })).toEqual({
+    expect(await mgr.assistantSlot.runCentraluTool(orc.id, 'propose_skill', { name: 'other', content: 'x' })).toEqual({
       text: 'No tool "propose_skill" in Centralu. The tools you have: mail, sessions, app, centralu.',
       isError: true,
     })
@@ -778,7 +779,7 @@ describe('assistant skills — propose -> approve -> load into prompt (#71)', ()
   })
 
   it('refuses a command there is not, with the commands like it', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const outside = await command(orc.id, 'project_trus', { sessionId: orc.id })
     expect(outside).toMatchObject({ isError: true })
     expect(outside.text).toMatch(/^No command "project_trus"\. 1 command matches:\n- set_project_trust \{project, trusted\}: /)
@@ -789,7 +790,7 @@ describe('assistant skills — propose -> approve -> load into prompt (#71)', ()
    * assistant-proposals.test.ts holds that it goes out after the save), or a card stays invisible.
    */
   it('broadcasts assistant_proposals_changed after each saved change to a proposal list', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const changed = () => events.filter((e) => e.type === 'assistant_proposals_changed').length
     const before = changed()
 
@@ -804,7 +805,7 @@ describe('assistant skills — propose -> approve -> load into prompt (#71)', ()
   })
 
   it('enforces the budget — content over 2,000 characters and a name already in use are refused at proposal time', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const long = await command(orc.id, 'propose_skill', {
       name: 'too-long',
       content: 'x'.repeat(2_001),
@@ -833,8 +834,8 @@ describe('after the control app was removed (#372)', () => {
     for (const role of ['assistant', 'session'] as const) {
       expect(servedTools(role).map((t) => t.name).filter((n) => RETIRED.includes(n))).toEqual([])
     }
-    const orc = await mgr.assistant()
-    const r = await mgr.runCentraluTool(orc.id, 'control_notify', { text: 'x' })
+    const orc = await mgr.assistantSlot.assistant()
+    const r = await mgr.assistantSlot.runCentraluTool(orc.id, 'control_notify', { text: 'x' })
     expect(r).toEqual({ text: 'No tool "control_notify" in Centralu. The tools you have: mail, sessions, app, centralu.', isError: true })
   })
 
@@ -869,7 +870,7 @@ describe('after the control app was removed (#372)', () => {
   it('its stored rows are left in place across a restart, for an older build that may still read them', async () => {
     const doc = JSON.stringify({ notifies: [{ id: 'n1', text: 'done' }] })
     store.settings.setAppSetting('app:control:doc', doc)
-    new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {})
+    testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {})
     expect(store.settings.appSetting('app:control:doc')).toBe(doc)
   })
 })
@@ -878,7 +879,7 @@ describe('after the control app was removed (#372)', () => {
  * A coordinator session (#80/#81): nothing creates one since the control app went (#372); the ones older builds made
  * (a task's foreman) are still in people's stores and must keep working when opened. Its clipped sight went with the
  * tool profiles: it is an ordinary session to the role table. Each case
- * plants one the way an older build left it, opens the store with a fresh manager, and wakes it.
+ * plants one the way an older build left it, opens the store with a fresh host, and wakes it.
  */
 describe('coordinator sessions an older build left — an ordinary session now (#80/#81, #372)', () => {
   async function oldCoordinator(o: { name: string; memberSessionIds: string[]; roleAppend: string; appId?: string }): Promise<SessionInfo> {
@@ -886,10 +887,10 @@ describe('coordinator sessions an older build left — an ordinary session now (
     // woken without one would take its members' and they could not be woken beside it
     const id = plantOldCoordinator(store, { ...o, tool: 'claude', externalId: 'ext-old-coordinator' })
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
-    mgr = new HostSessionManager(store, adapters, (e) => events.push(e))
+    mgr = testHost(store, adapters, (e) => events.push(e))
     rpc = createRpcHandler(mgr, adapters)
     await rpc('agents.resumeSession', { sessionId: id })
-    return mgr.listSessions().find((s) => s.id === id)!
+    return mgr.table.listSessions().find((s) => s.id === id)!
   }
 
   it('wakes with the session role, and no Centralu commands', async () => {
@@ -902,14 +903,14 @@ describe('coordinator sessions an older build left — an ordinary session now (
     expect(c.scopeSessionIds).toEqual([a.id, b.id])
     expect(adapter.lastOpts?.centraluTools?.role).toBe('session')
     expect(mgr.tools.roleOf(c.id)).toBe('session')
-    expect((await mgr.runCentraluTool(c.id, 'centralu', { action: 'list_projects' })).text).toMatch(/^No tool "centralu" in Centralu/)
+    expect((await mgr.assistantSlot.runCentraluTool(c.id, 'centralu', { action: 'list_projects' })).text).toMatch(/^No tool "centralu" in Centralu/)
   })
 
   it('a directive and attachment the Assistant sends to a coordinator session arrive intact in the adapter turn', async () => {
     const p = await addProject()
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
     const c = await oldCoordinator({ name: 'Coordinator', memberSessionIds: [a.id], roleAppend: 'Role text' })
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     expect(mgr.tools.roleOf(orc.id)).toBe('assistant')
     const handle = adapter.handleOf(c.id)!
 
@@ -921,6 +922,32 @@ describe('coordinator sessions an older build left — an ordinary session now (
     await mgr.inputs.send(c.id, directive, attachments, { sessionId: orc.id, name: 'Assistant' })
 
     expect(handle.sent.at(-1)).toBe(`${directive}\n\n@docs/coordinator.md\n@docs/member notes.md`)
+  })
+
+  /** A second host over the same store, as the worktree tests start one */
+  const boot = () =>
+    testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
+
+  it('a directive and attachment the Assistant sends to an ordinary session arrive intact in the adapter turn', async () => {
+    const p = await addProject()
+    store.sessions.upsertSession(wtRow('worker', p.id, { worktree: null }))
+    const m2 = boot()
+    const orc = await m2.assistantSlot.assistant()
+    expect(m2.tools.roleOf('worker')).toBe('session')
+
+    const directive = 'REVIEW_DIRECTIVE\nKeep the review order unchanged.'
+    await m2.inputs.send('worker', directive, undefined, { sessionId: orc.id, name: 'Assistant' })
+    const handle = adapter.handleOf('worker')!
+    expect(handle.sent.at(-1)).toBe(directive)
+    handle.finishTurn()
+
+    const attachments: Attachment[] = [
+      { kind: 'file', path: 'docs/review.md', name: 'review.md' },
+      { kind: 'file', path: 'docs/review notes.md', name: 'review notes.md' },
+    ]
+    await m2.inputs.send('worker', directive, attachments, { sessionId: orc.id, name: 'Assistant' })
+
+    expect(handle.sent.at(-1)).toBe(`${directive}\n\n@docs/review.md\n@docs/review notes.md`)
   })
 
   it('a message whose words reach the agent framed (a script’s) hands it none of its attachments', async () => {
@@ -938,8 +965,8 @@ describe('coordinator sessions an older build left — an ordinary session now (
     const c = await oldCoordinator({ name: 'Surviving coordinator', memberSessionIds: [a.id], roleAppend: 'Pinned role' })
 
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    const restarted = new HostSessionManager(store, adapters, () => {})
-    const row = restarted.listSessions().find((x) => x.id === c.id)!
+    const restarted = testHost(store, adapters, () => {})
+    const row = restarted.table.listSessions().find((x) => x.id === c.id)!
     expect(row.kind).toBe('coordinator') // Derived from sight relationships, not a marker column (a lesson from #13).
     expect(row.scopeSessionIds).toEqual([a.id])
     expect(row.name).toBe('Surviving coordinator')
@@ -960,18 +987,19 @@ describe('coordinator sessions an older build left — an ordinary session now (
 
     expect(c).toMatchObject({ kind: 'coordinator', appId: 'control', scopeSessionIds: [a.id], projectId: null })
     expect(mgr.tools.roleOf(c.id)).toBe('session')
-    const list = await mgr.runCentraluTool(c.id, 'sessions', { action: 'find' })
+    const list = await mgr.assistantSlot.runCentraluTool(c.id, 'sessions', { action: 'find' })
     expect(list.text).toContain(shortId(a.id))
   })
 
-  it('goes to the session archive and comes back like any other session', async () => {
+  it('goes to the session archive like any other session', async () => {
     const p = await addProject()
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
     const c = await oldCoordinator({ name: 'Old task', memberSessionIds: [a.id], roleAppend: 'Role text', appId: 'control' })
 
     await rpc('agents.deleteSession', { sessionId: c.id })
-    expect(mgr.listSessions().some((s) => s.id === c.id)).toBe(false)
-    await rpc('trash.restore', { sessionId: c.id })
-    expect(mgr.listSessions().find((s) => s.id === c.id)).toMatchObject({ kind: 'coordinator', scopeSessionIds: [a.id] })
+    expect(mgr.table.listSessions().some((s) => s.id === c.id)).toBe(false)
+    expect(store.trash.trashedSession(c.id)?.session).toMatchObject({ kind: 'coordinator', scopeSessionIds: [a.id] })
   })
 })
+
+answersGolden(() => mgr, './manager-assistant.answers.golden.txt')

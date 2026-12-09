@@ -3,10 +3,9 @@ import { LinkedHubs } from './linked-hubs.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost } from './reverse-link.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
-import { startingHub } from '../sessions/hub-preset.js'
-import { peerAnswer, rpcError } from '../rpc-error.js'
-import { MailAcross } from '../mail/across.js'
-import { mailPeers } from './mail-peers.js'
+import { startingHub } from './starting-hub.js'
+import { peerAnswer, rpcError } from '../kernel/rpc-error.js'
+import { MailAcross, mailPeers } from '../mail/mail.test-helpers.js'
 
 /**
  * The machine's side of `hub.mail` (#2067 item 1, docs/plans/linked-mail.md §3): which hubs it keeps for mail, and what
@@ -80,7 +79,7 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
       ownEntries: () => [],
       soon: () => {},
     })
-    a.usePeers(mailPeers({ hostId: 'hub-0000000f', selfName: () => 'Box', hubs, settings: { appSetting: () => (started ? JSON.stringify(started) : null) } }))
+    a.linkUp(mailPeers({ hostId: 'hub-0000000f', selfName: () => 'Box', hubs, settings: { appSetting: () => (started ? JSON.stringify(started) : null) } }))
     return (text: string) => a.send('c1', { to: 'parent', text, needsReply: false })
   }
 

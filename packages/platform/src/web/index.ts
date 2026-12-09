@@ -136,8 +136,8 @@ class WebAgentPort implements AgentPort {
   async exportHandoffRecord(sessionId: string, toTool?: ToolName) {
     return this.rpc.call('agents.exportHandoffRecord', { sessionId, toTool })
   }
-  async exportHandoffNote(sessionId: string, afterSeq: number) {
-    return this.rpc.call('agents.exportHandoffNote', { sessionId, afterSeq })
+  async handoff(sessionId: string, opts: { tool: ToolName; deleteOld: boolean }) {
+    return this.rpc.call('agents.handoff', { sessionId, ...opts })
   }
   async mcpProposals() {
     return this.rpc.call('agents.mcpProposals', {})
@@ -177,9 +177,6 @@ class WebAgentPort implements AgentPort {
     return this.rpc.call('agents.resumeSession', {
       sessionId,
     })
-  }
-  forkConversation(sessionId: string) {
-    return this.rpc.call('agents.forkConversation', { sessionId })
   }
   rename(sessionId: string, name: string) {
     return done(this.rpc.call('sessions.rename', { sessionId, name }))
@@ -368,10 +365,6 @@ class WebSystemPort implements SystemPort {
     if (!tab) throw new Error('The browser blocked the new tab — allow pop-ups for this page')
     tab.opener = null
   }
-  onAppLink(_cb: (link: string) => void): () => void {
-    // No OS hands links to a browser
-    return () => {}
-  }
 }
 
 const NO_DESKTOP_TRASH = 'A browser has no trash — use the desktop app to delete files'
@@ -432,25 +425,12 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       restart: (appId, projectId, machine) => done(rpc.call('apps.restart', { appId, projectId, ...on(machine) })),
       runs: (appId, projectId, limit, machine) => rpc.call('apps.runs', { appId, projectId, limit, ...on(machine) }),
       remove: (appId, projectId, machine) => done(rpc.call('apps.remove', { appId, projectId, ...on(machine) })),
-      create: (spec) => rpc.call('apps.create', spec),
-      builder: (appId, projectId, machine) => rpc.call('apps.builder', { appId, projectId, ...on(machine) }),
-      createBuilder: (appId, projectId, tool, machine) => rpc.call('apps.createBuilder', { appId, projectId, ...(tool ? { tool } : {}), ...on(machine) }),
-      askBuilder: (req) => rpc.call('apps.askBuilder', req),
-      errors: (appId, projectId, machine) => rpc.call('apps.errors', { appId, projectId, ...on(machine) }),
       reach: (sessionId, appId, projectId) => rpc.call('apps.reach', { sessionId, appId, projectId }),
-      sendError: (appId, projectId, at, machine) => rpc.call('apps.sendError', { appId, projectId, at, ...on(machine) }),
       permissions: (appId, projectId, machine) => rpc.call('apps.permissions', { appId, projectId, ...on(machine) }),
       forgetPermission: (appId, projectId, capability, machine) => done(rpc.call('apps.forgetPermission', { appId, projectId, capability, ...on(machine) })),
       usage: (appId, projectId, machine) => rpc.call('apps.usage', { appId, projectId, ...on(machine) }),
-      setShared: (appId, projectId, shared) => done(rpc.call('apps.setShared', { appId, projectId, shared })),
       setOff: (appId, projectId, off) => done(rpc.call('apps.setOff', { appId, projectId, off })),
       setSecret: (appId, projectId, name, value, machine) => done(rpc.call('apps.setSecret', { appId, projectId, name, value, ...on(machine) })),
-      importPrepare: (source) => rpc.call('apps.importPrepare', { source }),
-      importCommit: (token, { enable, reviewKey, parent }) =>
-        rpc.call('apps.importCommit', { token, enable, ...(reviewKey !== undefined ? { reviewKey } : {}), ...(parent ? { parent } : {}) }),
-      importCancel: (token) => done(rpc.call('apps.importCancel', { token })),
-      review: (appId, projectId) => rpc.call('apps.review', { appId, projectId }),
-      enable: (appId, projectId, reviewKey) => rpc.call('apps.enable', { appId, projectId, reviewKey }),
       versions: (appId, projectId, machine) => rpc.call('apps.versions', { appId, projectId, ...on(machine) }),
       restoreVersion: (appId, projectId, id, machine) => rpc.call('apps.restoreVersion', { appId, projectId, id, ...on(machine) }),
     },
@@ -463,10 +443,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       list: () => rpc.call('approvals.rules', {}),
       remove: (id) => done(rpc.call('approvals.deleteRule', { id })),
     },
-    consents: {
-      list: () => rpc.call('projectConsents.list', {}),
-      revoke: (fromProjectId, toProjectId, kind) => done(rpc.call('projectConsents.revoke', { fromProjectId, toProjectId, kind })),
-    },
     mail: {
       inbox: (before) => rpc.call('mail.inbox', before === undefined ? {} : { before }),
       read: (id) => rpc.call('mail.read', { id }),
@@ -476,7 +452,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
     trash: {
       list: () => rpc.call('trash.list', {}),
       read: (sessionId, limit, beforeSeq) => rpc.call('trash.read', { sessionId, limit, beforeSeq }),
-      restore: (sessionId) => rpc.call('trash.restore', { sessionId }),
       purge: (sessionId) => done(rpc.call('trash.purge', { sessionId })),
       empty: () => rpc.call('trash.empty', {}),
       readRun: (runId, limit, beforeSeq, machine) => rpc.call('trash.readRun', { runId, limit, beforeSeq, ...(machine ? { machine } : {}) }),

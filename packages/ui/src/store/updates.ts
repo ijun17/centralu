@@ -1,6 +1,6 @@
-import { errorMessage } from '@cc/protocol/client'
+import { APP_VERSION, applyVerdict, errorMessage, type RelaunchCheck } from '@cc/protocol/client'
+import type { RelaunchPort } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
-import { agentApplyVerdict } from '../features/settings/apply-offer.js'
 import { typedWithin, TYPING_QUIET_MS } from '../features/settings/typing.js'
 
 /**
@@ -9,6 +9,11 @@ import { typedWithin, TYPING_QUIET_MS } from '../features/settings/typing.js'
  */
 const applyTickets = new Map<string, Promise<string | null>>()
 const APPLY_TICKET_MS = 5 * 60_000
+
+/** The shell's answer to "would a relaunch start another build", read fresh for an agent's request; null where this window cannot relaunch */
+async function relaunchFact(relaunch: RelaunchPort | undefined): Promise<RelaunchCheck | null> {
+  return relaunch ? relaunch.check().catch((e: unknown): RelaunchCheck => ({ ready: false, reason: String(e) })) : null
+}
 
 /** What "Update idle sessions" did (#297) */
 export function appliedVersionsText(restarted: number, busy: number): string {
@@ -129,9 +134,10 @@ export const updateActions = (set: StoreSet, get: StoreGet, ask = answerSeat(set
     // A replayed request this window already answered is not answered twice
     if (applyTickets.has(requestId)) return
     const answer = (async () => {
-      const verdict = await agentApplyVerdict(platform.relaunch, get().update)
+      const relaunch = await relaunchFact(platform.relaunch)
+      const verdict = applyVerdict(get().update, APP_VERSION, relaunch)
       // A host mid-swap that still wants it asks again; this one's request is gone either way
-      return (await platform.updates.answerApply({ requestId, ...verdict }).catch(() => ({ ticket: null }))).ticket
+      return (await platform.updates.answerApply({ requestId, ...verdict, relaunch, windowVersion: APP_VERSION }).catch(() => ({ ticket: null }))).ticket
     })()
     applyTickets.set(requestId, answer)
     const ticket = await answer
@@ -146,8 +152,10 @@ export const updateActions = (set: StoreSet, get: StoreGet, ask = answerSeat(set
     applyTickets.delete(requestId)
     const platform = get().platform
     if (!platform) return
-    // Checked again at the go, as the shell checks again when the button is pressed: the bundle may have changed since
-    const verdict = await agentApplyVerdict(platform.relaunch, get().update)
+    // Checked again at the go, as the shell checks again when the button is pressed: the bundle may have changed since. By the host's
+    // update as it is now, which it judged the first answer by: this window's copy may lag it
+    const status = await platform.updates.status().catch(() => get().update)
+    const verdict = applyVerdict(status, APP_VERSION, await relaunchFact(platform.relaunch))
     if (!verdict.ready) return void (await platform.updates.reportApply({ requestId, ticket, error: verdict.reason }).catch(() => {}))
     // No card stood between the agent and this relaunch (#1509): the window waits out someone typing, as its own automatic apply does
     if (unasked && typedWithin(TYPING_QUIET_MS)) {

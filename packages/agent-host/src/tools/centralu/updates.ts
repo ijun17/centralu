@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { shown } from '../../place-labels.js'
+import { shown } from '../../kernel/place-labels.js'
 import type { UsageWindow } from '@cc/protocol'
-import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
-import { plainQuoted, withoutStop } from '../../tool-answers.js'
-import { call } from '../../call-shape.js'
-import { housekeepingFlow, preferencesFlow, command } from './command.js'
+import type { HousekeepingTexts } from '../../sessions/archive/index.js'
+import { plainQuoted, withoutStop } from '../../kernel/tool-answers.js'
+import { call } from '../../kernel/call-shape.js'
+import { flowAnswer, command } from './command.js'
 
 /*
  * Updates: Centralu's own, and the agent CLIs it runs (which are installed, which models they offer, moving idle
@@ -19,7 +19,7 @@ export const UPDATES = [
     asks: (a) => `to ${a.action} the Centralu update`,
     args: z.object({ action: z.enum(['check', 'install', 'apply']) }),
     run: async ({ action }, ctx) => {
-      const r = ctx.ops.updateCentralu ? await ctx.ops.updateCentralu(action, ctx.signal) : { ok: false, error: 'Update checks are unavailable' }
+      const r = await ctx.updates.updateCentraluAsked(ctx.sessionId, action, ctx.signal)
       if (action === 'apply') {
         if (!r.ok) return { text: `Centralu update was not applied: ${r.error ?? 'unavailable'}`, isError: true }
         const v = r.relaunched?.version
@@ -52,19 +52,19 @@ export const UPDATES = [
     about:
       'Restarts the idle sessions that run an older agent CLI than the one installed, on the installed one. A session that is busy, or said something within the last minute, is left as it is. Acts at once.',
     args: z.object({}),
-    run: (_a, ctx) => preferencesFlow({ action: 'apply_agent_versions' }, ctx),
+    run: (_a, ctx) => flowAnswer(ctx.preferences.applyVersions()),
   }),
   command('updates', {
     name: 'agent_status',
     about: 'Says which agent CLIs are installed and logged in on this computer, with their plan and limits. Reads only.',
     args: z.object({ tool: z.string().optional().describe('Only this tool, as it is named here.') }),
-    run: ({ tool }, ctx) => housekeepingFlow({ action: 'agent_status', ...(tool?.trim() ? { tool: tool.trim() } : {}) }, ctx),
+    run: ({ tool }, ctx) => flowAnswer(ctx.housekeeping.agentStatus(tool)),
   }),
   command('updates', {
     name: 'agent_models',
     about: 'Lists the models an agent CLI offers, with the efforts each takes (the ids update_session_settings accepts). Reads only.',
     args: z.object({ tool: z.string().describe('The tool, as agent_status names it.') }),
-    run: ({ tool }, ctx) => housekeepingFlow({ action: 'agent_models', tool }, ctx),
+    run: ({ tool }, ctx) => flowAnswer(ctx.housekeeping.agentModels(tool)),
   }),
 ]
 

@@ -16,7 +16,9 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `appKeyOf` | `(a: AppIdent \| string \| null \| undefined, appId?: string, machine?: string \| null): string` |  | app-key.ts |
 | `appLabel` | `(ref: { projectId: string \| null; appId: string }): string` | For a log line: not a key, as two projects can share the eight-character prefix | app-key.ts |
 | `applyBackgroundTasks` | `(prev: readonly BackgroundTask[], e: { live: readonly BackgroundTask[]; ended?: readonly BackgroundTask[]; clearEnded?: boolean }): BackgroundTask[]` | The one way a session's task list moves: the host's manager, the UI's reducer and the mock all call it. | entities/sessions.ts |
+| `applyOffer` | `(update: UpdateStatus, windowVersion: string, relaunch: RelaunchCheck \| null \| undefined): ApplyOffer` |  | entities/updates.ts |
 | `applySessionState` | `(m: LiveStateFields, e: NormalizedEvent, now: number): SessionStateStep` | The host's copy of a session's live state (`SessionInfo`) for a reconnecting window and the next host after a swap (docs/domain-model.md §3); a hub's mirror … | session-state.ts |
+| `applyVerdict` | `(update: UpdateStatus \| null, windowVersion: string, relaunch: RelaunchCheck \| null): AgentApplyVerdict` | Whether a window's "Apply now" could relaunch right now, for an agent's request (#665): the same checks as the button (a relaunch port, an installed build ne… | entities/updates.ts |
 | `appServerName` | `(appId: string): string` |  | app-id.ts |
 | `appViewRecord` | `(e: Extract<NormalizedEvent, { type: 'app_view' }>): Record<string, unknown>` | Never the body: the tool's input reaches the app as given, so what it holds is unknown (as an app run keeps only a summary of its arguments), and the instanc… | transcript-rows.ts |
 | `asksAbout` | `(preset: PermissionPreset, action: PresetAction, risky = true): boolean` | Whether `action` raises a card under `preset`; `risky`: the call is the kind its row's `risky` names | entities/presets.ts |
@@ -26,9 +28,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `base64urlLength` | `(bytes: number): number` | Without padding | link-wire.ts |
 | `base64urlShape` | `(bytes: number): RegExp` | Length and alphabet only; the strict decoding stays the receiver's | link-wire.ts |
 | `blockedOnQuestion` | `(s: Pick<SessionInfo, 'state' \| 'pendingApproval' \| 'pendingQuestions'>): boolean` | Blocked on a question only (the state says waiting_approval for both kinds), for a text that names the card | session-state.ts |
-| `builderErrorFrame` | `(app: { appId: string; name: string }, report: string): string` | An app's error report, sent to its builder only by the person's "Send to builder". | app-frames.ts |
-| `builderRequestFrame` | `(facts: BuilderRequestFacts, text: string): string` | What a person wrote under an app's screen, for its builder (docs/apps/build-loop.md "Fix it here"). | app-frames.ts |
-| `builderRequestOf` | `<B>(ask: BuilderRequestInput<B>): { frame: string; builder: B } \| { refusal: string }` | The request as the builder session receives it, or the sentence the person is shown for why it cannot be sent | app-frames.ts |
 | `busyWith` | `(s: CardFacts & { backgroundTasks?: readonly BackgroundTask[] }): BusyReason \| null` | `atRest` written out once, so a check that says why it refuses names the part it tested | session-state.ts |
 | `callBudgetMs` | `(method: string): number` |  | call-budget.ts |
 | `canTransition` | `(from: SessionState, to: SessionState): boolean` |  | session-state.ts |
@@ -48,10 +47,12 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `freeThemeId` | `(name: string, isTaken: (id: string) => boolean): string` | The one rule for host, Assistant and mock. | theme.ts |
 | `gitRemoteKey` | `(url: string): string \| null` | One key per repository however its address is written (`git@GitHub.com:me/app.git` = `github.com/me/app`), so a linked machine finds a checkout of the caller… | paths.ts |
 | `gitSourceError` | `(url: string): string \| null` | Why `url` cannot be cloned (#515, owner decision), or null; shared so host, dialog and mock refuse alike. | paths.ts |
+| `gridWithSuccessor` | `(panels: readonly GridPanel[], from: string, to: string): GridPanel[] \| null` | A handoff's successor takes its original's panel (#78): the grid with `to` where `from` stood, or null when `from` has none | entities/grid.ts |
 | `handoffOpening` | `(predecessor: string, note: string, path: string, extra?: { from: string; text: string }): string` | The successor's first message gives the note's path, not the note (#102): a long note as a first message broke Codex (measured). | handoff.ts |
-| `handoffPrompt` | `(): string` | The note comes back as the reply, and the host files it from its record after the turn ends (#142): writing to the data folder would need more tool permissio… | handoff.ts |
+| `heirSettings` | `(original: Pick<SessionInfo, 'tool' \| 'model' \| 'effort' \| 'verbosity' \| 'serviceTier' \| 'permissionPreset'>, tool: ToolName, remembered: ToolDefaults): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string; permissionPreset: SessionInfo['permissionPreset'] }` | A successor's settings (#37), for the window's handoff and the Assistant's: every setting of the original when the tool stays; when it changes, none of the t… | handoff.ts |
 | `hubAutoOf` | `(prefs: Pick<UiPreferences, 'hubAuto'>): boolean` | Whether this computer takes `auto` from its hub's `auto` sessions: on unless the person turned it off | entities/preferences.ts |
 | `inboxListing` | `(s: { state: SessionState; interruption?: Interruption \| null }): 'always' \| 'unread' \| 'never'` | Whether the Inbox lists a session (FR-15), read state aside: `unread` lists it only while its last turn is unread. | turn-stop.ts |
+| `installedUpdate` | `(update: UpdateStatus \| null, windowVersion: string, relaunch: RelaunchCheck \| null \| undefined): UpdateStatus \| null` | An external install has no host `update_status` event; the window knows its own bundle. | entities/updates.ts |
 | `isAppCall` | `(d: ApprovalDetail): boolean` |  | entities/approvals.ts |
 | `isAssistantChange` | `(d: ApprovalDetail): boolean` | The Assistant's settings and archive card (`ASSISTANT_CHANGE`) | entities/approvals.ts |
 | `isAssistantKind` | `(kind: unknown): boolean` | Whether a kind is the Assistant: written as `'assistant'` since #2532, and still `'orchestrator'` in a session row an earlier build stored (docs/plans/assist… | commands/sessions.ts |
@@ -90,7 +91,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `oneLineText` | `(value: unknown, max = Infinity): string` | The one reduction of a name, a task line or a label to one line: a narrower copy lets a bidi override or a NEL through. | app-frames.ts |
 | `osPathBaseName` | `(path: string): string` | The last segment of a native path, under either separator, for code without `node:path` (the mock names a project as the host's `basename` does, on Windows t… | paths.ts |
 | `parseAppKey` | `(key: string): { projectId: string \| null; appId: string; machine?: string } \| null` | Neither id can hold `/`, so the first splits it; a project id never holds `:` (a UUID, or `<machine>.<uuid>`) | app-key.ts |
-| `parseAppLink` | `(link: string): AppLinkParse` |  | app-link.ts |
 | `parseClientFrame` | `(raw: unknown)` |  | client-frames.ts |
 | `parseCliVersion` | `(text: string): string \| null` | Measured shapes (2026-10-05): `2.1.289 (Claude Code)`, `codex-cli 0.160.0`, and Codex's initialize userAgent `centralu/0.160.0 (…) unknown (centralu; 0.1.0)`… | agent-version.ts |
 | `parseEventLenient` | `(raw: unknown): NormalizedEvent \| null` | Drops an unknown event type (docs/protocol.md §4). | events.ts |
@@ -103,6 +103,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `pickableThemes` | `(files: readonly Pick<ThemeFileEntry, 'id' \| 'name' \| 'base' \| 'broken'>[]): { id: string; name: string; base: 'dark' \| 'light'; file: boolean }[]` | For the picker and `set_preferences` alike. | theme.ts |
 | `plainLine` | `(body: string, max: number): string` | A Markdown body as one line of plain words (#2228), for a subject, a preview or a notification. | plain-line.ts |
 | `plainLines` | `(body: string, lines: number, max: number): string` | The lines kept, for a question's card | plain-line.ts |
+| `presetFromHub` | `(params: { permissionPreset?: PermissionPreset; fromHub?: { callerPreset: PermissionPreset } }, prefs: Pick<UiPreferences, 'hubAuto'>): PermissionPreset` | The preset a session a hub starts here runs under (#1273, `CreateSessionParams.fromHub`): `auto` only for an `auto` caller while this computer's "Allow auto … | entities/presets.ts |
 | `presetIdRefusal` | `(id: string): string` | For a new file only (#2214); one already stored under a preset's id is saved in place | theme.ts |
 | `presetWithin` | `(child: PermissionPreset, parent: PermissionPreset): boolean` | Whether a session under `child` may act for a session under `parent`: never with more than the parent's own permissions | entities/presets.ts |
 | `projectAddQuestion` | `(d: { name: string path: string machine?: string git: boolean origin: string \| null }): string` | The add-folder card's question, whole as its `text`, which a window that does not know the kind shows. | entities/approvals.ts |
@@ -122,7 +123,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `setsAsideStreamRow` | `(open: OpenStreamRow, e: NormalizedEvent): boolean` | A tool's row does not end a message that names itself, it sets it aside (#2657): Codex runs tools while it writes one agentMessage, and Claude closes a backg… | transcript-rows.ts |
 | `settledAutoCompact` | `(c: AutoCompact): AutoCompact` | The setting as read, so it can be saved again whole (docs/agent-host/context-compaction.md): a chosen second share the share moved under is held 5 points bel… | entities/preferences.ts |
 | `setupOfDetection` | `(installed: boolean, loggedIn: boolean \| null): ToolSetup` | The setup of a tool whose detection is all there is (Claude, Codex, Cursor): its two booleans in the one shape | entities/tools.ts |
-| `sidebarParentOf` | `(s: { id: string; forkedFrom?: string \| null; parentSessionId?: string \| null; askedBy?: string \| null }, inList: (id: string) => boolean): string \| null` | The one parent rule of the sidebar's session tree, for the window's tree and fold reveal and for the agents' `sessions find`, so both draw the same tree: a f… | session-tree.ts |
+| `sidebarParentOf` | `(s: { id: string; parentSessionId?: string \| null; askedBy?: string \| null }, inList: (id: string) => boolean): string \| null` | The one parent rule of the sidebar's session tree, for the window's tree and fold reveal and for the agents' `sessions find`, so both draw the same tree: a w… | session-tree.ts |
 | `stepSessionState` | `(s: SessionStateFacts, event: NormalizedEvent, now: number): SessionStateStep` | One event's effect on a session's state: the part of the reducer both sides run | session-state.ts |
 | `storeWorkOf` | `(raw: unknown): StoreWork \| null` |  | store-work.ts |
 | `storeWorkWords` | `(work: Pick<StoreWork, 'doing'>, whose = 'its'): string` | One wording for every surface; `whose` for one with no subject before it ("Centralu's") | store-work.ts |
@@ -136,7 +137,8 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `turnsRunning` | `(a: HostActivity \| null \| undefined): number` | Leaves out terminals and project commands: they are kept open for hours, and an update that waited for them would wait for good. | machines.ts |
 | `turnStop` | `(s: { state: SessionState; interruption?: Interruption \| null }): TurnStop \| null` |  | turn-stop.ts |
 | `unheard` | `<T extends { state?: unknown; backgroundTasks?: unknown }>(row: T): T` | A linked machine's session while the hub cannot reach it (docs/state-management.md §7 "An away session is not working"). | session-state.ts |
-| `usesLines` | `(uses: AppUses): string[]` | `uses` in plain words, one line per capability: the one wording on every card that asks (review, trust, notice) | entities/apps.ts |
+| `usableDefaults` | `(saved: ToolDefaults \| undefined, models: () => Promise<{ supported: boolean; models: readonly ModelOption[] }>): Promise<ToolDefaults>` | A project's remembered model for a tool only if the tool still offers it (#107): a retired one kills the session with a 400. | commands/projects.ts |
+| `usesLines` | `(uses: AppUses): string[]` | `uses` in plain words, one line per capability: the one wording on every card that asks (trust, notice) | entities/apps.ts |
 | `waitStands` | `(i: Interruption \| null \| undefined): boolean` | A limit wait always has its time (the reset, or 30 minutes after the stop); one without is no wait | turn-stop.ts |
 | `wireBaseName` | `(path: string): string` | `sub/` is still `sub`. | paths.ts |
 | `wireJoin` | `(...parts: string[]): string` | The empty part (the root) must vanish: `/a.ts` would be absolute, which every check downstream refuses | paths.ts |
@@ -166,7 +168,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `arrangeGrid` | `(spans: readonly GridSpan[], width: number, height: number): GridArrangement` | `columnsFor`'s rule with spans counted in. | grid/span.ts |
 | `arrangePanels` | `(present: readonly string[], saved: ProjectArrangement \| undefined): string[]` | Unavailable ids are skipped, not erased: an app catalog can be temporarily incomplete. | grid/project.ts |
 | `autostartRow` | `(m: Pick<MachineInfo, 'autostart' \| 'name'>): AutostartRow \| null` | docs/plans/remote-hub.md §10.4 (per machine, off by default). | machines/machines.ts |
-| `awayNote` | `(m: Pick<MachineInfo, 'lastConnectedAt' \| 'nextAttemptAt'>, now: number): { lastConnected: string \| null; next: string \| null }` | Under an away row's headline (#1398); the raw ssh line is `error`, shown as details | machines/machines.ts |
+| `awayNote` | `(m: Reached & Pick<MachineInfo, 'lastConnectedAt' \| 'nextAttemptAt'>, now: number): { lastConnected: string \| null; next: string \| null }` | Under an away row's headline (#1398); the raw ssh line is `error`, shown as details. | machines/machines.ts |
 | `backgroundCount` | `(all: readonly BackgroundTask[]): number` | The number the header and the sidebar show — running tasks that are activity (ambient excluded). | session/background.ts |
 | `badgeCount` | `(counts: { approval: number; error: number }): number` | Awaiting response is not urgent, so it is not on the badge | notify/notify.ts |
 | `buildInbox` | `(sessions: readonly InboxCandidate[], now: number): InboxItem[]` |  | inbox/inbox.ts |
@@ -205,8 +207,9 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `layoutCommits` | `(commits: GitCommit[]): GraphRow[]` |  | git/graph.ts |
 | `listedState` | `(s: { state: SessionState; pendingQuestions: { readonly length: number }; pendingApproval?: unknown }): SessionState` | A card the person answers (approval or open question) is listed as an approval until answered; an error outranks it | session/state-machine.ts |
 | `logonNote` | `(m: Pick<MachineInfo, 'logon' \| 'name'> & Partial<Pick<MachineInfo, 'handover'>>): { title: string; fix: string } \| null` | Windows OpenSSH's key login is a network logon with no password: the Credential Manager vault stays locked, so Git cannot use (or save) a sign-in saved in Wi… | machines/machines.ts |
-| `machineAway` | `(machine: Pick<MachineInfo, 'status'> \| undefined): boolean` | The one place that decides it, by the machine's own `machine_status` row (#1611); a machine with no row yet is not away. | machines/machines.ts |
-| `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect'>>): MachineProblem \| null` | ssh's last line (`links/tunnel.ts`) turned into the one step that fixes it (#82); anything else shown as said | machines/machines.ts |
+| `machineAway` | `(machine: Reached \| undefined): boolean` | The one place that decides it, by the machine's fact (`machineReach`); a machine with no row yet is not away. | machines/machines.ts |
+| `machineProblem` | `(m: Pick<MachineInfo, 'status' \| 'error' \| 'name' \| 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' \| 'autoReconnect' \| 'reach'>>): MachineProblem \| null` | ssh's last line (`links/tunnel.ts`) turned into the one step that fixes it (#82); anything else shown as said | machines/machines.ts |
+| `machineReach` | `(m: Reached): MachineReach` | Whether the machine can be asked now (R5): the fact its hub says (`MachineInfo.reach`), the one an agent's answer reads too. | machines/machines.ts |
 | `mailNotification` | `(arrived: { from: MailParty; needsReply: boolean; preview: string }, ctx: NotifyContext): NotifyRequest \| null` | Every message of any kind (#1630), under the common switches and none of an approval's: a question holds no tool call. | notify/notify.ts |
 | `markRead` | `(s: SessionSummary, seq: number): SessionSummary` |  | session/reducer.ts |
 | `matchesRule` | `(command: string, matcher: string): boolean` |  | approval/approval.ts |
@@ -253,6 +256,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `visibleGridPanels` | `(panels: readonly GridPanel[], sessions: ReadonlySet<string>, apps: ReadonlySet<string>): GridPanel[]` | As `visiblePanels`: the stored list is not corrected, since an app that is gone cannot be told from one not yet read, and an app folder put back brings its p… | grid/panels.ts |
 | `visiblePanels` | `(ids: readonly string[], known: ReadonlySet<string>): string[]` | Drops ids of deleted sessions before seating them. | grid/layout.ts |
 | `waitedAt` | `(s: { waitingSince: number \| null }): number` | A row with no start time came just now, so it sorts as the newest | inbox/inbox.ts |
+| `waitsOnAnswer` | `(it: Pick<InboxCandidate, 'state' \| 'proposal'>): boolean` | Whether a listed row waits on the person's answer, the Inbox's first group (owner, 2026-12-07, FR-15): an approval or a question (`needsAnswer`). | inbox/inbox.ts |
 | `windowSpanRoom` | `(width: number, height: number): GridSpan` | What the span picker calls "fits" and what decides whether a panel says it was clamped: not the columns one arrangement chose, since a panel spanning all of … | grid/span.ts |
 | `withOrder` | `(present: readonly string[], saved: ProjectArrangement \| undefined, order: readonly string[]): ProjectArrangement` | Reorder available slots while keeping unavailable ids in their saved slots. | grid/project.ts |
 | `withPanel` | `(present: readonly string[], saved: ProjectArrangement \| undefined, id: string, add: boolean): ProjectArrangement` | Add at the end or remove only this id, even if other panels are temporarily unavailable. | grid/project.ts |

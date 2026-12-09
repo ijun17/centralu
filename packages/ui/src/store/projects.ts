@@ -211,7 +211,7 @@ export const projectActions = (set: StoreSet, get: StoreGet): ProjectActions => 
         projects,
         sessions,
         ...forgetSessions(s, new Set(doomed)),
-        // A project re-added under its old id (a session restored from the archive) starts as a new one
+        // Nothing of the deleted project stays behind
         gitEpoch: omitKey(s.gitEpoch, projectId),
         expandedDirs: omitKey(s.expandedDirs, projectId),
         commandRuns: omitKey(s.commandRuns, projectId),

@@ -2,10 +2,10 @@ import { execFailure } from './exec-error.js'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { assertExistingPath, isInside, isMissingPathError } from './path-guard.js'
 import type { GitBranch, GitCommit, GitFileStatus } from '@cc/protocol'
-import { runGit, streamGit, type GitTrust } from './git-exec.js'
+import { gitIn, type GitAt, type GitIn } from './git-exec.js'
 import { duSizes, walkedSizes } from './entry-sizes.js'
 import { traitsFor } from '../os.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * Reads git (B-1). The writes the person asks for are in git-write.ts, worktrees and their branches in git-worktree.ts,
@@ -30,11 +30,11 @@ export type GitSummary = {
   unknown?: true
 }
 // The git panel's shapes are the protocol's (FR-4), declared once: a hand copy here drifts (#428)
-export type { GitBranch, GitCommit, GitFileStatus, GitTrust }
+export type { GitAt, GitBranch, GitCommit, GitFileStatus, GitIn }
 
-/** A read: the repository's programs run only for a trusted project */
-export function git(cwd: string, args: string[], trust: GitTrust = {}): Promise<string> {
-  return runGit(cwd, args, { allowRepoPrograms: trust.trusted === true })
+/** A read: the repository's programs run only in a trusted project's workspace */
+export function git(at: GitAt, args: string[]): Promise<string> {
+  return gitIn(at).run(args)
 }
 
 /**
@@ -65,7 +65,7 @@ const SUMMARY_CAP = 10_000
 /** A summary's bounds, for tests: how many files to count before stopping, and how long git may take */
 export type SummaryLimits = { cap?: number; timeoutMs?: number }
 
-export async function gitSummary(cwd: string, trust: GitTrust = {}, limits: SummaryLimits = {}): Promise<GitSummary> {
+export async function gitSummary(at: GitAt, limits: SummaryLimits = {}): Promise<GitSummary> {
   const cap = limits.cap ?? SUMMARY_CAP
   let branch = '(detached)'
   /** Distinct paths: a file staged for removal and still on disk is `1 D.` and `? path`, one file */
@@ -94,14 +94,13 @@ export async function gitSummary(cwd: string, trust: GitTrust = {}, limits: Summ
      * Read as it arrives and stopped at the cap: an un-ignored folder of 150,000 files makes this answer megabytes long,
      * and a buffered read past its 32 MB would say "not a repository".
      */
-    await streamGit(
-      cwd,
+    await gitIn(at).stream(
       ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all'],
       (entry) => {
         take(entry.toString('utf8'))
         return more
       },
-      { allowRepoPrograms: trust.trusted === true, timeout: limits.timeoutMs },
+      { timeout: limits.timeoutMs },
     )
     return { isRepo: true, branch, changedFiles: paths.size, ...(more ? { more: true as const } : {}) }
   } catch (e) {
@@ -123,9 +122,9 @@ export async function gitSummary(cwd: string, trust: GitTrust = {}, limits: Summ
 }
 
 /** The list of changed files. Why porcelain v2 is used: it stays safe even when a name has spaces or non-ASCII characters */
-export async function gitStatusFiles(cwd: string, trust: GitTrust = {}): Promise<GitFileStatus[]> {
-  if (!(await isRepo(cwd))) return []
-  const stdout = await git(cwd, ['status', '--porcelain=v2', '-z', '--untracked-files=all'], trust)
+export async function gitStatusFiles(at: GitAt): Promise<GitFileStatus[]> {
+  if (!(await isRepo(gitIn(at).cwd))) return []
+  const stdout = await git(at, ['status', '--porcelain=v2', '-z', '--untracked-files=all'])
   const out: GitFileStatus[] = []
 
   const tokens = stdout.split('\0')
@@ -207,10 +206,11 @@ export const GIT_DIFF_MAX_CHARS = 400_000
 
 /** A file's diff. A large diff is truncated to its start — the screen cuts it with virtual scrolling anyway */
 export async function gitDiff(
-  cwd: string,
+  at: GitAt,
   path: string,
-  opts: { staged?: boolean; maxChars?: number } & GitTrust = {},
+  opts: { staged?: boolean; maxChars?: number } = {},
 ): Promise<{ diff: string; truncated: boolean; binary: boolean }> {
+  const cwd = gitIn(at).cwd
   if (!(await isRepo(cwd))) return { diff: '', truncated: false, binary: false }
   const safePath = await assertCanonicalGitPath(cwd, path)
   const args = ['diff', '--no-color', '--no-ext-diff']
@@ -219,14 +219,14 @@ export async function gitDiff(
 
   let stdout: string
   try {
-    stdout = await git(cwd, args, opts)
+    stdout = await git(at, args)
   } catch {
     return { diff: '', truncated: false, binary: false }
   }
   // An untracked file has no diff — so its content is shown directly
   if (!stdout.trim() && !opts.staged) {
     try {
-      stdout = await git(cwd, ['diff', '--no-color', '--no-ext-diff', '--no-index', '--', '/dev/null', safePath], opts)
+      stdout = await git(at, ['diff', '--no-color', '--no-ext-diff', '--no-index', '--', '/dev/null', safePath])
     } catch (e) {
       // --no-index exits 1 when there is a difference, so stdout rides along on the error
       stdout = execFailure(e).stdout ?? ''
@@ -278,6 +278,9 @@ export async function gitLogPath(cwd: string, rel = '', limit = 20): Promise<{ r
   }
 }
 
+/** `gitLogPath` of a folder named whole (an app's `dir`) in the repository at `cwd` */
+export const gitLogFolder = (cwd: string, folder: string, limit = 20) => gitLogPath(cwd, relative(cwd, folder), limit)
+
 export async function gitLog(cwd: string, limit = 50): Promise<GitCommit[]> {
   return (await gitLogPath(cwd, '', limit)).commits
 }
@@ -289,15 +292,11 @@ export async function gitLog(cwd: string, limit = 50): Promise<GitCommit[]> {
  * A merge commit shows its difference against the first parent (`--diff-merges=first-parent`, #160): "what this merge
  * brought into this branch". The default, a combined diff, is empty for a merge without conflicts (`0 files`).
  */
-export async function gitCommitDetail(
-  cwd: string,
-  sha: string,
-  trust: GitTrust = {},
-): Promise<{ files: string[]; diff: string; truncated: boolean }> {
-  if (!(await isRepo(cwd))) return { files: [], diff: '', truncated: false }
+export async function gitCommitDetail(at: GitAt, sha: string): Promise<{ files: string[]; diff: string; truncated: boolean }> {
+  if (!(await isRepo(gitIn(at).cwd))) return { files: [], diff: '', truncated: false }
   const show = ['show', '--diff-merges=first-parent', '--pretty=format:']
-  const files = (await git(cwd, [...show, '--name-only', '--end-of-options', sha], trust)).split('\n').filter(Boolean)
-  const raw = await git(cwd, [...show, '--no-color', '--end-of-options', sha], trust)
+  const files = (await git(at, [...show, '--name-only', '--end-of-options', sha])).split('\n').filter(Boolean)
+  const raw = await git(at, [...show, '--no-color', '--end-of-options', sha])
   const max = GIT_DIFF_MAX_CHARS
   return { files, diff: raw.slice(0, max), truncated: raw.length > max }
 }
@@ -306,9 +305,9 @@ export async function gitCommitDetail(
  * The `origin` remote's address as the repository's config has it (#1038), or null: not a repository, or no `origin`.
  * Only the config is read, so nothing of the repository runs, trusted or not.
  */
-export async function gitOriginUrl(cwd: string, trust: GitTrust = {}): Promise<string | null> {
+export async function gitOriginUrl(at: GitAt): Promise<string | null> {
   try {
-    return (await git(cwd, ['config', '--get', 'remote.origin.url'], trust)).trim() || null
+    return (await git(at, ['config', '--get', 'remote.origin.url'])).trim() || null
   } catch {
     return null
   }
@@ -349,15 +348,12 @@ export async function gitRevParse(cwd: string, ref: string): Promise<string | nu
  * Only .DS_Store is filtered out: every macOS repository has dozens, none is worth copying, and they would push the
  * .env a person needs to see off the top of the list.
  */
-export async function gitIgnoredEntries(
-  cwd: string,
-  limit = 50,
-  trust: GitTrust = {},
-): Promise<{ path: string; bytes: number | null }[]> {
+export async function gitIgnoredEntries(at: GitAt, limit = 50): Promise<{ path: string; bytes: number | null }[]> {
+  const cwd = gitIn(at).cwd
   if (!(await isRepo(cwd))) return []
   let raw: string
   try {
-    raw = await git(cwd, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], trust)
+    raw = await git(at, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])
   } catch {
     return []
   }

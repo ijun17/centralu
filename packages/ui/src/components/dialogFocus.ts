@@ -72,7 +72,7 @@ export function tabKey(e: Pick<globalThis.KeyboardEvent, 'key' | 'defaultPrevent
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /** The rendered controls Tab reaches in `root`, in order; not `tabIndex = -1` ones (the palette's options: arrows walk them) */
-function focusablesIn(root: HTMLElement): HTMLElement[] {
+export function focusablesIn(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     (el) =>
       el.tabIndex >= 0 && !el.closest('[inert]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden',

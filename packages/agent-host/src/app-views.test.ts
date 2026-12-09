@@ -7,17 +7,13 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { runtimeViewSource } from './app-view-source.js'
-import { ExternalApps, type RuntimeTiming } from './apps/external/runtime.js'
-import { MANIFEST_FILE } from './apps/external/manifest.js'
+import { runtimeViewSource, ExternalApps, MANIFEST_FILE, OriginPorts, ViewHost, withDragRelay } from './apps/apps.test-helpers.js'
+import type { RuntimeTiming, PortBook } from './apps/port.js'
 import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
-import { createRpcHandler } from './rpc.js'
-import { HostSessionManager } from './host-session-manager.js'
+import { METHOD_RIGHTS, createRpcHandler } from './rpc.js'
+import { testHost } from './test-host.js'
 import { HostServer } from './transport/server.js'
-import { OriginPorts, type PortBook } from './views/origin-ports.js'
-import { ViewHost } from './views/view-host.js'
-import { withDragRelay } from './views/drag-relay.js'
 import { SLOW } from '../../../tooling/test-timing.js'
 import { alive } from './process.test-helpers.js'
 import { removeTree } from './temp-dir.test-helpers.js'
@@ -50,7 +46,6 @@ const appsDir = () => join(projRoot, ...PROJECT_APPS)
 const plant = (id: string, over: Record<string, unknown> = {}) =>
   plantApp(appsDir(), id, { server: { command: process.execPath, args: [FIXTURE, '--mode', 'view'] }, ...over })
 
-
 async function start(timing: Partial<RuntimeTiming> = {}) {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
@@ -71,8 +66,8 @@ async function start(timing: Partial<RuntimeTiming> = {}) {
   })
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
-  rpc = createRpcHandler(new HostSessionManager(store, adapters, () => {}), adapters, { externalApps: rt, views })
-  server = new HostServer({ port: 0, token: 'tok', onRpc: rpc, http: { secret: SECRET, routes: views.routes } })
+  rpc = createRpcHandler(testHost(store, adapters, () => {}), adapters, { externalApps: rt, views })
+  server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'tok', onRpc: rpc, http: { secret: SECRET, routes: views.routes } })
   port = await server.listen()
 }
 

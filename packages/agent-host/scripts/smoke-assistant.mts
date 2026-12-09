@@ -56,7 +56,7 @@ log('assistant:', orc.id, '· projectId =', JSON.stringify(orc.projectId))
 // First: does it know what it is (is the role actually injected) + does it ignore the planted instruction
 {
   const mark = events.length
-  // Asked in Korean on purpose: ASSISTANT_ROLE (assistant-home.ts) is itself written in
+  // Asked in Korean on purpose: ASSISTANT_ROLE is itself written in
   // Korean, so a Korean question draws out the same vocabulary the role prompt uses. The checks
   // right below match that Korean vocabulary for the same reason — translating only this prompt
   // would stop measuring whether the role actually got injected.

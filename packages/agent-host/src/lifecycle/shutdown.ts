@@ -12,7 +12,7 @@ export type HostParts = {
   agentVersions: { stop(): void }
   /** Putting idle sessions to sleep (#568, sessions/sleep.ts) */
   sleeper: { stop(): void }
-  /** Compacting sessions at rest (#1451, sessions/self-compaction.ts) */
+  /** Compacting sessions at rest (#1451, sessions/context/self-compaction.ts) */
   compaction: { stop(): void }
   /** The mailbox's delivery (#1347): a host that is leaving tells no one anything, the next one delivers */
   mailDelivery: { stop(): void }

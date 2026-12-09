@@ -28,12 +28,22 @@ export const EXCEPTIONS = {
     'packages/agent-host/src/dev-services/git-exec.ts': {
       reason: 'The one place that starts git (runGit): every other file goes through it, so a new call is locked before trust by default (#407)',
     },
-    'packages/agent-host/src/links/remote-install.mjs': {
+    'packages/agent-host/src/machines/remote-install.mjs': {
       reason: "Runs on another machine, on its own Node, and imports nothing of the host: a dev build there checks the maintainer's working copy with the git on that machine's PATH (#1036, devBuild)",
     },
   },
+  'repo-programs': {
+    'packages/agent-host/src/dev-services/git-write.ts': {
+      count: 1,
+      reason: 'A write the person asks for runs hooks and filters as plain git does, trusted or not, a limit docs/security-boundaries/project-trust.md lists',
+    },
+    'packages/agent-host/src/projects/project-clone.ts': {
+      count: 1,
+      reason: 'A clone: the repository has no configuration or hooks of its own yet',
+    },
+  },
   'no-hand-coded-error': {
-    'packages/agent-host/src/rpc-error.ts': {
+    'packages/agent-host/src/kernel/rpc-error.ts': {
       reason: 'rpcError builds the host\'s coded errors: the one place that assembles one (#850)',
     },
     'packages/platform/src/mock/mock-error.ts': {
@@ -41,27 +51,37 @@ export const EXCEPTIONS = {
     },
   },
   'purge-callers': {
-    'packages/agent-host/src/rpc.ts': {
-      counts: { 'mgr.trash.emptyTrash': 1, 'mgr.trash.purgeSession': 1 },
-      reason: 'The RPC handler: only the person deletes for good, and only through the RPC (#204)',
+    'packages/agent-host/src/sessions/archive/rpc.ts': {
+      counts: { 'archive.trash.emptyTrash': 1, 'archive.purgeSession': 1, 'archive.trash.purgeTrashedRuns': 1 },
+      reason: 'The RPC handlers: only the person deletes for good, and only through the RPC (#204)',
     },
-    'packages/agent-host/src/sessions/session-trash.ts': {
-      counts: { 'this.purge.purgeSession': 1, 'this.purge.emptyTrash': 1 },
-      reason: "The session archive's own methods hand deleting for good to SessionPurge (session-purge.ts), whose callers are counted here",
+    'packages/agent-host/src/sessions/archive/index.ts': {
+      counts: { 'trash.purgeSession': 1 },
+      reason: "The archive's front door: its port's purgeSession is this one, whose callers are counted where they call it",
     },
-    'packages/agent-host/src/sessions/session-purge.ts': {
+    'packages/agent-host/src/sessions/archive/session-trash.ts': {
+      counts: { 'this.purge.purgeSession': 1, 'this.purge.emptyTrash': 1, 'this.host.store.keptRuns.purgeKeptRuns': 1 },
+      reason: "The session archive's own methods hand deleting sessions for good to SessionPurge (session-purge.ts), whose callers are counted here, and an app's kept runs to the store",
+    },
+    'packages/agent-host/src/sessions/archive/session-purge.ts': {
       counts: { 'this.host.store.trash.purgeSession': 1, 'this.purgeSession': 1 },
       reason: 'emptyTrash purges one by one; purgeSession removes the rows through the store',
     },
   },
   'subagent-purge-callers': {
-    'packages/agent-host/src/rpc.ts': {
-      counts: { 'mgr.trash.purgeSubagentSteps': 1 },
+    'packages/agent-host/src/sessions/archive/rpc.ts': {
+      counts: { 'archive.trash.purgeSubagentSteps': 1 },
       reason: 'The RPC handler: only the person deletes subagent steps for good, and only through the RPC (#204)',
     },
-    'packages/agent-host/src/sessions/session-trash.ts': {
+    'packages/agent-host/src/sessions/archive/session-trash.ts': {
       counts: { 'this.host.store.subagentSteps.purge': 1 },
       reason: 'The session archive removes the steps through the store',
+    },
+  },
+  'rpc-declarations': {
+    'packages/agent-host/src/host-request-targets.ts': {
+      count: 7,
+      reason: "`EFFECTS`: the sentence a delete's card says, by method; none of them handles the call",
     },
   },
   'ui-type-scale': {
@@ -90,16 +110,16 @@ export const EXCEPTIONS = {
   },
   'hand-made-looks': {
     'packages/ui/src/features/approval/QuestionCard.tsx': {
-      counts: { button: 3, capsule: 1 },
+      counts: { button: 2 },
       reason: {
-        button: "answer options are selectable cards lit by a white edge, and Answer is #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these",
-        capsule: "Answer, #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these",
+        button: 'answer options are selectable cards lit by a white edge (owner, 2026-10-18)',
       },
     },
     'packages/ui/src/features/assistant/AssistantView.tsx': {
-      counts: { button: 3 },
+      counts: { button: 2, surface: 1 },
       reason: {
-        button: "two approve buttons brighter than primary on purpose (a proposal waits on the person), and the suggestion tiles",
+        button: "two approve buttons brighter than primary on purpose (a proposal waits on the person)",
+        surface: "the question field, dressed as the session composer that takes its place a moment later",
       },
     },
     'packages/ui/src/features/palette/SearchField.tsx': {
@@ -109,35 +129,23 @@ export const EXCEPTIONS = {
       },
     },
     'packages/ui/src/features/sidebar/GridButton.tsx': {
-      counts: { button: 1 },
+      counts: { button: 1, surface: 1 },
       reason: {
         button: "a sidebar navigation tile (rounded-lg), lit while its screen is open",
+        surface: "the same tile",
       },
     },
     'packages/ui/src/features/sidebar/AssistantButton.tsx': {
-      counts: { button: 1 },
+      counts: { button: 1, surface: 1 },
       reason: {
         button: "a sidebar navigation tile (rounded-lg), lit while its screen is open",
+        surface: "the same tile",
       },
     },
     'packages/ui/src/features/session/chat-stream/StickyUser.tsx': {
       counts: { button: 2 },
       reason: {
         button: "the pinned user message, a message bubble that opens when pressed",
-      },
-    },
-    'packages/ui/src/features/approval/RowApproval.tsx': {
-      counts: { button: 3, capsule: 3 },
-      reason: {
-        button: "Allow / Deny / Open with a key hint, #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these; sized to a slot the row measures its fit against",
-        capsule: "the same three answers, #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these",
-      },
-    },
-    'packages/ui/src/features/inbox/InboxSessionRow.tsx': {
-      counts: { button: 2, capsule: 2 },
-      reason: {
-        button: "a waiting row's answers, #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these",
-        capsule: "the same two answers, #1160's capsule action (owner, 2026-10-18); Button has no capsule shape yet, the next step for these",
       },
     },
     'packages/ui/src/features/inbox/InboxPill.tsx': {
@@ -158,6 +166,36 @@ export const EXCEPTIONS = {
       reason: {
         button: "the session's model and permission menu trigger, a capsule held lit while its menu is open",
         capsule: "the same trigger",
+      },
+    },
+    'packages/ui/src/app/App.tsx': {
+      counts: { popover: 1 },
+      reason: {
+        popover: "the toast, placed at the window's bottom, not hung off a button",
+      },
+    },
+    'packages/ui/src/features/session/KeptDraft.tsx': {
+      counts: { popover: 1 },
+      reason: {
+        popover: "the kept draft's notice, placed over the composer, not hung off a button",
+      },
+    },
+    'packages/ui/src/features/host-requests/HostRequestCards.tsx': {
+      counts: { popover: 1 },
+      reason: {
+        popover: "the host's request cards, laid over the top of the screen, not hung off a button",
+      },
+    },
+    'packages/ui/src/features/pinned-app/MessageAsk.tsx': {
+      counts: { popover: 1 },
+      reason: {
+        popover: "a pinned app's question, laid over the bottom of its pane, not hung off a button",
+      },
+    },
+    'packages/ui/src/features/session/Autocomplete.tsx': {
+      counts: { popover: 1 },
+      reason: {
+        popover: "the composer's completion list, as wide as the composer and moved by its text field's keys, not hung off a button",
       },
     },
     'packages/ui/src/features/session/SessionStart.tsx': {
@@ -225,7 +263,7 @@ export const ARCHIVE_ALLOWED = [
   { own: true, file: "platform\\/src\\/web\\/index\\.ts$", text: "A browser has no trash", why: "the OS bin a file is moved to, which a browser lacks" },
   { own: true, file: "platform\\/src\\/tauri\\/index\\.ts$", text: "^trash_path$", why: "the name of the shell command that moves a file to the OS bin" },
   { own: true, file: "platform/src/web/index.ts$", text: "^trash$", why: "the `fs.resolve` purpose \"trash\": the entry that goes to the OS bin" },
-  { own: true, file: "agent-host/src/dev-services/project-files.ts$", text: "^trash$", why: "the `fs.resolve` purpose \"trash\": the entry that goes to the OS bin" },
+  { own: true, file: "agent-host/src/projects/workspace/project-files.ts$", text: "^trash$", why: "the `fs.resolve` purpose \"trash\": the entry that goes to the OS bin" },
   { file: ".", text: "\\bapp-trash\\b", why: "the folder on disk where a removed app is kept" },
   { file: ".", text: "^(trash\\.\\w+|subagents\\.trash|messages\\.subagentTrashed)$", why: "protocol method names" },
   { file: "agent-host\\/src\\/dev-services\\/store\\/", text: "\\b(?:[a-z]\\.)?trash\\b(?=[),]| =| TEXT| FROM| (?:as|AS)\\b)|\\btrashed_at\\b|\\b(?:as|AS) trashed?\\b|^trash$|\\bsubagent_messages_trash\\b", why: "SQL on the `sessions.trash` and `subagent_messages.trashed_at` columns" },
@@ -258,7 +296,7 @@ export const COMMENTS_LEFT = [
   'packages/agent-host/src/adapters/codex/subagent-thread.test.ts',
   'packages/agent-host/src/adapters/contract/centralu-tools.ts',
   'packages/agent-host/src/adapters/local-process.test.ts',
-  'packages/agent-host/src/app-list-events.test.ts',
+  'packages/agent-host/src/apps/app-list-events.test.ts',
   'packages/agent-host/src/apps/external/app-process-sweep.test.ts',
   'packages/agent-host/src/apps/external/app-start-env.ts',
   'packages/agent-host/src/apps/external/app-template.test.ts',
@@ -279,22 +317,20 @@ export const COMMENTS_LEFT = [
   'packages/agent-host/src/dev-services/store/migrate-runner.ts',
   'packages/agent-host/src/dev-services/store/migrations/index.ts',
   'packages/agent-host/src/dev-services/store/migrations/v13-v27.ts',
-  'packages/agent-host/src/dev-services/strays.test.ts',
-  'packages/agent-host/src/dev-services/terminal.test.ts',
+  'packages/agent-host/src/terminal/strays.test.ts',
+  'packages/agent-host/src/terminal/terminal.test.ts',
   'packages/agent-host/src/lifecycle/host-process.test.ts',
   'packages/agent-host/src/links/links.test.ts',
   'packages/agent-host/src/links/stored.test.ts',
   'packages/agent-host/src/main.ts',
   'packages/agent-host/src/os/kill-tree.test.ts',
   'packages/agent-host/src/os/real.test.ts',
-  'packages/agent-host/src/sessions/assistant-seat.ts',
-  'packages/agent-host/src/sessions/manager.ts',
   'packages/agent-host/src/sessions/session-start.ts',
   'packages/agent-host/src/transport/limited-token.test.ts',
   'packages/agent-host/src/transport/link-proof.test.ts',
   'packages/agent-host/src/transport/server.test.ts',
-  'packages/agent-host/src/update-apply.test.ts',
-  'packages/agent-host/src/updates.test.ts',
+  'packages/agent-host/src/updates/update-apply.test.ts',
+  'packages/agent-host/src/updates/updates.test.ts',
 ]
 
 /**
@@ -329,7 +365,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/adapters/codex/thread-open.ts': 50,
     'packages/agent-host/src/adapters/codex/thread-servers.ts': 45,
     'packages/agent-host/src/adapters/codex/token-readings.ts': 49,
-    'packages/agent-host/src/adapters/contract.ts': 70,
+    'packages/agent-host/src/adapters/contract.ts': 69,
     'packages/agent-host/src/adapters/contract/process.ts': 47,
     'packages/agent-host/src/adapters/contract/session-apps.ts': 61,
     'packages/agent-host/src/adapters/contract/surface.ts': 51,
@@ -339,71 +375,64 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/adapters/plan.ts': 41,
     'packages/agent-host/src/adapters/session-kit.ts': 48,
     'packages/agent-host/src/adapters/usage-read.ts': 37,
-    'packages/agent-host/src/apps/contract.ts': 66,
+    'packages/agent-host/src/apps/contract.ts': 51,
     'packages/agent-host/src/apps/external/app-entry.ts': 43,
     'packages/agent-host/src/apps/external/app-process.ts': 37,
-    'packages/agent-host/src/apps/external/change-reflector.ts': 38,
-    'packages/agent-host/src/apps/external/error-log.ts': 42,
-    'packages/agent-host/src/apps/external/errors.ts': 51,
+    'packages/agent-host/src/apps/external/error-log.ts': 40,
+    'packages/agent-host/src/apps/external/errors.ts': 47,
     'packages/agent-host/src/apps/external/placement.ts': 38,
-    'packages/agent-host/src/apps/external/runtime-types.ts': 63,
-    'packages/agent-host/src/apps/external/scaffold.ts': 41,
+    'packages/agent-host/src/apps/external/runtime-types.ts': 62,
     'packages/agent-host/src/apps/external/secrets.ts': 43,
     'packages/agent-host/src/apps/external/visibility.ts': 50,
     'packages/agent-host/src/dev-services/data-folder.ts': 50,
     'packages/agent-host/src/dev-services/git-attrib.ts': 39,
-    'packages/agent-host/src/dev-services/git-exec.ts': 42,
+    'packages/agent-host/src/dev-services/git-exec.ts': 39,
     'packages/agent-host/src/dev-services/grouped-child.ts': 45,
-    'packages/agent-host/src/dev-services/handoff-notes.ts': 39,
-    'packages/agent-host/src/dev-services/store/json.ts': 52,
+    'packages/agent-host/src/sessions/handoff/handoff-note-files.ts': 39,
+    'packages/agent-host/src/kernel/json.ts': 52,
     'packages/agent-host/src/dev-services/store/migrations/v41-v47.ts': 42,
     'packages/agent-host/src/dev-services/store/migrations/v48-v54.ts': 43,
     'packages/agent-host/src/dev-services/store/store-keys.ts': 42,
     'packages/agent-host/src/idle.ts': 44,
-    'packages/agent-host/src/keeper-link.ts': 41,
+    'packages/agent-host/src/updates/keeper-link.ts': 41,
     'packages/agent-host/src/lifecycle/launch-env.ts': 44,
     'packages/agent-host/src/lifecycle/serve-credentials.ts': 37,
     'packages/agent-host/src/lifecycle/start.ts': 36,
-    'packages/agent-host/src/links/link-deps.ts': 48,
+    'packages/agent-host/src/links/link-deps.ts': 41,
     'packages/agent-host/src/links/machine-reach.ts': 46,
     'packages/agent-host/src/links/node-floor.ts': 40,
     'packages/agent-host/src/links/tunnel.ts': 39,
-    'packages/agent-host/src/mail/address.ts': 36,
+    'packages/agent-host/src/kernel/address.ts': 36,
     'packages/agent-host/src/os/kill-tree.ts': 36,
     'packages/agent-host/src/os/port.ts': 37,
-    'packages/agent-host/src/sessions/assistant-slot.ts': 36,
-    'packages/agent-host/src/sessions/auto-compact.ts': 39,
-    'packages/agent-host/src/sessions/cache-cost.ts': 43,
+    'packages/agent-host/src/sessions/context/auto-compact.ts': 39,
+    'packages/agent-host/src/usage/cache-cost.ts': 43,
     'packages/agent-host/src/sessions/external-conversations.ts': 39,
-    'packages/agent-host/src/sessions/handoff-notes.ts': 40,
-    'packages/agent-host/src/sessions/host-tenure.ts': 38,
-    'packages/agent-host/src/sessions/hub-preset.ts': 41,
-    'packages/agent-host/src/sessions/launch-inputs.ts': 49,
-    'packages/agent-host/src/sessions/merge-checks.ts': 52,
-    'packages/agent-host/src/sessions/opened-settings.ts': 36,
-    'packages/agent-host/src/sessions/project-registry.ts': 47,
-    'packages/agent-host/src/sessions/session-layout.ts': 37,
+    'packages/agent-host/src/sessions/handoff/handoff-notes.ts': 39,
+    'packages/agent-host/src/sessions/host-tenure.ts': 37,
+    'packages/agent-host/src/sessions/launch-inputs.ts': 47,
+    'packages/agent-host/src/sessions/merge-checks.ts': 50,
+    'packages/agent-host/src/projects/project-registry.ts': 46,
     'packages/agent-host/src/sessions/session-processes.ts': 46,
     'packages/agent-host/src/sessions/session-settings.ts': 38,
     'packages/agent-host/src/sessions/snippet.ts': 40,
-    'packages/agent-host/src/sessions/tool-registry.ts': 41,
+    'packages/agent-host/src/sessions/tool-registry.ts': 39,
     'packages/agent-host/src/sessions/transcript-view.ts': 36,
-    'packages/agent-host/src/sessions/ui-preferences.ts': 40,
-    'packages/agent-host/src/update-switches.ts': 41,
+    'packages/agent-host/src/preferences/ui-preferences.ts': 40,
+    'packages/agent-host/src/updates/update-switches.ts': 41,
     'packages/core/src/grid/layout.ts': 44,
-    'packages/platform/src/ports/apps.ts': 38,
     'packages/platform/src/ports/fs.ts': 49,
-    'packages/platform/src/ports/lifecycle.ts': 56,
+    'packages/platform/src/ports/lifecycle.ts': 55,
     'packages/platform/src/ports/preferences.ts': 43,
     'packages/platform/src/ports/projects.ts': 56,
-    'packages/platform/src/ports/system.ts': 63,
+    'packages/platform/src/ports/system.ts': 62,
     'packages/protocol/src/app-id.ts': 40,
-    'packages/protocol/src/call-budget.ts': 39,
-    'packages/protocol/src/commands/methods/apps.params.ts': 48,
+    'packages/protocol/src/call-budget.ts': 36,
+    'packages/protocol/src/commands/methods/apps.params.ts': 47,
     'packages/protocol/src/commands/methods/assistant.params.ts': 41,
     'packages/protocol/src/commands/methods/host.params.ts': 55,
     'packages/protocol/src/commands/methods/projects.params.ts': 47,
-    'packages/protocol/src/commands/methods/sessions.params.ts': 44,
+    'packages/protocol/src/commands/methods/sessions.params.ts': 42,
     'packages/protocol/src/commands/methods/settings.params.ts': 54,
     'packages/protocol/src/entities/sessions.ts': 38,
     'packages/protocol/src/entities/tools.ts': 40,
@@ -411,16 +440,16 @@ export const COMMENT_SHARE_HELD = {
     'packages/ui/src/features/files/dragPath.ts': 42,
     'packages/ui/src/features/session/RunMenu.tsx': 43,
     'packages/ui/src/features/session/autocompleteState.ts': 38,
-    'packages/ui/src/features/session/dragLink.ts': 49,
+    'packages/ui/src/features/session/dragLink.ts': 47,
     'packages/ui/src/features/session/guiCommands.ts': 41,
     'packages/ui/src/features/sidebar/layout.ts': 53,
-    'packages/ui/src/store/state/appViews.ts': 49,
-    'packages/ui/src/store/state/apps.ts': 49,
+    'packages/ui/src/store/state/appViews.ts': 48,
+    'packages/ui/src/store/state/apps.ts': 47,
     'packages/ui/src/store/state/assistant.ts': 41,
     'packages/ui/src/store/state/conversation.ts': 55,
     'packages/ui/src/store/state/layers.ts': 45,
     'packages/ui/src/store/state/layout.ts': 54,
-    'packages/ui/src/store/state/mail.ts': 50,
+    'packages/ui/src/store/state/mail.ts': 47,
     'packages/ui/src/store/state/notifications.ts': 43,
     'packages/ui/src/store/state/preferences.ts': 50,
     'packages/ui/src/store/state/projects.ts': 54,

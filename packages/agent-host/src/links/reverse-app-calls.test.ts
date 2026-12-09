@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { LinkedAppCallParams } from '@cc/protocol'
 import * as kit from '../apps/external/test-helpers.js'
-import { appAddress, sessionAddress } from '../mail/address.js'
+import { appAddress, sessionAddress } from '../kernel/address.js'
 import { qualify } from './machine-ids.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1, W2, W3, H1, remoteChild } from './reverse-link.test-helpers.js'
-import { appsPeers, linkedNotices } from './apps-across.js'
-import type { AppsPeer } from './linked-apps.js'
-import { recordStartingHub } from '../sessions/hub-preset.js'
+import { appsPeers, linkedNotices } from '../apps/apps.test-helpers.js'
+import type { AppsPeer } from './linked-hubs.js'
+import { recordStartingHub } from './starting-hub.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 
 /**
@@ -33,7 +33,7 @@ async function world(o: { hubApps?: boolean; mail?: true } = {}) {
   const machine = await machineHost({ sessions: ['w1', 'w2', 'w3'], apps: true, ...(o.mail ? { mail: o.mail } : {}) })
   machine.apps!.plant(kit, 'p-remote', 'board')
   const hub = await hubHost(machine.port, { ...(o.hubApps !== false ? { apps: true } : {}), ...(o.mail ? { mail: o.mail } : {}), children: [child] })
-  await hub.mgr.setProjectTrusted('p-hub', true)
+  await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
   hub.apps?.plant(kit, 'p-hub', 'board')
   await eventually(() => hub.machine().status === 'connected')
   if (o.hubApps !== false) await eventually(() => machine.hubs.appsPeer(hub.id)?.answers === true)
@@ -73,7 +73,7 @@ function watchHubCalls(machine: World['machine'], holdFrom: number) {
       return answer
     },
   })
-  machine.apps!.linked.usePeers({
+  machine.apps!.linked.peers.set({
     machines: real.machines,
     startedBy: (id) => {
       const s = real.startedBy(id)
@@ -119,11 +119,11 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     [
       'its project there is no longer trusted',
       async (hub: World['hub']) => {
-        await hub.mgr.setProjectTrusted('p-hub', false)
+        await hub.mgr.projects.registry.setProjectTrusted('p-hub', false)
         hub.apps!.rt.refresh()
       },
     ],
-    ['the session that started it is archived', (hub: World['hub']) => hub.mgr.trash.trashSession(H1)],
+    ['the session that started it is archived', (hub: World['hub']) => hub.mgr.archive.trash.trashSession(H1)],
   ])('never falls back to the copy once the hub stops listing its app (%s)', async (_why, withdraw) => {
     const { machine, hub, attach } = await world()
     const live = attach(W1)
@@ -173,7 +173,8 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     machine.apps!.linked.forget(W1)
     const told: [string, string][] = []
     const hubLink: { now?: AppsPeer } = {}
-    machine.apps!.linked.usePeers({ machines: () => [], startedBy: () => ({ hub: { id: hub.id, name: hub.name }, link: hubLink.now }) }, (id, body) => void told.push([id, body]))
+    machine.apps!.linked.peers.set({ machines: () => [], startedBy: () => ({ hub: { id: hub.id, name: hub.name }, link: hubLink.now }) })
+    machine.apps!.linked.tell.set((id, body) => void told.push([id, body]))
     const live = attach(W1)
     expect(live.current().map((s) => s.server)).toEqual(['app-board'])
     const r = await live.call('app-board', 'peek', {})
@@ -191,7 +192,8 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
   it('tells nothing when its hub offers again of an app that hub withheld while reachable: it was never away', async () => {
     const { machine, hub, attach } = await world()
     const told: [string, string][] = []
-    machine.apps!.linked.usePeers(appsPeers({ hubs: machine.hubs, settings: machine.store.settings }), (id, body) => void told.push([id, body]))
+    machine.apps!.linked.peers.set(appsPeers({ hubs: machine.hubs, settings: machine.store.settings }))
+    machine.apps!.linked.tell.set((id, body) => void told.push([id, body]))
     // `w2`: the hub has no record of starting it, so it lists it nothing
     const r = await attach(W2).call('app-board', 'peek', {})
     expect(text(r)).toMatch(/Hub mac does not offer board to this session now/)
@@ -204,7 +206,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     machine.apps!.linked.forget(W1)
     // Linked and offering apps, but its `hub.apps` ends as a link's timeout does
     const link = { id: hub.id, name: hub.name, reachable: true, answers: true, gives: true, call: () => Promise.reject(new Error('timed out after 2000 ms')) }
-    machine.apps!.linked.usePeers({ machines: () => [], startedBy: () => ({ hub: { id: hub.id, name: hub.name, apps: true }, link }) })
+    machine.apps!.linked.peers.set({ machines: () => [], startedBy: () => ({ hub: { id: hub.id, name: hub.name, apps: true }, link }) })
     const r = await attach(W1).call('app-board', 'peek', {})
     expect(r.isError).toBe(true)
     expect(text(r)).toMatch(/Hub mac did not answer in time.*nothing ran.*copy of board is not used/)
@@ -221,7 +223,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     machine.apps!.linked.forget(W1)
     // As a restarted host before its hub is back: no link, only the session's stored record, read as main.ts wires it
     machine.store.settings.setAppSetting(`started_from_hub_by:${W1}`, record.replace('HUB', hub.id))
-    machine.apps!.linked.usePeers(appsPeers({ settings: machine.store.settings }))
+    machine.apps!.linked.peers.set(appsPeers({ settings: machine.store.settings }))
     const r = await attach(W1).call('app-board', 'peek', {})
     if (then === 'runs') {
       expect(text(r)).toBe('peeked')
@@ -238,7 +240,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     const { machine, hub, attach } = await world()
     expect(text(await attach(W3).call('app-board', 'peek', {}))).toBe('peeked')
     expect(boardRuns(machine, 'p-remote')).toMatchObject([{ tool: 'peek', status: 'ok', callerSessionId: W3 }])
-    machine.mgr.apps.setAppFlag('off', { projectId: 'p-remote', appId: 'board' }, true)
+    machine.mgr.apps.setAppOff({ projectId: 'p-remote', appId: 'board' }, true)
     const other = attach(W3)
     expect(other.current()).toEqual([])
     const r = await other.call('app-board', 'peek', {})
@@ -274,7 +276,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     // The wait outlasts the first 1 s chunk that brings the run id, with room for a slow machine
     const calling = live.call('app-board', 'hold', {}, told ? { waitMs: 3_000 * SLOW } : {})
     // A write: the agent's own card on the machine asks first
-    const card = await eventually(() => machine.mgr.listSessions().find((s) => s.id === W1)?.pendingApproval)
+    const card = await eventually(() => machine.mgr.table.listSessions().find((s) => s.id === W1)?.pendingApproval)
     machine.mgr.inputs.respondApproval(W1, card!.requestId, 'allow')
     await held
     await eventually(() => boardRuns(hub, 'p-hub').some((r) => r.tool === 'hold' && r.status === 'running'))

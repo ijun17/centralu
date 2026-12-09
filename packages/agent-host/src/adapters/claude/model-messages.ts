@@ -1,6 +1,6 @@
 import type { SDKPartialAssistantMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { NormalizedEvent } from '@cc/protocol'
-import { asObj } from '../../json-value.js'
+import { asObj } from '../../kernel/json-value.js'
 import { inlineImageEvent, undrawnImageEvent } from '../images.js'
 import { todoWritePlan } from '../plan.js'
 import { tokenCount } from '../token-usage.js'

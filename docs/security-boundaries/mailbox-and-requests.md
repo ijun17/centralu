@@ -56,6 +56,5 @@ the start of a line, and every later line of any row's text is indented, so the 
 compaction summary cannot make a line that starts with `[user]`. A tool's name and title (a multi-line command, a
 heredoc) and paths are kept to one line with control characters escaped, and the predecessor's name is JSON-quoted in
 the record's header and instructions and in the successor's opening, since a name can hold a newline. The successor's opening is stored and shown as the Assistant's message (`from`), not the
-person's. In agent mode the request goes in as the Assistant's message and the reply is read from the store after
-the turn ends. The original is never deleted, and the successor runs under the original's preset, never the
+person's. The original is never deleted, and the successor runs under the original's preset, never the
 Assistant's.

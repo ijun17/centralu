@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { HelloServer, NormalizedEvent, RpcMethods, type RpcMethodName } from '@cc/protocol'
 import { withoutDefaultedFields } from '../packages/protocol/src/test-helpers.js'
-import { sessionAddress } from '../packages/agent-host/src/mail/address.js'
+import { sessionAddress } from '../packages/agent-host/src/kernel/address.js'
 import { RECOVERY_RELAY_PORT, Relay, freePort, hostCall, seedSession, startHost, withStore, workspace, type RealHost } from './fixtures/real-host.js'
 
 /**
@@ -86,13 +86,70 @@ test('a window on an older host draws its sessions and a conversation without cr
     await hostCall(port, 'sessions.rename', { sessionId: SESSION, name: 'beta' })
     await expect.poll(() => stripped.has('event')).toBe(true)
 
-    // The mailbox in the older shape: the mail waits on the person, with none of its marks, and the Inbox draws its card without crashing
+    // The mailbox in the older shape: the mail waits on the person, with none of its marks, and the Inbox draws its row without crashing
     await page.getByTestId('counter').click()
     expect(stripped).toContain('mail.inbox')
-    await expect(page.locator('[data-testid^="mail-ask-text-"]')).toHaveText('Which branch?')
-    // `needsReply` is a default too: the card says no state of its own
+    await expect(page.locator('[data-testid^="mail-waiting-text-"]')).toHaveText('Which branch?')
+    // `needsReply` is a default too: under All mail the mail says no state of its own
+    await page.getByTestId('inbox-everything-toggle').click()
     await expect(page.locator('[data-testid^="mail-state-"]').first()).toHaveText('')
 
+    await expect(page.getByTestId('app-crashed')).toHaveCount(0)
+    expect(errors).toEqual([])
+  } finally {
+    await relay.close()
+    if (host) await host.kill('SIGTERM')
+    ws.cleanup()
+  }
+})
+
+/*
+ * A host from before `agents.handoff` (R4): it answers the window's one call as unknown, and the window hands off step by step,
+ * as it did before, from the note the host builds. The relay stands in for that host by answering the one call itself.
+ */
+test('a window on a host without agents.handoff hands off step by step', async ({ page }) => {
+  test.setTimeout(60_000)
+  const ws = workspace()
+  withStore(ws.db, (store) => {
+    store.projects.addProject({ id: PROJECT, path: ws.project, name: 'older' })
+    seedSession(store, PROJECT, SESSION, 'alpha')
+  })
+  const port = await freePort()
+  const relay = new Relay(() => port)
+  const asked: string[] = []
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+
+  await page.routeWebSocket(new RegExp(`:${RECOVERY_RELAY_PORT}/?$`), (route) => {
+    const server = route.connectToServer()
+    route.onMessage((m) => {
+      const f = JSON.parse(String(m)) as { kind?: string; id?: string; method?: string }
+      if (f.kind === 'rpc' && f.method) asked.push(f.method)
+      if (f.kind === 'rpc' && f.method === 'agents.handoff') {
+        const message = 'Unknown method: agents.handoff. This Centralu host does not have it; the window may be from another build.'
+        route.send(JSON.stringify({ kind: 'res', id: f.id, ok: false, error: { code: 'internal', message, retryable: false } }))
+        return
+      }
+      server.send(m)
+    })
+    server.onMessage((m) => route.send(m))
+  })
+
+  let host!: RealHost
+  try {
+    host = await startHost(ws, port)
+    await relay.listen(RECOVERY_RELAY_PORT)
+    await page.goto('/')
+    await expect(page.getByTestId(`session-row-${SESSION}`)).toContainText('alpha')
+    await page.getByTestId(`session-menu-${SESSION}`).click()
+    await page.getByTestId(`handoff-session-${SESSION}`).click()
+    await page.getByTestId('handoff-delete-toggle').locator('input').uncheck()
+    await page.getByTestId('confirm-handoff-yes').click()
+
+    // The one call first; on its unknown-method answer, the steps: the note from the host, then the successor's start
+    await expect.poll(() => asked.filter((m) => m === 'agents.handoff' || m === 'agents.exportHandoffRecord' || m === 'agents.createSession')).toEqual([
+      'agents.handoff', 'agents.exportHandoffRecord', 'agents.createSession',
+    ])
     await expect(page.getByTestId('app-crashed')).toHaveCount(0)
     expect(errors).toEqual([])
   } finally {

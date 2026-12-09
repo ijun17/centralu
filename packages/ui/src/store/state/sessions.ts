@@ -88,23 +88,21 @@ export type SessionsSlice = {
   /** Moves it to the session archive (#204); the flags say what goes with it when it is deleted for good */
   deleteSession(sessionId: string, deleteWorktree?: boolean, deleteExternal?: boolean): Promise<void>
   /**
-   * The dialog's Archive before the person has seen the host's losses (#1589, #1595). Null: done (Undo or the failure on
-   * the toast). Lines: not moved, what it would lose; the dialog shows them, and its next Archive is `deleteSession`.
+   * The dialog's Archive before the person has seen the host's losses (#1589, #1595). Null: done (the toast says it was
+   * archived, or the failure). Lines: not moved, what it would lose; the dialog shows them, and its next Archive is `deleteSession`.
    * No lines: not moved (not at rest, or an older host); the dialog calls `deleteSession`. With the worktree deleted
    * too, only the losses are read.
    */
   archiveSession(sessionId: string, deleteWorktree: boolean, deleteExternal: boolean): Promise<string[] | null>
-  /** (#204) A project the restore registered again is added and asked about trust. Returns an error, or null when back. */
-  restoreFromTrash(sessionId: string): Promise<string | null>
   /**
    * Hands off to a fresh session (the way out of a 7-13 s resume of an old codex thread). With `deleteOld` the old one
    * is deleted down to the tool's original, only once the new one is up. Another `tool` gets no model, effort,
-   * verbosity or speed: they are tool-specific. `mode: 'record'` (#78, #694): the host builds the note from the store's
-   * transcript; 'agent': the old session writes it.
+   * verbosity or speed: they are tool-specific. The host builds the note from the store's transcript (#78, #694) and
+   * takes every step in one call (`agents.handoff`); an older one is taken through them one by one.
    */
   handoffSession(
     sessionId: string,
-    opts: { tool: ToolName; deleteOld: boolean; mode: 'agent' | 'record' },
+    opts: { tool: ToolName; deleteOld: boolean },
   ): Promise<void>
   updateSessionSettings(
     sessionId: string,
@@ -123,8 +121,6 @@ export type SessionsSlice = {
    */
   switchTool(sessionId: string, tool: ToolName): Promise<boolean>
   wake(sessionId: string): Promise<void>
-  /** Branches off a locked conversation and continues it; the original is left as is. */
-  forkConversation(sessionId: string): Promise<void>
   reorderSessions(projectId: string, orderedIds: string[]): Promise<void>
   rename(sessionId: string, name: string): Promise<void>
   /** The person's star (#2633): on top of its project's list, and not archived until it is taken off */

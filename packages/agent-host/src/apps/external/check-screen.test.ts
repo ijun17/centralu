@@ -1,6 +1,6 @@
 import type { ReadResourceResult } from '@modelcontextprotocol/client'
 import { describe, expect, it } from 'vitest'
-import { viewDocumentFromResource } from '../../views/view-document.js'
+import { viewDocumentFromResource } from '../view-document.js'
 import { checkScreen } from './check.js'
 
 /**

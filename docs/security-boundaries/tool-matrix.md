@@ -7,7 +7,7 @@ decided in its own issue; this is the whole matrix, checked against the code. Th
 ## Which tools a session has
 
 Every session has one of two roles, read from one table (`ROLES` in `tools/roles.ts`): the Assistant's, `assistant`,
-and every other session's, `session` (a project's sessions, the Assistant's children, worktree children, app builders,
+and every other session's, `session` (a project's sessions, the Assistant's children, worktree children,
 coordinators and the agents apps start). A role says which tools the session is shown and three rules its actions
 check: `reads` (which sessions `sessions find` and `sessions read` reach, and what a report or stop notice may quote),
 `acts` (which sessions `sessions stop` and `sessions archive` reach) and `startsIn` (whether a start in a project runs
@@ -56,8 +56,8 @@ Text from a project the person has not trusted is marked as such wherever it is 
 `sessions read` frames its lines as untrusted, so a planted line reads as data ([untrusted-text.md](untrusted-text.md)).
 
 The worktree manager is an ordinary session (#561 part 3): a session starts worktree sessions itself with
-`sessions start` `worktree`, mails them as any session (plain mail, #2633), and removes an idle child with `sessions archive`. The
-parent decides in every preset; local work is set aside with the archived session before removal (#608).
+`sessions start` `worktree`, mails them as any session (plain mail, #2633), and archives a child with `sessions archive`, which
+leaves its worktree and branch where they are.
 
 `usage_history` ([agent-host/usage.md](../agent-host/usage.md#usage-over-time-1452)) is a command of the Assistant's
 `centralu` tool, a rare one, and read-only: it returns token counts, cache hit rates and the limit windows' percentages

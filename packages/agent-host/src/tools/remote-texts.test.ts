@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { acrossRefused, awayPhrase, notAsked } from './remote-texts.js'
+import { awayFact, NOT_CONNECTED_PHRASE, NOT_REACHABLE, reachOf } from '../links/machine-reach.js'
 
 /** How a call to another computer that did not go reads to an agent (`acrossRefused`) */
 describe('a call to another computer that did not go', () => {
@@ -35,5 +36,26 @@ describe('a call to another computer that did not go', () => {
     expect(notAsked([{ fact: 'away', computer: 'Desk', waitsForPerson: true }, { fact: 'failed', computer: 'Box', cause: 'EACCES' }])).toBe(
       'Desk (not connected until the person connects it), Box (EACCES)',
     )
+  })
+})
+
+/*
+ * R5: one machine state, one fact. The window reads `MachineInfo.reach` (`reachOf`) and an agent's answer is worded from
+ * `awayFact`; both take it from the same getters, so the agent is told the person must connect a machine exactly when the
+ * screen offers Connect (core `machineProblem`), and an attempt's words exactly when the screen shows no such line
+ */
+describe("a machine's state, worded for the agent from the fact the window reads", () => {
+  const states = [
+    { what: 'connected', reachable: true, waitsForPerson: false, whyDown: null },
+    { what: 'an attempt under way', reachable: false, waitsForPerson: false, whyDown: 'an attempt to connect it is still under way' },
+    { what: 'away, Auto reconnect on', reachable: false, waitsForPerson: false, whyDown: null },
+    { what: 'nothing here connects it', reachable: false, waitsForPerson: true, whyDown: null },
+  ]
+  it.each(states)('$what', (m) => {
+    const reach = reachOf(m)
+    if (reach.reachable) return expect(m.reachable).toBe(true)
+    const said = awayFact({ name: 'Box', ...m })
+    expect(said).toEqual({ fact: 'away', computer: 'Box', ...(reach.waitsForPerson ? { waitsForPerson: true } : {}), ...(reach.attempt ? { attempt: reach.attempt } : {}) })
+    expect(awayPhrase(said)).toBe(reach.waitsForPerson ? NOT_CONNECTED_PHRASE : `is ${NOT_REACHABLE}${reach.attempt ? `; ${reach.attempt}` : ''}`)
   })
 })

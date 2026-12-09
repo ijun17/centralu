@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import type { NormalizedEvent } from '@cc/protocol'
-import { bytesText } from '../bytes-text.js'
-import { asObj } from '../json-value.js'
+import { bytesText } from '../kernel/bytes-text.js'
+import { asObj } from '../kernel/json-value.js'
 
 /**
  * Turns an image that arrived carrying only a path (#40, imageView) into an event the screen can draw.

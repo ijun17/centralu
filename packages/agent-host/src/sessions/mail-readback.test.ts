@@ -1,5 +1,5 @@
 /**
- * The catch-up at a wake after a restart, over the real manager and the Claude reader: a mail wake that was accepted and whose
+ * The catch-up at a wake after a restart, over a whole host and the Claude reader: a mail wake that was accepted and whose
  * answer the host did not record is in the CLI's record, and what the catch-up stores of it must not read as the person's
  * message (docs/plans/mailbox.md §9.2). The record is `getSessionMessages` as the SDK returns it.
  */
@@ -8,9 +8,9 @@ import { tmpdir } from 'node:os'
 import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter, HistoryMessage } from '../adapters/contract.js'
 import { __setSessionApiForTest, readClaudeHistory } from '../adapters/claude/history.js'
-import { oldWake } from '../mail/old-wake.test-helpers.js'
+import { oldWake } from '../mail/mail.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -56,13 +56,13 @@ describe('the catch-up after a restart with a mail wake in the CLI’s record', 
     })
     const a = new ReadingAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const first = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const first = testHost(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(first, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     await first.tenure.disposeAll() // The host went down: the record exists, the process does not
 
-    const second = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const second = testHost(store, adapters, (e) => events.push(e))
     await createRpcHandler(second, adapters)('agents.send', { sessionId: s.id, text: 'continue' })
 
     const rows = (await createRpcHandler(second, adapters)('messages.load', { sessionId: s.id, limit: 100 })) as { role: string; payload: { text?: string } }[]

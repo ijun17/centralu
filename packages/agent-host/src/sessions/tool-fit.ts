@@ -1,7 +1,7 @@
 import { isAssistantKind } from '@cc/protocol'
 import type { LaunchDemands, SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts } from '../adapters/contract.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * What a session asks of its tool (`launchRefusal`'s demands), as its next launch will: the setting files its kind gets

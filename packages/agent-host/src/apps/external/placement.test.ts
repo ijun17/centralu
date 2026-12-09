@@ -41,12 +41,6 @@ describe('a new user-folder app is placed through the path guard', () => {
     expect(readdirSync(outside)).toEqual([])
   })
 
-  it('a new app from the template is refused the same way', () => {
-    linkDir(outside, join(dataRoot, 'apps'))
-    expect(() => rt.createApp({ projectId: null, id: 'notes', name: 'Notes' })).toThrow(/Could not make the app folder/)
-    expect(readdirSync(outside)).toEqual([])
-  })
-
   it('an approved MCP server gets its folder and its data folder, and is discovered at once', () => {
     const made = rt.installUserApp({ id: 'db', name: 'db', description: 'a server', server })
     expect(made).toMatchObject({ appId: 'db', projectId: null, status: 'stopped', dir: join(dataRoot, 'apps', 'db') })
@@ -76,16 +70,9 @@ describe('a new app is never placed over a name that is taken', () => {
     expect(readdirSync(join(dataRoot, 'apps'))).toEqual(['db'])
   })
 
-  it('a new app from the template is refused the same way, naming the place', () => {
-    dangling()
-    expect(() => rt.createApp({ projectId: null, id: 'db', name: 'Db' })).toThrow(`An app "db" already exists (${join(dataRoot, 'apps', 'db')})`)
-    expect(readdirSync(join(dataRoot, 'apps'))).toEqual(['db'])
-  })
-
-  it('a folder with no manifest at the id is someone’s too, for both doors', () => {
+  it('a folder with no manifest at the id is someone’s too', () => {
     mkdirSync(join(dataRoot, 'apps', 'db'), { recursive: true })
     expect(() => rt.installUserApp({ id: 'db', name: 'db', description: 'a server', server })).toThrow('already has an app "db"')
-    expect(() => rt.createApp({ projectId: null, id: 'db', name: 'Db' })).toThrow('already exists')
     expect(readdirSync(join(dataRoot, 'apps', 'db'))).toEqual([])
   })
 

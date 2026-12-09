@@ -1,7 +1,4 @@
-import type { HubSettingsStamp, MachineSide, NormalizedEvent } from '@cc/protocol'
-import type { HubSettings } from './hub-settings.js'
-import type { RemoteRuntime } from './install.js'
-import type { RegistryOptions } from './registry.js'
+import type { NormalizedEvent } from '@cc/protocol'
 import type { RemoteClientOptions } from './remote-client.js'
 import type { RemoteSpec, Tunnel } from './tunnel.js'
 
@@ -68,7 +65,6 @@ export interface PendingProjectDeleteList {
 }
 
 export type LinkDeps = {
-  hub: MachineSide
   /** Into the hub's own event log, under the hub's sequence numbers */
   broadcast: (event: NormalizedEvent) => void
   /** Into the hub's own terminal lane */
@@ -89,80 +85,20 @@ export type LinkDeps = {
    * Its rows reach the windows with that parent as `askedBy`
    */
   ownerOf?: (sessionId: string) => string | undefined
-  /**
-   * The reverse direction (#550): this hub's id and name, offered to every machine (`host.hubOffer`). Without them no machine
-   * is offered anything and its calls are dropped
-   */
-  hubSelf?: () => { id: string; name: string }
-  /**
-   * Whether `reverse` takes mail from sessions this hub started on a machine (`hub.mail`, #2067); said to every machine in the
-   * offer
-   */
-  hubMail?: boolean
-  /**
-   * Whether `reverse` answers `hub.apps` and `hub.appCall` (#1938, docs/plans/remote-hub.md §13.6); said in the offer so a
-   * machine never calls an older hub, which would leave the call unanswered
-   */
-  hubApps?: boolean
-  /**
-   * A machine answered this hub's offer, whatever it said: mail that crossed while the link was down is told now, and mail owed to it is passed on
-   * or settled (`MailAcross.changed`)
-   */
-  onOfferAnswered?: (machineId: string) => void
-  /** The settings this hub governs on its machines (`HUB_SETTINGS`) with their stamp (`hubOffer`), told to every machine at connect and on change */
-  hubSettings?: () => { patch: HubSettings; stamp: HubSettingsStamp }
   reverse?: ReverseCalls
-  /**
-   * Whether this hub's "Automatic updates" are on (`updates.autoApply`) and it may start work now (it is not handing over to another build): then a machine on an older
-   * release follows this hub's version itself (#1508, `LinkedMachine.followsHub`); without it every `machines.update` asks
-   */
-  autoUpdate?: () => boolean
   /** For tests: how long after a delete a machine failed the hub asks for it again (15 s when absent, #2330) */
   deleteRetryMs?: number
-  /** For tests: how long after a failed update of its own the hub tries once more (10 minutes when absent, #1508) */
-  followRetryMs?: number
   /** For tests: the client's options beyond url and token */
   client?: Partial<RemoteClientOptions>
   /** Backoff between attempts while a machine is away; doubles up to the second value (2 s to 5 minutes when absent) */
   retryMs?: [number, number]
-  /** For tests: how often an update that waits for the sessions there reads what is running (15 s when absent, #1399) */
-  activityPollMs?: number
-  /** For tests: how long the machine's "Allow auto from a linked computer" may take to read before the row says it did not answer (15 s when absent; the set is not bound) */
-  hubAutoReadMs?: number
   /** For tests: how long a call waits for an attempt to connect that is under way (60 s when absent, #1341) */
   attemptWaitMs?: number
   /** For tests: how long a call that needs a machine which is down waits for the attempt it starts (10 s when absent, #1532) */
   callWaitMs?: number
-  /** For tests: how long a call waits for a machine's answer to this connection's offer before it reads it as still connecting (10 s when absent, #1948 step 6) */
-  offerWaitMs?: number
   /** For tests: the window within which a machine takes at most one attempt started by a call (15 s when absent, #1532) */
   callWindowMs?: number
-  /** For tests: how long a link held at `versions_differ` waits before it looks at the versions again (60 s when absent) */
-  versionsRetryMs?: number
   /** For tests: how long a host stays up before the backoff starts over (60 s when absent, #1143) */
   stableMs?: number
-  /** How often a connected link reads the machine's full credentials (`host.credentials`, #1405); 30 s */
-  credentialsMs?: number
-  /** For tests: at most `max` hosts the link starts by itself within `windowMs` (3 in 10 minutes when absent, #1143) */
-  restarts?: { max: number; windowMs: number }
-  /** What `machines.install` sends (install.ts). Without it this hub installs nothing */
-  installer?: LinkInstaller
-  /** For tests: how often an update's switch there is read (update.ts `HostControl.pollMs`; 2 s) */
-  switchPollMs?: number
-  /** For tests: how long it is followed before the update says it could not be (`HostControl.followMs`; 15 minutes) */
-  switchFollowMs?: number
-  /**
-   * For tests: the ssh binary, config file and home folder `machines.sshHosts` and `machines.probe` use in place of the
-   * person's own
-   */
-  ssh?: { ssh?: string; configFile?: string; home?: string; env?: NodeJS.ProcessEnv }
 }
 
-export type LinkInstaller = {
-  /** The pinned Node (`remote-runtime.json`) */
-  runtime: () => RemoteRuntime
-  /** `remote-install.mjs`'s text */
-  script: () => string
-  registry?: RegistryOptions
-  nodeDist?: string
-}

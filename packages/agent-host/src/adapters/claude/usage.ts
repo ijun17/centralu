@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { UsageSnapshot, UsageWindow } from '@cc/protocol'
 import { withTimeout } from '../../timing.js'
-import { filled, finite, isObj } from '../../json-value.js'
+import { filled, finite, isObj } from '../../kernel/json-value.js'
 import { usedPercent } from '../usage-percent.js'
 
 /**
@@ -72,7 +72,7 @@ async function readUsage(q: UsageQuery | null): Promise<UsageSnapshot> {
   return toSnapshot(await fn.call(q))
 }
 
-/** How long one live session gets to answer before the next is asked (#481); the manager allows 15 s in all */
+/** How long one live session gets to answer before the next is asked (#481); the sessions module allows 15 s in all */
 const USAGE_ASK_MS = 4_000
 
 /**

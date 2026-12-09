@@ -13,7 +13,7 @@ import {
 } from '../../entities.js'
 import { MessageFile, MessageImage } from '../files.js'
 import { UnreachedMachine } from '../../machines.js'
-import { CommandInfo, ProjectInfo } from '../projects.js'
+import { CommandInfo } from '../projects.js'
 import {
   SessionInfo,
   StoredMessage,
@@ -60,7 +60,7 @@ export const sessionsResults = {
   }),
   'agents.deleteAssistantSkill': z.object({ ok: z.literal(true) }),
   'agents.exportHandoffRecord': z.object({ text: z.string(), path: z.string() }),
-  'agents.exportHandoffNote': z.object({ text: z.string(), path: z.string() }).nullable(),
+  'agents.handoff': z.object({ heir: SessionInfo }),
   'agents.autoCompact': z.object({
     controlled: z.boolean(),
     share: z.number(),
@@ -87,13 +87,8 @@ export const sessionsResults = {
     session: SessionInfo,
     resumed: z.boolean(),
     reason: z.string().optional(),
-    /** Someone else holds the conversation. The screen offers the fork on this alone, never by parsing `reason` */
+    /** Someone else holds the conversation. The screen says only that, on this alone, never by parsing `reason` */
     lockedElsewhere: z.boolean().optional(),
-  }),
-  'agents.forkConversation': z.object({
-    session: SessionInfo,
-    resumed: z.boolean(),
-    reason: z.string().optional(),
   }),
   'agents.switchTool': SessionInfo,
   'agents.updateSettings': UpdateSettingsResult,
@@ -173,7 +168,6 @@ export const sessionsResults = {
   }),
   'trash.purgeRuns': z.object({ purged: z.number() }),
   'trash.read': z.array(StoredMessage),
-  'trash.restore': z.object({ session: SessionInfo, project: ProjectInfo.nullable() }),
   'trash.purge': z.object({ ok: z.literal(true) }),
   'subagents.usage': z.object({
     sessions: z.array(SubagentStepsHeld),

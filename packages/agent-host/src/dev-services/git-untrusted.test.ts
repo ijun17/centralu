@@ -3,18 +3,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  gitCommitDetail,
-  gitDiff,
-  gitIgnoredEntries,
-  gitLog,
-  gitStatusFiles,
-  gitSummary,
-  type GitTrust,
-} from './git.js'
+import { gitCommitDetail, gitDiff, gitIgnoredEntries, gitLog, gitStatusFiles, gitSummary } from './git.js'
 import { gitCheckout } from './git-write.js'
-import { gitWorktreeAdd, gitWorktreeDirty } from './git-worktree.js'
-import { gitArgv } from './git-exec.js'
+import { gitFetchBranch, gitWorktreeAdd, gitWorktreeDirty, UNTRUSTED_NO_FETCH } from './git-worktree.js'
+import { boundGit, gitArgv, type GitIn } from './git-exec.js'
 import { listDir } from './fs.js'
 import { invalidateFileIndex, searchFiles } from './file-search.js'
 import { plantedRepo, type PlantedRepo } from './planted-repo.test-helpers.js'
@@ -23,8 +15,8 @@ import { removeTree } from '../temp-dir.test-helpers.js'
 /**
  * Before a project is trusted, no git read runs a program the repository chose (#407).
  *
- * Every read the host makes on a project is run against a copied repository with hooks, filters,
- * textconv, an external diff, fsmonitor and gpg planted in its `.git`, and must leave no marker.
+ * Every read the host makes on a project is run, as an untrusted project's workspace binds it (`boundGit`), against a copied
+ * repository with hooks, filters, textconv, an external diff, fsmonitor and gpg planted in its `.git`, and must leave no marker.
  * The same read for a trusted project is the control: it shows the fixture really does reach those
  * programs through that read, so "nothing ran" is a finding and not a fixture that never fires.
  */
@@ -41,12 +33,11 @@ function repo(opts: { processFilter?: boolean } = {}): PlantedRepo {
   return r
 }
 
-const UNTRUSTED: GitTrust = {}
-const TRUSTED: GitTrust = { trusted: true }
+const at = (r: PlantedRepo, trusted: boolean): GitIn => boundGit(r.dir, trusted)
 
 type Read = {
   name: string
-  read: (r: PlantedRepo, trust: GitTrust) => Promise<unknown>
+  read: (r: PlantedRepo, g: GitIn) => Promise<unknown>
   /** What the read still has to answer before trust: the locks must not cost it its result */
   answers: (result: unknown) => void
   /** Planted programs this read reaches for a trusted project */
@@ -56,7 +47,7 @@ type Read = {
 const READS: Read[] = [
   {
     name: 'gitSummary (projects.list, projects.gitStatus)',
-    read: (r, t) => gitSummary(r.dir, t),
+    read: (_r, g) => gitSummary(g),
     answers: (s) => expect(s).toMatchObject({ isRepo: true, branch: 'main', changedFiles: 2 }),
     // Never takes the optional index lock, trusted or not (`streamGit`): the refreshed index is not
     // written, so the hook that follows a write has nothing to follow
@@ -64,7 +55,7 @@ const READS: Read[] = [
   },
   {
     name: 'gitStatusFiles (git.status)',
-    read: (r, t) => gitStatusFiles(r.dir, t),
+    read: (_r, g) => gitStatusFiles(g),
     answers: (files) =>
       expect(files).toEqual([
         { path: 'a.txt', staged: false, status: 'M' },
@@ -74,37 +65,37 @@ const READS: Read[] = [
   },
   {
     name: 'the file tree (check-ignore)',
-    read: (r, t) => listDir(r.dir, '', t),
+    read: (_r, g) => listDir(g, ''),
     answers: (entries) => expect(entries).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'ignored.log', ignored: true })])),
     trustedRuns: ['fsmonitor'],
   },
   {
     name: 'file search (ls-files --others)',
-    read: (r, t) => searchFiles(r.dir, 'new', 20, t),
+    read: (_r, g) => searchFiles(g, 'new', 20),
     answers: (hits) => expect(hits).toEqual(expect.arrayContaining([{ path: 'new.txt', name: 'new.txt' }])),
     trustedRuns: ['fsmonitor'],
   },
   {
     name: 'ignored entries (ls-files --ignored)',
-    read: (r, t) => gitIgnoredEntries(r.dir, 50, t),
+    read: (_r, g) => gitIgnoredEntries(g, 50),
     answers: (entries) => expect(entries).toEqual([expect.objectContaining({ path: 'ignored.log' })]),
     trustedRuns: ['fsmonitor'],
   },
   {
     name: 'git.diff of a tracked file',
-    read: (r, t) => gitDiff(r.dir, 'a.txt', t),
+    read: (_r, g) => gitDiff(g, 'a.txt'),
     answers: (d) => expect((d as { diff: string }).diff).toContain('+changed in the copy'),
     trustedRuns: ['clean', 'fsmonitor', 'smudge', 'textconv'],
   },
   {
     name: 'git.diff of an untracked file (--no-index)',
-    read: (r, t) => gitDiff(r.dir, 'new.txt', t),
+    read: (_r, g) => gitDiff(g, 'new.txt'),
     answers: (d) => expect((d as { diff: string }).diff).toContain('+untracked'),
     trustedRuns: ['textconv'],
   },
   {
     name: 'git.commitDetail (show)',
-    read: (r, t) => gitCommitDetail(r.dir, r.signed, t),
+    read: (r, g) => gitCommitDetail(g, r.signed),
     answers: (d) => expect(d).toMatchObject({ files: ['a.txt'], diff: expect.stringContaining('+signed') }),
     trustedRuns: ['gpg', 'smudge', 'textconv'],
   },
@@ -116,13 +107,13 @@ const READS: Read[] = [
   },
   {
     name: 'the checkout dry run',
-    read: (r, t) => gitCheckout(r.dir, 'main', { dryRun: true, ...t }),
+    read: (_r, g) => gitCheckout(g, 'main', { dryRun: true }),
     answers: (c) => expect(c).toEqual({ ok: false, conflicts: ['a.txt'] }),
     trustedRuns: ['fsmonitor'],
   },
   {
     name: 'the worktree dirty check',
-    read: (r, t) => gitWorktreeDirty(r.dir, t),
+    read: (_r, g) => gitWorktreeDirty(g),
     answers: (w) => expect(w).toEqual({ dirty: true, changedFiles: 2 }),
     trustedRuns: ['fsmonitor'],
   },
@@ -131,7 +122,7 @@ const READS: Read[] = [
 describe('git reads before trust run none of the repository’s programs (#407)', () => {
   it.each(READS)('$name', async ({ read, answers }) => {
     const r = repo()
-    answers(await read(r, UNTRUSTED))
+    answers(await read(r, at(r, false)))
     expect(r.ran()).toEqual([])
   })
 
@@ -143,15 +134,15 @@ describe('git reads before trust run none of the repository’s programs (#407)'
    */
   it.each(READS.filter((r) => r.trustedRuns.length > 0))('$name, trusted, still runs them', async ({ read, trustedRuns }) => {
     const r = repo()
-    await read(r, TRUSTED)
+    await read(r, at(r, true))
     expect(r.ran()).toEqual(expect.arrayContaining(trustedRuns))
   })
 
   it('a long-running filter process does not start before trust, and does after', async () => {
     const r = repo({ processFilter: true })
-    await gitStatusFiles(r.dir, UNTRUSTED)
+    await gitStatusFiles(at(r, false))
     expect(r.ran()).toEqual([])
-    await gitStatusFiles(r.dir, TRUSTED).catch(() => [])
+    await gitStatusFiles(at(r, true)).catch(() => [])
     expect(r.ran()).toContain('process')
   })
 
@@ -166,7 +157,7 @@ describe('worktrees before trust (#407)', () => {
   it('refuses to create one, running nothing and leaving no branch behind', async () => {
     const r = repo()
     const path = join(r.root, 'wt')
-    await expect(gitWorktreeAdd(r.dir, path, 'centralu/untrusted', undefined, UNTRUSTED)).rejects.toThrow(/trusted project/)
+    await expect(gitWorktreeAdd(at(r, false), path, 'centralu/untrusted')).rejects.toThrow(/trusted project/)
     expect(r.ran()).toEqual([])
     expect(existsSync(path)).toBe(false)
     expect(execFileSync('git', ['branch', '--list', 'centralu/untrusted'], { cwd: r.dir, encoding: 'utf8' })).toBe('')
@@ -175,9 +166,15 @@ describe('worktrees before trust (#407)', () => {
   it('a trusted project checks out as plain git does, hooks and filters included', async () => {
     const r = repo()
     const path = join(r.root, 'wt')
-    await gitWorktreeAdd(r.dir, path, 'centralu/trusted', undefined, TRUSTED)
+    await gitWorktreeAdd(at(r, true), path, 'centralu/trusted')
     expect(existsSync(join(path, 'a.txt'))).toBe(true)
     expect(r.ran()).toEqual(expect.arrayContaining(['hook-post-checkout', 'hook-reference-transaction', 'smudge']))
+  })
+
+  it("fetches nothing for an untrusted project's worktree: a fetch runs the repository's network settings", async () => {
+    const r = repo()
+    expect(await gitFetchBranch(at(r, false), 'origin', 'main')).toEqual({ why: UNTRUSTED_NO_FETCH })
+    expect(r.ran()).toEqual([])
   })
 })
 
@@ -199,8 +196,8 @@ describe('the worktree dirty check before trust (#407)', () => {
     git('update-index', '--add', '--cacheinfo', `160000,${sha},nested`)
     git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'gitlink')
 
-    expect((await gitSummary(d, UNTRUSTED)).changedFiles).toBe(0)
-    expect(await gitWorktreeDirty(d, UNTRUSTED)).toEqual({ dirty: true, changedFiles: 1 })
+    expect((await gitSummary(d)).changedFiles).toBe(0)
+    expect(await gitWorktreeDirty(d)).toEqual({ dirty: true, changedFiles: 1 })
   })
 })
 

@@ -1,12 +1,11 @@
-import { ARCHIVE_TEXTS } from './tools/centralu/archive.js'
 import { randomUUID } from 'node:crypto'
 import type { HostRequest, HostRequestOutcome, NormalizedEvent } from '@cc/protocol'
-import { TrashFlow } from './sessions/trash-flow.js'
-import type { HostAskAnswer } from './sessions/host-cards.js'
+import type { SessionArchive } from './sessions/archive/index.js'
+import type { HostAskAnswer } from './sessions/cards/index.js'
 import type { WindowRpc } from './sessions/window-rpc.js'
-import { cardWithdrawn, plainQuoted } from './tool-answers.js'
-import { rpcError } from './rpc-error.js'
-import { asObj, str } from './json-value.js'
+import { cardWithdrawn, plainQuoted } from './kernel/tool-answers.js'
+import { rpcError } from './kernel/rpc-error.js'
+import { asObj, str } from './kernel/json-value.js'
 import { asItRuns, effectOf, namedTargets } from './host-request-targets.js'
 import { isDevTabOrigin, type DevTabs } from './transport/dev-tabs.js'
 import type { RequestFrom } from './transport/server.js'
@@ -15,7 +14,7 @@ import type { RequestFrom } from './transport/server.js'
  * Host requests (#1405): a call made with the limited credential that cannot be undone or widens what runs unasked (`asks` in
  * transport/method-rights.ts) waits for the person as a card the window shows and runs only when they allow it. Not a session's
  * card: the program holds no session's rights and a card in the Assistant's slot would read as its doing. The trash's deletes
- * use the Assistant's own flow (sessions/trash-flow.ts) with this card and read the trash again after Allow, so nothing the
+ * use the Assistant's own flow (sessions/archive/trash-flow.ts) with this card and read the trash again after Allow, so nothing the
  * card did not name is deleted; every other card names the method, what it acts on and loses, and its parameters as the schema
  * parses them, which is what runs (`generic`, host-request-targets.ts). Only `requests.answer` (a window with the token)
  * answers. Refused at once with no window showing requests attached or `maxOpen` waiting (owner, 2026-10-21); ends unanswered
@@ -46,6 +45,8 @@ export type HostRequestsDeps = {
   emit: (event: NormalizedEvent) => void
   /** The window's RPC as the router answers it: what an allowed call runs through, with the token's rights */
   rpc: WindowRpc
+  /** The session archive's purge commands, asking through this request's card (`SessionArchive.asking`) */
+  trashFlow: SessionArchive['asking']
   /** Whether a window that shows host requests is attached with the token (`HostServer.showsHostRequests`) */
   canShow: () => boolean
   /** A session's name, to say on a card which session's process asked (#1405); null when there is none */
@@ -215,23 +216,16 @@ export class HostRequests {
   ): Promise<unknown> {
     /** How the card ended, once one was raised: the flow says only that it did not run */
     const asked: Ended[] = []
-    const flow = new TrashFlow({
-      archiveTexts: ARCHIVE_TEXTS,
-      // The window's own purge commands name no calling session: the card is always raised for them
-      meta: new Map(),
-      hostCards: {
-        askHost: async (_caller, detail, cardSignal): Promise<HostAskAnswer> => {
-          const answer = await this.card(method, 'raw' in detail ? detail.raw : '', from, cardSignal ?? signal)
-          asked.push(answer)
-          return answer.decision
-        },
-      },
-    })
     let purged = 0
     /** The sessions whose purge failed, by the names the trash gave them, as `trash.empty` answers them */
     const failed: { sessionId: string; name: string; error: string }[] = []
     const names = new Map<string, string>()
-    flow.useRpc(async (m, p) => {
+    const asker = async (_caller: string, detail: { raw: string }, cardSignal?: AbortSignal): Promise<HostAskAnswer> => {
+      const answer = await this.card(method, detail.raw, from, cardSignal ?? signal)
+      asked.push(answer)
+      return answer.decision
+    }
+    const flow = this.deps.trashFlow(asker, async (m, p) => {
       try {
         const r = await this.deps.rpc(m, p)
         if (m === 'trash.list') for (const row of listed(r)) names.set(row.id, row.name)
@@ -245,7 +239,7 @@ export class HostRequests {
         throw e
       }
     })
-    const answer = await flow.run('', req, signal)
+    const answer = await (req.action === 'delete' ? flow.deleteArchived('', req.sessionId, req.what, signal) : flow.emptyArchive('', signal))
     if (!answer.ok) {
       // Not asked at all (nothing to delete, a bad id), or asked and not allowed, or allowed and then changed meanwhile
       const ended = asked.at(-1)

@@ -1,22 +1,20 @@
-import type { AppUpkeepTexts } from '../../sessions/app-upkeep-flow.js'
+import type { AppUpkeepTexts, LookupTexts } from '../../apps/port.js'
 import { durationText, minuteText } from '../../timing.js'
-import type { TrustTexts } from '../../sessions/trust-flow.js'
+import type { TrustTexts } from '../../projects/port.js'
 import { awayLine } from './words.js'
-import { appPlaceLabel, projectPlace, shown } from '../../place-labels.js'
-import type { LookupTexts } from '../../sessions/app-lookup.js'
-import { cardWithdrawn, plainQuoted, counted, cardDenied } from '../../tool-answers.js'
-import { rows } from './projects.js'
-import { call } from '../../call-shape.js'
+import { appPlaceLabel, shown } from '../../kernel/place-labels.js'
+import { cardWithdrawn, plainQuoted, counted, cardDenied } from '../../kernel/tool-answers.js'
+import { call } from '../../kernel/call-shape.js'
 
 /** The apps area's words (apps.ts): the trust answers about apps, and the app upkeep answers */
 
-/** The trust answers of the apps area: the answers the person gave apps, and sharing a project app */
+/** The trust answers of the apps area: the answers the person gave apps */
 export const APP_TRUST_TEXTS = {
-  grants: ({ apps, more, all, consents }) => {
+  grants: ({ apps, more, all }) => {
     const out: string[] = []
     for (const { app: a, answers } of apps) {
-      const sharing = a.root ? "reached through its project's trust" : a.projectId ? (a.shared ? 'shared with your other projects' : 'not shared') : 'a user-folder app, available everywhere'
-      out.push(`- ${appPlaceLabel(a, all)}: ${a.trusted ? 'trusted' : 'not trusted'}; ${sharing}`)
+      const reach = a.root ? "reached through its project's trust" : a.projectId ? null : 'a user-folder app, available everywhere'
+      out.push(`- ${appPlaceLabel(a, all)}: ${a.trusted ? 'trusted' : 'not trusted'}${reach ? `; ${reach}` : ''}`)
       if (answers === null) out.push('  Its remembered answers could not be read just now.')
       for (const p of answers ?? []) {
         out.push(`  ${p.decision === 'allow' ? 'Allowed' : 'Denied'}: ${shown(p.capability)} (${plainQuoted(p.text, 300)}), since ${new Date(p.decidedAt).toISOString().slice(0, 10)}`)
@@ -25,15 +23,9 @@ export const APP_TRUST_TEXTS = {
     if (more) out.push(`- and ${more} more apps`)
     const count = apps.length + more
     const lines = [
-      count ? `${count} ${count === 1 ? 'app' : 'apps'}, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one; share_app shares a project app):` : 'No app.',
+      count ? `${count} ${count === 1 ? 'app' : 'apps'}, with the answers the person gave when asked before (a remembered deny refuses that use, and nothing asks now; forget_app_answer forgets one):` : 'No app.',
       ...out,
     ]
-    if (consents) {
-      lines.push(
-        consents.length ? `${consents.length} remembered ${consents.length === 1 ? 'consent' : 'consents'} of one project reaching another (revoke_project_consent revokes one, so the next reach asks again):` : 'No remembered consent of one project reaching another.',
-        ...rows(consents, (c) => `- ${projectPlace({ id: c.fromProjectId, name: c.fromName }, all.machines)} may attach the apps of ${projectPlace({ id: c.toProjectId, name: c.toName, machine: c.machine ?? null }, all.machines)}, since ${new Date(c.decidedAt).toISOString().slice(0, 10)}`),
-      )
-    }
     lines.push(...awayLine(all, 'the apps and answers kept'))
     return lines.join('\n')
   },
@@ -42,11 +34,6 @@ export const APP_TRUST_TEXTS = {
     const after = answer.decision === 'allow' ? 'it decided nothing, as what the app declares runs unasked' : 'the app can use that again'
     return `Forgot the answer ${answer.decision === 'allow' ? 'allowing' : 'denying'} ${shown(answer.capability)} for ${label}: ${after}.`
   },
-  shareUserFolder: (label) => `${label} is a user-folder app, available to every project already; it has no share switch.`,
-  shareRoot: (label) => `${label} is its project's root app: it is reached through its project's trust (set_project_trust) and has no share switch.`,
-  alreadyShared: (label, shared) => `${label} is already ${shared ? 'shared' : 'not shared'}; nothing changed.`,
-  unshared: (label) => `${label} is not shared any more: it is detached from every session of another project that attached it.`,
-  shared: (label) => `${label} is shared now: a session in another project can attach it once the person allows that pair of projects.`,
 } satisfies Partial<TrustTexts>
 
 /** How many rows of an app's history name their items */
@@ -65,7 +52,7 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
   busy: (label, calls, tools) =>
     `${label} has ${counted(calls, 'call')} in progress (${tools.map(shown).join(', ')}) from another session, screen or app; stopping the app would end ${calls === 1 ? 'it' : 'them'}. Try again when they are done, or leave it to the person.`,
   restarted: (label) => `Restarted ${label}: it is stopped (a call in progress ends with it) and its failures are cleared. It starts again the first time something calls it.`,
-  checkRemote: (label) => `${label} lives on a linked machine, and the check runs on this computer's apps only; its building session there runs check.`,
+  checkRemote: (label) => `${label} lives on a linked machine, and the check runs on this computer's apps only.`,
   checked: (label, r) => {
     const problems = r.findings.filter((f) => f.level === 'problem').length
     const warnings = r.findings.length - problems
@@ -107,7 +94,7 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
   errors: (label, e) => {
     if (!e.recent.length) return `${label} has no error since this host started.`
     const rows = e.recent.slice(0, 10).flatMap((b) => [
-      `- ${minuteText(b.at)} ${b.kind}${b.tool ? ` in ${shown(b.tool)}` : ''}: ${fromApp(b.message, 300)}${b.denied ? ` (the person denied ${shown(b.denied.capability)})` : ''}${b.sentAt ? '; already sent to its builder' : ''}`,
+      `- ${minuteText(b.at)} ${b.kind}${b.tool ? ` in ${shown(b.tool)}` : ''}: ${fromApp(b.message, 300)}${b.denied ? ` (the person denied ${shown(b.denied.capability)})` : ''}`,
       ...b.stderr.slice(-5).map((l) => `    stderr ${fromApp(l, 200)}`),
     ])
     return [`The recent errors of ${label} (the app's own words, quoted as data; kept in memory since this host started):`, ...rows].join('\n')

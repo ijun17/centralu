@@ -9,19 +9,18 @@ import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { Unreached } from '../../components/Unreached.jsx'
 import { useToolMeta } from '../../store/selectors.js'
-import { ReaderItem } from './ArchiveReaderItem.jsx'
+import { ReaderMessages } from './ArchiveReaderItem.jsx'
 import { ArchiveRunReader, ArchiveRuns, runsHaveRow } from './ArchiveRuns.jsx'
 import { SubagentStepsHeldList, TrashedSubagentStepsRow, stepsCount } from './SubagentStepsArchive.jsx'
 import { SettingsCard, SettingsEmpty, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 
 /**
- * Settings → Archive (#204): the way back for a deleted session, which is otherwise gone to the person (FR-20). Each
- * can be read, restored or deleted for good (only here), with what it still takes on this machine: a store of all ever
+ * Settings → Archive (#204): where a deleted session stays, which is otherwise gone to the person (FR-20). Each
+ * can be read or deleted for good (only here), with what it still takes on this machine: a store of all ever
  * pasted should not keep it out of sight. Nothing empties the archive by itself, so the total leads.
  */
 export function ArchiveSection() {
   const platform = usePlatform()
-  const restoreFromTrash = useStore((s) => s.restoreFromTrash)
   const trashSubagentSteps = useStore((s) => s.trashSubagentSteps)
   const restoreSubagentSteps = useStore((s) => s.restoreSubagentSteps)
   // The session archive list is read by `useLoad`: a failure is an error beside an empty box (with a retry), never "Loading…"
@@ -226,15 +225,6 @@ export function ArchiveSection() {
                   </button>
                   <button
                     type="button"
-                    className="text-ink-faint hover:text-ink disabled:opacity-50"
-                    disabled={busy}
-                    onClick={() => void act(s.id, () => restoreFromTrash(s.id))}
-                    data-testid={`trash-restore-${s.id}`}
-                  >
-                    Restore
-                  </button>
-                  <button
-                    type="button"
                     className="text-ink-faint hover:text-danger disabled:opacity-50"
                     disabled={busy}
                     onClick={() => setConfirming(`session:${s.id}`)}
@@ -351,7 +341,7 @@ const PAGE = 200
 
 /**
  * An archived conversation, read-only and plain (words, tool calls by name, boundaries): it is here to be recognised
- * before restoring or deleting, so nothing in it can be answered, opened or run.
+ * before deleting, so nothing in it can be answered, opened or run.
  */
 function ArchiveReader({ session, onBack }: { session: TrashedSession; onBack: () => void }) {
   const platform = usePlatform()
@@ -399,20 +389,7 @@ function ArchiveReader({ session, onBack }: { session: TrashedSession; onBack: (
         <span className="ml-auto shrink-0 text-2xs text-ink-faint">read-only</span>
       </div>
       {error && <p className="mt-2 text-sm text-ink">Could not read it: {error}</p>}
-      {more && oldest !== null && (
-        <button
-          type="button"
-          className="mt-2 text-xs text-ink-faint hover:text-ink"
-          onClick={() => page(oldest)}
-          data-testid="trash-reader-older"
-        >
-          Load earlier messages
-        </button>
-      )}
-      <ol className="mt-2 space-y-2" data-testid="trash-reader-messages">
-        {items?.length === 0 && <li className="text-sm text-ink-faint">Nothing was said in this session</li>}
-        {items?.map((it, i) => <ReaderItem key={`${it.storedSeq ?? 'x'}-${i}`} item={it} />)}
-      </ol>
+      <ReaderMessages items={items} older={more && oldest !== null ? () => page(oldest) : null} nothing="Nothing was said in this session" />
     </section>
   )
 }

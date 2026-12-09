@@ -1,4 +1,4 @@
-import { bytesText } from '../../bytes-text.js'
+import { bytesText } from '../../kernel/bytes-text.js'
 import type Database from 'better-sqlite3'
 import { errorMessage } from '@cc/protocol'
 import { pragmaNumber } from './rows.js'

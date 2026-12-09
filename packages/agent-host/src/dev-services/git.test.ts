@@ -9,6 +9,7 @@ import { gitCheckout, gitCommit, gitStage } from './git-write.js'
 import { gitWorktreeDirty } from './git-worktree.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { linkDir } from '../link.test-helpers.js'
+import { boundGit } from './git-exec.js'
 
 /**
  * porcelain v2 parsing is checked against real git output — a hand-written string could
@@ -153,7 +154,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
       `printf '# branch.oid 0\\0# branch.head main\\0'; i=0; while :; do printf '? new/%s-%0200d\\0' $i 0; i=$((i+1)); done`,
     )
     try {
-      const summary = await gitSummary(d, { trusted: true }, { cap: 1000 })
+      const summary = await gitSummary(boundGit(d, true), { cap: 1000 })
       expect(summary).toEqual({ isRepo: true, branch: 'main', changedFiles: 1000, more: true })
     } finally {
       restore()
@@ -165,11 +166,11 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     git('commit', '-q', '--allow-empty', '-m', 'init')
     const restore = fakeStatus('exec sleep 30')
     try {
-      const summary = await gitSummary(d, { trusted: true }, { timeoutMs: 500 })
+      const summary = await gitSummary(boundGit(d, true), { timeoutMs: 500 })
       expect(summary.isRepo).toBe(true)
       expect(summary.unknown).toBe(true)
       // A worktree whose count is unknown is not called clean: removal asks first
-      expect((await gitWorktreeDirty(d, { trusted: true }, { timeoutMs: 500 })).dirty).toBe(true)
+      expect((await gitWorktreeDirty(boundGit(d, true), { timeoutMs: 500 })).dirty).toBe(true)
     } finally {
       restore()
     }
@@ -206,8 +207,8 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     const { d } = repo()
     mkdirSync(join(d, 'many'))
     for (let i = 0; i < 30; i++) writeFileSync(join(d, 'many', `f${i}.ts`), '')
-    expect(await gitSummary(d, {}, { cap: 10 })).toMatchObject({ isRepo: true, changedFiles: 10, more: true })
-    expect((await gitSummary(d, {}, { cap: 30 })).more).toBeUndefined()
+    expect(await gitSummary(d, { cap: 10 })).toMatchObject({ isRepo: true, changedFiles: 10, more: true })
+    expect((await gitSummary(d, { cap: 30 })).more).toBeUndefined()
   })
 
   it.skipIf(!posix)('reads git in English: a translated "not a git repository" is still no repository', async () => {
@@ -220,7 +221,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     const previous = process.env.LC_ALL
     process.env.LC_ALL = 'ko_KR.UTF-8'
     try {
-      expect(await gitSummary(d, { trusted: true })).toEqual({ isRepo: false, branch: '', changedFiles: 0 })
+      expect(await gitSummary(boundGit(d, true))).toEqual({ isRepo: false, branch: '', changedFiles: 0 })
     } finally {
       if (previous === undefined) delete process.env.LC_ALL
       else process.env.LC_ALL = previous
@@ -235,7 +236,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     dirs.push(seen)
     const restore = fakeStatus(`echo "$GIT_OPTIONAL_LOCKS" > '${seen}'; printf '# branch.head main\\0'; exit 0`)
     try {
-      await gitSummary(d, { trusted: true })
+      await gitSummary(boundGit(d, true))
       expect(readFileSync(seen, 'utf8').trim()).toBe('0')
     } finally {
       restore()
@@ -248,7 +249,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     // A hook or filter left running with git's stdout: the pipe stays open after git exits
     const restore = fakeStatus(`sleep 20 & printf '# branch.head main\\0? a.ts\\0'; exit 0`)
     try {
-      expect(await gitSummary(d, { trusted: true })).toEqual({ isRepo: true, branch: 'main', changedFiles: 1 })
+      expect(await gitSummary(boundGit(d, true))).toEqual({ isRepo: true, branch: 'main', changedFiles: 1 })
     } finally {
       restore()
     }
@@ -259,7 +260,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     git('commit', '-q', '--allow-empty', '-m', 'init')
     const restore = fakeStatus(`sleep 20 & printf '# branch.head main\\0'; i=0; while :; do printf '? new/%s\\0' $i; i=$((i+1)); done`)
     try {
-      expect(await gitSummary(d, { trusted: true }, { cap: 10 })).toEqual({ isRepo: true, branch: 'main', changedFiles: 10, more: true })
+      expect(await gitSummary(boundGit(d, true), { cap: 10 })).toEqual({ isRepo: true, branch: 'main', changedFiles: 10, more: true })
     } finally {
       restore()
     }
@@ -271,7 +272,7 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     // 가 is EA B0 80: the first write ends inside it. The same path then arrives whole
     const restore = fakeStatus(`printf '# branch.head main\\0? \\352\\260'; sleep 0.3; printf '\\200.ts\\0? \\352\\260\\200.ts\\0'; exit 0`)
     try {
-      expect(await gitSummary(d, { trusted: true })).toEqual({ isRepo: true, branch: 'main', changedFiles: 1 })
+      expect(await gitSummary(boundGit(d, true))).toEqual({ isRepo: true, branch: 'main', changedFiles: 1 })
     } finally {
       restore()
     }
@@ -282,8 +283,8 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     git('commit', '-q', '--allow-empty', '-m', 'init')
     const restore = fakeStatus(`echo 'fatal: cannot open .git/index: Operation not permitted' >&2; exit 128`)
     try {
-      expect((await gitSummary(d, { trusted: true })).denied).toBe(true)
-      expect((await gitWorktreeDirty(d, { trusted: true })).dirty).toBe(true)
+      expect((await gitSummary(boundGit(d, true))).denied).toBe(true)
+      expect((await gitWorktreeDirty(boundGit(d, true))).dirty).toBe(true)
     } finally {
       restore()
     }
@@ -342,12 +343,12 @@ describe('untrusted repository status', () => {
     chmodSync(hook, 0o755)
     git('config', 'core.fsmonitor', posixPath(hook))
 
-    const untrusted = { trusted: false }
-    expect((await gitSummary(d, untrusted)).isRepo).toBe(true)
-    expect(await gitStatusFiles(d, untrusted)).toEqual(expect.any(Array))
+    const untrusted = boundGit(d, false)
+    expect((await gitSummary(untrusted)).isRepo).toBe(true)
+    expect(await gitStatusFiles(untrusted)).toEqual(expect.any(Array))
     expect(existsSync(marker)).toBe(false)
 
-    expect((await gitSummary(d, { trusted: true })).isRepo).toBe(true)
+    expect((await gitSummary(boundGit(d, true))).isRepo).toBe(true)
     expect(existsSync(marker)).toBe(true)
   })
 })

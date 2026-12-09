@@ -1,12 +1,10 @@
 import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
-import type { WorktreeRecovery } from '../worktree-recovery.js'
 import type { SessionInfo } from '@cc/protocol'
-import { indexedText } from './search-index.js'
 import { type SessionRecords } from './sessions.js'
 import type { MailboxRecords } from './mailbox.js'
-import { asObj, filled, isObj } from '../../json-value.js'
-import { parseJson } from './json.js'
+import { asObj, filled } from '../../kernel/json-value.js'
+import { parseJson } from '../../kernel/json.js'
 import { SESSION_SETTING_OF } from './settings.js'
 import { HUB_SELF_KEY } from './store-keys.js'
 import { STAMP_AHEAD_WINDOW_MS, stampAfter } from './archive-stamp.js'
@@ -17,8 +15,7 @@ import { STAMP_AHEAD_WINDOW_MS, stampAfter } from './archive-stamp.js'
  * the protocol only grow.
  *
  *   projectId, projectName, projectPath   where it came from. A trashed session has no `project_id` (see
- *                                         `trashSession`), and its project may be deleted meanwhile; restoring
- *                                         then registers the folder again under the same id
+ *                                         `trashSession`), and its project may be deleted meanwhile
  *   removeExternal   delete the tool's own conversation file (Claude JSONL, Codex rollout) when deleted for good
  *   removeWorktree   remove the session's worktree when deleted for good
  */
@@ -28,7 +25,6 @@ export type TrashRecord = {
   projectPath: string | null
   removeExternal: boolean
   removeWorktree: boolean
-  recovery?: WorktreeRecovery
 }
 
 /** One row of `listTrash` */
@@ -45,9 +41,6 @@ export type TrashedRow = {
   worktree: { path: string; branch: string } | null
 }
 
-const isWorktreeRecovery = (x: unknown): x is WorktreeRecovery =>
-  isObj(x) && typeof x.snapshot === 'string' && typeof x.tip === 'string' && typeof x.changedFiles === 'number' && typeof x.commits === 'number'
-
 /** A record written by an older or broken build reads as "keep everything" — deleting for good must be asked for */
 function parseTrashRecord(json: string | null): TrashRecord {
   // Unreadable, or JSON that is not an object (#850): the defaults below keep the files
@@ -58,7 +51,6 @@ function parseTrashRecord(json: string | null): TrashRecord {
     projectPath: filled(r.projectPath),
     removeExternal: r.removeExternal === true,
     removeWorktree: r.removeWorktree === true,
-    ...(isWorktreeRecovery(r.recovery) ? { recovery: r.recovery } : {}),
   }
 }
 
@@ -108,12 +100,12 @@ export class TrashRecords {
    *
    * The first transaction, before anything slow, sets `deleted_at` (it leaves every listing), clears `project_id` (kept
    * in `record`: the FK cascades a project delete, which would destroy a trashed session still pointing at it) and drops
-   * its grid panel (layout, not a record; a restored session is opened from the sidebar).
+   * its grid panel (layout, not a record).
    *
    * The index rows are then dropped in chunks, letting the event loop go between them (#179: the biggest session in
    * a copy of the real store held 32,323 index rows, and dropping them in one transaction froze the host for 2.9s).
-   * Stopped halfway, the session is in the trash with part of its index, which `searchMessages` skips; restoring or
-   * purging finishes the job.
+   * Stopped halfway, the session is in the trash with part of its index, which `searchMessages` skips; purging
+   * finishes the job.
    */
   async trashSession(sessionId: string, record: TrashRecord, chunk = DELETE_CHUNK): Promise<boolean> {
     const move = this.db.transaction((): boolean => {
@@ -126,41 +118,15 @@ export class TrashRecords {
     })
     if (!move()) return false
     const dropFts = this.db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`)
-    await this.walkMessages(sessionId, chunk, false, (rows) => {
+    await this.walkMessages(sessionId, chunk, (rows) => {
       for (const r of rows) dropFts.run(r.rowid)
     })
     return true
   }
 
   /**
-   * Takes a session out of the trash into `projectId` (null for one that had no project). Returns null when it was
-   * not in the trash.
-   *
-   * The index is rebuilt first, in chunks, and the session becomes live only in the last step. A restore cut short
-   * therefore leaves it in the trash with part of its index, which the search filter hides and the next restore
-   * overwrites (the index row is keyed by the message's rowid, so writing it again replaces it).
-   */
-  async restoreSession(sessionId: string, projectId: string | null, chunk = DELETE_CHUNK): Promise<SessionInfo | null> {
-    if (!this.isTrashed(sessionId)) return null
-    const put = this.db.prepare(`INSERT OR REPLACE INTO messages_fts (rowid, body, session_id, seq) VALUES (?, ?, ?, ?)`)
-    const drop = this.db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`)
-    await this.walkMessages(sessionId, chunk, true, (rows) => {
-      for (const r of rows) {
-        const body = indexedText(r.kind ?? '', r.payload ?? '')
-        if (body) put.run(r.rowid, body, sessionId, r.seq)
-        else drop.run(r.rowid)
-      }
-    })
-    const back = this.db
-      .prepare(`UPDATE sessions SET deleted_at = NULL, trash = NULL, project_id = ? WHERE id = ? AND deleted_at IS NOT NULL`)
-      .run(projectId, sessionId).changes
-    if (back === 0) return null
-    return this.sessions.readSessions(`s.id = ? AND s.deleted_at IS NULL`, sessionId)[0] ?? null
-  }
-
-  /**
    * Deletes a session in the trash for good. It is the only way a session's rows leave the store, and it takes only
-   * a session already in the trash: a live one has to be moved there first, so nothing skips the way back.
+   * a session already in the trash: a live one has to be moved there first.
    *
    * Everything that points at the session goes with it (#96 found 57 of 304 commit links pointing at gone sessions);
    * its settings by their shape (`SESSION_SETTING_OF`), not by name, so a key added later is not left behind. The app
@@ -220,11 +186,10 @@ export class TrashRecords {
   private async walkMessages(
     sessionId: string,
     chunk: number,
-    withPayload: boolean,
-    each: (rows: { rowid: number; seq: number; kind?: string; payload?: string }[]) => void,
+    each: (rows: { rowid: number; seq: number }[]) => void,
   ): Promise<void> {
-    const pick = this.db.prepare<unknown[], { rowid: number; seq: number; kind?: string; payload?: string }>(
-      `SELECT rowid, seq${withPayload ? ', kind, payload' : ''} FROM messages WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?`,
+    const pick = this.db.prepare<unknown[], { rowid: number; seq: number }>(
+      `SELECT rowid, seq FROM messages WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?`,
     )
     let after = Number.MIN_SAFE_INTEGER
     const step = this.db.transaction((): boolean => {
@@ -247,7 +212,7 @@ export class TrashRecords {
     return new Set(rows.map((r) => r.id))
   }
 
-  /** A session in the trash as it will come back, with its record — null when it is not in the trash */
+  /** A session in the trash, with its record — null when it is not in the trash */
   trashedSession(sessionId: string): { session: SessionInfo; record: TrashRecord; deletedAt: number } | null {
     const session = this.sessions.readSessions(`s.id = ? AND s.deleted_at IS NOT NULL`, sessionId)[0]
     if (!session) return null
@@ -260,9 +225,8 @@ export class TrashRecords {
   }
 
   /**
-   * Whether the trash holds a session of this project (its record names it): restoring one registers the project again
-   * under the same id and at the same path (`SessionTrash.restoreSession`), so its folder has to stay while this is
-   * true (#1204)
+   * Whether the trash holds a session of this project (its record names it); an adopted folder is not given back while
+   * this is true (`UserAppAdoption.released`, #1204)
    */
   holdsProject(projectId: string): boolean {
     return !!this.db
@@ -273,7 +237,7 @@ export class TrashRecords {
       .get(projectId)
   }
 
-  /** The project folders the trash's sessions name, in their kept spelling: a restore registers or joins a project there (#1204) */
+  /** The project folders the trash's sessions name, in their kept spelling (`UserAppAdoption.released`, #1204) */
   trashedProjectPaths(): string[] {
     return (
       this.db
@@ -324,14 +288,14 @@ export class TrashRecords {
   /**
    * Deletes a project. Its sessions go to the trash (#204), not with it.
    *
-   * The manager moves each session to the trash first (`SessionManager.deleteProject`), which also stops its process.
+   * The sessions module moves each session to the trash first (`ProjectDeletion.deleteProject`), which also stops its process.
    * This step catches any live row that did not get there, in the project row's transaction, so deleting a project
    * cannot destroy a conversation; such a row keeps the tool's conversation file and the worktree (nobody was asked).
    * Its index rows are dropped by hand: `messages_fts` is a virtual table with no foreign key, so no CASCADE reaches it.
    *
    * The project's own rows go with it: project-scope rules, the answers given to its apps, and the app runs and commit
    * links that point at no session still here. Rows that point at a trashed session (its rules, commit links, app runs)
-   * stay with it until it is deleted for good, so a restore under the same id finds them where they were.
+   * stay with it until it is deleted for good.
    */
   deleteProject(projectId: string): void {
     const tx = this.db.transaction(() => {
@@ -383,7 +347,7 @@ export class TrashRecords {
         )
         .run(projectId)
       this.db.prepare(`DELETE FROM app_run_failures WHERE project_id = ? AND run_id NOT IN (SELECT id FROM app_runs)`).run(projectId)
-      // Answers given to that project's apps' capabilities too (M4 D-4) — a folder registered again, even under the same id by a restore, is asked again
+      // Answers given to that project's apps' capabilities too (M4 D-4) — a folder registered again is asked again
       this.db.prepare(`DELETE FROM app_permissions WHERE project_id = ?`).run(projectId)
       // The instructions for agents an earlier build kept for it (#1161, removed): nothing reads them; a later contract step drops this (#2633)
       this.db.prepare(`DELETE FROM app_settings WHERE key = ?`).run(`agent_instructions:${projectId}`)

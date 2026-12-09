@@ -1,6 +1,6 @@
 # What one `sessions` start does
 
-What one start in the caller's own project does (`AgentStartFlow.startAgent` in `sessions/start-agent-flow.ts`), with the
+What one start in the caller's own project does (`AgentStartFlow.startAgent` in `sessions/children/start-agent-flow.ts`), with the
 refusal rules below, under both presets:
 
 1. **Who may.** A session of the session role in a trusted project (#382's rule), not at the last level of its project

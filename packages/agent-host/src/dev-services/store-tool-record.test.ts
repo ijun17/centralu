@@ -34,7 +34,7 @@ const COMMAND = 'pnpm --filter zebracorn build'
 const OUTPUT = `${'compiling zebracorn…\n'.repeat(200)}error: the conclusion is at the end`
 const INPUT = { command: COMMAND, description: 'Build the zebracorn package', timeout: 120000 }
 
-/** A short conversation with one tool call in it, as the manager writes it */
+/** A short conversation with one tool call in it, as the sessions module writes it */
 const conversation = (sessionId: string, from = 1): StoredMessage[] => [
   { sessionId, seq: from, role: 'user', kind: 'text', payload: { text: 'please build the package' }, ts: 1 },
   { sessionId, seq: from + 1, role: 'assistant', kind: 'reasoning', payload: { text: 'the build script lives in the workspace' }, ts: 2 },
@@ -66,18 +66,6 @@ describe('the search index holds what was said, not the tool calls (#221)', () =
     expect(s.messages.searchMessages('workspace').map((h) => h.seq)).toEqual([2])
     expect(s.messages.searchMessages('failed at the end').map((h) => h.seq)).toEqual([5])
     // One row for each thing said: the user, the reasoning, the answer
-    expect(indexRows(s)).toBe(3)
-    s.close()
-  })
-
-  it('a session restored from the session archive gets its index back without its tool calls', async () => {
-    const s = seeded()
-    s.messages.appendMessages(conversation('s1'))
-    await s.trash.trashSession('s1', KEEP_ALL)
-    expect(indexRows(s)).toBe(0)
-    await s.trash.restoreSession('s1', 'p1')
-    expect(s.messages.searchMessages('zebracorn')).toEqual([])
-    expect(s.messages.searchMessages('build the package').map((h) => h.seq)).toEqual([1])
     expect(indexRows(s)).toBe(3)
     s.close()
   })

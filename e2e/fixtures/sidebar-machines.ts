@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { newSession, setup as setupProjects } from './control.js'
+import { entrancesOver } from './motion.js'
 
 /**
  * The sidebar's one list across machines (#734): a linked machine's projects stand among this computer's, in one order
@@ -250,6 +251,7 @@ export function sidebarMachinesTests(): void {
       await page.getByTestId('project-menu-api').click()
       const menu = page.getByTestId('project-menu-open-api')
       await expect(menu).toBeVisible()
+      await entrancesOver(menu)
       // The menu and every ancestor of it are fully opaque: an ancestor's opacity multiplies into everything inside it
       expect((await opacities(menu)).every((o) => o === 1)).toBe(true)
       // Drawn into the body it still wears the sidebar's line colour, as it did inside it

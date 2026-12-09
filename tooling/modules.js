@@ -1,0 +1,97 @@
+/**
+ * The host's modules (docs/architecture.md §2): every code file of packages/agent-host is in exactly one. Read by the dependency
+ * rules (tooling/dependency-cruiser.cjs), docs/generated/module-graph.md and the move script (tooling/module-move.ts).
+ */
+
+/** Where the paths below start */
+export const HOST = 'packages/agent-host/'
+
+/**
+ * A module: `home` is its folder, where tooling/module-move.ts puts its files; `also` are folders of it that stay where they are;
+ * `files` are its files outside those, listed by name until its move. A test or test helper (`x.test.ts`, `x.test-helpers.ts`)
+ * is in the module of the file it is named after, or else the module of its folder. `base`: the layers the modules stand on,
+ * which take no module (base-blind-to-modules); `open`: a base layer with no front door. A sub-module (`sessions/context`)
+ * uses its parent freely; its siblings reach it only through the parent. `testDoor`: files a test outside may take besides the door.
+ */
+export const MODULES = [
+  { id: 'base/kernel', base: true, open: true, home: 'src/kernel/' },
+  { id: 'base/agents', base: true, open: true, home: 'src/adapters/', files: ['src/tool-launch.ts', 'src/tool-run.ts', 'src/tool-sign-ins.ts'] },
+  { id: 'base/store', base: true, open: true, home: 'src/dev-services/store/', files: ['src/dev-services/schema-doc.ts', 'src/dev-services/store.ts'] },
+  { id: 'base/os', base: true, open: true, home: 'src/os/', files: ['src/dev-services/attachments.ts', 'src/dev-services/entry-sizes.ts', 'src/dev-services/exec-error.ts', 'src/dev-services/file-search.ts', 'src/dev-services/fs.ts', 'src/dev-services/git-attrib.ts', 'src/dev-services/git-exec.ts', 'src/dev-services/git-worktree.ts', 'src/dev-services/git-write.ts', 'src/dev-services/git.ts', 'src/dev-services/grouped-child.ts', 'src/dev-services/link-walk.ts', 'src/dev-services/path-guard.ts', 'src/dev-services/proc-table.ts', 'src/dev-services/watch.ts', 'src/os.ts'] },
+  { id: 'base/transport', base: true, open: true, home: 'src/transport/' },
+  { id: 'base/lifecycle', base: true, open: true, home: 'src/lifecycle/', also: ['src/keeper/'], files: ['src/data-dir.ts', 'src/dev-services/data-folder.ts', 'src/dev-services/instance-lock.ts', 'src/drain.ts', 'src/elevation.ts', 'src/env-path.ts', 'src/exit-after-drain.ts', 'src/idle.ts', 'src/log-file.ts', 'src/timing.ts'] },
+  { id: 'base/link', base: true, open: true, home: 'src/links/' },
+  { id: 'sessions', home: 'src/sessions/', testDoor: ['src/sessions/assistant-commands.test-helpers.ts', 'src/sessions/host-mail.test-helpers.ts', 'src/sessions/manager.test-helpers.ts', 'src/sessions/other-modules.test-helpers.ts', 'src/sessions/trusted-project.test-helpers.ts'] },
+  { id: 'sessions/context', home: 'src/sessions/context/' },
+  { id: 'sessions/archive', home: 'src/sessions/archive/' },
+  { id: 'sessions/handoff', home: 'src/sessions/handoff/' },
+  { id: 'sessions/children', home: 'src/sessions/children/' },
+  { id: 'sessions/cards', home: 'src/sessions/cards/' },
+  { id: 'sessions/worktree', home: 'src/sessions/worktree/' },
+  { id: 'sessions/assistant', home: 'src/sessions/assistant/' },
+  { id: 'sessions/remote', home: 'src/sessions/remote/', testDoor: ['src/sessions/remote/linked-reader.test-helpers.ts'] },
+  { id: 'projects', home: 'src/projects/', testDoor: ['src/projects/projects.test-helpers.ts'] },
+  { id: 'projects/workspace', home: 'src/projects/workspace/' },
+  { id: 'mail', home: 'src/mail/', testDoor: ['src/mail/mail.test-helpers.ts'] },
+  { id: 'apps', home: 'src/apps/', also: ['app-runtime/src/'], testDoor: ['src/apps/apps.test-helpers.ts', 'src/apps/apps-across.test-helpers.ts', 'src/apps/session-apps.test-helpers.ts', 'src/apps/external/app-template.test-helpers.ts', 'src/apps/external/test-helpers.ts', 'src/apps/external/zip.test-helpers.ts'] },
+  { id: 'machines', home: 'src/machines/', testDoor: ['src/machines/machines.test-helpers.ts'] },
+  { id: 'preferences', home: 'src/preferences/', testDoor: ['src/preferences/preferences.test-helpers.ts'] },
+  { id: 'updates', home: 'src/updates/', testDoor: ['src/updates/updates.test-helpers.ts'] },
+  { id: 'usage', home: 'src/usage/', testDoor: ['src/usage/usage.test-helpers.ts'] },
+  { id: 'terminal', home: 'src/terminal/', testDoor: ['src/terminal/terminal.test-helpers.ts'] },
+  { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/declare.ts', 'src/rpc/host-runtime.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/routes-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
+  { id: 'mcp', home: 'src/tools/' },
+  // The tests that start the whole host take the assembly through its test builder only, so no coupling hides in a test
+  { id: 'assembly', testDoor: ['src/test-host.ts'], files: ['src/assembly.ts', 'src/main.ts', 'src/test-host.ts'] },
+]
+
+/** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */
+export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps', 'machines', 'preferences', 'updates', 'usage', 'terminal']
+
+/**
+ * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; the rest's is a
+ * warning until its step
+ */
+export const BLIND = ['base/agents', 'base/kernel', 'base/store', 'base/lifecycle', 'base/link']
+
+const CODE = /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/
+const TEST = /\.test(?:-helpers)?\.[cm]?tsx?$/
+
+/** A code file of the host: what a module holds */
+export const isHostCode = (path) => path.startsWith(HOST) && /^(?:src|app-runtime\/src)\//.test(path.slice(HOST.length)) && CODE.test(path) && !path.endsWith('.d.ts')
+export const isTest = (path) => TEST.test(path)
+/** `src/a/x` for `src/a/x.ts`, its tests `x.test.ts` and helpers `x.test-helpers.ts` */
+export const stemOf = (path) => path.replace(TEST, '').replace(CODE, '')
+/** The folders a module holds (relative to HOST) */
+export const foldersOf = (m) => [...(m.home ? [m.home] : []), ...(m.also ?? [])]
+
+/** The questions the rules and the move script ask of a module list: this repository's below, a test's own */
+export function moduleMap({ modules, strict = [], blind = [] }) {
+  const byId = new Map(modules.map((m) => [m.id, m]))
+  const named = new Map(modules.flatMap((m) => (m.files ?? []).map((f) => [stemOf(f), m.id])))
+  /** The module a repository path is in, or null outside the host's code */
+  function moduleOf(path) {
+    if (!isHostCode(path)) return null
+    const p = path.slice(HOST.length)
+    const byName = named.get(stemOf(p))
+    if (byName) return byName
+    let found = null
+    let length = 0
+    for (const m of modules) for (const folder of foldersOf(m)) if (p.startsWith(folder) && folder.length > length) [found, length] = [m.id, folder.length]
+    return found
+  }
+  /** The module a sub-module folds into, or null for a top module */
+  function parentOf(id) {
+    const cut = id.lastIndexOf('/')
+    return cut > 0 && byId.has(id.slice(0, cut)) ? id.slice(0, cut) : null
+  }
+  /** The repository paths other modules may take: the home's port.ts and index.ts, and for tests the test door */
+  function doorOf(id, forTests = false) {
+    const m = byId.get(id)
+    const door = m?.home ? [`${m.home}port.ts`, `${m.home}index.ts`] : []
+    return [...door, ...(forTests ? (m?.testDoor ?? []) : [])].map((p) => HOST + p)
+  }
+  return { modules, byId, strict, blind, moduleOf, parentOf, doorOf }
+}
+
+export const MAP = moduleMap({ modules: MODULES, strict: STRICT, blind: BLIND })

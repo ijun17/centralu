@@ -76,7 +76,7 @@ export function MachineBadge({
         {!connected && <span className="mr-1 inline-block size-1 -translate-y-px rounded-full bg-current align-middle" aria-hidden />}
         {name}
       </button>
-      {open && <MachineMenu machine={machine} anchorEl={ref.current} onClose={() => setOpen(false)} />}
+      <MachineMenu open={open} machine={machine} anchorEl={ref.current} onClose={() => setOpen(false)} />
     </>
   )
 }

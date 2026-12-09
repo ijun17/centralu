@@ -3,6 +3,7 @@ import { sentenceStart, type CacheSessionStats, type CacheStats, type CacheWindo
 import { cacheHitRate, cacheWindowName, cacheWriteShare, percentOf, rebuildBreakdown } from '@cc/core'
 import { Tooltip } from '../../components/primitives.jsx'
 import { Badge } from '../../components/Badge.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { formatCount } from '../../app/format.js'
 
 /**
@@ -55,9 +56,9 @@ export function CacheSection({
       </div>
 
       {rate === null ? (
-        <p className="mt-2 text-xs text-ink-muted" data-testid="usage-cache-empty">
+        <EmptyState className="mt-2" testId="usage-cache-empty">
           No model requests {name.startsWith('since') ? name : `in the ${name}`}
-        </p>
+        </EmptyState>
       ) : (
         <>
           <p className="mt-2 flex items-baseline gap-2">

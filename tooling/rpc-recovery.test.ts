@@ -27,6 +27,7 @@ describe('real sockets: recovery across a host restart (#82)', () => {
     let finishMutation: () => void = () => {}
     const mutationHeld = new Promise<void>((r) => (finishMutation = r))
     let host = new HostServer({
+      rights: new Map(),
       port: 0,
       token: 'fixture',
       onRpc: async (method) => {
@@ -55,6 +56,7 @@ describe('real sockets: recovery across a host restart (#82)', () => {
 
       // The new lifetime numbers past the old cursor before the client is back
       host = new HostServer({
+        rights: new Map(),
         port,
         token: 'fixture',
         onRpc: async (method) => {
@@ -78,7 +80,7 @@ describe('real sockets: recovery across a host restart (#82)', () => {
   })
 
   it('a history too large to replay is one resync, after which the client stays ready and receives live events', async () => {
-    const host = new HostServer({ port: 0, token: 'fixture', replayBudgetBytes: 4_096, onRpc: async () => [] })
+    const host = new HostServer({ rights: new Map(), port: 0, token: 'fixture', replayBudgetBytes: 4_096, onRpc: async () => [] })
     const port = await host.listen()
     const rpc = new RpcClient({ url: `ws://127.0.0.1:${port}`, token: 'fixture', maxBackoffMs: 50 })
     const { states, texts } = watch(rpc)
@@ -108,7 +110,7 @@ describe('real sockets: recovery across a host restart (#82)', () => {
   })
 
   it('a small gap in the same lifetime is replayed exactly once', async () => {
-    const host = new HostServer({ port: 0, token: 'fixture', onRpc: async () => [] })
+    const host = new HostServer({ rights: new Map(), port: 0, token: 'fixture', onRpc: async () => [] })
     const port = await host.listen()
     const rpc = new RpcClient({ url: `ws://127.0.0.1:${port}`, token: 'fixture', maxBackoffMs: 50 })
     const { states, texts } = watch(rpc)

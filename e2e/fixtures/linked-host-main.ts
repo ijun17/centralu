@@ -1,25 +1,25 @@
 import { parseArgs } from 'node:util'
 import { APP_VERSION, PROTOCOL_VERSION } from '@cc/protocol'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
-import { HostSessionManager } from '../../packages/agent-host/src/host-session-manager.js'
-import { createRpcHandler } from '../../packages/agent-host/src/rpc.js'
-import { TerminalService } from '../../packages/agent-host/src/dev-services/terminal.js'
-import { CommandRunner } from '../../packages/agent-host/src/dev-services/commands.js'
+import { testHost } from '../../packages/agent-host/src/test-host.js'
+import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../../packages/agent-host/src/rpc.js'
+import { TerminalService } from '../../packages/agent-host/src/terminal/terminal.js'
+import { CommandRunner } from '../../packages/agent-host/src/terminal/commands.js'
 import { HostServer } from '../../packages/agent-host/src/transport/server.js'
-import { Links } from '../../packages/agent-host/src/links/links.js'
+import { Links } from '../../packages/agent-host/src/machines/links-registry.js'
 import { Router } from '../../packages/agent-host/src/links/router.js'
 import { DirectTunnel, SshTunnel, type RemoteSpec } from '../../packages/agent-host/src/links/tunnel.js'
 import { storeMirror, storeProjectDeletes, storeProjectOrder, storeRegistry } from '../../packages/agent-host/src/links/stored.js'
 import { scriptedAdapters } from '../../packages/agent-host/src/links/scripted-agent.test-helpers.js'
 import { replayAdapters } from '../../packages/agent-host/src/adapters/frames/replay-agent.test-helpers.js'
-import { projectsHome } from '../../packages/agent-host/src/dev-services/project-folder.js'
-import { linkedViews } from '../../packages/agent-host/src/links/linked-views.js'
+import { projectsHome } from '../../packages/agent-host/src/projects/project-folder.js'
+import { linkedViews } from '../../packages/agent-host/src/apps/linked-views.js'
 import { ExternalApps } from '../../packages/agent-host/src/apps/external/runtime.js'
-import { storeRunLedger } from '../../packages/agent-host/src/app-run-ledger.js'
-import { runtimeViewSource } from '../../packages/agent-host/src/app-view-source.js'
-import { onExternalAppListChanged } from '../../packages/agent-host/src/app-list-events.js'
-import { ViewHost } from '../../packages/agent-host/src/views/view-host.js'
-import { OriginPorts, type PortBook } from '../../packages/agent-host/src/views/origin-ports.js'
+import { storeRunLedger } from '../../packages/agent-host/src/apps/app-run-ledger.js'
+import { runtimeViewSource } from '../../packages/agent-host/src/apps/app-view-source.js'
+import { onExternalAppListChanged } from '../../packages/agent-host/src/apps/app-list-events.js'
+import { ViewHost } from '../../packages/agent-host/src/apps/view-host.js'
+import { OriginPorts, type PortBook } from '../../packages/agent-host/src/apps/origin-ports.js'
 import { randomBytes } from 'node:crypto'
 
 /**
@@ -54,9 +54,9 @@ const { values } = parseArgs({
 const token = values.token!
 const store = new Store(values.db!)
 const adapters = values.agent === 'replay' ? replayAdapters() : scriptedAdapters()
-const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e), () => null)
+const mgr = testHost(store, adapters, (e) => server.broadcast(e), () => null)
 // A new project's ~/Centralu (#515) is the one in this host's temporary HOME, never the home of whoever runs the suite
-mgr.projectCreation.useProjectsHome(() => projectsHome(process.platform, process.env.HOME!))
+mgr.projects.creation.home.set(() => projectsHome(process.platform, process.env.HOME!))
 let up = false
 const toScreens = (f: Parameters<HostServer['pushTerminal']>[0]) => {
   if (up) server.pushTerminal(f)
@@ -88,6 +88,7 @@ function directEndpoint(target: string): { port: number; protocolVersion: number
 
 const hubVersion = values['hub-version']
 const links = new Links({
+  mailSwitch: mgr.mail,
   hub: hubVersion ? { version: hubVersion, protocolVersion: PROTOCOL_VERSION, dev: false } : { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: true },
   broadcast: (e) => server.broadcast(e),
   terminal: (f) => server.pushTerminal(f),
@@ -113,8 +114,7 @@ const links = new Links({
   log: (line) => console.error(line),
   retryMs: [300, 2000],
 })
-mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
-mgr.layout.useLinkedApps({ linked: (id) => links.linked(id), projectMachine: (id) => links.projectMachine(id) })
+mgr.layout.links.set(links)
 const allowedOrigins = (process.env.CC_HOST_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean)
 /*
  * Apps and their views, composed as `main.ts` composes them (remote-hub.md §11): the real runtime (an app is a real
@@ -134,7 +134,7 @@ externalApps.refresh()
 onExternalAppListChanged(externalApps, () => {
   if (up) server.broadcast({ type: 'external_apps_changed' })
 })
-mgr.apps.useExternalApps(externalApps)
+mgr.apps.attachRuntime(externalApps)
 const httpSecret = randomBytes(32).toString('base64url')
 let port = 0
 const views: ViewHost = new ViewHost({
@@ -151,13 +151,14 @@ const views: ViewHost = new ViewHost({
   hostPort: () => port || null,
   remote: linkedViews((method, params) => router.handle(method, params)),
 })
-const router: Router = new Router({
+const router: Router = new Router({ routes: ROUTES,
   local: createRpcHandler(mgr, adapters, { terminals, commands, machines: links, externalApps, views }),
   machines: () => links.all(),
   // The project order across machines, kept in this host's store as main.ts keeps it (#734)
   order: storeProjectOrder(store),
 })
 const server: HostServer = new HostServer({
+  rights: METHOD_RIGHTS,
   port: Number(values.port),
   token,
   allowedOrigins,

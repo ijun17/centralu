@@ -8,8 +8,9 @@ then who may call it:
 - A project's apps start only in a trusted project (previous section). A cloned repository's
   `.centralu/apps/` does nothing until the user trusts the project, and an app that arrives later
   with `git pull` is governed by that same trust: there is no second gate for it. User-folder apps,
-  approved MCP servers included, are trusted because the user put them there. An app **imported**
-  into the user folder from elsewhere is not: see [imported-apps.md](imported-apps.md).
+  approved MCP servers included, are trusted because the user put them there, an app an earlier
+  build imported included ([imported-apps.md](imported-apps.md)), and so is the project such an app
+  becomes when the host adopts it ([what-an-app-is.md](../apps/what-an-app-is.md#where-apps-live)).
 - The host withholds its own environment: every `CC_*` and `CENTRALU_*` variable is removed (the
   WebSocket token is one; with it an app could call every RPC). The app receives its declared
   secrets, `CENTRALU_APP_ID` and `CENTRALU_APP_DATA` (`app-start-env.ts` `spawnSpec`; test "receives its
@@ -46,7 +47,7 @@ then who may call it:
   against the tool's schema, then runs a tool that only reads (or is declared `local`, or `routine` in the session's
   own project) unasked, and otherwise asks per the session's preset (`ask` always, whatever the person's own CLI
   settings; `auto` never: `PRESET_ASKS.appTool`, [presets.md](presets.md)) with the host's card
-  (`SessionAppsHub.approveCall`, `sessions/session-apps.ts`; the rows in [approvals.md](approvals.md)). The same check
+  (`SessionAppsHub.approveCall`, `apps/session-apps.ts`; the rows in [approvals.md](approvals.md)). The same check
   runs on the one call path for an inline view in the session's conversation and for a call an app makes in a chain the
   session started (`madeFor` (apps/external/chain-start.ts)). **ACP agents get apps** with this change, a
   trust change: until #2231 an ACP session had none (`appAttachment` answered `failed`). They get the same host gate
@@ -58,13 +59,11 @@ then who may call it:
   one, with or without a turn running, and closing the session closes its apps, as on Claude and Codex
   (`acp/session.test.ts` "the Stop cancels the session's app calls…").
 - A project's session reaches another project's app only by attaching it (#371 part A, apps/other-projects-apps.md),
-  and only when three things hold, each read again at every count of the session's apps and
-  so at every call: the person shares that app (off by default, per app), the person allowed this
-  pair of projects (a consent card in the calling session; "always" kept per pair and revocable in
-  Settings, "once" for that attachment, a denial not kept), and both projects are trusted. A session
+  and never another project's inner app, on this computer or a linked machine: no app is shared (owner, 2026-12-07),
+  and a hub leaves out and refuses an inner app a machine of an earlier build still lists. A session
   in an untrusted project attaches nothing, so a planted AGENTS.md cannot pull another project's
   tools into it. User-folder apps attach without a card, as they are the person's own, and so does
-  another trusted project's root app (#1141), which its project's trust covers (the trust card lists
+  another trusted project's root app (#1141), here or on a linked machine, which its project's trust covers (the trust card lists
   each app with what it can do, and the inbox says once when a trusted project gains
   one); that does not widen what the session could already run, since the calls follow the session's
   preset. An untrusted project's apps attach to no session, under any preset. The app
@@ -80,8 +79,7 @@ then who may call it:
   cancelled with the call it serves, down to an agent session it started. The one exception is
   `busy` (#1236): an app says it is busy with background work, or no longer, without a run id. It
   asks for nothing outside the app: it only keeps the app's own process from the idle rule, and only
-  when the manifest declares `uses.background` (in `uses`, so an imported app adding it is reviewed
-  again and the trust card lists it). The hold shows on the app's sidebar row as its Stop icon button,
+  when the manifest declares `uses.background` (in `uses`, so the trust card lists it). The hold shows on the app's sidebar row as its Stop icon button,
   whose tooltip and label carry the reason ("Running: <reason>. Stop it; …"; the row writes no busy
   text, #1928). It ends with the process, and the person stops it from that button, its row in Settings or its view
   (`app-lifecycle.ts` `setBusy`; `busy.test.ts`, `e2e/apps.spec.ts`). A host that starts again
@@ -98,7 +96,7 @@ then who may call it:
   `notices.test.ts`, `app-mail.test.ts`).
 - What an app may ask the broker for is declared in its manifest's `uses`, and what is declared is
   the consent (#2237): the person decided to run the app with its `uses` shown (the project's trust,
-  the user folder, an import's review), so a declared request (an agent tool, another app, a host
+  the user folder), so a declared request (an agent tool, another app, a host
   data name) runs with no card and nothing remembered, under every preset (#2633, owner 2026-12-06 Q4). Undeclared
   requests never run. `BrokerDesk.permit` refuses only a deny the person remembered (on an older build's card), at any
   `uses`, and so does a stored word this build does not know (#384), until they forget it in Runs → Permissions
@@ -141,10 +139,9 @@ Limits:
   the character itself (.NET writes `+` as `+`), or JSON nested two levels deep in text, keeps the secret in a
   run record.
 - Visibility decides who may call a tool, not what the tool does.
-- Sharing an app and allowing a pair of projects are about which sessions may call it, not what it
+- Reaching an app from another project or a linked hub is about which sessions may call it, not what it
   does with what they send: an attached app receives whatever the calling session's agent passes it,
-  which can include that project's files or conversation. "Always for this pair" covers every app
-  the other project shares, including ones shared later.
+  which can include that project's files or conversation.
 - A permission is per capability, not per request, and in a trusted project it is the app's declaration: an app
   that declares an agent runs agents whenever it decides, with no card, and the app decides what to ask them (#2237,
   #2633). The agent runs under `auto` held to every session with a call open into the app (owner decision 2026-11-05: an

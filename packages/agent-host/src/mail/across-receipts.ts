@@ -1,6 +1,6 @@
 import { errorMessage, oneLineText, type HostMailParams, type HubMailParams, type MailMoveParams, type MailRowState } from '@cc/protocol'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
-import { CENTRALU, PERSON_ID, parseAddress, sessionAddress } from './address.js'
+import { CENTRALU, PERSON_ID, parseAddress, sessionAddress } from '../kernel/address.js'
 import { AcrossCore, type AcrossPeers, type Route } from './across-core.js'
 
 /**
@@ -29,8 +29,8 @@ export class AcrossReceipts extends AcrossCore {
   /** On a hub: handoff moves a machine has not been told yet (`movedAcross`), by machine id, told again at each round of receipts */
   private readonly untoldMoves = new Map<string, MailMoveParams[]>()
 
-  /** The links, once they exist. Rows the other side may not have heard of yet are sent now and at each connect */
-  usePeers(peers: AcrossPeers): void {
+  /** Mail starts crossing the links, once they exist: rows the other side may not have heard of yet are sent now and at each connect */
+  linkUp(peers: AcrossPeers): void {
     this.peers = peers
     peers.onConnect?.(() => this.changed())
     this.changed()

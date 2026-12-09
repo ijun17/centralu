@@ -2,7 +2,7 @@ import type { SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { FAKE_MAIL_TEXTS } from './mail-texts.test-helpers.js'
 import type { MailTexts } from './mail-texts.js'
-import { sessionAddress } from './address.js'
+import { sessionAddress } from '../kernel/address.js'
 import { deliveryCore } from './delivery.test-helpers.js'
 import { hostMail, type HostMailSessions } from './host-mail.js'
 import { mailToolOver } from './mail-tool.test-helpers.js'
@@ -45,6 +45,7 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
   }
   const sessions: HostMailSessions = {
     sessionInfo: info,
+    labelOf: (s) => s.name,
     listSessions: () => Object.keys(table).flatMap((id) => info(id) ?? []),
     assistantId: () => 'orc',
     mailSessions: () => ({

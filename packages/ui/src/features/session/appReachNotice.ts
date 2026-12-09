@@ -68,7 +68,7 @@ export function appReachNotice(r: Unreachable, app: string, project: string | nu
     case 'app-unusable':
       if (r.status === 'failed') return `${cannot}: the app stopped after repeated failures. Restart it from its view.`
       if (r.status === 'off') return `${cannot}: the app is turned off on its computer. Turn it on in Settings → Apps.`
-      if (r.status === 'unconfirmed') return `${cannot}: the app is not turned on yet. Review it and turn it on first.`
+      if (r.status === 'unconfirmed') return `${cannot}: the app is not turned on yet.`
       return `${cannot}: the app's manifest is not valid. Once it is fixed, the app attaches again.`
     case 'restart':
       return `${cannot} yet: its Codex thread started before the app was attached. Restart the session to attach it.`

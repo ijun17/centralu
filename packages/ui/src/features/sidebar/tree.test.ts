@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@cc/core'
 import { appSessionsNeedAttention, groupProjectAppSessions, orderAsTree, treeRows } from './tree.js'
+import { sessionFromInfo } from '../../store/sessionList.js'
+import { sessionInfo } from '../../store/store.test-helpers.js'
 
 const s = (id: string, over: Partial<SessionSummary> = {}) => ({ id, parentSessionId: null, askedBy: null, ...over }) as SessionSummary
 const shape = (list: SessionSummary[]) => orderAsTree(list).map(({ s, depth }) => `${'  '.repeat(depth)}${s.id}`)
@@ -23,15 +25,15 @@ describe('orderAsTree', () => {
     expect(shape([s('a'), s('b', { starred: true }), s('c'), s('b-child', { askedBy: 'b' }), s('d', { starred: true })])).toEqual(['b', '  b-child', 'd', 'a', 'c'])
   })
 
-  it('hangs a fork under the session it was copied from, not under the session that asked for it (#677)', () => {
-    expect(
-      shape([
-        s('busy'),
-        s('asker'),
-        s('fork', { askedBy: 'asker', forkedFrom: 'busy' }),
-        s('worktree-fork', { askedBy: 'asker', parentSessionId: 'asker', forkedFrom: 'busy' }),
-      ]),
-    ).toEqual(['busy', '  fork', '  worktree-fork', 'asker'])
+  // Sessions are no longer forked (owner 12-07): a busy session's fork stored before (#684) carries the session that asked for it
+  it('a stored forkedFrom no longer places a session: an old fork stands under the session that asked for it', () => {
+    const rows = [
+      sessionInfo('busy'),
+      sessionInfo('asker'),
+      sessionInfo('fork', { askedBy: 'asker', forkedFrom: 'busy' }),
+      sessionInfo('worktree-fork', { askedBy: 'asker', parentSessionId: 'asker', forkedFrom: 'busy' }),
+    ].map((f) => sessionFromInfo(f))
+    expect(shape(rows)).toEqual(['busy', 'asker', '  fork', '  worktree-fork'])
   })
 
   it('keeps a former manager\'s worktree sessions under it, by parentSessionId', () => {

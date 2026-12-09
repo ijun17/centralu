@@ -2,10 +2,10 @@ import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import { AgentVersionService } from '../agent-versions.js'
+import { AgentVersionService } from '../updates/updates.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -79,20 +79,20 @@ function host() {
   const events: NormalizedEvent[] = []
   const ref: { svc?: AgentVersionService } = {}
   // No keeper: no process source, the adapter starts its own process
-  const mgr = new HostSessionManager(store, adapters, (e) => {
+  const mgr = testHost(store, adapters, (e) => {
     events.push(e)
     ref.svc?.observe(e)
   }, undefined, { worktreeRoot: tmpdir() })
   const svc = new AgentVersionService({
     tools: () => [{ tool: 'claude', installedVersion: () => adapter.installedVersion() }],
-    sessions: mgr,
+    sessions: mgr.table,
     processes: mgr.processes,
     notes: mgr.sessionSettings,
     publish: () => {},
     quietMs: 0,
   })
   ref.svc = svc
-  mgr.useVersionHint((tool) => svc.installedNow(tool))
+  mgr.late.versions.set(svc)
   return { adapter, mgr, svc, events, rpc: createRpcHandler(mgr, adapters, { agentVersions: svc }) }
 }
 
@@ -125,7 +125,7 @@ describe('moving a session to a newly installed CLI without a keeper (#297)', ()
     // The idle one's process was disposed and a new one started, on the installed CLI
     expect(h.adapter.created.filter((c) => c.sessionId === idle)).toHaveLength(2)
     expect(h.adapter.created.find((c) => c.sessionId === idle)!.disposed).toBe(true)
-    const info = (id: string) => h.mgr.listSessions().find((s) => s.id === id)!
+    const info = (id: string) => h.mgr.table.listSessions().find((s) => s.id === id)!
     expect(info(idle).agentVersion).toBe('2.1.290')
     // The working one kept its process and its version
     expect(h.adapter.created.filter((c) => c.sessionId === busy)).toHaveLength(1)

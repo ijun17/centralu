@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * A notification method nothing handles is said once per session in host.log (#58). Measured on codex-cli 0.160.0
@@ -27,7 +28,7 @@ vi.mock('./client.js', () => ({
 const { CodexAdapter } = await import('./index.js')
 
 async function session(sessionId: string) {
-  await new CodexAdapter().createSession({ sessionId, cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+  await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId, cwd: '/tmp', permissionPreset: 'ask' }, () => {})
   return state.handlers.at(-1)!
 }
 

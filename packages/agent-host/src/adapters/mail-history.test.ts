@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { oldWake, type OldWakeItem } from '../mail/old-wake.test-helpers.js'
+import { oldWake, type OldWakeItem } from '../mail/mail.test-helpers.js'
 import { __setSessionApiForTest, readClaudeHistory } from './claude/history.js'
 import { turnsToHistory } from './codex/history.js'
 

@@ -35,7 +35,7 @@ export function CentraluCallBody({ result, open, onOpen }: { result: string; ope
   return (
     <div data-testid={shape.kind === 'transcript' ? 'centralu-call-transcript' : 'centralu-call-list'}>
       <ul className="flex flex-col gap-1.5">
-        {rows.map((r, i) => (shape.kind === 'transcript' ? <TranscriptRow key={i} row={r} /> : <ListRow key={i} row={r} />))}
+        {rows.map((r, i) => (shape.kind === 'transcript' ? <TranscriptRow key={i} row={r} /> : <ItemRow key={i} row={r} />))}
       </ul>
       {more > 0 && (
         <button type="button" className="readout mt-1.5 text-2xs text-ink-faint transition-colors hover:text-ink" onClick={onOpen} data-testid="tool-card-more">
@@ -108,7 +108,7 @@ function TranscriptRow({ row }: { row: Row }) {
 const TITLE_KEYS = ['name', 'title', 'text', 'label', 'summary', 'id']
 
 /** One item of a list: its name, then the other short fields quietly */
-function ListRow({ row }: { row: Row }) {
+function ItemRow({ row }: { row: Row }) {
   const key = TITLE_KEYS.find((k) => typeof row[k] === 'string' && row[k])
   const title = key ? str(row[key]) : ''
   const rest = Object.entries(row).filter(([k, v]) => k !== key && v !== null && v !== undefined && str(v).length <= 80)

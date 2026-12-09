@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { Store } from '../dev-services/store.js'
 import { scriptedAdapters } from '../links/scripted-agent.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -15,14 +15,14 @@ import { trustedProject } from './trusted-project.test-helpers.js'
  */
 let root: string
 let store: Store
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-linked-start-')))
   store = new Store()
   const adapters = scriptedAdapters()
-  mgr = new HostSessionManager(store, adapters, () => {})
+  mgr = testHost(store, adapters, () => {})
   const handler = createRpcHandler(mgr, adapters)
   rpc = (method, params) => handler(method, params)
 })
@@ -84,7 +84,7 @@ describe('a session a linked computer starts, under the preset it carries (#1273
   it('starts nothing in an untrusted project, whatever preset the hub carries', async () => {
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: true })
     await expect(create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } }, false)).rejects.toThrow('starting sessions is refused')
-    expect(mgr.listSessions()).toEqual([])
+    expect(mgr.table.listSessions()).toEqual([])
   })
 
   it('runs it under normal once the person turns the switch off, and says so to the hub', async () => {
@@ -108,21 +108,18 @@ describe('a session a linked computer starts, under the preset it carries (#1273
   it('takes the switch from the hub, and answers it as it now reads', async () => {
     expect(await rpc('host.setHubAuto', { allowed: false })).toEqual({ allowed: false })
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: false })
-    expect(mgr.prefs.uiPreferences().hubAuto).toBe(false)
+    expect(mgr.preferences.store.uiPreferences().hubAuto).toBe(false)
     expect(await rpc('host.setHubAuto', { allowed: true })).toEqual({ allowed: true })
     expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })).toMatchObject({ permissionPreset: 'auto' })
   })
 
   // #1273: the mark lives beside the row, so a session read back from the store must carry it
-  it('keeps the mark through a host restart and through the session archive and back', async () => {
+  it('keeps the mark through a host restart', async () => {
     const child = await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })
-    await rpc('agents.deleteSession', { sessionId: child.id })
-    const back = (await rpc('trash.restore', { sessionId: child.id })) as { session: { startedFromHub?: boolean } }
-    expect(back.session.startedFromHub).toBe(true)
-    expect(mgr.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
+    expect(mgr.table.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
     await mgr.tenure.disposeAll()
-    mgr = new HostSessionManager(store, scriptedAdapters(), () => {})
-    expect(mgr.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
+    mgr = testHost(store, scriptedAdapters(), () => {})
+    expect(mgr.table.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
   })
 
   it("keeps a normal or safe caller's preset, never above normal, and leaves the window's own start alone", async () => {

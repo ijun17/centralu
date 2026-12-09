@@ -1,7 +1,7 @@
 import { plainLine, type MailItem as WindowMail, type MailOpened, type MailParty, type NormalizedEvent } from '@cc/protocol'
 import type { MailboxRecords, MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
-import { rpcError } from '../rpc-error.js'
-import { PERSON, parseAddress } from './address.js'
+import { rpcError } from '../kernel/rpc-error.js'
+import { PERSON, parseAddress } from '../kernel/address.js'
 import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
 import type { MailChange } from './mail-changes.js'
@@ -31,7 +31,7 @@ export function personSessions(
   }
 }
 
-/** How many mails one page of the Inbox's "Everything" holds; `older` says there are more */
+/** How many mails one page of the Inbox's "All mail" holds; `older` says there are more */
 const FEED_PAGE = 50
 const PREVIEW_CHARS = 140
 

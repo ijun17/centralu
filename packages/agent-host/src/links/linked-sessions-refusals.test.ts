@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LinkedProject, LinkedSessions } from '../adapters/contract.js'
-import type { AcrossFact } from '../mail/across-fact.js'
-import { linkedReader } from './linked-reader.test-helpers.js'
+import type { AcrossFact } from '../kernel/across-fact.js'
+import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { Qualifier } from './qualifier.js'
 import type { RoutedMachine } from './router.js'
 
@@ -57,6 +57,19 @@ describe('an id no linked machine owns', () => {
     })
     expect(await call(reader)).toEqual({ ok: false, said })
     expect(sent).toEqual([])
+    expect(routed).toEqual([])
+  })
+})
+
+describe('a machine unlinked between its lookup and the act', () => {
+  it('is refused as away, and nothing is routed', async () => {
+    let looked = 0
+    const routed: string[] = []
+    const reader = linkedReader(() => (looked++ === 0 ? [m1] : []), async (method) => {
+      routed.push(method)
+      return {}
+    })
+    expect(await reader.interrupt('m1.s1')).toEqual({ ok: false, said: expect.objectContaining({ fact: 'away', computer: 'Box' }) })
     expect(routed).toEqual([])
   })
 })

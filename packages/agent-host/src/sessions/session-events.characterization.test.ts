@@ -1,12 +1,12 @@
 /**
  * What `SessionEvents.onEvent` does, as its host sees it: every member of `SessionEventsHost` it calls, with what it passes,
- * and every event it emits, in order, for a corpus of event sequences through a real manager over the fake adapter. The log
+ * and every event it emits, in order, for a corpus of event sequences through a whole host over the fake adapter. The log
  * names nothing private to `SessionEvents`, so it holds across a reshaping of its implementation: a reordered call, a call
  * dropped or added, or an emitted event that differs, changes the file it is compared with.
  */
 import { afterAll, describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-import { SessionEvents, type SessionEventsHost } from './session-events.js'
+import type { SessionEventsHost } from './session-events.js'
 import { type FakeHandle, managerWorld } from './manager.test-helpers.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -16,6 +16,8 @@ const root = tempRoot('cc-session-events-')
 afterAll(() => removeTree(root))
 
 const MAP_WRITES: ReadonlySet<PropertyKey> = new Set(['set', 'delete', 'add', 'clear'])
+/** A change of a row's fields: not a call out, and the log shows it in the session every later line names */
+const UNLOGGED: ReadonlySet<PropertyKey> = new Set(['writeSession'])
 
 /** A value as the log shows it: ids by first appearance, times and the temp folder as placeholders, a session by its id and state */
 function shower() {
@@ -48,14 +50,14 @@ function shower() {
   return show
 }
 
-/** The host, with every call into it written to `log`: a function member, or a method of an object member, by its path */
+/** The host or the modules, with every call into them written to `log`: a function member, or a method of an object member, by its path */
 function recording<T extends object>(target: T, log: string[], show: (v: unknown) => unknown, path = ''): T {
   return new Proxy(target, {
     get(t, prop) {
       const value: unknown = Reflect.get(t, prop, t)
       const name = `${path}${String(prop)}`
       if (typeof value === 'function') {
-        if ((t instanceof Map || t instanceof Set) && !MAP_WRITES.has(prop)) return value.bind(t)
+        if (((t instanceof Map || t instanceof Set) && !MAP_WRITES.has(prop)) || UNLOGGED.has(prop)) return value.bind(t)
         return (...args: unknown[]) => {
           log.push(`${name}(${args.map((a) => JSON.stringify(show(a))).join(', ')})`)
           return Reflect.apply(value, t, args)
@@ -67,16 +69,20 @@ function recording<T extends object>(target: T, log: string[], show: (v: unknown
   })
 }
 
-/** A manager whose `SessionEvents` reaches it through the recording host, a project, and a session started in it */
+/** A host whose `SessionEvents` reaches it through the recording host, a project, and a session started in it */
 async function world() {
   const w = managerWorld()
   const log: string[] = []
   const show = shower()
-  const parts: SessionEventsHost = Reflect.apply(Reflect.get(w.mgr, 'parts'), w.mgr, [])
-  Reflect.set(w.mgr, 'events', new SessionEvents(recording(parts, log, show)))
+  const parts: SessionEventsHost = w.mgr.parts
+  Reflect.set(w.mgr.events, 'host', recording(parts, log, show))
+  // The other modules it calls (`SessionsDeps.modules`), in the same log, by their path
+  const modules: unknown = Reflect.get(w.mgr.events, 'modules')
+  if (typeof modules !== 'function') throw new Error('no modules')
+  Reflect.set(w.mgr.events, 'modules', () => recording(modules(), log, show))
   const project = await trustedProject(w.rpc, root)
   const start = async (more: { askedBy?: string } = {}) => {
-    const s = (await w.mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask', ...more }))
+    const s = (await w.mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask', ...more }))
     const h = w.adapter.last
     if (!h) throw new Error('no handle')
     return { id: s.id, h }
@@ -185,7 +191,7 @@ describe('SessionEvents.onEvent as its host sees it', () => {
   })
 
   /*
-   * The state below is set straight on the manager's parts (not through the recording host): what another module of the manager
+   * The state below is set straight on the sessions' parts (not through the recording host): what another part of the sessions
    * would have set before the event, so the log holds only what `onEvent` does with it
    */
   it('keeps what it does with a call waiting on the turn, a compaction, events of a session not made yet, and the context estimate', async () => {

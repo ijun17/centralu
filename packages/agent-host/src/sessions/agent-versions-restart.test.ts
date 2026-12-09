@@ -2,10 +2,10 @@ import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import { AgentVersionService } from '../agent-versions.js'
+import { AgentVersionService } from '../updates/updates.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -81,12 +81,12 @@ async function until(ok: () => boolean): Promise<void> {
   expect(ok()).toBe(true)
 }
 
-/** One host: its manager, and the version service wired as main.ts wires it */
+/** One host: its sessions module, and the version service wired as the assembly wires it */
 function host(adapter: Adapter) {
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   const events: NormalizedEvent[] = []
   const ref: { svc?: AgentVersionService } = {}
-  const mgr = new HostSessionManager(
+  const mgr = testHost(
     store,
     adapters,
     (e) => {
@@ -98,14 +98,14 @@ function host(adapter: Adapter) {
   )
   const svc = new AgentVersionService({
     tools: () => [{ tool: 'claude', installedVersion: () => adapter.installedVersion() }],
-    sessions: mgr,
+    sessions: mgr.table,
     processes: mgr.processes,
     notes: mgr.sessionSettings,
     publish: () => {},
     quietMs: 0,
   })
   ref.svc = svc
-  mgr.useVersionHint((tool) => svc.installedNow(tool))
+  mgr.late.versions.set(svc)
   return { mgr, svc, events, rpc: createRpcHandler(mgr, adapters, { agentVersions: svc }) }
 }
 
@@ -129,6 +129,6 @@ describe('moving a session to a newly installed CLI (#297)', () => {
     // With the setting on (the default) it moves by itself once quiet (quietMs is 0 here)
     await until(() => adapter.created.length === 2)
     expect(agent.disposed).toBe(true)
-    await until(() => a.mgr.listSessions().find((x) => x.id === s.id)!.agentVersion === '2.1.290')
+    await until(() => a.mgr.table.listSessions().find((x) => x.id === s.id)!.agentVersion === '2.1.290')
   })
 })

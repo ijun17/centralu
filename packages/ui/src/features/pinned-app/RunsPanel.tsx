@@ -7,6 +7,7 @@ import { formatClock, formatCount, formatDuration } from '../../app/format.js'
 import { appTitleOf } from '../../store/names.js'
 import { isApp, useStore } from '../../store/store.js'
 import { Badge } from '../../components/Badge.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 
 /**
  * One app's run history (M4 B-7) beside the pinned view: the local half of "record who ran what" (A-6). View, agent
@@ -50,7 +51,7 @@ export function RunsPanel({ appId, projectId, machine }: { appId: string; projec
             Could not read runs: {error}
           </p>
         )}
-        {runs && runs.length === 0 && <p className="px-3 py-3 text-xs text-ink-faint">No runs yet.</p>}
+        {runs && runs.length === 0 && <EmptyState className="px-3 py-3">No runs yet.</EmptyState>}
         <ol>
           {runs &&
             chainRuns(runs).map(({ run: r, depth }) => (

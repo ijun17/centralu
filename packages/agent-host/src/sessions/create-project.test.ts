@@ -6,16 +6,15 @@ import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
-import { projectsHome } from '../dev-services/project-folder.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { itSymlink } from '../link.test-helpers.js'
-import { centraluOutcome } from './assistant-commands.test-helpers.js'
+import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
 /**
  * Making a new project (#515): `projects.create` from a dialog, and the Assistant's create_project (a clone behind an
- * approval card). Every folder here is under a temp root; the "home" is a folder in it handed to the manager, so nothing is
+ * approval card). Every folder here is under a temp root; the "home" is a folder in it handed to the host, so nothing is
  * ever made in the home of whoever runs the tests.
  */
 let root: string
@@ -24,7 +23,7 @@ let centralu: string
 let store: Store
 let claude: CrossAdapter
 let events: NormalizedEvent[]
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
 beforeEach(() => {
@@ -38,8 +37,8 @@ beforeEach(() => {
   claude = new CrossAdapter('claude')
   const adapters = new Map<ToolName, CrossAdapter>([['claude', claude]])
   const agents = adapters as unknown as Map<ToolName, AgentAdapter>
-  mgr = new HostSessionManager(store, agents, (e) => events.push(e))
-  mgr.projectCreation.useProjectsHome(() => projectsHome(process.platform, home, { USERPROFILE: home }))
+  mgr = testHost(store, agents, (e) => events.push(e))
+  mgr.projects.creation.home.set(() => mgr.projects.projectsHome(process.platform, home, { USERPROFILE: home }))
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)
 })
@@ -51,7 +50,7 @@ afterEach(async () => {
 
 /** The card raised in a session, when it is a new-project card */
 function card(sessionId: string) {
-  const pending = mgr.listSessions().find((s) => s.id === sessionId)?.pendingApproval
+  const pending = mgr.table.listSessions().find((s) => s.id === sessionId)?.pendingApproval
   return pending?.detail.kind === 'project_create' ? { requestId: pending.requestId, detail: pending.detail } : undefined
 }
 
@@ -121,8 +120,8 @@ describe('projects.create', () => {
   })
 
   it('is refused without a parent on a host that was given no default location — a test never writes in a real home', async () => {
-    const bare = new HostSessionManager(store, new Map(), () => {})
-    await expect(bare.projectCreation.createProject('x')).rejects.toThrow(/no default location/)
+    const bare = testHost(store, new Map(), () => {})
+    await expect(bare.projects.creation.createProject('x')).rejects.toThrow(/no default location/)
     await bare.tenure.disposeAll()
   })
 
@@ -144,9 +143,9 @@ describe('create_project (the Assistant)', () => {
     mkdirSync(outer)
     const kept = (await rpc('projects.add', { path: outer })) as { id: string; trusted: boolean }
     expect(kept.trusted).toBe(false)
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     for (const preset of ['auto', 'ask'] as const) {
-      await mgr.updateSettings(orc.id, { permissionPreset: preset })
+      await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: preset })
       const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: preset, parent: outer } })
       await eventually(() => !!card(orc.id))
       expect(card(orc.id)!.detail, preset).toEqual({ kind: 'project_create', name: preset, path: join(outer, preset) })
@@ -158,8 +157,8 @@ describe('create_project (the Assistant)', () => {
 
   it('the default location inside an untrusted project asks first, auto included; trusted, it does not (#2643)', async () => {
     const held = (await rpc('projects.add', { path: home })) as { id: string }
-    const orc = await mgr.assistant()
-    await mgr.updateSettings(orc.id, { permissionPreset: 'auto' })
+    const orc = await mgr.assistantSlot.assistant()
+    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'inner' } })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
@@ -174,8 +173,8 @@ describe('create_project (the Assistant)', () => {
     const link = join(root, 'home-link')
     symlinkSync(home, link, 'junction')
     await rpc('projects.add', { path: link })
-    const orc = await mgr.assistant()
-    await mgr.updateSettings(orc.id, { permissionPreset: 'auto' })
+    const orc = await mgr.assistantSlot.assistant()
+    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: 'auto' })
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'inner' } })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
@@ -183,9 +182,9 @@ describe('create_project (the Assistant)', () => {
   })
 
   it('an empty folder is made and trusted at once, with no card, under every preset (#2643)', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     for (const preset of ['auto', 'ask'] as const) {
-      await mgr.updateSettings(orc.id, { permissionPreset: preset })
+      await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: preset })
       // A blank parent is the default location
       const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: preset, ...(preset === 'ask' ? { parent: '  ' } : {}) } })
       expect(r.isError, preset).toBeFalsy()
@@ -200,8 +199,8 @@ describe('create_project (the Assistant)', () => {
   })
 
   it.each(['auto', 'ask'] as const)('%s: create_project follows the caller preset on every call', async (preset) => {
-    const orc = await mgr.assistant()
-    await mgr.updateSettings(orc.id, { permissionPreset: preset })
+    const orc = await mgr.assistantSlot.assistant()
+    await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: preset })
     for (const name of ['first', 'second']) {
       // A clone in a parent given is asked as any clone: it is registered untrusted, wherever it is
       const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name, git: away, ...(name === 'second' ? { parent: root } : {}) } })
@@ -219,11 +218,11 @@ describe('create_project (the Assistant)', () => {
   })
 
   it('raises a card with the full path, makes nothing until the person approves, then makes and registers it', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'shop', git: away } })
     await eventually(() => !!card(orc.id))
     expect(card(orc.id)!.detail).toEqual({ kind: 'project_create', name: 'shop', path: join(centralu, 'shop'), source: { git: away } })
-    expect(mgr.listSessions().find((s) => s.id === orc.id)?.state).toBe('waiting_approval')
+    expect(mgr.table.listSessions().find((s) => s.id === orc.id)?.state).toBe('waiting_approval')
     // Nothing exists while the card stands
     expect(existsSync(join(centralu, 'shop'))).toBe(false)
     expect((await rpc('projects.list', {})) as unknown[]).toEqual([])
@@ -234,7 +233,7 @@ describe('create_project (the Assistant)', () => {
   })
 
   it('makes nothing when the person denies it', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'shop', git: away } })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
@@ -247,7 +246,7 @@ describe('create_project (the Assistant)', () => {
 
   it('refuses a taken name before any card, and a name taken while the card stood, after it', async () => {
     mkdirSync(join(centralu, 'old'), { recursive: true })
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const early = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'old' } })
     // The window's own sentence under one head (owner 12-05: a rare admin error is not a fact)
     expect(early).toEqual({ text: `Nothing was made: Something named "old" is already in ${centralu} — choose another name.`, isError: true })
@@ -265,7 +264,7 @@ describe('create_project (the Assistant)', () => {
   })
 
   it("refuses an address it does not clone, and a folder that is not a full path, in the window's own sentence", async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const git = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'x', git: 'git://host/repo' } })
     expect(git.text).toBe('Nothing was made: git:// addresses are not cloned — only https://, ssh:// and user@host:path.')
     const added = await centraluOutcome(mgr, orc.id, { action: 'add_project', args: { path: 'relative/folder' } })
@@ -274,10 +273,9 @@ describe('create_project (the Assistant)', () => {
   })
 
   it('withdraws the card when the call is stopped, and makes nothing', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const stop = new AbortController()
-    const tools = (mgr as unknown as { centraluToolsFor(id: string): { createProject: (s: { name: string; source?: { git: string } }, signal?: AbortSignal) => Promise<{ ok: boolean }> } }).centraluToolsFor(orc.id)
-    const call = tools.createProject({ name: 'shop', source: { git: away } }, stop.signal)
+    const call = mgr.projects.creation.createProjectWhere(orc.id, { name: 'shop', source: { git: away } }, stop.signal)
     await eventually(() => !!card(orc.id))
     stop.abort()
     expect((await call).ok).toBe(false)
@@ -286,7 +284,7 @@ describe('create_project (the Assistant)', () => {
   })
 
   it('"always" on the card makes this one folder and remembers nothing', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'one', git: away } })
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'always')
@@ -299,3 +297,5 @@ describe('create_project (the Assistant)', () => {
     expect(existsSync(join(centralu, 'two'))).toBe(false)
   })
 })
+
+answersGolden(() => mgr, './create-project.answers.golden.txt')

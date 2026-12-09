@@ -84,6 +84,13 @@ export const GUARDS: readonly Guard[] = [
   // The modules the app's build reaches from its entries, held to what may load first and to the calls left out of what ships
   { test: 'tooling/startup-bundle.test.ts', tests: 'startup bundle', reads: ['tooling/window-build.test-helpers.ts'] },
   { test: 'tooling/pure-calls.test.ts', tests: 'the window bundle', reads: ['tooling/pure-calls.mjs', 'tooling/window-build.test-helpers.ts'] },
+  // The modules the app's build reaches, held to leave out every one of the design gallery; every component of components/, held
+  // to have a gallery entry (or a line in NO_ENTRY_YET) and the catalog to say what the entries say
+  {
+    test: 'tooling/design-gallery.test.ts',
+    tests: 'holds no module of the design gallery|the gallery entries',
+    reads: ['tooling/window-build.test-helpers.ts', 'apps/web/src/design/entries.ts', 'apps/web/src/design/entry.ts', 'apps/web/src/design/catalog.ts'],
+  },
   // Each map of the folder names only paths that are there: another pull request that deletes or moves one fails it
   { test: 'tooling/feature-maps.test.ts', tests: 'name no repository path', reads: ['tooling/feature-maps.ts'] },
   // The board app's folder holds no data file of the person's
@@ -94,6 +101,14 @@ export const GUARDS: readonly Guard[] = [
   { test: 'tooling/drift-workflow.test.ts', tests: 'reads every registered adapter', reads: ['.github/workflows/drift.yml'] },
   // The helpers the shared packages export, against the list sessions search: another pull request that adds or renames one fails it
   { test: 'tooling/reuse-index.test.ts', tests: 'is the one the shared packages give', reads: ['scripts/quality-reuse.mjs'] },
+  // Every code file of the host, held to be in one module: another pull request that adds one to no module fails it
+  { test: 'tooling/modules.test.ts', tests: 'the host modules', reads: ['tooling/modules.js'] },
+  // The imports between the host's modules, held to the committed graph and to grow no row past main's
+  {
+    test: 'tooling/module-graph.test.ts',
+    tests: 'docs/generated/module-graph.md',
+    reads: ['tooling/modules.js', 'tooling/module-graph.ts', 'tooling/dependency-cruiser.cjs'],
+  },
 ]
 
 /** The tests under tooling/ that are not guards, by why: no file another pull request adds is held to a rule of theirs */
@@ -150,6 +165,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/lint-ceiling.test.ts',
     'tooling/macos-minos.test.ts',
     'tooling/mail-mock-parity.test.ts',
+    'tooling/module-move.test.ts',
     'tooling/node-pin.test.ts',
     'tooling/npm-protocol-version.test.ts',
     'tooling/platform-checks.test.ts',

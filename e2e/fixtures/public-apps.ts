@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExternalAppInfo, NormalizedEvent } from '@cc/protocol'
-import { runtimeViewSource } from '../../packages/agent-host/src/app-view-source.js'
+import { runtimeViewSource } from '../../packages/agent-host/src/apps/app-view-source.js'
 import {
   ExternalApps,
   resultText,
@@ -15,12 +15,12 @@ import {
   type RunLedger,
 } from '../../packages/agent-host/src/apps/external/runtime.js'
 import { MANIFEST_FILE } from '../../packages/agent-host/src/apps/external/manifest.js'
-import { InlineViews } from '../../packages/agent-host/src/inline-views.js'
-import { SessionAppsHub, type SessionAppAttachment } from '../../packages/agent-host/src/sessions/session-apps.js'
+import { InlineViews } from '../../packages/agent-host/src/apps/inline-views.js'
+import { SessionAppsHub, type SessionAppAttachment } from '../../packages/agent-host/src/apps/session-apps.js'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../packages/agent-host/src/tools/app-call-texts.js'
 import { HostServer } from '../../packages/agent-host/src/transport/server.js'
-import { OriginPorts, type PortBook } from '../../packages/agent-host/src/views/origin-ports.js'
-import { ViewHost } from '../../packages/agent-host/src/views/view-host.js'
+import { OriginPorts, type PortBook } from '../../packages/agent-host/src/apps/origin-ports.js'
+import { ViewHost } from '../../packages/agent-host/src/apps/view-host.js'
 
 /**
  * Public MCP Apps servers, run unmodified inside the real host code (M4 F-3).
@@ -157,7 +157,7 @@ export type PublicAppsHost = {
   list(): ExternalAppInfo[]
   /** A session attachment, the way the session manager gives one to an adapter */
   session(sessionId: string, projectId: string): SessionAppAttachment
-  /** The view's tool call, the way `apps.invoke` (rpc.ts) and `viewToolResult` (platform/web) handle it */
+  /** The view's tool call, the way `apps.invoke` (apps/rpc.ts) and `viewToolResult` (platform/web) handle it */
   callAsView(ref: AppRef, tool: string, args: Record<string, unknown>): Promise<ToolResult>
   /** Where host events (`app_view`) go; null drops them */
   forwardTo(send: ((e: NormalizedEvent) => Promise<unknown>) | null): void
@@ -229,6 +229,7 @@ export async function startPublicAppsHost(
     log: () => {},
   })
   const server = new HostServer({
+    rights: new Map(),
     port: 0,
     token: 'e2e-token',
     onRpc: async () => ({}),

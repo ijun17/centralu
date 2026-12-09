@@ -8,6 +8,7 @@ import { useNavShortcut, useShortcut } from '../../app/shortcut.js'
 import { Kbd } from '../../components/primitives.jsx'
 import { Badge } from '../../components/Badge.jsx'
 import { Button } from '../../components/Button.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { useFocusReturn } from '../../components/focusReturn.js'
 import { useDialogFocus } from '../../components/dialogFocus.js'
 import { composingKey } from '../../app/keys.js'
@@ -127,8 +128,6 @@ export function CommandPalette() {
       sub: 'Notifications · appearance · permissions', run: () => toggleSettings(true) },
       { kind: 'action', id: 'shortcuts', label: 'Keyboard shortcuts', sub: 'The keys on this keyboard', run: () => setKeys(true), keepOpen: true },
       { kind: 'action', id: 'open-git', label: 'Open Git', sub: 'Changes · history · branches', run: () => openGit() },
-      // Import (#1141), here and in the New app dialog: an imported app lands as a project of its own
-      { kind: 'action', id: 'import-app', label: 'Import an app', sub: 'From a folder, a .zip or a link', run: () => useStore.getState().openImport() },
       { kind: 'action', id: 'toggle-panel', label: 'Evidence panel', sub: `${sc('mod', 'B')} · changes · files`, run: () => togglePanel() },
       /*
         The waiting-list shortcuts are not printed beside the top bar's count (issue #33), where a learned hint costs
@@ -354,9 +353,9 @@ export function CommandPalette() {
             <LoadFailedFold what="the message search" error={searching ? search.error : null} onRetry={() => void search.reload()} className="px-4 py-2" testId="palette-search-failed" />
             <ul id={listId} role="listbox" aria-label="Results" className="max-h-[calc(50vh/var(--text-zoom))] overflow-y-auto">
               {items.length === 0 ? (
-                <li role="presentation" className="px-4 py-6 text-center text-sm text-ink-faint" data-testid="palette-empty">
+                <EmptyState as="li" role="presentation" size="sm" className="px-4 py-6 text-center" testId="palette-empty">
                   No results
-                </li>
+                </EmptyState>
               ) : (
                 items.map((item, i) => (
                   <li key={`${item.kind}-${item.id}`} role="presentation">

@@ -1,28 +1,28 @@
+import type { SessionCore } from './session-core.js'
 import type { LaunchDemands, ToolName } from '@cc/protocol'
 import { launchRefusal } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { registeredTool } from '../adapters/registry.js'
-import { ASSISTANT_TOOL_KEY } from '../dev-services/store/settings.js'
-import type { DelegationHost } from './delegation-host.js'
-import type { ProjectRegistry } from './project-registry.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
- * What the tool registry reaches of the session manager (#1143), typed as the manager declares each member. The
- * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the tool registry reaches of the sessions (#1143), typed as the sessions wire declares each member. The
+ * sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
-export type ToolRegistryHost = Pick<DelegationHost, 'store'> &
-  Pick<ProjectRegistry, 'projectRow'> & {
+export type ToolRegistryHost = Pick<SessionCore, 'store'> & {
     /** The agent tools this host runs, by name: the adapters it was started with */
     readonly adapters: ReadonlyMap<ToolName, AgentAdapter>
   }
 
 /**
- * Which agent tools this host runs, as the rest of the manager asks: the one to use when nothing chose one, a
- * tool's name on screen, its account, and whether it can start a session now. Moved out of the session manager as it
- * was (#1143); what it reaches of the manager is `ToolRegistryHost`.
+ * Which agent tools this host runs, as the rest of the sessions module asks: the one to use when nothing chose one, a
+ * tool's name on screen, its account, and whether it can start a session now. What it reaches of the sessions is `ToolRegistryHost`.
  */
 export class ToolRegistry {
-  constructor(private readonly host: ToolRegistryHost) {}
+  constructor(
+    private readonly host: ToolRegistryHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   /**
    * The tool to use when nothing has chosen one — the first registered adapter, or none.
@@ -49,15 +49,15 @@ export class ToolRegistry {
 
   /**
    * The default agent tool for this scope — a project's default tool if it has one, or the
-   * Assistant's own tool if there is no project (a user-folder app). A builder session (C-2) and an
-   * agent an app asked for (D-1) both use this same rule.
+   * Assistant's own tool if there is no project (a user-folder app). An agent an app asked for (D-1)
+   * uses this rule.
    */
   defaultToolFor(projectId: string | null): ToolName | null {
     if (projectId !== null) {
-      const project = this.host.projectRow(projectId)
+      const project = this.modules().projects.registry.projectRow(projectId)
       return this.firstTool(project?.defaultTool)
     }
-    return this.firstTool(this.host.store.settings.appSetting(ASSISTANT_TOOL_KEY))
+    return this.firstTool(this.host.store.settings.assistantTool())
   }
 
   /**

@@ -5,7 +5,7 @@ import { matchesAllowRule } from '@cc/protocol'
  * session start (`addAll`), and grows with each 'always' response (`add`).
  *
  * **One rule for both adapters: 'always' adds the matcher it was given, and nothing without one.** The matcher is
- * what the UI computed and showed ("Always allow in this session: …"), and the manager saves exactly that matcher, so
+ * what the UI computed and showed ("Always allow in this session: …"), and the sessions module saves exactly that matcher, so
  * the rule here, the saved rule and the screen are the same. Falling back to the command text when no matcher came
  * would make a rule nobody saved or named, live until the process restarts (#428). An 'always' without a matcher
  * (a kind the UI has no matcher for) allows that one call.

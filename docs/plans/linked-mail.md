@@ -38,7 +38,7 @@ the hub with that address as its sender: the hub's own rules see an ordinary ses
 (`mayWrite`, the `repeat` guard by sender, the hold with no project), and a reply to it is addressed back to it.
 
 **The link's direction.** The hub dials the machine. The machine calls the hub back only on the connection the hub
-opened (`HostServer.call`, `LinkedHubs`), and the hub answers an allowlist of calls (`reverseCalls`). Mail from a
+opened (`HostServer.call`, `LinkedHubs`), and the hub answers an allowlist of calls (`ReverseCallTable`). Mail from a
 machine to a hub is such a call (`hub.mail`); mail from a hub to a machine is a host method on the machine
 (`host.mail`, item 2).
 

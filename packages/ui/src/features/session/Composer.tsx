@@ -8,9 +8,8 @@ import {
   type ChatAttachment,
   type Draft,
 } from '../../store/store.js'
-import { useShortcut } from '../../app/shortcut.js'
 import { approvalCardCovered } from '../approval/ApprovalCard.jsx'
-import { CloseIcon, PlusIcon, SendIcon } from '../../components/icons.jsx'
+import { CloseIcon, PlusIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { AttachmentStrip } from './chat-rows/attachments.jsx'
 import { AutocompleteMenu, suggestionId, useAutocomplete, type Suggestion } from './Autocomplete.jsx'
@@ -21,9 +20,10 @@ import { fitComposerHeight } from './composerFit.js'
 import { autocompleteKeyAction, isComposerSendKey } from './composerKeys.js'
 import { composerFocusAnswer } from './composerFocus.js'
 import { composingKey } from '../../app/keys.js'
-import { appendPath, isFileDrag, isOsFileDrag, readDragPath } from '../files/dragPath.js'
+import { appendPath, isOsFileDrag, readDragPath } from '../files/dragPath.js'
 import type { AppLinkDrop } from '../app-frame/dragRelay.js'
-import { droppedPiece, droppedText, insertAtCaret, isTextDrag, type DroppedText } from './dragLink.js'
+import { composerTakes, droppedText, isTextDrag } from './dragLink.js'
+import { BOX_TEXT, ComposerCard, SendButton, useCaretInsert } from './ComposerCard.jsx'
 import { appDropVerdict, appReachNotice, droppedAppTitle } from './appReachNotice.js'
 import { projectLabelOf } from '../../store/names.js'
 import { usePlatform } from '../../app/PlatformProvider.js'
@@ -85,7 +85,6 @@ export const Composer = memo(function Composer({
   const send = useStore((s) => s.send)
   const wake = useStore((s) => s.wake)
   const sendWithModifierEnter = useStore((s) => s.prefs.sendWithModifierEnter)
-  const sc = useShortcut()
   // The draft is the session's (docs/state-management.md "Composer text and selection"): the focus
   // view reuses this component across sessions and the grid unmounts it
   const draft = useStore((s) => s.drafts[sessionId] ?? EMPTY_DRAFT)
@@ -127,7 +126,6 @@ export const Composer = memo(function Composer({
     (index: number) => setAttachments((p) => p.filter((_, j) => j !== index)),
     [setAttachments],
   )
-  const [dragging, setDragging] = useState(false)
   const [caret, setCaret] = useState(0)
   /*
    * An IME is mid-composition (#12): between `compositionstart` and `compositionend`, not one key.
@@ -136,11 +134,7 @@ export const Composer = memo(function Composer({
    */
   const [composing, setComposing] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const pendingSelection = useRef<{ text: string; caret: number } | null>(null)
-  const requestSelection = (next: { text: string; caret: number }) => {
-    pendingSelection.current = next
-    setCaret(next.caret)
-  }
+  const { requestSelection, insertDropped } = useCaretInsert(inputRef, setText, setCaret)
   /** The person pressed the composer, so the focus that follows is theirs (#590) */
   const pressed = useRef(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -179,15 +173,6 @@ export const Composer = memo(function Composer({
     fitComposerHeight(el)
   }, [text])
 
-  // The caret lands in the commit of its text (docs/state-management.md "Composer text and selection", #368)
-  useLayoutEffect(() => {
-    const next = pendingSelection.current
-    pendingSelection.current = null
-    const el = inputRef.current
-    if (!next || !el || el.value !== next.text) return
-    el.focus()
-    el.setSelectionRange(next.caret, next.caret)
-  })
 
   // Another session ends a recall (#38), in layout: as an effect, A's text would flash in B's box for a frame
   useLayoutEffect(() => {
@@ -302,17 +287,6 @@ export const Composer = memo(function Composer({
     return true
   }
 
-  // At the end when the field does not show the composer's text yet
-  const insertDropped = (dropped: DroppedText) => {
-    const piece = droppedPiece(dropped)
-    setText((prev) => {
-      const el = inputRef.current
-      const sel = el && el.value === prev ? [el.selectionStart, el.selectionEnd] : [prev.length, prev.length]
-      const { text: next, caret } = insertAtCaret(prev, sel[0] ?? prev.length, sel[1] ?? prev.length, piece)
-      requestSelection({ text: next, caret })
-      return next
-    })
-  }
 
   /**
    * An item dragged out of an app view (#308): the link goes in, and the host says whether this
@@ -389,31 +363,7 @@ export const Composer = memo(function Composer({
           </button>
         </div>
       )}
-      <div
-        // Filled, so typing is on another surface than reading; the border says what is happening
-        // (line-strong on focus, ink-muted under a drag)
-        className={`relative flex items-end gap-2 rounded-md border bg-surface-raised px-3 py-2 transition-colors focus-within:border-line-strong ${
-          dragging ? 'border-ink-muted' : 'border-line'
-        }`}
-        onDragEnter={(e) => {
-          e.preventDefault()
-          // Lit only for what it would take — a session dragged over it is the grid's (#286)
-          if (isFileDrag(e.dataTransfer.types) || isTextDrag(e.dataTransfer.types)) setDragging(true)
-        }}
-        onDragOver={(e) => e.preventDefault()}
-        onDragLeave={(e) => {
-          // Also fired on entering a child
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
-        }}
-        onDrop={(e) => {
-          e.preventDefault()
-          setDragging(false)
-          void acceptDrop(e.dataTransfer)
-        }}
-        data-testid="input-dropzone"
-        // The input card, which `SessionView` measures as the composer at rest (`restingHeight`): what is drawn above it comes and goes
-        data-composer-card
-      >
+      <ComposerCard takes={(types) => composerTakes(types, false)} onDrop={(dt) => void acceptDrop(dt)}>
         {ac.open && (
           <AutocompleteMenu
             listId={suggestionsId}
@@ -427,7 +377,7 @@ export const Composer = memo(function Composer({
         )}
         <textarea
           ref={inputRef}
-          className="max-h-40 min-h-[22px] flex-1 resize-none bg-transparent text-md leading-body text-ink placeholder:text-ink-faint focus:outline-none"
+          className={BOX_TEXT}
           rows={1}
           value={text}
           /*
@@ -542,19 +492,8 @@ export const Composer = memo(function Composer({
         >
           <PlusIcon size={15} />
         </IconButton>
-        <IconButton
-          type="submit"
-          // The one place that names the send key
-          label={`Send (${sendWithModifierEnter ? sc('mod', 'Enter') : 'Enter'})`}
-          disabled={(!text.trim() && attachments.length === 0) || uploading > 0}
-          testId="send"
-          placement="top"
-          align="right"
-          className="shrink-0"
-        >
-          <SendIcon />
-        </IconButton>
-      </div>
+        <SendButton disabled={(!text.trim() && attachments.length === 0) || uploading > 0} testId="send" />
+      </ComposerCard>
       {/* The settings sit under the box, chosen just before a send,
           not in the header across the screen */}
       {/* No shortcut hint: Enter to send is learned once,

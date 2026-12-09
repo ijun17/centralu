@@ -1,23 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { RpcMethods } from '@cc/protocol'
 import { encodeNumber } from './machine-ids.js'
 import { Qualifier } from './qualifier.js'
-import { ROUTES } from './routes.js'
+import { ROUTES } from '../rpc.js'
 import { Router, keepUnseen } from './router.js'
 import { FakeMachine, rig } from './router.test-helpers.js'
 
 const session = (id: string, extra: Record<string, unknown> = {}) => ({ id, projectId: 'p1', kind: 'worker', name: id, live: true, ...extra })
 
 describe('the hub router (docs/plans/remote-hub.md §5)', () => {
-  it('classifies every RPC method the protocol has', () => {
-    // The table's type already demands it; this catches a method added at runtime only
-    expect(Object.keys(ROUTES).sort()).toEqual(Object.keys(RpcMethods).sort())
-  })
-
   it('rewrites every answer the way the qualifier does: a field it cannot read passes as it is (#850)', () => {
     const q = new Qualifier('m1', 1)
     const fields = ['terminals', 'runs', 'run', 'restarted', 'busy', 'cache', 'sessions', 'session', 'project', 'app', 'builder', 'sessionId', 'file']
-    for (const [method, route] of Object.entries(ROUTES)) {
+    for (const [method, route] of ROUTES) {
       const fix = 'result' in route ? route.result : undefined
       if (!fix) continue
       // What another build may send: nothing, a scalar, a list where an object was meant, fields of the wrong kind
@@ -25,13 +19,17 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
         expect(() => fix(odd, q), `${method} on ${JSON.stringify(odd)}`).not.toThrow()
       }
     }
+    const answerFix = (m: string) => {
+      const r = ROUTES.get(m)
+      return r && 'result' in r ? r.result : undefined
+    }
     // A list read as an object was spread into one (`{ 0: … }`); a missing list was invented as an empty one
-    expect(ROUTES['apps.create'].kind === 'project' && ROUTES['apps.create'].result?.([1], q)).toStrictEqual([1])
-    expect(ROUTES['trash.restore'].kind === 'session' && ROUTES['trash.restore'].result?.(['x'], q)).toStrictEqual(['x'])
-    expect(ROUTES['terminal.list'].kind === 'project' && ROUTES['terminal.list'].result?.({}, q)).toStrictEqual({})
-    expect(ROUTES['agents.applyVersions'].kind === 'machine' && ROUTES['agents.applyVersions'].result?.({ restarted: ['s1'] }, q)).toStrictEqual({ restarted: ['m1.s1'] })
+    expect(answerFix('commands.state')?.([1], q)).toStrictEqual([1])
+    expect(answerFix('trash.readRun')?.(['x'], q)).toStrictEqual(['x'])
+    expect(answerFix('terminal.list')?.({}, q)).toStrictEqual({})
+    expect(answerFix('agents.applyVersions')?.({ restarted: ['s1'] }, q)).toStrictEqual({ restarted: ['m1.s1'] })
     // And what it can read is rewritten as before
-    expect(ROUTES['commands.state'].kind === 'project' && ROUTES['commands.state'].result?.({ runs: [{ runId: 'r1' }, 3] }, q)).toStrictEqual({ runs: [{ runId: 'm1.r1' }, 3] })
+    expect(answerFix('commands.state')?.({ runs: [{ runId: 'r1' }, 3] }, q)).toStrictEqual({ runs: [{ runId: 'm1.r1' }, 3] })
   })
 
   it('leaves every call with an unprefixed id, or no id, to the hub exactly as sent', async () => {
@@ -274,7 +272,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     it('hands the hub’s own handler the window’s connection whatever the route, and never a linked machine (#392)', async () => {
       const seen: { method: string; client: number | undefined }[] = []
       const m1 = new FakeMachine('m1', 1)
-      const router = new Router({
+      const router = new Router({ routes: ROUTES,
         local: async (method, _p, ctx) => {
           seen.push({ method, client: ctx?.client })
           return { instanceId: 'own-instance-0000', tool: 'show', resourceUri: 'ui://x/main', toolInput: {}, toolResult: { content: [] }, runId: 'r' }
@@ -292,7 +290,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(m1.calls).toEqual([{ method: 'apps.openView', params: { appId: 'board', projectId: 'p1' } }])
     })
 
-    it('a remote user-folder app’s own calls go to the machine `machine` names: runs, secrets, versions, the builder, Restart (plan §11.9)', async () => {
+    it('a remote user-folder app’s own calls go to the machine `machine` names: runs, secrets, versions, Restart (plan §11.9)', async () => {
       const { router, local, m2 } = rig()
       const named = { appId: 'notes', projectId: null, machine: 'm2' }
       const calls: [string, Record<string, unknown>][] = [
@@ -302,13 +300,9 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
         ['apps.permissions', named],
         ['apps.forgetPermission', { ...named, capability: 'agent:claude' }],
         ['apps.usage', named],
-        ['apps.sendError', { ...named, at: 5 }],
-        ['apps.builder', named],
-        ['apps.createBuilder', named],
         ['apps.setSecret', { ...named, name: 'TOKEN', value: 'x' }],
         ['apps.versions', named],
         ['apps.restoreVersion', { ...named, id: 'v1' }],
-        ['apps.askBuilder', { ...named, text: 'fix it' }],
       ]
       for (const [method, params] of calls) await router.handle(method, params)
       // On that machine it is its own user-folder app: the parameter does not travel
@@ -342,16 +336,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(await router.handle('apps.runs', { appId: 'notes', projectId: null, machine: 'm1', limit: 10 })).toEqual([
         { id: 'r1', projectId: null, appId: 'notes', callerSessionId: 'm1.s1', sessionId: 'm1.s9', parentRunId: null },
       ])
-    })
-
-    it('asking a builder from a view names one machine: its instance and `machine` must agree', async () => {
-      const { router, m1, m2 } = rig()
-      await router.handle('apps.askBuilder', { appId: 'notes', projectId: null, machine: 'm1', text: 'x', instanceId: 'm1.inst' })
-      expect(m1.calls).toEqual([{ method: 'apps.askBuilder', params: { appId: 'notes', projectId: null, text: 'x', instanceId: 'inst' } }])
-      await expect(
-        router.handle('apps.askBuilder', { appId: 'notes', projectId: null, machine: 'm2', text: 'x', instanceId: 'm1.inst' }),
-      ).rejects.toThrow(/only the machine it is open on/)
-      expect(m2.calls).toEqual([])
     })
 
     it('keeps every view address on the hub, which serves a remote one itself', async () => {
@@ -559,8 +543,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     for (const [method, params] of [
       ['agents.createSession', { projectId: 'm1.p1', cwd: '/srv', tool: 'claude', initialPrompt: 'Run the export' }],
       ['agents.send', { sessionId: 'm1.s1', text: 'hi' }],
-      ['apps.askBuilder', { projectId: 'm1.p1', appId: 'notes', text: 'bigger' }],
-      ['apps.sendError', { projectId: 'm1.p1', appId: 'notes', at: 1 }],
     ] as const) {
       await expect(router.handle(method, params, script)).rejects.toThrow("A script's message is not sent to Machine m1: Centralu there would store it as the person's. Run the script on Machine m1 instead.")
     }
@@ -770,7 +752,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       m1.answers['projects.list'] = [{ id: 'b' }, { id: 'a' }]
       const m2 = new FakeMachine('m2', 2)
       m2.answers['projects.list'] = [{ id: 'c' }]
-      const router = new Router({ local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2], order })
+      const router = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2], order })
 
       const r = (await router.handle('projects.reorder', { orderedIds: ['m1.b', 'h2', 'm1.a', 'h1'] })) as { id: string }[]
       expect(saved).toEqual([['m1.b', 'h2', 'm1.a', 'h1']])
@@ -802,7 +784,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
         m.answers['projects.list'] = () => own.map((id) => ({ id }))
         m.answers['projects.reorder'] = (p: { orderedIds: string[] }) => p.orderedIds.map((id) => ({ id }))
       }
-      const router = new Router({
+      const router = new Router({ routes: ROUTES,
         local: async (method, params) => {
           local.push({ method, params })
           const a = localAnswers[method]
@@ -861,13 +843,13 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       const linked = ordered(['m1.a', 'h1', 'm2.c', 'h2', 'm1.b'])
       linked.hubIds.push('h3')
       expect((await linked.ids('projects.list', {})).at(-1)).toBe('h3')
-      const alone = new Router({ local: async () => [{ id: 'h1' }, { id: 'h2' }, { id: 'h3' }], machines: () => [], order: { read: () => ['h2', 'h1'], write: () => {} } })
+      const alone = new Router({ routes: ROUTES, local: async () => [{ id: 'h1' }, { id: 'h2' }, { id: 'h3' }], machines: () => [], order: { read: () => ['h2', 'h1'], write: () => {} } })
       expect(((await alone.handle('projects.list', {})) as { id: string }[]).at(-1)!.id).toBe('h3')
     })
 
     it('with no machine linked, lists the hub’s projects in its own order whatever was kept (#734)', async () => {
       const order = { read: () => ['m1.b', 'h2', 'h1'], write: () => {} }
-      const router = new Router({ local: async () => [{ id: 'h1' }, { id: 'h2' }], machines: () => [], order })
+      const router = new Router({ routes: ROUTES, local: async () => [{ id: 'h1' }, { id: 'h2' }], machines: () => [], order })
       expect(((await router.handle('projects.list', {})) as { id: string }[]).map((p) => p.id)).toEqual(['h1', 'h2'])
     })
 
@@ -881,7 +863,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       const m3 = new FakeMachine('m3', 3)
       m3.answers['projects.reorder'] = new Error('dropped')
       m3.mirror.projects = [{ id: 'e', path: '/srv/e', name: 'e' }]
-      const routed = new Router({ local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2, m3] })
+      const routed = new Router({ routes: ROUTES, local: async (method, params) => (local.push({ method, params }), localAnswers[method]), machines: () => [m1, m2, m3] })
       const r = (await routed.handle('projects.reorder', { orderedIds: ['m1.b', 'm2.d', 'h1', 'm1.a', 'm2.c', 'm3.e'] })) as { id: string; unreachable?: boolean }[]
       expect(local.at(-1)!.params).toEqual({ orderedIds: ['h1'] })
       expect(m2.calls).toEqual([{ method: 'projects.reorder', params: { orderedIds: ['d', 'c'] } }])

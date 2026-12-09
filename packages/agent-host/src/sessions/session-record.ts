@@ -1,6 +1,5 @@
 import { sep } from 'node:path'
-import type { ModelWindows } from './auto-compact.js'
-import type { CacheLedger } from './cache-ledger.js'
+import type { SessionContext } from './context/port.js'
 import {
   appViewRecord,
   continuesStreamRow,
@@ -15,7 +14,6 @@ import {
   type MessageImage,
   type NormalizedEvent,
   type OpenStreamRow,
-  type PermissionPreset,
   type SessionInfo,
   type StoredMessage,
 } from '@cc/protocol'
@@ -27,8 +25,12 @@ import {
   resolveWrittenPath,
   stripFileLocation,
   writtenForms,
-} from '../dev-services/message-image.js'
+} from './message-image.js'
 import { saveAttachment, sweepAttachments } from '../dev-services/attachments.js'
+import type { RunningConfig, SessionCore } from './session-core.js'
+import { windowAround } from './snippet.js'
+import { labelOf } from './transcript-view.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
  * Interval for flushing to disk during streaming (#66).
@@ -54,32 +56,40 @@ type StreamRun = OpenStreamRow & {
 }
 
 /**
- * What the session record reaches of the session manager (#428), typed as the manager declares each member. The
- * manager builds it with getters for its fields, so each is read when used, never kept.
+ * What the session record reaches of the sessions (#428), typed as the sessions wire declares each member. The
+ * sessions wire builds it with getters for its fields, so each is read when used, never kept.
  */
 export type SessionRecordHost = {
-  readonly cacheLedger: CacheLedger
-  /** Each model's context window as the tools reported it (`ModelWindows`, auto-compact.ts) */
-  readonly modelWindows: ModelWindows
+  /** Each model's context window as the tools reported it (sessions/context) */
+  readonly modelWindows: SessionContext['modelWindows']
   readonly emit: (e: NormalizedEvent) => void
-  readonly meta: Map<string, SessionInfo>
-  observeCommit: (e: Extract<NormalizedEvent, { type: "tool_call" | "tool_result"; }>, m: SessionInfo) => void
-  readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>
+  readonly meta: SessionCore['meta']
+  writeSession: SessionCore['writeSession']
+  observeCommit: (e: Extract<NormalizedEvent, { type: "tool_call" | "tool_result"; }>, m: Readonly<SessionInfo>) => void
+  readonly running: Map<string, RunningConfig>
   readonly store: Store
   /** Where the session actually runs: the stored path, derived once for an old row (#28) */
   cwdFor: (m: SessionInfo) => string
   /** A session's row, or `session_not_found` */
-  sessionOf: (sessionId: string) => SessionInfo
+  sessionOf: (sessionId: string) => Readonly<SessionInfo>
 }
 
 /**
  * What a session's events leave in the store (#66, #304): the message being streamed and its flushes, the rows each
  * event writes, the images and attachments it names, the settings a tool reported, a subagent's steps, and the events
- * a session sent before it existed. Moved out of the session manager as it was (#428); what it reaches of the manager
+ * a session sent before it existed. What it reaches of the sessions
  * is `SessionRecordHost`.
  */
 export class SessionRecord {
-  constructor(private readonly host: SessionRecordHost) {}
+  constructor(
+    private readonly host: SessionRecordHost,
+    private readonly modules: () => Pick<SessionsModules, 'usage'>,
+  ) {}
+
+  /** A session's name as the sessions tool lists it: a compacted conversation goes by its first instruction */
+  labelOf(s: SessionInfo): string {
+    return labelOf(this.host.store.messages, s)
+  }
 
   /**
    * The message currently streaming — one per session (#66).
@@ -111,7 +121,7 @@ export class SessionRecord {
    * crash), and every chunk after that is appended to the body and flushed only periodically. It is indexed when the stream
    * closes, and when a tool's row sets it aside.
    */
-  persistMessage(e: NormalizedEvent, m: SessionInfo): number | null {
+  persistMessage(e: NormalizedEvent, m: Readonly<SessionInfo>): number | null {
     // Which chunks grow a row and where a message ends are shared with the mock (protocol transcript-rows.ts)
     const streamKind = streamRowKind(e)
     if (streamKind) {
@@ -125,7 +135,7 @@ export class SessionRecord {
           this.flushStream(m.id, run)
         }
         // A row set aside is below the tool rows after it
-        m.lastSeq = Math.max(m.lastSeq, run.seq)
+        this.host.writeSession(m, { lastSeq: Math.max(m.lastSeq, run.seq) })
         return run.seq
       }
       // If the kind changes (answer <-> reasoning) or the message does, that point is a boundary
@@ -143,7 +153,7 @@ export class SessionRecord {
       const fresh = { seq, kind: streamKind, payload: { ...e } as Record<string, unknown>, text: first, written: 0, lastWrite: 0, indexed: -1 }
       this.streams.set(m.id, fresh)
       this.flushStream(m.id, fresh)
-      m.lastSeq = seq
+      this.host.writeSession(m, { lastSeq: seq })
       return seq
     }
 
@@ -167,7 +177,7 @@ export class SessionRecord {
     const payload = e.type === 'app_view' ? appViewRecord(e) : e
     const msg: StoredMessage = { sessionId: m.id, seq, role: 'system', kind, payload, ts: Date.now() }
     this.host.store.messages.appendMessages([msg])
-    m.lastSeq = seq
+    this.host.writeSession(m, { lastSeq: seq })
     return seq
   }
 
@@ -185,7 +195,7 @@ export class SessionRecord {
     if (!m) return
     const live = this.host.running.get(e.sessionId)
     // The tool switched models by itself (a refusal's fallback, #304): the next request reads none of the cache
-    if (e.model !== undefined && e.model !== (live ?? m).model) this.host.cacheLedger.note(e.sessionId, 'model_change')
+    if (e.model !== undefined && e.model !== (live ?? m).model) this.modules().usage.ledger.note(e.sessionId, 'model_change')
     let changed = false
     for (const k of ['model', 'effort', 'verbosity', 'serviceTier'] as const) {
       const v = e[k]
@@ -193,7 +203,7 @@ export class SessionRecord {
       const pending = !!live && m[k] !== live[k]
       if (live) live[k] = v
       if (pending) continue
-      m[k] = v
+      this.host.writeSession(m, { [k]: v })
       changed = true
     }
     if (!changed) return
@@ -275,7 +285,7 @@ export class SessionRecord {
    * holds what the event says (a path the tool gave, a note); once the bytes are in a file it is rewritten with that file's
    * path, or with why it could not be saved. Returns the row's number.
    */
-  persistImage(e: Extract<NormalizedEvent, { type: 'message_image' }>, m: SessionInfo): number {
+  persistImage(e: Extract<NormalizedEvent, { type: 'message_image' }>, m: Readonly<SessionInfo>): number {
     const ts = Date.now()
     const seq = this.host.store.messages.nextSeq(m.id)
     // The file the agent viewed, kept apart from `path`, which becomes this host's own copy (#1464)
@@ -285,7 +295,7 @@ export class SessionRecord {
       payload: { type: 'message_image', sessionId: m.id, mime: e.mime, data: '', path, note, ...(name ? { name } : {}) } satisfies NormalizedEvent,
     })
     this.host.store.messages.appendMessages([row(e.path, e.note)])
-    m.lastSeq = seq
+    this.host.writeSession(m, { lastSeq: seq })
     if (e.data) void this.saveImage(e, m, row)
     return seq
   }
@@ -315,7 +325,7 @@ export class SessionRecord {
   }
 
   /**
-   * A local image one of this session's replies names (`messages.image`; dev-services/message-image.ts).
+   * A local image one of this session's replies names (`messages.image`; sessions/message-image.ts).
    *
    * The reply is asked first, before the path is resolved or anything on disk is touched: a path no reply of this
    * session wrote is refused without saying whether it exists. A reply still streaming is asked too, from memory: its
@@ -336,6 +346,17 @@ export class SessionRecord {
     if (!stripped) return first
     const fallbackAbs = resolveWrittenPath(stripped, cwd)
     return fallbackAbs === null ? first : readMessageImage(fallbackAbs)
+  }
+
+  /**
+   * Search for the command palette. The store now returns the whole body, so **it is cut down to one
+   * line right here** (the palette only ever shows one line). The Assistant's recall cuts a much
+   * wider window from that same body — how much is needed is up to whoever is using it.
+   */
+  searchMessages(query: string, limit?: number) {
+    return this.host.store
+      .messages.searchMessages(query, limit)
+      .map((h) => ({ sessionId: h.sessionId, seq: h.seq, snippet: windowAround(h.body, query, 60) }))
   }
 
   /**

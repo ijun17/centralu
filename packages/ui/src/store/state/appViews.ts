@@ -1,7 +1,5 @@
 import type {
-  AppCreated,
   AppToolResult,
-  NewAppSpec,
 } from '@cc/platform/ports'
 
 /**
@@ -64,11 +62,8 @@ export type InlineView = {
   stale?: boolean
 }
 
-/** App views: pinned views, in-conversation views and the builder pane. */
+/** App views: pinned views and in-conversation views. */
 export type AppViewsSlice = {
-  /** The builder session open beside a visible pinned view (M4 C-5, `BuilderPane`): on screen, so its turn end is a sweep. */
-  builderPaneSessionId: string | null
-  setBuilderPane(sessionId: string | null): void
   /** On screen only while `view` is 'app'; kept when another view is shown, so going back returns to it. */
   focusedApp: { projectId: string | null; appId: string; machine?: string | null } | null
   /** In opening order; hidden ones stay alive too */
@@ -89,27 +84,14 @@ export type AppViewsSlice = {
    * to the one picked. Returns whether it was sent; a failure is toasted.
    */
   sendViewMessage(sessionId: string, instanceId: string, text: string): Promise<boolean>
-  /**
-   * `builder: true` opens the builder's conversation beside it (`builderPaneFor`), `runs: true` its Runs panel
-   * (`runsPanelFor`): how a grid or project-screen panel, with no room for either, shows them.
-   */
-  openApp(projectId: string | null, appId: string, opts?: { builder?: boolean; runs?: boolean; machine?: string | null }): void
-  /** The pinned view that opens its builder pane when next on screen (`openApp` with `builder`); not saved. */
-  builderPaneFor: string | null
-  takeBuilderPaneFor(key: string): void
-  /** Like `builderPaneFor`, for the Runs panel */
-  runsPanelFor: string | null
-  takeRunsPanelFor(key: string): void
+  openApp(projectId: string | null, appId: string, opts?: { machine?: string | null }): void
   /** Without going to it (#203): the project screen's panel and the sidebar's open share one instance and document. */
   ensurePinnedView(projectId: string | null, appId: string): void
   /** Keyed `gridAppViewKey` (#288), apart from the pinned view, so the grid keeps its own document. Idempotent. */
   ensureGridAppView(projectId: string | null, appId: string, machine?: string | null): void
   /** From outside its header (the project screen's ×), teardown first */
   dismissPinnedView(key: string): Promise<void>
-  /**
-   * Leaves without closing when the screen behind shows the app as a panel anyway (#203), keeping its document.
-   * Returns whether it left; if not, the caller closes the view.
-   */
+  /** Leaves without closing (keeping its document) when the screen behind shows the app as a panel (#203); false: the caller closes it */
   leavePinnedView(key: string): boolean
   /** The host calls `home`; the view calls this when the app can be opened */
   startPinnedView(key: string): Promise<void>
@@ -128,6 +110,4 @@ export type AppViewsSlice = {
   reloadPinnedView(key: string): Promise<void>
   /** New code (M4 C-4): closed after teardown, reopened from the host's held input and outcome, or left closed. */
   reloadInlineView(sessionId: string, callId: string): Promise<void>
-  /** "New app" (M4 C-1): the host expands the template and starts a builder session. A refusal is thrown as is. */
-  createApp(spec: NewAppSpec): Promise<AppCreated>
 }

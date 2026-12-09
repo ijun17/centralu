@@ -6,12 +6,12 @@ import type { AdapterCapabilities, NormalizedEvent, ToolDescriptor, UsageSnapsho
 import { dataRoot } from '../../data-dir.js'
 import { whichTool } from '../../env-path.js'
 import { toolExecutable, toolLaunch, type ToolLaunch } from '../../tool-launch.js'
-import { installedCliVersion } from '../../cli-version.js'
+import { installedCliVersion } from '../../kernel/cli-version.js'
 import { claudeAutoCompactWindow } from './sdk-query.js'
 import { claudeApiUrl } from './api-url.js'
 import { ClaudeLinks, ClaudePlaceholderError, windowsStart, type ExeFs } from './exe-link.js'
 import { StartGate } from './start-gate.js'
-import { deleteClaudeSession, forkClaudeSession, listClaudeSessions, readClaudeHistory } from './history.js'
+import { deleteClaudeSession, listClaudeSessions, readClaudeHistory } from './history.js'
 import { accountFingerprint, readUsageFromAny, UNSUPPORTED, type UsageQuery } from './usage.js'
 import { readClaudeModels, type ModelQuery } from './models.js'
 import { NO_SESSION_FOR_MODELS, notLoggedInHere, type AgentAdapter, type CreateSessionOpts, type DetectResult, type EventSink, type SessionHandle } from '../contract.js'
@@ -38,7 +38,7 @@ const PROBE_USAGE_RETRY_MS = 500
 const ACCOUNT_CACHE_MS = 60_000
 /**
  * How long a probe's answer, or its failure, stands before another process is started for it. The meter asks every 5
- * minutes, so the manager's minute would start one on every ask; this makes it one per ask at most, and a broken CLI
+ * minutes, so the sessions module's minute would start one on every ask; this makes it one per ask at most, and a broken CLI
  * is not retried for 12 s each time.
  */
 const PROBE_CACHE_MS = 5 * 60_000
@@ -302,14 +302,6 @@ export class ClaudeAdapter implements AgentAdapter {
     return listClaudeSessions(cwd, limit)
   }
 
-  /**
-   * A copy of the conversation to continue apart from the original (#677, a fork of a busy session). Claude never
-   * locks a conversation, so this is not the way around a lock it is for Codex: it is the fork a requester chose.
-   */
-  forkConversation(externalId: string, cwd: string) {
-    return forkClaudeSession(externalId, cwd)
-  }
-
   /** Deletes the original conversation ("actually delete") — the SDK's deleteSession knows its own file layout. */
   deleteExternalConversation(externalId: string, cwd: string) {
     return deleteClaudeSession(externalId, cwd)
@@ -320,7 +312,7 @@ export class ClaudeAdapter implements AgentAdapter {
    *
    * **The SDK puts this method only on a Query**, so a running session answers it. With none running, a short-lived
    * probe session is started for the read and stopped right after (#726): it sends no message, so nothing is billed,
-   * and the manager keeps the answer for a minute. Without it a linked machine nobody had a session on showed no usage
+   * and the sessions module keeps the answer for a minute. Without it a linked machine nobody had a session on showed no usage
    * at all.
    */
   async listUsage() {

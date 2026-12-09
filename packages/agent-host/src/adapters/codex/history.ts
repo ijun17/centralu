@@ -1,5 +1,5 @@
 import type { ExternalSessionSummary, HistoryMessage } from '../contract.js'
-import { finite, trimmed } from '../../json-value.js'
+import { finite, trimmed } from '../../kernel/json-value.js'
 import { countsAsLine, HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
 import { cleanTitle, stripInjectedBlocks } from '../history-text.js'
 import { isCentraluNote } from '../input-receipts.js'
@@ -84,7 +84,7 @@ const NOT_MATERIALIZED = /unavailable before first user message|not materialized
  *
  * `thread/read` with `includeTurns` returns the whole history in one response, which Codex 0.160.0 deprecates for
  * paginated threads: measured on a five-turn scratch thread (gpt-5.6-luna, 2026-10-05), 1,205 KB in one line and a
- * `deprecationNotice` that #304 puts in the conversation; a 775-turn thread was 48.6 MB (manager.ts). `thread/turns/list`
+ * `deprecationNotice` that #304 puts in the conversation; a 775-turn thread was 48.6 MB (external-conversations.ts). `thread/turns/list`
  * pages backwards from the newest turn, so reading stops once `limit` lines are in hand: an import (200 lines) reads a long thread's tail only.
  *
  * `itemsView: 'full'`, not `summary`: measured, `summary` leaves the `contextCompaction` item out (#323's marker on

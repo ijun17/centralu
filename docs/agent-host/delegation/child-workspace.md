@@ -19,8 +19,9 @@ has it. A local branch behind the remote is moved to its head when every commit 
 the count. An archived session's worktree (known by the path the session recorded, wherever the worktree root was when
 it was made) that has the branch checked out is removed when it has no uncommitted change and
 every commit of its own is on a remote or the trunk; any other worktree that has it (a session not archived, the project's
-folder, one of the person's) is never touched, and the refusal names it. A start that fails keeps such a branch, and so does the session's cleanup later: `worktree_branch_was_there:<session>`, an
-app setting (no store step; a build before it reads nothing new), marks it, and goes when the session is deleted for good.
+folder, one of the person's) is never touched, and the refusal names it. A start that fails keeps such a branch. `worktree_branch_was_there:<session>`, an
+app setting (no store step), marks it and goes when the session is deleted for good: a build before #2682 reads it, so the
+session's cleanup there keeps the branch; no later build reads it.
 The start answer's `notice` names the base commit and what could not be done (a start on a linked machine does not carry it back yet). The recorded base (`baseSha`) is that commit. A project that is no git repository is refused before the card. The child shows as every worktree
 session does (its branch is its name; merged and pull-request state, #69/#76), and paths its answer names in the
 worktree become readable to the caller. A boolean and a name rather than a `workspace` enum: each is cheaper, and
@@ -118,7 +119,7 @@ Codex starts no language server.
 **Code intelligence is off for a child.** `codeIntelligenceOff` (sessions/session-facts.ts) is the rule: a child
 (`isChildSession`: a started child, a fork, an app's agent) starts without it unless its start request carries
 `lsp: true` (`AgentStartRequest.lsp`), which the `sessions` start action does not offer; sessions the person starts,
-the Assistant and builder sessions keep the person's own setting. Research, docs, small fixes and tests do well with
+and the Assistant keep the person's own setting. Research, docs, small fixes and tests do well with
 search and a final typecheck; Centralu does not guess the task's kind from its words, and an argument for the rare
 refactor would ride in every request. The decision is made once,
 in `createSession`, and recorded as the app setting `code_intelligence:<id>` = `off` (no column, so no migration), so

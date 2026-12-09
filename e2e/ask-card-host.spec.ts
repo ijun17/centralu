@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { PERSON, sessionAddress } from '../packages/agent-host/src/mail/address.js'
+import { PERSON, sessionAddress } from '../packages/agent-host/src/kernel/address.js'
 import { hubSelfId } from '../packages/agent-host/src/links/self-id.js'
 import { RECOVERY_RELAY_PORT, Relay, freePort, hostCall, seedSession, startHost, withStore, workspace, type RealHost } from './fixtures/real-host.js'
 
 /**
- * A question a session mailed the person, answered in words on its Inbox card (#2327), against a real host: the words reach the session as the answer to
+ * A question a session mailed the person, answered in words in the Inbox's reply box (#2327, B17), against a real host: the words reach the session as the answer to
  * that question (`replyTo` names it), not as a new message, and the question no longer waits. Runs in the `recovery` project, whose UI is built against
  * the relay on 5178.
  */
@@ -13,7 +13,7 @@ const PROJECT = 'p-ask'
 const SESSION = 's-ask'
 const QUESTION = 'hub-aaaaaaaa.m_01ARZ3NDEKTSV4RRFFQ69G5F02'
 
-test('a written answer on the question card reaches the session as the answer to that question (#2327)', async ({ page }) => {
+test('a written answer in the reply box reaches the session as the answer to that question (#2327)', async ({ page }) => {
   test.setTimeout(60_000)
   const ws = workspace()
   withStore(ws.db, (store) => {
@@ -54,12 +54,13 @@ test('a written answer on the question card reaches the session as the answer to
     await relay.listen(RECOVERY_RELAY_PORT)
     await page.goto('/')
     await page.getByTestId('counter').click()
-    const card = page.getByTestId(`mail-ask-${QUESTION}`)
+    // The session is this host's: its pane beside the list, the mail at its foot, the reply box under it
+    const card = page.getByTestId('inbox-right').getByTestId(`mail-ask-${QUESTION}`)
     await expect(card).toBeVisible()
-    const field = card.getByLabel('Your answer')
+    const box = page.getByTestId('inbox-right').getByLabel('Your reply')
     // Neither choice: words of the person's own, sent with Enter
-    await field.fill('Both, in one line each')
-    await field.press('Enter')
+    await box.fill('Both, in one line each')
+    await box.press('Enter')
     await expect(card).toHaveCount(0)
 
     const { result } = await hostCall(port, 'mail.read', { id: QUESTION })

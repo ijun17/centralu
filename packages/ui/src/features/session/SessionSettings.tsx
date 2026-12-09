@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useDismiss } from '../../components/useDismiss.js'
-import { usePresence } from '../../components/presence.js'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Menu } from '../../components/Menu.jsx'
 import { ChevronIcon } from '../../components/icons.jsx'
-import { autoCompactOf, listedModel, PermissionPreset, PRESET_WORDS, type AdapterCapabilities, type ModelOption, type ToolName } from '@cc/protocol/client'
+import {
+  autoCompactOf,
+  listedModel,
+  PermissionPreset,
+  PRESET_WORDS,
+  type AdapterCapabilities,
+  type ModelOption,
+  type ToolName,
+} from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { useStore } from '../../store/store.js'
@@ -72,7 +79,7 @@ function MenuRow({
       title={title}
       disabled={disabled}
       onClick={onPick}
-      className={`flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left transition-colors disabled:cursor-default disabled:opacity-40 ${
+      className={`flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left transition-colors disabled:cursor-default disabled:opacity-50 ${
         selected
           ? 'text-ink hover:bg-surface-hover/50'
           : 'text-ink-muted hover:bg-surface-hover/50 hover:text-ink'
@@ -92,7 +99,7 @@ function MenuRow({
 // The chosen row is its check and brighter ink: a fill would read as the hover (owner, 2026-10-18)
 function MenuSection({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
   return (
-    <div className="border-t border-line p-1 first:border-t-0">
+    <div className="border-t border-line py-1 first:border-t-0">
       <p className="px-2 pb-0.5 pt-1 text-2xs text-ink-faint">{label}</p>
       {/* Once for the group,
           not on every row */}
@@ -143,13 +150,12 @@ export function SessionSettings({
     [compactPlatform, sessionId, open],
     [compactSetting.controlled, compactSetting.share, model],
   )
-  const { shown, leaving } = usePresence(open)
   useEffect(() => {
     onOpenChange?.(open)
   }, [open, onOpenChange])
   const close = useCallback(() => setOpen(false), [])
-  const rootRef = useRef<HTMLSpanElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
+  // The button as an element, held from its mount: the menu's Tab handling needs it, and a ref is not read while rendering
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
 
   // The list's entry the model names: a full id (`claude-opus-5-5`) is its alias's entry (`opus`)
   const listed = listedModel(models, model)
@@ -157,20 +163,19 @@ export function SessionSettings({
   // read it says so, and offers the efforts its models take, as the tool may accept them. A list without `resolved` on any row
   // (an older host) cannot tell, so it says nothing
   const says = models.some((m) => m.resolved)
-  const unlisted: ModelOption | null = model && !listed
-    ? {
-        id: model,
-        label: says ? `${model} (not in list)` : model,
-        description: says ? `${toolLabel}'s list of models does not hold this one` : undefined,
-        efforts: [...new Set(models.flatMap((m) => m.efforts))],
-        defaultEffort: null,
-        tiers: [],
-      }
-    : null
+  const unlisted: ModelOption | null =
+    model && !listed
+      ? {
+          id: model,
+          label: says ? `${model} (not in list)` : model,
+          description: says ? `${toolLabel}'s list of models does not hold this one` : undefined,
+          efforts: [...new Set(models.flatMap((m) => m.efforts))],
+          defaultEffort: null,
+          tiers: [],
+        }
+      : null
   const current = listed ?? unlisted ?? undefined
   const options = unlisted ? [...models, unlisted] : models
-
-  useDismiss({ open, onClose: close, refs: [rootRef], returnFocusTo: triggerRef })
 
   // The `/model` GUI command opens this session's menu
   const menuRequest = useStore((s) => s.settingsMenuRequest)
@@ -196,9 +201,9 @@ export function SessionSettings({
     .join(' · ')
 
   return (
-    <span className="relative flex min-w-0 items-center" ref={rootRef}>
+    <span className="relative flex min-w-0 items-center">
       <button
-        ref={triggerRef}
+        ref={setTrigger}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -215,18 +220,21 @@ export function SessionSettings({
         <ChevronIcon open={open} size={10} />
       </button>
 
-      {shown && (
-        // Upward, as the row is at the pane's bottom; no target while closing
-        <div
-          role="menu"
-          data-testid="settings-menu"
-          className={`absolute bottom-full left-0 z-30 mb-1 max-h-80 w-60 overflow-y-auto overflow-x-hidden rounded-bubble border border-line bg-surface-raised shadow-(--shadow-popover-up) ${
-            leaving ? 'cc-hang-out pointer-events-none' : 'cc-hang'
-          }`}
-        >
+      {/* Upward first, as the row is at the pane's bottom */}
+      <Menu
+        open={open}
+        onClose={close}
+        anchor={trigger}
+        trigger={trigger}
+        side="above"
+        className="w-60 overflow-x-hidden"
+        testId="settings-menu"
+      >
+        {/* The height cap is on a box of its own: the menu's max-height is the room the window has */}
+        <div className="max-h-80 overflow-y-auto">
           <MenuSection label="Model">
             {/* Not a second Default beside the tool's own
-                (Claude's `default`) */}
+              (Claude's `default`) */}
             {!models.some((m) => m.id === 'default') && (
               <MenuRow
                 testId="settings-model-default"
@@ -250,7 +258,7 @@ export function SessionSettings({
           </MenuSection>
 
           {/* Only for a model
-              that takes it */}
+            that takes it */}
           {current && current.efforts.length > 0 && (
             <MenuSection label="Effort">
               <MenuRow
@@ -272,7 +280,7 @@ export function SessionSettings({
           )}
 
           {/* #54, measured: 82 words at low,
-              269 at high, for one question */}
+            269 at high, for one question */}
           {verbosities.length > 0 && (
             <MenuSection label="Verbosity" note="How long answers run — shorter arrives sooner.">
               <MenuRow
@@ -294,7 +302,7 @@ export function SessionSettings({
           )}
 
           {/* Measured: gpt-5.4 and later offer one tier,
-              Fast; mini none */}
+            Fast; mini none */}
           {current && current.tiers.length > 0 && (
             <MenuSection label="Speed" note="Faster answers spend more of your usage.">
               <MenuRow
@@ -318,7 +326,10 @@ export function SessionSettings({
 
           {compactSetting.controlled && !compact.loading && (
             <MenuSection label="Auto compact">
-              <p data-testid="settings-auto-compact-note" className="px-2 pb-1 text-2xs leading-body text-ink-faint">
+              <p
+                data-testid="settings-auto-compact-note"
+                className="px-2 pb-1 text-2xs leading-body text-ink-faint"
+              >
                 {compact.error !== null
                   ? `Could not read where this session compacts (${compact.error}).`
                   : !compact.data?.controlled
@@ -331,7 +342,7 @@ export function SessionSettings({
           )}
 
           {/* No role group: a manager (#69) is one by having children,
-              not by a pick */}
+            not by a pick */}
 
           <MenuSection label="Permissions">
             {PRESETS.map((p) => (
@@ -347,11 +358,11 @@ export function SessionSettings({
           </MenuSection>
 
           {/*
-            No tool switch: the conversation would not carry over, so it is a new session. The
-            Assistant's tool, one per install, is in app settings.
-          */}
+          No tool switch: the conversation would not carry over, so it is a new session. The
+          Assistant's tool, one per install, is in app settings.
+        */}
         </div>
-      )}
+      </Menu>
     </span>
   )
 }

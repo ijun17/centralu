@@ -1,9 +1,10 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { asObj } from '../json-value.js'
+import { asObj } from '../kernel/json-value.js'
 import { errnoCode } from '../os/errors.js'
 import { sleepSync } from '../timing.js'
 import { parseLinkPublicKey } from '../transport/link-keys.js'
 import { CREDENTIAL_ID_RE, CREDENTIAL_LABEL_RE } from './credential-id.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 export { CREDENTIAL_ID_RE, CREDENTIAL_LABEL_RE }
 
@@ -351,7 +352,7 @@ export type UsedRecord = { id: string; verifier?: string; publicKey?: string; la
 /**
  * How long the record of a credential that `serve.json` no longer names is kept, from when the host found it withdrawn: 7 days
  */
-export const WITHDRAWN_KEPT_MS = 7 * 24 * 60 * 60 * 1000
+export const WITHDRAWN_KEPT_MS = 7 * DAY_MS
 
 /**
  * What a record is kept under: the id and the verifier, or for a key entry the id, `key:` and its public key, so an id another
@@ -466,7 +467,6 @@ function readListing(path: string, read: (p: string) => string): (ListedCredenti
   const keys = readKeyEntries(o.keys, full).map((k) => ({ id: k.id, label: k.label, created: k.created ?? 0, replaced: k.replaced === true, publicKey: k.publicKey }))
   return [...full, ...keys]
 }
-
 
 /**
  * How long a socket already in keeps the credential a file that stays refused named at its last read (`readCredentialFile`): a

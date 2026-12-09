@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { isInTurn, STOP_NOT_CONFIRMED_LABEL, transition, type NormalizedEvent, type SessionState } from '@cc/protocol'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * The bug where stop did not work (dogfooding 2026-09-07: "only the tool call stops, and a few
@@ -77,7 +78,7 @@ const stateOf = (events: NormalizedEvent[]): SessionState => {
 }
 
 async function session(events: NormalizedEvent[] = []) {
-  const adapter = new CodexAdapter()
+  const adapter = new CodexAdapter({ git: NO_GIT })
   return adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
 }
 

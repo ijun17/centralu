@@ -1,14 +1,14 @@
 /**
- * What the HostSessionManager tests share: a fake adapter and its handles, and the world each test starts from
- * (a fresh store, the fake claude and codex adapters, a manager over them and its RPC handler).
+ * What the host tests share: a fake adapter and its handles, and the world each test starts from
+ * (a fresh store, the fake claude and codex adapters, a host over them and its RPC handler).
  * (A test-only file. Product code never imports it.)
  */
-import { afterEach } from 'vitest'
-import type { AdapterCapabilities, ApprovalDecision, Attachment, NormalizedEvent, ToolName } from '@cc/protocol'
-import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
+import { afterEach, vi } from 'vitest'
+import { sessionLiveDefaults, type AdapterCapabilities, type ApprovalDecision, type Attachment, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
+import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type SessionReads, type EventSink, type InputOrigin, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 
 export class FakeHandle implements SessionHandle {
@@ -134,7 +134,7 @@ export class FakeAdapter implements AgentAdapter {
    */
   hangCreate = false
   /**
-   * Even after it hangs, the process may still be alive — checks whether the manager reaps a
+   * Even after it hangs, the process may still be alive — checks whether the sessions module reaps a
    * late-arriving handle.
    */
   lateHandle: FakeHandle | null = null
@@ -163,8 +163,8 @@ export class FakeAdapter implements AgentAdapter {
     /*
      * **Report the id of the resumed conversation exactly as given** — this is what real adapters do
      * (codex uses the threadId returned by thread/resume, claude uses the SDK's session_id). If this
-     * were left to always answer with the same value, the test would fail to catch the manager
-     * silently reverting to the original even when it was made to point at a forked copy.
+     * were left to always answer with the same value, the test would fail to catch the sessions module
+     * silently reverting to the original even when it was made to point at another conversation.
      */
     if (opts.resumeExternalId) this.last.externalId = opts.resumeExternalId
     this.handles.set(opts.sessionId, this.last)
@@ -200,8 +200,8 @@ export class CwdFiledAdapter extends FakeAdapter {
   }
 }
 
-/** A fresh store, the fake claude and codex adapters, a manager over them and its RPC handler; one per test */
-export function managerWorld(opts: ConstructorParameters<typeof HostSessionManager>[4] = {}) {
+/** A fresh store, the fake claude and codex adapters, a host over them and its RPC handler; one per test */
+export function managerWorld(opts: Parameters<typeof testHost>[4] = {}) {
   const store = new Store()
   const adapter = new FakeAdapter()
   const events: NormalizedEvent[] = []
@@ -209,7 +209,7 @@ export function managerWorld(opts: ConstructorParameters<typeof HostSessionManag
   const codexAdapter = new FakeAdapter()
   ;(codexAdapter as { tool: ToolName }).tool = 'codex'
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
-  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, opts)
+  const mgr = testHost(store, adapters, (e) => events.push(e), undefined, opts)
   const rpc = createRpcHandler(mgr, adapters)
   return { store, adapter, codexAdapter, mgr, events, rpc }
 }
@@ -225,4 +225,23 @@ export function projectDirs(): (prefix: string) => string {
     dirs.push(d)
     return d
   }
+}
+
+/** A worktree session's stored row, as a host before this one left it: for a test that starts a host over it */
+export const wtRow = (id: string, projectId: string, over: Partial<SessionInfo> = {}): SessionInfo => ({
+  id, projectId, kind: 'worker', tool: 'claude', externalId: null, name: id,
+  autoNamed: true, state: 'idle', lastReadSeq: 0, lastSeq: 0,
+  createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null,
+  serviceTier: null, permissionPreset: 'ask', importedFrom: null,
+  worktree: { path: `/tmp/wt/${id}`, branch: `centralu/${id}` }, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+  ...sessionLiveDefaults(), ...over,
+})
+
+/**
+ * A machine's sessions answering a read as a test says, its other reads as they are: what the machine's link answers a hub with
+ * (`LinkedHost.hostReader`) reads the sessions' own reads, which only a sessions file reaches
+ */
+export function answerReadsWith(mgr: TestHost, readSession: SessionReads['readSession']): void {
+  const real = mgr.parts.sessionReads
+  vi.spyOn(mgr.parts, 'sessionReads').mockImplementation((...a) => ({ ...real(...a), readSession }))
 }

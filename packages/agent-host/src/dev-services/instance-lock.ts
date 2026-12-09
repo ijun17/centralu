@@ -1,5 +1,5 @@
 import { errorMessage } from '@cc/protocol'
-import { isObj, tryParseJson } from '../json-value.js'
+import { isObj, tryParseJson } from '../kernel/json-value.js'
 import { errnoCode } from '../os/errors.js'
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

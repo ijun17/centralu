@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { asObj } from '../../json-value.js'
+import { asObj } from '../../kernel/json-value.js'
 import { startToolProcess } from '../core/tool-process.js'
 import { AcpConnection } from './connection.js'
 

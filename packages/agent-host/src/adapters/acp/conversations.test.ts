@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { AdapterCapabilities } from '@cc/protocol'
-import { antigravityProfile } from '../antigravity/index.js'
 import type { AgentSpawnSpec } from '../contract.js'
-import { cursorProfile } from '../cursor-agent/index.js'
 import { recordingAt } from '../frames/replay.test-helpers.js'
-import { openCodeProfile } from '../opencode/index.js'
 import { AcpAdapter } from './adapter.js'
 import { AUTH_REQUIRED } from './connection.js'
 import { FakeAcpPeer, INIT_RESULT, type Answer, type PeerScript } from './fake-peer.test-helpers.js'
@@ -16,7 +13,7 @@ import { realOs } from '../../os/real.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
 /**
- * The past conversations of an ACP tool (#2479) and its fork (#2575), each asked of a process of its own: what is asked,
+ * The past conversations of an ACP tool (#2479), each asked of a process of its own: what is asked,
  * what is kept of the answer, and that the process ends however the lookup ends. The agent is the scriptable fake;
  * what each tool offers is its recorded `initialize` answer.
  */
@@ -35,7 +32,6 @@ function recordedInit(url: URL): z.infer<typeof Init> {
 }
 const AGY_INITS = ['1.4.3', '1.5.2'].map((v) => recordedInit(new URL(`../antigravity/recordings/antigravity-${v}/load.jsonl`, import.meta.url)))
 const AGY_INIT = AGY_INITS[1]!
-const OPENCODE_INIT = recordedInit(new URL('./recordings/opencode-1.19.4/resume.jsonl', import.meta.url))
 /** `init` with one session capability taken away */
 const without = (init: z.infer<typeof Init>, capability: string) => {
   const caps = init.agentCapabilities
@@ -240,33 +236,6 @@ describe('a past conversation read back', () => {
     const refused = fake(replay, noLoad)
     await expect(refused.adapter.readExternalHistory('ses-1', '/work', 200)).rejects.toThrow('Fake cannot read back a past conversation')
     expect(refused.peers[0]!.methods()).toEqual(['initialize'])
-  })
-})
-
-describe('a fork of a conversation (#2575)', () => {
-  const forks = { forks: true }
-
-  it('is a copy the tool makes by session/fork, with no server of Centralu’s: the copy’s id', async () => {
-    const { adapter, peers } = fake(() => ({ result: { sessionId: 'ses-copy' } }), OPENCODE_INIT, forks)
-    expect(await adapter.forkConversation!('ses-1', '/work')).toBe('ses-copy')
-    expect(asked(peers[0]!, 'session/fork')).toEqual({ sessionId: 'ses-1', cwd: '/work', mcpServers: [] })
-    expect(ended(peers[0]!)).toBe(true)
-  })
-
-  it("is refused, unasked, by a tool whose initialize does not offer it (an omitted capability or a null one), and a copy without an id is no copy", async () => {
-    for (const init of [without(OPENCODE_INIT, 'fork'), { ...LISTS, agentCapabilities: { sessionCapabilities: { fork: null } } }]) {
-      const { adapter, peers } = fake(() => ({ result: { sessionId: 'ses-copy' } }), init, forks)
-      await expect(adapter.forkConversation!('ses-1', '/work')).rejects.toThrow('Fake cannot fork a conversation')
-      expect(peers[0]!.methods()).toEqual(['initialize'])
-    }
-    await expect(fake(() => ({ result: {} }), OPENCODE_INIT, forks).adapter.forkConversation!('ses-1', '/work')).rejects.toThrow(/answered session\/fork in a shape/)
-  })
-
-  it('is offered by OpenCode alone: Cursor and Antigravity keep the handoff', () => {
-    expect(new FakeAdapter(openCodeProfile()).forkConversation).toBeTypeOf('function')
-    expect(new FakeAdapter(cursorProfile()).forkConversation).toBeUndefined()
-    expect(new FakeAdapter(antigravityProfile()).forkConversation).toBeUndefined()
-    expect(new FakeAdapter(profile()).forkConversation).toBeUndefined()
   })
 })
 

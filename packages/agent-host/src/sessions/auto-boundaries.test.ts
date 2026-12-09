@@ -1,4 +1,4 @@
-import { mailInput } from '../mail/mail-tool.test-helpers.js'
+import { mailInput } from '../mail/mail.test-helpers.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption, PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
@@ -19,7 +19,7 @@ describe('auto Centralu boundaries (#603)', () => {
   })
   const session = async (permissionPreset: PermissionPreset = 'auto', askedBy?: string) =>
     (
-      await w.mgr.createSession({
+      await w.mgr.starts.createSession({
         projectId: w.caller.id,
         cwd: w.caller.path,
         tool: 'claude',
@@ -29,41 +29,16 @@ describe('auto Centralu boundaries (#603)', () => {
     ).id
   const handle = (id: string) => w.adapters.get('claude')!.handles.get(id)!
   const start = (id: string) =>
-    w.mgr.startAgent(id, { task: 'check' })
-
-  it('allows and logs both project consents without cards or remembered grants, and starts with no card', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const id = await session()
-    expect(await start(id)).toMatchObject({ ok: true, state: 'working' })
-    expect(await w.mgr.consents.ensureProjectAccess(id, w.target.id, { text: 'check' }, AbortSignal.timeout(1000))).toEqual({ ok: true })
-    expect(w.events.filter((e) => e.type === 'approval_request')).toEqual([])
-    expect(w.mgr.consents.projectConsents()).toEqual([])
-    expect(log.mock.calls.flat().join('\n')).toContain('project_access allowed')
-  })
-
-  it.each(['ask'] as const)(
-    '%s still asks at each cross-project consent; a start asks nothing (owner 12-06)',
-    async (preset) => {
-      const id = await session(preset)
-      expect(await start(id)).toMatchObject({ ok: true, state: 'working' })
-      expect(w.mgr.listSessions().find((s) => s.id === id)?.pendingApproval).toBeFalsy()
-      {
-        const call = w.mgr.consents.ensureProjectAccess(id, w.target.id, { text: 'check' })
-        await w.until(() => !!w.card(id))
-        w.mgr.inputs.respondApproval(id, w.card(id)!.requestId, 'deny')
-        expect((await call).ok).toBe(false)
-      }
-    },
-  )
+    w.mgr.children.start(id, { task: 'check' })
 
   it("does not open the project-trust gate under auto: trust is the person's alone (#2643)", async () => {
-    await w.mgr.setProjectTrusted(w.caller.id, false)
+    await w.mgr.projects.registry.setProjectTrusted(w.caller.id, false)
     // Until its row is saved, a new session's preset is only in `starting` (#1638)
     w.mgr.apps.starting.set('unborn-auto', { permissionPreset: 'auto', role: 'session' })
     const refusal = `Project "${w.caller.name}" is not trusted, so attaching apps is refused — the person can trust it from the project menu. ${ASK_THE_PERSON}`
-    expect(w.mgr.projectRegistry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBe(refusal)
-    await w.mgr.setProjectTrusted(w.caller.id, true)
-    expect(w.mgr.projectRegistry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBeNull()
+    expect(w.mgr.projects.registry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBe(refusal)
+    await w.mgr.projects.registry.setProjectTrusted(w.caller.id, true)
+    expect(w.mgr.projects.registry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBeNull()
   })
 
   /*
@@ -90,34 +65,34 @@ describe('auto Centralu boundaries (#603)', () => {
       }
       return id
     }
-    const levelOf = (id: string) => w.mgr.listSessions().find((s) => s.id === id)?.level
+    const levelOf = (id: string) => w.mgr.table.listSessions().find((s) => s.id === id)?.level
 
     it('at the default 2 levels, an auto child cannot start agents, and is told why and what to do', async () => {
-      expect(w.mgr.prefs.uiPreferences().agentDepth).toBeUndefined()
+      expect(w.mgr.preferences.store.uiPreferences().agentDepth).toBeUndefined()
       const child = await chainTo(1)
       expect(levelOf(child)).toBe(2)
       expect(await start(child)).toEqual({ ok: false, error: `${atLevel(2)}. Do the work yourself, or say in your reply what is needed; the person can raise the limit.` })
-      expect(w.mgr.listSessions().filter((s) => s.askedBy === child)).toEqual([])
+      expect(w.mgr.table.listSessions().filter((s) => s.askedBy === child)).toEqual([])
       expect(w.events.filter((e) => e.type === 'approval_request')).toEqual([])
     })
 
     // Every value, each against the level right above it and the first one at it
     it.each([1, 2, 3])('at %i below the first, sessions above it start agents and the first one at it is refused', async (limit) => {
-      w.mgr.prefs.setUiPreferences({ agentDepth: limit })
+      w.mgr.preferences.store.setUiPreferences({ agentDepth: limit })
       const above = await chainTo(limit - 1)
       const r = await start(above)
       expect(r).toMatchObject({ ok: true, state: 'working' })
       const at = r.ok ? r.sessionId : ''
       expect(levelOf(at)).toBe(limit + 1)
       expect(await start(at)).toMatchObject({ ok: false, error: expect.stringContaining(atLevel(limit + 1)) })
-      expect(w.mgr.listSessions().filter((s) => s.askedBy === at)).toEqual([])
+      expect(w.mgr.table.listSessions().filter((s) => s.askedBy === at)).toEqual([])
     })
 
     // The first gate, before anything is read or asked: whether the start got as far as the tool's detection, a model check, a card or the consent `auto` opens and logs for it
     it.each(['auto', 'ask'] as const)('%s: a caller at it is refused before the tool is detected, a model checked or a card raised', async (preset) => {
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
       const parent = await session(preset)
-      const child = await w.mgr.startAgent(parent, { task: 'check' })
+      const child = await w.mgr.children.start(parent, { task: 'check' })
       if (!child.ok) throw new Error(child.error)
       const claude = w.adapters.get('claude')!
       const detect = vi.spyOn(claude, 'detect')
@@ -130,42 +105,32 @@ describe('auto Centralu boundaries (#603)', () => {
       })
       expect(detect).not.toHaveBeenCalled()
       expect(models).not.toHaveBeenCalled()
-      expect(w.mgr.listSessions().find((s) => s.id === child.sessionId)?.pendingApproval).toBeFalsy()
+      expect(w.mgr.table.listSessions().find((s) => s.id === child.sessionId)?.pendingApproval).toBeFalsy()
       expect(log.mock.calls.flat().join('\n')).not.toContain('agent_start')
     })
 
     it('archiving the middle of a chain does not let the grandchild start agents: its level outlives its parent (#897 review)', async () => {
-      w.mgr.prefs.setUiPreferences({ agentDepth: 2 })
+      w.mgr.preferences.store.setUiPreferences({ agentDepth: 2 })
       const top = await session('auto')
       const middle = await start(top)
       if (!middle.ok) throw new Error(middle.error)
       const bottom = await start(middle.sessionId)
       if (!bottom.ok) throw new Error(bottom.error)
       expect(await start(bottom.sessionId)).toMatchObject({ ok: false, error: expect.stringContaining(atLevel(3)) })
-      await w.mgr.trash.trashSession(middle.sessionId)
-      expect(w.mgr.listSessions().some((s) => s.id === middle.sessionId)).toBe(false)
+      await w.mgr.archive.trash.trashSession(middle.sessionId)
+      expect(w.mgr.table.listSessions().some((s) => s.id === middle.sessionId)).toBe(false)
       expect(levelOf(bottom.sessionId)).toBe(3)
       expect(await start(bottom.sessionId)).toMatchObject({ ok: false, error: expect.stringContaining(atLevel(3)) })
     })
 
     it('is read at each call: lowering it refuses the next start, raising it allows it again', async () => {
-      w.mgr.prefs.setUiPreferences({ agentDepth: 3 })
+      w.mgr.preferences.store.setUiPreferences({ agentDepth: 3 })
       const grandchild = await chainTo(2)
-      w.mgr.prefs.setUiPreferences({ agentDepth: 2 })
+      w.mgr.preferences.store.setUiPreferences({ agentDepth: 2 })
       expect(await start(grandchild)).toMatchObject({ ok: false, error: expect.stringContaining(AT_LIMIT) })
-      w.mgr.prefs.setUiPreferences({ agentDepth: 3 })
+      w.mgr.preferences.store.setUiPreferences({ agentDepth: 3 })
       expect(await start(grandchild)).toMatchObject({ ok: true })
     })
-  })
-
-  it('reads changes to the caller preset and never remembers an auto consent', async () => {
-    const id = await session()
-    expect(await w.mgr.consents.ensureProjectAccess(id, w.target.id, { text: 'x' })).toEqual({ ok: true })
-    await w.mgr.updateSettings(id, { permissionPreset: 'ask' })
-    const call = w.mgr.consents.ensureProjectAccess(id, w.target.id, { text: 'x' })
-    await w.until(() => !!w.card(id))
-    w.mgr.inputs.respondApproval(id, w.card(id)!.requestId, 'deny')
-    expect((await call).ok).toBe(false)
   })
 
   // #2133: a child's question to its parent (or to any other session) is delivered as mail, never given to it as a task
@@ -173,7 +138,7 @@ describe('auto Centralu boundaries (#603)', () => {
     const owner = await session()
     const child = await start(owner)
     if (!child.ok) throw new Error(child.error)
-    const sent = await w.mgr.runCentraluTool(child.sessionId, 'mail', mailInput({ action: 'send', to: 'parent', text: 'which branch?' }))
+    const sent = await w.mgr.assistantSlot.runCentraluTool(child.sessionId, 'mail', mailInput({ action: 'send', to: 'parent', text: 'which branch?' }))
     expect(sent.isError).toBeFalsy()
     expect(sent.text).not.toContain('You will be told when it ends')
     await w.until(() => handle(owner).sent.length === 1)
@@ -185,7 +150,7 @@ describe('auto Centralu boundaries (#603)', () => {
     const caller = await session(preset)
     const other = await session()
     for (const action of ['delete'] as const) {
-      expect((await w.mgr.runCentraluTool(caller, 'sessions', { action: action === 'delete' ? 'archive' : action, args: { sessionId: other } })).isError).toBe(true)
+      expect((await w.mgr.assistantSlot.runCentraluTool(caller, 'sessions', { action: action === 'delete' ? 'archive' : action, args: { sessionId: other } })).isError).toBe(true)
     }
   })
 
@@ -195,7 +160,7 @@ describe('auto Centralu boundaries (#603)', () => {
     if (!child.ok) throw new Error(child.error)
     handle(child.sessionId).answer('checked')
     for (const kind of [undefined, 'note'] as const) {
-      const sent = await w.mgr.runCentraluTool(owner, 'mail', mailInput({ action: 'send', to: child.sessionId, text: `and the docs ${kind ?? ''}`, ...(kind ? { kind } : {}) }))
+      const sent = await w.mgr.assistantSlot.runCentraluTool(owner, 'mail', mailInput({ action: 'send', to: child.sessionId, text: `and the docs ${kind ?? ''}`, ...(kind ? { kind } : {}) }))
       expect(sent.isError).toBeFalsy()
       expect(sent.text).toMatch(/^Sent to /)
     }

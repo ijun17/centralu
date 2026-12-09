@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PermissionPreset, StoredMessage } from '@cc/protocol'
-import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
+import { CENTRALU_MCP_NAME } from '../../adapters/contract/tool-contract.js'
 import type { AgentProcess, CreateSessionOpts } from '../contract.js'
 import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
 import { scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { callOrder, of, replaySpawner, type Recording } from '../frames/replay.test-helpers.js'
-import { turnAnswer } from '../../sessions/turn-answer.js'
 import { AntigravityAdapter, antigravityProfile } from './index.js'
 import { agyRecording, driven, fakeInstall, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, fakeSignIn, sentFrames, sessionOpts, tempData, turnEnded } from './agent-files.test-helpers.js'
+import { NO_GIT } from '../codex/no-git.test-helpers.js'
 
 /**
  * Antigravity's agent (1.4.3) against the spike's recorded frames (docs/plans/antigravity-adapter.md §10): the adapter is
@@ -72,7 +72,7 @@ async function open(w: ReturnType<typeof world>, preset: PermissionPreset = 'ask
 describe('Antigravity in the registry', () => {
   it('is registered for everyone: the screens for its install and sign-in exist (#59)', async () => {
     const { createAdapters } = await import('../registry.js')
-    expect(createAdapters().get('antigravity')).toBeInstanceOf(AntigravityAdapter)
+    expect(createAdapters({ git: NO_GIT }).get('antigravity')).toBeInstanceOf(AntigravityAdapter)
   })
 })
 
@@ -168,8 +168,10 @@ describe('Antigravity 1.4.3, replayed', () => {
       else if (e.type === 'message_delta') rows.push({ sessionId: 's', seq: rows.length + 1, role: 'assistant', kind: 'text', payload: { text: e.text }, ts: 0 })
       else if (e.type === 'tool_call' || e.type === 'tool_result') rows.push({ sessionId: 's', seq: rows.length + 1, role: 'system', kind: e.type, payload: e, ts: 0 })
     }
+    // A text row then the result that closes the turn: the shape turn-answer.test.ts reads as the answer (#2351)
     expect(rows.at(-1)?.kind).toBe('tool_result')
-    expect(turnAnswer(rows)).toContain('decoy_note')
+    expect(rows.at(-2)?.kind).toBe('text')
+    expect((rows.at(-2)?.payload as { text: string }).text).toContain('decoy_note')
   })
 
   it('load: a conversation opened again in a new process with session/load; its replay is not shown again', async () => {

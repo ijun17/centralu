@@ -32,7 +32,7 @@ Platforms: macOS, Linux. *Changed by #458, #428.*
 **PA3. The probe runs once per process.**
 Happened: every terminal created ran a login shell first, 1 to 4 s each (7a3149e4).
 Rule: the probe result is memoized for the life of the host.
-Guard: `host/dev-services/terminal.test.ts` "opening several in a row does not repeat the shell probe".
+Guard: `host/terminal/terminal.test.ts` "opening several in a row does not repeat the shell probe".
 Platforms: macOS, Linux.
 
 **PA4. The window finds `code` from a fixed list, not from a login shell.**
@@ -97,8 +97,8 @@ Rule: follow `"%NODE_EXE%" "%X%" %*` and `SET "X=%~dp0..."`, prefer the npm in t
 does, and run npm as Node plus `npm-cli.js`. Every command the updater runs goes through the same resolution.
 Guard: `host/tool-launch.test.ts` "npm.cmd starts npm-cli.js beside Node when the global prefix has no npm of its
 own"; `host/tool-launch.test.ts` "after `npm i -g npm`, the npm in the global prefix, as the batch file itself would
-choose"; `host/updates.test.ts` "npm runs as Node and npm-cli.js, never as a bare name or a .cmd";
-`host/updates.test.ts` "npm i -g reaches npm-cli.js with its arguments as given" (runs on Windows only).
+choose"; `host/updates/updates.test.ts` "npm runs as Node and npm-cli.js, never as a bare name or a .cmd";
+`host/updates/updates.test.ts` "npm i -g reaches npm-cli.js with its arguments as given" (runs on Windows only).
 Platforms: Windows. *Changed by #456.*
 
 **PA11. On Windows a bare name is looked up in the working directory first.**

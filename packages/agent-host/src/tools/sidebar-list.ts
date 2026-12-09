@@ -1,7 +1,7 @@
 import { oneLineText } from '@cc/protocol'
-import { trustedJsonText } from '../json-value.js'
-import { find } from '../find.js'
-import { sessionLabel, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../session-ref.js'
+import { trustedJsonText } from '../kernel/json-value.js'
+import { find } from '../kernel/find.js'
+import { sessionLabel, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../kernel/session-ref.js'
 import { noProjectNamed } from './project-texts.js'
 import { notAskedWhy } from './remote-texts.js'
 

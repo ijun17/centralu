@@ -1,14 +1,15 @@
 import { AGENT_DEPTH_MAX } from '@cc/protocol'
 import { z } from 'zod'
-import { trimmed } from '../../json-value.js'
-import type { ApprovalRuleRow, LimitValue, RuleOwners, TrustTexts } from '../../sessions/trust-flow.js'
+import { trimmed } from '../../kernel/json-value.js'
+import type { ApprovalRuleRow, LimitValue, RuleOwners, TrustTexts } from '../../projects/port.js'
 import { awayLine } from './words.js'
-import { shown } from '../../place-labels.js'
-import { sessionLabel, projectLabel, projectShortId, shortId } from '../../session-ref.js'
+import { shown } from '../../kernel/place-labels.js'
+import { sessionLabel, projectLabel, projectShortId, shortId } from '../../kernel/session-ref.js'
 import { rows } from './projects.js'
-import { addRow, tokensOf } from '../../sessions/usage-history.js'
 import type { UsageHistory, UsageHistoryRow } from '@cc/protocol'
-import { trustFlow, command } from './command.js'
+import { flowAnswer, command } from './command.js'
+import type { ToolContext } from '../context.js'
+import { DAY_MS, HOUR_MS } from '../../kernel/time-constants.js'
 
 /*
  * Limits: on agents (how deep sessions start others), the standing approval rules, and the usage history a
@@ -25,19 +26,19 @@ export const LIMITS = [
       levels: z.number().int().min(2).max(AGENT_DEPTH_MAX + 1).describe("2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level."),
     }),
     // The setting is stored as the levels below the first, as the window sets it
-    run: ({ levels }, ctx) => trustFlow({ action: 'set_limits', changes: { levels } }, ctx),
+    run: ({ levels }, ctx) => flowAnswer(ctx.trust.setLimits(ctx.sessionId, { levels }, ctx.signal)),
   }),
   command('limits', {
     name: 'list_approval_rules',
     about: 'Lists the approval rules: the standing "always allow" answers the person gave on cards, with what each allows and where.',
     args: z.object({ project: z.string().optional().describe("Only this project's rules: its name or id.") }),
-    run: ({ project }, ctx) => trustFlow({ action: 'list_rules', ...(trimmed(project) ? { project: trimmed(project) } : {}) }, ctx),
+    run: ({ project }, ctx) => flowAnswer(ctx.trust.listRules(trimmed(project))),
   }),
   command('limits', {
     name: 'remove_approval_rule',
     about: 'Removes an approval rule, so that action asks again. Acts at once. No command adds a rule: only the person\'s "always" on a card does.',
     args: z.object({ id: z.number().int().describe('The id list_approval_rules gives.') }),
-    run: ({ id }, ctx) => trustFlow({ action: 'remove_rule', id }, ctx),
+    run: ({ id }, ctx) => flowAnswer(ctx.trust.removeRule(id)),
   }),
   command('limits', {
     name: 'usage_history',
@@ -47,9 +48,10 @@ export const LIMITS = [
       by: z.enum(['session', 'project', 'model', 'tool']).optional().describe('What to group by (session by default).'),
     }),
     run: async (args, ctx) => {
-      if (!ctx.ops.usageHistory) return { text: 'This session cannot read the usage history.', isError: true }
       const days = Math.min(90, Math.max(1, Math.round(args.days !== undefined && Number.isFinite(args.days) ? args.days : 7)))
-      return { text: usageHistoryText(await ctx.ops.usageHistory({ days, by: args.by ?? 'session' }), days) }
+      const now = Date.now()
+      const history = ctx.usage.historyFor({ from: new Date(now - days * DAY_MS).toISOString(), to: new Date(now + HOUR_MS).toISOString(), groupBy: 'day', by: args.by ?? 'session' })
+      return { text: usageHistoryText(history, days, ctx.usage) }
     },
   }),
 ]
@@ -98,20 +100,20 @@ const num = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >=
  * The Assistant's `usage_history` (docs/agent-host/usage.md "Usage over time"): the top keys by tokens with their cache hit rate and
  * rebuilds, then how each limit window moved. A few lines: it is read to pace work, so it stays short.
  */
-export function usageHistoryText(h: UsageHistory, days: number): string {
+export function usageHistoryText(h: UsageHistory, days: number, sums: Pick<ToolContext['usage'], 'addRow' | 'tokensOf'>): string {
   const total = new Map<string, { name: string; row: UsageHistoryRow }>()
   for (const r of h.rows) {
     const t = total.get(r.key)
     if (!t) total.set(r.key, { name: r.name, row: { ...r, rebuildCauses: { ...r.rebuildCauses } } })
-    else addRow(t.row, r)
+    else sums.addRow(t.row, r)
   }
   const lines = [`Usage over the last ${days} day${days === 1 ? '' : 's'} on this computer, by ${h.by}:`]
-  const top = [...total.values()].sort((a, b) => tokensOf(b.row) - tokensOf(a.row)).slice(0, 15)
+  const top = [...total.values()].sort((a, b) => sums.tokensOf(b.row) - sums.tokensOf(a.row)).slice(0, 15)
   if (top.length === 0) lines.push('No requests recorded in this range.')
   for (const { name, row: r } of top) {
     const input = r.inputTokens + r.cacheReadTokens + r.cacheCreationTokens
     const hit = input > 0 ? `${Math.round((r.cacheReadTokens / input) * 100)}%` : '–'
-    lines.push(`- ${name}: ${num(tokensOf(r))} tokens (in ${num(r.inputTokens)}, cache read ${num(r.cacheReadTokens)}, cache write ${num(r.cacheCreationTokens)}, out ${r.outputTokens > 0 ? num(r.outputTokens) : 'n/a'}), cache hit ${hit}, ${r.requests} requests, ${r.rebuilds} rebuilds`)
+    lines.push(`- ${name}: ${num(sums.tokensOf(r))} tokens (in ${num(r.inputTokens)}, cache read ${num(r.cacheReadTokens)}, cache write ${num(r.cacheCreationTokens)}, out ${r.outputTokens > 0 ? num(r.outputTokens) : 'n/a'}), cache hit ${hit}, ${r.requests} requests, ${r.rebuilds} rebuilds`)
   }
   if (h.recordedSince) lines.push(`Recorded since ${h.recordedSince.slice(0, 16).replace('T', ' ')} UTC.`)
   for (const s of h.readings) {

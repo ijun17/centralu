@@ -57,7 +57,7 @@ afterEach(async () => {
   await removeTree(root)
 })
 
-/** The app's builder restates what it uses — waits until the host reads the new declaration */
+/** The app's author restates what it uses — waits until the host reads the new declaration */
 const usesBecome = async (appId: string, uses: Record<string, unknown>) => {
   const manifest = JSON.parse(readFileSync(join(dir(appId), MANIFEST_FILE), 'utf8'))
   writeFileSync(join(dir(appId), MANIFEST_FILE), JSON.stringify({ ...manifest, uses }))

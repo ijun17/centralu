@@ -20,11 +20,11 @@ describe('a send while the session wakes (#839)', () => {
   const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
   /** A session whose process went away with a conversation to wake, and a catch-up the test lets go of */
   const asleep = async () => {
-    const t = (await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
+    const t = (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
     handleOf(t).externalId = 'ext-t'
     handleOf(t).event({ type: 'message_delta', sessionId: t, role: 'assistant', text: 'Ready.' })
     handleOf(t).event({ type: 'error', sessionId: t, error: { code: 'adapter_crashed', message: 'the process exited', retryable: true } })
-    expect(w.mgr.listSessions().find((s) => s.id === t)?.live).toBe(false)
+    expect(w.mgr.table.listSessions().find((s) => s.id === t)?.live).toBe(false)
     const held = { reading: false, release: (_: HistoryMessage[]) => {} }
     Object.assign(w.adapters.get('claude')!, { readExternalHistory: () => ((held.reading = true), new Promise<HistoryMessage[]>((r) => (held.release = r))) })
     return { t, held }

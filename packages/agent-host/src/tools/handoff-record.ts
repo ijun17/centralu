@@ -1,13 +1,13 @@
 import { SUMMARY_FIRST } from '@cc/protocol'
-import { bytesText } from '../bytes-text.js'
-import type { HandoffRecordFacts, RecordBackground, RecordChild } from '../sessions/session-texts.js'
-import { trustedJsonText } from '../json-value.js'
+import { bytesText } from '../kernel/bytes-text.js'
+import type { HandoffRecordFacts, RecordBackground, RecordChild } from '../sessions/port.js'
+import { trustedJsonText } from '../kernel/json-value.js'
 import { RESULT_HEAD, collapsedLine, cutBeforePair, endingReplies, escapedLine, indent, isTool, num, resultHead, toEntries, toolLine, touchedPaths } from './handoff-entries.js'
 
 /**
- * The handoff record (#78): **a handoff with no summarizer**, and its result **is a file** (#102). The agent mode (the
- * departing agent writes its own note, #142) is blocked when the service is interrupted and is not the default since #694: the
- * session being replaced is the one least likely to summarize itself. The raw conversation is fully in our store, so this turns
+ * The handoff record (#78): **a handoff with no summarizer**, and its result **is a file** (#102). The departing agent never
+ * writes its own note (#694): the session being replaced is the one least likely to summarize itself, and it may be the one
+ * that cannot respond. The raw conversation is fully in our store, so this turns
  * it into text a successor can read, deterministically, with no LLM, into a note slot in the data folder
  * (`<data>/handoff/<project id>/<session id>.md`) of which the successor receives only the path. **What takes the space is
  * measured** (#102): tool_result 45% + tool_call 43% = 88%, what people said 8%, each row small (tool_result averages 0.6KB),

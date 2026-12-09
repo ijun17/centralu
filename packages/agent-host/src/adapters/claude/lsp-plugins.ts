@@ -2,7 +2,7 @@ import { resolveSettings, type SettingSource } from '@anthropic-ai/claude-agent-
 import { access, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isObj } from '../../json-value.js'
+import { isObj } from '../../kernel/json-value.js'
 
 /**
  * Claude Code's code intelligence, turned off for one session (#686, `CreateSessionOpts.noCodeIntelligence`).

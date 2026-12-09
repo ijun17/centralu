@@ -1,5 +1,5 @@
 import { raceTimeout } from '../timing.js'
-import { isFromTheFuture } from '../usage-clock.js'
+import { isFromTheFuture } from '../kernel/usage-clock.js'
 import type { LocalUsage } from './contract.js'
 
 /**

@@ -1,6 +1,6 @@
 
 /** Name of our MCP server attached via the bridge — elicitation acceptance judges by this name (defined in one place, #93) */
-import { CENTRALU_MCP_NAME } from '../../apps/contract.js'
+import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import type { ApprovalDecision, ApprovalDetail, ApprovalScope } from '@cc/protocol'
 import type { EventSink } from '../contract.js'
 import type { ServerRequest } from './client.js'
@@ -12,7 +12,7 @@ import { alwaysAllowKey } from '../always-allow.js'
 import { Grants, type GrantAnswer } from '../core/grants.js'
 import type { FileChange } from '../file-changes.js'
 import { turnIdOf } from './turn-reads.js'
-import { str } from '../../json-value.js'
+import { str } from '../../kernel/json-value.js'
 
 /** What the requests read of the session they belong to */
 export type RequestsHost = {

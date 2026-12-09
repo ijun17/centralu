@@ -45,7 +45,7 @@ export function isRemoteUserApp(info: ExternalAppInfo): boolean {
   return !!info.machine && info.projectId === null
 }
 
-// The `machine` an app's own calls name (runs, secrets, versions, the builder, Restart)
+// The `machine` an app's own calls name (runs, secrets, versions, Restart)
 export function userAppMachine(info: ExternalAppInfo): string | undefined {
   return isRemoteUserApp(info) ? (info.machine ?? undefined) : undefined
 }
@@ -77,8 +77,8 @@ export function appStatus(info: ExternalAppInfo, machines: MachineNames = {}): A
       return { label: 'Not trusted', reason: UNTRUSTED_REASON, runnable: false, tone: 'quiet' }
     case 'unconfirmed':
       /*
-       * An imported app waits on review (M4 E-3): new, or its `server` or `uses` changed since it was enabled. One
-       * without an import mark (#1172: the import record could not be read) may have been enabled: "Needs review".
+       * Only an older host holds an imported app for review (M4 E-3): new, or its `server` or `uses` changed since it was
+       * enabled. One without an import mark (#1172: the import record could not be read) may have been enabled: "Needs review".
        */
       return {
         label: !info.imported || info.imported.confirmedAt ? 'Needs review' : 'Not enabled',

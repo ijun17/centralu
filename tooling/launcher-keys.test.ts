@@ -19,7 +19,7 @@ import { freePort } from './free-port.js'
 import { HostServer } from '../packages/agent-host/src/transport/server.js'
 import { readCredentialFile } from '../packages/agent-host/src/lifecycle/serve-credentials.js'
 import { hostProof } from '../packages/agent-host/src/transport/host-proof.js'
-import { TEST_HOST_ENV } from '../packages/agent-host/src/updates.test-helpers.js'
+import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
 import { hostLinkKey, LINK_AUTH_MARKER, linkAddress, linkPublicKeyOf, linkTranscript, parseLinkPublicKey as hostParse, signLink } from '../packages/agent-host/src/transport/link-keys.js'
 import {
   ensureServeState,
@@ -309,7 +309,7 @@ describe('what --pair-key reports for the host on the port', () => {
 
   /** A host of this build on the folder's port: its key from the file, its credentials those the file names */
   async function newHost(d: string, port: number, key = String(readServeState(d).key)) {
-    const server = new HostServer({ port, token: key, fullCredentials: () => readCredentialFile(join(d, SERVE_STATE_FILE), (f) => readFileSync(f, 'utf8'), () => {}), onRpc: async () => ({ ok: true }) })
+    const server = new HostServer({ rights: new Map(), port, token: key, fullCredentials: () => readCredentialFile(join(d, SERVE_STATE_FILE), (f) => readFileSync(f, 'utf8'), () => {}), onRpc: async () => ({ ok: true }) })
     await server.listen()
     closers.push(() => server.close())
     return server

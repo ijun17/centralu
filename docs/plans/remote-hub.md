@@ -956,7 +956,7 @@ Option 4 of the question to the owner was taken: **keep the floor at 22.14.0, an
 
 | # | Decided | Why |
 |---|---|---|
-| 1 | The floor is `engines.node` of the npm package (`>=22.14.0`), read by the launcher (`bin/node-floor.mjs`) and, from the bundle's copy `centralu-package.json`, by the hub (`links/install.ts` `nodeFloor()`). The root and `agent-host` `engines` equal it (`tooling/engines.test.ts`) | One number; npm itself warns on an install under it |
+| 1 | The floor is `engines.node` of the npm package (`>=22.14.0`), read by the launcher (`bin/node-floor.mjs`) and, from the bundle's copy `centralu-package.json`, by the hub (`machines/install.ts` `nodeFloor()`). The root and `agent-host` `engines` equal it (`tooling/engines.test.ts`) | One number; npm itself warns on an install under it |
 | 2 | `centralu serve` and `--detach` refuse a Node below it in one sentence (the Node found, the floor, update Node or link the machine from a Centralu window) before any host starts, and download nothing | A CLI that fetches a runtime on its own is a new download path, with none of the hub's checks (§10.3) |
 | 3 | The hub switches a below-floor machine to the managed install by itself (on the connection line's `install.node`, on `node_too_old`, or on a start that exited with 3221225477 or SIGSEGV) and says so once in the row; it is tried once until the link next connects | Adding the machine was the consent (decision 7); the install is the one a person's click runs, SHA-256 checked. Looping on a host that still fails would hide the real cause |
 | 4 | Not switched, but named in a sentence with the floor: a development hub (its version is not published), a machine running a command of the person's own, a hub with no installer | There is nothing to install, or the person chose what runs there |
@@ -1104,7 +1104,7 @@ issue, the smallest, puts a dev build on the machine from one git commit, with n
 
     pnpm remote-dev <machine> --ref <commit> --repo <working copy there> [--allow-dirty]
 
-- **A maintainer's command on the hub, not an RPC** (`packages/agent-host/scripts/remote-dev.mts`, `links/remote-dev.ts`).
+- **A maintainer's command on the hub, not an RPC** (`packages/agent-host/scripts/remote-dev.mts`, `scripts/remote-dev.ts`).
   It finds the machine in the hub's store (read only: id, name or ssh target), resolves `--ref` in the hub's working
   copy to all 40 digits, and reaches the machine over the link's own ssh. Agents and linked machines gain nothing.
 - **Checked before anything stops** (`devBuild` in `remote-install.mjs`, run there on the Node `current` runs on):
@@ -1163,7 +1163,7 @@ issue, the smallest, puts a dev build on the machine from one git commit, with n
 A view is two nested frames ([apps/views.md](../apps/views.md#how-a-view-is-hosted)). The outer one is the host's proxy page at
 `http://127.0.0.1:<host port>/<secret>/views/<instance>/`; for an app that asks for its own origin, the inner one is
 `http://127.0.0.1:<that app's port>/<derived secret>/views/<instance>/view`, a port from the host's port book
-(`views/origin-ports.ts`, 20000–32767, fixed per app and never reused). A linked machine's addresses name that
+(`apps/origin-ports.ts`, 20000–32767, fixed per app and never reused). A linked machine's addresses name that
 machine's ports, which the hub's window cannot reach: the ssh forward carries the host port only, and opening one more
 forward per origin port needs either a new ssh session per app (seconds each) or OpenSSH multiplexing, which Windows'
 OpenSSH does not have and probe 4 turned down (§10.6).
@@ -1237,7 +1237,7 @@ their calls named an app by project and id alone, and would have answered for th
 ### 11.6 What was measured and tested
 
 No live link was measured for this step: the RPC through the hub is 5–22 ms at the median (§8.1), and a view load
-costs one `apps.viewDocument` within the cache window. Tested: `links/linked-views.test.ts` (two real ViewHosts with the
+costs one `apps.viewDocument` within the cache window. Tested: `apps/linked-views.test.ts` (two real ViewHosts with the
 real router and qualifier between them: the hub's door and CSP, four apps named `board` on two machines getting four
 origins, the machine's answer checked, a hub that never gave the address out serving it, away, older and unlinked
 machines), `links/router.test.ts` (each view call and the `machine` parameter), `app-home-view.test.ts`
@@ -1370,7 +1370,7 @@ and its tools stay there).
   sessions out of scope, so `host.readSession` refuses one by id as "not a session this machine shares". A read is
   capped at 200 lines and a search at 50 hits per call, five times the tools' defaults, so one call cannot ask a
   machine for its whole store.
-- **On the hub** (`links/linked-sessions.ts`, wired in `main.ts` as `useLinkedReader`). One call per machine, in
+- **On the hub** (`sessions/remote/linked-sessions.ts`, wired in `main.ts` as `useLinkedReader`). One call per machine, in
   parallel, each bounded by the link's call timeout; a list or a search waits at most 4 s for each machine (`LOOKUP_MS`,
   #984) and treats one past it as away. A machine that is away contributes its mirrored sessions with
   "not reachable right now" (list) or its name under "Not searched" (recall), and is not asked; one that predates step
@@ -1390,7 +1390,7 @@ and its tools stay there).
 
 Tested: `links/links.test.ts` (two real hosts linked: list, read at the end and around a recall hit, the machine's
 orchestrator and coordinator neither listed, found nor read, sending refused, the caps swept across 200 lines and 50
-hits, the machine away), `links/linked-sessions.test.ts` (a machine answering forged names, ids and lines, an older
+hits, the machine away), `sessions/remote/linked-sessions.test.ts` (a machine answering forged names, ids and lines, an older
 machine, `takeInTurns` at every limit). No live model read through it, and no real ssh link.
 
 ### 12.4 Step 2, as built (2026-10-12)
@@ -1425,7 +1425,7 @@ machine, `takeInTurns` at every limit). No live model read through it, and no re
 Tested: `links/links.test.ts` (two real hosts: sending with and without a report, the report once and after the turn,
 the sender's name there, a worktree manager there getting the words as an instruction, settings and their event,
 creating a session by id and by name and the refusal of a shared name, creating a project after the card, an unknown
-machine), `links/linked-sessions.test.ts` (the report's rules against a stand-in machine: waking is not an end, an
+machine), `sessions/remote/linked-sessions.test.ts` (the report's rules against a stand-in machine: waking is not an end, an
 error says so, one report, none unasked, none after a failed send), `core/approval/approval.test.ts` and
 `e2e/project-cards.spec.ts` (the card and its question naming the machine). No live model, no real ssh link.
 
@@ -1511,7 +1511,7 @@ name, `<hub>/<name>` or a qualified id, which the hub answers as `hub.askProject
   `rpc` frame from the host, answered with `res`; `call.cancel` withdraws one; protocol.md §1), never on another and
   never at an address of the hub's choosing.
 - **The allowlist** (question 1, option (a)). The hub's `RemoteClient` answers a call from the machine only through the
-  handler its link gives it (`reverseCalls`, links/reverse-calls.ts): `hub.projects` and `hub.askProject`, and anything
+  handler its link gives it (`ReverseCallTable`, links/reverse-calls.ts): `hub.projects` and `hub.askProject`, and anything
   else is "Unknown method" (but mail, #2067: `hub.mail`, `hub.mailRows` and `hub.find`, whatever the switch says;
   [linked-mail.md](linked-mail.md)). Each call is refused unless the machine's switch is on, read when the call comes. The
   machine is the link's own, never what the call says. At most 16 calls run at once; a withdrawn call or a dropped
@@ -1589,8 +1589,8 @@ projects. The answers name the machine.
   hub, each connected machine's; on a machine, each hub that offered apps (§13.6), and other machines through it
   (§13.9, PR 3). A hit reads `<project>/<app>` and names its machine.
 - **Naming one** (`app find {app}`, `app call {app}`) takes `<project>/<app>`, the project part resolved by
-  `matchProjects` (sessions/project-match.ts): a unique bare name, `<machine>/<project>`, or a qualified id; the same
-  name on two machines is refused with both listed. `resolve` (sessions/app-access.ts) splits at the last slash, so
+  `matchProjects` (projects/project-match.ts): a unique bare name, `<machine>/<project>`, or a qualified id; the same
+  name on two machines is refused with both listed. `resolve` (apps/app-access.ts) splits at the last slash, so
   `<machine>/<project>/<app>` needs no new parser. Reaching it needs no attach step: the first `find {app}` or `call`
   reaches it, and it is then one of the session's apps under its book name (`claimAttachName`, session-apps.ts).
 
@@ -1599,7 +1599,7 @@ projects. The answers name the machine.
 One path for every app, wherever it runs. On the calling session's host, `Attachment.call` (session-apps.ts l.562) runs
 as today: find, `notListed`, the schema check, `approve`. Only its last step changes: instead of
 `hub.rt.call` it calls `rtFor(ref).call(...)`, where `rtFor` picks the local `ExternalApps` or `LinkedApps` (new,
-links/linked-apps.ts) by the ref's machine. `LinkedApps` offers the five things `Attachment` and `AppAccess` read from
+apps/linked-apps.ts) by the ref's machine. `LinkedApps` offers the five things `Attachment` and `AppAccess` read from
 the runtime (`list`, `tools`, `knownTools`, `call`, `runs`; 9 uses in session-apps.ts, 4 in app-access.ts), so no
 second call path exists.
 
@@ -1607,12 +1607,12 @@ second call path exists.
   [linked-mail.md](linked-mail.md)):
   - hub to machine: `host.appCall`, withdrawn with `host.appCancel {call}` (a run outlives the call that started it, so
     `call.cancel`, which every hub-to-machine call carries since #2633, does not withdraw it);
-  - machine to hub: `hub.appCall` through `reverseCalls` (links/reverse-calls.ts), withdrawn with the existing
+  - machine to hub: `hub.appCall` through `ReverseCallTable` (links/reverse-calls.ts), withdrawn with the existing
     `call.cancel`;
   - machine to machine: to the hub, which passes it on as `host.appCall` with the caller qualified by the link it came
     on, keeping nothing, as mail does (mail/across.ts `fromMachine` l.347). This goes past §3 rule 1 the way mail
     already does (linked-mail.md §6).
-- **On the app's host**, one function (`answerLinkedAppCall`, links/linked-app-calls.ts) answers both `host.appCall`
+- **On the app's host**, one function (`answerLinkedAppCall`, apps/linked-app-calls.ts) answers both `host.appCall`
   and `hub.appCall`: it reads the app's own gates again (§13.4), then calls `ExternalApps.call(ref, tool, args,
   caller, {signal})` (runtime.ts l.431, "the single path through which an app's tool is called"). The caller is
   `{kind: 'session', sessionId: <qualified>}` with an added `elsewhere: {machine: {id, name}, sessionName}` on the
@@ -1661,7 +1661,7 @@ Each host decides only what it owns.
   allow at the stamp allows, and a trusted project's declared request runs without a card unless the lowest preset among
   the calls open into the app is `safe`. A call from elsewhere has no preset on the app's host, so it counts as `safe`
   there (`appAgentPreset`'s default): its declared requests are asked, never run unasked. Its origin session is not on
-  that host, so `askCapability` puts the question on the app's own row (sessions/host-cards.ts: `meta.has(sessionId)` is
+  that host, so `askCapability` puts the question on the app's own row (sessions/cards/host-cards.ts: `meta.has(sessionId)` is
   false for a qualified id). The rule is the design's, unchanged; only its owner moved from the desk's old gate to
   `permit`. Whether the hub's window shows the question of a machine's app is unchecked in PR 1 (§13.15).
 - **The limited credential** (#1405): the new `host.*` methods are `'link'` in `METHOD_RIGHTS`
@@ -1674,9 +1674,9 @@ Each host decides only what it owns.
 A session a hub session started on a machine (`sessions start` with `machine`) gets its parent project's apps, with no card and no
 attach step: it works for that project.
 
-- The machine knows the session was started from a hub (`started_from_hub_by:<session>`, hub-preset.ts l.38) but not
+- The machine knows the session was started from a hub (`started_from_hub_by:<session>`, `recordStartingHub` in links/starting-hub.ts) but not
   its parent. It asks that hub `hub.apps {session}`; the hub answers from its own record (`remote_agents`,
-  sessions/remote-agents.ts l.30-77: the qualified session id and its `callerId`, so the parent's project) with the
+  sessions/remote/remote-agents.ts l.30-77: the qualified session id and its `callerId`, so the parent's project) with the
   apps `givesApp` (session-apps.ts l.155-160) gives a session of that project. The asking machine is the link's, never
   a parameter, so a machine can only ask for its own sessions.
 - For such a session the parent project's app takes the name, and the app of the same id in its own checkout is not
@@ -1764,10 +1764,10 @@ reaches no board tool at all; `gh` by hand is unchecked, as it is today.
 
 ### 13.9 Code, protocol, store and pull requests
 
-**Files.** Caller side: links/linked-apps.ts (new, `LinkedApps`); sessions/session-apps.ts (`rtFor`, `refsFor` with
-the parent's apps for a started agent, `unasked`'s "own" for it); sessions/app-access.ts (`candidates` adds the linked
+**Files.** Caller side: apps/linked-apps.ts (new, `LinkedApps`); apps/session-apps.ts (`rtFor`, `refsFor` with
+the parent's apps for a started agent, `unasked`'s "own" for it); apps/app-access.ts (`candidates` adds the linked
 lists, `resolve` through `matchProjects`, `attach` of a remote app with the card naming the machine, the stored record
-with an optional `machine {id, name}`); links/linked-hubs.ts (`hub.*` calls). App side: links/linked-app-calls.ts (new,
+with an optional `machine {id, name}`); links/linked-hubs.ts (`hub.*` calls). App side: apps/linked-app-calls.ts (new,
 `answerLinkedAppCall`, used by rpc.ts and links/reverse-calls.ts); apps/external/runtime-types.ts (`AppCaller`
 `elsewhere`); apps/external/desk.ts and notices.ts (a notice to a qualified id); runtime.ts (`blocker` kind `off`).
 Nothing is deleted, and nothing is duplicated: the local and the remote call are one `Attachment` path. The documents
@@ -1816,7 +1816,7 @@ needs one step (a kind on `machine_ask_consents`); its number comes from the orc
 
 Each fails with its part disabled.
 
-- links/linked-apps.test.ts, two real hosts as links/links.test.ts: a hub session finds and attaches a machine's
+- apps/linked-apps.test.ts, two real hosts as links/links.test.ts: a hub session finds and attaches a machine's
   shared app by `<machine>/<project>/<app>` and calls it, and the machine's run row names the qualified session (fails
   without `rtFor`: the local runtime has no such app); not shared, or trust withdrawn after the list, refused by the
   machine; the machine away refused naming it, nothing ran; the link dropped mid-call; `run_status` after reconnect; a
@@ -1877,14 +1877,14 @@ Where the code differs from the design above, and why:
   so a remote app's tools are known before its first call.
 - **The name is `<machine>/<project>/<app>`** in `app find`, and `app call` reads it back; `<project>/<app>` works when
   the project name is unique across this host and its linked hosts.
-- **Notices** go through the host's `appNotice` port (`linkedNotices`, links/apps-across.ts): a notice to a qualified
+- **Notices** go through the host's `appNotice` port (`linkedNotices`, apps/apps-across.ts): a notice to a qualified
   session id is passed to that host, which delivers it only to a session whose apps include the sender now. desk.ts and
   notices.ts are unchanged.
 - **The copy is withheld because of who started the session, never because of what the hub lists** (review of PR 1).
   `LinkedApps.givingHub` is the one rule: a session whose starting hub offers apps, or is away, or was recorded as
   offering them when it started the session (`apps` on `started_from_hub_by:<session>`, so a restart before that hub
   is back keeps it), runs none of its own project's apps here. Each is given under the name it had in the session, and
-  stands for the hub's app of the same id once the hub lists it (`standIns`, sessions/linked-session-apps.ts), so the
+  stands for the hub's app of the same id once the hub lists it (`standIns`, apps/linked-session-apps.ts), so the
   agent's first `board` is the hub's board; one the hub does not list answers why and runs nothing. Only a hub that
   offers no apps gives nothing, and its agents keep their project's apps here. A user-folder app is never withheld.
   This replaced a remembered copy of the hub's last list (`hub_apps:<session>`, never released), whose emptying let the
@@ -1901,7 +1901,7 @@ Where the code differs from the design above, and why:
   while the app runs there, so it is never "on" for an app that is off (the parent's wording, #2256 review). Turning it
   off stops a running copy and announces the list; the row reads "Off" with the reason, naming the machine for a linked
   one. Turning it back on is asked under a session's credential, as trusting is (method-rights.ts); turning it off is
-  not, since it only takes reach away. It is stored as sharing is, one per-app switch (`AppFlag`, sessions/app-access.ts),
+  not, since it only takes reach away. It is stored as sharing is, one per-app switch (`AppFlag`, apps/app-access.ts),
   and drawn as sharing's is (`SwitchLine`, features/settings/AppSwitchLines.tsx).
 - **One reading of "cannot run"** (`unusableAs`, apps/external/unusable.ts) replaces the three copies of the unusable
   states in session-apps.ts, app-access.ts and linked-app-calls.ts, so `off` is refused the same way on every path, and

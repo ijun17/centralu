@@ -211,17 +211,24 @@ export function contrast(a: Rgba, b: Rgba): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-/** One sentence per break of the order on any surface; empty when it holds */
-export function urgencyBreaks(colors: Record<string, Rgba>): string[] {
-  const breaks: string[] = []
-  for (const [surfaceName, surfaceLabel] of READING_SURFACES) {
-    const surface = colors[surfaceName]
-    if (!surface) continue
-    const ground = surface[3] < 1 ? over(surface, [0, 0, 0, 1]) : surface
+/** Each reading surface's contrast with each ink of INK_ORDER, null where a colour is missing; a surface without one is left out */
+export function inkContrasts(colors: Record<string, Rgba>): { surface: (typeof READING_SURFACES)[number]; ratios: (number | null)[] }[] {
+  return READING_SURFACES.flatMap((surface) => {
+    const found = colors[surface[0]]
+    if (!found) return []
+    const ground = found[3] < 1 ? over(found, [0, 0, 0, 1]) : found
     const ratios = INK_ORDER.map(([name]) => {
       const ink = colors[name]
       return ink ? contrast(over(ink, ground), ground) : null
     })
+    return [{ surface, ratios }]
+  })
+}
+
+/** One sentence per break of the order on any surface; empty when it holds */
+export function urgencyBreaks(colors: Record<string, Rgba>): string[] {
+  const breaks: string[] = []
+  for (const { surface: [, surfaceLabel], ratios } of inkContrasts(colors)) {
     for (let i = 0; i + 1 < INK_ORDER.length; i++) {
       const [a, b] = [ratios[i], ratios[i + 1]]
       if (a == null || b == null) continue

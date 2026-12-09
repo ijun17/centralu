@@ -1,6 +1,6 @@
 import type { MailRow, MailboxRecords, RecipientRow } from '../dev-services/store/mailbox.js'
 import type { HandledWhy, ReleaseWhy } from '../dev-services/store/mail-facts.js'
-import { isPerson, parseAddress, senderKind } from './address.js'
+import { isPerson, parseAddress, senderKind } from '../kernel/address.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
 import type { ReaderMail, MailView } from './port.js'
 
@@ -71,7 +71,7 @@ export class OwedReplies {
    * `session` stopped or was archived owing replies, and each sender is told why (W19). A stop by the person or a session leaves them owed
    * (owner 12-06): the mail stays, delivered or waiting, and reaches the session when it runs again (`MailDelivery`, `mail_stopped:`); an app
    * sender, which takes no mail, is told nothing. Otherwise each is marked handled for it; an error or a usage limit also releases what it
-   * settled before it was delivered, while an archive does not, so a restored session gets what waited for it
+   * settled before it was delivered, while an archive does not
    */
   stopped(session: string, reason: StopReason): void {
     const owed = reason.why === 'person' || reason.why === 'stoppedBy'

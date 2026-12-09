@@ -3,6 +3,7 @@ import { useStore } from '../../store/store.js'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
+import { Surface } from '../../components/Surface.jsx'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
 import { ASSISTANT_DEMANDS, useRefusals } from '../project/useToolChoice.js'
@@ -48,11 +49,11 @@ export function Intro() {
             // A tool Centralu installs or signs in itself holds its action in the card; the others show the command to run.
             // One the Assistant cannot take is a plain refused card (its sign-in is in the new-session dialog)
             const managed = (t.setup?.install === 'centralu' || t.setup?.signIn === 'centralu') && refusal(t.name) === null
-            // A card whose line holds buttons of its own (Install, Sign in) is not a <button>, which may not hold one: it acts as one once it can be picked
-            const Card = managed ? 'div' : 'button'
             const pick = () => void completeIntro(t.name)
             return (
-              <Card
+              <Surface
+                // A card whose line holds buttons of its own (Install, Sign in) is not a <button>, which may not hold one: it acts as one once it can be picked
+                as={managed ? 'div' : 'button'}
                 key={t.name}
                 data-testid={`intro-card-${t.name}`}
                 {...(managed
@@ -67,17 +68,12 @@ export function Intro() {
                   : { disabled: !ok, onClick: pick })}
                 /*
                  * Not ready is dim, the convention for "not available now". A card with an action dims its words, not the
-                 * action: a dimmed Install reads as disabled.
+                 * action: a dimmed Install reads as disabled. Dimmed only before it is installed: installed and waiting for
+                 * a sign-in it is the person's next step, so not faded
                  */
-                className={`rounded-lg border px-4 py-4 text-left transition-colors ${
-                  ok
-                    ? 'border-line bg-surface-raised hover:border-line-strong'
-                    : managed
-                      ? // Dimmed only before it is installed: installed and waiting for a sign-in it is the person's next step, so not faded
-                        t.installed
-                        ? 'cursor-default border-line bg-surface-raised'
-                        : 'cursor-default border-line bg-surface-raised/40'
-                      : 'cursor-not-allowed border-line bg-surface-raised/40 opacity-40'
+                dim={!ok && !(managed && t.installed)}
+                className={`px-4 py-4 text-left transition-colors ${
+                  ok ? 'hover:border-line-strong' : managed ? 'cursor-default' : 'cursor-not-allowed opacity-40'
                 }`}
               >
                 <span className={`block text-md font-medium text-ink ${managed ? `transition-opacity duration-150 ${t.installed ? '' : 'opacity-40'}` : ''}`}>{t.label}</span>
@@ -110,7 +106,7 @@ export function Intro() {
                     )}
                   </>
                 )}
-              </Card>
+              </Surface>
             )
           })}
         </div>

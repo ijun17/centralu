@@ -16,14 +16,13 @@ const row = (machine: string | null): ExternalAppInfo => ({
 }) as ExternalAppInfo
 
 describe('the mock finds a linked machine’s user-folder app by its machine', () => {
-  it('restart, remove, setSecret and createBuilder reach the machine’s app, not this computer’s', async () => {
+  it('restart, remove and setSecret reach the machine’s app, not this computer’s', async () => {
     const mock = createMockPlatform()
     try {
       mock.setExternalApps([row(null), row('m1')])
       await expect(mock.apps.restart('notes', null, 'm1')).resolves.toBeUndefined()
       // Found (it says what the app does not declare), not "no such app"
       await expect(mock.apps.setSecret('notes', null, 'TOKEN', 'x', 'm1')).rejects.toThrow(/does not declare/)
-      await expect(mock.apps.createBuilder('notes', null, undefined, 'm1')).resolves.toMatchObject({ appId: 'notes' })
       // Naming no machine is this computer's app, which is there too
       await expect(mock.apps.restart('notes', null)).resolves.toBeUndefined()
       // An app of a machine that has none by that id is not there

@@ -24,7 +24,7 @@ describe('a model set by its full id', () => {
 
     const other = await create('opus')
     await world.rpc('agents.updateSettings', { sessionId: other.id, model: 'claude-opus-5-5' })
-    expect(world.mgr.listSessions().find((s) => s.id === other.id)?.model).toBe('claude-opus-5-5')
+    expect(world.mgr.table.listSessions().find((s) => s.id === other.id)?.model).toBe('claude-opus-5-5')
     expect(world.events.filter((e) => e.type === 'settings_changed').at(-1)).toMatchObject({ model: 'claude-opus-5-5' })
   })
 })

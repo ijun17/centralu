@@ -1,0 +1,607 @@
+import { sessionReads } from './session-reads.js'
+import { InterruptionWatch, type InterruptionWatchHost } from './interruption-watch.js'
+import { TurnContinue } from './turn-continue.js'
+import { apiAnswers } from './api-answers.js'
+import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
+import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
+import { windowCalls, type WindowRpc } from './window-rpc.js'
+import type { Later } from '../kernel/later.js'
+import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
+import { localApps, type LocalPortsHost } from './local-ports.js'
+import { wire as wireRemote, type AcrossHost, type LinkedHostHost, type RemoteAgentsHost, type SessionRemote } from './remote/index.js'
+import type { AgentTools, AppsPort, SessionsPort } from './ports.js'
+import { SessionStarts, type SessionStartsHost } from './session-start.js'
+import type { SessionsModules } from './other-modules.js'
+import { SessionEvents, type SessionEventsHost } from './session-events.js'
+import { TurnInputs, type TurnInputsHost } from './turn-inputs.js'
+import { SessionProcesses, type SessionProcessesHost } from './session-processes.js'
+import { HostTenure, type HostTenureHost } from './host-tenure.js'
+import { wire as wireContext, type CompactTexts, type SessionContext } from './context/index.js'
+import { ToolRegistry, type ToolRegistryHost } from './tool-registry.js'
+import { LaunchInputs, type LaunchInputsHost } from './launch-inputs.js'
+import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
+import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, type SessionAssistant } from './assistant/index.js'
+import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
+import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSetting } from './sleep.js'
+import { ToolSignIns } from '../tool-sign-ins.js'
+import { worktreesFolder } from '../data-dir.js'
+import type { MachineInfo, NormalizedEvent, ToolName } from '@cc/protocol'
+import { autoContinueOf, autoCompactOf } from '@cc/protocol'
+import { labelOf } from './transcript-view.js'
+import { askChange } from './change-card.js'
+import { levelsAllowed } from './levels.js'
+import type { AgentAdapter, LinkedSessions, SessionHandle, SessionReads } from '../adapters/contract.js'
+import type { Store } from '../dev-services/store.js'
+import type { UpdateResumeFolder } from '../updates/port.js'
+import type { SystemEnd } from '../lifecycle/system-end.js'
+import { wire as wireHandoff, type HandoffDeps, type SessionHandoff } from './handoff/index.js'
+import { wire as wireChildren, type ChildrenDeps, type SessionChildren } from './children/index.js'
+import { EventsOut, SessionTable, type SessionCore } from './session-core.js'
+import { SessionAccess } from './session-access.js'
+import { moduleHosts, type ModuleHosts, type ModuleHostsSource, type ModuleTexts, type ToolsHost } from './module-hosts.js'
+import { RestartPolicy, type RestartHost } from './restart-policy.js'
+import { wire as wireWorktree, type SessionWorktree, type WorktreeHost } from './worktree/index.js'
+import { wire as wireCards, type HostCardsHost, type SessionCards } from './cards/index.js'
+import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
+import { SessionRecord, type SessionRecordHost } from './session-record.js'
+import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
+import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type SessionArchive } from './archive/index.js'
+
+/**
+ * What the host plugs in where it wires the ports (design §10, the dependency turned around: plugged in as the host starts): each module's words, which the MCP
+ * module writes (tools/), and the MCP module itself over the ports. The sessions module imports neither
+ */
+type SessionsWiring<T extends AgentTools = AgentTools> = {
+  texts: { parts: Pick<SessionsParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'runStatusSpec' | 'archiveTexts'>; modules: ModuleTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
+  tools(host: ToolsHost, ports: { sessions: SessionsPort; apps: AppsPort }): T
+}
+
+/** What the sessions module is built with (docs/architecture.md §2) */
+export type SessionsDeps<T extends AgentTools = AgentTools> = SessionsWiring<T> & {
+  store: Store
+  adapters: Map<ToolName, AgentAdapter>
+  /** Where every event leaves the host, its tool record left out (#221) */
+  emit: (e: NormalizedEvent) => void
+  /**
+   * The host's own address, and the credential for one session's bridge, asked when a session starts: the port is only decided
+   * after listen(). The bridge for adapters that cannot attach to the tool in-process (Codex) comes back through this address;
+   * the credential opens only that session's bridge calls (`transport/bridge-token.ts`, #382)
+   */
+  endpoint?: (sessionId: string) => { url: string; token: string; credential?: string } | null
+  keeperOpts?: {
+    /** Root under which worktrees are created: the data folder's (`worktreesFolder`) unless a test names one */
+    worktreeRoot?: string
+    /**
+     * The data folder's list of the turns an update cut (#1618, updates/update-resume.ts): the host before this one wrote
+     * it as it stopped, and each listed session this start finds mid-turn with no process is continued once
+     * (`TurnContinue.wakeAfterUpdate`). This host writes it in turn when a linked hub stops it for an update (`stopForUpdate`)
+     */
+    updateResume?: UpdateResumeFolder
+    /**
+     * When the last host was told the system was ending, as it wrote it (lifecycle/system-end.ts, #1397): a session
+     * in a turn the host lost, or ended by `adapter_crashed` about then, stopped because of that, and says so
+     */
+    systemEnd?: SystemEnd | null
+  }
+  /** The modules built over this one's parts, read when used */
+  modules: () => SessionsModules
+  /**
+   * What the host makes after the sessions, each set once it exists (kernel/later.ts): the window's RPC as the router answers it
+   * (#1219), the linked machines' sessions (#82 phase 4, #984) and list (#1220), and the installed agent CLIs' versions (#297),
+   * whose version a process started now runs: a session carries it as its `agentVersion` until the process reports its own
+   */
+  late: {
+    window: Later<WindowRpc>
+    reader: Later<LinkedSessions>
+    machineList: Later<() => MachineInfo[]>
+    versions: Later<{ installedNow(tool: ToolName): string | null }>
+  }
+  /** `CC_SLEEP_AFTER_MS` as set: a shorter quiet period before an idle session sleeps, over the setting, for probes and tests */
+  sleepAfterMs?: string
+}
+
+/**
+ * What the sessions' own files are built from (`SessionsModule.parts`): their host types at once. Files inside sessions/ are the
+ * module's own, so they share it, as an app's files do; nothing outside sessions/ takes it (sessions/module-hosts.ts)
+ */
+export type SessionsParts = HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & ToolQueriesHost &
+  SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost
+
+/** The sessions module as the assembly and the tests reach it */
+export type SessionsModule<T extends AgentTools = AgentTools> = {
+  /** The sessions this host knows and their live processes (`SessionTable`, the core's) */
+  readonly table: SessionTable
+  /** The sessions port the MCP module calls (design §10): this computer's sessions and the linked machines' */
+  readonly sessions: SessionsPort
+  /** The compaction and the context meter (sessions/context): where agents compact, a session's own request, the context notices */
+  readonly context: SessionContext
+  /** The agent tools this host runs: the default one, labels, accounts, whether one can start now (tool-registry.ts) */
+  readonly toolRegistry: ToolRegistry
+  /** The cards the host raises in a session's approval slot, the rests they were raised in, and the remembered approvals (sessions/cards) */
+  readonly cards: SessionCards
+  /** The sidebar order of sessions and the grid's panels (session-layout.ts) */
+  readonly layout: SessionLayout
+  /** What is changed on a session: settings, name, read mark, background tasks, CLI move notices (session-settings.ts) */
+  readonly sessionSettings: SessionSettings
+  /** start_agent on this computer, and who owns a child session's work (sessions/children) */
+  readonly children: SessionChildren
+  /**
+   * The linked machines' sessions (sessions/remote): a linked machine's events and what a hub reads of this host (linkedHost), the
+   * children start_agent starts there (remoteAgents), the sessions port across them, and the reader the assembly makes
+   */
+  readonly remote: SessionRemote
+  /** The handoff: the window's and the Assistant's, its note, and the move of the original's children and apps (sessions/handoff) */
+  readonly handoffs: SessionHandoff
+  /** A stopped turn waiting for its cause to clear to be continued: an overloaded provider, the network, a usage limit (turn-continue.ts, #1693, #1415) */
+  readonly turnContinue: TurnContinue
+  /** What a session's process was started with, kept for the next host, and the restart a change needs (launch-records.ts) */
+  readonly launches: LaunchRecords
+  /** Whether worktree branches have landed on their trunk, by git or by their PR (merge-checks.ts) */
+  readonly merges: MergeChecks
+  /** The external app runtime as the sessions meet it: attached apps, on-demand access, the broker (session-app-wiring.ts) */
+  readonly apps: SessionAppWiring
+  /** The tools a session receives: its profile, its bundle, the reader's set (session-tools.ts) */
+  readonly tools: T
+  /** The conversations a tool keeps on its own side: listing, holders, import and catch-up (external-conversations.ts) */
+  readonly externals: ExternalConversations
+  /** What a session's events leave in the store: streamed messages, rows, images (session-record.ts) */
+  readonly record: SessionRecord
+  /** What the host asks a tool outside a turn: commands, usage, models (tool-queries.ts) */
+  readonly toolQueries: ToolQueries
+  /** The session archive, the purge and the person's star, and the Assistant's archive and housekeeping commands (sessions/archive) */
+  readonly archive: SessionArchive
+  /** A worktree session's worktree and its recovery snapshots (sessions/worktree) */
+  readonly worktree: SessionWorktree
+  /** A session's process brought up, for a new session or a wake, and what it launches with (session-start.ts) */
+  readonly starts: SessionStarts
+  /** What a session's tool says, received and settled, and what goes into its conversation (session-events.ts) */
+  readonly events: SessionEvents
+  /** What goes into a session's turn from outside its tool: messages, approvals, answers, a Stop, and the waits on a turn (turn-inputs.ts) */
+  readonly inputs: TurnInputs
+  /** A session's process: woken, switched, put to sleep, restarted, and whether it is idle (session-processes.ts) */
+  readonly processes: SessionProcesses
+  /** What this host takes over at its start and how it lets the sessions go: a quit, a handover, an update's stop (host-tenure.ts) */
+  readonly tenure: HostTenure
+  /** The Assistant: its making, its proposals and skills, the bridge's door to its tools (assistant-slot.ts) */
+  readonly assistantSlot: SessionAssistant
+  /** Idle sessions put to sleep (#568, sleep.ts); its clock starts once the host is ready (`start`) */
+  readonly sleeper: SessionSleeper
+  /** A tool a turn found signed out, told to every window at once (tool-sign-ins.ts) */
+  readonly signIns: ToolSignIns
+  /** Hears every event the sessions emit, after it leaves the host: moving idle sessions to a newly installed agent CLI (#297) does */
+  hear(listener: (e: NormalizedEvent) => void): void
+  /** What each module built over the sessions is handed: only what its host type names (module-hosts.ts) */
+  readonly hosts: ModuleHosts
+  /** The sessions' own wiring: what their parts reach of each other, read by the tests that look inside */
+  readonly parts: SessionsParts
+  /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */
+  sessionReads(callerId: string, hubView?: boolean): SessionReads
+}
+
+/**
+ * Session lifecycle plus persistence, built once for the host (docs/architecture.md §2). Adapters hold no state
+ * (docs/agent-host/adapters/contract.md), so all state tracking and storage happens here.
+ */
+export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModule<T> {
+  const { store, adapters, modules } = deps
+  const keeperOpts = deps.keeperOpts ?? {}
+  const out = new EventsOut(deps.emit)
+  const { emit } = out
+  const worktreeRoot = keeperOpts.worktreeRoot ?? worktreesFolder()
+  const table = new SessionTable()
+  const { handles, meta } = table
+  /**
+   * What the sessions' own files are built from (#428), one object for all of them, and the sessions' objects that
+   * `moduleHosts` gives the other modules' hosts. Each own file's host type (`HandoffFlowHost`, `HostCardsHost`, `RemoteAgentsHost`, …)
+   * picks what it may use; this is the one place that says how each name reaches the sessions. Its fields are getters or calls, read when used and never kept: what they read is made below
+   */
+  const parts: SessionsParts & ModuleHostsSource = {
+    get adapters() {
+      return adapters
+    },
+    interrupt: (id) => inputs.interrupt(id),
+    compactEvent: (e, ended) => context.observe(e, ended),
+    applyStateHint: (...a) => events.applyStateHint(...a),
+    get appsHub() {
+      return apps.appsHub
+    },
+    get apps() {
+      return apps
+    },
+    askHost: (...a) => cards.hostCards.askHost(...a),
+    askChange: (card) => askChange(cards.hostCards, card),
+    levelsAllowed,
+    isAppAgentSession: (m) => apps.isAppAgentSession(m),
+    presetAsks: (...a) => access.presetAsks(...a),
+    backgroundTasksKey: (...a) => launches.backgroundTasksKey(...a),
+    usageFor: (...a) => toolQueries.usageFor(...a),
+    get modelWindows() {
+      return context.modelWindows
+    },
+    get context() {
+      return context
+    },
+    get approvalRules() {
+      return cards.approvalRules
+    },
+    get starts() {
+      return starts
+    },
+    get inputs() {
+      return inputs
+    },
+    refuseWhileLettingGo: () => tenure.refuseWhileLettingGo(),
+    get cardRests() {
+      return cards.cardRests
+    },
+    joinsRunningTurn: (sessionId) => {
+      const tool = meta.get(sessionId)?.tool
+      return tool !== undefined && adapters.get(tool)?.capabilities.midTurnInput === true
+    },
+    contextAtRequest: (sessionId) => {
+      const tool = meta.get(sessionId)?.tool
+      return tool !== undefined && adapters.get(tool)?.contextAtRequest === true
+    },
+    get children() {
+      return children.children
+    },
+    userAppFolders: () => {
+      const rt = apps.appsHub?.rt
+      return rt ? Object.keys(store.adoption.adopted()).map((appId) => rt.userAppDir(appId)) : []
+    },
+    get lettingGo() {
+      return tenure.lettingGo()
+    },
+    get closing() {
+      return tenure.disposing
+    },
+    createSession: (...a) => starts.createSession(...a),
+    cwdFor: (...a) => access.cwdFor(...a),
+    defaultToolFor: (...a) => toolRegistry.defaultToolFor(...a),
+    get remoteAgents() {
+      return remote.remoteAgents
+    },
+    get disposing() {
+      return tenure.disposing
+    },
+    get emit() {
+      return emit
+    },
+    get endpoint() {
+      return deps.endpoint
+    },
+    exportHandoffRecord: (...a) => handoffs.handoffNotes.exportHandoffRecord(...a),
+    get events() {
+      return events
+    },
+    get externals() {
+      return externals
+    },
+    firstTool: (...a) => toolRegistry.firstTool(...a),
+    forgetCommits: (...a) => events.forgetCommits(...a),
+    handoffNoteBytes: (...a) => handoffs.noteBytes(...a),
+    writeHandoffNote: (...a) => handoffs.writeNote(...a),
+    handleSink: () => processes.handleSink(),
+    get processes() {
+      return processes
+    },
+    get merges() {
+      return merges
+    },
+    get selfCompaction() {
+      return context.selfCompaction
+    },
+    stopSelfCompaction: () => context.stop(),
+    get handles() {
+      return handles
+    },
+    putHandle: table.putHandle,
+    dropHandle: table.dropHandle,
+    handoffHeir: (...a) => handoffs.handoffNotes.handoffHeir(...a),
+    get handoffChildren() {
+      return handoffs.handoffChildren
+    },
+    get handoffNotes() {
+      return handoffs.handoffNotes
+    },
+    get hostCards() {
+      return cards.hostCards
+    },
+    get interruptions() {
+      return interruptions
+    },
+    get turnContinue() {
+      return turnContinue
+    },
+    get keeperOpts() {
+      return keeperOpts
+    },
+    get launches() {
+      return launches
+    },
+    get leaving() {
+      return processes.leaving
+    },
+    get linkedReader() {
+      return deps.late.reader.peek() ?? null
+    },
+    listCommands: (...a) => toolQueries.listCommands(...a),
+    listSessions: (...a) => table.listSessions(...a),
+    migrateApprovedMcpServers: (...a) => assistantSlot.proposals.migrateApprovedMcpServers(...a),
+    get meta() {
+      return meta
+    },
+    putSession: table.putSession,
+    writeSession: table.writeSession,
+    dropSession: table.dropSession,
+    orderSessions: table.orderSessions,
+    refreshLaunchSettings: (...a) => launches.refreshLaunchSettings(...a),
+    appSessionMoved: (sessionId, projectId) => apps.appsHub?.sessionMoved(sessionId, projectId),
+    appNamesMoved: () => {
+      apps.appAccess?.reload()
+      apps.appsHub?.reloadNames()
+    },
+    trashWithProject: (sessionId) => archive.trash.trashWithProject(sessionId),
+    forgetProjectApps: (projectId) => apps.appsHub?.rt.forgetProject(projectId),
+    get trash() {
+      return archive.trash
+    },
+    modelsWithin: (...a) => toolQueries.modelsWithin(...a),
+    listModels: (...a) => toolQueries.listModels(...a),
+    moveChildren: (...a) => handoffs.handoffChildren.moveChildren(...a),
+    notBeingRemoved: (...a) => access.notBeingRemoved(...a),
+    observeCommit: (...a) => events.observeCommit(...a),
+    openSession: (...a) => access.openSession(...a),
+    assistantMemory: (...a) => launchInputs.assistantMemory(...a),
+    seat: () => seat,
+    sessionReads: (callerId, hubView) => module.sessionReads(callerId, hubView),
+    archive: (_callerId, sessionId) => archive.archive(sessionId),
+    startAgent: (...a) => children.start(...a),
+    onEvent: (e: NormalizedEvent, from?: SessionHandle | null) => events.onEvent(e, from),
+    get proposals() {
+      return assistantSlot.proposals
+    },
+    get prCheckedAt() {
+      return merges.prCheckedAt
+    },
+    get record() {
+      return record
+    },
+    get recoveryRepair() {
+      return worktree.repaired
+    },
+    get worktree() {
+      return worktree
+    },
+    get assistantSlot() {
+      return assistantSlot
+    },
+    rememberBackgroundTasks: (...a) => launches.rememberBackgroundTasks(...a),
+    rename: (...a) => sessionSettings.rename(...a),
+    requireHandle: (...a) => table.requireHandle(...a),
+    get restartPolicy() {
+      return restartPolicy
+    },
+    restartSession: (...a) => processes.restartSession(...a),
+    resumeSession: (...a) => processes.resumeSession(...a),
+    get resuming() {
+      return processes.resuming
+    },
+    get running() {
+      return processes.running
+    },
+    sessionsInside: (...a) => access.sessionsInside(...a),
+    sessionOf: (...a) => table.sessionOf(...a),
+    setStarred: (...a) => archive.star(...a),
+    settingFilesFor: (...a) => launchInputs.settingFilesFor(...a),
+    settleState: (...a) => events.settleState(...a),
+    linkedChild: (sessionId) => remote.remoteAgents.named(sessionId),
+    assistantSkills: () => launchInputs.assistantSkills(),
+    stopWatchingReconnect: (...a) => interruptions.stopWatchingReconnect(...a),
+    get store() {
+      return store
+    },
+    sweepOrphanHandoffNotes: (...a) => handoffs.handoffNotes.sweepOrphanHandoffNotes(...a),
+    ...deps.texts.parts,
+    roleOf: (...a) => tools.roleOf(...a),
+    toolLabel: (...a) => toolRegistry.toolLabel(...a),
+    get tools() {
+      return tools
+    },
+    nameOf: (id) => {
+      const m = meta.get(id)
+      return m ? labelOf(store.messages, m) : id
+    },
+    toolProblem: (...a) => toolRegistry.toolProblem(...a),
+    refusal: (...a) => toolRegistry.refusal(...a),
+    archiveBusy: (...a) => archive.trash.archiveBusy(...a),
+    get trashing() {
+      return archive.trash.trashing
+    },
+    turnRunning: (...a) => inputs.turnRunning(...a),
+    get turnObservers() {
+      return inputs.turnObservers
+    },
+    untilWakeWithdrawn: (...a) => processes.untilWakeWithdrawn(...a),
+    machineList: () => deps.late.machineList.peek()?.() ?? [],
+    seatTarget: (...a) => assistantSlot.target(...a),
+    get handoffs() {
+      return handoffs
+    },
+    get archiveCommands() {
+      return archive.trashFlow
+    },
+    get housekeeping() {
+      return archive.housekeepingFlow
+    },
+    window: () => {
+      const rpc = deps.late.window.peek()
+      return rpc ? windowCalls(rpc) : null
+    },
+    updateSettings: (...a) => sessionSettings.updateSettings(...a),
+    versionHint: (tool) => deps.late.versions.peek()?.installedNow(tool) ?? null,
+    get worktreeRoot() {
+      return worktreeRoot
+    },
+    get worktrees() {
+      return worktree.worktrees
+    },
+    stageWorktreeRecoveryRemoval: (...a) => worktree.stageWorktreeRecoveryRemoval(...a),
+    worktreeRecoveryBytes: (...a) => worktree.worktreeRecoveryBytes(...a),
+    get layout() {
+      return layout
+    },
+  }
+
+  const hosts = moduleHosts(parts, deps.texts.modules)
+  const tenure = new HostTenure(parts, modules)
+  const toolRegistry = new ToolRegistry(parts, modules)
+  const launchInputs = new LaunchInputs(parts, modules)
+  const layout = new SessionLayout(parts)
+  const remote = wireRemote({ host: parts, modules })
+  const sessionSettings = new SessionSettings(parts, modules)
+  const cards = wireCards({ host: parts })
+  const children = wireChildren({ host: parts, modules })
+  const handoffs = wireHandoff({ host: parts, modules })
+  const sessions = remote.across({ reader: () => deps.late.reader.peek() ?? null, sessionTexts: deps.texts.parts.sessionTexts, noLinks: deps.texts.parts.remoteTexts.noLinks, address: (id) => modules().mail.view.addressOf(id) })
+  const tools = deps.tools(hosts.tools, { sessions, apps: localApps(parts, modules) })
+  const apps = new SessionAppWiring(parts, modules)
+  const access = new SessionAccess({
+    store,
+    meta,
+    cwdOf: (projectId) => modules().projects.registry.cwdOf(projectId),
+    cleanupBlocks: (sessionId) => worktree.worktrees.worktreeCleanupBlocks(sessionId),
+    sessionOf: (sessionId) => table.sessionOf(sessionId),
+    starting: apps.starting,
+  })
+  const merges = new MergeChecks(parts, modules)
+  const launches = new LaunchRecords(parts, modules)
+  const interruptions = new InterruptionWatch(parts)
+  const context = wireContext({
+    settings: store.settings,
+    texts: deps.texts.compact,
+    setting: () => autoCompactOf(modules().preferences.store.uiPreferences()),
+    compaction: {
+      sessions: () => table.listSessions(),
+      session: (id) => meta.get(id),
+      idle: (id) => processes.sessionIdle(id),
+      running: (id) => table.isLive(id),
+      ready: (id) => modules().mail.view.takesTurn(id),
+      handle: (id) => handles.get(id),
+      adapter: (tool) => adapters.get(tool),
+      send: (id, text) => events.sendCompact(id, text),
+      // An ordinary turn of the session's own, in Centralu's channel with no user row; a session with no process is woken for it
+      sendThen: (id, text, line, label) =>
+        events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => tenure.disposing, atRest: () => modules().mail.view.takesTurn(id) }),
+      mailWaiting: (id) => modules().mail.view.hooks.peek()?.waiting?.(id) ?? false,
+      warnCycles: (id, count) => modules().mail.view.hooks.peek()?.compactCycles?.(id, count),
+      note: (e) => events.onEvent(e),
+    },
+    nudges: {
+      session: (id) => meta.get(id),
+      // Every session has the sessions tool, whose compact action this nudges toward
+      hasCompactTool: (id) => modules().mail.view.canReadMail(id),
+    },
+  })
+  const externals = new ExternalConversations(parts, modules)
+  const record = new SessionRecord(parts, modules)
+  const toolQueries = new ToolQueries(parts, modules)
+  const archive = wireArchive({ host: parts, modules, housekeepingTexts: deps.texts.housekeeping })
+  const restartPolicy = new RestartPolicy(parts)
+  const worktree = wireWorktree({ host: parts, modules })
+  const starts = new SessionStarts(parts, modules)
+  const events = new SessionEvents(parts, modules)
+  const inputs = new TurnInputs(parts)
+  const processes = new SessionProcesses(parts, modules)
+  /*
+   * Idle sessions go to sleep (#568, sleep.ts): after 15 minutes by default ("Put idle sessions to sleep after", saved as
+   * `agents.sleepAfterMinutes`, `off` for never). Every session event is heard: a session that said anything is not quiet
+   */
+  const SLEEP_AFTER_KEY = 'agents.sleepAfterMinutes'
+  const sleeper = new SessionSleeper({
+    sessions: table,
+    processes,
+    canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep,
+    readAfterMinutes: () => parseSleepSetting(store.settings.appSetting(SLEEP_AFTER_KEY)),
+    writeAfterMinutes: (minutes) => store.settings.setAppSetting(SLEEP_AFTER_KEY, storedSleepSetting(minutes)),
+    overrideMs: sleepOverrideFrom(deps.sleepAfterMs),
+  })
+  // A turn that found its tool signed out tells every window's tool line at once (tool-sign-ins.ts)
+  const signIns = new ToolSignIns(deps.emit, (sessionId) => table.sessionInfo(sessionId)?.tool)
+  out.hear((e) => sleeper.observe(e))
+  out.hear((e) => signIns.observe(e))
+  const turnContinue = new TurnContinue({
+    get updates() {
+      return modules().updates
+    },
+    texts: deps.texts.parts.sessionTexts,
+    meta,
+    writeSession: table.writeSession,
+    leaving: () => tenure.disposing,
+    compactTurn: (id) => context.selfCompaction.compactTurn(id),
+    running: (id) => table.isLive(id),
+    settings: () => autoContinueOf(modules().preferences.store.uiPreferences()),
+    reachable: async (tool) => {
+      const url = await adapters.get(tool)?.apiUrl?.()
+      return url ? apiAnswers(url) : true
+    },
+    note: (e) => events.onEvent(e),
+    changed: (m) => {
+      store.sessions.upsertSession(m)
+      emit({ type: 'interruption', sessionId: m.id, interruption: m.interruption ?? null })
+    },
+    updateStep: (cut, step, err) => tenure.updateStep(cut, step, err),
+    deliverMail: (...a) => events.deliverMail(...a),
+    leavingForUpdate: () => tenure.leavingForUpdate(),
+    notAtRest: (err) => err instanceof modules().mail.MailNotAtRest,
+  })
+  const assistantSlot = wireAssistant({ host: parts, modules })
+
+  /** What the Centralu tools reach of the sessions (#428); the other modules' members are read when a tool runs, as `modules` is filled after the sessions are built */
+  const seat: AssistantSeatHost = {
+    store,
+    meta,
+    projectTrusted: (...a) => modules().projects.registry.projectTrusted(...a),
+    sessionTexts: deps.texts.parts.sessionTexts,
+    get projects() {
+      return modules().projects
+    },
+    linkedReader: () => deps.late.reader.peek() ?? null,
+  }
+
+  const module: SessionsModule<T> = {
+    table,
+    sessions,
+    context,
+    toolRegistry,
+    cards,
+    layout,
+    sessionSettings,
+    children,
+    remote,
+    handoffs,
+    turnContinue,
+    launches,
+    merges,
+    apps,
+    tools,
+    externals,
+    record,
+    toolQueries,
+    archive,
+    worktree,
+    starts,
+    events,
+    inputs,
+    processes,
+    tenure,
+    assistantSlot,
+    sleeper,
+    signIns,
+    hear: (listener) => out.hear(listener),
+    hosts,
+    parts,
+    sessionReads: (callerId, hubView) => sessionReads(seat, callerId, hubView),
+  }
+  return module
+}

@@ -1,9 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { parseAppLink } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import { PlatformProvider, useCapability } from './PlatformProvider.jsx'
 import { useNavShortcut, useShortcut } from './shortcut.js'
-import { isTextEntry, letterOf, navButtonOf, navKeyOf } from './keys.js'
+import { letterOf, navButtonOf, navKeyOf } from './keys.js'
 import { isForeground } from './foreground.js'
 import { Gust } from './Gust.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
@@ -26,7 +25,6 @@ import { ProjectView } from '../features/project/ProjectView.jsx'
 import { Inbox } from '../features/inbox/Inbox.jsx'
 import { Intro } from '../features/onboarding/Intro.jsx'
 import { CommandPalette } from '../features/palette/CommandPalette.jsx'
-import { ImportAppDialog } from '../features/app-share/ImportAppDialog.jsx'
 import { UpdateLine } from '../features/settings/UpdateLine.jsx'
 import { useAutoApplyUpdate } from '../features/settings/apply-update.js'
 import { Notices } from '../features/notices/Notices.jsx'
@@ -61,17 +59,6 @@ export function App({
   useEffect(() => {
     void attach(platform)
   }, [platform, attach])
-
-  // `centralu://app?url=…`: the import dialog reads nothing until Review, as someone else made the link
-  useEffect(
-    () =>
-      platform.system.onAppLink((link) => {
-        const parsed = parseAppLink(link)
-        if (parsed.ok) useStore.getState().openImport(parsed.source, true)
-        else useStore.getState().setToast(`Ignored a link Centralu cannot open: ${parsed.error}`)
-      }),
-    [platform],
-  )
 
   // Held until the host's preferences arrive: the store's defaults would replace the cached theme with a dark flash
   const themeMode = useStore((s) => s.prefs.themeMode)
@@ -192,7 +179,6 @@ export function App({
           <OnceOpened open={settingsOpen}>
             <Settings />
           </OnceOpened>
-          <ImportAppDialog />
           <Gust />
           <KeptDraftCard />
           <Toast />
@@ -406,7 +392,6 @@ function GlobalKeys() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = isTextEntry(e.target)
       const letter = letterOf(e)
       const mod = e.metaKey || e.ctrlKey
       // A dialog keeps the keyboard (#842 item 1); the open palette lets only ⌘K, which closes it, through
@@ -454,7 +439,6 @@ function GlobalKeys() {
         }
         return
       }
-      if (!typing && e.key === 'Escape') toggleInbox(false)
     }
     // The global shortcut (⌘⇧A pressed outside the app) comes in through the same action
     const onExternalNext = openNextWaiting

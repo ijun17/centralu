@@ -41,8 +41,8 @@ its resident budget has no room, and `keeper.sock` hands out only the limited cr
 linked machine's session is refused on the hub and never relayed; the machine does not judge again, since it cannot tell
 a relayed call's origin.
 
-**What it may call** (`transport/method-rights.ts`, keyed by every RPC method with no default, so a method added to the
-protocol does not compile until someone classifies it, and a test compares its keys with the protocol's):
+**What it may call** (each method's declaration, `rpc/declare.ts`, with no default, judged by `transport/method-rights.ts`;
+a test holds the declarations to the protocol's methods, so a method added to the protocol fails it until someone classifies it):
 
 | Class | With the limited credential | Which methods |
 |---|---|---|
@@ -52,10 +52,9 @@ protocol does not compile until someone classifies it, and a test compares its k
 | link | refused | a hub's `host.*` calls (`host.stop` and `host.activity` are everyday: stopping is what `kill` does) |
 | bridge | refused | `assistant.tool(s)` (`orchestrator.tool(s)` until #2532, `apps.sessionTools`, `apps.sessionCall` until #2231): through them a caller would act as an `auto` session, whose own cards are skipped |
 
-The full list, method by method, is [generated/method-rights.md](../generated/method-rights.md), written from the table by
+The full list, method by method, is [generated/method-rights.md](../generated/method-rights.md), written from the declarations by
 `pnpm docs:rights` and checked by a test. A method whose answer depends on its parameters reads them as sent, before they
-are parsed, and asks when it cannot read them. One reads the host's state too, through `RightsHost`, which main.ts
-gives the server (a server given none asks): `machines.update` runs without a card when the hub's automatic updates are
+are parsed, and asks when it cannot read them. One reads the host's state too, through `RightsHost`, which the window's door (`rpc/host-runtime.ts`) gives the server (a server given none asks): `machines.update` runs without a card when the hub's automatic updates are
 on, `when` is `idle` or absent, and the machine runs an older release of the hub's channel that the update brings to the
 hub's own version (#1508, owner 2026-10-24; `LinkedMachine.followsHub`, the one place the condition lives, which the
 Assistant's `install_machine` reads too). The person already chose that with "Automatic updates", which brings the
@@ -73,8 +72,7 @@ server given no state, asks. Turning the setting on stays an ask. The rule for `
 restore, widens what agents, apps or machines may do without the person, or brings in code that later runs unasked;
 and everything the Centralu tools card in every preset is `asks` too. A test reads the Assistant's flows
 (`sessions/*-flow.ts`) and fails when a window method they call after their card (in the same block) is everyday here,
-unless it is a read made again after Allow; a card raised only in some branches (restoring a session whose project was
-deleted) is not seen by it. A refusal is `ok: false` with
+unless it is a read made again after Allow; a card raised only in some branches is not seen by it. A refusal is `ok: false` with
 `data: { refused: 'rights', rights }` and a line in the host's log naming the method; the socket stays open.
 
 **The card for a limited call** (`host-requests.ts`, slice 3). An `asks` call is held, and the host raises a

@@ -7,6 +7,7 @@ import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, hasCentraluBridge, recordedSkil
 import { codexCodec, loadRecording, newestVersion, recordedFolders, replaySpawner, type FrameCodec, type Recording, type ReplayPeer } from './replay.test-helpers.js'
 import { notingCentraluTools } from './fakes.test-helpers.js'
 import { scenariosFor } from './scenarios.test-helpers.js'
+import { NO_GIT } from '../codex/no-git.test-helpers.js'
 
 /**
  * A recorded session as the agent of a running host (#1498, step 2): the real adapter, started on a session as it is for a
@@ -59,7 +60,7 @@ export const REPLAYED: readonly ReplayedTool[] = [
     tool: 'codex',
     recordings: CODEX_RECORDINGS,
     model: CODEX_REPLAY_SESSION.model,
-    adapter: () => new CodexAdapter(),
+    adapter: () => new CodexAdapter({ git: NO_GIT }),
     // A recording of Centralu's tools was made through a host: its thread's config holds that host's bridge address and credential, its trust list for the machine's folders and its auto-compaction limit, and its instructions the tools' words of that build. None of them is the replay's, so they are not compared; the rest of the config is
     codec: (cwd, recording) =>
       codexCodec(cwd, {

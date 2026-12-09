@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { APP_VERSION, PROTOCOL_VERSION, SHOWS_HOST_REQUESTS, type NormalizedEvent, type ProjectInfo } from '@cc/protocol'
 import { Store } from './dev-services/store.js'
-import { HostSessionManager } from './host-session-manager.js'
+import { testHost } from './test-host.js'
 import { scriptedAdapters } from './links/scripted-agent.test-helpers.js'
-import { createRpcHandler } from './rpc.js'
+import { METHOD_RIGHTS, createRpcHandler } from './rpc.js'
 import { HostServer } from './transport/server.js'
 import { eventually } from '../../../tooling/test-timing.js'
 
@@ -25,8 +25,9 @@ afterEach(async () => {
 async function host() {
   const store = new Store()
   const adapters = scriptedAdapters()
-  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
   const server: HostServer = new HostServer({
+    rights: METHOD_RIGHTS,
     port: 0,
     token: TOKEN,
     onRpc: createRpcHandler(mgr, adapters, {}),
@@ -39,7 +40,7 @@ async function host() {
   })
   const dir = mkdtempSync(join(tmpdir(), 'cc-settings-events-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
-  const project = await mgr.projectCreation.addProject(dir)
+  const project = await mgr.projects.creation.addProject(dir)
   return { port, project }
 }
 

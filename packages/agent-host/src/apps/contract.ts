@@ -1,36 +1,5 @@
-import { RESERVED_NAME_PREFIX, appIdProblemText, newAppIdProblem, serverNameProblem } from '@cc/protocol'
-
-/*
- * The host's tool contract (#97): what a session's tools are and who called one. It sits under the adapters, the Centralu tools
- * and the app runtime that all stand on it, so no caller of it owns the definition.
- */
-
-/** A session's role in the role table (tools/roles.ts): the Assistant's, or every other session's */
-export type RoleName = 'assistant' | 'session'
-
-/**
- * Where a session stands, which its sessions tool's description tells it (docs/agent-host/tool-profiles.md "Levels"): its
- * level (null when it cannot be read), how many levels the person allows, and whether an app started it
- */
-export type Standing = { level: number | null; levels: number; byApp: boolean }
-
-/**
- * What a Centralu tool answers. `content` and `structuredContent` carry an app's own result through the `app` tool (#2231),
- * as the app gave it, so the agent reads it as it read an app tool's result before; `text` is its text blocks joined
- */
-export type ToolOutput = { text: string; isError?: boolean; content?: unknown[]; structuredContent?: Record<string, unknown> }
-
-/**
- * The name of the Assistant MCP server: both the name shown on screen and the key trust is checked against (a tool call card
- * shows `mcp__centralu__sessions`; the claude adapter's approval exception and codex's elicitation acceptance judge trust
- * by this same name). It lives once, here, because the manager has to validate a proposed server name and cannot import an
- * adapter (that drags its SDK along), and a fix to one of two copies of the key would be an accident waiting to happen (#93).
- * It sits in the app contract because an external app's id follows the same rule (the server attached to a session is
- * `app-<id>`) and the app runtime cannot import the sessions layer (M4 A-1, #97). The value and its validation are in
- * `app-id.ts` in `@cc/protocol` (M4 C-1), where the "new app" dialog can reach them; this file adds the host's name and the
- * reason text an agent or a log reads.
- */
-export const CENTRALU_MCP_NAME = RESERVED_NAME_PREFIX
+import { appIdProblemText, newAppIdProblem, serverNameProblem } from '@cc/protocol'
+import { CENTRALU_MCP_NAME } from '../adapters/contract/tool-contract.js'
 
 /**
  * Whether a proposed MCP server name is safe to use (#93): a reason a person can read if it is not, or null. **Blocked where

@@ -26,7 +26,7 @@ export type LayersSlice = {
   inboxOpen: boolean
   toast: string | null
   /**
-   * The one action a toast carries (#1512), e.g. "Undo" on an archive. A toast said without an action clears it
+   * The one action a toast carries (#1512), e.g. "Undo" on an app version restore. A toast said without an action clears it
    * (`stampToasts`), so a later failure never shows an old Undo.
    */
   toastAction: ToastAction | null

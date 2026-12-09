@@ -53,38 +53,14 @@ same files under the same or a lower preset), but it multiplies what runs. The r
   task is answered, once, in the report.
 - **Not from an untrusted project** (#382's rule).
 
-**Worktree deletion** (#608, owner 2026-10-13) does not require a clean worktree or merge proof in any preset.
-Same-project scope, the preset's ownership rules and the refusal for working children remain. Sends and resumes
-are blocked during cleanup; disposal
-must complete before snapshotting or removing the worktree. Patches preserve tracked and non-ignored untracked
-files (binary bytes and staged changes included); full git bundles keep the union of HEAD and the stored branch not reachable from the local trunk.
-A switched or detached HEAD does not drop the stored branch. Submodule HEAD/local branches and gitlink
-targets from the index, HEAD tree, and every unmerged superproject commit are bundled when locally
-available and absent from remote refs, even after submodule HEAD moves away. Batch object checks
-skip unfetched targets without lazy-fetching (`GIT_NO_LAZY_FETCH=1`); an empty `GIT_ALLOW_PROTOCOL`
-also blocks transport access on older Git. Historical `.gitmodules` names preserve targets across path renames.
-History and tree listings stream to temporary files instead of filling a stdout buffer. Separate merge
-diffs are explicit, so `log.diffMerges` cannot hide merge-only gitlinks. Revision/ref lists travel on stdin
-instead of exceeding Windows command-line limits. Recovery requires Git 2.31+ (see the host document). Temporary named refs make gitlink-only targets
-fetchable from the bundle and are removed from the live repository after capture. If the trunk cannot be
-read, all reachable commits are kept conservatively. Initialized submodules are captured separately. Snapshotting uses a private index with repository hooks and filters disabled. It does not
-change the child's index or execute repository programs. Patch bytes go directly to files, without UTF-8 stdout
-decoding. Input above 256 MiB (all working files considered by git add plus changed staged blobs, including
-initialized submodules) is refused before any git add; files and the real index stay untouched. Once archived,
-a removal failure returns `deleted` with a warning naming what was left. Ignored untracked files are not kept.
-
-The recovery directory is `<data>/worktree-recovery/<session id>/<snapshot id>/`, tied to the archive record (`trash` column).
-Restore recreates the root worktree/branch and attempts to apply its patches, with a conversation notice offering
-the files and manual bundle/patch recovery (submodules are manual). A bundled stored branch that differs
-from HEAD also gets a `recovered/<session id>-stored-branch` branch, with a numeric suffix if occupied.
-Existing branches are not overwritten. If a retry finds the worktree already present, it leaves the files
-and index alone. A marker written after successful patch application lets the notice report prior success;
-without one, it warns that manual recovery may still be needed. Recreating the worktree clears the marker.
-Gitlinks found only in merged trunk history are scanned too (#623): merging a gitlink does not publish the module commit it names.
-Recovery files remain after restore and through later deletions, until the session is purged through Settings;
-delete for good and delete all archived sessions (`trash.purge`, `trash.empty`) remove the entire session recovery directory before its row is deleted. The session archive has no
-automatic expiry today; any future expiry must use the same purge path. Other programs with the person's
-permissions can still write the repository while it is captured: stopping the session is not filesystem isolation.
+**Worktree recovery snapshots.** Capture ended with #2682, which removed an agent's deletion of its worktree child
+(#608): an archived worktree child keeps its worktree and branch where they are, and nothing is captured. Snapshots an
+earlier build captured stay in `<data>/worktree-recovery/<session id>/<snapshot id>/`, tied to the archive record
+(`trash` column), and are kept and purged as before. No build reads them back; restoring is by hand. Delete for good
+and delete all archived sessions (`trash.purge`, `trash.empty`) set the session's recovery directory aside before its
+row is deleted and remove it after; a crash in between is repaired at the next start
+([worktree-recovery.md](../agent-host/delegation/worktree-recovery.md)). The session archive has no automatic expiry
+today; any future expiry must use the same purge path.
 
 Worktree children (#582) keep the same preset as their parent. **Every Codex session under `auto` runs
 with `danger-full-access` (no sandbox) and `never` approval**, including a child of an `auto` parent. This

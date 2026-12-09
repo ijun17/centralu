@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { ProjectInfo, SavedCommand, ToolDefaults } from '@cc/protocol'
-import { asObj, isObj } from '../../json-value.js'
-import { parseJson, readJsonList } from './json.js'
+import { asObj, isObj } from '../../kernel/json-value.js'
+import { parseJson, readJsonList } from '../../kernel/json.js'
 import { z } from 'zod'
 
 /** The projects table: what a project remembers (its commands, worktree setup, tool defaults, trust) and where it sits in the sidebar */
@@ -34,12 +34,6 @@ export class ProjectRecords {
       .all()
     // SQLite has no boolean — passing 0/1 straight through would still satisfy `if (p.trusted)` on screen, but fail schema validation
     return rows.map((r) => ({ ...r, trusted: r.trusted === 1 }))
-  }
-
-  /** Each project's name by its id as the rows are now; undefined once a row is gone, as a consent can outlive its project */
-  nameById(): (id: string) => string | undefined {
-    const names = new Map(this.listProjects().map((p) => [p.id, p.name]))
-    return (id) => names.get(id)
   }
 
   /**
@@ -87,7 +81,7 @@ export class ProjectRecords {
 
   /**
    * This project's worktree manager slot and trunk (#76). **Whether the session it names still exists is not checked
-   * here**: SessionManager owns that judgment, and a second copy of it could disagree.
+   * here**: the sessions module owns that judgment, and a second copy of it could disagree.
    */
   worktreeManager(projectId: string): { sessionId: string; baseBranch: string } | null {
     const row = this.db.prepare<unknown[], { worktree_manager: string | null }>(`SELECT worktree_manager FROM projects WHERE id = ?`).get(projectId)
@@ -100,7 +94,7 @@ export class ProjectRecords {
   }
 
   /**
-   * The project's worktree trunk (#76), kept in the manager slot's row (#561): read whatever the slot's session, since
+   * The project's worktree trunk (#76), kept in the worktree manager slot's row (#561): read whatever the slot's session, since
    * the trunk is the project's, not a manager's. Empty or unreadable: none.
    */
   worktreeTrunk(projectId: string): string | null {
@@ -110,7 +104,7 @@ export class ProjectRecords {
   }
 
   /**
-   * Sets the trunk, keeping the slot's session id when there is one, so an older build still finds the manager it made
+   * Sets the trunk, keeping the slot's session id when there is one, so an older build still finds the worktree manager it made
    * there (agent-host/store-migrations.md "Migration steps: expand, then contract": the shape is expanded, not changed)
    */
   setWorktreeTrunk(projectId: string, baseBranch: string): void {

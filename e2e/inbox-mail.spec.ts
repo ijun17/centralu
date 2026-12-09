@@ -2,8 +2,8 @@ import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession } from './fixtures/control.js'
 
 /**
- * The person's mailbox in the Inbox (design §8, docs/plans/mailbox.md §12.3 B): a mail that waits on the person's reply is a card above the
- * rows, every mail is under Everything by time, and one opened shows the mail it answers and its replies. The host is the mock
+ * The person's mailbox in the Inbox (design §8, docs/plans/mailbox.md §12.3 B, B17): a mail that waits on the person's reply is a row above
+ * the sessions, every mail is under All mail by time, and the row or mail opened shows beside the list (narrow, over it). The host is the mock
  * (`window.__mock.seedMail`); what the real host does with a reply or a Done is in agent-host's mail/person.test.ts.
  */
 
@@ -47,179 +47,296 @@ const mailLine = (page: Page, sessionId: string, ids: string[]) =>
     [sessionId, ids] as const,
   )
 
-test('Mail: a mail waiting on the person counts, is a card, opens, and takes the person’s reply as theirs', async ({ page }) => {
+/** A session of the window, its mail party, and the window wide or narrow (B17: the list with the pane beside it, or the list alone) */
+const sessionParty = (sid: string, name = 'Worker') => ({ ...PARSER, address: `session:mock/${sid}`, sessionId: sid, name })
+const right = (page: Page) => page.getByTestId('inbox-right')
+
+test('Mail: a mail waiting on the person counts, is a row, shows beside the list, and takes the person’s reply as theirs', async ({ page }) => {
   await setup(page)
   const id = await seed(page, { from: PARSER, body: 'main or release?' })
 
   await expect(page.getByTestId('count-waiting')).toHaveText('1')
   await page.getByTestId('counter').click()
-  await expect(page.getByTestId('inbox-list')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'wide')
   await expect(page.getByTestId('inbox-empty')).toHaveCount(0)
-  await expect(page.getByTestId(`mail-ask-${id}`)).toContainText('main or release?')
-  await expect(page.getByTestId(`mail-ask-${id}`)).toContainText('Parser asks you')
-
-  await page.getByTestId(`mail-open-${id}`).click()
-  await expect(page.getByTestId('mail-view')).toBeVisible()
-  await expect(page.getByTestId('mail-message-mail')).toContainText('main or release?')
-  // Read, but still waiting for a reply: it stays counted until it is answered
-  await expect(page.getByTestId('count-waiting')).toHaveText('1')
+  await expect(page.getByTestId(`mail-waiting-${id}`)).toContainText('Parser')
+  await expect(page.getByTestId(`mail-waiting-text-${id}`)).toHaveText('main or release?')
+  // The cursor's row shows on the right: a session this window does not have, so the mail alone
+  await expect(right(page).getByTestId('mail-message')).toContainText('main or release?')
   await expect(page.getByTestId('mail-reply')).toHaveAttribute('placeholder', 'Reply')
   await expect(page.getByTestId('mail-reply')).toHaveAttribute('aria-label', 'Your reply')
 
   await page.getByTestId('mail-reply').fill('the release branch')
   await page.getByTestId('mail-send').click()
-  await expect(page.getByTestId('mail-message-reply')).toContainText('the release branch')
-  await expect(page.getByTestId('mail-message-reply')).toContainText('You')
   await expect(page.getByTestId('count-waiting')).toHaveText('0')
-  await expect(page.getByTestId('mail-view-state')).toHaveText('Answered')
-  await expect(page.getByTestId('mail-reply')).toHaveValue('')
-  // Answered, Done has nothing left to take off: it folds away
-  await expect(page.getByTestId('mail-done')).toHaveCount(0)
-
-  // Esc goes back to the list, not out of the inbox
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('mail-view')).toHaveCount(0)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId(`mail-waiting-${id}`)).toHaveCount(0)
+  // Nothing waits: the list alone, saying so
+  await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'narrow')
+  await expect(page.getByTestId('inbox-empty')).toBeVisible()
 })
 
 test('Mail: a mail with choices lists them, a press answers once with its number, however often it is pressed, and locks the list (#1630)', async ({ page }) => {
   await setup(page)
   const id = await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now', 'Ask me again'] })
   await page.getByTestId('counter').click()
-  await page.getByTestId(`mail-open-${id}`).click()
+  const choice = (n: number) => page.getByTestId(`mail-ask-choices-${id}-${n}`)
 
-  await expect(page.getByTestId('mail-choices')).toContainText('Choose one')
-  await expect(page.getByTestId('mail-choices-2')).toContainText('2.Switch now')
+  await expect(page.getByTestId(`mail-ask-choices-${id}`)).toContainText('Choose one')
+  await expect(choice(2)).toContainText('2.Switch now')
   await holdHost(page, 'answer')
-  await page.getByTestId('mail-choices-2').click()
-  await expect(page.getByTestId('mail-choices-1')).toBeDisabled()
-  await page.getByTestId('mail-choices-1').click({ force: true })
+  await choice(2).click()
+  await expect(choice(1)).toBeDisabled()
+  await choice(1).click({ force: true })
   expect(await calls(page)).toEqual([[id, 'Switch now', 2]])
+  // Said what was chosen while the host takes it; no row takes another press, and the picked one stays lit
+  await expect(page.getByTestId(`mail-ask-choices-${id}-label`)).toHaveText('You chose')
+  for (const n of [1, 2, 3]) await expect(choice(n)).toBeDisabled()
+  await expect(choice(2)).toHaveAttribute('aria-pressed', 'true')
+  await expect(choice(1)).toHaveAttribute('aria-pressed', 'false')
   await release(page)
-  await expect(page.getByTestId('mail-message-reply')).toContainText('Switch now')
-  // Said what was chosen; no row takes another press, and the picked one stays lit
-  await expect(page.getByTestId('mail-choices-label')).toHaveText('You chose')
-  for (const n of [1, 2, 3]) await expect(page.getByTestId(`mail-choices-${n}`)).toBeDisabled()
-  await expect(page.getByTestId('mail-choices-2')).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByTestId('mail-choices-1')).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByTestId('mail-message-reply')).toHaveCount(1)
+  await expect(page.getByTestId(`mail-waiting-${id}`)).toHaveCount(0)
+  // Opened again from All mail, it says which was picked
+  await page.getByTestId('inbox-everything-toggle').click()
+  await page.getByTestId(`mail-row-${id}`).click()
+  await expect(page.getByTestId(`mail-ask-choices-${id}-label`)).toHaveText('You chose')
+  await expect(choice(2)).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('Mail: words in the reply box answer a mail with choices too, picking none of them, and the list says it was answered', async ({ page }) => {
+test('Mail: words in the reply box answer a mail with choices too, picking none of them; a number typed there is a word', async ({ page }) => {
   await setup(page)
   const id = await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
   await page.getByTestId('counter').click()
-  await page.getByTestId(`mail-open-${id}`).click()
-  await page.getByTestId('mail-reply').fill('Neither: ask the owner')
+  await holdHost(page, 'answer')
+  const box = page.getByTestId('mail-reply')
+  await box.fill('Neither: ask the owner, option ')
+  // The list's keys are off while a field has the keyboard
+  await box.press('2')
+  await expect(box).toHaveValue('Neither: ask the owner, option 2')
+  await expect(page.getByTestId(`mail-ask-choices-${id}-label`)).toHaveText('Choose one')
+  expect(await calls(page)).toEqual([])
   await page.getByTestId('mail-send').click()
-  await expect(page.getByTestId('mail-message-reply')).toContainText('Neither: ask the owner')
-  await expect(page.getByTestId('mail-choices-label')).toHaveText('Answered')
-  await expect(page.getByTestId('mail-choices-1')).toBeDisabled()
-  await expect(page.getByTestId('mail-choices-1')).toHaveAttribute('aria-pressed', 'false')
-})
-
-test('Mail: an opened mail shows the mail it answers above it and the replies to it under it', async ({ page }) => {
-  await setup(page)
-  const asked = await seed(page, { from: YOU, to: PARSER, body: 'Port the lexer.' })
-  const report = await seed(page, { from: PARSER, body: 'Ported. Merge it?', replyTo: asked })
-  await page.getByTestId('counter').click()
-  await page.getByTestId(`mail-open-${report}`).click()
-  await expect(page.getByTestId('mail-message-answers')).toContainText('Port the lexer.')
-  await expect(page.getByTestId('mail-message-mail')).toContainText('Ported. Merge it?')
-  await page.getByTestId('mail-back').click()
-  // The person's own mail, opened from Everything: the reply under it, and no reply box (a reply is to mail sent to them)
+  expect(await calls(page)).toEqual([[id, 'Neither: ask the owner, option 2', 0]])
+  await release(page)
+  await expect(page.getByTestId('count-waiting')).toHaveText('0')
   await page.getByTestId('inbox-everything-toggle').click()
-  await page.getByTestId(`mail-row-${asked}`).click()
-  await expect(page.getByTestId('mail-message-reply')).toContainText('Ported. Merge it?')
-  await expect(page.getByTestId('mail-reply')).toHaveCount(0)
+  await page.getByTestId(`mail-row-${id}`).click()
+  await expect(page.getByTestId(`mail-ask-choices-${id}-label`)).toHaveText('Answered')
+  await expect(page.getByTestId(`mail-ask-choices-${id}-2`)).toHaveAttribute('aria-pressed', 'false')
 })
 
-test('Inbox: Done on a card takes the mail off Waiting on you without a reply, and a failed Done says why (design §8)', async ({ page }) => {
+// B17: the mail a session sent is answered in that session's pane, its conversation above, the mail at its foot, the reply box its composer
+test('Inbox: a session’s mail shows in that session’s pane: the mail, its choices and Done at the foot, the reply box under it', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'Lexer')
+  const id = await seed(page, { from: sessionParty(sid, 'Lexer'), body: 'Keep the old flag?', choices: ['Keep it', 'Remove it'] })
+  await page.getByTestId('counter').click()
+  await expect(right(page).getByTestId('pane-compact-name')).toHaveText('Lexer')
+  const card = right(page).getByTestId(`mail-ask-${id}`)
+  await expect(card).toContainText('Keep the old flag?')
+  await expect(card).not.toContainText('Waiting on you')
+  await expect(page.getByTestId(`mail-ask-from-${id}`)).toContainText('Lexer')
+  // The reply box is the mail's, not the session's composer
+  await expect(right(page).getByTestId('mail-reply')).toBeVisible()
+  await expect(right(page).getByTestId('prompt-input')).toHaveCount(0)
+  // Tab takes the keyboard to it from the list
+  await page.keyboard.press('Tab')
+  await expect(page.getByTestId('mail-reply')).toBeFocused()
+  await page.keyboard.type('Remove it, and say why')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('count-waiting')).toHaveText('0')
+  await expect(page.getByTestId(`mail-waiting-${id}`)).toHaveCount(0)
+})
+
+test('Inbox: a session row shows that session’s pane beside the list, with its own composer, and marks nothing read there', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'Finished task')
+  // Another session in front, so the focus view does not read this one
+  await newSession(page, 'alpha', 'In front')
+  await page.evaluate((s) => {
+    const m = (window as any).__mock
+    m.emit({ type: 'message_delta', sessionId: s, role: 'assistant', text: 'All done, the tests pass.' })
+    m.emit({ type: 'turn_complete', sessionId: s })
+  }, sid)
+  await page.getByTestId('counter').click()
+  await expect(right(page).getByTestId('pane-compact-name')).toHaveText('Finished task')
+  await expect(right(page)).toContainText('All done, the tests pass.')
+  await expect(right(page).getByTestId('prompt-input')).toBeVisible()
+  // Read there for longer than the focus view's 3 seconds, the finished turn stays listed until Done
+  await page.waitForTimeout(3500)
+  await expect(page.getByTestId(`inbox-item-${sid}`)).toBeVisible()
+  await page.keyboard.press('d')
+  await expect(page.getByTestId(`inbox-item-${sid}`)).toHaveCount(0)
+})
+
+test('Inbox: narrow, opening a row covers the list with its pane, Back and Esc go back to the list, and Open session goes to it', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await page.setViewportSize({ width: 800, height: 720 })
+  const sid = await newSession(page, 'alpha', 'Lexer')
+  const id = await seed(page, { from: sessionParty(sid, 'Lexer'), body: 'Keep the old flag?' })
+  await page.getByTestId('counter').click()
+  await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'narrow')
+  await expect(page.getByTestId('inbox-right')).toHaveCount(0)
+  await page.getByTestId(`mail-waiting-${id}`).click()
+  await expect(right(page).getByTestId(`mail-ask-${id}`)).toBeVisible()
+  await expect(page.getByTestId('inbox-list')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('inbox-list')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
+  // ↵ opens the cursor's row the same way; the chevron goes back
+  await page.keyboard.press('Enter')
+  await expect(right(page).getByTestId('pane-compact-name')).toHaveText('Lexer')
+  await page.getByTestId('pane-back').click()
+  await expect(page.getByTestId('inbox-list')).toBeVisible()
+  await page.keyboard.press('Enter')
+  await page.getByTestId('pane-open-session').click()
+  await expect(page.getByTestId('inbox')).toBeHidden()
+})
+
+test('Inbox: a command too long for the list’s row is answered on its card in the pane beside the list, the session left where it was', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'Cleaner')
+  const front = await newSession(page, 'alpha', 'In front')
+  const LONG = 'kill -TERM 40321 && rm -rf ./tmp/orphans && kill -TERM 40322 && rm -rf ./tmp/stale'
+  await page.evaluate(({ s, c }) => (window as any).__mock.requestApproval(s, { kind: 'command', command: c, cwd: '/tmp/alpha' }, 'r-long'), { s: sid, c: LONG })
+  await page.getByTestId('counter').click()
+  await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'wide')
+  // The 320px row has no room for it: Open there, and the whole card beside the list
+  await expect(page.getByTestId(`inbox-approve-open-${sid}`)).toBeVisible()
+  const card = right(page).getByTestId('approval-card')
+  await expect(card).toContainText(LONG)
+  await card.getByTestId('approve-allow').click()
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers.map((a: { decision: string }) => a.decision))).toEqual(['allow'])
+  await expect(page.getByTestId('inbox')).toBeVisible()
+  expect(await page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(front)
+})
+
+test('Inbox: y and n answer the cursor’s approval on its card in the pane when its row has no room for the buttons (FR-17, #543)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'Cleaner')
+  await newSession(page, 'alpha', 'In front')
+  const LONG = 'kill -TERM 40321 && rm -rf ./tmp/orphans && kill -TERM 40322 && rm -rf ./tmp/stale'
+  await page.evaluate(({ s, c }) => (window as any).__mock.requestApproval(s, { kind: 'command', command: c, cwd: '/tmp/alpha' }, 'r-key'), { s: sid, c: LONG })
+  await page.getByTestId('counter').click()
+  await expect(page.getByTestId(`inbox-approve-open-${sid}`)).toBeVisible()
+  await expect(right(page).getByTestId('approve-deny')).toBeEnabled()
+  await page.keyboard.press('n')
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers.map((a: { decision: string }) => a.decision))).toEqual(['deny'])
+})
+
+test('Inbox: Tab goes round inside it, into the pane at its text box, through the pane and the list, and never behind it (B17)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const sid = await newSession(page, 'alpha', 'Cleaner')
+  await newSession(page, 'alpha', 'In front')
+  await page.evaluate((s) => (window as any).__mock.requestApproval(s, { kind: 'command', command: 'ls -la', cwd: '/tmp/alpha' }, 'r-tab'), sid)
+  await page.getByTestId('counter').click()
+  await expect(right(page).getByTestId('approval-card')).toBeVisible()
+  const where = () =>
+    page.evaluate(() => {
+      const el = document.activeElement
+      return { inbox: !!el?.closest('[data-testid="inbox"]'), list: !!el?.closest('[data-testid="inbox-list"]'), id: el?.getAttribute('data-testid') ?? el?.tagName ?? '' }
+    })
+  await page.keyboard.press('Tab')
+  expect(await where()).toEqual({ inbox: true, list: false, id: 'prompt-input' })
+  const round: { inbox: boolean; list: boolean; id: string }[] = []
+  for (let i = 0; i < 40 && round.at(-1)?.id !== 'prompt-input'; i++) {
+    await page.keyboard.press('Tab')
+    round.push(await where())
+  }
+  // Through the pane (its card's Allow) and the list, back to the box, and never anything behind the Inbox
+  expect(round.every((w) => w.inbox)).toBe(true)
+  expect(round.map((w) => w.id)).toContain('approve-allow')
+  expect(round.some((w) => w.list)).toBe(true)
+  expect(round.at(-1)?.id).toBe('prompt-input')
+  // Shift+Tab goes back round the other way: from the box to the list's last control
+  await page.keyboard.press('Shift+Tab')
+  expect(await where()).toMatchObject({ inbox: true, list: true })
+})
+
+test('Inbox: narrow, a number key on a mail row covers the list with that mail and sends nothing; there the key picks (#2229, B17)', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 700 })
+  await setup(page)
+  const id = await seed(page, { from: PARSER, body: 'Which branch?', choices: ['main', 'release'] })
+  await page.getByTestId('counter').click()
+  await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'narrow')
+  // The list alone shows no choice, so the header offers none
+  await expect(page.getByTestId('inbox').locator('header')).not.toContainText('Choose')
+  await holdHost(page, 'answer')
+  // The row's key answers nothing: it shows the mail and its choices over the list
+  await page.keyboard.press('1')
+  await expect(right(page).getByTestId('mail-message')).toContainText('Which branch?')
+  await expect(page.getByTestId(`mail-ask-choices-${id}-1`)).toBeVisible()
+  expect(await calls(page)).toEqual([])
+  // Covered, the key presses the choice on screen
+  await page.keyboard.press('1')
+  await expect.poll(() => calls(page)).toEqual([[id, 'main', 1]])
+  await release(page)
+})
+
+test('Inbox: Done on a mail takes it off Waiting on you without a reply, and a failed Done says why (design §8)', async ({ page }) => {
   await setup(page)
   const id = await seed(page, { from: PARSER, body: 'main or release?' })
   await page.getByTestId('counter').click()
   await failHost(page, 'done')
   await page.getByTestId(`mail-done-${id}`).click()
   await expect(page.getByTestId('toast')).toContainText('Could not mark that done: the link is down')
-  await expect(page.getByTestId(`mail-ask-${id}`)).toBeVisible()
+  await expect(page.getByTestId(`mail-waiting-${id}`)).toBeVisible()
   await page.evaluate(() => ((window as any).__fail = false))
   await page.getByTestId(`mail-done-${id}`).click()
-  await expect(page.getByTestId(`mail-ask-${id}`)).toHaveCount(0)
+  await expect(page.getByTestId(`mail-waiting-${id}`)).toHaveCount(0)
   await expect(page.getByTestId('count-waiting')).toHaveText('0')
-  await expect(page.getByTestId('mail-view')).toHaveCount(0)
-  // Still under Everything, with no reply and no mark
+  // Still under All mail, with no reply and no mark
   await page.getByTestId('inbox-everything-toggle').click()
   await expect(page.getByTestId(`mail-state-${id}`)).toHaveText('')
 })
 
-test('Inbox: a mail waiting on the person is a card above the rows, a pick answers it without opening, and the card leaves (#2229)', async ({ page }) => {
+test('Inbox: a mail waiting on the person is a row above the sessions, and a pick answers it and the row leaves (#2229)', async ({ page }) => {
   await setup(page)
   const asked = await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
   await page.getByTestId('counter').click()
-  const card = page.getByTestId(`mail-ask-${asked}`)
-  await expect(card).toContainText('Parser asks you')
-  await expect(page.getByTestId(`mail-state-${asked}`)).toHaveText('Waiting on you')
+  const row = page.getByTestId(`mail-waiting-${asked}`)
+  await expect(row).toContainText('Parser')
+  await expect(row).not.toContainText('Waiting on you')
   // The badge's edge is solid while the answer waits
   await expect(page.getByTestId('counter')).toHaveAttribute('data-edge', 'question')
   await page.getByTestId(`mail-ask-choices-${asked}-2`).click()
-  await expect(card).toHaveCount(0)
-  await expect(page.getByTestId('mail-view')).toHaveCount(0)
+  await expect(row).toHaveCount(0)
   await expect(page.getByTestId('counter')).not.toHaveAttribute('data-edge', 'question')
 })
 
-test('Inbox: words written on a card answer that mail, picking none of its choices, and the card leaves (#2327)', async ({ page }) => {
+test('Inbox: wide, a mail opened from its row and answered there leaves the pane to the cursor’s row (B17)', async ({ page }) => {
   await setup(page)
-  const asked = await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
+  const next = await seed(page, { from: PARSER, body: 'Which port?', choices: ['8080', '9090'] })
+  const first = await seed(page, { from: PARSER, body: 'Which branch?', choices: ['main', 'release'] })
   await page.getByTestId('counter').click()
-  const card = page.getByTestId(`mail-ask-${asked}`)
-  const field = page.getByTestId(`mail-ask-answer-${asked}`)
-  await expect(page.getByTestId(`mail-ask-send-${asked}`)).toBeDisabled()
-  await holdHost(page, 'answer')
-  await field.fill('Neither: ask the owner, option ')
-  // A number typed in the field is a word, not a pick: the list's keys are off while a field has the keyboard
-  await field.press('2')
-  await expect(field).toHaveValue('Neither: ask the owner, option 2')
-  await expect(page.getByTestId(`mail-ask-choices-${asked}-label`)).toHaveText('Choose one')
-  expect(await calls(page)).toEqual([])
-  await field.press('End')
-  await page.keyboard.type(' breaks the tests')
-  await field.press('Enter')
-  // One answer: the choices lock and say so, and the words cannot be sent twice
-  await expect(page.getByTestId(`mail-ask-choices-${asked}-label`)).toHaveText('Answered')
-  await expect(page.getByTestId(`mail-ask-choices-${asked}-1`)).toBeDisabled()
-  await expect(page.getByTestId(`mail-ask-send-${asked}`)).toBeDisabled()
-  await field.press('Enter')
-  expect(await calls(page)).toEqual([[asked, 'Neither: ask the owner, option 2 breaks the tests', 0]])
-  await release(page)
-  await expect(card).toHaveCount(0)
-  await expect(page.getByTestId('count-waiting')).toHaveText('0')
-  await page.getByTestId('inbox-everything-toggle').click()
-  await page.getByTestId(`mail-row-${asked}`).click()
-  await expect(page.getByTestId('mail-message-reply')).toContainText('Neither: ask the owner')
-  await expect(page.getByTestId('mail-choices-label')).toHaveText('Answered')
-  await expect(page.getByTestId('mail-choices-2')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'wide')
+  await page.getByTestId(`mail-waiting-${first}`).click()
+  await expect(right(page).getByTestId('mail-message')).toContainText('Which branch?')
+  await page.getByTestId(`mail-ask-choices-${first}-2`).click()
+  await expect(page.getByTestId(`mail-waiting-${first}`)).toHaveCount(0)
+  // The cursor is on the row now at the top, and the pane is that row's, not the answered mail's
+  await expect(right(page).getByTestId('mail-message')).toContainText('Which port?')
+  await page.getByTestId(`mail-ask-choices-${next}-1`).click()
+  await expect(page.getByTestId(`mail-waiting-${next}`)).toHaveCount(0)
 })
 
-test('Inbox: a card without choices takes the answer in words alone, and a refused answer keeps them with the reason (#2327)', async ({ page }) => {
+test('Inbox: a mail without choices takes the answer in words alone, and a refused answer keeps them with the reason (#2327)', async ({ page }) => {
   await setup(page)
   const asked = await seed(page, { from: PARSER, body: 'Should it say what changed, or why?' })
   await page.getByTestId('counter').click()
-  const card = page.getByTestId(`mail-ask-${asked}`)
   await expect(page.getByTestId(`mail-ask-choices-${asked}`)).toHaveCount(0)
   await failHost(page, 'answer')
-  const field = page.getByTestId(`mail-ask-answer-${asked}`)
-  await field.fill('Why, in one line')
-  await page.getByTestId(`mail-ask-send-${asked}`).click()
+  const box = page.getByTestId('mail-reply')
+  await box.fill('Why, in one line')
+  await page.getByTestId('mail-send').click()
   await expect(page.getByTestId('toast')).toContainText('the link is down')
-  await expect(field).toHaveValue('Why, in one line')
-  await expect(field).not.toHaveAttribute('readonly')
-  await expect(card).toBeVisible()
+  await expect(box).toHaveValue('Why, in one line')
+  await expect(page.getByTestId(`mail-waiting-${asked}`)).toBeVisible()
   await page.evaluate(() => ((window as any).__fail = false))
-  await page.getByTestId(`mail-ask-send-${asked}`).click()
-  await expect(card).toHaveCount(0)
+  await page.getByTestId('mail-send').click()
+  await expect(page.getByTestId(`mail-waiting-${asked}`)).toHaveCount(0)
 })
 
-test('Inbox: the Enter that finishes a syllable in a card’s field does not send the answer (#2327)', async ({ page }) => {
+test('Inbox: the Enter that finishes a syllable in the reply box does not send the answer (#2327)', async ({ page }) => {
   await setup(page)
   const asked = await seed(page, { from: PARSER, body: 'Should it say what changed, or why?' })
   await page.getByTestId('counter').click()
@@ -233,87 +350,76 @@ test('Inbox: the Enter that finishes a syllable in a card’s field does not sen
       return real(...a)
     }
   })
-  const field = page.getByTestId(`mail-ask-answer-${asked}`)
-  await field.fill('안녕')
+  const box = page.getByTestId('mail-reply')
+  await box.fill('안녕')
   // The keystroke that commits a composition carries `isComposing`: it is the input method's (composition.spec.ts)
-  await page.evaluate(async (id) => {
-    const el = document.querySelector(`[data-testid="mail-ask-answer-${CSS.escape(id)}"]`) as HTMLInputElement
+  await page.evaluate(async () => {
+    const el = document.querySelector('[data-testid="mail-reply"]') as HTMLTextAreaElement
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }))
     await new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
-  }, asked)
+  })
   expect(await page.evaluate(() => (window as any).__count)).toBe(0)
-  await expect(field).toHaveValue('안녕')
-  await expect(page.getByTestId(`mail-ask-${asked}`)).toBeVisible()
+  await expect(box).toHaveValue('안녕')
+  await expect(page.getByTestId(`mail-waiting-${asked}`)).toBeVisible()
   // The Enter after the composition sends
-  await field.press('Enter')
-  await expect(page.getByTestId(`mail-ask-${asked}`)).toHaveCount(0)
+  await box.press('Enter')
+  await expect(page.getByTestId(`mail-waiting-${asked}`)).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).__count)).toBe(1)
 })
 
-test('Inbox: while a pick on a card is on its way, its words wait: the field takes no answer of its own (#2327)', async ({ page }) => {
-  await setup(page)
-  const asked = await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
-  await page.getByTestId('counter').click()
-  await holdHost(page, 'answer')
-  const field = page.getByTestId(`mail-ask-answer-${asked}`)
-  await field.fill('words of my own')
-  await page.getByTestId(`mail-ask-choices-${asked}-2`).click()
-  await expect(page.getByTestId(`mail-ask-choices-${asked}-label`)).toHaveText('You chose')
-  await expect(page.getByTestId(`mail-ask-send-${asked}`)).toBeDisabled()
-  await expect(page.getByTestId(`mail-done-${asked}`)).toBeDisabled()
-  await field.press('Enter')
-  expect(await calls(page)).toHaveLength(1)
-  await release(page)
-  await expect(page.getByTestId(`mail-ask-${asked}`)).toHaveCount(0)
-})
-
-test('Inbox: the number keys pick a choice on the card the keyboard is on, never on the one under the pointer (#2229)', async ({ page }) => {
+test('Inbox: the number keys pick a choice of the mail on the right, the cursor’s, never the one under the pointer (#2229)', async ({ page }) => {
   await setup(page)
   const under = await seed(page, { from: PARSER, body: 'Ship it?', choices: ['Yes', 'No'] })
   const asked = await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
   await page.getByTestId('counter').click()
-  await expect(page.getByTestId(`mail-ask-${asked}`)).toBeVisible()
-  // The hint names the keys while the selected card has choices
+  await expect(right(page).getByTestId(`mail-ask-choices-${asked}`)).toBeVisible()
+  // The hint names the keys while the mail shown has choices
   await expect(page.getByTestId('inbox')).toContainText('1-2 Choose')
-  // The pointer rests on the other card; the key still answers the selected one (the top, where the cursor opened)
-  await page.getByTestId(`mail-ask-${under}`).hover()
+  // The pointer rests on the other row; the key still answers the one shown (the top, where the cursor opened)
+  await page.getByTestId(`mail-waiting-${under}`).hover()
   await page.keyboard.press('2')
-  await expect(page.getByTestId(`mail-ask-${asked}`)).toHaveCount(0)
-  await expect(page.getByTestId(`mail-ask-${under}`)).toBeVisible()
+  await expect(page.getByTestId(`mail-waiting-${asked}`)).toHaveCount(0)
+  await expect(page.getByTestId(`mail-waiting-${under}`)).toBeVisible()
   await expect(page.getByTestId(`mail-ask-choices-${under}-1`)).toBeEnabled()
   await page.getByTestId('inbox-everything-toggle').click()
   await page.getByTestId(`mail-row-${asked}`).click()
-  await expect(page.getByTestId('mail-message-reply')).toContainText('Switch now')
-  await expect(page.getByTestId('mail-choices-2')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId(`mail-ask-choices-${asked}-2`)).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('Inbox: D on a card opens the mail and takes nothing off: a mail is answered or set aside by its own button, not by a key (#2233)', async ({ page }) => {
+test('Inbox: D on a mail opens it and takes nothing off: a mail is answered or set aside by its own button, not by a key (#2233)', async ({ page }) => {
   await setup(page)
   const asked = await seed(page, { from: PARSER, body: 'How should I handle that?', choices: ['Keep the old format', 'Switch now'] })
+  await page.setViewportSize({ width: 800, height: 720 })
   await page.getByTestId('counter').click()
-  await expect(page.getByTestId(`mail-ask-${asked}`)).toBeVisible()
+  await expect(page.getByTestId(`mail-waiting-${asked}`)).toBeVisible()
+  // The hint says Done only off a mail
+  await expect(page.getByTestId('inbox')).not.toContainText('Done')
   await page.keyboard.press('d')
   await expect(page.getByTestId('mail-view')).toBeVisible()
-  await expect(page.getByTestId('mail-view-state')).toHaveText('Waiting on you')
   await expect(page.getByTestId('mail-reply')).toBeVisible()
+  await expect(page.getByTestId('count-waiting')).toHaveText('1')
 })
 
-test('Inbox: a mail read but not answered stays a card, and each mail that waits is a card of its own (#2233, design §8)', async ({ page }) => {
+test('Inbox: a mail read but not answered stays listed, and each mail that waits is a row of its own (#2233, design §8)', async ({ page }) => {
   await setup(page)
+  await page.setViewportSize({ width: 800, height: 720 })
   const first = await seed(page, { from: PARSER, body: 'Which branch?', choices: ['main', 'release'] })
   const second = await seed(page, { from: BOSS, body: 'Keep the old format?', choices: ['Keep it', 'Switch now'], replyTo: first })
   await page.getByTestId('counter').click()
   await expect(page.getByTestId('count-waiting')).toHaveText('2')
-  // Newest first, one card each, the reply among them
-  expect(await page.locator('[data-testid^="mail-ask-"]').first().getAttribute('data-testid')).toBe(`mail-ask-${second}`)
-  // Opened and left again: read, and still waiting on an answer, so still a card above the rows
-  await page.getByTestId(`mail-open-${first}`).click()
-  await page.getByTestId('mail-back').click()
-  await expect(page.getByTestId(`mail-ask-${first}`)).toBeVisible()
+  // Newest first, one row each, the reply among them
+  expect(await page.locator('[data-testid^="mail-waiting-"]:not([data-testid*="-text-"])').first().getAttribute('data-testid')).toBe(`mail-waiting-${second}`)
+  // Opened and left again: read, and still waiting on an answer, so still listed above the rows
+  await page.getByTestId(`mail-waiting-${first}`).click()
+  await page.getByTestId('pane-back').click()
+  await expect(page.getByTestId(`mail-waiting-${first}`)).toBeVisible()
   await expect(page.getByTestId('count-waiting')).toHaveText('2')
   // Answering one leaves the other as it was, its choices open
+  await page.getByTestId(`mail-waiting-${second}`).click()
   await page.getByTestId(`mail-ask-choices-${second}-2`).click()
-  await expect(page.getByTestId(`mail-ask-${second}`)).toHaveCount(0)
+  await page.getByTestId('pane-back').click()
+  await expect(page.getByTestId(`mail-waiting-${second}`)).toHaveCount(0)
+  await page.getByTestId(`mail-waiting-${first}`).click()
   await expect(page.getByTestId(`mail-ask-choices-${first}-1`)).toBeEnabled()
   await expect(page.getByTestId('count-waiting')).toHaveText('1')
 })
@@ -347,14 +453,14 @@ test('Mail: a pile of mail scrolls inside the panel, and nothing else on screen 
   expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
 })
 
-// #2213: with nothing waiting on the person the list says so; every mail is under Everything, folded, newest first
-test('Inbox: with no mail waiting, the list says nothing waits and keeps every mail under Everything, newest first', async ({ page }) => {
+// #2213: with nothing waiting on the person the list says so; every mail is under All mail, folded, newest first
+test('Inbox: with no mail waiting, the list says nothing waits and keeps every mail under All mail, newest first', async ({ page }) => {
   await setup(page)
   const older = await seed(page, { from: PARSER, body: 'Fixed it.', needsReply: false })
   const newer = await seed(page, { from: BOSS, body: 'Drafted the notes.', needsReply: false })
   await page.getByTestId('counter').click()
   await expect(page.getByTestId('inbox-empty')).toContainText('Nothing waiting')
-  await expect(page.getByTestId('inbox-everything-toggle')).toContainText('Everything')
+  await expect(page.getByTestId('inbox-everything-toggle')).toContainText('All mail')
   await expect(page.getByTestId('inbox-everything-toggle')).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByTestId(`mail-row-${older}`)).toHaveCount(0)
   await page.getByTestId('inbox-everything-toggle').click()
@@ -363,8 +469,9 @@ test('Inbox: with no mail waiting, the list says nothing waits and keeps every m
   expect(await y(`mail-row-${newer}`)).toBeLessThan(await y(`mail-row-${older}`))
   // Unread until opened
   await expect(page.getByTestId(`mail-row-${older}`).getByLabel('Unread')).toHaveCount(1)
+  // Opened, it shows beside the list
   await page.getByTestId(`mail-row-${older}`).click()
-  await page.getByTestId('mail-back').click()
+  await expect(right(page).getByTestId('mail-message')).toContainText('Fixed it.')
   await expect(page.getByTestId(`mail-row-${older}`).getByLabel('Unread')).toHaveCount(0)
 })
 
@@ -382,10 +489,10 @@ test('Inbox: the cursor takes the top row on open, follows it as rows arrive, an
   await done(older)
   const asked = await seed(page, { from: PARSER, body: 'main or release?' })
   await page.getByTestId('counter').click()
-  // A card is the row itself; a session's row holds its button
+  // A row holds its button
   const cursorOn = (testId: string) => expect(page.locator(`[data-cursor][data-testid="${testId}"], [data-cursor] [data-testid="${testId}"]`)).toHaveCount(1)
-  // A card goes first (#2229): the cursor is on it
-  await cursorOn(`mail-ask-${asked}`)
+  // A mail goes first (#2229): the cursor is on it
+  await cursorOn(`mail-waiting-${asked}`)
 
   // A wait arrives: the cursor stays on the card
   await page.keyboard.press('Escape')
@@ -393,20 +500,21 @@ test('Inbox: the cursor takes the top row on open, follows it as rows arrive, an
   const newer = await newSession(page, 'alpha', 'newer task')
   await done(newer)
   await page.getByTestId('counter').click()
-  await cursorOn(`mail-ask-${asked}`)
+  await cursorOn(`mail-waiting-${asked}`)
   await page.keyboard.press('j')
   await cursorOn(`inbox-item-${newer}`)
   await page.keyboard.press('j')
   await cursorOn(`inbox-item-${older}`)
+  // The pane beside the list follows the cursor
+  await expect(right(page).getByTestId('pane-compact-name')).toHaveText('older task')
   await page.keyboard.press('k')
   await page.keyboard.press('k')
-  await cursorOn(`mail-ask-${asked}`)
-  await page.keyboard.press('Enter')
-  await expect(page.getByTestId('mail-view')).toBeVisible()
+  await cursorOn(`mail-waiting-${asked}`)
+  await expect(right(page).getByTestId('mail-message')).toContainText('main or release?')
 })
 
 // #2258 item 3 (owner 2026-11-14, option A): the other party's live state before its name, only when it says something
-test('Mail: a row and a card show the dot of a session that is working, has an error or waits on an approval, and none for one that is idle', async ({ page }) => {
+test('Mail: a row of All mail and of Waiting show the dot of a session that is working, has an error or waits on an approval, and none for one that is idle', async ({ page }) => {
   await setup(page)
   const working = await seed(page, { from: YOU, to: { ...PARSER, state: 'working' }, body: 'Translate the guide' })
   const idle = await seed(page, { from: YOU, to: { ...PARSER, sessionId: 's2', name: 'Styles', state: 'idle' }, body: 'Rename the tokens' })
@@ -416,7 +524,7 @@ test('Mail: a row and a card show the dot of a session that is working, has an e
   await expect(page.getByTestId(`mail-people-${working}`).getByTestId('dot-working')).toBeVisible()
   await expect(page.getByTestId(`mail-people-${idle}`)).toContainText('Styles')
   await expect(page.getByTestId(`mail-people-${idle}`).locator('[data-testid^="dot-"]')).toHaveCount(0)
-  await expect(page.getByTestId(`mail-ask-from-${asked}`).getByTestId('dot-error')).toBeVisible()
+  await expect(page.getByTestId(`mail-waiting-${asked}`).getByTestId('dot-error')).toBeVisible()
   await expect(page.getByTestId(`mail-people-${working}`).locator('[data-testid^="dot-"]')).toHaveCount(1)
 })
 
@@ -492,9 +600,10 @@ test('A mail line in a conversation folds open to the mails it delivered, reads 
   await toggle.click()
   await expect(shown).toHaveCount(1)
   expect(await page.evaluate(() => (window as any).__reads as number)).toBe(2)
+  // The Inbox opens on that mail: a mail between two sessions shows in the pane of the one it went to
   await page.getByTestId('mail-line-inbox').click()
-  await expect(page.getByTestId('mail-view')).toBeVisible()
-  await expect(page.getByTestId('mail-message-mail')).toContainText('The draft is ready.')
+  await expect(right(page).getByTestId('pane-header-compact')).toBeVisible()
+  await expect(right(page).locator('[data-mark="mail"]').first()).toBeVisible()
 })
 
 test('A button inside a fold that is opening stays where it ends when focus brings it into view, so a press there lands on it (#2407)', async ({ page }) => {
@@ -528,7 +637,7 @@ test('A button inside a fold that is opening stays where it ends when focus brin
   const after = await page.getByTestId('mail-line-inbox').evaluate((b) => b.getBoundingClientRect().y + b.getBoundingClientRect().height / 2)
   expect(Math.abs(after - during.y)).toBeLessThan(1)
   await page.mouse.click(during.x, during.y)
-  await expect(page.getByTestId('mail-view')).toBeVisible()
+  await expect(page.getByTestId('inbox-right')).toBeVisible()
 })
 
 test('A mail line cuts a long body at six lines inside the bubble: the seventh line does not show in the padding under the sixth', async ({ page }) => {

@@ -19,6 +19,7 @@ import { gridAppViewKey, useStore } from '../../store/store.js'
 import { catalogByKey } from '../../store/app-catalog.js'
 import { SessionPane } from '../session/SessionView.jsx'
 import { CloseIcon } from '../../components/icons.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { lookOf } from '../session/look.js'
 import { APP_MIME, SESSION_MIME, dropsLeft } from '../sidebar/reorder.js'
@@ -28,6 +29,12 @@ import { GRID_GAP, wholePixelTracks } from './tracks.js'
 import { panelClass, usePanelDrag } from './panelCards.js'
 import { useRealSize } from './real-size.js'
 import { droppedGridList, droppedGridPanel, gridTakes } from './drop.js'
+
+/** The words of an empty board, the grid's and a project's: `whose` names the sessions it takes */
+export const emptyBoardWords = (whose: string) => ({
+  title: `Drag ${whose}sessions and apps here from the sidebar`,
+  hint: 'They keep running — this is another way to look at them',
+})
 
 /**
  * Grid: sessions and apps on one screen (docs/product-spec.md §5.4). Columns come from the width so no panel drops below
@@ -155,14 +162,12 @@ export function GridView() {
       }}
     >
       {visible.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center text-center" data-testid="grid-empty">
-          <p className="text-md leading-body text-ink-muted">
-            Drag sessions and apps here from the sidebar
-            <span className="mt-1 block text-xs text-ink-faint">
-              They keep running — this is another way to look at them
-            </span>
-          </p>
-        </div>
+        <EmptyState
+          form="pane"
+          className="flex-1"
+          testId="grid-empty"
+          {...emptyBoardWords('')}
+        />
       ) : (
         <div
           /*

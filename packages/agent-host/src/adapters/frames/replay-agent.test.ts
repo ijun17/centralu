@@ -8,7 +8,7 @@ import { loadRecording, replaySpawner, temporaryFolder, type ReplayPeer } from '
 
 /**
  * The recorded session a host runs as its agent (#1498): the real Claude adapter on `basic`, started the way the session
- * manager starts one, so what comes out is what the adapter makes of the frames the CLI sent.
+ * sessions module starts one, so what comes out is what the adapter makes of the frames the CLI sent.
  */
 
 const folders: { remove(): void }[] = []

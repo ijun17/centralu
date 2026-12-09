@@ -68,8 +68,8 @@ second one would swap the command or text the person was reading for one they ne
 first to free the name.
 
 Names reach the model's text on one line (#838): `sessions find` keeps a session's, project's and machine's name to
-one line, a session's new name is made one line when it is set, and the top of a builder's `app guide` quotes its
-app's manifest name, so a name with a line break cannot add a row or a rule of its own.
+one line, and a session's new name is made one line when it is set, so a name with a line break cannot add a row or
+a rule of its own.
 
 **`update_centralu`** is a command of the Assistant's `centralu` tool; no other session has an update tool. It
 reaches the host's existing update service: `check` and `install` run at once, and it never changes the person's
@@ -78,7 +78,7 @@ Its `apply` action (#665) relaunches the person's window into the installed buil
 preset (`PRESET_ASKS.updateApply`): `auto` applies, `ask` asks on every call until "always" (kept
 apart from check and install). The window still makes every check its "Apply now"
 makes, so an agent can only ask for what the person could click. `ask` asks no card while the person's Automatic updates are
-on and nothing but the caller's own turn is running (#1509, `UpdatesAsked.updateAtRest`, main.ts `updateAtRest`): the window's own
+on and nothing but the caller's own turn is running (#1509, `UpdatesAsked.updateAtRest`, `updates/host-runtime.ts` `updateAtRest`): the window's own
 auto-apply would relaunch at that moment. It is judged after a window said it is ready and again right before the relaunch (`update_apply_go.unasked`, on which the window also waits
 out someone typing, as its own auto-apply does), and remembers nothing, except that a card-free relaunch that failed brings the card back for that installed version, for every session, so an agent cannot retry it in a loop with no one asked.
 
@@ -91,8 +91,8 @@ command keeps its gates and its card (`runCommand` in `sessions/centralu-command
 with the tools it has.
 
 Apps are separate from the role. Decision 4 ([apps/attaching.md](../apps/attaching.md#which-session-gets-which-apps-decision-4)) gives the Assistant the
-user-folder apps, a project's sessions that project's apps, and a builder its own app (`givesApp` in
-`sessions/session-apps.ts`); a session reaches others it may use by naming them to `app find` or `app call`, with no
+user-folder apps, and a project's sessions that project's apps (`givesApp` in
+`apps/session-apps.ts`); a session reaches others it may use by naming them to `app find` or `app call`, with no
 attach step ([apps/other-projects-apps.md](../apps/other-projects-apps.md)), and the Assistant reaches the
 root apps of trusted projects the same way (#1141: a project whose folder holds the manifest is an app, and
 its trust is the project's; #1205: never a project's inner app). An

@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
 import type { SessionToolCalls } from '../contract.js'
+import { servedTools } from '../../tools/runner.js'
+import { NO_GIT } from '../codex/no-git.test-helpers.js'
 
 /** A role's tools; they are never called here */
-const tools = (role: SessionToolCalls['role']): SessionToolCalls => ({ role, run: async () => ({ text: '' }) })
+const tools = (role: SessionToolCalls['role']): SessionToolCalls => ({ role, served: () => servedTools(role), run: async () => ({ text: '' }) })
 
 /**
  * Files from an untrusted project must not be able to decide approvals (M4 decision 3, #92).
@@ -268,21 +270,19 @@ describe('settings files and permissions the adapter passes to the CLI (#92)', (
   it('the adapters a script host makes (createAdapters) carry it, and the default host reads user settings', async () => {
     const { createAdapters } = await import('../registry.js')
     for (const claudeUserSettings of [false, true]) {
-      const claude = createAdapters({ claudeUserSettings }).get('claude')!
+      const claude = createAdapters({ claudeUserSettings, git: NO_GIT }).get('claude')!
       await (await claude.createSession({ sessionId: 'r', cwd: root, permissionPreset: 'ask', projectTrusted: false }, () => {})).dispose()
     }
-    await (await createAdapters().get('claude')!.createSession({ sessionId: 'r', cwd: root, permissionPreset: 'ask', projectTrusted: false }, () => {})).dispose()
+    await (await createAdapters({ git: NO_GIT }).get('claude')!.createSession({ sessionId: 'r', cwd: root, permissionPreset: 'ask', projectTrusted: false }, () => {})).dispose()
     expect(state.options.map((o) => o.settingSources)).toEqual([[], ['user'], ['user']])
   })
 
   /*
-   * Receiving Centralu tools alone does not disable file reading (#152). The worktree manager
-   * and builder sessions also receive Centralu tools, but they are still sessions of the
-   * project — previously, having tools meant settingSources was always [], so a builder session
-   * in a trusted project could not read CLAUDE.md, nor the user's own ~/.claude (the global
-   * bypass).
+   * Receiving Centralu tools alone does not disable file reading (#152): a session that receives
+   * them is still a session of the project, so in a trusted project it reads CLAUDE.md and the
+   * user's own ~/.claude (the global bypass).
    */
-  it("a project session that receives tools (an ordinary session's, a builder's) follows trust the same as a tool-less worker", async () => {
+  it("a project session that receives tools follows trust the same as a tool-less worker", async () => {
     for (const projectTrusted of [true, false]) {
       const h = await new ClaudeAdapter().createSession({ sessionId: 'b', cwd: root, permissionPreset: 'ask', projectTrusted, centraluTools: tools('session') }, () => {})
       await h.dispose()

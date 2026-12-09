@@ -49,7 +49,7 @@ const CASES: { name: string; paths: string[]; tier: string; rule: string | null;
   },
   {
     name: 'tests next to deep files, which guard them',
-    paths: ['packages/agent-host/src/sessions/app-access.test.ts', 'packages/agent-host/src/sessions/project-consents.test.ts', 'packages/agent-host/src/dev-services/path-guard.test.ts', 'packages/agent-host/src/apps/external/capabilities.test.ts'],
+    paths: ['packages/agent-host/src/apps/app-access.test.ts', 'packages/agent-host/src/sessions/project-consents.test.ts', 'packages/agent-host/src/dev-services/path-guard.test.ts', 'packages/agent-host/src/apps/external/capabilities.test.ts'],
     tier: 'deep',
     rule: 'trust',
   },
@@ -65,18 +65,18 @@ const CASES: { name: string; paths: string[]; tier: string; rule: string | null;
   },
   { name: 'everything under .github', paths: ['.github/PULL_REQUEST_TEMPLATE.md', '.github/ISSUE_TEMPLATE/bug.md'], tier: 'deep', rule: 'ci' },
   { name: 'a store migration', paths: ['packages/agent-host/src/dev-services/store/migrations/v58.ts'], tier: 'deep', rule: 'store' },
-  { name: 'a test under the store, which guards it', paths: ['packages/agent-host/src/dev-services/store/json.test.ts'], tier: 'deep', rule: 'store' },
+  { name: 'a test under the store, which guards it', paths: ['packages/agent-host/src/dev-services/store/rows.test.ts'], tier: 'deep', rule: 'store' },
   { name: 'the store\'s entry', paths: ['packages/agent-host/src/dev-services/store.ts'], tier: 'deep', rule: 'store' },
+  { name: 'the reader of stored values', paths: ['packages/agent-host/src/kernel/json.ts'], tier: 'deep', rule: 'stored-values' },
   { name: 'which tools a role has, and what it reads and acts on', paths: ['packages/agent-host/src/tools/roles.ts', 'packages/agent-host/src/tools/context.ts', 'packages/agent-host/src/tools/session-tools.ts'], tier: 'deep', rule: 'trust' },
-  { name: 'a project consent', paths: ['packages/agent-host/src/sessions/project-consents.ts'], tier: 'deep', rule: 'trust' },
   { name: 'Codex\'s launch trust', paths: ['packages/agent-host/src/adapters/codex/launch-config.ts'], tier: 'deep', rule: 'trust' },
   {
     name: 'the trust code split out of the session manager (#1143)',
-    paths: ['packages/agent-host/src/sessions/assistant-slot.ts', 'packages/agent-host/src/sessions/session-settings.ts', 'packages/agent-host/src/sessions/approval-rules.ts', 'packages/agent-host/src/sessions/launch-inputs.ts', 'packages/agent-host/src/sessions/project-registry.ts', 'packages/agent-host/src/dev-services/project-files.ts'],
+    paths: ['packages/agent-host/src/sessions/assistant/assistant-slot.ts', 'packages/agent-host/src/sessions/session-settings.ts', 'packages/agent-host/src/sessions/cards/approval-rules.ts', 'packages/agent-host/src/sessions/launch-inputs.ts', 'packages/agent-host/src/projects/project-registry.ts', 'packages/agent-host/src/projects/workspace/project-files.ts'],
     tier: 'deep',
     rule: 'trust',
   },
-  { name: 'the session manager\'s linked-machine side (#1143)', paths: ['packages/agent-host/src/sessions/linked-host.ts'], tier: 'deep', rule: 'processes' },
+  { name: 'the session manager\'s linked-machine side (#1143)', paths: ['packages/agent-host/src/sessions/remote/linked-host.ts'], tier: 'deep', rule: 'processes' },
   { name: 'the session layout and the tool registry (#1143)', paths: ['packages/agent-host/src/sessions/session-layout.ts', 'packages/agent-host/src/sessions/tool-registry.ts'], tier: 'light', rule: null },
   { name: 'the host\'s transport', paths: ['packages/agent-host/src/transport/http.ts'], tier: 'deep', rule: 'transport' },
   { name: 'the desktop capabilities', paths: ['apps/desktop/src-tauri/capabilities/default.json'], tier: 'deep', rule: 'desktop-permissions' },
@@ -85,10 +85,10 @@ const CASES: { name: string; paths: string[]; tier: string; rule: string | null;
   { name: 'the keeper', paths: ['apps/desktop/src-tauri/keeper/src/keeper/front_door.rs'], tier: 'deep', rule: 'processes' },
   { name: 'the host\'s start', paths: ['packages/agent-host/src/lifecycle/start.ts'], tier: 'deep', rule: 'processes' },
   { name: 'removing a worktree (#1875)', paths: ['packages/agent-host/src/dev-services/git-worktree.ts'], tier: 'deep', rule: 'deletion' },
-  { name: 'emptying the trash (#1875)', paths: ['packages/agent-host/src/sessions/session-trash.ts'], tier: 'deep', rule: 'deletion' },
+  { name: 'emptying the trash (#1875)', paths: ['packages/agent-host/src/sessions/archive/session-trash.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'restoring an app version', paths: ['packages/agent-host/src/apps/external/versions.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'the delete most removals go through', paths: ['packages/agent-host/src/dev-services/data-folder.ts'], tier: 'deep', rule: 'deletion' },
-  { name: 'an app project a failed start leaves', paths: ['packages/agent-host/src/sessions/app-sessions.ts'], tier: 'deep', rule: 'deletion' },
+  { name: 'an app project a failed start leaves', paths: ['packages/agent-host/src/apps/app-sessions.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'the leftovers of a carried app folder', paths: ['packages/agent-host/src/apps/external/carry.ts'], tier: 'deep', rule: 'deletion' },
   { name: 'app secrets', paths: ['packages/agent-host/src/apps/external/secrets.ts'], tier: 'deep', rule: 'trust' },
   { name: 'the desktop shell\'s install', paths: ['apps/desktop/src-tauri/src/shell/install.rs'], tier: 'deep', rule: 'processes' },
@@ -159,9 +159,9 @@ describe('the repository\'s tier rules', () => {
   })
 
   it('gives a test the tier of the file it tests, and says so', () => {
-    const r = tierOf(['packages/agent-host/src/sessions/app-access.test.ts'])
-    expect(r.files[0]).toEqual({ path: 'packages/agent-host/src/sessions/app-access.test.ts', tier: 'deep', rules: ['trust'], tests: 'packages/agent-host/src/sessions/app-access.ts' })
-    expect(tierLine(r, RULES)).toBe('Tier: deep, from `packages/agent-host/src/sessions/app-access.test.ts` (trust, as the test of packages/agent-host/src/sessions/app-access.ts).')
+    const r = tierOf(['packages/agent-host/src/apps/app-access.test.ts'])
+    expect(r.files[0]).toEqual({ path: 'packages/agent-host/src/apps/app-access.test.ts', tier: 'deep', rules: ['trust'], tests: 'packages/agent-host/src/apps/app-access.ts' })
+    expect(tierLine(r, RULES)).toBe('Tier: deep, from `packages/agent-host/src/apps/app-access.test.ts` (trust, as the test of packages/agent-host/src/apps/app-access.ts).')
     expect(subjectsOf('a/b.test.tsx').slice(0, 2)).toEqual(['a/b.tsx', 'a/b.ts'])
     expect(subjectsOf('e2e/grid.spec.ts')).toEqual([])
     expect(subjectsOf('a/b.test-helpers.ts')[0]).toBe('a/b.ts')

@@ -85,11 +85,11 @@ export const eslintOptions = (cwd: string): ESLint.Options => ({ cwd, ...LINT_OP
 export const ASSERTIONS: Readonly<Record<string, number>> = {
   'apps/desktop': 3,
   'apps/web': 6,
-  'packages/agent-host': 345,
+  'packages/agent-host': 298,
   'packages/core': 1,
   'packages/platform': 3,
   'packages/protocol': 0,
-  'packages/ui': 128,
+  'packages/ui': 121,
 }
 
 /** The packages above their ceiling, and the numbers a ceiling could come down to (a hint, not a failure: two changes that each lowered it by the same one merge into a ceiling one too high) */

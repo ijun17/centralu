@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ApprovalDetail, Question, QuestionAnswer } from '@cc/protocol'
 import { crossWorld, type CrossHandle, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
-import { PERSON } from '../mail/address.js'
+import { PERSON } from '../kernel/address.js'
 
 /**
  * Cards in work another session gave (#676, docs/plans/mailbox.md §10.6.4): when a session has work open from others (start_agent,
@@ -53,7 +53,7 @@ function answering(h: CrossHandle) {
 }
 
 /**
- * The host's mail on the world's manager, its clock the test's: a card's notice is mail (docs/plans/mailbox.md §10.6.4), given when the test runs the
+ * The host's mail on the world's host, its clock the test's: a card's notice is mail (docs/plans/mailbox.md §10.6.4), given when the test runs the
  * delivery for its receiver (`deliver`)
  */
 function mailOn(w: CrossWorld) {
@@ -90,7 +90,7 @@ describe('cards in work another session gave (#676, docs/plans/mailbox.md §10.6
   const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
 
   it('writes the person no notice of a card in their own work: they have the card itself', async () => {
-    const target = (await w.mgr.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'ask' })).id
+    const target = (await w.mgr.starts.createSession({ projectId: w.target.id, cwd: w.target.path, tool: 'claude', permissionPreset: 'ask' })).id
     const asked = mail.m.mailbox.send(PERSON, { to: addressOf(target), text: 'the script asks', needsReply: true }).id
     answering(handleOf(target)).approval('a-person-work')
     expect(mail.read.to(addressOf(PERSON))).toEqual([])

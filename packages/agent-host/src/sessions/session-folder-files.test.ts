@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { FsFile, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -44,8 +44,8 @@ beforeEach(async () => {
   git(repo, ['commit', '-qm', 'init'])
 
   const adapters = new Map<ToolName, AgentAdapter>([['claude', world.adapter]])
-  const mgr = new HostSessionManager(world.store, adapters, (e) => world.events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
-  mgr.prLookup = async () => null
+  const mgr = testHost(world.store, adapters, (e) => world.events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
+  mgr.merges.prLookup = async () => null
   rpc = createRpcHandler(mgr, adapters)
   projectId = (await trustedProject(rpc, repo)).id
   // A worktree is only made in a trusted project (#407)

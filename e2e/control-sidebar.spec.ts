@@ -1,6 +1,7 @@
-import { test, expect, type Locator, type Page } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { tokenColor } from './fixtures/tokens.js'
 import { setup, newSession, injectApproval, emitEvent } from './fixtures/control.js'
+import { entrancesOver } from './fixtures/motion.js'
 
 /**
  * The control loop's scenarios on the sidebar: projects and session rows, folding, menus, renaming and reordering. Moved out of control-loop.spec.ts by subject (#845); the
@@ -33,32 +34,8 @@ test('The Add project button sits inside the sidebar, in the Projects row over t
   expect(add.y + add.height).toBeLessThanOrEqual(head.y + head.height + 1)
   expect(add.y + add.height).toBeLessThanOrEqual(project.y + 1)
   await expect(page.getByTestId('add-project')).toHaveAccessibleName('Add a folder as a project')
-  // "New folder as a project" (#515) is gone (owner, 2026-10-21): a project comes from a folder or a new app
+  // "New folder as a project" (#515) is gone (owner, 2026-10-21): a project comes from a folder
   await expect(page.getByTestId('create-project')).toHaveCount(0)
-})
-
-/**
- * An app is made like a project (#1141), so New app stands with the other way a project comes to be, and the
- * "Your apps" section that crowded the bottom is gone (#732). The row has to hold both at the sidebar's narrowest.
- */
-test('New app stands on the Add project row, inside the sidebar at its default and narrowest widths, and no apps section stands below the list', async ({ page }) => {
-  await setup(page, { projects: ['/tmp/alpha'] })
-  await expect(page.getByTestId('user-apps')).toHaveCount(0)
-  for (const width of [240, 180]) {
-    await page.evaluate((w) => (window as any).__store.getState().setSidebarWidth(w), width)
-    await expect.poll(async () => Math.round((await page.getByTestId('sidebar').boundingBox())!.width)).toBe(width)
-    const sidebar = (await page.getByTestId('sidebar').boundingBox())!
-    const add = (await page.getByTestId('add-project').boundingBox())!
-    const app = (await page.getByTestId('create-app').boundingBox())!
-    expect(Math.abs(app.y + app.height / 2 - (add.y + add.height / 2)), `${width}px`).toBeLessThanOrEqual(1)
-    expect(app.x, `${width}px`).toBeGreaterThan(add.x + add.width - 1)
-    expect(app.x + app.width, `${width}px`).toBeLessThanOrEqual(sidebar.x + sidebar.width + 1)
-    // Both icon buttons keep room to be pressed
-    expect(add.width, `${width}px`).toBeGreaterThanOrEqual(20)
-    expect(app.width, `${width}px`).toBeGreaterThanOrEqual(20)
-  }
-  await page.getByTestId('create-app').click()
-  await expect(page.getByTestId('new-app-dialog')).toBeVisible()
 })
 
 /**
@@ -73,9 +50,7 @@ test('The project menu opens below the clicked button, and flips upward when the
   page,
 }) => {
   /*
-    There are three projects because the flipped menu needs **room to fit entirely above**. Once
-    "New app..." was added to the menu (M4 C-1), the menu grew one line taller, and it no longer
-    fits above the second project's button (it hits the top edge and covers the button). What
+    There are three projects because the flipped menu needs **room to fit entirely above**. What
     this test checks is the flip itself, not the second row's coordinates — it measures against
     the third row, which does have room above it.
   */
@@ -86,6 +61,7 @@ test('The project menu opens below the clicked button, and flips upward when the
     await page.getByTestId(`project-menu-${name}`).click()
     const menu = page.getByTestId(`project-menu-open-${name}`)
     await expect(menu).toBeVisible()
+    await entrancesOver(menu)
     const b = (await page.getByTestId(`project-menu-${name}`).boundingBox())!
     const m = (await menu.boundingBox())!
     const viewport = page.viewportSize()!
@@ -289,9 +265,6 @@ async function hoverSummary(page: Page, name: string) {
   await line.hover()
 }
 
-/** Waits for every entrance and exit on the line to end (the ones that run for ever are left), so a chip's place is the one it keeps */
-const entrancesOver = (line: Locator) =>
-  line.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).map((a) => a.finished)))
 
 test("Sidebar: a marker appears on the name row when a folded project's session is waiting for approval (#205)", async ({
   page,
@@ -539,6 +512,8 @@ test('Sidebar: navigating from the inbox to a session in a folded project unfold
 
   await page.getByTestId('counter').click()
   await page.locator('[data-testid^="inbox-item-"]').first().click()
+  await page.getByTestId('pane-open-session').click()
+  await expect(page.getByTestId('inbox')).toBeHidden()
 
   await expect(page.getByTestId('approval-card')).toBeVisible()
   await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('data-folded', 'true')

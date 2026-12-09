@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { APP_VERSION, type UpdateStatus } from '@cc/protocol/client'
-import type { RelaunchCheck } from '@cc/platform/ports'
+import { APP_VERSION, applyOffer, installedUpdate, type ApplyOffer, type RelaunchCheck, type UpdateStatus } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { useWhileVisible } from '../../app/useWhileVisible.js'
-import { applyOffer, installedUpdate, type ApplyOffer } from './apply-offer.js'
 import { trackTyping, typedWithin, TYPING_QUIET_MS } from './typing.js'
 
-// Applying an installed update (#352): what the update line offers once installed, and when the automatic apply
-// relaunches by itself. The decisions are pure, tested without a window; the hooks only feed them.
-
-export { applyOffer, installedUpdate, agentApplyVerdict, type ApplyOffer } from './apply-offer.js'
+// Applying an installed update (#352): when the automatic apply relaunches by itself, and how the update line words it. The
+// decisions are pure, tested without a window; the hooks only feed them. What the line offers is the protocol's (`applyOffer`).
 
 export type AutoApplyInput = {
   update: UpdateStatus | null

@@ -1,17 +1,10 @@
-import { HOST_DEFAULT_PRESET, type RpcMethodName } from '@cc/protocol'
-import { asObj } from '../json-value.js'
+import { HOST_DEFAULT_PRESET } from '@cc/protocol'
+import { asObj } from '../kernel/json-value.js'
 
 /**
- * What a connection holding the limited credential may call (#1405; the rule: docs/security-boundaries/credentials.md "Who
- * holds full power"). The full token is the window's; anything else of this user holds the limited credential
- * (`limited-token.ts`), and each method says what that does. `everyday` runs (reading, creating and messaging sessions, what
- * the OS user could do by hand). `asks` is irreversible or trust-widening: it waits for the person's card (host-requests.ts)
- * and is refused at once with no window showing it. `window` is the person's own answers and the window's state, refused and
- * never a card. `link` is a hub's host-to-host calls, which hold the full token. `bridge` is a session's own tool channel (a
- * Codex bridge has its own credential, as through it a limited caller could act as an `auto` session). `{ asks, when }` asks
- * only for some parameters: it gets them as sent, before parsing, and asks when in doubt, `when` saying it for
- * docs/generated/method-rights.md. The table is keyed by `RpcMethodName` with no default, so a new protocol method does not
- * compile until someone decides
+ * What a connection holding the limited credential may call (#1405): the classes and their rule are
+ * docs/security-boundaries/credentials.md "Who holds full power". `{ asks, when }` asks only for some parameters: it gets them
+ * as sent, before parsing, and asks when in doubt. Each method's are in its declaration (rpc/declare.ts); this file judges them
  */
 export type Rights =
   | 'everyday'
@@ -23,15 +16,9 @@ export type Rights =
 
 /** What of the host's state a conditional right reads (main.ts wires it into the server) */
 export type RightsHost = {
-  /**
-   * Whether an idle update of this linked machine is the catch-up to this hub's own version that its automatic updates
-   * cover (#1508, `LinkedMachine.followsHub`, the one place the condition lives). False for an id that is not linked
-   */
+  /** An idle update of this machine is the catch-up its automatic updates cover (#1508, `LinkedMachine.followsHub`); false when not linked */
   followsHub(machineId: string): boolean
-  /**
-   * Whether the person's Automatic updates are on and nothing is running (`hostBusy`, idle.ts): installing the update now is
-   * what the host does by itself then (#1509, `UpdateService.setAutoApply`). False while the host drains for a swap
-   */
+  /** Automatic updates are on and nothing runs (`hostBusy`, idle.ts; #1509); false while the host drains for a swap */
   updateAtRest(): boolean
 }
 
@@ -39,27 +26,28 @@ export type RightsHost = {
  * A preset named other than the one a client naming none gets (`HOST_DEFAULT_PRESET`, `ask`) asks, so an unknown value does
  * too: `auto` lets the session run without asking. Setting it on a session asks for the same reason
  */
-const presetAbove = (params: unknown): boolean => {
+export const presetAbove = (params: unknown): boolean => {
   const p = asObj(params).permissionPreset
   return p !== undefined && p !== HOST_DEFAULT_PRESET
 }
 
 /**
- * Creating asks as `presetAbove` does, and also for `fromHub`: a hub's session carries its own preset with it, and an
- * `auto` one starts this session under `auto` while the hub-auto switch is on (`presetFromHub`, sessions/hub-preset.ts).
- * Only a hub sends it, and a hub holds the token
+ * Creating asks as `presetAbove` does, and for `fromHub`: a hub's `auto` session starts this one under `auto` while the hub-auto
+ * switch is on (`presetFromHub`, protocol entities/presets.ts). Only a hub sends it, and a hub holds the token
  */
-const createAbove = (params: unknown): boolean => 'fromHub' in asObj(params) || presetAbove(params)
+export const createAbove = (params: unknown): boolean => 'fromHub' in asObj(params) || presetAbove(params)
 
 /** A switch turned on, or a value that is not plainly `false` */
-const switchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== false
+export const switchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== false
+
+/** Anything but a switch plainly turned on (`apps.setOff`'s `off`: only turning the app off narrows) */
+export const notSwitchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== true
 
 /**
- * The preferences that widen what agents may do or hide the person's own notice of a card (as the Assistant's `set_preferences`
- * cards them): a depth set at all, approval notifications or their sound turned off. The hub-auto switch is not
- * among them: turning it on or off runs unasked (owner decision 2026-11-05)
+ * What widens agents or hides the person's notice of a card, as `set_preferences` cards it: a depth set at all, approval notices
+ * or their sound off. Not the hub-auto switch, which runs unasked (owner decision 2026-11-05)
  */
-const prefsWiden = (params: unknown): boolean => {
+export const prefsWiden = (params: unknown): boolean => {
   const patch = asObj(asObj(params).patch)
   if ('agentDepth' in patch) return true
   const notify = asObj(patch.notifyPolicy)
@@ -67,330 +55,32 @@ const prefsWiden = (params: unknown): boolean => {
 }
 
 /**
- * An update of a linked machine asks unless it is the catch-up the hub's automatic updates already cover (#1508, owner
- * 2026-10-24): `when` is `idle` or absent (its default), and the machine follows this hub's version (`RightsHost.followsHub`).
- * `now` stops what runs there, so it always asks
+ * A linked machine's update asks unless it is the catch-up automatic updates cover (#1508, owner 2026-10-24): `when` idle or
+ * absent, and the machine follows this hub (`RightsHost.followsHub`). `now` stops what runs there, so it always asks
  */
-const updateAsks = (params: unknown, host: RightsHost | null): boolean => {
+export const updateAsks = (params: unknown, host: RightsHost | null): boolean => {
   const p = asObj(params)
   if (p.when !== undefined && p.when !== 'idle') return true
   return typeof p.machineId !== 'string' || host === null || !host.followsHub(p.machineId)
 }
 
-/**
- * Applying an update asks unless the person's Automatic updates are on and the host is idle (#1509, owner 2026-10-24): then the
- * host would install it by itself, and asking guards nothing. A host that gives no state asks
- */
-const applyAsks = (_params: unknown, host: RightsHost | null): boolean => host === null || !host.updateAtRest()
+/** Applying an update asks unless the host would install it by itself now (#1509, owner 2026-10-24); a host with no state asks */
+export const applyAsks = (_params: unknown, host: RightsHost | null): boolean => host === null || !host.updateAtRest()
 
-export const METHOD_RIGHTS: { readonly [M in RpcMethodName]: Rights } = {
-  // Sessions
-  'agents.createSession': { asks: createAbove, when: "it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)" },
-  'agents.send': 'everyday',
-  'agents.respondApproval': 'window',
-  'agents.answerQuestion': 'window',
-  'agents.interrupt': 'everyday',
-  'agents.stopBackgroundTask': 'everyday',
-  'agents.clearBackgroundTasks': 'everyday',
-  /** Moving to the trash drops owed reports, grants and waiting cards (owner, #1371) */
-  'agents.deleteSession': 'asks',
-  /** Moves the session to the archive when that loses nothing, and says so otherwise (#1512): the card names the move */
-  'agents.archiveIfAtRest': 'asks',
-  /**
-   * Reads what an archive would lose (#1595): nothing moves; it names unanswered mail, which only the window reads
-   * (mail.read), so the window's class
-   */
-  'agents.archiveLosses': 'window',
-  'agents.mcpProposals': 'everyday',
-  'agents.resolveMcpProposal': 'window',
-  'agents.skillProposals': 'everyday',
-  'agents.resolveSkillProposal': 'window',
-  'agents.assistantSkills': 'everyday',
-  'agents.deleteAssistantSkill': 'asks',
-  'agents.exportHandoffRecord': 'everyday',
-  'agents.exportHandoffNote': 'everyday',
-  'agents.worktreeStatus': 'everyday',
-  /** A read: where a session's agent compacts by itself (#1376) */
-  'agents.autoCompact': 'everyday',
-  'agents.restartSession': 'everyday',
-  'agents.resumeSession': 'everyday',
-  'agents.forkConversation': 'everyday',
-  'agents.switchTool': 'everyday',
-  'agents.updateSettings': { asks: presetAbove, when: 'it sets a preset other than `ask`' },
-  'agents.listExternalSessions': 'everyday',
-  'agents.capabilities': 'everyday',
-  'agents.detect': 'everyday',
-  // Brings in a program that later runs (the vendor's agent, checked against the pinned sha256): the person says yes first
-  'agents.installTool': 'asks',
-  'agents.cancelInstallTool': 'everyday',
-  // Opens a browser on the person's machine to sign an account in to a tool
-  'agents.signIn': 'asks',
-  'agents.cancelSignIn': 'everyday',
-  'agents.versions': 'everyday',
-  'agents.setAutoApplyVersions': 'everyday',
-  'agents.applyVersions': 'everyday',
-  'agents.sleepPolicy': 'everyday',
-  'agents.setSleepPolicy': 'everyday',
-  'agents.commands': 'everyday',
-  'agents.models': 'everyday',
-  'agents.usage': 'everyday',
-  'agents.account': 'everyday',
-  'usage.history': 'everyday',
-  'messages.image': 'everyday',
-  'messages.resolveFile': 'everyday',
-  'messages.search': 'everyday',
-  'messages.load': 'everyday',
-  'messages.subagent': 'everyday',
-  'messages.subagentTrashed': 'everyday',
-  'sessions.reorder': 'everyday',
-  'sessions.list': 'everyday',
-  'sessions.rename': 'everyday',
-  // Archiving and deleting ask on their own; a star only orders the list and keeps the archive refusing
-  'sessions.setStarred': 'everyday',
-  'sessions.markRead': 'everyday',
-  // Hiding a failure is the person's (an agent's script may not clear what went wrong with it)
-  'sessions.clearError': 'window',
-  'sessions.stopContinue': 'window',
-
-  // The trash: reading and restoring run; deleting for good asks
-  'trash.list': 'everyday',
-  'trash.readRun': 'everyday',
-  'trash.purgeRuns': 'asks',
-  'trash.read': 'everyday',
-  'trash.restore': 'everyday',
-  'trash.purge': 'asks',
-  'subagents.usage': 'everyday',
-  'subagents.trash': 'everyday',
-  'trash.restoreSubagentSteps': 'everyday',
-  'trash.purgeSubagentSteps': 'asks',
-  'trash.empty': 'asks',
-
-  // The Assistant
-  'assistant.get': 'everyday',
-  'assistant.peek': 'everyday',
-  'assistant.configure': 'everyday',
-  'assistant.tools': 'bridge',
-  'assistant.tool': 'bridge',
-
-  // Git and files in a project: what the OS user does with git and a shell anyway
-  'git.status': 'everyday',
-  'git.diff': 'everyday',
-  'git.log': 'everyday',
-  'git.commitDetail': 'everyday',
-  'git.branches': 'everyday',
-  'git.ignoredEntries': 'everyday',
-  'git.checkout': 'everyday',
-  'git.stage': 'everyday',
-  'git.commit': 'everyday',
-  'git.push': 'everyday',
-  'git.cancel': 'everyday',
-  'attachments.save': 'everyday',
-  'fs.listDir': 'everyday',
-  'fs.watch': 'everyday',
-  'fs.readFile': 'everyday',
-  'fs.move': 'everyday',
-  'fs.importFile': 'everyday',
-  'fs.resolve': 'everyday',
-  'files.search': 'everyday',
-
-  // Projects
-  'projects.add': 'asks',
-  'projects.inspect': 'everyday',
-  'projects.create': 'asks',
-  'projects.createPreview': 'everyday',
-  'projects.delete': 'asks',
-  'projects.deleteOutlook': 'everyday',
-  /** Both ways, as `set_project_trust`: taking trust away drops the project's own deny rules and hooks */
-  'projects.setTrusted': 'asks',
-  'projects.reorder': 'everyday',
-  'projects.setCommands': 'asks',
-  'worktrees.setTrunk': 'everyday',
-  'projects.setWorktreeSetup': 'asks',
-  'projects.list': 'everyday',
-  'projects.gitStatus': 'everyday',
-  'projects.origin': 'everyday',
-
-  // Terminals, commands and processes
-  'processes.strays': 'everyday',
-  'processes.stop': 'everyday',
-  'terminal.list': 'everyday',
-  'terminal.create': 'everyday',
-  'terminal.close': 'everyday',
-  'terminal.input': 'everyday',
-  'terminal.resize': 'everyday',
-  'terminal.restart': 'everyday',
-  'commands.run': 'everyday',
-  'commands.stop': 'everyday',
-  'commands.state': 'everyday',
-  'commands.log': 'everyday',
-  'commands.resize': 'everyday',
-
-  // App views: drawing and clicking an app's screen means a window
-  'apps.viewFrame': 'window',
-  'apps.viewDocument': 'window',
-  'apps.openView': 'window',
-  'apps.closeView': 'window',
-  'apps.recoverView': 'window',
-  'apps.holdViews': 'window',
-  'apps.inlineReopen': 'window',
-  'apps.inlineViews': 'everyday',
-  'apps.viewMessage': 'window',
-  'apps.readResource': 'window',
-  'apps.invoke': 'window',
-
-  // Apps
-  'apps.list': 'everyday',
-  'apps.runs': 'everyday',
-  'apps.restart': 'everyday',
-  'apps.remove': 'asks',
-  'apps.create': 'everyday',
-  'apps.builder': 'everyday',
-  'apps.errors': 'everyday',
-  'apps.reach': 'everyday',
-  'projectConsents.list': 'everyday',
-  'projectConsents.revoke': 'everyday',
-  'apps.permissions': 'everyday',
-  'apps.forgetPermission': 'everyday',
-  'apps.usage': 'everyday',
-  'apps.createBuilder': 'everyday',
-  'apps.sendError': 'everyday',
-  'apps.askBuilder': 'everyday',
-  'apps.check': 'everyday',
-  'apps.setShared': { asks: switchedOn('shared'), when: 'it shares the app' },
-  // Off only narrows (the copy stops, and this computer's sessions lose it); on gives it back to them unasked (#1938)
-  'apps.setOff': { asks: (params) => asObj(params).off !== true, when: 'it turns the app back on' },
-  'apps.setSecret': 'window',
-  'apps.importPrepare': 'window',
-  'apps.importCommit': 'asks',
-  'apps.importCancel': 'window',
-  'apps.review': 'everyday',
-  'apps.enable': 'asks',
-  'apps.versions': 'everyday',
-  /** A snapshot comes back, and the one it replaces is kept */
-  'apps.restoreVersion': 'everyday',
-
-  // Updates
-  'updates.status': 'everyday',
-  'updates.setAuto': { asks: switchedOn('enabled'), when: 'it turns automatic updates on' },
-  'updates.setAutoApply': { asks: switchedOn('enabled'), when: 'it turns automatic applying on' },
-  'updates.apply': { asks: applyAsks, when: "the person's Automatic updates are off, or something is running (a turn, a card waiting, background work, a terminal or a command)" },
-  'requests.list': 'everyday',
-  /** The person's answer to a host request: a card answering itself means nothing */
-  'requests.answer': 'window',
-  'updates.answerApply': 'window',
-  /** The window's report on an apply it was handed (`update_apply_go` carries the ticket to every client) */
-  'updates.reportApply': 'window',
-  /** A window's crash report for the host log: a line written, nothing changed */
-  'ui.reportCrash': 'window',
-
-  // Linked machines
-  'machines.list': 'everyday',
-  'machines.add': 'asks',
-  'machines.sshHosts': 'everyday',
-  'machines.probe': 'everyday',
-  'machines.remove': 'asks',
-  'machines.reconnect': 'everyday',
-  'machines.disconnect': 'everyday',
-  /**
-   * It only narrows: a credential there is withdrawn, and nothing gains access by it. The holder pairs again (a hub at
-   * its next link, the window at its next start); the same user could run `serve --revoke` over ssh anyway
-   */
-  'machines.revokeCredential': 'everyday',
-  'machines.setAutoReconnect': 'everyday',
-  'machines.acceptVersions': 'asks',
-  'machines.install': 'asks',
-  'machines.update': {
-    asks: updateAsks,
-    when: "`when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version",
-  },
-  'machines.rollback': 'asks',
-  'machines.uninstall': 'asks',
-  'machines.autostart': 'asks',
-  'machines.activity': 'everyday',
-  /** Ends an update's wait for the sessions there (#1399): the update fails and nothing is switched, as Disconnect only narrows */
-  'machines.cancelUpdate': 'everyday',
-  /** Reads the switch, or turns it on or off: neither asks (owner decision 2026-11-05) */
-  'machines.hubAuto': 'everyday',
-
-  // The person's side of the mailbox (#1347): what the person writes and decides is theirs by who is asking, so only a
-  // window holding the token speaks as them. An agent's mail goes through its own tool channel (the bridge's), never here
-  'mail.inbox': 'window',
-  // Every session's tasks, mail the caller may not be in: the person's window alone reads them (owner, 2026-11-14)
-  'mail.read': 'window',
-  'mail.answer': 'window',
-  'mail.done': 'window',
-
-  // Host to host: a hub linked to this host
-  'host.activity': 'everyday',
-  'host.sessions': 'link',
-  'host.readSession': 'link',
-  'host.recall': 'link',
-  'host.hubAuto': 'link',
-  'host.setHubAuto': 'link',
-  'host.credentials': 'link',
-  /** What `kill` does anyway; `centralu serve --stop` asks for it */
-  'host.stop': 'everyday',
-  /**
-   * A sign-in's serve saying it waits to take over, or gave up (#1224): a note of a fixed shape (a state and a time, no
-   * text) on the machine's row, which moves and stops nothing (#1711, docs/plans/key-pairing.md §4.4). Everyday, so the
-   * launcher says it with the limited credential and no full one crosses a port for it; `host.stop` does far more
-   */
-  'host.handover': 'everyday',
-  /**
-   * The window telling the serve host the system is ending (#1970): said with the window's full credential. An everyday one could
-   * plant a false end that relabels a real crash as the system's (#1397)
-   */
-  'host.systemEnding': 'window',
-  /**
-   * A dev browser tab asking the person to send as them (transport/dev-tabs.ts): the code is the host's and harmless to
-   * hand out, the trust is the person's card, and the list and its take-back are the window's. Never widens a right
-   */
-  'host.devTabCode': 'everyday',
-  'host.trustDevTab': 'asks',
-  'host.devTabs': 'window',
-  'host.revokeDevTab': 'window',
-  'host.hubOffer': 'link',
-  // From a hub that offered on the same connection only (rpc.ts), as `host.hubOffer` (#2067 item 2)
-  'host.mail': 'link',
-  'host.mailRows': 'link',
-  'host.mailMove': 'link',
-  // From a hub that offered apps on the same connection only (rpc.ts), as `host.mail` (#1938)
-  'host.apps': 'link',
-  'host.appCall': 'link',
-  'host.appCancel': 'link',
-  'host.approveAppCall': 'link',
-  'host.appNotice': 'link',
-
-  // The window's own state, preferences, themes and approval rules
-  'workspace.save': 'window',
-  'approvals.deleteRule': 'everyday',
-  'workspace.load': 'everyday',
-  'grid.get': 'everyday',
-  'grid.set': 'window',
-  'prefs.get': 'everyday',
-  'prefs.set': { asks: prefsWiden, when: 'it sets the agent ceiling or depth, or turns approval notifications or their sound off' },
-  'themes.list': 'everyday',
-  'themes.save': 'everyday',
-  'themes.import': 'everyday',
-  'themes.remove': 'everyday',
-  'themes.resolve': 'everyday',
-  'approvals.rules': 'everyday',
-}
+/** Every method's rights, by its name: the declarations' (rpc.ts `METHOD_RIGHTS`), which main.ts gives the transport */
+export type MethodRights = ReadonlyMap<string, Rights>
 
 /** What a limited call of `method` with `params` comes to: run it, or which class refuses it */
-export function limitedRight(method: string, params: unknown, host: RightsHost | null = null): 'everyday' | 'asks' | 'window' | 'link' | 'bridge' | 'unknown' {
-  // Read as a table of any name: an own key only, so `constructor` or `__proto__` is no method
-  const table: Readonly<Record<string, Rights>> = METHOD_RIGHTS
-  const rights = Object.prototype.hasOwnProperty.call(table, method) ? table[method] : undefined
+export function limitedRight(table: MethodRights, method: string, params: unknown, host: RightsHost | null = null): 'everyday' | 'asks' | 'window' | 'link' | 'bridge' | 'unknown' {
+  const rights = table.get(method)
   if (rights === undefined) return 'unknown'
   if (typeof rights === 'object') return rights.asks(params, host) ? 'asks' : 'everyday'
   return rights
 }
 
 /** Whether `method`'s right depends on its parameters or the host (`{ asks, when }`): a limited call of it that runs went without a card */
-export function conditionalRight(method: string): boolean {
-  const table: Readonly<Record<string, Rights>> = METHOD_RIGHTS
-  return Object.prototype.hasOwnProperty.call(table, method) && typeof table[method] === 'object'
+export function conditionalRight(table: MethodRights, method: string): boolean {
+  return typeof table.get(method) === 'object'
 }
 
 /**
@@ -399,11 +89,12 @@ export function conditionalRight(method: string): boolean {
  * (host-requests.ts) where the host has one; this sentence is for a host without it.
  */
 export function limitedRefusal(
+  table: MethodRights,
   method: string,
   params: unknown,
   host: RightsHost | null = null,
 ): { rights: Exclude<ReturnType<typeof limitedRight>, 'everyday'>; message: string } | null {
-  const rights = limitedRight(method, params, host)
+  const rights = limitedRight(table, method, params, host)
   switch (rights) {
     case 'everyday':
       return null

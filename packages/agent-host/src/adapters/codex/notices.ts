@@ -44,8 +44,8 @@ const IGNORED_LINE = /^\s*[\w-]+ \((.+?)\): `([^`]+)` is ignored\.?\s*$/
 const IGNORED_HEAD = /^Codex is ignoring \d+ unrecognized configuration settings?\b/
 
 /**
- * Codex's three wordings of the full-history deprecation (codex-cli 0.160.0's binary): one for `thread/resume` and
- * `thread/fork` ("use `excludeTurns: true`"), one for `thread/read` ("omit `includeTurns`"). All start the same way.
+ * Codex's wordings of the full-history deprecation (codex-cli 0.160.0's binary): one for `thread/resume` and `thread/fork`
+ * ("use `excludeTurns: true`"), one for `thread/read` ("omit `includeTurns`"). All start the same way.
  */
 const HYDRATION = /^Full-history hydration is deprecated\b/
 
@@ -112,7 +112,7 @@ export function noticeWords(kind: NoticeKind, text: string, mcpServer?: string):
       return words
     case 'mcpStartup':
       /*
-       * The bridge to Centralu's own tools (CentraluTools) is ours to fix. An app's bridge (`app-<id>`) may fail for the app's own
+       * The bridge to Centralu's own tools is ours to fix. An app's bridge (`app-<id>`) may fail for the app's own
        * reasons, so it is left unsaid. Any other server is one the person put in their Codex config.
        */
       if (mcpServer === RESERVED_NAME_PREFIX) return { ...words, audience: 'centralu' }

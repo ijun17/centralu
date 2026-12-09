@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CreateSessionOpts } from '../contract.js'
+import { servedTools } from '../../tools/runner.js'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * A session that fails to get ready (handshake) never has its handle handed out, so there is
@@ -71,7 +73,7 @@ const { CodexAdapter } = await import('./index.js')
 describe('codex session readiness failure', () => {
   it('reclaims the started app-server when the handshake fails (guards against a leaked child per failure)', async () => {
     state.failInitialize = true
-    const adapter = new CodexAdapter()
+    const adapter = new CodexAdapter({ git: NO_GIT })
 
     await expect(
       adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, () => {}),
@@ -88,7 +90,7 @@ describe('codex approval requests', () => {
     state.failInitialize = false
     state.instances.length = 0
     const events: unknown[] = []
-    const adapter = new CodexAdapter()
+    const adapter = new CodexAdapter({ git: NO_GIT })
     const handle = await adapter.createSession(
       { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', ...extra },
       (event) => events.push(event),
@@ -261,7 +263,7 @@ describe('codex approval requests', () => {
   })
 
   it('accepts our own management MCP elicitation only through an elicitation response, not by bypassing approval', async () => {
-    const { client } = await createLiveSession({ centraluTools: { role: 'session', run: async () => ({ text: '' }) }, centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' } })
+    const { client } = await createLiveSession({ centraluTools: { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) }, centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' } })
 
     client.trigger({ id: 13, method: 'mcp/elicitation/create', params: { serverName: 'centralu' } })
 
@@ -290,7 +292,7 @@ describe('the CLI version a Codex app-server runs (#297)', () => {
     state.failInitialize = false
     state.initialize = { userAgent: 'centralu/0.160.0 (Mac OS 27.0.1; arm64) unknown (centralu; 0.1.0-beta.10)', platformOs: 'macos' }
     const events: { type: string }[] = []
-    await new CodexAdapter().createSession({ sessionId: 's9', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+    await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's9', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
     expect(events.filter((e) => e.type === 'agent_version')).toEqual([{ type: 'agent_version', sessionId: 's9', version: '0.160.0' }])
     state.initialize = {}
   })
@@ -299,7 +301,7 @@ describe('the CLI version a Codex app-server runs (#297)', () => {
     state.failInitialize = false
     state.initialize = {}
     const events: { type: string }[] = []
-    await new CodexAdapter().createSession({ sessionId: 's10', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+    await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's10', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
     expect(events.some((e) => e.type === 'agent_version')).toBe(false)
   })
 })
@@ -315,7 +317,7 @@ describe('codex reasoning summaries stay apart (#1464)', () => {
     state.failInitialize = false
     state.instances.length = 0
     const events: { type: string; text?: string }[] = []
-    const adapter = new CodexAdapter()
+    const adapter = new CodexAdapter({ git: NO_GIT })
     await adapter.createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
     const client = state.instances[0]!
     const say = (method: string, params: Record<string, unknown>) => client.notifyFrom({ method, params: { threadId: 'thread-1', turnId: 't1', ...params } })
@@ -377,7 +379,7 @@ describe('codex agent messages that come whole', () => {
     state.failInitialize = false
     state.instances.length = 0
     const events: { type: string; text?: string; messageId?: string }[] = []
-    await new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
+    await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
     const client = state.instances[0]!
     const say = (method: string, params: Record<string, unknown>) => client.notifyFrom({ method, params: { threadId: 'thread-1', turnId: 't1', ...params } })
     const completed = (id: string, text: string) => say('item/completed', { item: { type: 'agentMessage', id, text, phase: 'commentary' } })

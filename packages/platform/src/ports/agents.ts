@@ -78,7 +78,7 @@ export interface AgentPort {
    * lost (empty when it was only busy).
    */
   archiveIfAtRest(sessionId: string, deleteExternal?: boolean): Promise<{ archived: true } | { archived: false; asks: string[] }>
-  /** Read only: what archiving would lose that Undo does not bring back (#1595), worktree included */
+  /** Read only: what archiving would lose (#1595), worktree included */
   archiveLosses(sessionId: string): Promise<string[]>
   /** Where the agent compacts next time its process starts, as its host decides (#1376) */
   autoCompact(sessionId: string): Promise<{ controlled: boolean; share: number; tokens: number | null }>
@@ -88,11 +88,8 @@ export interface AgentPort {
   ): Promise<{ path: string; branch: string; dirty: boolean; changedFiles: number; more?: boolean; unknown?: boolean } | null>
   /** A dead agent's handoff (#78), made without its tool; written to the data folder's notes (absolute `path`) */
   exportHandoffRecord(sessionId: string, toTool?: ToolName): Promise<{ text: string; path: string }>
-  /**
-   * A live handoff (#142): the first human message after `afterSeq` is the request, and the agent's answer after it is
-   * the note. Null: not yet (a turn is running, or no answer).
-   */
-  exportHandoffNote(sessionId: string, afterSeq: number): Promise<{ text: string; path: string } | null>
+  /** The handoff in one call (`agents.handoff`), on the session's own machine; an older host answers "Unknown method" */
+  handoff(sessionId: string, opts: { tool: ToolName; deleteOld: boolean }): Promise<{ heir: SessionInfo }>
   mcpProposals(): Promise<{ proposals: { name: string; command: string; args: string[]; why?: string }[] }>
   /** Approving registers it and restarts the Assistant */
   resolveMcpProposal(name: string, approve: boolean): Promise<void>
@@ -107,12 +104,10 @@ export interface AgentPort {
     tool: ToolName,
     limit?: number,
   ): Promise<{ supported: boolean; reason?: string; sessions: ExternalSession[] }>
-  /** Revives a dead session (FR-10). `lockedElsewhere`: offer "fork and continue" without reading the reason */
+  /** Revives a dead session (FR-10). `lockedElsewhere`: it is open elsewhere, said without reading the reason */
   resumeSession(
     sessionId: string,
   ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }>
-  /** Continues a locked conversation as a fork; the original, which another app may use, is left as is */
-  forkConversation(sessionId: string): Promise<{ session: SessionInfo; resumed: boolean; reason?: string }>
   /** The conversation does not carry over to the new tool; the record stays in the store */
   switchTool(sessionId: string, tool: ToolName): Promise<SessionInfo>
   /** FR-7. The fields come from the protocol, so a field added there cannot drop out here */

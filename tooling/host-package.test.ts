@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { APP_VERSION } from '../packages/protocol/src/brand.js'
-import { hostOnlyPackage, type RemotePlatform } from '../packages/agent-host/src/links/install.js'
+import { hostOnlyPackage, type RemotePlatform } from '../packages/agent-host/src/machines/install.js'
 import { floorDiffers, hostPackageDir, hostPackageFiles, hostPackageProblems, LAUNCHER_PACKAGE_FILE, PIN_FILE, remotePlatforms, stageHostPackage } from '../scripts/host-package.mjs'
 // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { HOST_PACKAGES } from '../packaging/npm/centralu/bin/platform.mjs'

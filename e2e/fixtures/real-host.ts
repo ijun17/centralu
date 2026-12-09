@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { PROTOCOL_VERSION, sessionLiveDefaults, type SessionInfo, type StoredMessage } from '@cc/protocol'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
 import { environmentValues } from '../../packages/agent-host/src/os/process-env.js'
-import { TEST_HOST_ENV } from '../../packages/agent-host/src/updates.test-helpers.js'
+import { TEST_HOST_ENV } from '../../packages/agent-host/src/updates/updates.test-helpers.js'
 
 /**
  * A real Agent Host process for the recovery e2e (#82): `main.ts` exactly as `pnpm host` runs it,

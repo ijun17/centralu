@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto'
 import type { DevTab } from '@cc/protocol'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 /**
  * The dev browser tabs the person trusted to send as them (docs/security-boundaries/dev-browser-tabs.md): the one place
@@ -16,7 +17,7 @@ export function isDevTabOrigin(origin: string | null | undefined): origin is str
 }
 
 /** The owner's bound (#2469): a trust ends when its tab closes (the key lives in the tab's sessionStorage), at the latest after this */
-export const DEV_TAB_TRUST_MS = 24 * 60 * 60_000
+export const DEV_TAB_TRUST_MS = DAY_MS
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 

@@ -22,7 +22,7 @@ import { AppSecrets, missingSecrets } from '../pinned-app/AppSecrets.jsx'
 import { SpanButton } from '../../components/SpanPicker.jsx'
 import { Segmented } from '../../components/Segmented.jsx'
 import { ASSISTANT_DEMANDS, useRefusals } from '../project/useToolChoice.js'
-import { RunsHereLine, ShareLine } from './AppSwitchLines.jsx'
+import { RunsHereLine } from './AppSwitchLines.jsx'
 import { Fold } from '../../components/Fold.jsx'
 import {
   AppIcon,
@@ -35,9 +35,8 @@ import {
   ShieldIcon,
   ArchiveIcon,
 } from '../../components/icons.jsx'
-import { SettingsCard, SettingsEmpty, SettingsGroup, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
+import { SettingsCard, SettingsEmpty, SettingsGroup, SettingsNav, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 import { ArchiveSection } from './ArchiveSection.jsx'
-import { ProjectConsentsSection } from './ProjectConsentsSection.jsx'
 import { DevTabsSection } from './DevTabsSection.jsx'
 import { SettingToggle } from './SettingToggle.jsx'
 import { GrantList } from './GrantList.jsx'
@@ -183,29 +182,7 @@ export function Settings() {
         <div className="flex min-h-0 flex-1">
           {/* The rail is the index: it says what the window holds
               without opening anything */}
-          <nav
-            className="w-[196px] shrink-0 space-y-px overflow-y-auto border-r border-line p-2"
-            data-testid="settings-nav"
-            aria-label="Settings categories"
-          >
-            {CATEGORIES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                data-testid={`settings-tab-${c.id}`}
-                aria-current={c.id === category ? 'page' : undefined}
-                onClick={() => setCategory(c.id)}
-                className={`group/tab flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-md transition-colors ${
-                  c.id === category ? 'bg-surface-selected text-ink' : 'text-ink-muted hover:bg-surface-hover/40 hover:text-ink'
-                }`}
-              >
-                <span className={c.id === category ? 'text-ink' : 'text-ink-faint group-hover/tab:text-ink-muted'}>
-                  <c.Icon size={14} />
-                </span>
-                {c.label}
-              </button>
-            ))}
-          </nav>
+          <SettingsNav categories={CATEGORIES} current={category} onPick={setCategory} />
 
           {/* Only the chosen category is built: a hidden control is one a test
               can pass on and a screen reader can walk into */}
@@ -296,7 +273,6 @@ export function Settings() {
                     testIds={{ list: 'rules-list', empty: 'rules-empty', failed: 'rules-failed', error: 'rules-error' }}
                   />
                 </SettingsGroup>
-                <ProjectConsentsSection />
                 <DevTabsSection />
               </SettingsPage>
             )}
@@ -383,8 +359,6 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
   const stopApp = useStore((s) => s.stopApp)
   // Kept running for background work (#1236): what for, and Stop, as on its sidebar row
   const busy = app.info.status === 'running' ? (app.info.busy ?? null) : null
-  const toggleSettings = useStore((s) => s.toggleSettings)
-  const openApp = useStore((s) => s.openApp)
   const removeUserApp = useStore((s) => s.removeUserApp)
   const [confirming, setConfirming] = useState(false)
   const [removing, setRemoving] = useState(false)
@@ -429,31 +403,9 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
         // The same card as the project's row, with its apps listed (#1141)
         <TrustProjectButton projectId={app.projectId} testId="external-app-trust" className="mt-1.5" />
       )}
-      {/* An imported app (M4 E-3) — where it came from, and, if it is waiting on the person's confirmation, the path to that confirmation */}
-      {app.info.imported && (
-        <p className="mt-1 break-words text-xs text-ink-faint" data-testid="external-app-imported">
-          Imported from {app.info.imported.source}
-        </p>
-      )}
-      {app.info.status === 'unconfirmed' && (
-        <Button
-          variant="primary"
-          onRaised
-          size="sm"
-          className="mt-1.5"
-          onClick={() => {
-            toggleSettings(false)
-            openApp(app.projectId, app.appId)
-          }}
-          data-testid="external-app-review"
-        >
-          Review and enable…
-        </Button>
-      )}
       <SecretsLine app={app} />
       {/* What can be set on the app, on one line under what it says about itself */}
       <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 empty:hidden">
-        <ShareLine app={app} />
         <RunsHereLine app={app} />
         <GridSpanLine app={app} />
         {app.projectId === null && !confirming && (

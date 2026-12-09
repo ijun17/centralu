@@ -5,7 +5,7 @@ import { answerOrCard } from '../approval-outcome.test-helpers.js'
 
 /**
  * "Always allow" for file edits (#170). The UI sends the path as the matcher for a file edit, and
- * the manager saves it and reapplies it after a restart — but the Claude adapter was looking up
+ * the sessions module saves it and reapplies it after a restart — but the Claude adapter was looking up
  * edits by the key `Edit:file_edit`, so it asked again every time the same file was edited again.
  * Here the SDK is swapped for a fake and the `canUseTool` the adapter passed is called directly.
  */
@@ -54,7 +54,7 @@ describe('"Always allow" for Claude file edits (#170)', () => {
 
   /*
    * One rule for both adapters (#428): "always" with no matcher remembers nothing. Claude used to fall back to the
-   * command text, a rule the manager never saved (it saves only a matcher it was given) and the screen never named:
+   * command text, a rule the sessions module never saved (it saves only a matcher it was given) and the screen never named:
    * live until the process restarted, then gone.
    */
   it('"always" with no matcher allows this call and remembers nothing', async () => {

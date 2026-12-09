@@ -278,9 +278,41 @@ describe('guard/git-start', () => {
   it('lets git-exec.ts and the remote installer through, and reads tests no more than the old guard did', async () => {
     const code = "execFileSync('git')"
     expect(await lines('packages/agent-host/src/dev-services/git-exec.ts', code, 'git-start')).toEqual([])
-    expect(await lines('packages/agent-host/src/links/remote-install.mjs', code, 'git-start')).toEqual([])
+    expect(await lines('packages/agent-host/src/machines/remote-install.mjs', code, 'git-start')).toEqual([])
     expect(await lines('packages/agent-host/src/links/other.mjs', code, 'git-start')).toEqual([1])
     expect(await lines('packages/agent-host/src/sessions/x.test.ts', code, 'git-start')).toEqual([])
+  })
+})
+
+describe('guard/repo-programs', () => {
+  const file = 'packages/agent-host/src/sessions/x.ts'
+  it.each([
+    ['runGit(cwd, args, { allowRepoPrograms: trust.trusted === true })'],
+    ["streamGit(cwd, args, take, { ...opts, 'allowRepoPrograms': true })"],
+    ['boundGit(cwd, true)'],
+    ['git.boundGit(cwd, trusted)'],
+    ['opts.allowRepoPrograms = true'],
+    ["opts['allowRepoPrograms'] = trusted"],
+    ["import { boundGit as bind } from '../dev-services/git-exec.js'"],
+    ["export { boundGit } from './git-exec.js'"],
+  ])('reports %s', async (code) => {
+    expect(await lines(file, code, 'repo-programs')).toEqual([1])
+  })
+  it.each([
+    ['runGit(cwd, args, { input })'],
+    ['const { allowRepoPrograms } = opts'],
+    ['gitArgv(cwd, args, opts.allowRepoPrograms)'],
+    ['gitIn(cwd)'],
+    ["import type { boundGit } from './git-exec.js'"],
+  ])('does not report %s', async (code) => {
+    await quiet(file, 'repo-programs', code, 'runGit(cwd, args, { allowRepoPrograms: true })')
+  })
+  it('lets git-exec.ts and the workspace through, not a read of the same folder, and reads no test', async () => {
+    const code = 'boundGit(cwd, true)'
+    expect(await lines('packages/agent-host/src/dev-services/git-exec.ts', code, 'repo-programs')).toEqual([])
+    expect(await lines('packages/agent-host/src/projects/workspace/project-files.ts', code, 'repo-programs')).toEqual([])
+    expect(await lines('packages/agent-host/src/dev-services/git.ts', code, 'repo-programs')).toEqual([1])
+    expect(await lines('packages/agent-host/src/dev-services/x.test.ts', code, 'repo-programs')).toEqual([])
   })
 })
 
@@ -354,13 +386,13 @@ describe('guard/no-hand-coded-error', () => {
     const code = "Object.assign(new Error('x'), { code: 'internal' })"
     const found = Object.fromEntries(
       await Promise.all(
-        ['packages/agent-host/src/rpc-error.ts', 'packages/agent-host/src/sessions/x.ts', 'packages/platform/src/mock/mock-error.ts', 'packages/platform/src/mock/x.ts', 'packages/platform/src/web/x.ts', 'packages/agent-host/src/x.test.ts'].map(
+        ['packages/agent-host/src/kernel/rpc-error.ts', 'packages/agent-host/src/sessions/x.ts', 'packages/platform/src/mock/mock-error.ts', 'packages/platform/src/mock/x.ts', 'packages/platform/src/web/x.ts', 'packages/agent-host/src/x.test.ts'].map(
           async (f) => [f, await lines(f, code, 'no-hand-coded-error')] as const,
         ),
       ),
     )
     expect(found).toEqual({
-      'packages/agent-host/src/rpc-error.ts': [],
+      'packages/agent-host/src/kernel/rpc-error.ts': [],
       'packages/agent-host/src/sessions/x.ts': [1],
       'packages/platform/src/mock/mock-error.ts': [],
       'packages/platform/src/mock/x.ts': [1],
@@ -371,12 +403,17 @@ describe('guard/no-hand-coded-error', () => {
 })
 
 describe('guard/purge-callers and guard/subagent-purge-callers', () => {
+  /** What archive/rpc.ts may reach, as tooling/guard-exceptions.js lists it */
+  const RPC_LISTED = ['archive.trash.emptyTrash()', 'archive.purgeSession(id)', 'archive.trash.purgeTrashedRuns(ids)']
   it.each([
     ['guard purge', 'packages/agent-host/src/sessions/x.ts', 'mgr.purgeSession(id)', 'purge-callers'],
     ['guard empty', 'packages/agent-host/src/x.ts', 'this.store.emptyTrash()', 'purge-callers'],
     ['subagent steps', 'packages/agent-host/src/sessions/x.ts', 'mgr.purgeSubagentSteps(id, 0)', 'subagent-purge-callers'],
     ['store steps', 'packages/agent-host/src/sessions/x.ts', 'this.host.store.subagentSteps.purge(id)', 'subagent-purge-callers'],
     ['a call on a call', 'packages/agent-host/src/sessions/x.ts', 'getManager().purgeSession(id)', 'purge-callers'],
+    ["the archive port's purge", 'packages/agent-host/src/sessions/x.ts', 'mgr.archive.purgeSession(id)', 'purge-callers'],
+    ["the purge of an app's kept runs", 'packages/agent-host/src/x.ts', 'mgr.archive.trash.purgeTrashedRuns(ids)', 'purge-callers'],
+    ["the store's purge of kept runs", 'packages/agent-host/src/sessions/x.ts', 'this.host.store.keptRuns.purgeKeptRuns(ids)', 'purge-callers'],
   ])('reports %s in a file that is not listed', async (_what, file, code, rule) => {
     expect(await lines(file, code, rule)).toEqual([1])
   })
@@ -396,6 +433,8 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
     ['a destructuring assignment', 'let purge; ({ purgeSession: purge } = mgr)'],
     ['a destructured parameter', 'const f = ({ purgeSession }: M) => purgeSession(id)'],
     ['a nested destructuring', 'const { trash: { purgeSession } } = mgr'],
+    ["the archive port kept in a variable first", 'const a = mgr.archive; a.purgeSession(id)'],
+    ["the archive port's purge by Reflect.get", "Reflect.get(mgr.archive, 'purgeSession')"],
     ['Reflect.get', "Reflect.get(mgr, 'purgeSession')"],
     ['a name kept in a variable', "const key = 'purgeSession'; mgr[key](id)"],
     ['the emptying', "mgr['emptyTrash']()"],
@@ -435,35 +474,81 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
     await quiet(file, 'subagent-purge-callers', 'other.purge(id)' + NL + 'const { purge } = other' + NL + 'type S = Pick<M, "purgeSubagentSteps">', 'store.subagentSteps.purge(id, 0)')
   })
   it('counts a reference of any spelling against the listed ones of the file (#204)', async () => {
-    const rpc = 'packages/agent-host/src/rpc.ts'
-    const listed = 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(id)'
+    const rpc = 'packages/agent-host/src/sessions/archive/rpc.ts'
+    const listed = RPC_LISTED.join(NL)
     expect(await lines(rpc, listed, 'purge-callers')).toEqual([])
     // The same receiver spelled another way is the same listed reference; a second one of that receiver is a finding, and so is a kind the file does not list
-    expect(await lines(rpc, "mgr.trash.emptyTrash()" + NL + "mgr.trash['purgeSession'](id)", 'purge-callers')).toEqual([])
-    expect(await lines(rpc, listed + NL + 'mgr.trash.purgeSession.bind(mgr.trash)(id)', 'purge-callers')).toEqual([2, 3])
-    expect(await lines(rpc, listed + NL + 'const { purgeSession } = mgr.trash', 'purge-callers')).toEqual([3])
-    expect(await lines(rpc, listed + NL + "const k = 'purgeSession'", 'purge-callers')).toEqual([3])
+    expect(await lines(rpc, [RPC_LISTED[0], "archive['purgeSession'](id)", RPC_LISTED[2]].join(NL), 'purge-callers')).toEqual([])
+    expect(await lines(rpc, listed + NL + 'archive.purgeSession.bind(archive)(id)', 'purge-callers')).toEqual([2, 4])
+    expect(await lines(rpc, listed + NL + 'const { purgeSession } = archive', 'purge-callers')).toEqual([4])
+    expect(await lines(rpc, listed + NL + "const k = 'purgeSession'", 'purge-callers')).toEqual([4])
   })
   it('lets a listed file make the calls listed for it, and no others', async () => {
-    const rpc = 'packages/agent-host/src/rpc.ts'
-    expect(await lines(rpc, 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(id)', 'purge-callers')).toEqual([])
+    const rpc = 'packages/agent-host/src/sessions/archive/rpc.ts'
+    expect(await lines(rpc, RPC_LISTED.join(NL), 'purge-callers')).toEqual([])
     // Another receiver in the same file is a finding
-    expect(await lines(rpc, 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(id)' + NL + 'other.purgeSession(id)', 'purge-callers')).toEqual([3])
+    expect(await lines(rpc, [...RPC_LISTED, 'other.purgeSession(id)'].join(NL), 'purge-callers')).toEqual([4])
     // A listed call that is no longer made says so
-    expect(await lines(rpc, 'mgr.trash.emptyTrash()', 'purge-callers')).toEqual([1])
+    expect(await lines(rpc, [RPC_LISTED[0], RPC_LISTED[2]].join(NL), 'purge-callers')).toEqual([1])
   })
   it('lets a listed call be made as many times as listed: a second identical call is a finding (#204)', async () => {
-    const trash = 'packages/agent-host/src/sessions/session-purge.ts'
+    const trash = 'packages/agent-host/src/sessions/archive/session-purge.ts'
     const once = ['this.host.store.trash.purgeSession(id)', 'this.purgeSession(id)'].join(NL)
     expect(await lines(trash, once, 'purge-callers')).toEqual([])
     // The listed line did not make it free: the second call is reported, with the first (the finding is a count, not a place)
     expect(await lines(trash, once + NL + 'this.purgeSession(other)', 'purge-callers')).toEqual([2, 3])
-    expect(await lines('packages/agent-host/src/rpc.ts', 'mgr.trash.emptyTrash()' + NL + 'mgr.trash.purgeSession(a)' + NL + 'mgr.trash.purgeSession(b)', 'purge-callers')).toEqual([2, 3])
-    expect(await lines('packages/agent-host/src/rpc.ts', 'mgr.trash.purgeSubagentSteps(a)' + NL + 'mgr.trash.purgeSubagentSteps(b)', 'subagent-purge-callers')).toEqual([1, 2])
+    expect(await lines('packages/agent-host/src/sessions/archive/rpc.ts', [RPC_LISTED[0], 'archive.purgeSession(a)', 'archive.purgeSession(b)', RPC_LISTED[2]].join(NL), 'purge-callers')).toEqual([2, 3])
+    expect(await lines('packages/agent-host/src/sessions/archive/rpc.ts', 'archive.trash.purgeSubagentSteps(a)' + NL + 'archive.trash.purgeSubagentSteps(b)', 'subagent-purge-callers')).toEqual([1, 2])
   })
   it('reads the host sources, not its tests', async () => {
     expect(await lines('packages/agent-host/src/sessions/x.test.ts', 'mgr.purgeSession(id)', 'purge-callers')).toEqual([])
     expect(await lines('packages/agent-host/src/x.tsx', 'mgr.purgeSession(id)', 'purge-callers')).toEqual([1])
+  })
+})
+
+describe('guard/rpc-declarations', () => {
+  const file = 'packages/agent-host/src/rpc/x.ts'
+  const HANDLER = "const h = { 'sessions.list': async () => [] }"
+  it.each([
+    ['a rights class outside a declaration', "const t = { rights: 'everyday' }", 'rights'],
+    ['every class', "const t = [{ rights: 'asks' }, { rights: 'window' }, { rights: 'link' }, { rights: 'bridge' }]", 'rights'],
+    ['a conditional right outside a declaration', "const t = { rights: { asks: presetAbove, when: 'x' } }", 'rights'],
+    ['a judging function written in a declaration', "declare('prefs.set', { rights: { asks: (p) => true, when: 'x' }, route: HUB, handler })", 'judge'],
+    ['a handler under a method name', HANDLER, 'handler'],
+    ['a method shorthand', "const h = { async 'sessions.list'() { return [] } }", 'handler'],
+    ['a computed name', "const h = { ['sessions.list']: async () => [] }", 'handler'],
+    ['a function expression', "const h = { 'sessions.list': async function () { return [] } }", 'handler'],
+    ['map.set', "handlers.set('sessions.list', async () => [])", 'handler'],
+    ['an entry', "const m = new Map([['sessions.list', async () => []]])", 'handler'],
+    ['an assignment', "handlers['sessions.list'] = async () => []", 'handler'],
+    ['a rights table keyed by method', "const t = { 'agents.usage': 'everyday', 'agents.account': 'asks' }", 'rights'],
+    ['a conditional right under a method name', "const t = { 'updates.setAuto': { asks: switchedOn('enabled'), when: 'x' } }", 'rights'],
+    ['a rights entry', "const m = new Map([['agents.usage', 'everyday']])", 'rights'],
+    ['rights by map.set', "table.set('agents.usage', 'window')", 'rights'],
+    ['rights by an assignment', "table['agents.usage'] = 'link'", 'rights'],
+  ])('reports %s', async (_what, code, id) => {
+    const [result] = await eslint.lintText(code, { filePath: join(ROOT, file), warnIgnored: false })
+    const found = (result?.messages ?? []).filter((m) => m.ruleId === 'guard/rpc-declarations')
+    expect(found.length).toBeGreaterThan(0)
+    expect(found.every((m) => m.message.includes(id === 'rights' ? 'set in its declaration' : id === 'judge' ? 'judging function' : 'handled in its declaration'))).toBe(true)
+  })
+  it.each([
+    ['a declaration', "declare('sessions.list', { rights: 'everyday', route: MERGE, handler: async () => [] })"],
+    ['a named judging function', "declare('prefs.set', { rights: { asks: prefsWiden, when: 'x' }, route: HUB, handler })"],
+    ['a judging function made by a call', "declare('updates.setAuto', { rights: { asks: switchedOn('enabled'), when: 'x' }, route: HUB, handler })"],
+    ["the transport's own rights of a call", "send({ rights: 'limited' }); const r = { rights, message }"],
+    ['a call of a method by its name', "callWindow(w, 'trash.list', {})"],
+    ['a method name kept with a value', "const t = { 'sessions.list': 1 }; m.set('sessions.list', 2)"],
+    ['a function under a name that is no method', "const h = { 'turn.started': () => 1 }"],
+    ['a rights word under a name that is no method', "const t = { 'turn.started': 'everyday' }; m.set('turn.started', 'asks')"],
+    ['an object without asks under a method name', "const t = { 'sessions.list': { when: 'x' } }"],
+    ['a word that is no rights class under a method name', "const t = { 'sessions.list': 'listed' }"],
+  ])('does not report %s', async (_what, code) => {
+    await quiet(file, 'rpc-declarations', code, HANDLER)
+  })
+  it('reads the host sources, not its tests', async () => {
+    expect(await lines('packages/agent-host/src/x.test.ts', HANDLER, 'rpc-declarations')).toEqual([])
+    expect(await lines('packages/agent-host/src/sessions/x.ts', HANDLER, 'rpc-declarations')).toEqual([1])
   })
 })
 
@@ -490,24 +575,23 @@ describe('guard/import-boundary, the UI protocol entry (#1648)', () => {
 })
 
 describe('guard/import-boundary', () => {
-  const apps = 'packages/agent-host/src/apps/x.ts'
   const external = 'packages/agent-host/src/apps/external/x.ts'
   it.each([
-    ["import { a } from '../sessions/manager.js'"],
-    ["import type { A } from '../sessions/manager.js'"],
-    ["export { a } from '../sessions/manager.js'"],
-    ["export * from '../sessions/manager.js'"],
-    ["const m = await import('../sessions/manager.js')"],
-    ["const m = require('../sessions/manager.js')"],
-    ["import '../sessions/setup.js'"],
-    ["import m = require('../sessions/manager.js')"],
-    ["type M = import('../sessions/manager.js').Manager"],
-    ["type M = typeof import('../sessions/manager.js')"],
-  ])('reports, in the app runtime, %s', async (code) => {
-    expect(await lines(apps, code, 'import-boundary')).toEqual([1])
+    ["import { a } from '../../sessions/manager.js'"],
+    ["import type { A } from '../../sessions/manager.js'"],
+    ["export { a } from '../../sessions/manager.js'"],
+    ["export * from '../../sessions/manager.js'"],
+    ["const m = await import('../../sessions/manager.js')"],
+    ["const m = require('../../sessions/manager.js')"],
+    ["import '../../sessions/setup.js'"],
+    ["import m = require('../../sessions/manager.js')"],
+    ["type M = import('../../sessions/manager.js').Manager"],
+    ["type M = typeof import('../../sessions/manager.js')"],
+  ])('reports, in the external app runtime, every form of %s', async (code) => {
+    expect(await lines(external, code, 'import-boundary')).toEqual([1])
   })
-  it.each([["import { a } from '../dev-services/store.js'"], ["import { a } from './sessionsLike.js'"], ["import { a } from '@cc/protocol'"], ["// import { a } from '../sessions/manager.js'"]])('does not report, in the app runtime, %s', async (code) => {
-    await quiet(apps, 'import-boundary', code, "import { a } from '../sessions/manager.js'")
+  it.each([["import { a } from './sessionsLike.js'"], ["import { a } from '@cc/protocol'"], ["// import { a } from '../../sessions/manager.js'"]])('does not report, in the external app runtime, %s', async (code) => {
+    await quiet(external, 'import-boundary', code, "import { a } from '../../sessions/manager.js'")
   })
   it.each([
     ["import { a } from '../../sessions/manager.js'"],
@@ -528,12 +612,11 @@ describe('guard/import-boundary', () => {
   ])('lets the external app runtime borrow %s', async (code) => {
     await quiet(external, 'import-boundary', code, "import { a } from '../../dev-services/store.js'")
   })
-  it('reads the app runtime, tests included, and nothing outside it', async () => {
-    const code = "import { a } from '../sessions/manager.js'"
-    expect(await lines('packages/agent-host/src/apps/x.test.ts', code, 'import-boundary')).toEqual([1])
+  it('reads the external app runtime, tests included, and nothing outside it', async () => {
+    const code = "import { a } from '../../sessions/manager.js'"
+    expect(await lines('packages/agent-host/src/apps/external/x.test.ts', code, 'import-boundary')).toEqual([1])
+    expect(await lines('packages/agent-host/src/apps/x.ts', "import { a } from '../sessions/manager.js'", 'import-boundary')).toEqual([])
     expect(await lines('packages/agent-host/src/rpc.ts', code, 'import-boundary')).toEqual([])
-    // Outside external/, dev-services is not the boundary's business
-    expect(await lines(apps, "import { a } from '../dev-services/store.js'", 'import-boundary')).toEqual([])
   })
 })
 
@@ -730,8 +813,8 @@ describe('the guard rules as a set', () => {
         }
       }
     }
-    // A ceiling: lowered when a line goes, never raised (#1606, #1607)
-    expect(count).toBeLessThanOrEqual(35)
+    // A ceiling: lowered when a line goes, raised only by a new guard for the sites it starts with (#1606, #1607)
+    expect(count).toBeLessThanOrEqual(41)
     expect(ARCHIVE_ALLOWED.length).toBeLessThanOrEqual(11)
     for (const a of ARCHIVE_ALLOWED) expect(a.why.length, a.text).toBeGreaterThan(10)
   })
@@ -908,7 +991,7 @@ describe('guard/comments (#2355)', () => {
   })
   it('holds a listed file at its own share, not at 35%', async () => {
     const held = 'packages/platform/src/ports/system.ts'
-    expect(COMMENT_SHARE_HELD.files[held]).toBe(63)
+    expect(COMMENT_SHARE_HELD.files[held]).toBe(62)
     // `codeLines` lines of code, then the comments in blocks of five, each block followed by a line of code
     const shareOf = (comments: number, codeLines: number) =>
       [code(codeLines), ...Array.from({ length: comments }, (_, i) => `// n${i}`).flatMap((c, i) => (i % 5 === 4 ? [c, 'f()'] : [c]))].join(NL)

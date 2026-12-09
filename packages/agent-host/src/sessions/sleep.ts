@@ -16,12 +16,12 @@ import type { SessionIdle } from '../idle.js'
 /** The default, "Put idle sessions to sleep after 15 minutes" (the owner's decision, 2026-10-12) */
 export const DEFAULT_SLEEP_AFTER_MINUTES = 15
 
-/** What this needs from the session manager */
+/** What this needs from the sessions */
 export type SleepSessions = {
   listSessions(): SessionInfo[]
 }
 
-/** What this needs of a session's process (the manager's `processes`) */
+/** What this needs of a session's process (the sessions' `processes`) */
 export type SleepProcesses = {
   sessionIdle(sessionId: string): SessionIdle
   /** Sessions whose running work this one waits on: its children still in the turn it gave them, reports it is owed */

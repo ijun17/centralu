@@ -48,6 +48,7 @@
   "include": [
     "packages/*/src/**/*",
     "packages/*/scripts/**/*.mts",
+    "packages/*/scripts/**/*.ts",
     "apps/*/src/**/*",
     "e2e/**/*",
     "tooling/**/*.ts"

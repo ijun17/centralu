@@ -9,7 +9,7 @@ import { newSession } from './project-screen.js'
  * The project-board app's real screen stands on the grid beside a session, in a real frame from the fixture host
  * (the sandbox proxy, an opaque inner frame, and the host's drag relay added to the document by the real ViewHost).
  * A card is dragged with the mouse, so the browser runs the drag itself: only then does the page not hear it (a drag
- * from another origin is not delivered here, agent-host views/drag-relay.ts), and only then does it end with a real
+ * from another origin is not delivered here, agent-host apps/drag-relay.ts), and only then does it end with a real
  * `dragend` in the view, the one thing the relay reports.
  */
 

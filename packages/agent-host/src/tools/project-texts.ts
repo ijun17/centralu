@@ -1,11 +1,9 @@
-import { trustedJsonText } from '../json-value.js'
+import { trustedJsonText } from '../kernel/json-value.js'
 import { awayPhrase, machineAwayRefusal, notAsked, tryAgainAfter } from './remote-texts.js'
-import type { ConsentTexts } from '../sessions/project-consents.js'
-import type { FolderRefused, ProjectCreationTexts } from '../sessions/project-creation.js'
-import type { ProjectChoice, ProjectLookupTexts } from '../sessions/project-lookup.js'
-import type { ProjectRegistryTexts } from '../sessions/project-registry.js'
+import type { FolderRefused, ProjectChoice, ProjectCreationTexts, ProjectLookupTexts, ProjectRegistryTexts } from '../projects/port.js'
 import { ASK_THE_PERSON } from './start-texts.js'
-import { cardDenied, cardWithdrawn, questionWithdrawn, withoutStop } from '../tool-answers.js'
+import { NO_MACHINE_LINKED, noMachineCalled } from './centralu/words.js'
+import { cardDenied, cardWithdrawn, withoutStop } from '../kernel/tool-answers.js'
 
 /* What a project lookup, project creation, the cross-project gate and the trust gate tell an agent, worded from the facts they pass */
 
@@ -25,7 +23,7 @@ export const PROJECT_LOOKUP_TEXTS: ProjectLookupTexts = {
   projectAway: (one) => `${one.name} [${one.id}] is on ${one.machine}, which ${awayPhrase(one.away)}. ${tryAgainAfter(one.away)}`,
 }
 
-/** A refusal of create_project, add_project or create_app's project: one head, then why */
+/** A refusal of create_project or add_project: one head, then why */
 export const nothingWas = (nothing: 'added' | 'made', why: string) => `Nothing was ${nothing}: ${withoutStop(why)}.`
 
 function folderWhy(f: FolderRefused): string {
@@ -39,19 +37,12 @@ export const PROJECT_CREATION_TEXTS: ProjectCreationTexts = {
   folderChanged: (f) => nothingWas('added', `${folderWhy(f)}; it changed while the card stood`),
   projectCard: (decision, nothing) => (decision === 'deny' ? cardDenied() : cardWithdrawn(`nothing was ${nothing}`)),
   cloning: (git, where) => `Cloning ${git} into ${where}…`,
+  noMachineLinked: (nothing) => nothingWas(nothing, `${NO_MACHINE_LINKED}; leave machine out`),
+  noMachineNamed: (named, nothing) => nothingWas(nothing, `${noMachineCalled(named)}, and leaving machine out means this computer`),
 }
 
 /** A command whose calling session went before it answered */
 export const CALLER_GONE = 'The calling session is gone'
-
-export const CONSENT_TEXTS: ConsentTexts = {
-  callerGone: CALLER_GONE,
-  projectGone: 'That project is no longer registered',
-  reachAnswer: (from, to, decision) => {
-    const label = to.machine ? `${to.project} on ${to.machine}` : to.project
-    return decision === 'deny' ? `The person did not allow ${from} to reach ${label} this way. Do not ask again unless they tell you to.` : questionWithdrawn(`${label} was not reached`)
-  },
-}
 
 export const REGISTRY_TEXTS: ProjectRegistryTexts = {
   untrusted: (project, boundary, toAgent) =>

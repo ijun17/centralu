@@ -1,6 +1,4 @@
 import type {
-  ProjectInfo,
-  SessionInfo,
   StoredMessage,
   SubagentStepsHeld,
   TrashedRun,
@@ -41,8 +39,6 @@ export interface TrashPort {
     subagentSteps?: TrashedSubagentSteps[]
   }>
   read(sessionId: string, limit?: number, beforeSeq?: number): Promise<StoredMessage[]>
-  /** `project` is set when its deleted project's folder was registered again */
-  restore(sessionId: string): Promise<{ session: SessionInfo; project: ProjectInfo | null }>
   /** Deletes for good, with what the person chose to remove with it */
   purge(sessionId: string): Promise<void>
   empty(): Promise<{ purged: number; failed: { sessionId: string; name: string; error: string }[] }>

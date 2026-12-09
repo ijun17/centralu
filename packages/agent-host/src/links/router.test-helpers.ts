@@ -1,6 +1,7 @@
-import { hiddenKind } from './linked-machine-connection.js'
+import { hiddenKind } from './session-mirror.js'
 import { Qualifier } from './qualifier.js'
 import { Router, type RoutedMachine } from './router.js'
+import { ROUTES } from '../rpc.js'
 
 /** A linked machine that records what reached it and answers from a table */
 export class FakeMachine implements RoutedMachine {
@@ -42,7 +43,7 @@ export function rig() {
   const localAnswers: Record<string, unknown> = {}
   const m1 = new FakeMachine('m1', 1)
   const m2 = new FakeMachine('m2', 2)
-  const router = new Router({
+  const router = new Router({ routes: ROUTES,
     local: async (method, params) => {
       local.push({ method, params })
       return localAnswers[method] ?? { ok: true, from: 'hub' }

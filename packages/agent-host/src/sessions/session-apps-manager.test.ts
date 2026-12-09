@@ -3,17 +3,17 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../adapters/contract.js'
-import { ExternalApps } from '../apps/external/runtime.js'
+import { ExternalApps } from '../apps/apps.test-helpers.js'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
-import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
+import { testHost, type TestHost } from '../test-host.js'
+import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../apps/session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
- * Whether the manager hands apps to a session according to decision 4 when it spawns it (M4 A-5)
+ * Whether the sessions module hands apps to a session according to decision 4 when it spawns it (M4 A-5)
  * — checked with a real store, real trust and a real worktree. Only the adapter is fake: all this
  * test checks is the options it received.
  */
@@ -40,7 +40,7 @@ let repo = ''
 let store: Store
 let rt: ExternalApps
 let adapter: CapturingAdapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 
@@ -65,10 +65,10 @@ beforeEach(async () => {
   store = new Store()
   adapter = new CapturingAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok', credential: 'ccs1-cred' }), { worktreeRoot: join(root, 'worktrees') })
-  mgr.prLookup = async () => null
+  mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok', credential: 'ccs1-cred' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr.merges.prLookup = async () => null
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
-  mgr.apps.useExternalApps(rt)
+  mgr.apps.attachRuntime(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   projectId = (await trustedProject(rpc, repo)).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
@@ -80,7 +80,7 @@ afterEach(async () => {
   await removeTree(root)
 })
 
-describe('apps handed to a session by the manager (decision 4)', () => {
+describe('apps handed to a session by the sessions module (decision 4)', () => {
   it("an ordinary session receives its own project's external apps, and the built-in tools of the session role", async () => {
     await create()
     const o = adapter.last()
@@ -107,7 +107,7 @@ describe('apps handed to a session by the manager (decision 4)', () => {
   })
 
   it('the Assistant receives only user-folder apps, and still receives the built-in tools', async () => {
-    await mgr.assistant()
+    await mgr.assistantSlot.assistant()
     const o = adapter.last()
     expect(servers(o)).toEqual(['app-helper'])
     expect(o.centraluTools?.role).toBe('assistant')

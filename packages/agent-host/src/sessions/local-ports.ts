@@ -1,40 +1,46 @@
+import type { SessionCore } from './session-core.js'
 import { taskMailOf } from './start-facts.js'
 import type { ChildRunResult, SessionReads, StartAgentOpts } from '../adapters/contract.js'
-import type { TrashFlow } from './trash-flow.js'
-import { isAssistantKind, sidebarParentOf, type SessionInfo } from '@cc/protocol'
-import type { SessionDirectory, SessionRow } from '../session-ref.js'
+import { errorMessage, isAssistantKind, type SessionInfo, type SettingsApplied } from '@cc/protocol'
+import { listedSession, type SessionDirectory, type SessionRow } from '../kernel/session-ref.js'
 import { labelOf } from './transcript-view.js'
-import type { AppAccess } from './app-access.js'
-import type { AppSessions } from './app-sessions.js'
-import type { DelegationHost } from './delegation-host.js'
-import type { SelfCompaction } from './self-compaction.js'
+import type { AppAccess } from '../apps/port.js'
+import type { SessionContext } from './context/port.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
-import type { ActOutcome, AppsPort, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
+import type { ActOutcome, AppsPort, ArchiveHere, SettingsChange, Sidebar, SessionsImpl, SessionsPort, StartOutcome } from './ports.js'
+import { staleSessionHint } from './stale-session-id.js'
+import { hinted, readable } from './session-reads.js'
+import type { SessionTexts } from './session-texts.js'
 import { readArgsOf } from './session-lines.js'
+import { NO_EXTERNAL_APPS, requireService } from '../kernel/rpc-error.js'
+import type { SessionsModules } from './other-modules.js'
 
 /*
- * The sessions and apps ports on this computer (design §10), over the session manager: each call runs for its caller's session
+ * The sessions and apps ports on this computer (design §10), over the sessions module: each call runs for its caller's session
  * on the host's own operations for it.
  */
-export type LocalPortsHost = Pick<DelegationHost, 'meta' | 'store' | 'linkedReader' | 'tellStart' | 'stoppedBy' | 'uiPreferences' | 'cwdFor'> & {
+export type LocalPortsHost = Pick<SessionCore, 'meta' | 'store'> & {
+  cwdFor: (m: SessionInfo) => string
   readonly localPortsTexts: LocalPortsTexts
   /** The one start entry (`AgentStartFlow.startAgent`) */
   startAgent: (callerId: string, opts: StartAgentOpts) => Promise<ChildRunResult>
   /** The one archive (`TrashFlow.archive`) */
-  archive: (callerId: string, sessionId: string) => ReturnType<TrashFlow['archive']>
+  archive: (callerId: string, sessionId: string) => Promise<ArchiveHere>
   /** What a session reads of the others (session-reads.ts); `hubView`: a hub's window, with no calling session */
   sessionReads: (callerId: string, hubView?: boolean) => SessionReads
-  readonly apps: Pick<SessionAppWiring, 'requireAppAccess' | 'appsHub'>
-  readonly appSessions: Pick<AppSessions, 'editableApp' | 'checkApp'>
-  readonly selfCompaction: Pick<SelfCompaction, 'request'>
+  readonly apps: Pick<SessionAppWiring, 'appAccess' | 'appsHub'>
+  readonly context: Pick<SessionContext, 'compact'>
   /** Stops a session's turn, as the person's Stop does */
   interrupt: (sessionId: string) => void
+  /** `SessionSettings.updateSettings`, by the hand that asked */
+  updateSettings(sessionId: string, s: SettingsChange, by: 'person' | 'assistant'): Promise<SessionInfo & { applied: SettingsApplied }>
+  readonly sessionTexts: Pick<SessionTexts, 'staleId'>
 }
 
 /** This computer's sessions (design §10): one implementation of the sessions, with what only this computer has (its archive, its handoffs, compaction) */
 export type LocalSessions = SessionsImpl & Pick<SessionsPort, 'compact'> & { directory: Pick<SessionDirectory, 'here' | 'archived' | 'heir'> }
 
-export function localSessions(host: LocalPortsHost): LocalSessions {
+export function localSessions(host: LocalPortsHost, modules: () => Pick<SessionsModules, 'mail'>): LocalSessions {
   const directory = localDirectory(host)
   return {
     directory,
@@ -52,9 +58,24 @@ export function localSessions(host: LocalPortsHost): LocalSessions {
       // W20 names the project the session went to, as the person's sidebar does
       return startOutcome(r, { project: project?.name ?? null, machine: null, worktree: o.worktree === true })
     },
-    stop: (caller, sessionId) => act(host, caller, sessionId, 'stop'),
-    archive: (caller, sessionId) => act(host, caller, sessionId, 'delete'),
-    compact: (caller, focus, then) => host.selfCompaction.request(caller, focus, then),
+    stop: (caller, sessionId) => act(host, modules, caller, sessionId, 'stop'),
+    archive: (caller, sessionId) => act(host, modules, caller, sessionId, 'delete'),
+    compact: (caller, focus, then) => host.context.compact(caller, focus, then),
+    updateSettings: async (caller, sessionId, s) => {
+      if (sessionId === caller) return { ok: false, error: host.localPortsTexts.ownSettings }
+      const target = host.meta.get(sessionId)
+      if (!target || !readable(target)) return { ok: false, error: hinted(host.localPortsTexts.noSuchSession(sessionId), staleSessionHint(host, sessionId, readable, () => true, 'act')) }
+      /*
+       * A running turn is never blocked (#164): the change applies once it ends, as the person's own does. It is broadcast as this
+       * hand's (#30), so the screen toasts it: to the person, a value another hand changed looks like one that changed by itself
+       */
+      try {
+        const info = await host.updateSettings(sessionId, s, 'assistant')
+        return { ok: true, ...(info.applied === 'after_turn' ? { deferred: true } : {}) }
+      } catch (e) {
+        return { ok: false, error: errorMessage(e) }
+      }
+    },
   }
 }
 
@@ -89,7 +110,7 @@ export function localDirectory(host: Pick<LocalPortsHost, 'meta' | 'store'>): Lo
       const inProjectOf = (s: SessionInfo) => (id: string) => host.meta.get(id)?.projectId === s.projectId
       return {
         projects: host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name, machine: null, machineId: null, trusted: p.trusted })),
-        sessions: [...host.meta.values()].map((s) => ({ ...liveRow(s), parent: sidebarParentOf(s, inProjectOf(s)), lastActive: lastActive(s.id), starred: s.starred === true })),
+        sessions: [...host.meta.values()].map((s) => listedSession(liveRow(s), s.parentSessionId, inProjectOf(s), lastActive(s.id))),
       }
     },
   }
@@ -106,22 +127,23 @@ export function startOutcome(r: ChildRunResult, where: { project: string | null;
  * senders of mail the session owed are told who stopped it (W19; provisional, owner question Q3). An archive is the one archive
  * (`TrashFlow.archive`), for the Assistant and for a session archiving its own child in any project (design §3, §6)
  */
-async function act(host: LocalPortsHost, caller: string, sessionId: string, action: 'stop' | 'delete'): Promise<ActOutcome> {
+async function act(host: LocalPortsHost, modules: () => Pick<SessionsModules, 'mail'>, caller: string, sessionId: string, action: 'stop' | 'delete'): Promise<ActOutcome> {
   const target = host.meta.get(sessionId)
   const named = { id: sessionId, name: target?.name ?? sessionId }
   if (action === 'delete') {
     const r = await host.archive(caller, sessionId)
-    if (r.ok) return { state: 'done', session: named }
-    return 'starred' in r ? { state: 'starred' } : { state: 'refused', text: r.error }
+    if (r.state === 'done') return { state: 'done', session: named }
+    return r
   }
   if (!target) return { state: 'refused', text: host.localPortsTexts.notRunningHere }
-  host.stoppedBy(sessionId, caller)
+  const address = modules().mail.view.addressOf(caller)
+  if (address) modules().mail.view.stoppedBy(sessionId, address)
   host.interrupt(sessionId)
   return { state: 'done', session: named }
 }
 
-export function localApps(host: LocalPortsHost): AppsPort {
-  const access = (): AppAccess => host.apps.requireAppAccess()
+export function localApps(host: LocalPortsHost, modules: () => Pick<SessionsModules, 'apps'>): AppsPort {
+  const access = (): AppAccess => requireService(host.apps.appAccess, NO_EXTERNAL_APPS)
   return {
     live: (caller) => host.apps.appsHub?.liveFor(caller) ?? null,
     find: async (caller, words) => {
@@ -137,9 +159,9 @@ export function localApps(host: LocalPortsHost): AppsPort {
     // An app it can edit (design §6 "app check"), which the runtime's own gate checks
     check: async (caller, app) => {
       const self = host.meta.get(caller)
-      const ref = self ? host.appSessions.editableApp(self, host.cwdFor(self), app) : { refused: host.localPortsTexts.callerGoneLower }
+      const ref = self ? modules().apps.sessions.editableApp(host.cwdFor(self), app) : { refused: host.localPortsTexts.callerGoneLower }
       if ('refused' in ref) return { ok: false, text: ref.refused, ...('notEditable' in ref && ref.notEditable ? { notEditable: true as const } : {}) }
-      const r = await host.appSessions.checkApp(ref)
+      const r = await modules().apps.sessions.checkApp(ref)
       return { ok: true, checked: { app: ref.appId, restarted: r.restarted, findings: r.findings, notes: r.notes } }
     },
   }
@@ -148,6 +170,7 @@ export type LocalPortsTexts = {
   notStopped: string
   notRunningHere: string
   callerGoneLower: string
+  ownSettings: string
+  noSuchSession(id: string): string
 }
-
 

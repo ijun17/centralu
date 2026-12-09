@@ -1,6 +1,6 @@
 import { CLIENT_INFO, parseCliVersion } from '@cc/protocol'
-import { agentTextOf } from '../../tools/agent-text.js'
-import { rpcError } from '../../rpc-error.js'
+import { agentTextOf } from '../contract/agent-text.js'
+import { rpcError } from '../../kernel/rpc-error.js'
 import type { CreateSessionOpts, EventSink } from '../contract.js'
 import type { CodexClient } from './client.js'
 import { permissionOptionsFor, repoFilesConfig } from './launch-config.js'
@@ -80,7 +80,7 @@ export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<stri
 
 /**
  * A resume's failure as it is thrown on: a locked thread gets a sentence and the code `conversation_locked`, which the UI
- * reads to offer "split off and continue" (codex's thread/fork works on a locked thread, measured)
+ * reads to say only that it is open elsewhere
  */
 export function resumeFailure(err: unknown): unknown {
   const msg = (err as Error).message

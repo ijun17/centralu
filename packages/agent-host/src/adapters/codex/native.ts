@@ -6,7 +6,7 @@ import { launchFor, type ToolLaunch } from '../../tool-launch.js'
  * The program a Codex app-server is started from (#568): the platform binary the npm package ships, not the package's
  * `node` wrapper (`bin/codex.js`, which finds the binary in `@openai/codex-<platform>` and stays alive forwarding signals).
  * Measured (#561, codex-cli 0.160): an idle `codex app-server` is about 160 MB, of which about 43 MB is that wrapper, in
- * every session and short-lived client (usage, models, history, fork, delete).
+ * every session and short-lived client (usage, models, history, delete).
  *
  * The host finds the binary as the wrapper does and sets the wrapper's two variables: `CODEX_MANAGED_BY_<NPM|PNPM|BUN>`
  * (how to update it) and `CODEX_MANAGED_PACKAGE_ROOT` (without it, `codex doctor` reports "npm-managed launch is missing

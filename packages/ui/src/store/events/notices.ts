@@ -74,7 +74,6 @@ export function noticeEvent(e: NormalizedEvent, sessionId: string, set: StoreSet
         focusedSessionId: s.focusedSessionId,
         assistantId: s.assistantId,
         gridSessions: gridSessionIds(s.gridPanels),
-        builderPaneSessionId: s.builderPaneSessionId,
         projectScreen: projectScreenSessions(s),
       })
     if (seen) set({ completion: { sessionId, at: Date.now() } })

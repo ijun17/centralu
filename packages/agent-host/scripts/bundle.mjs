@@ -14,7 +14,7 @@
  *   pty-broker.mjs               — the terminal broker the host starts with node on Windows (#1067), as is: it needs only node-pty
  *   node_modules/better-sqlite3  — the native addon (only the files needed)
  *   remote-runtime.json          — the Node a remote this host installs runs, pinned (scripts/node-pin.mjs)
- *   remote-install.mjs           — the installer's step a remote runs on that Node (links/install.ts)
+ *   remote-install.mjs           — the installer's step a remote runs on that Node (machines/install.ts)
  *   centralu-package.json        — the npm package's own, whose `engines.node` is the oldest Node the host runs on (links/node-floor.ts)
  */
 import { build } from 'esbuild'
@@ -43,9 +43,9 @@ await bundleHostScript({ root: ROOT, outfile: join(OUT, 'main.mjs'), buildId: BU
 
 // 2) Bundle the schema — store.ts checks next to the build output first
 cpSync(join(ROOT, 'packages/protocol/src/schema/schema.sql'), join(OUT, 'schema.sql'))
-// The terminal broker (dev-services/pty-broker.mjs, #1067): `brokerPath` looks beside main.mjs. Its one import, node-pty,
+// The terminal broker (terminal/pty-broker.mjs, #1067): `brokerPath` looks beside main.mjs. Its one import, node-pty,
 // resolves against the host folder's node_modules, as main.mjs's does
-cpSync(join(ROOT, 'packages/agent-host/src/dev-services/pty-broker.mjs'), join(OUT, 'pty-broker.mjs'))
+cpSync(join(ROOT, 'packages/agent-host/src/terminal/pty-broker.mjs'), join(OUT, 'pty-broker.mjs'))
 /*
  * The stdio bridge for the Codex assistant. Codex launches it directly with `node <path>`, so it
  * stays one plain `.mjs` file next to the host, but it is **bundled**, with `ws` inside.
@@ -92,8 +92,8 @@ await build({
   }
 }
 /*
- * The app template (M4 C-1) — the scaffold expanded when a new app is created. `scaffold.ts` looks
- * for it next to the build output (`app-template/`).
+ * The app template (M4 C-1) — the folder a session copies to make an app, which the app guide names.
+ * `appTemplateDir` (`discovery.ts`) looks for it next to the build output (`app-template/`).
  *
  * The runtime (`runtime/`) is a committed generated file. **Before shipping, it is checked to match
  * its source byte for byte** — shipping after editing the runtime source but forgetting to
@@ -227,7 +227,7 @@ writeFileSync(join(OUT, 'bundle-info.json'), bundleInfoText({ root: ROOT, buildI
  * is: `scripts/release-npm.mts` compares the bundle's copy with the pin byte for byte.
  */
 cpSync(join(ROOT, 'packaging/remote-runtime.json'), join(OUT, 'remote-runtime.json'))
-cpSync(join(ROOT, 'packages/agent-host/src/links/remote-install.mjs'), join(OUT, 'remote-install.mjs'))
+cpSync(join(ROOT, 'packages/agent-host/src/machines/remote-install.mjs'), join(OUT, 'remote-install.mjs'))
 // The Node floor lives in one place, `engines.node` of the npm package; the hub reads it from this copy (#699)
 cpSync(join(ROOT, 'packaging/npm/centralu/package.json'), join(OUT, 'centralu-package.json'))
 

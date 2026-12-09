@@ -10,23 +10,23 @@ import { basename, join, posix, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
 import { HostServer } from '../../agent-host/src/transport/server.js'
-import { HostSessionManager } from '../../agent-host/src/host-session-manager.js'
+import { testHost } from '../../agent-host/src/test-host.js'
 import { Store } from '../../agent-host/src/dev-services/store.js'
-import { createRpcHandler } from '../../agent-host/src/rpc.js'
-import { isolatedUpdateService } from '../../agent-host/src/updates.test-helpers.js'
-import { AgentVersionService } from '../../agent-host/src/agent-versions.js'
+import { METHOD_RIGHTS, createRpcHandler } from '../../agent-host/src/rpc.js'
+import { isolatedUpdateService } from '../../agent-host/src/updates/updates.test-helpers.js'
+import { AgentVersionService } from '../../agent-host/src/updates/agent-versions.js'
 import { MailPerson } from '../../agent-host/src/mail/person.js'
 import { hostMail, mailSessionsOf } from '../../agent-host/src/mail/host-mail.js'
 import { MAIL_TEXTS } from '../../agent-host/src/tools/mail-texts.js'
-import { ThemeFiles } from '../../agent-host/src/themes.js'
-import { ViewHost } from '../../agent-host/src/views/view-host.js'
-import { OriginPorts } from '../../agent-host/src/views/origin-ports.js'
+import { ThemeFiles } from '../../agent-host/src/preferences/themes.js'
+import { ViewHost } from '../../agent-host/src/apps/view-host.js'
+import { OriginPorts } from '../../agent-host/src/apps/origin-ports.js'
 import { ExternalApps } from '../../agent-host/src/apps/external/runtime.js'
 import { PROJECT_APPS, plantApp } from '../../agent-host/src/apps/external/test-helpers.js'
-import { runtimeViewSource } from '../../agent-host/src/app-view-source.js'
-import { onExternalAppListChanged } from '../../agent-host/src/app-list-events.js'
-import { broadcastAppChanges } from '../../agent-host/src/app-change-events.js'
-import { storeRunLedger } from '../../agent-host/src/app-run-ledger.js'
+import { runtimeViewSource } from '../../agent-host/src/apps/app-view-source.js'
+import { onExternalAppListChanged } from '../../agent-host/src/apps/app-list-events.js'
+import { broadcastAppChanges } from '../../agent-host/src/apps/app-change-events.js'
+import { storeRunLedger } from '../../agent-host/src/apps/app-run-ledger.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../../agent-host/src/adapters/contract.js'
 import type { ApprovalDecision, NormalizedEvent, ToolName } from '@cc/protocol'
 import { APP_VERSION, DEFAULT_NOTIFY_POLICY, DEFAULT_UI_PREFERENCES as UI_DEFAULTS, REGISTRY_UNREACHABLE, agentDepthOf } from '@cc/protocol'
@@ -159,7 +159,7 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
   const store = new Store()
   const echo = new EchoAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', echo]])
-  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
   /*
    * The registry, `npm i -g`, the global package and the installed copy are all fakes (`isolatedUpdateService`):
    * otherwise a test could reach the real registry, or swap or wait on this machine's global package (#2299).
@@ -178,7 +178,7 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
   // No tool reads an installed version here: this suite never runs a real CLI (#297)
   const agentVersions = new AgentVersionService({
     tools: () => [],
-    sessions: mgr,
+    sessions: mgr.table,
     processes: mgr.processes,
     notes: mgr.sessionSettings,
     publish: (status) => server.broadcast({ type: 'agent_versions', status }),
@@ -187,9 +187,10 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
   const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: 'hub-contract', texts: MAIL_TEXTS })
   const mail = new MailPerson(hostMailbox.mailbox, store.mailbox, { session: () => undefined })
   const server = new HostServer({
+    rights: METHOD_RIGHTS,
     port: 0,
     token: 'contract',
-    onRpc: createRpcHandler(mgr, adapters, { updates, themes, agentVersions, mail }),
+    onRpc: createRpcHandler(mgr, adapters, { updates, themes, agentVersions, mailPerson: mail }),
   })
   const port = await server.listen()
   const platform = await connect(port, 'contract')
@@ -468,16 +469,9 @@ describe.each([
     expect(listed.bytes).toBeGreaterThan(0)
     expect((await h.platform.trash.read(s.id)).map((m) => [m.seq, m.role, m.payload])).toEqual(said)
 
-    const back = await h.platform.trash.restore(s.id)
-    expect(back).toMatchObject({ session: { id: s.id, projectId: p.id }, project: null })
-    expect((await h.platform.agents.listSessions()).some((x) => x.id === s.id)).toBe(true)
-    expect((await h.platform.trash.list()).sessions.some((x) => x.id === s.id)).toBe(false)
-
-    await h.platform.agents.deleteSession(s.id)
     await h.platform.trash.purge(s.id)
     expect((await h.platform.trash.list()).sessions.some((x) => x.id === s.id)).toBe(false)
     await expect(h.platform.trash.read(s.id)).rejects.toThrow(/Not in the session archive/)
-    await expect(h.platform.trash.restore(s.id)).rejects.toThrow(/Not in the session archive/)
   })
 
   it('the mailbox is empty on a fresh host, and a mail that is not there is refused', async () => {
@@ -1031,7 +1025,7 @@ describe('Platform contract: app screen (web + real host)', () => {
   it('an opened screen gets an address with a secret path, and resources and tools go to the host', async () => {
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e))
     const secret = 'contract-view-secret-0123456789abcdefgh'
     let port: number | null = null
     const reads: string[] = []
@@ -1049,6 +1043,7 @@ describe('Platform contract: app screen (web + real host)', () => {
       log: () => {},
     })
     const server = new HostServer({
+      rights: METHOD_RIGHTS,
       port: 0,
       token: 'contract',
       onRpc: createRpcHandler(mgr, adapters, { views }),
@@ -1094,8 +1089,8 @@ describe('Platform contract: tool call from a screen (web + real host + real app
     })
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    const project = await mgr.projectCreation.addProject(projRoot)
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e))
+    const project = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const changes = broadcastAppChanges((e) => server.broadcast(e))
     const rt = new ExternalApps({
@@ -1115,7 +1110,7 @@ describe('Platform contract: tool call from a screen (web + real host + real app
       hostPort: () => port,
       log: () => {},
     })
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt, views }) })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt, views }) })
     port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     const from = { projectId: project.id, instanceId: 'frame-contract' }
@@ -1176,11 +1171,11 @@ describe('Platform contract: external app list (web + real host)', () => {
     plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    const project = await mgr.projectCreation.addProject(projRoot)
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e))
+    const project = await mgr.projects.creation.addProject(projRoot)
     const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
     onExternalAppListChanged(rt, () => server.broadcast({ type: 'external_apps_changed' }))
     const port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
@@ -1190,7 +1185,7 @@ describe('Platform contract: external app list (web + real host)', () => {
       await waitFor(() => platform.agents.listSessions().then(() => true).catch(() => false))
       expect((await platform.apps.list()).map((a) => [a.appId, a.projectId, a.status])).toEqual([['notes', project.id, 'untrusted']])
 
-      await mgr.setProjectTrusted(project.id, true)
+      await mgr.projects.registry.setProjectTrusted(project.id, true)
       rt.refresh()
       await waitFor(() => heard.includes('external_apps_changed'))
       expect((await platform.apps.list()).find((a) => a.appId === 'notes')?.status).toBe('stopped')
@@ -1227,8 +1222,8 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
     plantApp(join(projRoot, ...PROJECT_APPS), 'plain', { server: server0, home: 'no_screen' })
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    const project = await mgr.projectCreation.addProject(projRoot)
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e))
+    const project = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const rt = new ExternalApps({
       projects: () => store.projects.projectRoots(),
@@ -1248,7 +1243,7 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
       hostPort: () => port,
       log: () => {},
     })
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt, views }), http: { secret, routes: views.routes } })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt, views }), http: { secret, routes: views.routes } })
     port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     const hostOrigin = 'http://127.0.0.1:5174'
@@ -1288,73 +1283,6 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
   })
 })
 
-/** A rejection arrives in the host's words, which the "New app" window shows */
-describe('Platform contract: new app (web + real host)', () => {
-  it('the app and its builder session are returned, that app is found by its builder session, an existing id is rejected with the host wording, and a message from the input line reaches that session', async () => {
-    const fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-contract-newapp-')))
-    const projRoot = join(fixture, 'proj')
-    mkdirSync(projRoot)
-    mkdirSync(join(fixture, 'data'))
-    const store = new Store()
-    const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    const project = await mgr.projectCreation.addProject(projRoot)
-    store.projects.setProjectTrusted(project.id, true)
-    const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
-    rt.refresh()
-    mgr.apps.useExternalApps(rt)
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
-    const port = await server.listen()
-    const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
-    try {
-      await waitFor(() => platform.agents.listSessions().then(() => true).catch(() => false))
-      const made = await platform.apps.create({ projectId: project.id, id: 'notes', name: 'Notes', tool: 'claude' })
-      expect(made.app).toMatchObject({ appId: 'notes', projectId: project.id, name: 'Notes', home: 'show', status: 'stopped' })
-      expect(made.builder).toMatchObject({ appId: 'notes', projectId: project.id, name: 'Notes · builder', tool: 'claude' })
-      expect((await platform.apps.builder('notes', project.id))?.id).toBe(made.builder!.id)
-      expect((await platform.apps.createBuilder('notes', project.id)).id).toBe(made.builder!.id)
-      await expect(platform.apps.create({ projectId: project.id, id: 'notes', name: 'Again' })).rejects.toThrow(/An app "notes" already exists/)
-      expect(await platform.apps.builder('ghost', project.id)).toBeNull()
-      // Whether a session reaches the app's tools (#308) — its builder does; a user-folder app is not this project's
-      expect(await platform.apps.reach(made.builder!.id, 'notes', project.id)).toEqual({ reachable: true })
-      expect(await platform.apps.reach(made.builder!.id, 'ghost', null)).toEqual({ reachable: false, reason: 'unavailable' })
-
-      // "Fix this" (C-5) — the builder session's agent receives the message with the host's header attached (the echo adapter sends it back)
-      const heard: string[] = []
-      const off = platform.agents.subscribe((e) => {
-        if (e.type === 'message_delta' && e.sessionId === made.builder!.id) heard.push(e.text)
-      })
-      expect(await platform.apps.askBuilder({ appId: 'notes', projectId: project.id, text: 'Add a reset button' })).toEqual({ sessionId: made.builder!.id })
-      await waitFor(() => heard.length > 0)
-      off()
-      expect(heard).toEqual(['echo:[Centralu] The person wrote this in the app "Notes" (app-notes) that you build.\nAdd a reset button'])
-      await expect(platform.apps.askBuilder({ appId: 'ghost', projectId: project.id, text: 'hi' })).rejects.toThrow('This app no longer exists')
-
-      // An error bundle (C-6) — when a tool called from a screen fails, the host holds the bundle, and it goes out once when the person clicks
-      await platform.apps.callTool('notes', 'increment', { by: 'many' }, { projectId: project.id })
-      const { latest } = await platform.apps.errors('notes', project.id)
-      expect(latest).toMatchObject({ kind: 'tool', tool: 'increment', sentAt: null })
-      heard.length = 0
-      const off2 = platform.agents.subscribe((e) => {
-        if (e.type === 'message_delta' && e.sessionId === made.builder!.id) heard.push(e.text)
-      })
-      expect(await platform.apps.sendError('notes', project.id, latest!.at)).toEqual({ sessionId: made.builder!.id })
-      await waitFor(() => heard.length > 0)
-      off2()
-      expect(heard[0]).toMatch(/^echo:\[Centralu\] The person sent you this error report from the app "Notes" \(app-notes\)/)
-      expect((await platform.apps.errors('notes', project.id)).latest?.sentAt).toEqual(expect.any(Number))
-      await expect(platform.apps.sendError('notes', project.id, latest!.at)).rejects.toThrow('This error was already sent to the builder')
-    } finally {
-      await platform.dispose()
-      await mgr.tenure.disposeAll()
-      await rt.dispose()
-      await server.close()
-      store.close()
-      rmSync(fixture, { recursive: true, force: true })
-    }
-  })
-})
-
 /** A rejection arrives in the host's words, which the secret field shows */
 describe('Platform contract: app secrets (web + real host)', () => {
   it('setting one flips the listing to "set" and broadcasts, the value never appears in the listing, and an undeclared name is rejected with the host wording', async () => {
@@ -1365,12 +1293,12 @@ describe('Platform contract: app secrets (web + real host)', () => {
     plantApp(join(projRoot, ...PROJECT_APPS), 'keys', { secrets: ['API_KEY'] })
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    const project = await mgr.projectCreation.addProject(projRoot)
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e))
+    const project = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(project.id, true)
     const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
     rt.refresh()
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
     onExternalAppListChanged(rt, () => server.broadcast({ type: 'external_apps_changed' }))
     const port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
@@ -1402,52 +1330,6 @@ describe('Platform contract: app secrets (web + real host)', () => {
   })
 })
 
-/** An app lands as a project of its own (#1141); a rejection arrives in the host's words */
-describe('Platform contract: app import (web + real host)', () => {
-  it('preparing does not admit it; "Import" lands it as an untrusted project, "Import and enable" as a trusted one where asked — a different key is rejected with the host wording', async () => {
-    const fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-contract-import-')))
-    mkdirSync(join(fixture, 'data'))
-    const source = plantApp(join(fixture, 'src'), 'notes', { uses: { agent: true } })
-    const store = new Store()
-    const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    mgr.projectCreation.useProjectsHome(() => join(fixture, 'Centralu'))
-    const rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot: join(fixture, 'data'), reservedIds: ['control'] })
-    rt.refresh()
-    mgr.apps.useExternalApps(rt)
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters, { externalApps: rt }) })
-    const port = await server.listen()
-    const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
-    try {
-      await waitFor(() => platform.agents.listSessions().then(() => true).catch(() => false))
-      const { token, review } = await platform.apps.importPrepare(source)
-      expect(review).toMatchObject({ appId: 'notes', uses: { agent: true }, source, changed: null })
-      expect(await platform.apps.list()).toEqual([])
-
-      const app = await platform.apps.importCommit(token, { enable: false })
-      expect(app).toMatchObject({ appId: 'notes', root: true, dir: join(fixture, 'Centralu', 'notes'), trusted: false, status: 'untrusted' })
-      expect((await platform.projects.list()).find((p) => p.id === app.projectId)).toMatchObject({ trusted: false })
-
-      const again = await platform.apps.importPrepare(source)
-      // Its folder in ~/Centralu is taken by the first: refused before anything is written, as for a new project
-      await expect(platform.apps.importCommit(again.token, { enable: false })).rejects.toThrow('Something named "notes" is already in')
-      const parent = join(fixture, 'elsewhere')
-      mkdirSync(parent)
-      await expect(platform.apps.importCommit(again.token, { enable: true, reviewKey: 'nope', parent })).rejects.toThrow('What would be enabled is not what you reviewed. Review it again')
-      const enabled = await platform.apps.importCommit(again.token, { enable: true, reviewKey: again.review.reviewKey, parent })
-      expect(enabled).toMatchObject({ appId: 'notes', root: true, dir: join(parent, 'notes'), trusted: true, status: 'stopped' })
-      await expect(platform.apps.importPrepare('http://example.com/a.zip')).rejects.toThrow('Only folders and .zip files on this machine, or https links, can be imported')
-    } finally {
-      await platform.dispose()
-      await mgr.tenure.disposeAll()
-      await rt.dispose()
-      await server.close()
-      store.close()
-      rmSync(fixture, { recursive: true, force: true })
-    }
-  })
-})
-
 /**
  * A local image a reply names, across the real wire: the schema carries the answer both ways, a refusal arrives as an
  * answer with its reason rather than an error, and a browser cannot reveal the file.
@@ -1461,8 +1343,8 @@ describe('Platform contract: an image a reply names (web + real host)', () => {
     writeFileSync(join(dir, 'other.png'), png)
     const store = new Store()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new EchoAdapter()]])
-    const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
-    const server = new HostServer({ port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters) })
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e))
+    const server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: 'contract', onRpc: createRpcHandler(mgr, adapters) })
     const port = await server.listen()
     const platform = createWebPlatform({ hostUrl: `ws://127.0.0.1:${port}`, token: 'contract', WebSocketImpl: WebSocket as unknown as typeof globalThis.WebSocket })
     try {

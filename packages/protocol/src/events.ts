@@ -365,6 +365,8 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
   // A session the host made itself (an adopted worktree orphan's manager, create_session); a UI's own comes in its RPC
   // answer. Events of a session not yet registered wait in pendingEvents until this arrives
   z.object({ ...base, type: z.literal('session_created'), session: z.unknown() }),
+  // The window's handoff (`agents.handoff`) made `to` from this session, before the original is archived: a grid panel moves to it
+  z.object({ ...base, type: z.literal('session_handed_off'), to: z.string() }),
   // A handoff moved the original's children to the session that took over
   z.object({
     ...base,
@@ -458,8 +460,6 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
   // Sent after the write: a screen must not guess the moment from the Assistant's `tool_call`, which comes before the
   // save. Refetch `agents.mcpProposals` and `agents.skillProposals`
   z.object({ ...appScoped, type: z.literal('assistant_proposals_changed') }),
-  // Settings refetches `projectConsents.list`
-  z.object({ ...appScoped, type: z.literal('project_consents_changed') }),
   // A project changed without this window asking (docs/protocol.md §2): the list is re-read. `added`: a folder the person
   // let the Assistant add, whose trust a window asks about once; an older window only re-reads
   z.object({ ...appScoped, type: z.literal('projects_changed'), added: z.string().optional() }),

@@ -7,7 +7,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { FOLDER_CACHE_KEYS, remember } from './folder-cache.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 describe('the per-folder caches keep the most recently used tool-and-folder keys only (#392)', () => {
@@ -30,7 +30,7 @@ describe('the per-folder caches keep the most recently used tool-and-folder keys
 })
 
 /*
- * The wiring: every write to the session manager's two per-folder caches goes through `remember`. Each test drives
+ * The wiring: every write to the sessions module's two per-folder caches goes through `remember`. Each test drives
  * one of the three call sites alone across more folders than the cap; a plain `.set` at that site lets its cache
  * grow by one key per folder.
  */
@@ -76,10 +76,10 @@ const FOLDERS = FOLDER_CACHE_KEYS + 8
 let root = ''
 let store: Store
 let adapter: Adapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 
-/** What the manager holds in one of its caches — reached past its interface on purpose: the size is invisible through it */
+/** What the sessions module holds in one of its caches — reached past its interface on purpose: the size is invisible through it */
 const held = (name: 'commandCache' | 'externalIndex') => {
   // The index lives with the external conversations since #428, the commands with the tool queries
   const parts = mgr as unknown as { externals: object; toolQueries: object }
@@ -92,7 +92,7 @@ beforeEach(() => {
   store = new Store()
   adapter = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  mgr = new HostSessionManager(store, adapters, () => {})
+  mgr = testHost(store, adapters, () => {})
   rpc = createRpcHandler(mgr, adapters)
 })
 
@@ -110,7 +110,7 @@ async function sessionIn(i: number): Promise<{ dir: string; id: string }> {
   return { dir: p.path, id: s.id }
 }
 
-describe('the session manager writes its per-folder caches through remember (#392)', () => {
+describe('the sessions module writes its per-folder caches through remember (#392)', () => {
   it('slash commands read back from disk', async () => {
     for (let i = 0; i < FOLDERS; i++) {
       store.settings.saveCommands('claude', join(root, `f${i}`), [{ name: 'from-disk', description: '', argumentHint: '' }])

@@ -3,7 +3,7 @@ import type { AppManifest } from './manifest.js'
 import { toolNameError } from './manifest.js'
 import { resourceUriOf, visibilityOf } from './visibility.js'
 import { askUnless, askWhen, ASK_UNLESS_META_KEY, ASK_WHEN_META_KEY, declaredRisk, RISK_META_KEY } from './tool-risk.js'
-import { isViewMimeType, viewHtmlOf, VIEW_MIME_TYPE } from '../../views/view-document.js'
+import { isViewMimeType, viewHtmlOf, VIEW_MIME_TYPE } from '../view-document.js'
 
 /**
  * App check (M4 C-3) — the judgment behind `check`, which the building session uses to test its
@@ -135,7 +135,7 @@ export function checkScreen(uri: string, read: ReadResourceResult | Error): { fi
   const content = read.contents.find((c) => c.uri === uri) ?? read.contents[0]
   if (!content) return { findings: [problem(where, 'it was read but came back empty (no contents)')], chars: 0 }
   const findings: CheckFinding[] = []
-  // The renderer's own test (views/view-document.ts), so the check never calls a screen broken that renders
+  // The renderer's own test (apps/view-document.ts), so the check never calls a screen broken that renders
   if (!isViewMimeType(content.mimeType)) {
     findings.push(problem(where, `its mimeType is ${JSON.stringify(content.mimeType ?? null)} — a screen must be "${VIEW_MIME_TYPE}" (centralu.uiResource sets it)`))
   }

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { startFailedOf } from '../sessions/start-facts.js'
 import { START_TEXTS } from './start-texts.js'
 
 /** A start that made no session, told with its cause (W20), from the start's fact (`startFailedOf`) */
@@ -11,10 +10,8 @@ describe('a start that made no session', () => {
     )
   })
 
-  it('reads the fact an error carries, and an error without one as the start failing with its own text', () => {
-    const fact = { step: 'start', cause: 'claude: not found', left: [] }
-    expect(startFailedOf(Object.assign(new Error('Could not start claude session: claude: not found'), { data: fact }))).toEqual(fact)
-    expect(START_TEXTS.couldNotStart(startFailedOf(new Error('spawn EACCES')))).toBe('Could not start the session: spawn EACCES.')
+  it('words a start failing with its own text (`startFailedOf` of an error without a fact)', () => {
+    expect(START_TEXTS.couldNotStart({ step: 'start', cause: 'spawn EACCES', left: [] })).toBe('Could not start the session: spawn EACCES.')
     // Centralu leaving while it came up: a fact with no cause, never the host's sentence
     expect(START_TEXTS.couldNotStart({ step: 'quitting', cause: '', left: [] })).toBe('Could not start the session: Centralu is restarting or quitting; try again once it is back.')
   })

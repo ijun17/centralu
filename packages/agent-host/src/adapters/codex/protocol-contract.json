@@ -10,7 +10,6 @@
     "initialize",
     "thread/start",
     "thread/resume",
-    "thread/fork",
     "thread/compact/start",
     "review/start",
     "turn/start",
@@ -88,13 +87,6 @@
         "config",
         "approvalPolicy",
         "sandbox",
-        "excludeTurns"
-      ]
-    },
-    "thread/fork": {
-      "type": "ThreadForkParams",
-      "send": [
-        "threadId",
         "excludeTurns"
       ]
     },

@@ -119,7 +119,7 @@ export class ProjectsMock {
       const was = current.trusted
       this.projectStore.list[at] = { ...current, trusted }
       this.trustCalls.push({ projectId, trusted })
-      // Every window re-reads the project, as the host has them (manager.setProjectTrusted, #719)
+      // Every window re-reads the project, as the host has them (ProjectRegistry.setProjectTrusted, #719)
       if (was !== trusted) this.emit({ type: 'projects_changed' })
       const mine = this.registry.externalAppList.filter((a) => a.projectId === projectId)
       if (mine.length === 0) return

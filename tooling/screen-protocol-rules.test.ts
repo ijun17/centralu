@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { cruise } from 'dependency-cruiser'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-// @ts-expect-error — a CommonJS config, read by the depcruise command too
 import config from './dependency-cruiser.cjs'
 
 /*

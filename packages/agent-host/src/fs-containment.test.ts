@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
 import { Store } from './dev-services/store.js'
-import { HostSessionManager } from './host-session-manager.js'
+import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
 import { canSymlink, itSymlink, linkDir, linkFile } from './link.test-helpers.js'
 
 /**
  * Never steps through a link inside the project and out, from the RPC door (#86). The dev-service tests (fs.test.ts,
  * watch.test.ts, git.test.ts, fs-read-safety.test.ts) call the functions directly, which leaves uncovered whether the door the
- * webview knocks on reaches them: a manager swapped for a helper that bypasses the guard, or a new fs method, would leave them
+ * webview knocks on reaches them: a module swapped for a helper that bypasses the guard, or a new fs method, would leave them
  * green while a hole opens. #86 spans five surfaces, so one place proves all five stay closed from outside. The repository is a
  * real `git init`, as in a plain temp directory `git ls-files` and `check-ignore` return nothing and the test would pass for
  * having nothing to look at. Three decoy shapes, as the way a link reaches the guard differs: `leakfile` (the last segment is a
@@ -64,7 +64,7 @@ beforeEach(async () => {
   git(['commit', '-qm', 'plant'])
 
   const adapters = new Map<ToolName, AgentAdapter>()
-  const mgr = new HostSessionManager(new Store(), adapters, () => {})
+  const mgr = testHost(new Store(), adapters, () => {})
   rpc = createRpcHandler(mgr, adapters)
   projectId = ((await rpc('projects.add', { path: root })) as { id: string }).id
 })

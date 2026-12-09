@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
+import { noModules } from './other-modules.test-helpers.js'
 
 /*
  * A tool's model list as the host asks for it (#561, #660), on its own (#428): one read at a time, kept five minutes,
- * the last list kept when a read fails, and no new read for a minute after a failure. The manager's tests (models,
+ * the last list kept when a read fails, and no new read for a minute after a failure. The sessions module's tests (models,
  * start_agent's model check, usage) run the same calls through the RPC.
  */
 
@@ -25,7 +26,7 @@ beforeEach(() => {
       return answer()
     },
   } as unknown as AgentAdapter
-  queries = new ToolQueries({ adapters: new Map([['claude', adapter]]) } as unknown as ToolQueriesHost)
+  queries = new ToolQueries({ adapters: new Map([['claude', adapter]]) } as unknown as ToolQueriesHost, noModules)
 })
 afterEach(() => vi.useRealTimers())
 
@@ -129,7 +130,7 @@ describe("a tool's models", () => {
   })
 
   it('a tool that cannot list says so', async () => {
-    const none = new ToolQueries({ adapters: new Map([['codex', {} as AgentAdapter]]) } as unknown as ToolQueriesHost)
+    const none = new ToolQueries({ adapters: new Map([['codex', {} as AgentAdapter]]) } as unknown as ToolQueriesHost, noModules)
     expect(await none.listModels('codex')).toEqual({ supported: false, reason: 'codex does not support listing models', models: [] })
     expect(await none.modelsWithin('codex', 1_000)).toBeNull()
   })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runTool } from './runner.js'
-import { shortId } from '../session-ref.js'
+import { shortId } from '../kernel/session-ref.js'
 import { START_TEXTS } from './start-texts.js'
 import { ARCHIVED, ASSISTANT, CHILD, OTHER, PARENT, SIBLING, contextFor, world, type Calls, type GivenPorts } from './tools.test-helpers.js'
 

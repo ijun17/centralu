@@ -1,8 +1,8 @@
 # What the window does, the Assistant can do: preferences, archive, trust
 
 **Preferences** (#1219, with the session archive). `get_preferences` and `set_preferences` are commands of the Assistant's `centralu` tool
-(`PreferencesFlow`, `sessions/preferences-flow.ts`). They make the window's own calls through the router
-(`SessionManager.useWindowRpc`, wired in main.ts to `router.handle`; `callWindow` in `sessions/window-rpc.ts` checks
+(`PreferencesFlow`, `preferences/preferences-flow.ts`). They make the window's own calls through the router
+(`SessionsDeps.window`, wired in `assembly.ts` to `router.handle`; `callWindow` in `sessions/window-rpc.ts` checks
 the params with the method's schema and reads the answer with its result schema, and only the methods named in
 `WINDOW_METHODS` are callable), so the host checks them as it checks the window.
 
@@ -53,29 +53,26 @@ the params with the method's schema and reads the answer with its result schema,
   separate `checkForUpdates` and `applyUpdatesWhenIdle` fields are gone and refused by name; `get_preferences` shows one
   line, and says which half is on when they differ.
 
-**The session archive** (#1219; "archive", not "trash", since an Assistant read "empty the trash" as the operating system's bin, #1404). The `centralu` commands `list_archive`, `restore_archived { sessionId, what? }`, `archive_subagent_steps { sessionId }`,
-`delete_archived { sessionId, what? }` and `delete_all_archived` (`TrashFlow`, `sessions/trash-flow.ts`, through the same window RPC as the
+**The session archive** (#1219; "archive", not "trash", since an Assistant read "empty the trash" as the operating system's bin, #1404). The `centralu` commands `list_archive`, `restore_subagent_steps { sessionId }`, `archive_subagent_steps { sessionId }`,
+`delete_archived { sessionId, what? }` and `delete_all_archived` (`TrashFlow`, `sessions/archive/trash-flow.ts`, through the same window RPC as the
 preferences) are the Settings → Archive screen's calls. `what` is `session` (the default) or `steps`.
 
 - `list_archive` reads `trash.list` (linked machines merged; a machine not reached is named) and `subagents.usage`: the
   sessions with their project, size and what deleting for good takes along, the kept app runs (#378), the archived subagent
   steps, and the sessions whose steps could be moved there. Rows beyond 25 are counted.
-- `restore_archived`, `archive_subagent_steps`: `trash.restore`, `trash.restoreSubagentSteps`, `subagents.trash`. They lose nothing and
-  ask nothing, with one exception: restoring a session whose project was deleted registers the project's folder again (as
-  the window's Restore does), which is what `add_project` asks about, so that restore raises a card naming the folder. A
-  session not in the archive is refused before any call.
+- `restore_subagent_steps`, `archive_subagent_steps`: `trash.restoreSubagentSteps`, `subagents.trash`. They lose nothing and
+  ask nothing.
 - `delete_archived` and `delete_all_archived` delete for good, behind a card in every preset (`ASSISTANT_CHANGE`, allow or deny only).
   A session or steps that are not in the archive are refused before the card, so a live session cannot be deleted this way.
   The card names the session (or the counts, the size and up to ten names), what goes with it (the tool's conversation
   file, a worktree marked for removal) and that it cannot be undone. After Allow the archive is read again and the host
   deletes exactly what the card named and is still there, one `trash.purge` / `trash.purgeSubagentSteps` (with the `upTo`
   the card listed) / `trash.purgeRuns` (one call per machine) at a time, as the window's Delete all archived sessions does; `trash.empty` is
-  not used, because it takes everything in the archive, also what arrived after the card. A session restored or deleted while the card
-  stood is left alone and said so, and so is one restored and archived again (its `deletedAt`, message count or what goes
-  with it differ from the row the card named); one that failed to delete stays and is reported, and the rest go on.
+  not used, because it takes everything in the archive, also what arrived after the card. A session deleted while the card
+  stood is left alone and said so; one that failed to delete stays and is reported, and the rest go on.
 
 **Trust** (#1219, third slice). The `centralu` tool's commands `list_projects` and `set_project_trust { project, trusted }`
-(`TrustFlow`, `sessions/trust-flow.ts`, through the same window RPC as the preferences) are the project list's and the
+(`TrustFlow`, `projects/trust-flow.ts`, through the same window RPC as the preferences) are the project list's and the
 trust switch's calls (`projects.list`, `projects.setTrusted`, with `apps.list` and `machines.list` to name what the
 trust covers and where). `project` is an id, or a name exactly one project has (two that share it are named with their
 ids). `centralu(action="help")` lists them with the machine commands ([tool-profiles.md](../tool-profiles.md) "The centralu tool").
@@ -107,15 +104,10 @@ ids). `centralu(action="help")` lists them with the machine commands ([tool-prof
   no such call either, and a rule comes only from the person answering a card "always" (`ApprovalRules.rememberAlways`).
 - App trust follows the project's since #1141 (a root app and its inner apps run when the project is trusted, and an
   imported app is enabled by trusting its project), so trusting an app is `set_project_trust`. `list_app_grants { app?,
-  project? }` lists the apps (`apps.list`) with their trust and sharing and the person's remembered answers to what each
-  asked for (`apps.permissions`, routed to a linked machine as the window routes it), and the remembered consents of one
-  project reaching another (`projectConsents.list`). `forget_app_answer { app, project?, capability }` of an
-  allow and `revoke_project_consent { from, to }` act at once (`apps.forgetPermission`, `projectConsents.revoke`):
-  a revoked consent makes the next attempt ask the person again, and a forgotten allow changes nothing a call reads (#2633).
-  Forgetting a deny widens since #2237 (what the app declares then runs unasked), so it raises a card first and is read again after Allow. `share_app { app, project?, shared }` is the inner app's share switch
-  (`apps.setShared`): off acts at once; on asks first, every preset, with a card naming the app, its project and what it
-  can do. After Allow the app is read again: one removed, already shared, or whose `uses` changed while the card
-  stood is not shared. A root app and a user-folder app have no share switch, and are refused before any card.
+  project? }` lists the apps (`apps.list`) with their trust and the person's remembered answers to what each
+  asked for (`apps.permissions`, routed to a linked machine as the window routes it). `forget_app_answer { app, project?,
+  capability }` of an allow acts at once (`apps.forgetPermission`): a forgotten allow changes nothing a call reads (#2633).
+  Forgetting a deny widens since #2237 (what the app declares then runs unasked), so it raises a card first and is read again after Allow.
 - `set_agent_limits { levels }` changes the person's limit on agents: the levels of sessions a project may have (2 to 4,
   stored as `agentDepth`). No limit counts the agents running at once (design §6), so it takes no `agentCeiling`.
   "Let sessions look at other sessions" (`sessionTools`) is not one of them: it is not a setting any more (owner decision
@@ -142,15 +134,15 @@ window's channel), grouped, and for each group one of three states.
 
 | Group (methods) | State | Notes |
 |---|---|---|
-| Sessions: start, message, stop. `agents.createSession`, `agents.send`, `agents.interrupt`, `agents.forkConversation`, `agents.switchTool`, `agents.exportHandoff*`, `agents.updateSettings` | Has it | `sessions` (`start`, `stop`), `mail` (`send`), the `centralu` commands `handoff_session` and `update_session_settings`, each behind the target's preset |
+| Sessions: start, message, stop. `agents.createSession`, `agents.send`, `agents.interrupt`, `agents.switchTool`, `agents.exportHandoff*`, `agents.updateSettings` | Has it | `sessions` (`start`, `stop`), `mail` (`send`), the `centralu` commands `handoff_session` and `update_session_settings`, each behind the target's preset |
 | Reading sessions. `sessions.list`, `messages.load`, `messages.subagent`, `messages.search`, `agents.worktreeStatus`, `agents.autoCompact` | Has it | `sessions` (`find`, `read`) |
 | Answering a waiting session. `agents.respondApproval`, `agents.answerQuestion` | **Person** | A card is the person's to answer (#2633): the Assistant is told a session it gave work waits on the person and reads the card with `sessions` read; a session that needs its decision asks it by mail ([delegated-turns.md](../delegation/delegated-turns.md)) |
-| Deleting a session. `agents.deleteSession` | Has it: `sessions` archive, for any session, with no card (design §6); a starred one after `unstar` | An archived session stays readable and comes back with `restore_archived`; deleting for good is `delete_archived`'s card. A busy session is archived too: its process stops, and the senders of the mail it owed are told (W19, `TrashFlow.archive`) |
+| Deleting a session. `agents.deleteSession` | Has it: `sessions` archive, for any session, with no card (design §6); a starred one after `unstar` | An archived session stays readable; deleting for good is `delete_archived`'s card. A busy session is archived too: its process stops, and the senders of the mail it owed are told (W19, `TrashFlow.archive`) |
 | Restart or resume. `agents.restartSession`, `agents.resumeSession` | Has it | A send to an asleep or stopped session wakes it |
 | Housekeeping of a session. `sessions.rename`, `agents.clearBackgroundTasks` | Has it (#1219, fourth slice) | `rename_session` (a worker session; the answer quotes the old name, so it can be set back) and `clear_background_tasks` (ended tasks only; running ones stay): no card |
 | Reading how the agent CLIs stand. `agents.detect`, `agents.usage`, `agents.models` | Has it (#1219, fourth slice) | `agent_status` (installed, logged in, plan and limits) and `agent_models`: read only |
 | `agents.stopBackgroundTask` | **Person** | It ends a process the session started, which cannot be undone. A child the Assistant started is stopped with `sessions` stop |
-| `sessions.clearError` | **Person**, window only (`window` in `method-rights.ts`) | Done on an error moves the session to idle (#1549): an agent's script must not hide a failure of its own. It carries the newest row the window saw (`seq`) and clears only an error no newer row follows |
+| `sessions.clearError` | **Person**, window only (`window` in its declaration) | Done on an error moves the session to idle (#1549): an agent's script must not hide a failure of its own. It carries the newest row the window saw (`seq`) and clears only an error no newer row follows |
 | `sessions.markRead`, `sessions.reorder`, `projects.reorder` | **Person** | Marking a session read hides a notice the person has not seen; the order is the person's arrangement of their own sidebar |
 | `agents.account`, `agents.capabilities`, `agents.commands`, `agents.listExternalSessions`, `messages.image` | Not an errand | An opaque account fingerprint that only means something compared between two machines (#726), what the composer's menus draw, the "Past conversations" import dialog, and a picture for the screen. No command imports a past conversation |
 | MCP and skill proposals. `agents.mcpProposals`, `agents.skillProposals` (the lists) and the `resolve*` calls | Proposing has it (`propose_mcp_server`, `propose_skill`); resolving is **Person** | Approving installs code or changes every Assistant turn from then on. `agents.assistantSkills` and `agents.deleteAssistantSkill` (`agents.orchestratorSkills` and `agents.deleteOrchestratorSkill` until #2532): **Person**, they edit the Assistant's own instructions |
@@ -161,7 +153,7 @@ window's channel), grouped, and for each group one of three states.
 | Agent CLIs. `agents.applyVersions` | Has it (#1219, fourth slice) | `apply_agent_versions`: the header's "restart idle sessions on the new CLI", at once and with no card; each restart ends a turn only when idle, and a busy session, or one that spoke within the last minute (`keepQuiet`: the Assistant is not the person's own button), is named and left |
 | Notifications. The switches `approval`, `done`, `whenFocused`, `sound` (`notifyPolicy` in `prefs.get` / `prefs.set`, which still carries `error` and `allDone` for older builds; the window no longer raises those two, 2026-10-20) | **Has it** (#1306) | `set_preferences notifications`, no card, except to turn `approval` off, or `sound` while it would still notify. They moved from the window's workspace snapshot into the host's preferences record (as the text size did, #312), carried from the snapshot once; the window reads and writes them through the host and hears every change (`prefs_changed`) |
 | When agents compact (#1376). `autoCompact` in `prefs.get` / `prefs.set` | **This change** | `set_preferences { autoCompact: { controlled?, share?, idleShare?, nudge?, nudgeFirst?, nudgeSecond? } }`; no card (reversible, and only about when an agent compacts). Reaches a session when its process next starts |
-| The session archive. `trash.list`, `trash.read`, `trash.restore`, `trash.restoreSubagentSteps`, `subagents.usage`, `subagents.trash` | **This change** | List, restore a session or its subagent steps, move subagent steps to the archive: no card. `trash.read` (an archived conversation) and `trash.readRun`: not an errand: `sessions` read reads an archived conversation, with its fencing; a second reader of conversation text would need its own |
+| The session archive. `trash.list`, `trash.read`, `trash.restoreSubagentSteps`, `subagents.usage`, `subagents.trash` | **This change** | List, restore subagent steps, move subagent steps to the archive: no card. `trash.read` (an archived conversation) and `trash.readRun`: not an errand: `sessions` read reads an archived conversation, with its fencing; a second reader of conversation text would need its own |
 | Deleting for good. `trash.purge`, `trash.purgeSubagentSteps`, `trash.purgeRuns`, `trash.empty` | **This change**, behind a card naming what goes | One session, or one session's archived steps (`delete_archived`), or all of it (`delete_all_archived`). `trash.empty` itself is not called: it takes everything there is, and `delete_all_archived` deletes what its card named, one call each |
 | Workspace layout. `workspace.save`, `workspace.load`, `grid.get`, `grid.set` | **Person** | The window's own state, written whole by one writer (`saveWorkspace`); a second writer erases the other's fields |
 | Projects. `projects.add`, `projects.inspect`, `projects.create`, `projects.createPreview` | Has it | `add_project` and `create_project` behind a card, but for an empty folder in the default location (#2643) |
@@ -171,12 +163,11 @@ window's channel), grouped, and for each group one of three states.
 | Project commands. `projects.setCommands`, `projects.setWorktreeSetup`, `worktrees.setTrunk`, `projects.delete`, `projects.reorder` | **Person** | Commands and worktree setup run shell commands; `projects.delete` can trash a folder |
 | Git and files in a project. `git.*`, `fs.*`, `attachments.save` | **Person** | The window acting on the person's own repository and files. The Assistant hands this to a session in the project, which has the tools and the preset that decide it |
 | Approval rules. `approvals.rules` (read), `approvals.deleteRule` | Has it (#1219, third slice) | `list_approval_rules`, `remove_approval_rule` (it only narrows: no card). No command adds or widens a rule; the window has no such call, and a rule comes only from the person's "always" on a card |
-| Apps. `apps.list`, `apps.create` | Has it | `app` (`find`, `call`), the `centralu` command `create_app`; reaching an app needs no attach step |
-| App grants. `apps.permissions`, `apps.forgetPermission`, `apps.setShared`, `projectConsents.list`, `projectConsents.revoke` | Has it (#1219, third slice) | `list_app_grants`, `forget_app_answer` (an allow at once; a deny, which widens since #2237, behind a card), `revoke_project_consent` (it only makes the next attempt ask: no card), `share_app` (on asks, with a card naming the app and what it can do, checked again after Allow; off acts at once) |
+| Apps. `apps.list` | Has it | `app` (`find`, `call`); reaching an app needs no attach step |
+| App grants. `apps.permissions`, `apps.forgetPermission` | Has it (#1219, third slice) | `list_app_grants`, `forget_app_answer` (an allow at once; a deny, which widens since #2237, behind a card) |
 | `apps.setOff` (#1938) | **Person** | Which computer runs a project's app is the person's call (docs/plans/remote-hub.md §13.7): turned on again, a copy could run a second queue beside the other computer's. The Assistant reads it in `apps.list` (`off`) |
-| App trust and imports. `apps.reach`, `apps.enable`, `apps.review`, `apps.setSecret`, `apps.importPrepare`, `apps.importCommit`, `apps.importCancel` | **Person** | Enabling an app is trusting its project since #1141 (`set_project_trust`); importing one brings code in; a secret's value is never handed to an agent |
+| App trust. `apps.reach`, `apps.setSecret` | **Person** | Enabling an app is trusting its project since #1141 (`set_project_trust`); a secret's value is never handed to an agent |
 | App upkeep. `apps.remove`, `apps.restart`, `apps.versions`, `apps.restoreVersion`, `apps.check`, `apps.runs`, `apps.errors`, `apps.usage` | Has it (#1219, fourth slice) | `remove_app` behind a card (the user-folder app's folder moves to `app-trash/`, and it is detached from every session). `list_app_versions`, `list_app_runs`, `list_app_errors`, `app_usage` read; `restore_app_version` (the code it replaces is kept first), `restart_app` and `check_app` act at once but are refused while another session, screen or app has a call in progress in the app (a restart ends it, as the window's Restart does). What an app wrote is quoted as data |
-| The app builder's channel. `apps.builder`, `apps.createBuilder`, `apps.askBuilder`, `apps.sendError` | Not an errand | How an app's screen talks to its building session. The Assistant reaches that session as any other: `sessions` find and read, `mail` send |
 | App screens. `apps.viewFrame`, `apps.viewDocument`, `apps.openView`, `apps.closeView`, `apps.recoverView`, `apps.holdViews`, `apps.inlineReopen`, `apps.inlineViews`, `apps.viewMessage`, `apps.readResource`, `apps.invoke` | **Person** | Drawing and clicking an app's screen: they have no meaning without a window |
 | Linked machines. `machines.list`, `machines.add`, `machines.remove`, `machines.reconnect`, `machines.setAutoReconnect`, `machines.install`, `machines.update`, `machines.autostart`, `machines.probe` | Has it (slice 1, #1238) | Six commands and `list_machines`; add, install, update, remove and start at boot behind a card |
 | `machines.disconnect`, `machines.rollback`, `machines.uninstall`, `machines.sshHosts`, `machines.activity` | Has it (#1219, fourth slice) | `disconnect_machine` acts at once (the row's button; connecting it again asks, #1341). `rollback_machine` and `uninstall_machine` each ask, in every preset, with a card naming the machine and what happens there (the versions, that the Centralu there stops, what is removed and what stays, and that a disconnected machine is connected for it). `machine_activity` and `list_ssh_hosts` read |
@@ -187,7 +178,7 @@ window's channel), grouped, and for each group one of three states.
 
 The same methods are classified once more for a caller that is neither the window nor the Assistant (#1405): a
 script or tool holding the limited credential runs the everyday ones and is refused the rest
-(`transport/method-rights.ts`; the classes and the rule in [security-boundaries/credentials.md](../../security-boundaries/credentials.md), "Who holds full power"). Everything this table cards in every preset is `asks` there.
+(each method's declaration, judged by `transport/method-rights.ts`; the classes and the rule in [security-boundaries/credentials.md](../../security-boundaries/credentials.md), "Who holds full power"). Everything this table cards in every preset is `asks` there.
 
 The linked machines came first (#1238), then the preferences and the session archive (#1309) and the notification switches (#1313).
 The third slice is trust, as the owner asked (2026-10-20): project trust first (`list_projects`, `set_project_trust`),

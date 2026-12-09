@@ -96,12 +96,9 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   // Only sends it and checks the response shape (a full turn is covered by smoke.mjs)
   'agents.send': { sessionId: S, text: 'hi' },
   // Answers even for a nonexistent app — the building session is null, the error bundle is an empty list (M4 C-2, C-6)
-  'apps.builder': { appId: 'no-such-app', projectId: P },
   'apps.errors': { appId: 'no-such-app', projectId: P },
   // A conversation that never opened a view — holds no view (M4 B-1)
   'apps.inlineViews': { sessionId: S },
-  // Cancels a nonexistent import — passes through quietly (M4 E-3)
-  'apps.importCancel': { token: 'no-such-import' },
   // A capability question and its remembered answer (M4 D-4) — nothing is being asked, and a nonexistent app has no remembered answer (an empty list). Forgetting something that does not exist is fine
   'apps.permissions': { appId: 'no-such-app', projectId: P },
   'apps.forgetPermission': { appId: 'no-such-app', projectId: P, capability: 'agent:claude' },
@@ -126,7 +123,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'apps.list': {},
   'apps.runs': { appId: 'no-such-app', projectId: P },
   'apps.reach': { sessionId: S, appId: 'no-such-app', projectId: P },
-  'projectConsents.list': {},
   'updates.status': {},
   'machines.list': {},
   'machines.sshHosts': {},
@@ -144,7 +140,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'git.cancel': { projectId: P },
   'fs.resolve': { projectId: P, path: 'a.txt' },
   'agents.exportHandoffRecord': { sessionId: S },
-  'agents.exportHandoffNote': { sessionId: S, afterSeq: 0 },
   'themes.resolve': { id: 'no-such-theme' },
   'prefs.set': { patch: {} },
   'agents.setAutoApplyVersions': { enabled: false },
@@ -174,7 +169,7 @@ const SKIP: Record<string, string> = {
     'agents.archiveIfAtRest', 'agents.deleteAssistantSkill', 'trash.purgeRuns', 'trash.purgeSubagentSteps', 'trash.restoreSubagentSteps', 'fs.move', 'fs.importFile', 'projects.delete', 'projects.create', 'worktrees.createManager', 'worktrees.setTrunk', 'themes.save', 'themes.import',
   ]),
   ...skipped('needs something that does not exist here: a pending proposal, a running task, a failed turn, an image, a subagent run, a running command, an open app view, a shared app, a consent, a mail thread', [
-    'agents.resolveMcpProposal', 'agents.resolveSkillProposal', 'agents.stopBackgroundTask', 'messages.image', 'sessions.clearError', 'messages.subagent', 'messages.subagentTrashed', 'trash.readRun', 'subagents.trash', 'commands.log', 'commands.resize', 'apps.viewFrame', 'apps.recoverView', 'apps.readResource', 'apps.invoke', 'apps.restart', 'apps.setShared', 'projectConsents.revoke', 'host.send',
+    'agents.resolveMcpProposal', 'agents.resolveSkillProposal', 'agents.stopBackgroundTask', 'messages.image', 'sessions.clearError', 'messages.subagent', 'messages.subagentTrashed', 'trash.readRun', 'subagents.trash', 'commands.log', 'commands.resize', 'apps.viewFrame', 'apps.recoverView', 'apps.readResource', 'apps.invoke', 'apps.restart', 'host.send',
     ...['thread', 'reply', 'close', 'reassign', 'unblock', 'held', 'resume', 'wake'].map((m) => `mail.${m}`),
   ]),
   'fs.watch': 'a stream of changes, not a call with an answer',
@@ -183,12 +178,10 @@ const SKIP: Record<string, string> = {
   'machines.revokeCredential': 'needs a linked machine with another full credential (links.test.ts)',
   'requests.answer': 'needs a host request, which only a limited call raises while a window shows them (host-requests.test.ts)',
   'agents.answerQuestion': 'needs a pending question request (same reason as the approval one)',
-  'agents.forkConversation': 'needs a locked codex conversation — cannot be created headlessly',
   'agents.restartSession': 'actually swaps out the process — would shake up the checks that follow',
   'agents.deleteSession': 'destructive — called separately at the very end',
   // The trash (#204) needs a session in it — the end of the script puts one there and walks the ways out
   'trash.read': 'needs a session in the trash — called at the end',
-  'trash.restore': 'needs a session in the trash — called at the end',
   'trash.purge': 'needs a session in the trash — called at the end',
   'trash.empty': 'deletes everything in the trash for good — called at the end',
   'git.commitDetail': 'needs a commit sha — filled in from the git.log result',
@@ -201,19 +194,11 @@ const SKIP: Record<string, string> = {
   'apps.openView': 'needs an external app with a home view in a trusted project (covered by app-home-view.test.ts with a real app)',
   'apps.closeView': 'needs an instance opened by apps.openView — covered by the same test',
   'apps.viewDocument': 'needs an open view instance — a hub asks it of a linked machine (covered by app-home-view.test.ts with a real app, and links/router.test.ts)',
-  'apps.holdViews': 'needs a leased instance opened by apps.openView over a window connection (covered by views/view-host.test.ts and transport/server.test.ts)',
-  'apps.create': 'creates an app folder and its builder session (a real agent) (covered by sessions/create-app.test.ts and app-builder.test.ts)',
-  'apps.createBuilder': 'launches a builder session (a real agent) — same reason as apps.create',
+  'apps.holdViews': 'needs a leased instance opened by apps.openView over a window connection (covered by apps/view-host.test.ts and transport/server.test.ts)',
   'apps.check': 'actually launches the app — needs a template app (covered by apps/external/check.test.ts)',
   'apps.viewMessage': 'needs an open inline view from an app tool with a view that the session called (covered by inline-views.test.ts with a real app)',
   'apps.inlineReopen': 'needs a collapsed inline view — covered by the same test (the cap and reopening)',
-  'apps.askBuilder': "feeds a message into the app's builder session (a real agent) (covered by builder-requests.test.ts and platform.contract.test.ts)",
-  'apps.sendError': "needs the app's error bundle and its builder session (a real agent) — covered by builder-requests.test.ts",
   'apps.setSecret': 'needs an app that declares a secret — writes the secret value onto this machine (covered by app-secrets.test.ts with a real app)',
-  'apps.importPrepare': "needs a folder or zip to import — writes into the data folder's staging area (covered by apps/external/imports.test.ts and platform.contract.test.ts)",
-  'apps.importCommit': 'needs the token from a prepared import — brings the app into the user folder (covered by the same test)',
-  'apps.review': 'needs an imported app (covered by the same test)',
-  'apps.enable': 'needs an imported app and the key from its confirmation dialog (covered by the same test)',
   'apps.versions': 'needs an external app — user-folder apps use a snapshot, project apps use git (covered by app-versions.test.ts with a real repository)',
   'apps.restoreVersion': 'needs a user-folder app with a saved version — overwrites the app folder (covered by apps/external/versions.test.ts)',
 }
@@ -262,8 +247,6 @@ for (const [m, params] of [
   ['terminal.close', { terminalId: T }],
   ['agents.deleteSession', { sessionId: S }],
   ['trash.read', { sessionId: S }],
-  ['trash.restore', { sessionId: S }],
-  ['agents.deleteSession', { sessionId: S }],
   ['trash.purge', { sessionId: S }],
   ['trash.empty', {}],
 ] as const) {

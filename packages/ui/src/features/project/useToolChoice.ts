@@ -7,7 +7,7 @@ import { useToolMeta } from '../../store/selectors.js'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
 
 /**
- * Which agent tool a creation dialog (new session, new app's builder) starts, and whether it can. `tools` is asked
+ * Which agent tool a creation dialog (new session) starts, and whether it can. `tools` is asked
  * again on every open (an install or login may be new), on `machine` when there is one (#82: its CLIs are its own).
  *
  * The app must work with only one usable tool (a product rule): when detection first answers, an unusable default

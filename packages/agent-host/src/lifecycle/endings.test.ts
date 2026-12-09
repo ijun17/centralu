@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { REPEAT_AFTER_MS, crashRecorder, guardErrors, holdSignals, watchParent, wireEndings } from './endings.js'
 import { updateResumeFolder } from './stopped-mark.js'
-import { recordUpdateCut, UpdateResumeLists } from './update-resume.js'
+import { recordUpdateCut, UpdateResumeLists } from '../updates/updates.test-helpers.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 
 function fakeProcess() {

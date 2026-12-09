@@ -5,16 +5,16 @@ import { errorMessage, wireParent } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { useStore } from '../../store/store.js'
 import { useProjectMachine } from '../../store/selectors.js'
 import { useRemoteIde, type RemoteIde } from '../machines/remoteIde.js'
-import { useAnchoredPlacement } from '../../components/anchored.js'
 import { ChevronIcon } from '../../components/icons.jsx'
-import { useDismiss } from '../../components/useDismiss.js'
 import { iconForFile } from './fileIcon.js'
 import { hasDragFiles, hasDragPath, readDragPath, setDragPath } from './dragPath.js'
 import { TabActions } from '../evidence/tabActions.jsx'
-import { MenuDivider } from '../../components/menu.jsx'
+import { Menu, MenuDivider, MenuItem, thenClose } from '../../components/Menu.jsx'
+import { useHeld } from '../../components/presence.js'
 
 /**
  * The file tree (FR-5), read lazily per opened folder. Ignored files show by default (#17): a hidden row looks absent and
@@ -113,7 +113,7 @@ export function FileTree({ projectId }: { projectId: string }) {
         </TabActions>
         <TreeRoot showIgnored={showIgnored} projectId={projectId} />
       </section>
-      {menu && <RowMenu state={menu} close={() => setMenu(null)} />}
+      <FileMenu state={menu} close={() => setMenu(null)} />
     </TreeCtx.Provider>
   )
 }
@@ -292,7 +292,11 @@ function Dir({
           <FileRow key={e.path} entry={e} depth={depth} />
         ),
       )}
-      {entries?.length === 0 && depth === 0 && <li className="px-3 py-2 text-sm text-ink-faint">Empty</li>}
+      {entries?.length === 0 && depth === 0 && (
+        <EmptyState as="li" size="sm" className="px-3 py-2">
+          Empty
+        </EmptyState>
+      )}
       {/* A failed read says so, not "Empty" at the top or nothing inside a folder (#850 item 8) */}
       {read.error !== null && (
         <li>
@@ -403,84 +407,46 @@ function FileRow({ entry, depth }: { entry: FsEntry; depth: number }) {
  * Delete lives on right click (#18, #19), where no hand aiming to open lands. No confirmation (#18): the trash undoes
  * after the press, and a dialog gets clicked through.
  */
-function RowMenu({ state, close }: { state: MenuState; close: () => void }) {
+function FileMenu({ state, close }: { state: MenuState | null; close: () => void }) {
   const { ops, remoteIde } = useTree()
   const fileManager = usePlatform().capabilities.fileManagerName
-  const rootRef = useRef<HTMLDivElement>(null)
-
-  // Excludes itself: mousedown precedes click, so an item press would close the menu first
-  useDismiss({ onClose: close, refs: [rootRef] })
-  // `state` is in zoomed screen pixels, left/top in layout pixels (#183, anchored.ts). Measured, so near the right or
-  // bottom edge it opens up and left of the pointer.
-  const place = useAnchoredPlacement({ x: state.x, y: state.y }, rootRef, true)
-  const shell = {
-    ref: rootRef,
-    role: 'menu',
-    'data-testid': 'file-menu',
-    className:
-      'fixed z-40 w-56 overflow-y-auto rounded-lg border border-line bg-surface-raised p-1 shadow-(--shadow-popover)',
-    style: {
-      left: place?.left ?? 0,
-      top: place?.top ?? 0,
-      maxHeight: place?.maxHeight,
-      visibility: place ? 'visible' : 'hidden',
-    } as const,
-  }
-
-  const { target } = state
-  // A linked machine's file (#82): a folder opens as a VS Code folder, a file as a file
-  if (remoteIde) {
-    return (
-      <div {...shell}>
-        <button
-          type="button"
-          role="menuitem"
-          data-testid="file-menu-vscode"
-          title={remoteIde.title}
-          className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-sm text-ink-muted transition-colors hover:bg-surface-hover/60 hover:text-ink"
-          onClick={() => {
-            close()
-            void remoteIde.open(target.path, target.isDir ? undefined : {})
-          }}
-        >
-          {remoteIde.label}
-        </button>
-      </div>
-    )
-  }
+  // What it showed, for its exit
+  const shown = useHeld(state)
+  if (!shown) return null
+  const { target } = shown
+  const pick = thenClose(close)
+  // The point is in zoomed screen pixels (#183, anchored.ts): near the right or bottom edge it opens up and left of it
   return (
-    <div {...shell}>
-      <button
-        type="button"
-        role="menuitem"
-        data-testid="file-menu-reveal"
-        title={`Show ${target.name} in ${fileManager}`}
-        className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-sm text-ink-muted transition-colors hover:bg-surface-hover/60 hover:text-ink"
-        onClick={() => {
-          close()
-          void ops.reveal(target)
-        }}
-      >
-        Reveal in {fileManager}
-      </button>
-      {/*
-        Delete sits below a divider: a slip on Reveal opens a window, a slip on delete removes the file.
-      */}
-      <MenuDivider />
-      <button
-        type="button"
-        role="menuitem"
-        data-testid="file-menu-trash"
-        title="Moves it to the Trash — you can put it back from there"
-        className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-sm text-ink-muted transition-colors hover:bg-surface-hover/60 hover:text-ink"
-        onClick={() => {
-          close()
-          void ops.trash(target)
-        }}
-      >
-        Move {target.isDir ? 'folder' : 'file'} to Trash
-      </button>
-    </div>
+    <Menu open={!!state} anchor={{ x: shown.x, y: shown.y }} onClose={close} testId="file-menu" className="w-56">
+      {remoteIde ? (
+        // A linked machine's file (#82): a folder opens as a VS Code folder, a file as a file
+        <MenuItem
+          label={remoteIde.label}
+          title={remoteIde.title}
+          testId="file-menu-vscode"
+          onClick={pick(() => void remoteIde.open(target.path, target.isDir ? undefined : {}))}
+        />
+      ) : (
+        <>
+          <MenuItem
+            label={`Reveal in ${fileManager}`}
+            title={`Show ${target.name} in ${fileManager}`}
+            testId="file-menu-reveal"
+            onClick={pick(() => void ops.reveal(target))}
+          />
+          {/*
+            Delete sits below a divider: a slip on Reveal opens a window, a slip on delete removes the file.
+          */}
+          <MenuDivider />
+          <MenuItem
+            label={`Move ${target.isDir ? 'folder' : 'file'} to Trash`}
+            title="Moves it to the Trash — you can put it back from there"
+            testId="file-menu-trash"
+            onClick={pick(() => void ops.trash(target))}
+          />
+        </>
+      )}
+    </Menu>
   )
 }
 

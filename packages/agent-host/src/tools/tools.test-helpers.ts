@@ -1,9 +1,13 @@
-import type { CentraluTools } from '../adapters/contract.js'
+import type { MachineInfo } from '@cc/protocol'
 import type { MailPort } from '../mail/port.js'
-import type { AppsPort, SessionsPort } from '../sessions/ports.js'
+import { bodyRefusal } from '../mail/mail.test-helpers.js'
+import { TOOL_APPS } from '../apps/apps.test-helpers.js'
+import { osOf } from '../machines/machines.test-helpers.js'
+import { TOOL_USAGE } from '../usage/usage.test-helpers.js'
+import type { AppsPort, SessionsPort } from '../sessions/port.js'
 import type { ToolContext } from './context.js'
 import { roleOf } from './roles.js'
-import type { SessionDirectory, SessionRow } from '../session-ref.js'
+import type { SessionDirectory, SessionRow } from '../kernel/session-ref.js'
 
 /*
  * A small world for the tools' own tests: sessions as the directory holds them and operations that record what they were
@@ -50,11 +54,6 @@ export function world(o: { remote?: SessionRow[]; starred?: readonly string[]; m
 
 export type Calls = { name: string; args: unknown[] }[]
 
-/** The operations given, each recording its calls in `calls`; any other one throws */
-export function ops(given: Partial<Record<keyof CentraluTools, (...a: never[]) => unknown>>, calls: Calls): CentraluTools {
-  return recorded<CentraluTools>(given, calls)
-}
-
 /** A port whose given calls record into `calls`; any other call throws */
 export function recorded<T extends object>(given: Partial<Record<keyof T, (...a: never[]) => unknown>>, calls: Calls): T {
   return new Proxy({} as T, {
@@ -75,10 +74,15 @@ export function recorded<T extends object>(given: Partial<Record<keyof T, (...a:
 
 /** The ports a call runs on: the world's directory, and what each test gives; anything else throws when called */
 export type GivenPorts = {
-  ops?: CentraluTools
   sessions?: Partial<Record<Exclude<keyof SessionsPort, 'directory'>, (...a: never[]) => unknown>>
   mail?: MailPort | null
   apps?: Partial<Record<keyof AppsPort, (...a: never[]) => unknown>>
+  usage?: Pick<ToolContext['usage'], 'historyFor'>
+  updates?: ToolContext['updates']
+  proposals?: ToolContext['proposals']
+  machines?: MachineInfo[]
+  handoff?: ToolContext['handoff']
+  projects?: ToolContext['projects']
 }
 
 /** A call's context for `sessionId`, its role read from the world's row */
@@ -90,11 +94,23 @@ export function contextFor(sessionId: string, w: ReturnType<typeof world>, given
     role: roleOf(me?.isAssistant === true),
     me: { id: sessionId, projectId },
     mail: given.mail ?? null,
+    bodyRefusal,
+    machines: { list: () => given.machines ?? [], osOf },
+    usage: { ...TOOL_USAGE, ...given.usage },
+    updates: given.updates ?? recorded<ToolContext['updates']>({}, calls),
+    proposals: given.proposals ?? recorded<ToolContext['proposals']>({}, calls),
+    handoff: given.handoff ?? recorded<ToolContext['handoff']>({}, calls),
+    projects: given.projects ?? recorded<ToolContext['projects']>({}, calls),
+    trust: recorded<ToolContext['trust']>({}, calls),
+    preferences: recorded<ToolContext['preferences']>({}, calls),
+    appUpkeep: recorded<ToolContext['appUpkeep']>({}, calls),
+    archive: recorded<ToolContext['archive']>({}, calls),
+    housekeeping: recorded<ToolContext['housekeeping']>({}, calls),
+    appsModule: TOOL_APPS,
     sessions: { ...sessionsOf(sessions), directory: w.dir },
     apps: recorded<AppsPort>(given.apps ?? {}, calls),
-    ops: given.ops ?? recorded<CentraluTools>({}, calls),
+    machineFlow: recorded<ToolContext['machineFlow']>({}, calls),
     guide: () => ({ assistant: [], session: [] }),
-    building: () => null,
   }
 }
 
@@ -106,5 +122,6 @@ const sessionsOf = (p: SessionsPort): SessionsPort => ({
   start: (...a) => p.start(...a),
   stop: (...a) => p.stop(...a),
   archive: (...a) => p.archive(...a),
+  updateSettings: (...a) => p.updateSettings(...a),
   compact: (...a) => p.compact(...a),
 })

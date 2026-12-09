@@ -1,8 +1,12 @@
-import type { CentraluTools, SessionApps, SessionAppTools, SessionToolCalls } from '../contract.js'
-import { runTool } from '../../tools/runner.js'
-import type { SessionDirectory } from '../../session-ref.js'
+import type { SessionApps, SessionAppTools, SessionToolCalls } from '../contract.js'
+import { runTool, servedTools } from '../../tools/runner.js'
+import type { SessionDirectory } from '../../kernel/session-ref.js'
 import type { MailPort } from '../../mail/port.js'
-import type { AppsPort, SessionsPort } from '../../sessions/ports.js'
+import { bodyRefusal } from '../../mail/mail.test-helpers.js'
+import { TOOL_APPS } from '../../apps/apps.test-helpers.js'
+import { osOf } from '../../machines/machines.test-helpers.js'
+import { TOOL_USAGE } from '../../usage/usage.test-helpers.js'
+import type { AppsPort, SessionsPort } from '../../sessions/port.js'
 
 /**
  * What a recorded session is given in place of a host (#1498): Centralu's own tools and an attached app, answered with fixed words.
@@ -43,7 +47,7 @@ function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
         lines: ['[1] person: Rename the helper to parseFlags.', '[2] agent: Renamed it in two files and ran the tests; all pass.'],
       }),
       start: async () => ({ state: 'started', session: { id: SESSION.sessionId, name: SESSION.sessionName }, taskMail: 'h.m_01JTASK', project: null, machine: null, worktree: false }),
-      compact: (_c, focus) => ({ text: `Compacting after this turn${focus ? `, keeping: ${focus}` : ''}.` }),
+      compact: () => ({ state: 'asked', then: false, aside: false, replaced: null, floor: 100_000 }),
     },
     apps: {
       live: () => apps ?? null,
@@ -54,7 +58,7 @@ function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
 }
 
 /** What a recorded session's tools reach: the ports a test gives; a call to one it did not give fails */
-export type Ports = { mail?: MailPort; sessions?: Partial<Omit<SessionsPort, 'directory'>>; apps?: Partial<AppsPort>; ops?: Partial<CentraluTools> }
+export type Ports = { mail?: MailPort; sessions?: Partial<Omit<SessionsPort, 'directory'>>; apps?: Partial<AppsPort> }
 
 const missing = (what: string) => () => {
   throw new Error(`not given: ${what}`)
@@ -90,13 +94,15 @@ export function toolCallsOver(ports: Ports, o: { sessionId?: string; dir?: Sessi
     start: s.start ?? missing('start'),
     stop: s.stop ?? missing('stop'),
     archive: s.archive ?? missing('archive'),
+    updateSettings: s.updateSettings ?? missing('updateSettings'),
     compact: s.compact ?? missing('compact'),
   }
   const apps: AppsPort = { live: a.live ?? (() => null), find: a.find ?? missing('find'), reach: a.reach ?? missing('reach'), check: a.check ?? missing('check') }
   return {
     role: 'session',
+    served: () => servedTools('session'),
     run: (name, input, call) =>
-      runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, mail: ports.mail ?? null, sessions, apps, ops: (ports.ops ?? {}) as CentraluTools, guide: () => ({ assistant: [], session: [] }), building: () => null, ...call }, name, input),
+      runTool({ sessionId, role: 'session', me: { id: sessionId, projectId: 'demo' }, mail: ports.mail ?? null, bodyRefusal, machines: { list: () => [], osOf }, usage: TOOL_USAGE, updates: { updateCentraluAsked: async () => ({ ok: false }) }, proposals: { proposeMcpServer: () => ({ ok: true }), proposeSkill: () => ({ ok: true }) }, handoff: { handoffSession: async () => ({ ok: false, refused: { why: 'self' } }) }, projects: { createProjectWhere: async () => ({ ok: false, error: '' }), addFolderWhere: async () => ({ ok: false, error: '' }) }, trust: {} as never, preferences: {} as never, appUpkeep: {} as never, archive: {} as never, housekeeping: {} as never, appsModule: TOOL_APPS, sessions, apps, machineFlow: {} as never, guide: () => ({ assistant: [], session: [] }), ...call }, name, input),
   }
 }
 
@@ -115,7 +121,7 @@ export type Handed = { tool: string; args: unknown }
  */
 export function notingCentraluTools(handed: Handed[]): SessionToolCalls {
   const base = fakeCentraluTools()
-  return { role: base.role, run: (name, input, call) => (handed.push({ tool: name, args: input }), base.run(name, input, call)) }
+  return { role: base.role, served: base.served, run: (name, input, call) => (handed.push({ tool: name, args: input }), base.run(name, input, call)) }
 }
 
 /**

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { CENTRALU, PERSON } from './address.js'
+import { CENTRALU, PERSON } from '../kernel/address.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
 import { BODY_CHARS } from './rules.js'
 

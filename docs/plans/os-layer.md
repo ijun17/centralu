@@ -179,9 +179,9 @@ Today it is a handful of modules, each owning one subject, that `local/platform-
 | `agent-host/src/env-path.ts`, `tool-launch.ts` | finding a tool on PATH (PATHEXT, npm shims) and starting it (`.cmd` shims) |
 | `agent-host/src/os/kill-tree.ts`, `os/process-table.ts` | ending a process tree: groups and signals, or taskkill and parent links from the Windows process table, read by one PowerShell kept warm (#2178) |
 | `agent-host/src/os/process-env.ts` | one variable of another process's environment and nothing else of it: `/proc/<pid>/environ` on Linux, `ps -E` on macOS, none on Windows; the leftover finder's owner mark (#1898) |
-| `agent-host/src/dev-services/terminal.ts` | the terminal's and the Run button's shell |
+| `agent-host/src/terminal/terminal.ts` | the terminal's and the Run button's shell |
 | `agent-host/src/adapters/claude/exe-link.ts` | how Claude Code is started on Windows |
-| `agent-host/src/dev-services/project-folder.ts` | a new project's folder and each OS's folder-name rules |
+| `agent-host/src/projects/project-folder.ts` | a new project's folder and each OS's folder-name rules |
 | `packaging/npm/centralu/bin/platform.mjs`, `serve-*.mjs` | the npm launcher's platform layer |
 
 `tooling/os-layer.js` is now the one definition: `OS_LAYER` (those modules), `PLATFORM_MODULES` (the layer, plus

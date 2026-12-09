@@ -1,6 +1,6 @@
 import { appServerName, centraluServer, type NormalizedEvent, type ToolSummary } from '@cc/protocol'
-import { CENTRALU_MCP_NAME } from '../apps/contract.js'
-import { jsonObject, str, trimmed, type Obj } from '../json-value.js'
+import { CENTRALU_MCP_NAME } from './contract/tool-contract.js'
+import { jsonObject, str, trimmed, type Obj } from '../kernel/json-value.js'
 
 /**
  * Whether an MCP call is one of Centralu's own tools (#843): Claude names it `mcp__centralu__<tool>`, Codex by its
@@ -83,7 +83,7 @@ const CENTRALU_LABELS: Record<string, string> = {
   set_preferences: 'Changed preferences',
   apply_agent_versions: 'Moved idle sessions to the new agent CLI',
   list_archive: 'Listed the session archive',
-  restore_archived: 'Restored from the session archive',
+  restore_subagent_steps: 'Restored from the session archive',
   archive_subagent_steps: 'Moved subagent steps to the session archive',
   delete_session: 'Moved a session to the session archive',
   rename_session: 'Renamed a session',

@@ -2,11 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackgroundTask, PermissionPreset, RebuildCause, SessionInfo } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { ChildOwnership } from './child-ownership.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 
 /*
- * When a deferred restart is applied (#164, #648), on its own: the session manager's tests (background-tasks,
+ * When a deferred restart is applied (#164, #648), on its own: the sessions module's tests (background-tasks,
  * launch-settings, project trust) run the same rule through real turns.
  */
 
@@ -29,7 +28,6 @@ beforeEach(() => {
     store,
     meta,
     running,
-    children: new ChildOwnership(),
     handles: new Map([['s', {} as SessionHandle]]),
     backgroundTasksKey: (id) => `background_tasks:${id}`,
     lettingGo: false,

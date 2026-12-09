@@ -9,11 +9,13 @@ import { Store } from '../dev-services/store.js'
 import { normalizeNotification } from '../adapters/codex/normalize.js'
 import { recordedNotifications } from '../adapters/codex/recorded.test-helpers.js'
 import { SessionRecord, STREAM_FLUSH_CHARS, STREAM_FLUSH_MS, type SessionRecordHost } from './session-record.js'
+import { SessionTable } from './session-core.js'
+import { noModules } from './other-modules.test-helpers.js'
 
 /*
  * What a session's events leave in the store, on its own (#428): one row per streamed message, closed at a boundary
  * and only then searchable (#66), a new row when the message changes (#212), and the events that are their own rows.
- * The manager's tests (messages, search, transcripts) run the same rules through real turns.
+ * The sessions module's tests (messages, search, transcripts) run the same rules through real turns.
  */
 
 let store: Store
@@ -30,7 +32,8 @@ function open(file?: string) {
     parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
   })
   m.lastSeq = 0
-  rec = new SessionRecord({ store, meta: new Map([['s', m]]) } as unknown as SessionRecordHost)
+  const meta = new Map([['s', m]])
+  rec = new SessionRecord({ store, meta, writeSession: new SessionTable().writeSession } as unknown as SessionRecordHost, noModules)
 }
 beforeEach(() => open())
 afterEach(() => store.close())
@@ -59,6 +62,16 @@ describe('a streamed message', () => {
     expect(texts()).toEqual(['polling it now.', 'It is still running'])
     rec.closeStream('s')
     expect(rec.persistMessage(delta(''), m)).toBeNull()
+  })
+
+  it("a notice an adapter sends mid-reply is a row of its own, and the reply goes on in a row after it", () => {
+    // The chunks Codex's adapter sends for /goal while the model writes (adapters/codex/compact.test.ts)
+    rec.persistMessage(delta('Looking at the tests.', 'msg-1'), m)
+    rec.persistMessage(delta('Goal set: all tests green', 'centralu-notice-1'), m)
+    rec.persistMessage(delta(' Still looking.', 'msg-1'), m)
+    rec.persistMessage(delta('No goal set.', 'centralu-notice-2'), m)
+    rec.closeStream('s')
+    expect(texts()).toEqual(['Looking at the tests.', 'Goal set: all tests green', ' Still looking.', 'No goal set.'])
   })
 
   it('a tool call is its own row and closes the message before it', () => {

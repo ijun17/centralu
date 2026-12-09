@@ -15,7 +15,7 @@ import type { AppManifest } from './manifest.js'
 import type { AppRef } from './ref.js'
 import { RunRow, type RunLedger } from './runs.js'
 import { sameApp } from '@cc/protocol'
-import { NO_AGENT_ADAPTER } from '../../tool-answers.js'
+import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
 
 /**
  * The broker desk (M4 D) — the **one place** that resolves what an app requests over fd 3.
@@ -30,8 +30,8 @@ import { NO_AGENT_ADAPTER } from '../../tool-answers.js'
  *
  * The part of the body that only the host's core can do (starting an agent session) is received
  * through `BrokerHost`. The runtime knows nothing about sessions
- * (`host-app-runtime-physics-only`) — the shape needed is declared here, and the manager fills it in
- * when it receives the runtime (`useExternalApps`).
+ * (`host-app-runtime-physics-only`) — the shape needed is declared here, and the sessions fill it in
+ * when they are given the runtime (`attachRuntime`).
  */
 
 /** A requesting app — the app the pipe identified, and the manifest read when its process started */
@@ -292,7 +292,7 @@ export class BrokerDesk {
     private ledger: RunLedger | null = null,
   ) {}
 
-  /** The host's core fills in the body (`SessionAppWiring.useExternalApps`). Empties it if null */
+  /** The host's core fills in the body (`SessionAppWiring.attachRuntime`). Empties it if null */
   attach(host: BrokerHost | null): void {
     this.host = host
   }

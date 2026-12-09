@@ -6,7 +6,7 @@ named project, whose report comes back to the caller by mail ([tool-matrix.md](t
 
 - **Only the Assistant** (owner 12-05 B-21). The role table's `startsIn` is `any` for the Assistant and `own` for every
   other session: a start naming another project is refused before anything is asked or made (`placeOf`,
-  `sessions/sessions-across.ts`), with one sentence that says to mail the Assistant. A linked machine's project counts
+  `sessions/remote/sessions-across.ts`), with one sentence that says to mail the Assistant. A linked machine's project counts
   as the caller's own when it is a checkout of the same repository (the same `origin` by `gitRemoteKey`, as a start with
   `machine` finds the checkout); that start goes behind the machine's card like any start on a machine. A session of no
   project (an Assistant's child) starts only children outside any project (provisional). No card asks for the pair of
@@ -46,7 +46,7 @@ machine as the less trusted side: a compromised server must not reach the person
 
 - **A machine asks this computer for nothing but mail and apps.** It has no ask into this computer's projects (`hub.projects`
   and `hub.askProject` are methods a hub does not have, [protocol.md](../protocol.md) §3.2), and no switch or card per
-  machine for one: a machine's session reaches a session here by mail, like any session. What it may call is an allowlist (`reverseCalls`, links/reverse-calls.ts),
+  machine for one: a machine's session reaches a session here by mail, like any session. What it may call is an allowlist (`ReverseCallTable`, links/reverse-calls.ts),
   answered only through the handler the hub's link to that machine was given: `hub.mail` and `hub.mailRows`,
   and its apps' `hub.apps`, `hub.appCall`, `hub.appCancel`, `hub.appNotice` and `hub.approveAppCall`. That last asks the person here
   about a hop of an app chain on the machine, only for a session here with an app call into that machine open or ended within

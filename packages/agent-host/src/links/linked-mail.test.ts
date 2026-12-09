@@ -1,17 +1,16 @@
-import { mailInput } from '../mail/mail-tool.test-helpers.js'
-import { BODY_CHARS } from '../mail/rules.js'
+import { mailInput, BODY_CHARS } from '../mail/mail.test-helpers.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1, C1, C2, H1, remoteChild } from './reverse-link.test-helpers.js'
-import { startedByHubKey, startingHub } from '../sessions/hub-preset.js'
-import { sessionAddress } from '../mail/address.js'
+import { startedByHubKey, startingHub } from './starting-hub.js'
+import { sessionAddress } from '../kernel/address.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 
 /**
  * Mail from a session a hub started on a linked machine to the session there that started it (#2067 item 1,
  * docs/plans/linked-mail.md §3): `parent` reaches the hub over the link the hub opened, the hub writes the message, and a
  * send the link refuses is written nowhere, so the same text may be sent again. Two real hosts in one process, each with
- * its own store, manager, mail and server, linked over a loopback socket.
+ * its own store, sessions module, mail and server, linked over a loopback socket.
  */
 
 afterEach(runCleanups)
@@ -53,7 +52,7 @@ const startedBy = (machine: Machine, sessionId: string, hub: Hub) => machine.sto
 
 /** The child's `mail` tool, as its session calls it */
 const send = (machine: Machine, text: string, more: { kind?: string; from?: string; to?: string } = {}) =>
-  machine.mgr.runCentraluTool(more.from ?? C1, 'mail', mailInput({ action: 'send', to: more.to ?? 'parent', text, ...(more.kind ? { kind: more.kind } : {}) }))
+  machine.mgr.assistantSlot.runCentraluTool(more.from ?? C1, 'mail', mailInput({ action: 'send', to: more.to ?? 'parent', text, ...(more.kind ? { kind: more.kind } : {}) }))
 
 describe('parent from a session a hub started on a linked machine (#2067 item 1)', () => {
   it('reaches the session that started it on the hub, written there, with a copy here under the same id', async () => {
@@ -111,7 +110,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     await eventually(() => hub.machine().status === 'connected')
     await eventually(() => offered(machine))
     // Work given to another computer waits for the person to trust the project
-    await hub.mgr.setProjectTrusted('p-hub', true)
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
     expect(await hub.mgr.sessions.start(H1, { task: 'say hello', machine: 'Remote box' }, false)).toEqual({ state: 'waiting' })
     await hub.answer('allow')
     await eventually(() => hub.store.settings.appSetting('remote_agents')?.includes(`"callerId":"${H1}"`) === true)
@@ -129,7 +128,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
   it('a parent trashed on the hub is said as gone', async () => {
     const { machine, hub } = await rig()
     expect(await send(machine, 'before')).toMatchObject({ text: expect.stringMatching(/^Sent /) })
-    await hub.mgr.trash.trashSession(H1)
+    await hub.mgr.archive.trash.trashSession(H1)
     expect(await send(machine, 'after')).toEqual({ text: 'Not sent: Hub mac no longer has the session that started you, so no one there waits for your answer.', isError: true })
     expect(hub.heard.map((p) => p.text)).toEqual(['before', 'after'])
   })

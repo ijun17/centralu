@@ -1,4 +1,4 @@
-import type { InboxItem } from '@cc/core'
+import { waitedAt, waitsOnAnswer, type InboxItem } from '@cc/core'
 import type { MailItem } from '@cc/protocol/client'
 
 /** A row of the inbox's Waiting (design §8): a mail that waits on the person's reply, or a session; derived, never stored (docs/state-management.md §3) */
@@ -25,7 +25,42 @@ export function settleCursor(keys: readonly string[], at: InboxCursor, open: boo
   return key === at.key && row === at.row ? at : { key, row }
 }
 
-/** The mail cards, newest first (#2229), then the sessions in their order */
+/** Whether a row is in the Inbox's first group, what waits on the person's answer (`waitsOnAnswer`): every mail listed waits on their reply */
+export const answersRow = (row: WaitingRow): boolean => row.kind === 'mail' || waitsOnAnswer(row.item)
+
+const rowAt = (row: WaitingRow): number => (row.kind === 'mail' ? row.mail.createdAt : waitedAt(row.item))
+
+/** The two groups (owner, 2026-12-07, FR-15), each newest first: what waits on the person's answer, then what is to check; the cursor walks them as one list */
 export function arrangeInbox(items: readonly InboxItem[], mail: { waiting: readonly MailItem[] } | null): WaitingRow[] {
-  return [...(mail?.waiting ?? []).map((m) => ({ kind: 'mail', mail: m }) as const), ...items.map((item) => ({ kind: 'session', item }) as const)]
+  const rows: WaitingRow[] = [...(mail?.waiting ?? []).map((m) => ({ kind: 'mail', mail: m }) as const), ...items.map((item) => ({ kind: 'session', item }) as const)]
+  const newest = (a: WaitingRow, b: WaitingRow) => rowAt(b) - rowAt(a)
+  return [...rows.filter(answersRow).sort(newest), ...rows.filter((r) => !answersRow(r)).sort(newest)]
+}
+
+/** The Inbox's pane for a mail (B17): the session it is between the person and (null: alone), a reply box (to them, not from Centralu), and the mail at its foot while it waits */
+export function mailPane(m: Pick<MailItem, 'sender' | 'to' | 'needsReply'>): { sessionId: string | null; reply: boolean; waits: boolean } {
+  const toPerson = m.to.kind === 'person'
+  return { sessionId: (toPerson ? m.sender : m.to).sessionId, reply: toPerson && m.sender.kind !== 'centralu', waits: toPerson && m.needsReply }
+}
+
+export type PaneShows = { kind: 'session'; id: string } | { kind: 'mail'; mail: MailItem; replies: readonly MailItem[] }
+
+/** A proposal (#703) and an app's arrival (#1141) are rows with no session to show */
+export const hasSession = (it: InboxItem): boolean => !it.proposal && !it.arrival
+
+/** A mail opened from its row that has since left the list (answered, set aside): wide, the pane goes back to the cursor (B17) */
+export const openedLeft = (openedId: string | undefined, fromList: string | null, rows: readonly WaitingRow[]): boolean =>
+  openedId !== undefined && openedId === fromList && !rows.some((r) => r.kind === 'mail' && r.mail.id === openedId)
+
+/** The pane's one rule (B17): the mail opened; wide, the cursor's row; narrow, the session covering the list */
+export function paneShows(opened: { mail: MailItem; replies: readonly MailItem[] } | null, wide: boolean, row: WaitingRow | undefined, cover: string | null): PaneShows | null {
+  if (opened) return { kind: 'mail', mail: opened.mail, replies: opened.replies }
+  if (!wide) return cover === null ? null : { kind: 'session', id: cover }
+  if (row?.kind === 'mail') return { kind: 'mail', mail: row.mail, replies: [] }
+  return row && hasSession(row.item) ? { kind: 'session', id: row.item.id } : null
+}
+
+/** The mail the number keys pick on (#2229): the one the pane shows while it waits, as only choices on screen are picked */
+export function keyMailOf(shown: PaneShows | null): MailItem | null {
+  return shown?.kind === 'mail' && shown.mail.needsReply ? shown.mail : null
 }

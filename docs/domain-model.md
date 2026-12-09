@@ -30,27 +30,27 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | Trusted project | A project the person said yes to. Trust lets its apps run and its repository settings (`.claude/`) apply; a new project starts untrusted, except an empty folder Centralu made itself | `projects.trusted`; [apps/trust-lifecycle-calls.md](apps/trust-lifecycle-calls.md#trust) | |
 | Session | One conversation with one agent tool: its own process (when live), state, model and permission preset | `SessionInfo`, `packages/protocol/src/commands/sessions.ts` | chat, thread, agent |
 | Agent tool | The CLI a session runs: Claude Code, Codex, Cursor, OpenCode or Antigravity. A string so another can be added | `ToolName`, `packages/protocol/src/entities/ids.ts`; adapters in `packages/agent-host/src/adapters/` | model, provider |
-| Project default tool | The tool a new session in the project starts on when none is named, and `sessions start`'s when its caller names none. It is the tool the person last picked for a new session (or a handoff) in their own window on that computer; no other start moves it: `sessions start` (the Assistant's too), a fork, an app's agent or builder, a script, or a linked hub. So a person's window on a hub that starts a session in a linked machine's project does not move that project's default either (accepted, #2350). A default an agent moved before #2350 returns with the person's next pick | `projects.default_tool`; the rule in `SessionStarts.createSession` (`personsPick`, `sessions/session-start.ts`), set only by `agents.createSession` on a call from the window (`rpc.ts`) | |
+| Project default tool | The tool a new session in the project starts on when none is named, and `sessions start`'s when its caller names none. It is the tool the person last picked for a new session (or a handoff) in their own window on that computer; no other start moves it: `sessions start` (the Assistant's too), a fork, an app's agent, a script, or a linked hub. So a person's window on a hub that starts a session in a linked machine's project does not move that project's default either (accepted, #2350). A default an agent moved before #2350 returns with the person's next pick | `projects.default_tool`; the rule in `SessionStarts.createSession` (`personsPick`, `sessions/session-start.ts`), set only by `agents.createSession` on a call from the window (`rpc.ts`) | |
 | Adapter | The module that wraps one agent tool in the common contract and turns its output into normalized events | `AgentAdapter`, `packages/agent-host/src/adapters/contract.ts` | driver |
 | Session kind | What a session is created as: `worker` (every ordinary session), `assistant` (the Assistant; a linked machine of beta.57 to beta.84 still sends its old name `orchestrator`, read alike, [plans/assistant-rename.md](plans/assistant-rename.md) §3.4) or `coordinator` (which no session has since store step 80). Not stored as such: read from `is_assistant` (`is_orchestrator` is not written, #2532) and from whether a coordinator's member list is set | `SessionKind`, `packages/protocol/src/commands/sessions.ts`; derivation in `readSessions`, `packages/agent-host/src/dev-services/store/sessions.ts` | |
-| Assistant | The one session of the whole app that sees and directs every session. Belongs to no project. Has the `assistant` role | `kind: 'assistant'`; `packages/agent-host/src/sessions/centralu-commands.ts`, `assistant-home.ts` | project assistant (retired) |
-| Ordinary session | A `worker` in a project that is not a builder or an app's agent (worktree sessions, started agents and delegated sessions too). Like every session but the Assistant it has the `session` role | `isOrdinary`, `packages/agent-host/src/sessions/session-facts.ts` | |
+| Assistant | The one session of the whole app that sees and directs every session. Belongs to no project. Has the `assistant` role | `kind: 'assistant'`; `packages/agent-host/src/sessions/centralu-commands.ts`, `assistantHome` (`data-dir.ts`) | project assistant (retired) |
+| Ordinary session | A `worker` in a project that is not an app's agent or an old builder (worktree sessions, started agents and delegated sessions too). Like every session but the Assistant it has the `session` role | `isOrdinary`, `packages/agent-host/src/sessions/session-facts.ts` | |
 | Worktree session (worker) | A session working in its own git worktree and branch. One the person makes stands on its own; one a session started with `sessions start` and `worktree` hangs under that session (`parentSessionId`). The worktree manager that held them is gone (#561 part 3) | `SessionInfo.worktree`, `parentSessionId` | branch session |
 | Coordinator | A kind no session has: a session with a list of sessions it could see (`scopeSessionIds`), made only by the control app's tasks, which were removed in #372 with the RPC that created one. Store step 80 cleared every such list, so a former coordinator reads as a `worker` and has the `session` role (it keeps `appId: 'control'`). The kind stays in the protocol for older builds and linked machines | `kind: 'coordinator'`; derivation in `readSessions` | sub-assistant |
-| Builder | `<<role>>` The session building one app. A session carrying `appId` **and** named by that app in the builder map (`apps.builders`) | `builderRefOf` on `AppSessions`, `packages/agent-host/src/sessions/app-sessions.ts`; `packages/agent-host/src/tools/app-builder.ts` | |
-| App-agent session | `<<role>>` A session an app started through `run_agent` (design §7): carries `appId`, is not the builder, runs under `auto` held to every session with a call open into its app (owner decision 2026-11-05), has the `session` role. Its work is a mail from the app that needs its reply; the app reads the replies itself (`answers`). The app's code (`archive`) or the person archives it | `isAppAgent`, `packages/agent-host/src/sessions/session-facts.ts`; `startAppAgent`, `packages/agent-host/src/sessions/app-sessions.ts`; `appAnswers`, `packages/agent-host/src/mail/mail-reads.ts` | |
+| Old builder | A session an earlier build made to build one app: it carries `appId` **and** that app names it in the stored builder map (`apps.builders`). No build makes one now; the map is read only so such a session is never taken for an app's agent | `wasBuilder`, `APP_BUILDERS_KEY`, `packages/agent-host/src/sessions/session-facts.ts` | |
+| App-agent session | `<<role>>` A session an app started through `run_agent` (design §7): carries `appId`, is not an old builder, runs under `auto` held to every session with a call open into its app (owner decision 2026-11-05), has the `session` role. Its work is a mail from the app that needs its reply; the app reads the replies itself (`answers`). The app's code (`archive`) or the person archives it | `isAppAgent`, `packages/agent-host/src/sessions/session-facts.ts`; `startAppAgent`, `packages/agent-host/src/apps/app-sessions.ts`; `appAnswers`, `packages/agent-host/src/mail/mail-reads.ts` | |
 | Delegated session | `<<role>>` An existing session that another session gave a task by `mail send` with `needsReply: true`. Centralu puts no mark on it: the asker is the mail's sender, and its answer is the reply. `sessions start` with another `project` makes a new session there, at level 1 of that project, given the task as mail from the caller | `startsIn` in `packages/agent-host/src/tools/roles.ts`; [agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Roles" | delegate |
-| Started agent (child) | `<<role>>` A session another session started with `sessions start` (#561), in that session's folder and under its preset; marked with `askedBy`, and the only sessions that one may stop or archive (the `session` role's `acts`). Its task is its first mail, which needs its reply; that reply is its result. One started on a linked machine (#1038) is a session of that machine's checkout; the hub names its parent as `askedBy` in that machine's rows, and the sidebar draws it in that machine's project with its "Asked by" mark (#1416). How deep children may start others is the session's level | `SessionInfo.askedBy`; `startAgent` in `sessions/start-agent-flow.ts`, `sessions start` in `tools/sessions-tool.ts`; `packages/agent-host/src/sessions/start-agent.ts` | child, worker |
+| Started agent (child) | `<<role>>` A session another session started with `sessions start` (#561), in that session's folder and under its preset; marked with `askedBy`, and the only sessions that one may stop or archive (the `session` role's `acts`). Its task is its first mail, which needs its reply; that reply is its result. One started on a linked machine (#1038) is a session of that machine's checkout; the hub names its parent as `askedBy` in that machine's rows, and the sidebar draws it in that machine's project with its "Asked by" mark (#1416). How deep children may start others is the session's level | `SessionInfo.askedBy`; `startAgent` in `sessions/children/start-agent-flow.ts`, `sessions start` in `tools/sessions-tool.ts`; `packages/agent-host/src/sessions/start-agent.ts` | child, worker |
 | Level | A session's height in its project's sidebar, fixed when it is made: 1 directly under the project (the person's sessions, and a session another project's started there), one deeper for a child of a session of the same project, 2 for an app's session and a project-less child of the Assistant. The person's setting is how many levels a project may have (2 by default); a session at the last level starts none | `SessionInfo.level`, `sessions.level` (store step 81); `packages/agent-host/src/sessions/levels.ts`; [agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Levels" | depth |
 | Star | The person's mark on a session that keeps it on top of its project's list and out of the archive. A session the person makes in their window starts starred; the Assistant never is. Only the person and the Assistant (`centralu star`/`unstar`) set it | `SessionInfo.starred`, `sessions.starred` (store step 81); `SessionTrash.keptByStar`; [agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Stars" | pin |
-| Role | What a session's agent is served of Centralu's own tools (`centralu` MCP server) and what its actions may do to which session: `assistant` (the Assistant: `mail`, `sessions`, `app`, `centralu`; reads and acts on every session) or `session` (every other session: `mail`, `sessions`, `app`; reads every session but the Assistant's conversation, stops and archives the ones it started, starts in another project after the person's consent). A future role is one more row of the table. Not the `<<role>>` relationships (builder, started agent), which are read off relationships | `ROLES`, `roleOf`, `packages/agent-host/src/tools/roles.ts`; [agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Roles" | tool profile, seat |
-| Short id | How a session is named in tools and answers: the first 8 characters of its UUID, `<machine>.<short id>` for a session on another machine; shown as `"name" (short id)`. A name where an id goes runs nothing and is answered with the sessions it may mean | `shortId`, `label`, `resolve`, `packages/agent-host/src/session-ref.ts`; [agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Naming a session" | |
-| Permission preset | How much the agent may do without asking: `ask` (the CLI's own permission settings, the person's; Centralu adds nothing) or `auto` (rarely asks: only the cards outside `PRESET_ASKS` and a risky machine start; the default of a new session in a trusted project, here or on a linked machine, and of an app's builder and agent, the agent never above a session with a call open into its app, owner decision 2026-11-05). Which of Centralu's own actions card under each is `PRESET_ASKS` (#2633, owner 2026-12-06) | `PermissionPreset`, `entities/presets.ts` | mode |
+| Role | What a session's agent is served of Centralu's own tools (`centralu` MCP server) and what its actions may do to which session: `assistant` (the Assistant: `mail`, `sessions`, `app`, `centralu`; reads and acts on every session) or `session` (every other session: `mail`, `sessions`, `app`; reads every session but the Assistant's conversation, stops and archives the ones it started, starts in another project after the person's consent). A future role is one more row of the table. Not the `<<role>>` relationships (app-agent session, started agent), which are read off relationships | `ROLES`, `roleOf`, `packages/agent-host/src/tools/roles.ts`; [agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Roles" | tool profile, seat |
+| Short id | How a session is named in tools and answers: the first 8 characters of its UUID, `<machine>.<short id>` for a session on another machine; shown as `"name" (short id)`. A name where an id goes runs nothing and is answered with the sessions it may mean | `shortId`, `label`, `resolve`, `packages/agent-host/src/kernel/session-ref.ts`; [agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Naming a session" | |
+| Permission preset | How much the agent may do without asking: `ask` (the CLI's own permission settings, the person's; Centralu adds nothing) or `auto` (rarely asks: only the cards outside `PRESET_ASKS` and a risky machine start; the default of a new session in a trusted project, here or on a linked machine, and of an app's agent, never above a session with a call open into its app, owner decision 2026-11-05). Which of Centralu's own actions card under each is `PRESET_ASKS` (#2633, owner 2026-12-06) | `PermissionPreset`, `entities/presets.ts` | mode |
 | Live | Whether the session has a process now. A session that is not live is resumed when addressed | `SessionInfo.live` | hidden (FR-20 was retired) |
 | Asleep | Not live because the host ended an idle session's process (#568, after 15 minutes by default) or nothing has woken it since a restart. Typing to it or sending it a message wakes it; selecting it does not | `session_live`, `sessions/sleep.ts` | dormant, suspended, hibernated |
 | Session archive | A finished or put-away session, kept until the person deletes it for good; it can be opened and restored. It also holds the kept records of app-agent sessions and archived subagent steps. Called the trash until #1404, and not FR-20, the retired hide-a-session feature that had no way out | `sessions.deleted_at`, `sessions.trash`, `trash.*`; product-spec FR-22 | trash, recycle bin, bin |
 | Imported session | A session continued from a conversation the tool started outside Centralu | `SessionInfo.importedFrom`; [agent-host/importing-sessions.md](agent-host/importing-sessions.md) | |
-| Handoff | A fresh successor session, on either tool, taking over from a predecessor through a note: built from the stored conversation with no model (#78; the default since #694; it opens with a contents section, and a tool result is cut to its head, #1481), or written by the agent itself. The person starts one from the session menu; the Assistant with `handoff_session`, behind the person's card unless it is `auto` or the session is at rest and its preset (the successor's) is within the Assistant's own (#1509), never mid-turn, and always keeping the predecessor (#694). The note is a file, `<data>/handoff/<project>/<session>.md`, and the successor's first message points at it. Every child of the predecessor (working, waiting, queued, unreported or unread, a start card still standing, or finished and waiting for more work) becomes the successor's, listed at the top of the note (#693, #738, #1475; except, for a predecessor that stays, one doing a task the predecessor owes its own giver, which stays so that its report finishes that task, #1932), and so do the apps the predecessor attached itself, copied (#1638). The window archives the predecessor by default (#1477; it kept it by default from #694 to then, and deleted it before), and one box turns that off to branch; a predecessor that stays keeps its own copy of the apps and the mail the successor did not take, and a child it starts after the handoff goes to the successor when it is deleted later. What a handoff carries and what it leaves: agent-host/assistant/handoff.md | `handoff` event, `packages/protocol/src/events.ts`; `packages/agent-host/src/dev-services/handoff-notes.ts`, `tools/handoff-record.ts`, `sessions/handoff-flow.ts` | |
+| Handoff | A fresh successor session, on either tool, taking over from a predecessor through a note: built from the stored conversation with no model (#78; the default since #694; it opens with a contents section, and a tool result is cut to its head, #1481), or written by the agent itself. The person starts one from the session menu; the Assistant with `handoff_session`, behind the person's card unless it is `auto` or the session is at rest and its preset (the successor's) is within the Assistant's own (#1509), never mid-turn, and always keeping the predecessor (#694). The note is a file, `<data>/handoff/<project>/<session>.md`, and the successor's first message points at it. Every child of the predecessor (working, waiting, queued, unreported or unread, a start card still standing, or finished and waiting for more work) becomes the successor's, listed at the top of the note (#693, #738, #1475; except, for a predecessor that stays, one doing a task the predecessor owes its own giver, which stays so that its report finishes that task, #1932), and so do the apps the predecessor attached itself, copied (#1638). The window archives the predecessor by default (#1477; it kept it by default from #694 to then, and deleted it before), and one box turns that off to branch; a predecessor that stays keeps its own copy of the apps and the mail the successor did not take, and a child it starts after the handoff goes to the successor when it is deleted later. What a handoff carries and what it leaves: agent-host/assistant/handoff.md | `handoff` event, `packages/protocol/src/events.ts`; `packages/agent-host/src/sessions/handoff/handoff-note-files.ts`, `tools/handoff-record.ts`, `sessions/handoff/handoff-flow.ts` | |
 | Switch tool | Keeping the session (name, order, history, panel) and swapping the agent tool under it. The new tool starts a new thread: the old tool's conversation does not carry over to the agent, though the record stays on screen | `agents.switchTool`, `packages/protocol/src/commands/methods/sessions.ts`; `switchTool`, `manager.ts` | |
 | Goal | An objective set on a session, judged by the tool. Live only | `SessionGoal`, `entities/sessions.ts` | |
 | Background task | Work the agent left running inside its own process (a subagent, a shell). Live only | `BackgroundTask`, `entities/sessions.ts` | |
@@ -67,14 +67,14 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | Tool call / tool result | The agent using a tool, and what came back. Paired by `callId`; drawn as one tool card | `tool_call`, `tool_result`, `events.ts` | |
 | Subagent step | A step of a subagent the agent launched (Claude's Task). Hangs off the launching tool call, never part of the conversation's numbering. A session's steps can go to the session archive without it (#418) | `subagent_event`, `events.ts`; `subagent_messages` (store v41, `trashed_at` v58) | |
 | Approval | A pending yes/no on something the agent wants to do. At most one per session at a time | `pendingApproval`, `ApprovalDetail`, `entities/approvals.ts` | permission request |
-| Approval detail | What is being asked: `command`, `file_edit`, `other` (from an adapter; the host's apply and handoff cards ride on it too, with an `about`), `capability`, `project_access`, `agent_start`, `centralu_update` and `project_create` (raised by the host) | `ApprovalDetail`, `entities/approvals.ts` | |
-| Approval rule | A remembered "always allow" for commands, matched by a pattern with `*`, scoped to a session or a project (a session with no project keeps a project-scope answer for itself). Only allows are stored; the adapter checks them before it asks | `ApprovalRule`, `packages/core/src/approval/approval.ts`; `rulesFor`, `sessions/approval-rules.ts` | allowlist |
+| Approval detail | What is being asked: `command`, `file_edit`, `other` (from an adapter; the host's apply and handoff cards ride on it too, with an `about`), `capability`, `agent_start`, `centralu_update` and `project_create` (raised by the host), and `project_access`, which only an earlier build's host raises | `ApprovalDetail`, `entities/approvals.ts` | |
+| Approval rule | A remembered "always allow" for commands, matched by a pattern with `*`, scoped to a session or a project (a session with no project keeps a project-scope answer for itself). Only allows are stored; the adapter checks them before it asks | `ApprovalRule`, `packages/core/src/approval/approval.ts`; `rulesFor`, `sessions/cards/approval-rules.ts` | allowlist |
 | Question | A choice the agent asks the person to make (AskUserQuestion), answered with `agents.answerQuestion`. Any number may wait. A session with Centralu's mail may also ask by mail (`mail send` to `person`, with `choices`); the CLI's tool stays on for it too, and its question is the session's card, not mail (owner 2026-12-05, which undid #1630's switch-off) | `Question`, `pendingQuestions`, `entities/sessions.ts` | prompt |
-| Project consent | A remembered "always" letting one project reach another: `delegate` (its sessions may start a session there with `sessions start`) or `apps` (use its shared apps); or, from a project to itself, `agents` (its sessions may start agents, #561) | `ProjectConsent`, `entities/approvals.ts`; `project_consents` (store v44) | |
+| Project consent | Retired word: a remembered "always" letting one project reach another, which earlier builds kept and this one neither reads nor writes; a project's inner app is reached by its own project's sessions only | `project_consents` (store v44), kept for earlier builds | |
 | Report mark | What a build before #1948 step 3 kept for "you will be told when it ends": a session that owed a report of its work's end to the session that gave it work (#646, #1233). This build reads and keeps none: an open task is the record of an owed answer, answered by its reply or by the session's last response once it is at rest (plans/mailbox.md §10.6.3). Store step 74 turned each mark left by a build before v70 that had no open task into a delivered task, and raised the store's floor to 70; the builds of v70 to v73 still leave marks as they go, so step 75 raised the floor to 74 and the store refuses them (#2258) | `report_marks` (store v49), dropped by store step 76 | |
 | Delegated turn | Retired word (#1948 step 4): a turn belongs to no one, so no session owns the turn its work started. A card in a session is the person's alone (design §6, §9 #676). Store step 74 deleted the rows of `delegated_turns` (store v51) and step 76 dropped the table (#2258) | (none) | |
 | Mailed send | Retired word (#2633): mail to a session that is working goes into its running turn when its tool takes input mid-turn, else waits for the turn's end, as the person's typing does; it is plain mail, not a task. Store step 74 had turned each queued request (#677) a build before v70 left into mail | `MailDelivery`, `packages/agent-host/src/mail/delivery.ts` | Queued request |
-| Fork | Retired (#2633, with `ifBusy`): a sub-session started from a copy of a busy session's conversation for another session's request. Mail now reaches a working session directly. A fork an older build made keeps its place under the original (`forkedFrom`) | `SessionInfo.forkedFrom`; `sessions.forked_from_session_id` (store v52) | |
+| Fork | Retired: a busy session's copy for another session's request went with `ifBusy` (#2633), a locked conversation's "Continue in a fork" with the owner's answer of 12-07 (a locked conversation says only that it is open elsewhere). A fork an older build made stands under the session that asked for it; `forkedFrom` is unread | `SessionInfo.forkedFrom`; `sessions.forked_from_session_id` (store v52), both unread until a later contract step drops them | |
 | Unread | Whether there is content past what the person last saw (`lastReadSeq`). Independent of state | `SessionInfo.lastReadSeq` | |
 
 ### 1.3 Apps
@@ -86,14 +86,14 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | Root app | A project whose own folder has the manifest at its root: the project is the app. Key `<project id>/<manifest id>`; trust, sessions and state follow the project. Added and removed with the file (#1141) | `root` on `ExternalAppInfo`; `packages/agent-host/src/apps/external/discovery.ts`; [plans/root-apps.md](plans/root-apps.md) | app project |
 | Project app | An app in `<project>/.centralu/apps/<id>/`, committed with the repository. Runs only in a trusted project. A root app is also its project's app | `packages/agent-host/src/apps/external/discovery.ts` | |
 | User-folder app | An app in `<data>/apps/<id>/` (project null). Since #1141 each is registered as a project in place and becomes a root app; one stays a user-folder app only until that happens, or on a linked machine running an older build | `packages/agent-host/src/apps/external/discovery.ts` | global app |
-| Shared app | A project app its project lets other projects' sessions attach | `app_shared:<project>/<app>` setting, `packages/agent-host/src/sessions/app-access.ts` | public |
+| Shared app | Retired word: a project app an earlier build let a linked hub's sessions attach; this one neither reads nor writes the setting, and a machine gives a hub its root apps only | `app_shared:<project>/<app>` setting, kept for earlier builds; `packages/agent-host/src/apps/linked-apps.ts` | public |
 | Off on this computer | A project app the person turned off on one computer (its switch: "Runs on this computer"), because another computer runs it for the same repository: it never starts there and no session there gets it. Its status reads `stopped`, with `off` | `app_off:<project>/<app>` setting, `off` on `ExternalAppInfo`; [plans/remote-hub.md](plans/remote-hub.md) §13.7 | disabled |
-| Reaching an app | A session uses an app `app find` shows it: its own project's, the root apps, and the apps other projects share with it. There is no attach step: `app call` reaches the app | `packages/agent-host/src/sessions/app-access.ts`, `session-apps.ts`, `tools/app-tool.ts`; [apps/other-projects-apps.md](apps/other-projects-apps.md) | attach, install |
-| App status | Derived each time, first match wins: `invalid`, `untrusted`, `unconfirmed`, `failed`, `running`, `starting`, `crashed`, `stopped` (an app off on this computer reads `stopped`, #1938) | `ExternalAppStatus`, `entities/apps.ts`; `ExternalApps.status`, `runtime.ts` | |
-| Unconfirmed | An imported user-folder app the person has not enabled, or whose `server` or `uses` changed since. An import now lands as a root app, whose project's trust is its enabling | `packages/agent-host/src/apps/external/import-book.ts` | |
-| View | An app's screen (an MCP Apps `ui://` resource). An open one is a **view instance** with its own id | `packages/agent-host/src/views/view-host.ts` | iframe |
-| Inline view | A view opened under the tool card of the call that produced it | `app_view` event, `events.ts`; `packages/agent-host/src/inline-views.ts` | |
-| Pinned view | The view the manifest's `home` tool opens in the app's screen (and reused by the project screen's panel) | `packages/agent-host/src/app-home-view.ts` | home page |
+| Reaching an app | A session uses an app `app find` shows it: its own project's, the user-folder apps and the root apps, on a hub a linked machine's root apps too. There is no attach step: `app call` reaches the app | `packages/agent-host/src/apps/app-access.ts`, `session-apps.ts`, `tools/app-tool.ts`; [apps/other-projects-apps.md](apps/other-projects-apps.md) | attach, install |
+| App status | Derived each time, first match wins: `invalid`, `untrusted`, `failed`, `running`, `starting`, `crashed`, `stopped` (an app off on this computer reads `stopped`, #1938); `unconfirmed` comes only from an older host | `ExternalAppStatus`, `entities/apps.ts`; `ExternalApps.status`, `runtime.ts` | |
+| Unconfirmed | An older host's imported user-folder app the person has not enabled there. This build reviews no app: a user-folder app is trusted because the person put it there | `ExternalAppStatus`, `entities/apps.ts` | |
+| View | An app's screen (an MCP Apps `ui://` resource). An open one is a **view instance** with its own id | `packages/agent-host/src/apps/view-host.ts` | iframe |
+| Inline view | A view opened under the tool card of the call that produced it | `app_view` event, `events.ts`; `packages/agent-host/src/apps/inline-views.ts` | |
+| Pinned view | The view the manifest's `home` tool opens in the app's screen (and reused by the project screen's panel) | `packages/agent-host/src/apps/app-home-view.ts` | home page |
 | App panel | An app placed on the grid, with its own view instance and a span | `GridPanel` (`kind: 'app'`), `GridSpan`, `entities/grid.ts`; `packages/core/src/grid/span.ts` | widget |
 | Span | How many grid cells (columns × rows, 1–4 each) an app panel takes: the placement, then the person's setting, then the manifest's `view.span`, then 1 × 1 | `GridSpan`, `entities/grid.ts` | size |
 | App run | One recorded call: an app tool called by a view, a session or another app (`kind: tool`), or the app asking Centralu for something (`kind: broker`). Chained by `parentRunId` | `AppRun`, `entities/apps.ts`; `packages/agent-host/src/apps/external/runs.ts` | invocation |
@@ -101,7 +101,7 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | Capability | What an app may ask the broker for: `agent:<tool>`, `app:<scope>/<id>`, `host:<name>`. Declared in the manifest's `uses`, granted by the person once per app | `packages/agent-host/src/apps/external/capabilities.ts`; `AppPermission`, `entities/apps.ts` | permission (that is an approval) |
 | App secret | A value an app's manifest names; kept on this machine in `<data>/app-secrets.json`, never in the store | `packages/agent-host/src/apps/external/secrets.ts` | |
 | App version | A kept copy of a user-folder app or of a root app outside git (5 kept), or the git history of a project app | `packages/agent-host/src/apps/external/versions.ts` | |
-| App guide | Centralu's guide to building an app (`app guide`), not a guide to one app; for an app's builder it first says which app it builds | `packages/agent-host/src/tools/app-guide.ts` | |
+| App guide | Centralu's guide to building an app (`app guide`), not a guide to one app | `packages/agent-host/src/tools/app-guide.ts` | |
 
 ### 1.4 Screens
 
@@ -124,7 +124,7 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | Keeper | Its own executable, `centralu-keeper`, shipped next to the window's and started detached from it (until 0.1.0-beta.11, the window's executable started as `centralu --keeper`, which since #461 refuses unless a debug window asked). Starts and supervises the host and owns the front door; the host's children are the host's own (#1895). macOS release builds, and macOS debug builds with `CC_USE_KEEPER=1` (Linux too until #1895 step 4 PR 7) | `apps/desktop/src-tauri/keeper/` (crate `centralu-keeper-core`, no Tauri), started by `src-tauri/src/sidecar/`; [architecture.md](architecture.md) §4.1 | daemon |
 | Front door | The keeper's one loopback port and token, relaying bytes to whichever host is current, so clients never see a host's own port | `apps/desktop/src-tauri/keeper/src/keeper/front_door.rs`; [architecture.md](architecture.md) §4.2 | proxy |
 | Per-build copy | `<data>/hosts/<build>/`: the copy of a build's host that a keeper runs, so a rebuild cannot mix two builds | `apps/desktop/src-tauri/keeper/src/keeper/source.rs` | |
-| Swap | Replacing the running host with another build's, blue-green, behind the front door. No keeper swaps since #1895 step 4 PR 4 and no host stands by for one since PR 5: an update or another build is a stop | gone; `packages/agent-host/src/keeper-control.ts` keeps the control lines and the front door's addresses | restart |
+| Swap | Replacing the running host with another build's, blue-green, behind the front door. No keeper swaps since #1895 step 4 PR 4 and no host stands by for one since PR 5: an update or another build is a stop | gone; `packages/agent-host/src/transport/keeper-control.ts` keeps the control lines and the front door's addresses | restart |
 | Drain | Refusing new calls and giving running ones 10 s before a stop. Only `host.stop {ifIdle}` (the stop gate) drains | `packages/agent-host/src/drain.ts` | |
 | Stop / stop for an update | How a host leaves: a **stop** ends its agents, terminals and commands; a **stop for an update** ends them too and lists the turns, terminals and Run commands for the next host, which continues and reopens them. **Detach**, which left the keeper's children running for the next host, went with #1895 step 4 PR 1 | `packages/agent-host/src/lifecycle/shutdown.ts`; [architecture.md](architecture.md) §4.3 | |
 | Codex bridge | A small Node MCP server that `codex app-server` starts for a session: one for Centralu's tools and one per attached app. It calls back into the host over the front door (or the host's own port without a keeper). Claude needs none: its servers run inside the host | `packages/agent-host/src/adapters/codex/centralu-bridge.mjs` | Centralu tools bridge (it carries more) |
@@ -138,7 +138,7 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | Word | The two meanings |
 |---|---|
 | Handoff | A session handing its work to a successor (§1.1). Open views passed to the next host are the **view handover** |
-| Manager | `SessionManager`, the host's class that runs every session; before #561 part 3 also the worktree manager, a role folded into ordinary sessions (a session now starts and owns its worktree agents) |
+| Manager | The sessions module (`sessions/wire.ts`), which runs every session; before #561 part 3 also the worktree manager, a role folded into ordinary sessions (a session now starts and owns its worktree agents) |
 | Delegate | The consent kind `delegate` was the **caller's** side of a session's start in another project; with only the Assistant starting there (owner 12-05 B-21) it lets nothing, and a stored one is not listed |
 | Capability | `AdapterCapabilities`: what an agent tool supports; an app's capability: what it may ask the broker for |
 | Commands | Slash commands a tool offers (`agents.commands`); a project's saved commands (`projects.commands`), run as **command runs** in a pty |
@@ -198,12 +198,12 @@ classDiagram
   StartedAgent "*" --> "1" Session : askedBy, sessions start
 ```
 
-- A session belongs to **at most one** project. With no project: the Assistant, a coordinator, the builder or
-  app-agent session of a user-folder app (it stands under that app's row in the sidebar), and a session in the session archive
+- A session belongs to **at most one** project. With no project: the Assistant, a coordinator, an
+  app-agent session (or old builder) of a user-folder app (it stands under that app's row in the sidebar), and a session in the session archive
   (its project is kept in the archive record). The inbox and the palette label every session with no project
   "Assistant".
-- `kind` is all a session is created as. Every other role is read off a relationship each time: a builder is named in the builder map; an app-agent session
-  carries an `appId` the builder map does not point back to; a started agent has `askedBy` naming the session that
+- `kind` is all a session is created as. Every other role is read off a relationship each time: an app-agent session
+  carries an `appId` the stored builder map does not point back to; a started agent has `askedBy` naming the session that
   started it. A delegated session is told by the open task it has from another project's session, not by a stored relationship (#614). Moving a role into a
   stored flag was avoided on purpose, so the flag cannot drift from the relationship (#13, #80).
 - The tools' role (the Role row of §1) follows from the kind alone: the Assistant has `assistant`, every other session
@@ -247,18 +247,12 @@ classDiagram
     scope : session | project
     matcher
   }
-  class ProjectConsent {
-    kind : delegate | apps
-    decidedAt
-  }
   Session "1" *-- "*" Message : conversation
   Message "1" *-- "*" SubagentStep : launch card
   Session "1" *-- "0..1" PendingApproval : while live
   Session "1" *-- "*" PendingQuestion : while live
   Session "1" o-- "*" ApprovalRule : session scope
   Project "1" o-- "*" ApprovalRule : project scope
-  Project "1" --> "*" ProjectConsent : from
-  ProjectConsent "*" --> "1" Project : to
 ```
 
 - A pending approval or question lives in the host's memory while the session's process is alive. What was asked
@@ -266,7 +260,7 @@ classDiagram
   It closes when it is answered, when Stop refuses it, or when the agent withdraws it: Claude Code cancelling the
   permission request, Codex ending the request or the turn it was asked in, or the process going away.
 - An approval rule only ever matches a `command`, and only "always allow" is stored. Answering "always" on a
-  `project_access` card stores a project consent instead; a `capability` card is remembered per app either way
+  `project_access` card (only an earlier build's host raises one) stores nothing; a `capability` card is remembered per app either way
   (§2.3).
 - A subagent's steps are stored apart from the conversation so a running subagent never moves the conversation's
   numbering (#222).
@@ -277,7 +271,7 @@ Where it is stored:
 - `messages_fts`: the full-text index over messages (trigram, for conversation search).
 - `subagent_messages`: subagent steps, keyed by the tool call that launched them.
 - `approval_rules`: "always allow" command rules.
-- `project_consents`: one project's remembered consent to reach another.
+- `project_consents`: one project's remembered consent to reach another; no longer read or written, kept for earlier builds.
 - `agent_start_requests`: unread since owner 12-05 Q4 (a start card does not outlive its host); kept, as tables are only added (#673).
 - `usage_readings`: the limit windows' percentages and reset times over time, per tool and account; kept 90 days, on this computer only (agent-host/usage.md "Usage over time").
 - `usage_buckets`: the requests of each hour per session, project, tool and model: tokens, cache reads and writes, rebuilds by cause. Kept 90 days, on this computer only; a purged session's buckets go with it.
@@ -317,9 +311,6 @@ classDiagram
     capability
     decision : allow | deny
   }
-  class Builder {
-    <<role>>
-  }
   class AppAgentSession {
     <<role>>
   }
@@ -332,9 +323,7 @@ classDiagram
   AppRun "0..1" <-- "*" AppRun : parentRunId
   App "1" o-- "*" AppPermission : granted capabilities
   Session "*" --> "*" App : gets tools of
-  Session <|-- Builder
   Session <|-- AppAgentSession
-  Builder "0..1" --> "1" App : builds
   AppAgentSession "*" --> "1" App : started by run_agent
   AppRun "0..1" --> "0..1" AppAgentSession : run_agent stood up
 ```
@@ -344,8 +333,7 @@ Which apps a session gets (`givesApp`, `session-apps.ts`; `allowed`, `app-access
 | Session | Gets by default | May reach with `app call` (attached on its first call) |
 |---|---|---|
 | Assistant | user-folder apps | the root apps of trusted projects (#1205: its tool list does not grow with every project that is an app) |
-| Session in a trusted project (an untrusted project's apps reach no other project, `auto` included) | that project's apps | user-folder apps and other trusted projects' root apps; another project's inner app if it is shared and the project consent (`apps`) is given |
-| Builder | its own app, too | as above |
+| Session in a trusted project (an untrusted project's apps reach no other project, `auto` included) | that project's apps | user-folder apps and other trusted projects' root apps, on a hub a linked machine's too; never another project's inner app |
 | App-agent session | none | none |
 
 An app that is `invalid`, `untrusted`, `unconfirmed` or `failed` is given to nobody.
@@ -356,15 +344,15 @@ Where it is stored:
 - `app_run_records`: the record an older build kept of a deleted app-agent session in the session archive (#378), with what the archive lists; no build writes one now (design §7).
 - `app_run_messages`: that record's copy of the session's whole conversation (#378).
 - `app_run_subagent_messages`: that record's copy of the session's subagent steps (#378).
-- `app_run_failures`: the raw arguments and result of an app's latest failed calls (20 kept), for its builder.
+- `app_run_failures`: the raw arguments and result of an app's latest failed calls (20 kept), read with the run ledger (`apps.runs`).
 - `app_permissions`: a person's answer per app and capability, with the `uses` fingerprint it was given for.
-- `app_settings`: host-owned settings as key and value; for apps the builder map (`apps.builders`), sharing
-  (`app_shared:*`), on-demand attachments (`session_apps:*`), view ports, the view handover and the user-folder apps
+- `app_settings`: host-owned settings as key and value; for apps the builder map an earlier build wrote (`apps.builders`; only moving a user-folder app into a project writes it now), the sharing
+  an earlier build wrote (`app_shared:*`, not read), on-demand attachments (`session_apps:*`), view ports, the view handover and the user-folder apps
   registered as projects (`apps.adoptedUserApps`). Also the store's own
   bookkeeping (`min_reader_version`, deferred migrations) and settings such as updates.
 
 Outside the store: the app's code (its folder), data (`<data>/app-data/`), secrets (`<data>/app-secrets.json`),
-import confirmations (`<data>/app-imports.json`), kept versions (`<data>/app-versions/`), logs (`<data>/app-logs/`).
+an earlier build's import marks (`<data>/app-imports.json`, unread), kept versions (`<data>/app-versions/`), logs (`<data>/app-logs/`).
 
 ### 2.4 Layout, history and usage
 
@@ -464,7 +452,7 @@ except `error` itself, and every state but `idle` may go to `idle` when the proc
   (`restAfterCard`, #673), and `limited` is one of them. Only that statement takes the edge: a `limit_reached` (Codex
   reports its limits at any time) records the limit but leaves a session on its card.
 - A card an adapter raised while no turn ran closes back into the rest it was raised in too (`CardRests`,
-  `agent-host/src/sessions/card-rest.ts`); inside a turn, answering the last card means working again. The rest is
+  `agent-host/src/sessions/cards/card-rest.ts`); inside a turn, answering the last card means working again. The rest is
   written to the `card_rests` app setting, so a card that stands through a host swap (the keeper keeps the process,
   the next host adopts it) still closes into it; a start that adopts nothing drops it. Input the host delivers counts
   as a turn asked for until the tool next moves the state, at most `ASK_WINDOW_MS`, so a tool that raises a card
@@ -535,7 +523,7 @@ flowchart TD
   CLI's own stdio. Codex has no in-process servers, so it starts a bridge per session that calls back over the front
   door.
 - App views are served by the host over HTTP through the front door. An app that asks for its own origin
-  (`view.origin: app`) gets a port of its own on the host, outside the front door (`views/origin-ports.ts`).
+  (`view.origin: app`) gets a port of its own on the host, outside the front door (`apps/origin-ports.ts`).
 - An update, or a window of another build, stops the keeper and its host, and the window starts a keeper of its own
   build.
 
@@ -625,11 +613,7 @@ sequenceDiagram
   participant D as New session in project B
   C->>M: sessions start {task, project: B}
   M->>M: B is a trusted registered project, C under the agent depth
-  M->>M: the role's startsIn: consent A to B, kind delegate?
-  alt not given yet
-    M-->>P: project_access card in C's session, naming B and its trust
-    P-->>M: allow once, or always (stored), or deny
-  end
+  M->>M: the role's startsIn: only the Assistant starts in another project
   M->>D: a new session in B, given the task as mail from C, C recorded as its starter
   M-->>C: "Started … The task went to it as m_…, which needs its reply", at once
   D-->>P: its own approvals stand in D, where the person sees them

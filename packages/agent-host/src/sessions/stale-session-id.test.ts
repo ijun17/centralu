@@ -10,7 +10,7 @@ const hostWith = (trashedProject: string, sessions: SessionInfo[]) => ({
   sessionTexts: SESSION_TEXTS,
   store: {
     trash: { trashedSession: (id: string) => (id === 'old' ? { session: { name: 'Fix login' }, record: { projectId: trashedProject } } : null) },
-    handoffs: { handoffHeirs: () => [] },
+    handoffs: { liveHeir: () => null },
   } as unknown as Store,
 })
 
@@ -28,7 +28,7 @@ describe('staleSessionHint', () => {
   })
   it('names the live heir of a handed-off id only to a seat that reads that id', () => {
     const host = hostWith('p1', sessions)
-    const handedOff = { ...host, store: { ...host.store, trash: { trashedSession: () => null }, handoffs: { handoffHeirs: (id: string) => (id === 'before' ? [{ sessionId: 'new', trashed: false }] : []) } } as unknown as Store }
+    const handedOff = { ...host, store: { ...host.store, trash: { trashedSession: () => null }, handoffs: { liveHeir: (id: string, isLive: (h: string) => boolean) => (id === 'before' && isLive('new') ? 'new' : null) } } as unknown as Store }
     expect(staleSessionHint(handedOff, 'before', all, all)).toContain('The live session that took over from it: "Fix login" (id new).')
     expect(staleSessionHint(handedOff, 'before', all, (id) => id !== 'before')).toBe('')
   })

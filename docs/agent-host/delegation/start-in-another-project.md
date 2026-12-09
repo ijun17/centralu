@@ -2,11 +2,11 @@
 
 The Assistant's start in another project: `sessions(action="start", args={task, project})` starts a **new session in
 that project** with the task, and answers at once, as every start does ([start-agent.md](start-agent.md)). The code: `startSession` in `tools/sessions-tool.ts`, then
-`AgentStartFlow.startAgent` (`sessions/start-agent-flow.ts`); who may start where is the role table's `startsIn`
+`AgentStartFlow.startAgent` (`sessions/children/start-agent-flow.ts`); who may start where is the role table's `startsIn`
 ([tool-profiles.md](../tool-profiles.md) "Roles").
 
 **Only the Assistant starts in another project** (owner 12-05 B-21). Any other session starts sessions only in its own
-project: a start that names another is refused (`placeOf`, `sessions/sessions-across.ts`) with one sentence that says to
+project: a start that names another is refused (`placeOf`, `sessions/remote/sessions-across.ts`) with one sentence that says to
 mail the Assistant. Its own project on a linked machine counts as its own: a linked machine's project named is the
 caller's when it is a checkout of the same repository (`origin`, compared by `gitRemoteKey`, the rule a start with
 `machine` uses to find the checkout there; `RemoteAgents.ownCheckout`). A session outside any project (the Assistant's
@@ -15,7 +15,7 @@ child) starts only children outside any project (provisional, owner question).
 What the Assistant's start in another project does:
 
 1. **The project.** A name, a whole id or the `p_` short id that `sessions find` shows (`projectNamed`,
-   `sessions/project-lookup.ts`). One no project has is answered with the names like it.
+   `projects/project-lookup.ts`). One no project has is answered with the names like it.
 2. **The gates, before any card** (`agentStartGateError`): the target must be trusted (#2654), and the caller must not
    be at the last level ([tool-profiles.md](../tool-profiles.md) "Levels"). No card for the pair of projects.
 3. **The session.** Made in that project's folder with that project's default tool (or the `tool` named), under the

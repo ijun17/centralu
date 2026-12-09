@@ -84,8 +84,8 @@ In the packages, the apps and the npm launcher, reading `process.platform` (or `
 anything with an OS name (`=== 'win32'`, `case 'darwin':`) is a lint error outside `PLATFORM_MODULES` in
 `tooling/os-layer.js`: `os.ts` (the host's questions named for what differs: `hasPs`, `clonesFiles`,
 `traitsFor`, `pathsOf`, `installedCopyPath`, `systemTool`), `env-path.ts` and `tool-launch.ts` (finding and starting a
-tool), `os/kill-tree.ts` (ending a process tree; `hasProcessGroups`), `dev-services/terminal.ts` (the
-shell), `adapters/claude/exe-link.ts` (Claude Code's Windows start; `windowsStart`), `dev-services/project-folder.ts` (a new
+tool), `os/kill-tree.ts` (ending a process tree; `hasProcessGroups`), `terminal/terminal.ts` (the
+shell), `adapters/claude/exe-link.ts` (Claude Code's Windows start; `windowsStart`), `projects/project-folder.ts` (a new
 project's default location, `~/Centralu`, and folder-name rules, #515) and the launcher's `platform.mjs`.
 Code elsewhere asks one of those a question named for what differs, so each OS's answer is written once and a new
 OS is a change to those files. Tests and build scripts are not checked. The Rust side's equivalent for how the host
@@ -121,7 +121,7 @@ something checks them:
 - a JSON column read back from the store.
 
 The check is one of two kinds. A zod schema (`schema.safeParse`, with a path for when it fails) checks a shape with
-several fields. A narrowing guard (`typeof`, `Array.isArray`, `isObj`/`asObj`/`str` in `agent-host/src/json-value.ts`,
+several fields. A narrowing guard (`typeof`, `Array.isArray`, `isObj`/`asObj`/`str` in `agent-host/src/kernel/json-value.ts`,
 or a `v is T` function that checks all it claims) checks a value read field by field. `x as T` on such a value is a
 claim nothing checks, and the type-aware lint refuses it (`no-unsafe-type-assertion`, the `no-unsafe-*` rules for
 the `any` that `JSON.parse` returns; [CONTRIBUTING.md](../CONTRIBUTING.md)). The same goes for a caught value: `errorMessage(e)`
@@ -143,6 +143,47 @@ between two builds of Centralu (docs/protocol.md §4), and is not a check of out
 are listed in `NOT_YET` with their count; the list may only shrink, and each step of
 [plans/runtime-unification.md](plans/runtime-unification.md) removes its rows. Tests and the macOS-only shell crate
 are not checked.
+
+**Inside agent-host, every code file is in one module** (`tooling/modules.js`; `tooling/modules.test.ts` fails on a file
+in none, so a file added to an old folder gets its line there). A module's home is its folder; a file still outside it is
+listed by name until the module's step moves it with `pnpm module-move <id>`, which also fixes every path that names the file
+(imports, URL strings, the path lists, tiers.json, the OS-test shard, documents) or stops and names what it cannot fix.
+`pnpm module-move --check` rebuilds a move commit from its parent and compares the trees, so a move is reviewed by reading the script.
+
+| Layer | Modules |
+|---|---|
+| Outer | `window` (the window's RPC and the rights each method declares), `mcp` (the agents' tools), `assembly` (`assembly.ts`, the one place the modules are wired; `main.ts`, the start and stop order; `test-host.ts`, its test builder) |
+| Domain | `sessions` with its sub-modules `context`, `archive`, `handoff`, `children`, `cards`, `worktree`, `assistant`, `remote`; `projects` with `workspace`; `mail`; `apps`; `machines`; `preferences`; `updates`; `usage`; `terminal` |
+| Base | `base/agents` (the CLI adapters), `base/store`, `base/os`, `base/transport` (with the judging of the limited credential's rights, `transport/method-rights.ts`), `base/lifecycle`, `base/link` (connection, mirror and reach: `links/`), `base/kernel` (small files every layer uses) |
+
+The module rules are made from that map in `tooling/dependency-cruiser.cjs`. Each is a warning until its module's step puts it
+on the map's `STRICT` list (a base layer's reach up: the `BLIND` list, whole or into the modules its entry names), and then an error:
+- `module-front-door`: another module takes a module through its front door only, its home's `port.ts` (the types two
+  modules pass each other) and `index.ts` (those types, `wire()` and the module's RPC declarations, `DECLARATIONS`, which
+  `rpc.ts` gathers; lint refuses `export *` and anything else there). A test outside the module keeps to it too; a test that
+  starts the whole host takes the assembly's test builder, `testHost()` (`test-host.ts`), and one outside a module may take the
+  test helpers the module names (`testDoor`: the session core's five, the linked machines' reader of sessions/remote, the projects' helpers, mail's test helpers, apps' test helpers, machines' test helpers, preferences' test helpers, updates' test helpers, usage's test helpers, terminal's test helpers). The assembly (`assembly.ts`) takes every module through its door too: each step of it is a module's `wire()` or a function a wire offers (lint), and each `wire()` takes a type its `port.ts` names (`tooling/modules.test.ts`). The base layers have no
+  front door: what they hold is shared small types and helpers.
+- `sub-module-siblings`: a sub-module uses its parent freely; its siblings reach it only through the parent.
+- `store-through-repositories`: a module takes the store's types, the interfaces it is handed, never its code; the assembly
+  makes the store, and a test may.
+- `base-blind-to-modules` (for the store, `store-blind-to-modules`): a base layer takes no module above it.
+
+A cycle between modules counts each module's `port.ts` as a node of its own, so two modules using each other's port (a
+session sends mail, mail wakes a session) is no cycle; a sub-module counts as its parent. The file rule `no-circular` skips a
+cycle through a module's `port.ts` that has a type-only import, and refuses one whose imports are all values, which runs when
+its files load. `docs/generated/module-graph.md`
+(`pnpm docs:modules`) lists the imports between modules, the rules' findings and the cycles: a test fails while it is stale
+or when a row grows past main's.
+
+**Each RPC method is declared once, by the module that owns it** (`declare(method, { rights, route, handler })`,
+`agent-host/src/rpc/declare.ts`): what the limited credential may do with it (judged by `transport/method-rights.ts`), how it
+reaches a linked machine (the kinds in `links/routes.ts`), and its handler. `rpc.ts` gathers the declarations into the rights
+and routes tables, which the window's door (`rpc/host-runtime.ts`) gives the transport and the router, so neither base layer takes a module. A test holds the
+declarations to the protocol's methods, one each, and `guard/rpc-declarations` refuses rights, or a function kept under a
+method's name, anywhere else. Each declaration names the part of the host its handlers reach (`HostContext`, `ToolsContext`, `WindowContext`, a module's own), and `rpc.test.ts` holds that none takes the whole host (`WholeHostContext`). The two tables are written out in
+`docs/generated/method-rights.md` and `docs/generated/routes.md`, so a changed right or route shows in a review as a change
+of those documents.
 
 ## 3. The design patterns used — where, and why
 

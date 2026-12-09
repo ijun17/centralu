@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { HostMail } from '../mail/host-mail.js'
+import type { HostMail } from '../mail/port.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { addressOf } from './host-mail.test-helpers.js'
 
@@ -23,8 +23,8 @@ describe('a turn its process took with it (#839)', () => {
   })
 
   const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id) ?? w.adapters.get('codex')!.handles.get(id)
-  const childrenOf = (id: string) => w.mgr.listSessions().filter((s) => s.askedBy === id)
-  const parent = async () => (await w.mgr.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
+  const childrenOf = (id: string) => w.mgr.table.listSessions().filter((s) => s.askedBy === id)
+  const parent = async () => (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
   /** The child's tool names its conversation, as a real one does on its first output, so a restart can resume it */
   const named = (child: string) => {
     const h = handleOf(child)!
@@ -34,7 +34,7 @@ describe('a turn its process took with it (#839)', () => {
   }
   /** A start_agent whose child is mid-turn on the task mail */
   const startedChild = async (s: string) => {
-    expect(await w.mgr.startAgent(s, { task: 'write the parser' })).toMatchObject({ ok: true })
+    expect(await w.mgr.children.start(s, { task: 'write the parser' })).toMatchObject({ ok: true })
     await w.until(() => childrenOf(s).length === 1 && !!handleOf(childrenOf(s)[0]!.id)?.sent.length)
     return named(childrenOf(s)[0]!.id)
   }
@@ -47,7 +47,7 @@ describe('a turn its process took with it (#839)', () => {
   ])('%s leaves the task the child owed open, and its starter is told (W19)', async (_, swap) => {
     const s = await parent()
     const child = await startedChild(s)
-    expect(w.mgr.listSessions().find((x) => x.id === child)?.state).toBe('working')
+    expect(w.mgr.table.listSessions().find((x) => x.id === child)?.state).toBe('working')
     await swap(w, child)
     await w.until(() => notices(s).some((t) => t.includes('before answering your') && t.includes('gets your mail when it runs again')))
     expect(w.store.mailbox.owedBy(addressOf(child))).toHaveLength(1)

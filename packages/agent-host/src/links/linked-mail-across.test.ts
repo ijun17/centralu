@@ -1,15 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
 import { C1, H1, W1, hubHost, machineHost, remoteChild } from './reverse-link.test-helpers.js'
-import { startedByHubKey } from '../sessions/hub-preset.js'
-import { sessionAddress } from '../mail/address.js'
-import { MailAcross } from '../mail/across.js'
-import { mailPeers } from './mail-peers.js'
+import { startedByHubKey } from './starting-hub.js'
+import { sessionAddress } from '../kernel/address.js'
+import { MailAcross, mailPeers } from '../mail/mail.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**
  * Mail across linked machines, every session to every session (#2067 items 2 and 3, docs/plans/linked-mail.md §5 to
- * §8): delivery both ways by a session's id, replies, receipts back, a notice passed on, and the refusals. Two real hosts in one process, each with its own store, manager, mail and server, linked over a
+ * §8): delivery both ways by a session's id, replies, receipts back, a notice passed on, and the refusals. Two real hosts in one process, each with its own store, sessions module, mail and server, linked over a
  * loopback socket; the hub's asks switch for the machine stays off throughout, as mail no longer reads it.
  */
 
@@ -22,7 +21,7 @@ type Machine = Awaited<ReturnType<typeof machineHost>>
 const at = (host: Hub | Machine, sessionId: string) => sessionAddress(host.id, sessionId)
 
 /** The `mail` tool of a session on `host`, as the session calls it */
-const tool = (host: Hub | Machine, from: string, action: string, args: Record<string, unknown>) => host.mgr.runCentraluTool(from, 'mail', { action, args })
+const tool = (host: Hub | Machine, from: string, action: string, args: Record<string, unknown>) => host.mgr.assistantSlot.runCentraluTool(from, 'mail', { action, args })
 
 /** The id a send's answer names (W12) */
 const idOf = (r: { text: string }) => / as (\S+?)[.:](?: |$)/.exec(r.text)?.[1] ?? ''
@@ -34,7 +33,7 @@ const replyTo = (host: Hub | Machine, to: string, mailId: string) => host.store.
 async function rig(o: { hubName?: string } = {}) {
   const machine = await machineHost({ sessions: ['w1', 'c1'], fromHub: ['c1'], mail: true })
   const hub = await hubHost(machine.port, { mail: true, children: [remoteChild('c1')], ...(o.hubName ? { name: o.hubName } : {}) })
-  await hub.mgr.setProjectTrusted('p-hub', true)
+  await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.mailHubs().length === 1 && machine.hubs.mailHubs()[0]!.you === 'm1')
   // Mail to the machine goes once it answered the hub's offer on this connection
@@ -119,7 +118,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
   it("a machine's answer to a hub this machine no longer has a link to names that hub by its name, not its id", async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'is the build green?', needsReply: true }))
-    machine.mail!.across.usePeers({ selfName: () => 'Remote box', hub: () => undefined, hubs: () => [] })
+    machine.mail!.across.linkUp({ selfName: () => 'Remote box', hub: () => undefined, hubs: () => [] })
     expect(await tool(machine, W1, 'reply', { mailId: id, text: 'yes' })).toEqual({
       text: 'Not sent: Hub mac is not linked to this computer now.',
       isError: true,
@@ -130,7 +129,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
   it('a parent archived without answering its child on a machine: the question is handled, and the child is told why (W19)', async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'shall I merge?', needsReply: true }))
-    await hub.mgr.trash.trashSession(H1)
+    await hub.mgr.archive.trash.trashSession(H1)
     const told = () => machine.store.mailbox.feedOf(at(machine, C1), { limit: 10 }).find((m) => m.sender === 'centralu')
     await eventually(() => told() !== undefined)
     expect(told()!.body).toMatch(new RegExp(`^\\[Centralu\\] Notice: .* stopped \\(it was archived\\) without answering your ${id} "shall I merge\\?", so Centralu marked it handled\\.`))
@@ -144,10 +143,10 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     // The child is in its long turn first, and the mail waits for it: mail to a resting child would run a turn of its own, and a stop after
     // that turn's end finds the child resting, stops nothing and tells no one
     await machine.mgr.inputs.send(C1, 'a long job')
-    await eventually(() => machine.mgr.sessionInfo(C1)?.state === 'working')
+    await eventually(() => machine.mgr.table.sessionInfo(C1)?.state === 'working')
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${C1}`, text: 'which branch?', needsReply: true }))
     await eventually(() => machine.store.mailbox.recipient(id, at(machine, C1)) !== undefined)
-    expect((await hub.mgr.runCentraluTool(H1, 'sessions', { action: 'stop', args: { sessionId: `m1.${C1}` } })).isError).toBeFalsy()
+    expect((await hub.mgr.assistantSlot.runCentraluTool(H1, 'sessions', { action: 'stop', args: { sessionId: `m1.${C1}` } })).isError).toBeFalsy()
     const told = () => hub.store.mailbox.feedOf(at(hub, H1), { limit: 10 }).find((m) => m.body.includes(`before answering your ${id}`))
     await eventually(() => told() !== undefined)
     expect(told()!.body).toContain('was stopped (you stopped it) before answering your')
@@ -156,9 +155,9 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
 
   it('a session gone from its computer is refused by the id the sender used, and the computer it was on', async () => {
     const { machine, hub } = await rig()
-    await machine.mgr.trash.trashSession(W1)
+    await machine.mgr.archive.trash.trashSession(W1)
     expect(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'still there?', needsReply: true })).toEqual({
-      text: `Not sent: "a session on Remote box" (m1.${W1.slice(0, 8)}) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "m1.${W1.slice(0, 8)}"}).\nInstead: start a new session, or ask the person to restore it.`,
+      text: `Not sent: "a session on Remote box" (m1.${W1.slice(0, 8)}) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "m1.${W1.slice(0, 8)}"}).\nInstead: start a new session.`,
       isError: true,
     })
   })
@@ -168,7 +167,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     const from = { id: hub.id, name: hub.name }
     const sent = { from: at(hub, H1), to: W1, text: 'still there?', id: `${hub.id}.m_01JX000000000000000000000S` }
     expect(machine.mail!.across.fromHub(from, sent)).toMatchObject({ ok: true, to: 'w1' })
-    await machine.mgr.trash.trashSession(W1)
+    await machine.mgr.archive.trash.trashSession(W1)
     expect(machine.mail!.across.fromHub(from, sent)).toMatchObject({ ok: true, messageId: sent.id, to: `m1.${W1}` })
     expect(machine.mail!.across.fromHub(from, { from: sent.from, to: W1, text: 'noted', notice: true })).toMatchObject({ ok: false, why: 'not_allowed', text: expect.stringContaining(`, and m1.${W1} did not,`) })
   })
@@ -176,7 +175,7 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
   // Design §5.7: only new mail to a session of an untrusted project fails, with its reason; mail out of one is sent as any
   it('mail to a session of an untrusted project across is refused with the reason, and mail out of it goes', async () => {
     const { machine, hub } = await rig()
-    await machine.mgr.setProjectTrusted('p-remote', false)
+    await machine.mgr.projects.registry.setProjectTrusted('p-remote', false)
     expect((await tool(machine, W1, 'send', { to: `hub-mac.${H1}`, text: 'hello', needsReply: true })).text).toMatch(/^Sent to /)
     const r = await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'hello back', needsReply: true })
     expect(r).toEqual({ text: expect.stringMatching(/^Not sent: ".+" \(m1\.[0-9a-f]{8}\) is in a project the person does not trust on Remote box\.$/), isError: true })
@@ -257,7 +256,7 @@ describe('what became of crossing mail is told after the link or the host was aw
     // w1 is in a turn its tool takes no mail into, so the mail waits unread: a resting w1 is given it whole at once, which reads it, and that
     // read reached the hub before the link went down (the run-20 and run-21 failures)
     await machine.mgr.inputs.send(W1, 'a long job')
-    await eventually(() => machine.mgr.sessionInfo(W1)?.state === 'working')
+    await eventually(() => machine.mgr.table.sessionInfo(W1)?.state === 'working')
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'look at this when you can', needsReply: true }))
     // The machine has the hub's offer first: before it, no hub is listed there, and "every hub away" holds of none
     await eventually(() => machine.hubs.peer(hub.id)?.reachable === true)
@@ -315,7 +314,7 @@ describe('what became of crossing mail is told after the link or the host was aw
       toldAt: { get: () => Number(machine.store.settings.appSetting('mail.acrossToldAt')) || null, set: () => {} },
     })
     const peer = { id: hub.id, name: hub.name, label: 'hub', reachable: true, you: 'm1', call: async (method: string, params: unknown) => void told.push({ method, params }) }
-    later.usePeers({ selfName: () => 'Remote box', hub: () => peer, hubs: () => [peer] })
+    later.linkUp({ selfName: () => 'Remote box', hub: () => peer, hubs: () => [peer] })
     await later.sync()
     // After the W16 notice to the sender (design §5.4), the row
     expect(told.filter((t) => (t as { method: string }).method === 'hub.mailRows')).toEqual([{ method: 'hub.mailRows', params: { rows: [expect.objectContaining({ messageId: id, recipient: at(hub, `m1.${W1}`), settled: 'done' })] } }])
@@ -340,7 +339,7 @@ describe('what became of crossing mail is told after the link or the host was aw
       toldAt: { get: () => settledAt + 5 * 60_000, set: () => {} },
     })
     const peer = { id: hub.id, name: hub.name, label: 'hub', reachable: true, you: 'm1', call: async (method: string, params: unknown) => void told.push({ method, params }) }
-    later.usePeers({ selfName: () => 'Remote box', hub: () => peer, hubs: () => [peer] })
+    later.linkUp({ selfName: () => 'Remote box', hub: () => peer, hubs: () => [peer] })
     await later.sync()
     // After the W16 notice to the sender (design §5.4), the row
     expect(told.filter((t) => (t as { method: string }).method === 'hub.mailRows')).toEqual([{ method: 'hub.mailRows', params: { rows: [expect.objectContaining({ messageId: id, settled: 'done' })] } }])
@@ -352,7 +351,7 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
   function losesNextAnswer(hub: Hub) {
     const real = mailPeers({ hostId: hub.id, selfName: () => hub.name, machines: hub.links })
     let lose = true
-    hub.mail!.across.usePeers({
+    hub.mail!.across.linkUp({
       ...real,
       machine: (id) => {
         const m = real.machine!(id)

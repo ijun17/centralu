@@ -1,5 +1,5 @@
 /**
- * HostSessionManager through RPC with an in-memory adapter: past sessions, resuming and catching up on a conversation.
+ * The host through RPC with an in-memory adapter: past sessions, resuming and catching up on a conversation.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,14 +11,14 @@ import { sessionLiveDefaults } from '@cc/protocol'
 import { RETRY_NOTE, UPDATE_CONTINUE_TEXT } from '../adapters/input-receipts.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, HistoryEvent, HistoryMessage } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { CwdFiledAdapter, FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -59,7 +59,7 @@ describe('loading past sessions', () => {
   const withListing = () => {
     const a = new ListingAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const m = testHost(store, adapters, (e) => events.push(e))
     return { a, m, rpc: createRpcHandler(m, adapters) }
   }
 
@@ -107,7 +107,7 @@ describe('loading past sessions', () => {
       ['assistant', 'Fixed it.'],
     ])
     // A loaded conversation does not summon the person — an unread badge must not appear.
-    const after = m.listSessions().find((x) => x.id === s.id)!
+    const after = m.table.listSessions().find((x) => x.id === s.id)!
     expect(after.lastReadSeq).toBe(after.lastSeq)
     expect(after.lastSeq).toBe(2)
     // The session name comes from the resumed conversation.
@@ -132,7 +132,7 @@ describe('loading past sessions', () => {
     })
     a.fail = new Error('Could not read the transcript')
     const s = (await created) as { id: string }
-    expect(m.isLive(s.id)).toBe(true)
+    expect(m.table.isLive(s.id)).toBe(true)
   })
 })
 
@@ -167,10 +167,10 @@ describe('a record unchanged outside is not read again', () => {
     }
   }
 
-  /** Standing a new manager up on the same store = turning the app off and on (the cache is empty, but the marker remains). */
+  /** Standing a new host up on the same store = turning the app off and on (the cache is empty, but the marker remains). */
   const relaunch = (a: AgentAdapter) => {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const m = testHost(store, adapters, (e) => events.push(e))
     return { m, call: createRpcHandler(m, adapters) }
   }
 
@@ -314,7 +314,7 @@ describe('a deleted session can be recovered from the past-conversations list', 
   it('is shown as "already imported" while in the list, and can be pulled in again once deleted', async () => {
     const a = new ListingAdapter2()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const m = testHost(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
 
@@ -329,7 +329,7 @@ describe('a deleted session can be recovered from the past-conversations list', 
     expect(listed.imported).toBe(true)
     expect(listed.importedAs).toBe(s.id)
 
-    await m.trash.trashSession(s.id)
+    await m.archive.trash.trashSession(s.id)
 
     /*
       A deleted session **must be recoverable** from the past-conversations list. Blocking it here
@@ -364,22 +364,12 @@ describe('when the tool cannot find the conversation', () => {
       if (this.failList) throw new Error('could not fetch the list')
       return this.present.map((externalId) => ({ externalId, title: externalId, updatedAt: 1 }))
     }
-    /** The forked-from original id — the test checks the original was not touched. */
-    forkedFrom: string | null = null
-    /** Turning it off means "this tool cannot fork" (an optional method is itself the capability). */
-    canFork = true
-    forkConversation = async (externalId: string) => {
-      if (!this.canFork) throw new Error('unreachable — if canFork=false there should be no such method')
-      this.forkedFrom = externalId
-      this.present = [...this.present, 'forked-1']
-      return 'forked-1'
-    }
   }
 
   const setup = () => {
     const a = new GoneAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const m = testHost(store, adapters, (e) => events.push(e))
     return { a, m, call: createRpcHandler(m, adapters) }
   }
 
@@ -431,13 +421,13 @@ describe('when the tool cannot find the conversation', () => {
     expect(r.reason).toContain(startedIn!)
     expect(r.reason).not.toMatch(/delete/i)
     // The record must remain readable — this does not delete the session.
-    expect(m.listSessions().find((x) => x.id === s.id)).toBeDefined()
+    expect(m.table.listSessions().find((x) => x.id === s.id)).toBeDefined()
   })
 
   /*
    * codex limits a conversation to one writer ("already has an active writer"). Papered over as "codex app-server exited" by
    * the time it reached the screen, this failure would tell the person a process had died when it had not, with no way out. The
-   * reason has to arrive as a **signal**, not a sentence, for the UI to be able to offer a fork.
+   * reason has to arrive as a **signal**, not a sentence, for the UI to say the conversation is open elsewhere.
    */
   it('gives a locked signal along with the failure when another side holds the conversation', async () => {
     const { a, m, call } = setup()
@@ -494,7 +484,7 @@ describe('when the tool cannot find the conversation', () => {
     const open = async (imported?: string) => {
       const a = new CursorLike()
       const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-      const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+      const m = testHost(store, adapters, (e) => events.push(e))
       const call = createRpcHandler(m, adapters)
       const p = (await trustedProject(call, tmpdir())) as { id: string }
       const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', ...(imported ? { resumeExternalId: imported, importHistory: true } : {}) })) as { id: string }
@@ -511,7 +501,7 @@ describe('when the tool cannot find the conversation', () => {
       const r = await m.processes.resumeSession(id)
       expect(r.resumed).toBe(true)
       expect(a.opened).toEqual(['ext-old', undefined])
-      expect(m.listSessions().find((x) => x.id === id)?.externalId).toBe('ext-new')
+      expect(m.table.listSessions().find((x) => x.id === id)?.externalId).toBe('ext-new')
       // The next wake resumes the new one, with no second start-over
       await m.tenure.disposeAll()
       a.opened = []
@@ -542,7 +532,7 @@ describe('when the tool cannot find the conversation', () => {
       expect(r.resumed).toBe(false)
       expect(r.reason).toMatch(/has no record of this conversation/)
       expect(wrote.a.opened).toEqual(['ext-old'])
-      expect(wrote.m.listSessions().find((x) => x.id === wrote.id)?.externalId).toBe('ext-old')
+      expect(wrote.m.table.listSessions().find((x) => x.id === wrote.id)?.externalId).toBe('ext-old')
 
       const imported = await open('ext-origin')
       const again = await imported.m.processes.resumeSession(imported.id)
@@ -551,65 +541,38 @@ describe('when the tool cannot find the conversation', () => {
     })
   })
 
-  it('forking to continue leaves the original alone and points at the copy', async () => {
-    const { a, m, call } = setup()
+  // Sessions are no longer forked (owner 12-07, docs/protocol.md §3.2): an older window's "Continue in a fork" is refused as unknown
+  it("answers an older window's agents.forkConversation as an unknown method, and the session stays as it was", async () => {
+    const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    const before = m.listSessions().find((x) => x.id === s.id)!.externalId
-    // Bring down only the process (the same state as a host restart)
-    await m.tenure.disposeAll()
-
-    const r = await m.processes.forkConversation(s.id)
-
-    expect(r.resumed).toBe(true)
-    expect(a.forkedFrom).toBe(before)
-    // This session now points at the copy — going back for the original would lock again.
-    expect(m.listSessions().find((x) => x.id === s.id)!.externalId).toBe('forked-1')
+    const before = m.table.listSessions().find((x) => x.id === s.id)!.externalId
+    await expect(call('agents.forkConversation', { sessionId: s.id })).rejects.toThrow(
+      'Unknown method: agents.forkConversation. This Centralu host does not have it; the window may be from another build.',
+    )
+    expect(m.table.listSessions().find((x) => x.id === s.id)!.externalId).toBe(before)
   })
 
-  it('says so instead of silently ignoring it, when the tool cannot fork', async () => {
-    const { a, m, call } = setup()
+  // Listing starts the tool, before any start, so the start's own gate would come too late (#2643)
+  it("reads no tool's list of past conversations in a project no longer trusted (#2643)", async () => {
+    const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
-    const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    // Capability is expressed by **whether the method exists**, not a flag (the rule in contract.ts).
-    delete (a as { forkConversation?: unknown }).forkConversation
-
-    const r = await m.processes.forkConversation(s.id)
-
-    expect(r.resumed).toBe(false)
-    expect(r.reason).toMatch(/cannot fork/)
-  })
-
-  // The tool's fork runs before any start, so the start's own gate would come too late (#2643)
-  it('starts no fork in a project no longer trusted, whatever the tool (#2643)', async () => {
-    const { a, m, call } = setup()
-    const p = (await trustedProject(call, tmpdir())) as { id: string }
-    const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    const before = m.listSessions().find((x) => x.id === s.id)!.externalId
-    await m.tenure.disposeAll()
-    await m.setProjectTrusted(p.id, false)
-
-    const r = await m.processes.forkConversation(s.id)
-
-    expect(r).toMatchObject({ resumed: false, reason: expect.stringContaining('is not trusted') })
-    expect(a.forkedFrom).toBeNull()
-    expect(m.listSessions().find((x) => x.id === s.id)!.externalId).toBe(before)
-    // The other tools' list is not read either: listing starts the tool too
+    await m.projects.registry.setProjectTrusted(p.id, false)
     expect(await call('agents.listExternalSessions', { projectId: p.id, tool: 'claude' })).toMatchObject({ supported: false })
   })
 
   it('switches no tool in a project no longer trusted: the session keeps its tool and conversation (#2643)', async () => {
     const other = new GoneAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', new GoneAdapter()], ['codex', other]])
-    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const m = testHost(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    const before = m.listSessions().find((x) => x.id === s.id)!
-    await m.setProjectTrusted(p.id, false)
+    const before = m.table.listSessions().find((x) => x.id === s.id)!
+    await m.projects.registry.setProjectTrusted(p.id, false)
 
     await expect(call('agents.switchTool', { sessionId: s.id, tool: 'codex' })).rejects.toThrow(/is not trusted/)
-    expect(m.listSessions().find((x) => x.id === s.id)).toMatchObject({ tool: 'claude', externalId: before.externalId })
+    expect(m.table.listSessions().find((x) => x.id === s.id)).toMatchObject({ tool: 'claude', externalId: before.externalId })
     await m.tenure.disposeAll()
   })
 
@@ -660,7 +623,7 @@ describe('the same conversation is not opened by two at once', () => {
   const setup = () => {
     const a = new ResumeAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const m = testHost(store, adapters, (e) => events.push(e))
     return { a, m, call: createRpcHandler(m, adapters) }
   }
 
@@ -677,7 +640,7 @@ describe('the same conversation is not opened by two at once', () => {
       }),
     ).rejects.toThrow(/already open in the ".*" session/)
     // No half-created session is left behind.
-    expect(m.listSessions()).toHaveLength(1)
+    expect(m.table.listSessions()).toHaveLength(1)
   })
 
   it('can be reopened once the session holding it goes to sleep', async () => {
@@ -716,7 +679,7 @@ describe('catching up on a conversation continued outside', () => {
   const setup = () => {
     const a = new SyncAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const m = testHost(store, adapters, (e) => events.push(e))
     return { a, m, call: createRpcHandler(m, adapters) }
   }
   const texts = async (call: ReturnType<typeof createRpcHandler>, id: string) =>
@@ -1026,7 +989,7 @@ describe('catches up a session even when its cwd differs from the project path (
   it("a session born in a folder outside the project catches up from that folder's history", async () => {
     const a = new CwdFiledAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const m = testHost(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
     const projectDir = mkdtempSync(join(tmpdir(), 'cc-p6-project-'))
     const appDir = mkdtempSync(join(tmpdir(), 'cc-p6-app-'))
@@ -1067,7 +1030,7 @@ describe('catches up a session even when its cwd differs from the project path (
  * resume incident).
  *
  * Waiting with no cap means the outer RPC gives up at 30s with "RPC timed out," while the
- * manager's in-progress (resuming) promise stays unresolved, so Retry **rejoined that same stuck
+ * sessions module's in-progress (resuming) promise stays unresolved, so Retry **rejoined that same stuck
  * promise** — the screen shows a Retry button, but nothing actually retries. Now it fails at 25s
  * with a named stage, and the instant it fails resuming resolves, so Retry becomes a real retry.
  */
@@ -1092,7 +1055,7 @@ describe('when resuming hangs', () => {
       await vi.advanceTimersByTimeAsync(1)
       expect((await retry).resumed).toBe(true)
 
-      // If the hung spawn arrives late, the manager reaps it — otherwise a process holding a thread leaks.
+      // If the hung spawn arrives late, the sessions module reaps it — otherwise a process holding a thread leaks.
       adapter.resolveLate!()
       await vi.advanceTimersByTimeAsync(1)
       await Promise.resolve()
@@ -1114,7 +1077,7 @@ describe('when the resume identifier does not exist yet', () => {
   const setup = () => {
     const a = new LateIdAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const m = testHost(store, adapters, (e) => events.push(e))
     return { a, m, call: createRpcHandler(m, adapters) }
   }
 
@@ -1127,7 +1090,7 @@ describe('when the resume identifier does not exist yet', () => {
 
     const r = (await call('agents.restartSession', { sessionId: s.id })) as { resumed: boolean }
     expect(r.resumed).toBe(true)
-    expect(m.isLive(s.id)).toBe(true)
+    expect(m.table.isLive(s.id)).toBe(true)
   })
 
   it('states the reason when there is a record but no identifier', async () => {
@@ -1170,7 +1133,7 @@ describe('resumes from the original it was imported from when there is no identi
   it('continues via importedFrom even without an external_id', async () => {
     const a = new NoIdAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const m = testHost(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
 
@@ -1180,7 +1143,7 @@ describe('resumes from the original it was imported from when there is no identi
     })) as { id: string }
 
     // The state where the loaded history exists but the identifier is empty (the state actually measured).
-    expect(m.listSessions().find((x) => x.id === s.id)!.externalId).toBeNull()
+    expect(m.table.listSessions().find((x) => x.id === s.id)!.externalId).toBeNull()
     expect((await call('messages.load', { sessionId: s.id, limit: 10 })) as unknown[]).not.toHaveLength(0)
 
     // Bring down only the process (the same state as a host restart)
@@ -1214,7 +1177,7 @@ describe('resuming happens once even with simultaneous messages', () => {
   it('two sends wait on the same resume — only one process starts', async () => {
     const a = new SlowAdapter()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const m = testHost(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
@@ -1252,7 +1215,7 @@ describe('catches up even from history accumulated as deltas', () => {
   it('reassembles the last response from its chunks to match, and appends only what follows', async () => {
     const a = new SyncAdapter2()
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
-    const m = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const m = testHost(store, adapters, (e) => events.push(e))
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     a.toolHistory = [{ role: 'user', text: 'Question' }]
@@ -1304,7 +1267,7 @@ describe('resuming returns to where it was created', () => {
 
     // Restart the host — checks whether it reads the stored fact, not something left in memory.
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    const restarted = new HostSessionManager(store, adapters, () => {})
+    const restarted = testHost(store, adapters, () => {})
     adapter.lastCwd = null
 
     await createRpcHandler(restarted, adapters)('agents.resumeSession', { sessionId: s.id })
@@ -1334,7 +1297,7 @@ describe('resuming returns to where it was created', () => {
     expect(store.sessions.sessionCwd('old')).toBeNull()
 
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    await new HostSessionManager(store, adapters, () => {}).processes.resumeSession('old')
+    await testHost(store, adapters, () => {}).processes.resumeSession('old')
 
     expect(store.sessions.sessionCwd('old')).toBe(p.path)
   })

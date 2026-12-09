@@ -35,19 +35,18 @@ async function withBackgroundTask(page: Page) {
 
 export function popoverDismissTests(): void {
   test.describe('popover dismissal (#428)', () => {
-    test('Escape closes the sidebar menu and leaves the inbox open behind it', async ({ page }) => {
+    test('the inbox opening over the sidebar menu closes the menu, so Escape closes the inbox on top', async ({ page }) => {
       await setup(page, ['/tmp/alpha'])
       await page.getByTestId('project-menu-alpha').click()
       await expect(page.getByTestId('project-menu-open-alpha')).toBeVisible()
       // The inbox opens by key, since its backdrop would take a click meant for the sidebar
       await page.keyboard.press('ControlOrMeta+i')
       await expect(page.getByTestId('inbox')).toBeVisible()
+      // A menu left open under it would take Escape first (store/layers.ts coveringLayerOpened)
+      await expect(page.getByTestId('project-menu-open-alpha')).toHaveCount(0)
 
       await page.keyboard.press('Escape')
-      await expect(page.getByTestId('project-menu-open-alpha')).toBeHidden()
-      await expect(page.getByTestId('inbox')).toBeVisible()
-      await page.keyboard.press('Escape')
-      await expect(page.getByTestId('inbox')).toBeHidden()
+      await expect(page.getByTestId('inbox')).toHaveCount(0)
     })
 
     test('Escape gives focus back to the button that opened the sidebar menu', async ({ page }) => {
@@ -73,6 +72,26 @@ export function popoverDismissTests(): void {
       await page.keyboard.press('Shift+Tab')
       expect(await focusedTestId(page)).toBe('project-menu-alpha')
       await expect(page.getByTestId('project-menu-open-alpha')).toBeVisible()
+    })
+
+    test('↑ and ↓ move between the sidebar menu’s items, round at the ends (Menu)', async ({ page }) => {
+      await setup(page, ['/tmp/alpha'])
+      await page.getByTestId('project-menu-alpha').focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('project-menu-open-alpha')).toBeVisible()
+      await page.keyboard.press('Tab')
+      expect(await focusedTestId(page)).toBe('new-session-alpha')
+      const items = await page.getByTestId('project-menu-open-alpha').getByRole('menuitem').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))
+      expect(items.length).toBeGreaterThan(2)
+      for (const id of [...items.slice(1), items[0]]) {
+        await page.keyboard.press('ArrowDown')
+        expect(await focusedTestId(page)).toBe(id)
+      }
+      await page.keyboard.press('ArrowUp')
+      expect(await focusedTestId(page)).toBe(items.at(-1))
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('project-menu-open-alpha')).toBeHidden()
+      expect(await focusedTestId(page)).toBe('project-menu-alpha')
     })
 
     test('the sidebar menu closes when the window loses focus', async ({ page }) => {

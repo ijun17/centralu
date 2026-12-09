@@ -8,7 +8,6 @@ type ProcessActions = Pick<
   AppState,
   | 'resumeSession'
   | 'wake'
-  | 'forkConversation'
   | 'restartSession'
   | 'interrupt'
   | 'stopBackgroundTask'
@@ -81,34 +80,10 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
     })
   },
 
-  async forkConversation(sessionId) {
-    const s = get()
-    const platform = s.platform
-    if (!platform || s.resuming[sessionId]) return
-    await withResuming(set, sessionId, async () => {
-      try {
-        const res = await platform.agents.forkConversation(sessionId)
-        set(ifSessionStill(sessionId, (st, cur) => ({
-          sessions: { ...st.sessions, [sessionId]: { ...cur, live: res.resumed } },
-          wakeError: res.resumed
-            ? omitKey(st.wakeError, sessionId)
-            : { ...st.wakeError, [sessionId]: { reason: res.reason ?? '' } },
-          // Once forked, it is no longer locked — if it failed, the fork option is left standing
-          wakeLocked: res.resumed ? omitKey(st.wakeLocked, sessionId) : st.wakeLocked,
-          toast: res.resumed
-            ? 'Continuing in a forked conversation — the original is untouched'
-            : `Could not fork: ${res.reason ?? 'unknown reason'}`,
-        })))
-      } catch (e) {
-        set({ toast: `Could not fork: ${errorMessage(e)}` })
-      }
-    })
-  },
-
   /** Replaces only the process: a new session for an unresponsive tool would cut off the context */
   async restartSession(sessionId) {
     const platform = get().platform
-    // A second press would kill the process just brought up. One `resuming` lock with `wake` and `fork`: all three say
+    // A second press would kill the process just brought up. One `resuming` lock with `wake`: both say
     // the process is being replaced, so no button looks free while another is mid-flight.
     if (!platform || get().resuming[sessionId]) return false
     set((s) => {

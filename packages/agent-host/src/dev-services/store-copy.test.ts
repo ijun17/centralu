@@ -14,6 +14,7 @@ import { Store, StoreTooNewError } from './store.js'
 import type { MigrationStep } from './store/migrations/context.js'
 import type { StoreWork } from '@cc/protocol'
 import { SLOW } from '../../../../tooling/test-timing.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 const { files, paths, processes, env } = realOs()
 const { join } = paths.path
@@ -543,7 +544,7 @@ describe('the copy’s name reaches the disk', () => {
 })
 
 /** The 14 days the owner decided on #2304, written out here so a change to the constant fails this file */
-const COPY_KEPT_MS = 14 * 24 * 60 * 60 * 1000
+const COPY_KEPT_MS = 14 * DAY_MS
 
 describe('a copy is kept for 14 days, whatever comes after it', () => {
   /** A store the next build copied and closed, and when the copy was written, by the file's own time */

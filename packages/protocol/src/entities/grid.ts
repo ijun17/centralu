@@ -29,3 +29,9 @@ export const GridPanel = z.discriminatedUnion('kind', [
   }),
 ])
 export type GridPanel = z.infer<typeof GridPanel>
+
+/** A handoff's successor takes its original's panel (#78): the grid with `to` where `from` stood, or null when `from` has none */
+export function gridWithSuccessor(panels: readonly GridPanel[], from: string, to: string): GridPanel[] | null {
+  if (!panels.some((p) => p.kind === 'session' && p.sessionId === from)) return null
+  return panels.map((p): GridPanel => (p.kind === 'session' && p.sessionId === from ? { kind: 'session', sessionId: to } : p))
+}

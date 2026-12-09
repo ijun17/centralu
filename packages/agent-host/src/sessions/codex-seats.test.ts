@@ -6,15 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { CodexAdapter } from '../adapters/codex/index.js'
-import { ExternalApps } from '../apps/external/runtime.js'
+import { ExternalApps } from '../apps/apps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
-import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
+import { testHost, type TestHost } from '../test-host.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../adapters/contract/system-prompt.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
 
 /**
- * A Codex session through the real manager and the real adapter, with only the app-server faked, and faked the way
+ * A Codex session through a whole host and the real adapter, with only the app-server faked, and faked the way
  * codex-cli 0.160.0 behaves where it matters here (measured, `scripts/probe-codex-mcp-instructions.mts`, 2026-10-12):
  *
  *   - `thread/start` names a thread, but nothing is written to resume until the thread's first turn: `thread/resume`
@@ -65,7 +66,7 @@ let root = ''
 let repo = ''
 let store: Store
 let rt: ExternalApps
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 
@@ -80,19 +81,19 @@ beforeEach(async () => {
   mkdirSync(dataRoot)
   execFileSync('git', ['init', '-q', '-b', 'main', repo], { cwd: root })
   store = new Store()
-  const codex: AgentAdapter = new CodexAdapter()
-  // The conversation list is Codex's own store; without it the manager does not block a wake (externalIndexOf)
+  const codex: AgentAdapter = new CodexAdapter({ git: NO_GIT })
+  // The conversation list is Codex's own store; without it the sessions module does not block a wake (externalIndexOf)
   codex.listExternalSessions = undefined
   codex.readExternalHistory = undefined
   codex.detect = async () => ({ tool: 'codex', installed: true, loggedIn: true, detail: 'test' })
   const adapters = new Map<ToolName, AgentAdapter>([['codex', codex]])
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], builderBusy: (ref) => mgr.appSessions.builderBusy(ref) })
+  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   rt.refresh()
-  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   // Where an app made without a project goes (#1141): this test's ~/Centralu
-  mgr.projectCreation.useProjectsHome(() => join(root, 'Centralu'))
-  mgr.prLookup = async () => null
-  mgr.apps.useExternalApps(rt)
+  mgr.projects.creation.home.set(() => join(root, 'Centralu'))
+  mgr.merges.prLookup = async () => null
+  mgr.apps.attachRuntime(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   projectId = (await trustedProject(rpc, repo)).id
   store.projects.setProjectDefaultTool(projectId, 'codex')
@@ -144,14 +145,9 @@ describe("a Codex session gets the one system prompt in the thread's developer i
 
   it("the Assistant: the shared lines, then its role's", async () => {
     mgr.assistantSlot.configureAssistant('codex')
-    const o = await mgr.assistant()
+    const o = await mgr.assistantSlot.assistant()
     await mgr.processes.resumeSession(o.id)
     expect(developerInstructions()).toBe(`${SHARED_PROMPT}\n\n${ASSISTANT_PROMPT}`)
-  })
-
-  it("an app's building session: the shared lines alone, as any session (the building rules are the app guide's)", async () => {
-    await rpc('apps.create', { projectId: null, id: 'timer', name: 'Timer', tool: 'codex' })
-    expect(developerInstructions()).toBe(SHARED_PROMPT)
   })
 
   it('an ordinary session: the shared lines alone, since it has no role', async () => {

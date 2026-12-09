@@ -1,15 +1,15 @@
 import { isAssistantKind } from '@cc/protocol'
 import type { SessionInfo } from '@cc/protocol'
 import type { Store } from '../dev-services/store.js'
-import { liveHeirOf } from './handoff-heirs.js'
 import type { SessionTexts } from './session-texts.js'
+import type { SessionCore } from './session-core.js'
 
 /**
  * What to add to a "not a session" refusal for an id that is no live session (`StaleId`): the archived row, the live heir of a
- * handoff (`liveHeirOf`) and live sessions of its project with its name, so the caller can retry at once; nothing is done to one
+ * handoff (`HandoffMarkers.liveHeir`) and live sessions of its project with its name, so the caller can retry at once; nothing is done to one
  */
 export function staleSessionHint(
-  host: { store: Store; meta: ReadonlyMap<string, SessionInfo>; sessionTexts: Pick<SessionTexts, 'staleId'> },
+  host: { store: Store; meta: SessionCore['meta']; sessionTexts: Pick<SessionTexts, 'staleId'> },
   id: string,
   /** The sessions this caller may name: the ones its tools would accept */
   visible: (s: SessionInfo) => boolean,
@@ -26,7 +26,7 @@ export function staleSessionHint(
   // An id out of the caller's view is answered as one nobody had: neither its archived row nor the heir that took over from it
   if (!readsArchived(id)) return ''
   const trashed = host.store.trash.trashedSession(id)
-  const heirId = liveHeirOf(host.store, id, (h) => {
+  const heirId = host.store.handoffs.liveHeir(id, (h) => {
     const s = host.meta.get(h)
     return !!s && !isAssistantKind(s.kind) && visible(s)
   })

@@ -1,7 +1,136 @@
 /** Forbids circular dependencies, plus a second line of defense for the layer rules (docs/architecture.md §6). */
+const { readdirSync } = require('node:fs')
+const { join } = require('node:path')
+const { HOST, MAP, isHostCode, isTest } = require('./modules.js')
+
+const TEST = '\\.test(-helpers)?\\.[cm]?tsx?$'
+/**
+ * The app rules below are keyed to where the files are going (M11 moves the session side of apps into apps/): the contract,
+ * the external app runtime's folder, and the layers that call them, among them the session side of apps by its file names
+ * at its home in apps/, so a file keeps its verdict before and after its move
+ */
+const APP_CONTRACT = '^packages/agent-host/src/apps/contract(\\.test)?\\.ts$'
+const APP_RUNTIME = '^packages/agent-host/src/apps/external/'
+// One pattern, not a list: tooling/module-move.ts judges each pattern of a rule on its own
+const APP_CALLERS =
+  '^packages/agent-host/src/((rpc/)?(sessions|dev-services|adapters|projects|mail|machines|preferences|updates|usage|terminal)/|apps/(app-access|app-call-bounds|app-lookup|app-results|app-sessions|app-upkeep-flow|linked-session-apps|session-apps)(\\.test|\\.test-helpers)?\\.ts$)'
+/**
+ * The host's dev tools: they never ship (the bundle is built from src/main.ts and copies only files of src/), so they may
+ * take a module's inner files, as e2e, which is not cruised at all, does
+ */
+const DEV_TOOLS = '^packages/agent-host/scripts/'
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** One pattern for exactly these paths, grouped by folder (one long alternation makes the cruise three times slower) */
+function exactly(paths) {
+  const byFolder = new Map()
+  for (const p of paths) {
+    const cut = p.lastIndexOf('/') + 1
+    byFolder.set(p.slice(0, cut), [...(byFolder.get(p.slice(0, cut)) ?? []), p.slice(cut)])
+  }
+  return `^(?:${[...byFolder].map(([folder, names]) => `${escape(folder)}(?:${names.map(escape).join('|')})`).join('|')})$`
+}
+
+/** The host's code files, from the repository root, as dependency-cruiser names them */
+function hostFiles() {
+  const root = join(__dirname, '..')
+  return ['src', 'app-runtime/src'].flatMap((dir) =>
+    readdirSync(join(root, HOST, dir), { recursive: true }).map((f) => `${HOST}${dir}/${String(f).replaceAll('\\', '/')}`).filter(isHostCode),
+  )
+}
+
+/**
+ * The module rules (docs/architecture.md §2), made from a module map and the files it places. Each is a warning until its
+ * module is on the map's `strict` list (front door, siblings, store) or `blind` list (a base module's reach up).
+ */
+function moduleRules(map, files) {
+  const own = new Map()
+  for (const f of files) {
+    const id = map.moduleOf(f)
+    if (id) own.set(id, [...(own.get(id) ?? []), f])
+  }
+  const filesOf = (id) => own.get(id) ?? []
+  const within = (id) => map.modules.filter((m) => m.id === id || m.id.startsWith(`${id}/`)).flatMap((m) => filesOf(m.id))
+  const severity = (listed) => (listed ? 'error' : 'warn')
+  const up = map.modules.filter((m) => !m.base).flatMap((m) => filesOf(m.id).filter((f) => !isTest(f)))
+  const rules = []
+  for (const m of map.modules.filter((x) => filesOf(x.id).length > 0)) {
+    const strict = severity(map.strict.includes(m.id))
+    if (!m.open) {
+      const inside = exactly(within(m.id))
+      const doors = m.testDoor
+        ? [[map.doorOf(m.id), { pathNot: [inside, TEST, DEV_TOOLS] }], [map.doorOf(m.id, true), { path: TEST, pathNot: [inside, DEV_TOOLS] }]]
+        : [[map.doorOf(m.id), { pathNot: [inside, DEV_TOOLS] }]]
+      for (const [door, from] of doors) {
+        rules.push({
+          name: 'module-front-door',
+          comment: `Another module takes ${m.id} through its front door only: its port.ts and index.ts.`,
+          severity: strict,
+          from,
+          to: { path: exactly(filesOf(m.id)), ...(door.length > 0 ? { pathNot: exactly(door) } : {}) },
+        })
+      }
+    }
+    const parent = map.parentOf(m.id)
+    const siblings = map.modules.filter((x) => x.id !== m.id && parent !== null && map.parentOf(x.id) === parent).flatMap((x) => within(x.id))
+    if (siblings.length > 0) {
+      rules.push({ name: 'sub-module-siblings', comment: `A sibling reaches ${m.id} through ${parent} only.`, severity: strict, from: { path: exactly(siblings) }, to: { path: exactly(filesOf(m.id)) } })
+    }
+    if (!m.base && m.id !== 'assembly') {
+      rules.push({
+        name: 'store-through-repositories',
+        comment: `${m.id} takes the store as the interfaces it is handed (types), never its code.`,
+        severity: strict,
+        from: { path: exactly(within(m.id)), pathNot: TEST },
+        to: { path: exactly(filesOf('base/store')), dependencyTypesNot: ['type-only'] },
+      })
+    }
+    if (m.base) {
+      rules.push({
+        name: m.id === 'base/store' ? 'store-blind-to-modules' : 'base-blind-to-modules',
+        comment: `${m.id} is a base layer: it takes no module above it.`,
+        severity: severity(map.blind.includes(m.id)),
+        from: { path: exactly(filesOf(m.id)), pathNot: TEST },
+        to: { path: exactly(up) },
+      })
+    }
+  }
+  return rules
+}
+
+/**
+ * Cycles between files. Each module's port.ts is a node of its own (docs/architecture.md §2), so a cycle through one is
+ * skipped; one whose imports are all values runs when its files load, and is refused through a port too. The cruiser judges a
+ * cycle's steps one condition at a time, so the skip cannot ask that the step into the port be the type-only one: a cycle
+ * through a port with any type-only step is skipped (dependency-cruiser.test.ts holds the three cases)
+ */
+function noCircular(map) {
+  const ports = exactly(map.modules.filter((m) => m.home && !m.open).map((m) => map.doorOf(m.id)[0]))
+  return [
+    { name: 'no-circular', severity: 'error', from: {}, to: { circular: true, viaOnly: { pathNot: ports } } },
+    { name: 'no-circular', severity: 'error', from: {}, to: { circular: true, via: { path: ports }, viaOnly: { dependencyTypesNot: ['type-only'] } } },
+  ]
+}
+
+/**
+ * sessions/remote reaches the links through their port only (links/link-port.ts): an act through the router's rewrite, a read
+ * in a machine's terms. Its declaration names a route (links/routes.ts), as every module's does
+ */
+function remoteThroughLinkPort(map, files) {
+  const of = (id) => files.filter((f) => map.moduleOf(f) === id)
+  return {
+    name: 'remote-through-link-port',
+    comment: 'sessions/remote takes the links through links/link-port.ts only.',
+    severity: 'error',
+    from: { path: exactly(of('sessions/remote')), pathNot: TEST },
+    to: { path: exactly(of('base/link')), pathNot: exactly([`${HOST}src/links/link-port.ts`, `${HOST}src/links/routes.ts`]) },
+  }
+}
+
 module.exports = {
   forbidden: [
-    { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
+    ...moduleRules(MAP, hostFiles()),
+    remoteThroughLinkPort(MAP, hostFiles()),
+    ...noCircular(MAP),
     {
       name: 'no-orphans',
       comment: 'A file nobody uses gets deleted. The only exception is something used in a way other than an import.',
@@ -20,7 +149,7 @@ module.exports = {
           // template's runtime/mcp-app.js (build-app-runtime.mjs).
           'agent-host/app-runtime/src/view\\.mjs$',
           // Files in the app template are used **by being copied into an app folder**
-          // (scaffold.ts). Nothing imports them from inside the template itself.
+          // (app-template.test-helpers.ts in tests). Nothing imports them from inside the template itself.
           'agent-host/app-template/',
           // Shared by test files only, which this cruise leaves out (doNotFollow below); one with no imports of its own
           // looks unused from here
@@ -39,12 +168,10 @@ module.exports = {
       name: 'host-app-guest-pass',
       comment: 'The host app contract does not lean on the layers that call it (#81, #97).',
       severity: 'error',
-      // The exception where contract.ts borrowed types from the Assistant disappeared in
-      // #97 — those types are now defined by contract.ts, and the Assistant takes them from
-      // there instead. The built-in apps this rule was written for (control) are gone too; the
-      // contract it still guards is the one the adapters and the runtime share.
-      from: { path: '^packages/agent-host/src/apps/', pathNot: ['^packages/agent-host/src/apps/external/'] },
-      to: { path: '^packages/agent-host/src/(sessions|dev-services|adapters)/' },
+      // A layer's RPC declarations are that layer's, in rpc/ or at its module's home. Except the tool contract, which the adapters own
+      // and the app contract names (adapters/contract/tool-contract.ts)
+      from: { path: APP_CONTRACT },
+      to: { path: APP_CALLERS, pathNot: '^packages/agent-host/src/adapters/contract/tool-contract\\.ts$' },
     },
     /*
      * The external app runtime (M4 A) is not a guest but **the layer that carries guests**, so
@@ -67,23 +194,20 @@ module.exports = {
       name: 'host-app-runtime-physics-only',
       comment: 'All the external app runtime can take from the core is the named physical modules (M4 A).',
       severity: 'error',
-      from: { path: '^packages/agent-host/src/apps/external/' },
+      from: { path: APP_RUNTIME },
       to: {
-        path: '^packages/agent-host/src/(sessions|dev-services|adapters)/',
+        path: APP_CALLERS,
         pathNot: ['^packages/agent-host/src/dev-services/(watch|path-guard|kill-tree|grouped-child|data-folder)\\.ts$'],
       },
     },
     {
       name: 'host-core-blind-to-apps',
-      comment: 'All the host core can take from apps is the contract and the external app runtime\'s door (#81, M4 A).',
+      comment: 'Nothing outside apps reaches the external app runtime (#81, M4 A).',
       severity: 'error',
-      from: { path: '^packages/agent-host/src', pathNot: ['^packages/agent-host/src/apps/'] },
-      // external/runtime.ts is the **one and only door** the external app runtime opens into
-      // the core — discovery, processes and brokering behind it are unknown to the core.
-      to: {
-        path: '^packages/agent-host/src/apps/',
-        pathNot: ['^packages/agent-host/src/apps/contract\\.ts$', '^packages/agent-host/src/apps/external/runtime\\.ts$'],
-      },
+      // Discovery, processes and brokering are unknown to the rest of the host: it takes the runtime, and the contract, through
+      // apps' front door (module-front-door), which apps/port.ts and apps/index.ts open onto apps/external/runtime.ts
+      from: { path: '^packages/agent-host/src', pathNot: ['^packages/agent-host/src/apps/', TEST] },
+      to: { path: APP_RUNTIME },
     },
     {
       name: 'core-no-io',
@@ -124,8 +248,29 @@ module.exports = {
       name: 'no-test-helpers-in-shipped-code',
       comment: 'A *.test-helpers file is for tests; shipped code that imports one carries its imports (the whole protocol, for one) into the bundle (#1648).',
       severity: 'error',
-      from: { path: '^(packages|apps)/', pathNot: ['\.test-helpers\.tsx?$'] },
+      from: { path: '^(packages|apps)/', pathNot: [TEST] },
       to: { path: '\.test-helpers\.tsx?$' },
+    },
+    {
+      name: 'design-gallery-stays-out',
+      comment: 'The design gallery (/design.html: apps/web/src/design and the *.gallery.tsx entries beside the components) is dev only: the product imports none of it, so none of it reaches a build.',
+      severity: 'error',
+      from: { path: '^(packages|apps)/', pathNot: ['^apps/web/src/design/', '\\.gallery\\.tsx$'] },
+      to: { path: ['^apps/web/src/design/', '\\.gallery\\.tsx$'] },
+    },
+    {
+      name: 'gallery-entries-take-the-gallery-only',
+      comment: 'A *.gallery.tsx entry takes its component and the gallery (apps/web/src/design) and nothing else of an app.',
+      severity: 'error',
+      from: { path: '\\.gallery\\.tsx$' },
+      to: { path: '^apps/', pathNot: ['^apps/web/src/design/'] },
+    },
+    {
+      name: 'inbox-shows-a-conversation-through-session-pane',
+      comment: 'The Inbox shows a conversation through SessionPane (features/session/SessionView.tsx) only: taking the stream, its rows or the composer directly would grow a second copy of the conversation screen.',
+      severity: 'error',
+      from: { path: '^packages/ui/src/features/inbox/' },
+      to: { path: '^packages/ui/src/features/session/(chat-stream/|chat-rows/|Composer)' },
     },
     {
       name: 'common-is-leaf',
@@ -149,8 +294,8 @@ module.exports = {
     exclude: {
       // app-template/runtime: a minified build artifact with nothing worth reading
       // (scripts/build-app-runtime.mjs). content-verify: a Rust crate whose only scripts are
-      // signed test fixtures, read as bytes.
-      path: '(spike|dist|node_modules|src-tauri/(target|gen|resources)|desktop/content-verify|adapters/codex/generated|app-template/runtime|\\.test\\.tsx?$)',
+      // signed test fixtures, read as bytes. The host's tests are read: they keep to the module rules as its code does.
+      path: '(spike|dist|node_modules|src-tauri/(target|gen|resources)|desktop/content-verify|adapters/codex/generated|app-template/runtime|(?<!^packages/agent-host/.*)\\.test\\.tsx?$)',
     },
     tsConfig: { fileName: 'tsconfig.json' },
     /*
@@ -163,3 +308,7 @@ module.exports = {
     enhancedResolveOptions: { exportsFields: ['exports'], conditionNames: ['import', 'require', 'node', 'default'] },
   },
 }
+// For the rules' tests, out of the copy dependency-cruiser clones (a function cannot be cloned)
+Object.defineProperty(module.exports, 'moduleRules', { value: moduleRules, enumerable: false })
+Object.defineProperty(module.exports, 'remoteThroughLinkPort', { value: remoteThroughLinkPort, enumerable: false })
+Object.defineProperty(module.exports, 'noCircular', { value: noCircular, enumerable: false })

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { MACHINE_ID_RE } from '@cc/protocol'
-import { ROLE_WORDS } from '../mail/address.js'
+import { ROLE_WORDS } from '../kernel/address.js'
 
 /**
  * Machine-qualified ids (remote mode as linked hosts, docs/plans/remote-hub.md §3.3). A hub shows a linked machine's ids to its

@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { BackgroundTask, NormalizedEvent } from '@cc/protocol'
 import type { AgentAdapter, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { hostBusy } from '../idle.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
- * The manager keeps each session's background work (#290): the live set the adapter reports, the ended tasks it
+ * The sessions module keeps each session's background work (#290): the live set the adapter reports, the ended tasks it
  * keeps listed, the stop and clear requests, and the idle check #297 builds on.
  */
 
@@ -47,16 +47,16 @@ const agent = (id: string, extra: Partial<BackgroundTask> = {}): BackgroundTask 
 async function setup(opts: { reports?: boolean; stoppable?: boolean } = {}) {
   const handles: Fake[] = []
   const events: NormalizedEvent[] = []
-  const mgr = new HostSessionManager(new Store(), new Map([['claude', fakeAdapter(handles, opts)]]), (e) => events.push(e))
+  const mgr = testHost(new Store(), new Map([['claude', fakeAdapter(handles, opts)]]), (e) => events.push(e))
   const project = await trustedProject(mgr, process.cwd())
-  const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
-  const info = () => mgr.listSessions().find((s) => s.id === session.id)!
+  const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
+  const info = () => mgr.table.listSessions().find((s) => s.id === session.id)!
   const tasks = (live: BackgroundTask[], ended?: BackgroundTask[], h = handles.at(-1)!) =>
     h.emit({ type: 'background_tasks', sessionId: session.id, live, ...(ended ? { ended } : {}) })
   return { mgr, session, handles, events, info, tasks }
 }
 
-describe('a session\'s background tasks in the manager (#290)', () => {
+describe('a session\'s background tasks in the sessions module (#290)', () => {
   it('keeps the live set the adapter reports, replaced each time, and the ended tasks with their status', async () => {
     const { info, tasks } = await setup()
     tasks([agent('a'), agent('b')])
@@ -142,22 +142,22 @@ describe('whether a session is idle (#290, for #297)', () => {
   })
 
   /*
-   * The host-wide rule the keeper's idle exit and #352's automatic apply read, fed the manager's own list as main.ts
+   * The host-wide rule the keeper's idle exit and #352's automatic apply read, fed the sessions module's own list as the assembly
    * feeds it: a finished turn is not busy, a waiting question or a running background task is.
    */
-  it('the host idle rule over the manager’s list: a finished turn is idle, a waiting question or background work is not', async () => {
+  it('the host idle rule over the sessions module’s list: a finished turn is idle, a waiting question or background work is not', async () => {
     const { mgr, session, handles, tasks } = await setup()
     const h = handles[0]!
-    const busy = () => hostBusy({ sessions: mgr.listSessions(), terminals: 0, commandRuns: 0 })
+    const busy = () => hostBusy({ sessions: mgr.table.listSessions(), terminals: 0, commandRuns: 0 })
     h.emit({ type: 'state_change', sessionId: session.id, state: 'working' })
     expect(busy()).toBe(true)
     h.emit({ type: 'turn_complete', sessionId: session.id })
-    expect(mgr.listSessions()[0]!.state).toBe('waiting_input')
+    expect(mgr.table.listSessions()[0]!.state).toBe('waiting_input')
     expect(busy()).toBe(false)
     // A question comes inside a turn; answered, the turn goes on (waiting_approval → working) until it ends (#428)
     h.emit({ type: 'state_change', sessionId: session.id, state: 'working' })
     h.emit({ type: 'question_request', sessionId: session.id, requestId: 'q2', questions: [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }] })
-    expect(mgr.listSessions()[0]!.state).toBe('waiting_approval')
+    expect(mgr.table.listSessions()[0]!.state).toBe('waiting_approval')
     expect(busy()).toBe(true)
     h.emit({ type: 'question_resolved', sessionId: session.id, requestId: 'q2' })
     expect(busy()).toBe(true)

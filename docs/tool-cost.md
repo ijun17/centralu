@@ -38,7 +38,7 @@ pnpm measure:tools --compare before.json after.json
 | `--prompts` | `scripts/measure-tools/prompts.json` | The fixed prompt set |
 | `--out` | a file in the system temp folder | Where the JSON goes (meta, summary, and the raw records) |
 | `--keep` | off | Keep the scratch folder (projects, data folder, `host.log`) |
-| `--kinds` | `none,session,assistant,builder` | The session kinds the resident phase starts |
+| `--kinds` | `none,session,assistant` | The session kinds the resident phase starts |
 | `--only` | every prompt | Run only these prompt ids of the set |
 
 A prompt file may set `preset` (the permission preset of every selection session) and, per assistant
@@ -46,8 +46,8 @@ prompt, `fresh` (a new Assistant every repetition, and what the run made is remo
 sessions, apps, proposals). The rare-commands sets of §9 did both.
 
 What a run starts: per CLI, one host on a fresh temporary data folder (`CC_DATA_DIR` and `--db` both
-inside it, never `~/.centralu`), two trusted scratch git projects, `website` and `ops`, and in `ops` a
-counter app (the runtime's test fixture) shared with other projects. Live runs use the person's own CLI
+inside it, never `~/.centralu`), two trusted scratch git projects, `website` and `ops`, and `ops` itself a
+counter app (its root app, the runtime's test fixture), which a `website` session reaches with no card. Live runs use the person's own CLI
 logins, as every earlier probe did. A live run asks for nothing to be carried out beyond a tool call:
 selection turns decline consent cards and approvals, so a `sessions` start in the other project starts no session.
 
@@ -84,7 +84,7 @@ key (dry); nothing about them is written down. Three things the recorder changes
   varies run to run, and they moved #320's baseline by a hundred tokens.
 
 **Centralu's own tokens** (Claude, live). A directing seat runs on another system prompt than an
-ordinary session (the Assistant on Claude Code's preset with its role, the builder with its role), so
+ordinary session (the Assistant on Claude Code's preset with its role), so
 the difference from a session with no tools mixes the two. The recorder therefore counts each session's
 first request twice with `count_tokens`, which costs nothing: as sent, and with every trace of Centralu
 taken out (its definitions, its names in the deferred list, its lines of the system prompt). The difference is
@@ -215,7 +215,7 @@ Over the scripted session Claude's request grew from 16,467 to 19,094 tokens, Co
 
 - `tools/runner.test.ts`: each role's generated definitions plus its prompt lines (`residentCost` in
   `tools/tool-cost.ts`) stay within `RESIDENT_BUDGET_CHARS` (§17), and no definition carries a `$schema` line.
-- `tools/agent-text.test.ts`: on every tool, with the capabilities its adapter declares, the text the measure counts
+- `adapters/contract/agent-text.test.ts`: on every tool, with the capabilities its adapter declares, the text the measure counts
   is the one that tool's transport sends.
 - `adapters/claude/tool-prefix.test.ts`: the resident tool prefix of a Claude session, read the way the
   CLI reads it (`tools/list` on every server, the tools marked `anthropic/alwaysLoad`), is byte-identical
@@ -876,7 +876,7 @@ Since #1141 the Assistant was given the root app of every trusted project as its
 grew with each project the person trusted, whether it called the app or not. Measured without a model
 (`sessions/assistant-app-cost.test.ts`): the Assistant's served list, Centralu's definitions plus every attached
 app's tools as `mcp__<server>__<tool>` with description and schema (`definitionChars`), in the default `commands` tier.
-Each root app is the one `create_app` makes: `show` and `increment` for the agent (`reset` is the screen's alone), and
+Each root app is the template's: `show` and `increment` for the agent (`reset` is the screen's alone), and
 the host's `run_status`, about 793 characters per app. On Claude app tools wait behind tool search, so only their names
 ride in a request; Codex loads them.
 
@@ -913,7 +913,7 @@ command before answering without it, on Claude and on Codex; the instructions' l
 ## 13. The mailbox's tool (#1347, slice 2)
 
 `mail` is one tool with an action (`inbox`, `read`, `handled`, `send`, `reply`, `update`, `close`; docs/plans/mailbox.md
-§9.3), an ordinary session's and the Assistant's: a coordinator, a builder and an app's agent are not parties of the mailbox. The
+§9.3), an ordinary session's and the Assistant's: a coordinator and an app's agent are not parties of the mailbox. The
 assistant (slice 3) reaches it as a **rare command** behind `centralu_run` in the `commands` tier, so its resident cost does not
 change (the command list grows by the name `mail`); the wake it gets names `centralu_run(command="mail", args={action: "read", thread: …})`,
 the form a bare call would be refused in (#850). Its definition is 776 characters
@@ -1047,7 +1047,7 @@ no description picks `maxChars` by itself when a note says a read stopped early.
 ## 15. compact_self (#1451, `then` #2024)
 
 `compact_self({ focus?, then? })` asks Centralu to compact the calling session when its turn ends (docs/agent-host/context-compaction.md "Compacting at a break"). An
-ordinary session's and the Assistant's; a coordinator and a builder do not have it. It is **loaded** on Claude, not deferred: its description is the
+ordinary session's and the Assistant's; a coordinator does not have it. It is **loaded** on Claude, not deferred: its description is the
 instruction on when to use it (work finished and reported; before waiting over a few minutes on a child, CI or the person; switching to an
 unrelated task), and a deferred tool is not read until something searches for it. Counted from the definition: 453 characters
 (`COMPACT_BUDGET_CHARS` 460), which raises the reader seat's Claude resident ceiling 2,850 → 3,310, its Codex ceiling by the same, and the

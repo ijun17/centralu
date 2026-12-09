@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
-import { isObj, type Obj } from '../../json-value.js'
-import { parseJson } from './json.js'
+import { isObj, type Obj } from '../../kernel/json-value.js'
+import { parseJson } from '../../kernel/json.js'
 
 /**
  * The settings one session keeps, as a condition on `app_settings` with `@sessionId` bound: every key of the shape
@@ -99,7 +99,9 @@ export function listSetting(
  * is missing, and writes both: an old key it left would bring back what this build deletes, after a second rollback.
  */
 /** The tool the Assistant runs on, and the default of an app's agent with no project (`ToolRegistry.defaultToolFor`) */
-export const ASSISTANT_TOOL_KEY = 'assistant_tool'
+const ASSISTANT_TOOL_KEY = 'assistant_tool'
+/** The hub's children on linked machines (sessions/remote/remote-agents.ts): one app setting, so an older build leaves it alone */
+const REMOTE_AGENTS_KEY = 'remote_agents'
 
 const OLD_SETTING_KEYS: ReadonlyMap<string, string> = new Map([
   [ASSISTANT_TOOL_KEY, 'orchestrator_tool'],
@@ -176,6 +178,34 @@ export class SettingsRecords {
 
   setAppSetting(key: string, value: string): void {
     this.db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, value)
+  }
+
+  /** A setting that is on or off, as more than one build reads and rewrites it (`flagSetting`) */
+  flag(key: string, byDefault: boolean): { read(): boolean; write(on: boolean): void } {
+    return flagSetting(this, key, byDefault)
+  }
+
+  /** A list of objects kept in one row, as more than one build reads and rewrites it (`listSetting`) */
+  list<T extends object>(key: string, has: (x: Obj) => boolean): { read(): T[]; write(items: readonly T[]): void } {
+    return listSetting<T>(this, key, has)
+  }
+
+  /** The tool the Assistant runs on, as the person chose it; null when never chosen */
+  assistantTool(): string | null {
+    return this.appSetting(ASSISTANT_TOOL_KEY)
+  }
+
+  setAssistantTool(tool: string): void {
+    this.setAppSetting(ASSISTANT_TOOL_KEY, tool)
+  }
+
+  /** The hub's record of its children on linked machines, as JSON; null when there is none */
+  remoteAgents(): string | null {
+    return this.appSetting(REMOTE_AGENTS_KEY)
+  }
+
+  setRemoteAgents(list: readonly object[]): void {
+    this.setAppSetting(REMOTE_AGENTS_KEY, JSON.stringify(list))
   }
 
   /**

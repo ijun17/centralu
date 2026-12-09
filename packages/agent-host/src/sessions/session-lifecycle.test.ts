@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -96,7 +96,7 @@ class Adapter implements AgentAdapter {
 let store: Store
 let claude: Adapter
 let codex: Adapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -106,7 +106,7 @@ beforeEach(() => {
   codex = new Adapter('codex')
   events = []
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]])
-  mgr = new HostSessionManager(store, adapters, (e) => events.push(e))
+  mgr = testHost(store, adapters, (e) => events.push(e))
   rpc = createRpcHandler(mgr, adapters)
 })
 
@@ -118,7 +118,7 @@ async function newSession(preset: 'ask' | 'auto' = 'ask'): Promise<string> {
   return s.id
 }
 
-/** Spins the event loop until the condition holds — waits for the manager's await chain to reach the fake adapter */
+/** Spins the event loop until the condition holds — waits for the sessions module's await chain to reach the fake adapter */
 async function until(ok: () => boolean): Promise<void> {
   for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 1))
   expect(ok()).toBe(true)
@@ -135,11 +135,11 @@ describe('a process that goes while its session is idle (#1397)', () => {
     const before = events.length
     gone.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
     expect(gone.disposed).toBe(true)
-    expect(mgr.isLive(id)).toBe(false)
+    expect(mgr.table.isLive(id)).toBe(false)
     const after = events.slice(before)
     expect(after).toContainEqual({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
     expect(after.some((e) => e.type === 'error')).toBe(false)
-    const s = mgr.listSessions().find((x) => x.id === id)!
+    const s = mgr.table.listSessions().find((x) => x.id === id)!
     expect(s.state).not.toBe('error')
     expect(s.interruption ?? null).toBeNull()
   })
@@ -150,9 +150,9 @@ describe('a process that goes while its session is idle (#1397)', () => {
     const gone = claude.last
     gone.emit({ type: 'turn_complete', sessionId: id })
     gone.emit({ type: 'state_change', sessionId: id, state: 'working' })
-    expect(mgr.listSessions().find((x) => x.id === id)!.state).toBe('working')
+    expect(mgr.table.listSessions().find((x) => x.id === id)!.state).toBe('working')
     gone.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
-    expect(mgr.listSessions().find((x) => x.id === id)!.state).toBe('waiting_input')
+    expect(mgr.table.listSessions().find((x) => x.id === id)!.state).toBe('waiting_input')
     expect(events.at(-1)).toEqual({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
   })
 
@@ -161,18 +161,18 @@ describe('a process that goes while its session is idle (#1397)', () => {
     const id = await newSession()
     const gone = claude.last
     gone.emit({ type: 'turn_complete', sessionId: id })
-    const answer = mgr.hostCards.askHost(id, { kind: 'project_access', from: { id: 'p1', name: 'One' }, to: { id: 'p2', name: 'Two', trusted: true }, text: 'One asks Two' }, undefined, { requestId: 'xp-1' })
-    expect(mgr.listSessions().find((x) => x.id === id)).toMatchObject({ state: 'waiting_approval', pendingApproval: { requestId: 'xp-1' } })
+    const answer = mgr.cards.hostCards.askHost(id, { kind: 'other', raw: 'One asks Two' }, undefined, { requestId: 'xp-1' })
+    expect(mgr.table.listSessions().find((x) => x.id === id)).toMatchObject({ state: 'waiting_approval', pendingApproval: { requestId: 'xp-1' } })
     const before = events.length
     gone.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
-    expect(mgr.isLive(id)).toBe(false)
+    expect(mgr.table.isLive(id)).toBe(false)
     // Nothing but the sleep: no turn ended, and the card was not taken down and raised again
     expect(events.slice(before)).toEqual([{ type: 'session_live', sessionId: id, live: false, reason: 'asleep' }])
-    expect(mgr.listSessions().find((x) => x.id === id)).toMatchObject({ state: 'waiting_approval', pendingApproval: { requestId: 'xp-1' } })
+    expect(mgr.table.listSessions().find((x) => x.id === id)).toMatchObject({ state: 'waiting_approval', pendingApproval: { requestId: 'xp-1' } })
     await rpc('agents.respondApproval', { sessionId: id, requestId: 'xp-1', decision: 'allow' })
     expect(await answer).toBe('allow')
     // Back to the rest it was raised from
-    expect(mgr.listSessions().find((x) => x.id === id)!.state).toBe('idle')
+    expect(mgr.table.listSessions().find((x) => x.id === id)!.state).toBe('idle')
   })
 
   it('resumes the conversation on the next message: a new process is started for the same thread', async () => {
@@ -181,7 +181,7 @@ describe('a process that goes while its session is idle (#1397)', () => {
     gone.externalId = 'thread-1'
     gone.emit({ type: 'turn_complete', sessionId: id })
     gone.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
-    expect(mgr.isLive(id)).toBe(false)
+    expect(mgr.table.isLive(id)).toBe(false)
     const started = claude.created.length
     await rpc('agents.send', { sessionId: id, text: 'carry on' })
     await until(() => claude.created.length === started + 1)
@@ -189,7 +189,7 @@ describe('a process that goes while its session is idle (#1397)', () => {
     expect(claude.last.sessionId).toBe(id)
     // The same conversation: the new process is asked to resume the thread the old one held
     expect(claude.asked.at(-1)?.resumeExternalId).toBe('thread-1')
-    expect(mgr.isLive(id)).toBe(true)
+    expect(mgr.table.isLive(id)).toBe(true)
     await until(() => claude.last.sent.some((t) => t.includes('carry on')))
     expect(events.some((e) => e.type === 'error')).toBe(false)
   })
@@ -202,7 +202,7 @@ describe('a process that goes while its session is idle (#1397)', () => {
     expect(fresh).not.toBe(old)
     old.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
     expect(fresh.disposed).toBe(false)
-    expect(mgr.isLive(id)).toBe(true)
+    expect(mgr.table.isLive(id)).toBe(true)
   })
 })
 
@@ -230,7 +230,7 @@ describe('a swapped-out process speaking late (#157)', () => {
     })
 
     expect(fresh.disposed).toBe(false)
-    expect(mgr.isLive(id)).toBe(true)
+    expect(mgr.table.isLive(id)).toBe(true)
     expect(events.some((e) => e.type === 'error' && e.error.code === 'adapter_crashed')).toBe(false)
     expect(events.some((e) => e.type === 'turn_complete')).toBe(false)
     expect(texts(id).some((t) => t.includes('late text from the old process'))).toBe(false)
@@ -238,24 +238,24 @@ describe('a swapped-out process speaking late (#157)', () => {
     // The new handle's own crash is still handled the same way as before — the guard did not block the crash branch entirely
     fresh.emit({ type: 'error', sessionId: id, error: { code: 'adapter_crashed', message: 'gone', retryable: true } })
     expect(fresh.disposed).toBe(true)
-    expect(mgr.isLive(id)).toBe(false)
+    expect(mgr.table.isLive(id)).toBe(false)
   })
 
   it('still takes an approval card released by a discarded handle as it closes — so no card is left stuck', async () => {
     const id = await newSession('ask')
     const old = claude.last
     old.emit({ type: 'approval_request', sessionId: id, requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
-    expect(mgr.listSessions().find((s) => s.id === id)!.pendingApproval?.requestId).toBe('r1')
+    expect(mgr.table.listSessions().find((s) => s.id === id)!.pendingApproval?.requestId).toBe('r1')
 
     await rpc('agents.updateSettings', { sessionId: id, effort: 'high' })
     old.emit({ type: 'approval_resolved', sessionId: id, requestId: 'r1', decision: 'deny' })
 
-    expect(mgr.listSessions().find((s) => s.id === id)!.pendingApproval ?? null).toBe(null)
+    expect(mgr.table.listSessions().find((s) => s.id === id)!.pendingApproval ?? null).toBe(null)
   })
 })
 
 /*
- * A reply cut by replacing the process (#213). The manager closed the open message before it awaited the old
+ * A reply cut by replacing the process (#213). The sessions module closed the open message before it awaited the old
  * process's dispose, and the old handle was still registered while it went down — so the dying process's last
  * deltas opened a second row. One reply was stored as two, cut mid-word ("커|밋" in the owner's store).
  */
@@ -323,7 +323,7 @@ describe('A reply cut by replacing the process stays one row (#213)', () => {
  * Settings changed while waking up (#162). Waking reads settings and hands them to the process,
  * then waits for the process — a large Codex conversation can take a dozen-plus seconds. If
  * permissions were switched to safe during that wait, the UI and the store said safe while the
- * process actually ran with auto, and picking safe again did nothing because the manager's record
+ * process actually ran with auto, and picking safe again did nothing because the sessions module's record
  * (running) already said safe.
  */
 describe('a setting changed while waking or restarting still reaches the process (#162)', () => {
@@ -341,7 +341,7 @@ describe('a setting changed while waking or restarting still reaches the process
     await waking
     await changing
 
-    expect(mgr.isLive(id)).toBe(true)
+    expect(mgr.table.isLive(id)).toBe(true)
     expect(claude.last.disposed).toBe(false)
     expect(claude.last.opts.permissionPreset).toBe('ask')
   })
@@ -358,7 +358,7 @@ describe('a setting changed while waking or restarting still reaches the process
     await first
     await second
 
-    expect(mgr.isLive(id)).toBe(true)
+    expect(mgr.table.isLive(id)).toBe(true)
     expect(claude.last.disposed).toBe(false)
     expect(claude.last.opts).toMatchObject({ effort: 'high', permissionPreset: 'ask' })
   })
@@ -391,10 +391,10 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
 
     expect(listed()).not.toContain(id)
     expect(claude.last.disposed).toBe(true)
-    expect(mgr.isLive(id)).toBe(false)
+    expect(mgr.table.isLive(id)).toBe(false)
     // It does not come back even after the host restarts
-    const again = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), () => {})
-    expect(again.listSessions().map((x) => x.id)).not.toContain(id)
+    const again = testHost(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), () => {})
+    expect(again.table.listSessions().map((x) => x.id)).not.toContain(id)
   })
 
   it('when also deleting the tool-side conversation, it deletes after the waking process has closed — not blocked by the lock', async () => {
@@ -439,8 +439,8 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     await switching
 
     expect(claude.last.disposed).toBe(true)
-    expect(mgr.isLive(id)).toBe(false)
-    const m = mgr.listSessions().find((x) => x.id === id)!
+    expect(mgr.table.isLive(id)).toBe(false)
+    const m = mgr.table.listSessions().find((x) => x.id === id)!
     expect(m.tool).toBe('codex')
     expect(m.externalId).toBe(null)
   })
@@ -459,33 +459,32 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
 
     expect((await waking).resumed).toBe(false)
     expect(claude.last.disposed).toBe(true)
-    expect(mgr.isLive(id)).toBe(false)
-    expect(mgr.listSessions().find((x) => x.id === id)!.externalId).toBe(null)
+    expect(mgr.table.isLive(id)).toBe(false)
+    expect(mgr.table.listSessions().find((x) => x.id === id)!.externalId).toBe(null)
   })
 
   it('switching tools mid-turn leaves meta and the store as idle too — not only the broadcast', async () => {
     const id = await newSession()
     await rpc('agents.send', { sessionId: id, text: 'a long job' })
-    expect(mgr.listSessions().find((x) => x.id === id)!.state).toBe('working')
+    expect(mgr.table.listSessions().find((x) => x.id === id)!.state).toBe('working')
 
     await rpc('agents.switchTool', { sessionId: id, tool: 'codex' })
-    expect(mgr.listSessions().find((x) => x.id === id)!.state).toBe('idle')
+    expect(mgr.table.listSessions().find((x) => x.id === id)!.state).toBe('idle')
     expect(store.sessions.listSessions().find((x) => x.id === id)!.state).toBe('idle')
   })
 
   it('a worktree session deleted while checking its PR does not leave behind a row with no id', async () => {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    const internals = mgr as unknown as { meta: Map<string, { worktree: unknown }> }
-    internals.meta.get(s.id)!.worktree = { path: tmpdir(), branch: 'centralu/x', base: 'main' }
-    mgr.prLookup = async () => {
+    mgr.table.writeSession(mgr.table.sessionOf(s.id), { worktree: { path: tmpdir(), branch: 'centralu/x', base: 'main' } })
+    mgr.merges.prLookup = async () => {
       await rpc('agents.deleteSession', { sessionId: s.id })
       return { number: 7, state: 'merged', url: 'u', headOid: 'abc' }
     }
 
     await mgr.merges.refreshMergedWorktrees(p.id)
-    expect(mgr.listSessions().every((x) => typeof x.id === 'string')).toBe(true)
-    expect(internals.meta.has(s.id)).toBe(false)
+    expect(mgr.table.listSessions().every((x) => typeof x.id === 'string')).toBe(true)
+    expect(mgr.table.meta.has(s.id)).toBe(false)
   })
 })
 
@@ -555,7 +554,7 @@ describe('when a tool\'s list is full, being absent from the list does not mean 
   beforeEach(() => {
     listing = new Listing('claude')
     const adapters = new Map<ToolName, AgentAdapter>([['claude', listing]])
-    mgr = new HostSessionManager(store, adapters, (e) => events.push(e))
+    mgr = testHost(store, adapters, (e) => events.push(e))
     rpc = createRpcHandler(mgr, adapters)
   })
 

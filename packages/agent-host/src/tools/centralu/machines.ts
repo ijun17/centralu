@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { UNLINK_EFFECT, type MachineInfo } from '@cc/protocol'
-import { osOf, type MachineTexts } from '../../sessions/machine-flow.js'
-import { cardWithdrawn, plainQuoted, cardDenied, withoutStop } from '../../tool-answers.js'
-import { trimmed, trustedJsonText } from '../../json-value.js'
-import { machineFlow, command } from './command.js'
+import type { MachineTexts } from '../../machines/port.js'
+import { cardWithdrawn, plainQuoted, cardDenied, withoutStop } from '../../kernel/tool-answers.js'
+import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
+import { flowAnswer, command } from './command.js'
 import { NO_MACHINE_LINKED, noMachineCalled, notPlain } from './words.js'
 
 /*
@@ -21,9 +21,9 @@ export const MACHINES = [
     about: 'Lists the linked machines: name, status, OS and shell, and whether each reconnects by itself (Auto reconnect).',
     args: z.object({}),
     run: (_a, ctx) => {
-      const machines = ctx.ops.listMachines?.() ?? []
+      const machines = ctx.machines.list()
       if (!machines.length) return { text: `${NO_MACHINE_LINKED}. The person links one in Settings, Machines.` }
-      return { text: `${machines.map(machineLine).join('\n')}\nPass a machine's name as machine to create_project or add_project.` }
+      return { text: `${machines.map((m) => machineLine(m, ctx.machines.osOf(m))).join('\n')}\nPass a machine's name as machine to create_project or add_project.` }
     },
   }),
   command('machines', {
@@ -38,21 +38,21 @@ export const MACHINES = [
       wslDistro: z.string().optional().describe('On a Windows machine, a WSL distro to link instead of Windows itself.'),
     }),
     run: ({ sshTarget, name, wslDistro }, ctx) =>
-      machineFlow({ action: 'add', sshTarget, ...(trimmed(name) ? { name: trimmed(name) } : {}), ...(trimmed(wslDistro) ? { wslDistro: trimmed(wslDistro) } : {}) }, ctx),
+      flowAnswer(ctx.machineFlow.add(ctx.sessionId, { sshTarget, ...(trimmed(name) ? { name: trimmed(name) } : {}), ...(trimmed(wslDistro) ? { wslDistro: trimmed(wslDistro) } : {}) }, ctx.signal)),
   }),
   command('machines', {
     name: 'install_machine',
     about: "Installs this computer's Centralu version on a linked machine, or updates it (stopping and restarting the Centralu there). The person approves a card first.",
     asks: (a) => `to ${a.action ?? 'install'} Centralu on ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE, action: z.enum(['install', 'update']).optional().describe('install (the default) or update.') }),
-    run: ({ machine, action }, ctx) => machineFlow({ action: action ?? 'install', machine }, ctx),
+    run: ({ machine, action }, ctx) => flowAnswer(ctx.machineFlow.install(ctx.sessionId, machine, action ?? 'install', ctx.signal)),
   }),
   command('machines', {
     name: 'remove_machine',
     about: `Unlinks a machine after the person's card: ${UNLINK_EFFECT}`,
     asks: (a) => `to unlink ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE }),
-    run: ({ machine }, ctx) => machineFlow({ action: 'remove', machine }, ctx),
+    run: ({ machine }, ctx) => flowAnswer(ctx.machineFlow.remove(ctx.sessionId, machine, ctx.signal)),
   }),
   command('machines', {
     name: 'reconnect_machine',
@@ -60,7 +60,7 @@ export const MACHINES = [
       'Tries the link to a machine again now. No card for a machine that is away on its own with Auto reconnect on. The person approves a card to start Centralu on a machine where it is stopped, and to connect a machine they disconnected or turned Auto reconnect off for.',
     asks: (a) => `to reconnect ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE }),
-    run: ({ machine }, ctx) => machineFlow({ action: 'reconnect', machine }, ctx),
+    run: ({ machine }, ctx) => flowAnswer(ctx.machineFlow.reconnect(ctx.sessionId, machine, ctx.signal)),
   }),
   command('machines', {
     name: 'set_machine_auto_reconnect',
@@ -68,46 +68,46 @@ export const MACHINES = [
       "Turns a machine's Auto reconnect on or off. On: this computer connects when it starts and again after every drop. Off: it tries once at start, then only when the person presses Connect; nothing here connects it for you. Turning it off needs no card; turning it back on does, since the person turned it off.",
     asks: (a) => `to turn Auto reconnect ${a.on ? 'on' : 'off'} for ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE, on: z.boolean() }),
-    run: ({ machine, on }, ctx) => machineFlow({ action: 'auto_reconnect', machine, on }, ctx),
+    run: ({ machine, on }, ctx) => flowAnswer(ctx.machineFlow.autoReconnect(ctx.sessionId, machine, on, ctx.signal)),
   }),
   command('machines', {
     name: 'set_machine_autostart',
     about: 'Turns on or off a machine starting Centralu when it boots. The person approves a card first.',
     asks: (a) => `to turn ${a.on ? 'on' : 'off'} starting Centralu with ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE, on: z.boolean() }),
-    run: ({ machine, on }, ctx) => machineFlow({ action: 'autostart', machine, on }, ctx),
+    run: ({ machine, on }, ctx) => flowAnswer(ctx.machineFlow.autostart(ctx.sessionId, machine, on, ctx.signal)),
   }),
   command('machines', {
     name: 'disconnect_machine',
     about: 'Closes the link to a machine and tries none until the person connects it again. Acts at once; the machine and its sessions stay listed.',
     args: z.object({ machine: MACHINE }),
-    run: ({ machine }, ctx) => machineFlow({ action: 'disconnect', machine }, ctx),
+    run: ({ machine }, ctx) => flowAnswer(ctx.machineFlow.disconnect(machine)),
   }),
   command('machines', {
     name: 'rollback_machine',
     about: 'Puts the machine back on the Centralu version installed there before the last update, one step. The person approves a card first.',
     asks: (a) => `to roll ${trustedJsonText(a.machine)} back to its previous Centralu`,
     args: z.object({ machine: MACHINE }),
-    run: ({ machine }, ctx) => machineFlow({ action: 'rollback', machine }, ctx),
+    run: ({ machine }, ctx) => flowAnswer(ctx.machineFlow.rollback(ctx.sessionId, machine, ctx.signal)),
   }),
   command('machines', {
     name: 'uninstall_machine',
     about: 'Stops Centralu on a machine and removes what this computer installed there; its data stays and it stays linked. The person approves a card first.',
     asks: (a) => `to uninstall Centralu from ${trustedJsonText(a.machine)}`,
     args: z.object({ machine: MACHINE }),
-    run: ({ machine }, ctx) => machineFlow({ action: 'uninstall', machine }, ctx),
+    run: ({ machine }, ctx) => flowAnswer(ctx.machineFlow.uninstall(ctx.sessionId, machine, ctx.signal)),
   }),
   command('machines', {
     name: 'machine_activity',
     about: 'Says what an update or a restart would stop on a machine: sessions working, approvals waiting, background work, terminals. Reads only.',
     args: z.object({ machine: MACHINE }),
-    run: ({ machine }, ctx) => machineFlow({ action: 'activity', machine }, ctx),
+    run: ({ machine }, ctx) => flowAnswer(ctx.machineFlow.activity(machine)),
   }),
   command('machines', {
     name: 'list_ssh_hosts',
     about: "Lists the hosts of this computer's ssh config, with the machines already linked through each; add_machine takes an alias. Reads only.",
     args: z.object({}),
-    run: (_a, ctx) => machineFlow({ action: 'ssh_hosts' }, ctx),
+    run: (_a, ctx) => flowAnswer(ctx.machineFlow.sshHosts()),
   }),
 ]
 
@@ -130,9 +130,9 @@ const MACHINE_STATUS: Record<string, string> = {
  * One linked machine for list_machines (#1220) and every machine command's answer (#1219): its name as the person
  * gave it (quoted, since it is theirs), status, OS and shell, and whether it reconnects by itself (#1341).
  */
-export function machineLine(m: MachineInfo): string {
+export function machineLine(m: MachineInfo, os: string): string {
   const connect = m.autoReconnect ? 'auto reconnect on' : 'auto reconnect off (only the person connects it again)'
-  return `- ${trustedJsonText(m.name)} [${m.id}]: ${MACHINE_STATUS[m.status] ?? m.status}; ${osOf(m)}; ${connect}`
+  return `- ${trustedJsonText(m.name)} [${m.id}]: ${MACHINE_STATUS[m.status] ?? m.status}; ${os}; ${connect}`
 }
 
 /** A machine's name as one quoted line: it is the person's text */
@@ -140,9 +140,9 @@ const nm = (m: { name: string }) => plainQuoted(m.name)
 /** A version a machine reported, as one quoted line: it is the machine's own text */
 const shownVersion = (version: string): string => plainQuoted(version, 80)
 
-/** The machine commands' answers (design §10), from the facts the flow passes (sessions/machine-flow.ts) */
+/** The machine commands' answers (design §10), from the facts the flow passes (machines/machine-flow.ts) */
 export const MACHINE_TEXTS: MachineTexts = {
-  done: (text, m) => `${text}\nNow:\n${machineLine(m)}`,
+  done: (text, m, os) => `${text}\nNow:\n${machineLine(m, os)}`,
   noLinks: 'This computer links no machines here.',
   notNamed: (ref) => `${noMachineCalled(ref)}.`,
   alreadyConnected: (m) => `${m.name} is already connected; nothing was done.`,

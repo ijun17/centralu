@@ -23,7 +23,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { isObj, str, type Obj } from '../packages/agent-host/src/json-value.js'
+import { isObj, str, type Obj } from '../packages/agent-host/src/kernel/json-value.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const ADAPTERS = join(ROOT, 'packages/agent-host/src/adapters')
@@ -486,7 +486,8 @@ async function installedVersion(tool: string): Promise<string | null> {
     return (await new ClaudeAdapter().installedVersion()) ?? null
   }
   const { CodexAdapter } = await import('../packages/agent-host/src/adapters/codex/index.js')
-  const v = await new CodexAdapter().installedVersion?.()
+  const { runGit } = await import('../packages/agent-host/src/dev-services/git-exec.js')
+  const v = await new CodexAdapter({ git: runGit }).installedVersion?.()
   return v ? v.replace(/^codex-cli /, '').split(/[-\s]/)[0]! : null
 }
 

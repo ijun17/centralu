@@ -7,6 +7,7 @@ import { SessionPane } from '../session/SessionView.jsx'
 import { CloseIcon, PlusIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { Button } from '../../components/Button.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { DragRegion } from '../../components/DragRegion.jsx'
 import { lookOf } from '../session/look.js'
 import { PANEL_MIME, SESSION_MIME, dropsLeft, moveTo as reorderIds } from '../sidebar/reorder.js'
@@ -16,6 +17,7 @@ import { useRealSize } from '../grid/real-size.js'
 import { placeSlots } from '../pinned-app/slots.js'
 import { AppPanel } from '../pinned-app/AppPanel.jsx'
 import { dragVerdict, droppedArrangement, droppedPanelId } from './drop.js'
+import { emptyBoardWords } from '../grid/GridView.jsx'
 
 /**
  * The project screen (#203), opened from a project's name. Like the grid (which keeps its own list), it starts empty
@@ -54,8 +56,8 @@ export function ProjectView({ projectId }: { projectId: string }) {
   // resize observer reports, and the app view laid over it has to move with it
   useLayoutEffect(() => placeSlots())
 
-  // Every app on the screen has its pinned view, which opens itself (`home` when the app can run), so an untrusted or
-  // unconfirmed app shows its reason and button here as in the app view
+  // Every app on the screen has its pinned view, which opens itself (`home` when the app can run), so an untrusted app
+  // shows its reason and button here as in the app view
   const appKeys = visible.flatMap((id) => {
     const p = parsePanelId(id)
     return p?.kind === 'app' ? [p.id] : []
@@ -148,13 +150,12 @@ export function ProjectView({ projectId }: { projectId: string }) {
         }}
       >
         {visible.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center" data-testid="project-empty">
-            <p className="text-md leading-body text-ink-muted">
-              Drag this project&apos;s sessions and apps here from the sidebar
-              <span className="mt-1 block text-xs text-ink-faint">
-                They keep running — this is another way to look at them
-              </span>
-            </p>
+          <EmptyState
+            form="pane"
+            className="flex-1 gap-2"
+            testId="project-empty"
+            {...emptyBoardWords("this project's ")}
+          >
             {sessions.length === 0 && (
               <Button
                 className="flex items-center gap-1.5"
@@ -164,7 +165,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
                 <PlusIcon size={12} /> New session
               </Button>
             )}
-          </div>
+          </EmptyState>
         ) : (
           <div
             className="grid min-h-0 flex-1"

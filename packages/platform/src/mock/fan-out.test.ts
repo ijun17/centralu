@@ -32,24 +32,19 @@ describe('the mock fan-out', () => {
     expect(quiet).toHaveBeenCalledTimes(2)
   })
 
-  it('the keeper’s activity report, an app link and terminal output do too', () => {
+  it('the keeper’s activity report and terminal output do too', () => {
     const m = new MockPlatform()
     const busy: (boolean | null)[] = []
-    const links: string[] = []
     const out: string[] = []
     m.relaunch.watchBusy((b) => {
       if (b) boom()
     })
     m.relaunch.watchBusy((b) => busy.push(b))
-    m.system.onAppLink(boom)
-    m.system.onAppLink((l) => links.push(l))
     m.terminal.onOutput(boom)
     m.terminal.onOutput((e) => out.push(e.data))
     m.setHostBusy(true)
-    m.openAppLink('centralu://app/x')
     m.emitTerminal('t1', 'hi')
     expect(busy).toEqual([false, true])
-    expect(links).toEqual(['centralu://app/x'])
     expect(out).toEqual(['hi'])
   })
 })

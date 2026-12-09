@@ -16,8 +16,8 @@ import { CodexRequestInputs } from './token-readings.js'
 import { UnmappedTypes } from '../unmapped.js'
 import { RetryActivity } from '../retry-activity.js'
 import { undeliveredText } from '../session-kit.js'
-import { sandboxConfig } from './sandbox.js'
-import { withStderrTail } from '../../stream-text.js'
+import { sandboxConfig, type SandboxGit } from './sandbox.js'
+import { withStderrTail } from '../../kernel/stream-text.js'
 import { CodexRequests } from './server-requests.js'
 import { CodexServers } from './thread-servers.js'
 import { CodexChildThreads } from './child-threads.js'
@@ -94,6 +94,7 @@ export class CodexSession implements SessionHandle {
   constructor(
     private opts: CreateSessionOpts,
     private emit: EventSink,
+    private readonly git: SandboxGit,
   ) {
     this.sessionId = opts.sessionId
     // An app's mark only for an app attached here (#730): a repository's own server may be named `app-<x>`
@@ -132,7 +133,7 @@ export class CodexSession implements SessionHandle {
          * **Do not report a process we closed ourselves as having crashed.**
          *
          * This is the spot that ate an entire day of investigation. When resuming a locked
-         * thread failed, the manager cleaned the session up (dispose), and that ordinary
+         * thread failed, the sessions module cleaned the session up (dispose), and that ordinary
          * shutdown came back through here and raised `adapter_crashed`. The screen showed only
          * "codex app-server exited", and the real reason ("already has an active writer") was
          * buried underneath, out of sight. Calling a process that never crashed a crash left no
@@ -206,9 +207,9 @@ export class CodexSession implements SessionHandle {
   private async start(): Promise<void> {
     await initializeAppServer(this.client, this.sessionId, (e) => this.emit(e))
 
-    const workspaceConfig = await sandboxConfig(this.opts.cwd, () => this.threadServers.personsConfig())
+    const workspaceConfig = await sandboxConfig(this.opts.cwd, () => this.threadServers.personsConfig(), this.git)
     if (this.opts.resumeExternalId) {
-      // Resume (FR-10). If it fails, the session manager guides the person through the fallback
+      // Resume (FR-10). If it fails, the sessions module guides the person through the fallback
       let res: Record<string, unknown>
       try {
         res = await this.client.request<Record<string, unknown>>('thread/resume', resumeThreadParams(this.opts, await this.threadServers.mcpConfig(), workspaceConfig))
@@ -288,7 +289,7 @@ export class CodexSession implements SessionHandle {
     if (n.method === 'turn/started') {
       this.openingTurn = turnIdOf(n.params)
       this.ledger.turnStarted(this.openingTurn)
-      // Before the event below goes out: the manager records a handle's external id as its events arrive
+      // Before the event below goes out: the sessions module records a handle's external id as its events arrive
       this.threadWritten()
     }
     if (n.method === 'turn/failed') this.ledger.turnEnded(turnIdOf(n.params), null)
@@ -563,7 +564,7 @@ export class CodexSession implements SessionHandle {
   /**
    * The messages sent while the thread was opening, as a note for the error that ends the handle, and marked stopped
    * so dispose (which follows) does not say them again and a start that still lands does not send them. Inside that
-   * one error rather than after it: once the manager retires the handle, a later event from it may not be heard.
+   * one error rather than after it: once the sessions module retires the handle, a later event from it may not be heard.
    */
   private unsentNote(): string {
     const unsent = this.ledger.takeQueued()

@@ -249,7 +249,7 @@ fork and child threads; ACP's profiles).
   taps the pipes it returns, so Claude's frames are recorded like every other tool's, but the core never parses them.
 - **A shared JSON-RPC client.** Codex's and ACP's clients are near copies, but merging them changes no behaviour and
   helps no other tool (`agy` and Claude are not JSON-RPC). Left for later.
-- **Session-level host logic** (`sessions/`, `lifecycle/update-resume.ts`, the restart policy): above the adapters,
+- **Session-level host logic** (`sessions/`, `updates/update-resume.ts`, the restart policy): above the adapters,
   unchanged.
 
 ## 4. The seam

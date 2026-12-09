@@ -1,26 +1,25 @@
 /**
- * The host's mail over a real manager, wired the one way `main.ts` wires it (docs/plans/mailbox.md §16 M3a): `hostMail` on the manager's own
+ * The host's mail over a whole host, wired the one way the assembly wires it (docs/plans/mailbox.md §16 M3a): `hostMail` on the sessions' own
  * answers, and `useMail` with its hooks. Plus readers of the message tables the session tests assert on.
  */
 import type { Store } from '../dev-services/store.js'
 import { MAIL_TEXTS } from '../tools/mail-texts.js'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
-import { sessionAddress } from '../mail/address.js'
-import type { MailDeliveryOptions } from '../mail/delivery.js'
-import { hostMail, mailSessionsOf, type HostMail } from '../mail/host-mail.js'
-import type { SessionManager } from './manager.js'
-import type { MailHooks } from './mail-sessions.js'
+import { sessionAddress } from '../kernel/address.js'
+import type { MailDeliveryOptions, HostMail, MailHooks } from '../mail/port.js'
+import { hostMail, mailSessionsOf } from '../mail/mail.test-helpers.js'
+import type { TestHost } from '../test-host.js'
 
 export const MAIL_HOST = 'hub-aaaaaaaa'
 /** A session's mail address on the test host */
 export const addressOf = (sessionId: string): string => sessionAddress(MAIL_HOST, sessionId)
 
 /**
- * The host's mail for `mgr` over `store`, its hooks in the manager, its delivery running, and
+ * The host's mail for `mgr` over `store`, its hooks in the sessions module, its delivery running, and
  * its timers run only when the test schedules them (`delivery.schedule`, default: never)
  */
 export function wireHostMail(
-  mgr: SessionManager,
+  mgr: TestHost,
   store: Store,
   opts: { now?: () => number; delivery?: MailDeliveryOptions; hooks?: Partial<MailHooks>; hostId?: string } = {},
 ): HostMail {
@@ -31,7 +30,7 @@ export function wireHostMail(
     ...(opts.now ? { now: opts.now } : {}),
     delivery: { schedule: () => () => {}, ...opts.delivery },
   })
-  mgr.mail.useMail({ ...m.hooks, ...opts.hooks })
+  mgr.mail.view.hooks.set({ ...m.hooks, ...opts.hooks })
   // Running, as after the host's ready line: a session's task is mail, which only a running delivery gives it
   m.delivery.start()
   return m

@@ -1,11 +1,19 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { RpcMethods } from '@cc/protocol'
-import { createRpcHandler } from './rpc.js'
+import { ROUTES, createRpcHandler } from './rpc.js'
+import { renderRoutesDoc } from './rpc/routes-doc.js'
+import { HUB, app, project, view } from './links/routes.js'
 import { ToolSignIns } from './tool-sign-ins.js'
 import { Drain, DrainCut } from './drain.js'
 import { createStopGate } from './lifecycle/stop-gate.js'
-import type { HostSessionManager } from './host-session-manager.js'
+import type { TestHost } from './test-host.js'
 import { DevTabs } from './transport/dev-tabs.js'
+
+/** A host with no sessions, for the handlers that read none: the preferences' store is taken from it when the handler is made */
+const NO_HOST = { preferences: {} } as unknown as TestHost
 
 /**
  * Checks that a settings field does not silently disappear at the RPC boundary.
@@ -25,14 +33,62 @@ describe('agents.updateSettings — no field leaks', () => {
 
   it('the handler strips only sessionId and passes the rest through whole', async () => {
     const src = await import('node:fs').then((fs) =>
-      fs.readFileSync(new URL('./rpc.ts', import.meta.url), 'utf8'),
+      fs.readFileSync(new URL('./sessions/rpc.ts', import.meta.url), 'utf8'),
     )
-    const handler = /'agents\.updateSettings':[\s\S]*?\n {4}\},/.exec(src)?.[0] ?? ''
+    const handler = /declare\('agents\.updateSettings'[\s\S]*?\n {2}\}\),/.exec(src)?.[0] ?? ''
     expect(handler, 'could not find the updateSettings handler').toBeTruthy()
 
     // Listing fields one by one would let this spot silently drop each new setting as it is added
     expect(handler).toMatch(/\.\.\.settings/)
     expect(handler).not.toMatch(/\{\s*sessionId,\s*model,/)
+  })
+})
+
+describe('the declarations', () => {
+  const src = fileURLToPath(new URL('.', import.meta.url))
+  const read = (f: string) => readFileSync(join(src, f), 'utf8')
+  const declaring = readdirSync(src, { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+    .filter((f) => read(f).includes('  declare('))
+
+  it('takes no whole bag: each declaration file names what its handlers reach of the host', () => {
+    expect(declaring.length).toBeGreaterThan(0)
+    expect(declaring.filter((f) => read(f).includes('WholeHostContext'))).toEqual([])
+  })
+
+  it('reads no sessions object: a handler is given the members it names, flat (rpc/whole-host.ts `RpcMembers`)', () => {
+    expect(declaring.filter((f) => /\bmgr\b/.test(read(f)))).toEqual([])
+  })
+})
+
+describe('how each method reaches a linked machine, written down', () => {
+  it('docs/generated/routes.md is what the declarations say (run `pnpm docs:routes` after changing a route)', () => {
+    expect(readFileSync(fileURLToPath(new URL('../../../docs/generated/routes.md', import.meta.url)), 'utf8')).toBe(renderRoutesDoc(ROUTES))
+  })
+
+  it('names what a route adds to its kind, and only that', () => {
+    const doc = renderRoutesDoc(
+      new Map([
+        ['a.hub', HUB],
+        ['a.app', app((r) => r)],
+        ['a.view', view(['projectId', 'instanceId'])],
+        ['a.plain', project()],
+        ['a.fixed', project(undefined, (p) => p)],
+        ['a.away', { kind: 'noRemote', key: 'sessionId', refuse: () => null }],
+        ['a.usage', { kind: 'machine', sharesAccount: true }],
+      ]),
+    )
+    const line = (m: string) => doc.split('\n').find((l) => l.startsWith(`- \`${m}\``))
+    expect(line('a.hub')).toBe('- `a.hub`')
+    expect(line('a.plain')).toBe('- `a.plain`')
+    expect(line('a.app')).toBe('- `a.app`: by `machine` when there is no project; answer rewritten')
+    expect(line('a.fixed')).toBe('- `a.fixed`: parameters rewritten')
+    expect(line('a.view')).toBe('- `a.view`: by `projectId`, `instanceId`')
+    expect(line('a.away')).toBe('- `a.away`: by `sessionId`; answered here for a remote one')
+    expect(line('a.usage')).toBe("- `a.usage`: a tool on the hub's account reads its limits on the hub")
+    // A kind no method has gets no heading
+    expect(doc).not.toContain('## chain')
+    expect(doc).toContain('## hub')
   })
 })
 
@@ -43,7 +99,7 @@ describe('agents.updateSettings — no field leaks', () => {
  */
 describe('host.stop', () => {
   const handler = async (services: Parameters<typeof createRpcHandler>[2]) =>
-    createRpcHandler({} as HostSessionManager, new Map(), services)
+    createRpcHandler(NO_HOST, new Map(), services)
 
   it('answers first, then stops the host it was given', async () => {
     let stopped = 0
@@ -135,7 +191,7 @@ describe('host.stop', () => {
 
 /** The person's answers to the limited credential's calls (#1405, host-requests.ts), as the window reaches them */
 describe('requests.list and requests.answer', () => {
-  const handler = (services: Parameters<typeof createRpcHandler>[2]) => createRpcHandler({} as HostSessionManager, new Map(), services)
+  const handler = (services: Parameters<typeof createRpcHandler>[2]) => createRpcHandler(NO_HOST, new Map(), services)
   const request = { requestId: 'r1', method: 'trash.purge', question: 'Delete "x" for good?', client: null, session: null, createdAt: 1, expiresAt: 2 }
 
   it('lists what waits and passes the answer on, checking its shape first', async () => {
@@ -171,7 +227,7 @@ describe('agents.detect and the setup actions', () => {
       ['t2', adapter('t2', { installed: true, loggedIn: true })],
       ['t3', adapter('t3', { installed: false, loggedIn: false })],
     ])
-    const rpc = createRpcHandler({} as HostSessionManager, adapters, {})
+    const rpc = createRpcHandler(NO_HOST, adapters, {})
     const found = (await rpc('agents.detect', {})) as { name: string; setup: { state: string; signIn: string } }[]
     expect(found.map((t) => [t.name, t.setup.state, t.setup.signIn])).toEqual([
       ['t1', 'signed_out', 'terminal'],
@@ -186,7 +242,7 @@ describe('agents.detect and the setup actions', () => {
     const signIns = new ToolSignIns((e) => told.push(e), () => 't1')
     signIns.detected('t1', { state: 'ready', install: 'terminal', signIn: 'terminal' })
     signIns.observe({ type: 'error', sessionId: 's1', error: { code: 'not_logged_in', message: '', retryable: false } })
-    const rpc = createRpcHandler({} as HostSessionManager, new Map([['t1', adapter('t1', { installed: true, loggedIn: true })]]), { signIns })
+    const rpc = createRpcHandler(NO_HOST, new Map([['t1', adapter('t1', { installed: true, loggedIn: true })]]), { signIns })
     await rpc('agents.detect', {})
     expect(told.at(-1)).toEqual({ type: 'tool_setup', tool: 't1', setup: { state: 'ready', install: 'terminal', signIn: 'terminal' } })
   })
@@ -202,7 +258,7 @@ describe('agents.detect and the setup actions', () => {
       cancelSignIn: async () => (calls.push('cancelSignIn'), setup),
       onChange: () => () => {},
     }
-    const rpc = createRpcHandler({} as HostSessionManager, new Map([['own', adapter('own', { installed: false, loggedIn: false }, control)], ['term', adapter('term', { installed: true, loggedIn: true })]]), {})
+    const rpc = createRpcHandler(NO_HOST, new Map([['own', adapter('own', { installed: false, loggedIn: false }, control)], ['term', adapter('term', { installed: true, loggedIn: true })]]), {})
     for (const m of ['agents.installTool', 'agents.cancelInstallTool', 'agents.signIn', 'agents.cancelSignIn'] as const) await expect(rpc(m, { tool: 'own' })).resolves.toEqual(setup)
     expect(calls).toEqual(['install', 'cancelInstall', 'signIn', 'cancelSignIn'])
     await expect(rpc('agents.installTool', { tool: 'term' })).rejects.toThrow(/from a terminal/)
@@ -213,7 +269,7 @@ describe('agents.detect and the setup actions', () => {
 /** Parameters are parsed once, in the dispatcher: a call that fails validation answers the schema's own error and runs nothing */
 describe('parameters at the boundary', () => {
   const calls: string[] = []
-  const mgr = { inputs: { interrupt: () => void calls.push('interrupt') }, projectRegistry: { listProjects: () => [] } } as unknown as HostSessionManager
+  const mgr = { inputs: { interrupt: () => void calls.push('interrupt') }, projects: { registry: { listProjects: () => [] } }, preferences: {} } as unknown as TestHost
   const rpc = createRpcHandler(mgr, new Map())
   const messageOf = (schemaName: 'agents.interrupt', params: unknown) => {
     const r = RpcMethods[schemaName].params.safeParse(params)
@@ -236,17 +292,16 @@ describe('parameters at the boundary', () => {
   })
 })
 
-
 /** Who may ask to be a trusted dev browser tab (docs/security-boundaries/dev-browser-tabs.md): a limited socket without a session only */
 describe('host.devTabCode and host.trustDevTab', () => {
   it('give a code only to a limited caller without a session, and refuse a full caller’s trust call', async () => {
-    const rpc = createRpcHandler({} as HostSessionManager, new Map(), { devTabs: new DevTabs() })
+    const rpc = createRpcHandler(NO_HOST, new Map(), { devTabs: new DevTabs() })
     await expect(rpc('host.devTabCode', {}, { client: 1, rights: 'limited' })).resolves.toEqual({ code: expect.stringMatching(/^[A-Z2-9]{3}-[A-Z2-9]{3}$/) })
     for (const ctx of [{ client: 1, rights: 'full' as const }, { client: 1, rights: 'limited' as const, session: 's1' }, { client: 1 }]) {
       await expect(rpc('host.devTabCode', {}, ctx)).rejects.toThrow('Only a dev browser tab holding the limited credential asks to be trusted')
     }
     await expect(rpc('host.trustDevTab', { code: 'K7M-4P2' }, { client: 1, rights: 'full' })).rejects.toThrow('Only a dev browser tab holding the limited credential')
-    const serve = createRpcHandler({} as HostSessionManager, new Map(), {})
+    const serve = createRpcHandler(NO_HOST, new Map(), {})
     await expect(serve('host.devTabCode', {}, { client: 1, rights: 'limited' })).rejects.toThrow('Only a desktop host trusts a dev browser tab')
   })
 })

@@ -6,28 +6,49 @@ import { execText } from '../os/exec.js'
 import { realOs } from '../os/real.js'
 import type { OsChild, RunOptions } from '../os/port.js'
 import { RUN_STOP_GRACE_MS } from '../os/run.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 
 /**
  * The one place the host starts git (#407). Every git call goes through `runGit` (or `streamGit`, for an answer read
  * as it arrives); a test fails if a source file under `src/` starts git any other way (`git-exec.test.ts`).
  *
  * **Before a project is trusted, git may not run anything the repository chose** (unless `allowRepoPrograms`, which
- * a read passes only for a trusted project): which reads run which programs, and the flags `LOCKED`,
+ * only a trusted project's workspace sets for a read, `GitIn`): which reads run which programs, and the flags `LOCKED`,
  * `LOCKED_SUBCOMMAND` and `filterOverrides` add against each, are in
  * docs/security-boundaries/project-trust.md "Git before trust (#407)".
  * Writes the person asks for (stage, commit, switch, push) run as plain git does.
  */
 
 /**
- * Whether the project is trusted (#92). **Absent means untrusted**: a read then runs none of the
- * repository's programs. Only a trusted project's reads run them, as plain git would, which keeps
- * an fsmonitor-backed status fast on a large repository.
+ * git in one folder of a project with the project's trust bound in (`ProjectFiles.workspace`): its reads run the repository's
+ * programs only for a trusted project, as plain git would, which keeps an fsmonitor-backed status fast on a large repository.
  */
-export type GitTrust = { trusted?: boolean }
+export type GitIn = {
+  readonly cwd: string
+  readonly trusted: boolean
+  run(args: string[], opts?: Omit<RunGitOptions, 'allowRepoPrograms'>): Promise<string>
+  stream(args: string[], onEntry: (entry: Buffer) => boolean, opts?: Pick<RunGitOptions, 'timeout'>): Promise<StreamGitEnd>
+}
+
+/** Where a git read runs: a workspace's folder, or a folder named by its path alone, read as before trust */
+export type GitAt = string | GitIn
+
+export function gitIn(at: GitAt): GitIn {
+  return typeof at === 'string' ? boundGit(at, false) : at
+}
+
+/** git in `cwd` with a project's trust bound in: the workspace's alone (`guard/repo-programs`) */
+export function boundGit(cwd: string, trusted: boolean): GitIn {
+  return {
+    cwd,
+    trusted,
+    run: (args, opts) => runGit(cwd, args, { ...opts, allowRepoPrograms: trusted }),
+    stream: (args, onEntry, opts) => streamGit(cwd, args, onEntry, { ...opts, allowRepoPrograms: trusted }),
+  }
+}
 
 export type RunGitOptions = {
-  /** Let the repository's hooks, filters, textconv and fsmonitor run. A read passes this only for a trusted project */
+  /** Let the repository's hooks, filters, textconv and fsmonitor run: a workspace of a trusted project, or a write */
   allowRepoPrograms?: boolean
   /** Written to git's standard input */
   input?: string
@@ -38,44 +59,11 @@ export type RunGitOptions = {
   /** Added to the host's environment for this call (a clone's non-interactive settings, #515) */
   env?: Record<string, string>
   /**
-   * Shares one listing of each folder's filter drivers among the calls of one operation (`gitFilterListings`). The
-   * listing is keyed by folder alone and made without this call's `env`: calls that change which configuration git
-   * reads (`GIT_DIR`, `GIT_CONFIG_*`, `GIT_CONFIG_GLOBAL`, `HOME`) must not share one. `GIT_INDEX_FILE` does not.
-   */
-  filters?: GitFilterListings
-  /**
    * Ends git as a timeout does (SIGTERM so git takes its `index.lock` away, SIGKILL after a grace) when it
    * fires, and rejects with `aborted` (code `ABORT_ERR`): the person cancelling a commit or push still running (#1007).
    * Already fired, git is not started.
    */
   signal?: AbortSignal
-}
-
-/**
- * **One listing of the filter drivers per folder for one operation** (#368): without it every read before trust is
- * two git processes, and on windows-2022 each costs 100 ms or more.
- *
- * Sharing widens the window between listing and read to the calls that share it, so only calls that run no filter
- * share one; a call that reads the working tree through the filters (`add`, a working-tree `diff`, a checkout) takes a
- * listing made right before it (docs/security-boundaries/project-trust.md "Git before trust (#407)"). A listing that
- * fails is not kept: the next call lists again.
- */
-export type GitFilterListings = Map<string, Promise<string[]>>
-
-export function gitFilterListings(): GitFilterListings {
-  return new Map()
-}
-
-function listedFilterOverrides(cwd: string, listings: GitFilterListings): Promise<string[]> {
-  let listed = listings.get(cwd)
-  if (!listed) {
-    listed = filterOverrides(cwd)
-    listings.set(cwd, listed)
-    listed.catch(() => {
-      if (listings.get(cwd) === listed) listings.delete(cwd)
-    })
-  }
-  return listed
 }
 
 const DEFAULTS = { timeout: 10_000, maxBuffer: 32 * 1024 * 1024 }
@@ -141,10 +129,10 @@ async function filterOverrides(cwd: string): Promise<string[]> {
 }
 
 /** The full argument list for one call — exported for tests that check what git received */
-export async function gitArgv(cwd: string, args: string[], allowRepoPrograms = false, filters?: GitFilterListings): Promise<string[]> {
+export async function gitArgv(cwd: string, args: string[], allowRepoPrograms = false): Promise<string[]> {
   if (allowRepoPrograms) return [...BASE, ...args]
   const [sub = '', ...rest] = args
-  const overrides = await (filters ? listedFilterOverrides(cwd, filters) : filterOverrides(cwd))
+  const overrides = await filterOverrides(cwd)
   return [...BASE, ...LOCKED, ...overrides, sub, ...(LOCKED_SUBCOMMAND[sub] ?? []), ...rest]
 }
 
@@ -222,7 +210,7 @@ export async function stopGitChildren(graceMs = GIT_STOP_GRACE_MS): Promise<void
  * for as long as it runs.
  */
 export async function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): Promise<string> {
-  const argv = await gitArgv(cwd, args, opts.allowRepoPrograms, opts.filters)
+  const argv = await gitArgv(cwd, args, opts.allowRepoPrograms)
   if (opts.signal?.aborted) throw gitCancelled()
   const timeout = opts.timeout ?? DEFAULTS.timeout
   // An open standard input, closed at once when there is nothing to give: git reads its end as it always did
@@ -279,9 +267,9 @@ export async function streamGit(
   cwd: string,
   args: string[],
   onEntry: (entry: Buffer) => boolean,
-  opts: Pick<RunGitOptions, 'allowRepoPrograms' | 'timeout' | 'filters'> = {},
+  opts: Pick<RunGitOptions, 'allowRepoPrograms' | 'timeout'> = {},
 ): Promise<StreamGitEnd> {
-  const argv = await gitArgv(cwd, args, opts.allowRepoPrograms, opts.filters)
+  const argv = await gitArgv(cwd, args, opts.allowRepoPrograms)
   let rest: Buffer = Buffer.alloc(0)
   let stopped = false
   const r = await realOs().processes.run(programPath('git'), argv, {
@@ -304,4 +292,22 @@ export async function streamGit(
   // The last entry, when git ended its answer without a NUL. git has exited: nothing is left to stop
   if (r.code === 0) return rest.length > 0 && onEntry(rest) ? 'stopped' : 'done'
   throw Object.assign(new Error(message || `Git exited with ${r.code ?? r.signal}`), { code: r.code, stderr: message })
+}
+
+/**
+ * The settings that keep a clone from asking anyone anything: no terminal prompt, no askpass helper (git's or ssh's; git
+ * skips an empty one), Git Credential Manager (Windows' default helper) with what it has saved and no window, and ssh in
+ * batch mode unless the person set their own ssh command (`GIT_SSH_COMMAND`, `GIT_SSH` or `core.sshCommand`): then
+ * theirs, as they set it
+ */
+export function cloneEnv(env: NodeJS.ProcessEnv = process.env, ownSshCommand = false): Record<string, string> {
+  const out: Record<string, string> = {
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_ASKPASS: '',
+    SSH_ASKPASS: '',
+    SSH_ASKPASS_REQUIRE: 'never',
+    GCM_INTERACTIVE: 'never',
+  }
+  if (!env.GIT_SSH_COMMAND && !env.GIT_SSH && !ownSshCommand) out.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes'
+  return out
 }

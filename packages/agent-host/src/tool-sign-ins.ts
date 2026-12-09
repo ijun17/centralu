@@ -20,7 +20,7 @@ export class ToolSignIns {
     private readonly toolOf: (sessionId: string) => ToolName | undefined,
   ) {}
 
-  /** Every session event, as the manager emits it */
+  /** Every session event, as the sessions module emits it */
   observe(e: NormalizedEvent): void {
     if (e.type !== 'error' || e.error.code !== 'not_logged_in' || !e.sessionId) return
     const tool = this.toolOf(e.sessionId)

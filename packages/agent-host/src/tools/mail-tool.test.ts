@@ -4,7 +4,7 @@ import { runTool } from './runner.js'
 import { MAIL_TEXTS } from './mail-texts.js'
 import { MailRefused } from '../mail/port.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
-import { shortId } from '../session-ref.js'
+import { shortId } from '../kernel/session-ref.js'
 import { ARCHIVED, ASSISTANT, CHILD, HEIR, PARENT, contextFor, world, type Calls } from './tools.test-helpers.js'
 
 /** Who a mail goes to (docs/agent-host/tool-profiles.md "Naming a session"): read before the mailbox is asked */
@@ -97,7 +97,7 @@ describe('mail to an archived session', () => {
     const r = await runTool(contextFor(PARENT, world(), { mail: box }), 'mail', { action: 'reply', args: { mailId: 'h.m_9', text: 'done' } })
     expect(r).toEqual({
       isError: true,
-      text: 'Not sent: "worker" (5e0c91aa) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "5e0c91aa"}).\nInstead: start a new session, or ask the person to restore it.',
+      text: 'Not sent: "worker" (5e0c91aa) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "5e0c91aa"}).\nInstead: start a new session.',
     })
   })
 })

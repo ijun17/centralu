@@ -17,11 +17,6 @@ describe('foldGroupsHiding (#666)', () => {
     expect(foldGroupsHiding(wt, all(s('parent'), wt), keyOf, listed)).toEqual([childrenGroupKey('parent')])
   })
 
-  it('names the group of the session a fork was copied from, not of the session that asked for it (#677)', () => {
-    const fork = s('fork', { askedBy: 'asker', parentSessionId: 'asker', forkedFrom: 'busy' })
-    expect(foldGroupsHiding(fork, all(s('busy'), s('asker'), fork), keyOf, listed)).toEqual([childrenGroupKey('busy')])
-  })
-
   it('names the app’s group when the app is listed, and nothing for a removed one', () => {
     const owned = s('owned', { appId: 'slider' })
     expect(foldGroupsHiding(owned, all(owned), keyOf, listed)).toEqual([appGroupKey('p/slider')])
@@ -43,17 +38,6 @@ describe('foldGroupsHiding (#666)', () => {
     const parent = s('parent')
     const kid = s('m1.kid', { projectId: 'm1.q', machine: 'm1', askedBy: 'parent' })
     expect(foldGroupsHiding(kid, all(parent, kid), keyOf, listed)).toEqual([])
-  })
-
-  // The tree draws a fork under its asker when its source is gone (`sidebarParentOf`); the reveal follows the tree, not forkedFrom
-  it('names the asker’s group for a fork whose source is gone', () => {
-    const asker = s('asker')
-    const fork = s('fork', { askedBy: 'asker', parentSessionId: 'asker', forkedFrom: 'deleted' })
-    expect(foldGroupsHiding(fork, all(asker, fork), keyOf, listed)).toEqual([childrenGroupKey('asker')])
-    // The source is in another group than the fork's: the tree does not nest the fork under it either
-    const far = s('far', { projectId: 'q' })
-    const strayFork = s('stray', { askedBy: 'asker', forkedFrom: 'far' })
-    expect(foldGroupsHiding(strayFork, all(asker, far, strayFork), keyOf, listed)).toEqual([childrenGroupKey('asker')])
   })
 
   it('names nothing for a top-level session, a parent in another project or one that is gone', () => {

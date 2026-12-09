@@ -1,6 +1,6 @@
 import { frameField } from '@cc/protocol'
-import { quoted } from '../mail/frame.js'
-import type { AppMessageSource, AppViewPlace } from '../sessions/session-texts.js'
+import { quoted } from '../kernel/quoting.js'
+import type { AppMessageSource, AppViewPlace } from '../sessions/port.js'
 
 /** A task another program wrote (an app's or a script's), as the session is told of it: `whose` text, which widens nothing */
 export const notThePersonsTask = (whose: string): string =>

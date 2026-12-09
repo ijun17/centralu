@@ -4,24 +4,24 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ExternalAppInfo, PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
+import type { PermissionPreset, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { ClaudeAdapter } from '../adapters/claude/index.js'
 import { CodexAdapter } from '../adapters/codex/index.js'
-import { ExternalApps } from '../apps/external/runtime.js'
+import { ExternalApps } from '../apps/apps.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
 
 /**
  * The setting files a tool receives per session (M4 decision 3, #92/#152) — kind × project trust × preset, both when created
  * and when woken up. assistant, coordinating session: no files at all (Claude's `settingSources: []`, Codex turns off its store
- * layer); worker, worktree agent, a project app's building session, an agent a project app assigned (D-1): exactly that
- * project's trust; a user-folder app's building session: trusted, that folder is the user's own; an agent a user-folder app
+ * layer); worker, worktree agent, an agent a project app assigned (D-1): exactly that project's trust; an agent a user-folder app
  * assigned (D-1): only the person's own settings, as the app wrote the text and a worker can write the folder (assistantHome).
- * A real manager spins up a real adapter with only the tool mocked (Claude's SDK `query` and Codex's app-server client record
+ * A whole host spins up a real adapter with only the tool mocked (Claude's SDK `query` and Codex's app-server client record
  * what they received): the test checks what the tool received; what the CLI reads from it is measured by
  * adapters/claude/project-trust.test.ts (the SDK's merge engine) and scripts/probe-project-trust.mts (the real CLI).
  */
@@ -42,7 +42,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (importOriginal) => {
       return {
         async *[Symbol.asyncIterator]() {
           yield { type: 'system', subtype: 'init', session_id: conversation }
-          // An event must arrive before the manager records the conversation id — otherwise the next wake would not be a real resume
+          // An event must arrive before the sessions module records the conversation id — otherwise the next wake would not be a real resume
           await new Promise((r) => setTimeout(r, 0))
           yield { type: 'system', subtype: 'status', status: null }
           await new Promise(() => {}) // the session stays alive
@@ -64,7 +64,7 @@ vi.mock('../adapters/codex/client.js', () => ({
       if (method === 'thread/start') {
         const threadId = `codex-${++state.n}`
         /*
-         * A thread is only resumable after its first turn (#524), and the manager records its id from the events
+         * A thread is only resumable after its first turn (#524), and the sessions module records its id from the events
          * that turn sends — a first turn stands in for that, as the Claude mock's init does above
          */
         setTimeout(() => {
@@ -86,7 +86,7 @@ vi.mock('../adapters/codex/client.js', () => ({
 /**
  * The conversation list and history read the tool's own store (~/.claude's conversation files,
  * the codex app-server) — what this test checks is only the options at spawn time. Without them,
- * the manager treats it as "unknown" and does not block waking up (externalIndexOf).
+ * the sessions module treats it as "unknown" and does not block waking up (externalIndexOf).
  */
 function offline(a: AgentAdapter): AgentAdapter {
   a.listExternalSessions = undefined
@@ -99,7 +99,7 @@ let repo = ''
 let adapters: Map<ToolName, AgentAdapter>
 let store: Store
 let rt: ExternalApps
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let projectId = ''
 
@@ -117,9 +117,9 @@ beforeEach(async () => {
     // No gap between Claude starts: on Windows the adapter spaces them 1.5 s apart (#353), and each case here starts
     // seven sessions, which went past the test's 5 s on the Windows CI job (#14)
     ['claude', offline(new ClaudeAdapter({ startGapMs: 0 }))],
-    ['codex', offline(new CodexAdapter())],
+    ['codex', offline(new CodexAdapter({ git: NO_GIT }))],
   ])
-  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], builderBusy: (ref) => mgr.appSessions.builderBusy(ref) })
+  rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   rt.refresh()
   openManager()
   projectId = (await trustedProject(rpc, repo)).id
@@ -127,11 +127,11 @@ beforeEach(async () => {
 
 /** A host over the store as it is now — again, for a session only an older build could have made */
 function openManager(): void {
-  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
-  mgr.prLookup = async () => null
+  mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr.merges.prLookup = async () => null
   // The host's mail, as main.ts wires it: a start gives its task as mail
   wireHostMail(mgr, store)
-  mgr.apps.useExternalApps(rt)
+  mgr.apps.attachRuntime(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
 }
 
@@ -146,13 +146,10 @@ type Kind =
   | 'coordinator'
   | 'worker'
   | 'worktree agent'
-  | 'project-app builder'
-  | 'user-folder-app builder'
   | 'project-app agent'
   | 'user-folder-app agent'
   | 'start_agent child'
 type Files = 'none' | 'user' | 'all'
-type Created = { app: ExternalAppInfo; builder: SessionInfo | null; builderError?: string }
 
 /** Decision 3's table — the entire contract this file holds */
 const FILES: Record<Kind, (projectTrusted: boolean) => Files> = {
@@ -160,8 +157,6 @@ const FILES: Record<Kind, (projectTrusted: boolean) => Files> = {
   coordinator: () => 'none',
   worker: (t) => (t ? 'all' : 'user'),
   'worktree agent': (t) => (t ? 'all' : 'user'),
-  'project-app builder': (t) => (t ? 'all' : 'user'),
-  'user-folder-app builder': () => 'all',
   'project-app agent': (t) => (t ? 'all' : 'user'),
   'user-folder-app agent': () => 'user',
   'start_agent child': (t) => (t ? 'all' : 'user'),
@@ -171,7 +166,7 @@ const FILES: Record<Kind, (projectTrusted: boolean) => Files> = {
 const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   assistant: async (tool) => {
     mgr.assistantSlot.configureAssistant(tool)
-    return (await mgr.assistant()).id
+    return (await mgr.assistantSlot.assistant()).id
   },
   // Nothing creates one since the control app went (#372): one an older build left is opened by a new host and woken
   coordinator: async (tool) => {
@@ -186,27 +181,16 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   // An agent another session started in a new worktree (#561), which took the retired worktree manager's place here
   'worktree agent': async (tool) => {
     const parent = ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id
-    return (await mgr.createSession({ projectId, cwd: repo, tool, permissionPreset: 'ask', worktree: true, askedBy: parent })).id
-  },
-  'project-app builder': async (tool) => {
-    return ((await rpc('apps.create', { projectId, id: 'notes', name: 'Notes', tool })) as Created).builder!.id
-  },
-  /*
-   * A new app without a project is a project of its own now (#1141), so a user-folder app is one still listed there (an
-   * approved MCP server before the host moves it, or one it could not move); its builder is stood up the same way
-   */
-  'user-folder-app builder': async (tool) => {
-    rt.installUserApp({ id: 'timer', name: 'Timer', description: 'a user-folder app', server: { command: 'node', args: ['server.mjs'] } })
-    return ((await rpc('apps.createBuilder', { appId: 'timer', projectId: null, tool })) as SessionInfo).id
+    return (await mgr.starts.createSession({ projectId, cwd: repo, tool, permissionPreset: 'ask', worktree: true, askedBy: parent })).id
   },
   'project-app agent': (tool) => appAgent(tool, projectId, 'notes'),
   'user-folder-app agent': (tool) => appAgent(tool, null, 'timer'),
   'start_agent child': async (tool) => {
     adapters.get(tool)!.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
     const caller = await MAKE.worker(tool)
-    const result = await mgr.startAgent(caller, { task: 'look around', tool })
+    const result = await mgr.children.start(caller, { task: 'look around', tool })
     expect(result.ok).toBe(true)
-    return mgr.listSessions().find((s) => s.askedBy === caller)!.id
+    return mgr.table.listSessions().find((s) => s.askedBy === caller)!.id
   },
 }
 
@@ -219,8 +203,8 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
 async function appAgent(tool: ToolName, appProjectId: string | null, appId: string): Promise<string> {
   const adapter = adapters.get(tool)!
   adapter.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
-  vi.spyOn(mgr.mail, 'appMail').mockReturnValue('m_task')
-  const { sessionId } = await mgr.appSessions.startAppAgent({ app: { projectId: appProjectId, appId }, appName: `App ${appId}`, tool, task: 'look around', callers: [{ kind: 'person' }] })
+  vi.spyOn(mgr.mail.view, 'appMail').mockReturnValue('m_task')
+  const { sessionId } = await mgr.appsModule.sessions.startAppAgent({ app: { projectId: appProjectId, appId }, appName: `App ${appId}`, tool, task: 'look around', callers: [{ kind: 'person' }] })
   return sessionId
 }
 
@@ -239,7 +223,7 @@ function launched(tool: ToolName, sessionId: string, preset: PermissionPreset): 
   const head = `trust=${trustedNow() ? 'yes' : 'no'} preset=${preset}`
   if (tool === 'claude') {
     const o = state.claude.at(-1)!
-    // Check the actual query built by the manager for every kind, trust and preset, on start and resume (#569).
+    // Check the actual query built by the sessions module for every kind, trust and preset, on start and resume (#569).
     // Under every preset, auto included (the mailbox plan's slice 0)
     expect(o.settings).toMatchObject({ crossSessionInbound: 'refuse' })
     expect(o.disallowedTools).toEqual(expect.arrayContaining(['ListAgents', 'ListPeers']))
@@ -276,8 +260,8 @@ describe.each(['claude', 'codex'] as const)('%s — the session\'s kind decides 
   it.each(kinds)('%s: at creation, and again on every wake across trust × preset', async (kind) => {
     const id = await MAKE[kind](tool)
     await settle()
-    // An app's agent and builder start under auto, the default a new session gets (owner decision 2026-11-05); the rest here name ask
-    const born: PermissionPreset = kind.endsWith('app agent') || kind.endsWith('app builder') ? 'auto' : 'ask'
+    // An app's agent starts under auto, the default a new session gets (owner decision 2026-11-05); the rest here name ask
+    const born: PermissionPreset = kind.endsWith('app agent') ? 'auto' : 'ask'
     const seen = [launched(tool, id, born)]
     const want = [expected(tool, kind, trustedNow(), born, 'new')]
     // A session whose files follow its project's trust is one of that project: it does not wake while the project is untrusted (#2643)
@@ -289,7 +273,7 @@ describe.each(['claude', 'codex'] as const)('%s — the session\'s kind decides 
         continue
       }
       for (const preset of PRESETS) {
-        await mgr.updateSettings(id, { permissionPreset: preset })
+        await mgr.sessionSettings.updateSettings(id, { permissionPreset: preset })
         // Trust only takes effect the next time it launches — relaunch through the wake path (resumeSession)
         expect((await mgr.processes.restartSession(id)).resumed).toBe(true)
         await settle()

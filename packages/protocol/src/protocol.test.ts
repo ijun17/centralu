@@ -476,6 +476,7 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   },
   // A handoff moved a live child to the session that took over
   { type: 'session_owner', sessionId: 's1', askedBy: 's-heir', parentSessionId: null },
+  { type: 'session_handed_off', sessionId: 's1', to: 's-heir' },
   { type: 'worktree_merged', sessionId: 's1' },
   // An app is unique per (project, id); projectId null is a user-folder app
   { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' },
@@ -516,7 +517,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'host_request_resolved', requestId: 'r1', outcome: 'allowed' },
   // Carries nothing: the screen refetches both proposal lists
   { type: 'assistant_proposals_changed' },
-  { type: 'project_consents_changed' },
   { type: 'projects_changed' },
   // A project the Assistant added once the person allowed it
   { type: 'projects_changed', added: 'p9' },

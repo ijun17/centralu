@@ -15,6 +15,7 @@ import { limitedToken } from './limited-token.js'
 import { sessionToken } from './session-token.js'
 import { bridgeToken } from './bridge-token.js'
 import { limitedRefusal } from './method-rights.js'
+import { METHOD_RIGHTS } from '../rpc.js'
 
 const KEY = 'k'.repeat(43)
 const HUB_ID = 'aaaaaaaa'
@@ -48,7 +49,7 @@ async function serveHost(file: { full?: object[]; keys?: object[] }, opts: { por
   const write = (f: { full?: object[]; keys?: object[] }) => (text = JSON.stringify({ v: 2, key: KEY, port: null, full: f.full ?? [], ...(f.keys ? { keys: f.keys } : {}) }))
   write(file)
   const calls: Call[] = []
-  server = new HostServer({
+  server = new HostServer({ rights: METHOD_RIGHTS,
     port: opts.port ?? 0,
     token: KEY,
     fullCredentials: () =>
@@ -567,7 +568,7 @@ describe('a squatter on the port gets nothing it can use at the real host', () =
 
 describe('the hand-over call takes limited rights (§4.4)', () => {
   it('lets the limited credential say host.handover, and takes an older launcher’s hand-over credential as limited, never full', async () => {
-    expect(limitedRefusal('host.handover', { handover: null })).toBeNull()
+    expect(limitedRefusal(METHOD_RIGHTS, 'host.handover', { handover: null })).toBeNull()
     const handover = 'h'.repeat(43)
     const { port, calls } = await serveHost({ full: [{ id: 'eeeeeeee', label: 'handover', verifier: verifierOf(handover), created: 1, via: 'handover' }] })
     const p = await peer(port)

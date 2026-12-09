@@ -1,16 +1,16 @@
-import { errorMessage, sameApp, type SessionInfo } from '@cc/protocol'
-import { bytesText } from '../bytes-text.js'
-import { labelOf } from '../sessions/transcript-view.js'
-import { liveHeirOf } from '../sessions/handoff-heirs.js'
-import type { StopWhy } from '../sessions/interruptions.js'
+import { HubMethods, errorMessage, sameApp, type SessionInfo } from '@cc/protocol'
+import { bytesText } from '../kernel/bytes-text.js'
+import type { SessionAppWiring, SessionRecord, SessionTable, StopWhy } from '../sessions/port.js'
+import type { SessionRemote } from '../sessions/remote/port.js'
+import type { SessionProjects } from '../projects/port.js'
 import type { Store } from '../dev-services/store.js'
-import type { SessionManager } from '../sessions/manager.js'
-import type { MailHooks } from '../sessions/mail-sessions.js'
-import { PERSON, appAddress, parseAddress, sessionAddress } from './address.js'
-import { notice } from '../notice.js'
+import type { MailHooks, MailSessionsView } from './mail-sessions.js'
+import { PERSON, appAddress, parseAddress, sessionAddress } from '../kernel/address.js'
+import { notice } from '../kernel/notice.js'
 import { MailDelivery, type MailDeliveryOptions, type MailSessions } from './delivery.js'
 import { mailReach, type MailReach } from './reach.js'
-import { WARNING_TEXT, firstLineOf, hourlyKey } from './rules.js'
+import { WARNING_TEXT, hourlyKey } from './rules.js'
+import { firstLineOf } from '../kernel/quoting.js'
 import { Mailbox } from './mailbox.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
 import { localMail } from './local-mail.js'
@@ -18,17 +18,20 @@ import { mailPorts } from './mail-ports.js'
 import { remoteMail } from './remote-mail.js'
 import type { MailPort } from './port.js'
 import { ShownIds } from './shown-ids.js'
+import { readCall, type ReverseCallTable } from '../links/reverse-calls.js'
 import { MailAcross } from './across.js'
 import { entryOf } from './find.js'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
 import { MailReminders } from './reminders.js'
 
 /**
- * What the mail of this host reads of its sessions (docs/plans/mailbox.md §16 M3a): the manager answers it in `main.ts`, and tests answer it from
- * a real manager too, so the host and its tests wire mail one way
+ * What the mail of this host reads of its sessions (docs/plans/mailbox.md §16 M3a): the sessions answer it (`mailSessionsOf`), and tests answer
+ * it from real sessions too, so the host and its tests wire mail one way
  */
 export type HostMailSessions = {
   sessionInfo(id: string): SessionInfo | undefined
+  /** A session's name as the sessions tool lists it (`SessionRecord.labelOf`) */
+  labelOf(s: SessionInfo): string
   listSessions(): SessionInfo[]
   assistantId(): string | null
   mailSessions(): MailSessions
@@ -42,34 +45,44 @@ export type HostMailSessions = {
   sharedId?(word: string): string
 }
 
-/** What the manager answers for mail (`main.ts` and the tests that run a real manager both wire mail through it) */
-export function mailSessionsOf(mgr: Pick<SessionManager, 'sessionInfo' | 'listSessions' | 'assistantId' | 'mail' | 'projectRegistry' | 'apps' | 'linkedHost'>): HostMailSessions {
+/** The members of the session core and its neighbours that mail's sessions are read from (the sessions module holds them), by their ports */
+export type MailSessionsSource = {
+  readonly table: Pick<SessionTable, 'sessionInfo' | 'listSessions' | 'assistantId'>
+  readonly record: Pick<SessionRecord, 'labelOf'>
+  readonly mail: { readonly view: Pick<MailSessionsView, 'mailSessions' | 'onLinkedMachine'> }
+  readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'projectTrusted'> }
+  readonly apps: Pick<SessionAppWiring, 'appsHub'>
+  readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'sharedId'> }
+}
+
+/** What the sessions answer for mail (the assembly and the tests that run real sessions both wire mail through it) */
+export function mailSessionsOf(mgr: MailSessionsSource): HostMailSessions {
   return {
-    sessionInfo: (id) => mgr.sessionInfo(id),
-    listSessions: () => mgr.listSessions(),
-    assistantId: () => mgr.assistantId(),
-    mailSessions: () => mgr.mail.mailSessions(),
-    projectTrusted: (projectId) => mgr.projectRegistry.projectTrusted(projectId),
-    onLinkedMachine: (id) => mgr.mail.onLinkedMachine(id),
+    sessionInfo: (id) => mgr.table.sessionInfo(id),
+    labelOf: (s) => mgr.record.labelOf(s),
+    listSessions: () => mgr.table.listSessions(),
+    assistantId: () => mgr.table.assistantId(),
+    mailSessions: () => mgr.mail.view.mailSessions(),
+    projectTrusted: (projectId) => mgr.projects.registry.projectTrusted(projectId),
+    onLinkedMachine: (id) => mgr.mail.view.onLinkedMachine(id),
     appName: (app) => mgr.apps.appsHub?.rt.list().find((a) => !a.machine && sameApp(a, app))?.name ?? undefined,
-    sharedId: (word) => mgr.linkedHost.sharedId(word),
+    sharedId: (word) => mgr.remote.linkedHost.sharedId(word),
   }
 }
 
 export type HostMail = {
   /** The mailbox's records as the mail reads and writes them: a change to one tells `across` (#2067 item 2) */
   records: MailboxRecords
-  /** Mail across linked machines (#2067 items 2 and 3): its links are given once they exist (`usePeers`) */
+  /** Mail across linked machines (#2067 items 2 and 3): its links are given once they exist (`linkUp`) */
   across: MailAcross
   reach: MailReach
   delivery: MailDelivery
   mailbox: Mailbox
-  /** What the manager hears through `mgr.mail.useMail` */
+  /** What the sessions hear through `MailSessionsView.hooks` */
   hooks: MailHooks
   /** The step after the host's ready line: a store change made without its copy is told the person, then delivery starts. By then the host this one replaced is gone, so only one host delivers */
   afterReady(): void
 }
-
 
 /**
  * The mail of this host (#2633): the writer over `store.mailbox` with the one reach module, the mailbox and its rules, the delivery and the
@@ -82,7 +95,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   /** The live session that took over from a gone one by a handoff, by address; null when none */
   const heirAddress = (address: string): string | null => {
     const party = parseAddress(address)
-    const heir = party?.kind === 'session' && party.host === hostId ? liveHeirOf(store, party.sessionId, (id) => sessions.sessionInfo(id) !== undefined) : null
+    const heir = party?.kind === 'session' && party.host === hostId ? store.handoffs.liveHeir(party.sessionId, (id) => sessions.sessionInfo(id) !== undefined) : null
     return heir ? addressOf(heir) : null
   }
   const projects = () => store.projects.listProjects()
@@ -94,7 +107,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     session: (id) => {
       const s = sessions.sessionInfo(id)
       // Named as `sessions` read lists it: a conversation compaction renamed goes by its first instruction
-      if (s) return { projectId: s.projectId ?? null, askedBy: s.askedBy ?? null, here: true, host: 'here', name: labelOf(store.messages, s) }
+      if (s) return { projectId: s.projectId ?? null, askedBy: s.askedBy ?? null, here: true, host: 'here', name: sessions.labelOf(s) }
       // A child started on a linked machine (#2067): alive there, so not gone, and refused as elsewhere until mail crosses a link. Its
       // mail to its parent here (item 1) shows it by its name on that machine
       const linked = sessions.onLinkedMachine?.(id) ?? (id.includes('.') ? far.across?.foreignName(addressOf(id)) : undefined)
@@ -296,6 +309,21 @@ function watched(records: MailboxRecords, changed: () => void): MailboxRecords {
         changed()
         return out
       }
+    },
+  })
+}
+
+/**
+ * Mail's calls from a linked machine (#2067, docs/plans/linked-mail.md §5 and §6), for the link's table (`ReverseCallTable`):
+ * every agent may mail every other, whichever machine each runs on (owner decision 2026-11-09). The machine's sessions are
+ * named by the link's machine, never by what the call says (`MailAcross.fromMachine`)
+ */
+export function mailReverse(reverse: Pick<ReverseCallTable, 'onReverse'>, across: Pick<MailAcross, 'fromMachine' | 'rows'>): void {
+  reverse.onReverse('mail', {
+    'hub.mail': (machine, params) => across.fromMachine(machine, readCall(HubMethods['hub.mail'].params.safeParse(params))),
+    'hub.mailRows': async (machine, params) => {
+      await across.rows(readCall(HubMethods['hub.mailRows'].params.safeParse(params)).rows, { machine: machine.id })
+      return { ok: true }
     },
   })
 }

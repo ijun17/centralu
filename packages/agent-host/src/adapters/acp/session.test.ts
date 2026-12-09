@@ -5,12 +5,12 @@ import { isInTurn, transition, type AdapterCapabilities, type Attachment, type N
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { IMAGE_MAX_BYTES } from '../images.js'
 import type { CreateSessionOpts } from '../contract.js'
-import { SHARED_PROMPT } from '../../tools/system-prompt.js'
+import { SHARED_PROMPT } from '../contract/system-prompt.js'
 import type { SessionApps } from '../contract/session-apps.js'
-import { failureSentence, isNetworkFailure } from '../../sessions/error-kind.js'
 import { AcpAdapter } from './adapter.js'
 import { FakeAcpPeer, INIT_RESULT, type PeerScript } from './fake-peer.test-helpers.js'
 import type { AcpProfile } from './profile.js'
+import { servedTools } from '../../tools/runner.js'
 
 /**
  * What the adapter does with frames a real tool cannot be made to send on cue (docs/plans/acp-adapter.md §10.3). Every
@@ -92,7 +92,7 @@ describe('the ACP session against a scripted agent', () => {
 
   // An ACP tool takes no system prompt: Centralu's text leads the conversation's first prompt instead (#2633)
   it("leads a new conversation's first prompt with Centralu's text, and neither a later prompt nor a reopened conversation's; the bridge carries no instructions", async () => {
-    const bridge = { centraluTools: { role: 'session' as const, run: async () => ({ text: '' }) }, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
+    const bridge = { centraluTools: { role: 'session' as const, served: () => servedTools('session'), run: async () => ({ text: '' }) }, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
     const prompts = async (resumeExternalId: string | undefined, texts: string[]) => {
       const w = world(base, { ...bridge, ...(resumeExternalId ? { resumeExternalId } : {}) })
       const s = await w.start()
@@ -232,9 +232,7 @@ describe('the ACP session against a scripted agent', () => {
     peer.stderr.write('connection reset: fetch failed\n')
     peer.exit(1)
     const { error } = (await w.event((e) => e.type === 'error')) as { error: { message: string } }
-    expect(error.message).toMatch(/^Fake exited \(code 1\)\. stderr: connection reset/)
-    expect(failureSentence(error.message)).toBe('Fake exited (code 1).')
-    expect(isNetworkFailure(error.message)).toBe(false)
+    expect(error.message).toBe('Fake exited (code 1). stderr: connection reset: fetch failed')
   })
 
   // #2479 (session-core §2.11, Q7): a limit and a refusal end the turn as one retryable error, the same for every tool

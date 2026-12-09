@@ -1,12 +1,13 @@
+import type { ProjectRegistry, SessionProjects } from '../projects/port.js'
+import type { SessionTexts } from './session-texts.js'
 import { blockedOnQuestion, isAssistantKind, type SessionInfo } from '@cc/protocol'
 import type { RecallHit, SessionReads } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import type { DelegationHost } from './delegation-host.js'
-import { listedProject } from './listed-project.js'
 import { staleSessionHint } from './stale-session-id.js'
 import { dedupeNearbyHits, windowAround, windowAroundLines } from './snippet.js'
 import { asPredecessor, budgetOf, fitLines, sessionLines, type SessionLine } from './session-lines.js'
 import { contextAt, labelOf, lastActiveOf, previewOf, timeOf } from './transcript-view.js'
+import type { SessionCore } from './session-core.js'
 
 /** What the read rule judges of a session: a live row, or an archived or handed-off one as it was */
 type SeatRow = Pick<SessionInfo, 'id' | 'kind' | 'projectId'>
@@ -17,11 +18,17 @@ export const readable = (s: SeatRow) => !isAssistantKind(s.kind)
 /** A refusal ends on the id it names, so the hint's sentences need a period before them */
 export const hinted = (refusal: string, hint: string) => (hint ? `${refusal}.${hint}` : refusal)
 
-export type SessionReadsHost = Pick<DelegationHost, 'projectTrusted' | 'sessionTexts'> & { readonly store: Store; readonly meta: ReadonlyMap<string, SessionInfo> }
+export type SessionReadsHost = Pick<ProjectRegistry, 'projectTrusted'> &
+  { readonly sessionTexts: SessionTexts } &
+  {
+    readonly store: Store
+    readonly meta: SessionCore['meta']
+    readonly projects: Pick<SessionProjects, 'listedProject'>
+  }
 
 /**
  * What a session reads of the others (design §6 "권한": every session but an Assistant's, archived ones too): their list, their
- * turns and past conversations, on this computer (a linked machine's are the remote implementation's, sessions/remote-sessions.ts).
+ * turns and past conversations, on this computer (a linked machine's are the remote implementation's, sessions/remote/remote-sessions.ts).
  * `hubView`: what a hub's window reads of this host, with no calling session.
  */
 export function sessionReads(host: SessionReadsHost, callerId: string, hubView?: boolean): SessionReads {
@@ -39,7 +46,7 @@ export function sessionReads(host: SessionReadsHost, callerId: string, hubView?:
   /** Said on every row of a project nobody trusted (#984): its text may be planted */
   const NOT_TRUSTED = host.sessionTexts.notTrusted
   const markedProject = (projectId: string | null, names: Map<string, string>) =>
-    listedProject(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && !host.projectTrusted(projectId) ? NOT_TRUSTED : '')
+    host.projects.listedProject(projectId, (id) => names.get(id)) + (projectId && names.has(projectId) && !host.projectTrusted(projectId) ? NOT_TRUSTED : '')
   const untrustedMark = () => (id: string) => !host.projectTrusted(id)
   const readError = (id: string) => hinted(host.sessionTexts.notReadable(id), staleSessionHint(host, id, readable, () => true, 'read'))
 

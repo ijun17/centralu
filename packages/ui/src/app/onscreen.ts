@@ -10,8 +10,6 @@ export type Onscreen = {
   assistantId: string | null
   /** Sessions only (#288: the grid's apps never finish a turn) */
   gridSessions: readonly string[]
-  /** The builder session open beside the pinned screen (BuilderPane) */
-  builderPaneSessionId?: string | null
   /** The sessions the project screen shows (#203), empty when it is not showing (`projectScreenSessions`) */
   projectScreen?: readonly string[]
 }
@@ -20,7 +18,7 @@ export function isOnScreen(view: View, sessionId: string, ctx: Onscreen): boolea
   // With no session picked, the focus lane is the project screen (#203): its panels are on screen
   if (view === 'focus') return ctx.focusedSessionId ? ctx.focusedSessionId === sessionId : !!ctx.projectScreen?.includes(sessionId)
   if (view === 'assistant') return ctx.assistantId === sessionId
-  // Else a "Finished" card would cover the pinned screen's header and Refresh, catching clicks until dismissed
-  if (view === 'app') return !!ctx.builderPaneSessionId && ctx.builderPaneSessionId === sessionId
+  // The app view shows no session
+  if (view === 'app') return false
   return ctx.gridSessions.includes(sessionId)
 }

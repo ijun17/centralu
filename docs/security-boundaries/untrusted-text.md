@@ -18,7 +18,7 @@ one session reaching another session's prompt is the privilege path it closed. S
   context and the report-back, the handoff record and handoff note, the Assistant's memory, an app
   agent's final answer, the UI's history pages (`messages.load`, `trash.read`). Each of these also names the fields it
   copies (`summary.title`, the string `summary`, `text`), so a leak would take both layers failing.
-- **Events leave the host as their card.** `withoutToolRecord` is applied where every event leaves `SessionManager`,
+- **Events leave the host as their card.** `withoutToolRecord` is applied where every event leaves the sessions module (`sessions/wire.ts`),
   before the WebSocket broadcast, its reconnect buffer and the in-process app observers.
 - **The search index holds none of it.** Only what the person and the agents said, and the agents' reasoning, are
   indexed (`INDEXED_KINDS` in `dev-services/store/search-index.ts`) — not tool calls, and not their output — so neither `sessions find` nor the palette
@@ -62,7 +62,7 @@ for word: the same injection path as a worker's report, so the same rule applies
 - An inline view's message is shown to the person first, and nothing is sent before they press
   Send. It can go only to the conversation of the card the view stands under: `apps.viewMessage`
   takes the conversation and the app from the view instance and only compares the conversation
-  the caller names (`rpc.ts`, `InlineViews.owner`).
+  the caller names (`apps/rpc.ts`, `InlineViews.owner`).
 - A pinned view's message is shown with a list of sessions, and nothing is sent before the person
   picks one. A pinned view belongs to no conversation, so the destination is the session picked.
   The app still comes from the view instance (`ViewHost.describe`), and an instance that is not
@@ -83,13 +83,9 @@ for word: the same injection path as a worker's report, so the same rule applies
   `agentFrame`), a linked machine's names, consent cards' task lines, session labels.
   The ten copies had different sets, and the narrower ones let a NEL, a bidi override or U+2028 through.
 
-The same rule covers an app's error report. "Send to builder" hands the builder a bundle made of
-the app's own output: its reason and the last lines of its stderr, which can carry outside text
-too. It goes with a header saying the person sent a report Centralu built from the app's output,
-and every line behind `> ` (`builderErrorFrame` in `@cc/protocol`). Only a person's click sends
-it, and a bundle goes once (`builder-requests.test.ts`, "nothing goes out before it is clicked;
-clicking sends that bundle enclosed in a quotation exactly once, and a second click is
-rejected").
+An app's error bundle (its reason and the last lines of its stderr, which can carry outside text
+too) is sent to no session: an agent reads it only by asking (`apps.errors`, the Assistant's
+`list_app_errors`).
 
 Tests: `inline-views.test.ts` ("goes to that conversation, is recorded as a message sent by the
 app, and the agent receives it as the app's text enclosed in a quotation", with a forged header

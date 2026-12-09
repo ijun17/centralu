@@ -1,7 +1,7 @@
 import { ApprovalDetail, isUnknownCard } from '@cc/protocol'
 import { qualify } from './machine-ids.js'
-import { isObj, type Obj } from '../json-value.js'
-import { PERSON, appAddress, inHubTerms, parseAddress } from '../mail/address.js'
+import { isObj, type Obj } from '../kernel/json-value.js'
+import { PERSON, appAddress, inHubTerms, parseAddress } from '../kernel/address.js'
 
 /**
  * Rewrites what one linked machine says into the hub's terms, and back (docs/plans/remote-hub.md §3.3). Outbound (`out`): every
@@ -43,7 +43,7 @@ export class Qualifier {
 
   private readonly prefix = (): string => `${this.machine}.`
 
-  /** Set once the machine answered this connection's offer (`LinkedMachineConnection.offerAsks`); null until then, and for a hub with no mail */
+  /** Set once the machine answered this connection's offer (`LinkedMachineConnection.mailTermsAnswered`); null until then, and for a hub with no mail */
   mail: MailTerms | null = null
 
   /**
@@ -114,7 +114,7 @@ export class Qualifier {
     return Array.isArray(list) ? list.map((s) => this.session(s)) : list
   }
 
-  /** `{ session, resumed, reason?, ... }` from restart, resume and fork */
+  /** `{ session, resumed, reason?, ... }` from restart and resume */
   sessionResult(r: unknown): unknown {
     return isObj(r) ? { ...r, session: this.session(r.session) } : r
   }
@@ -219,11 +219,6 @@ export class Qualifier {
   /** `ExternalAppInfo`: a project app is that project's; a user-folder app says which machine's folder */
   app(a: unknown): unknown {
     return isObj(a) ? { ...a, projectId: this.maybeId(a.projectId), machine: this.machine } : a
-  }
-
-  /** `ProjectConsent` */
-  consent(c: unknown): unknown {
-    return isObj(c) ? { ...c, fromProjectId: this.maybeId(c.fromProjectId), toProjectId: this.maybeId(c.toProjectId), machine: this.machine } : c
   }
 
   /** One `approvals.rules` row: its numeric id folded (`encodeNumber`), its owner qualified */
@@ -364,6 +359,9 @@ export class Qualifier {
       }
       case 'handoff':
         return { ...base, fromSessionId: this.maybeId(e.fromSessionId) }
+      // The successor too is that machine's session: a grid panel moves to it as the hub's windows know it
+      case 'session_handed_off':
+        return { ...base, to: this.maybeId(e.to) }
       // A mail line live, as `payload` qualifies it stored
       case 'notice':
         return 'mail' in e ? { ...base, mail: this.delivered(e.mail) } : base
@@ -390,7 +388,6 @@ export class Qualifier {
         return { ...base, projectId: this.maybeId(e.projectId) }
       // `projects_changed`: a project another machine made (#515); the hub's windows re-read the merged list
       case 'external_apps_changed':
-      case 'project_consents_changed':
         return base
       // `added` (#1220): a project that machine's assistant added, named as the hub's windows know it
       case 'projects_changed':

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { errorKind, planLimitResetAt } from './error-kind.js'
+import { errorKind, failureSentence, isNetworkFailure, planLimitResetAt } from './error-kind.js'
 
 // The kind is all of an error's text another session's model reads (#1186); the rest is the tool's words
 describe('the kind of an error', () => {
@@ -49,5 +49,14 @@ describe('when a limit’s own words say it resets (#1415)', () => {
     const later = new Date(2026, 10, 13, 18, 17, 20).getTime()
     expect(planLimitResetAt('… try again at 6:17 PM.', later)).toBe(at(2026, 10, 13, 18, 17))
     expect(planLimitResetAt('… try again at 5:17 PM.', later)).toBe(at(2026, 10, 14, 17, 17))
+  })
+})
+
+// The message an ACP adapter raises when its process exits (adapters/acp/session.test.ts): the last words follow a marker
+describe("a process's last words after its exit", () => {
+  it('are not read as the turn\'s own failure', () => {
+    const message = 'Fake exited (code 1). stderr: connection reset: fetch failed'
+    expect(failureSentence(message)).toBe('Fake exited (code 1).')
+    expect(isNetworkFailure(message)).toBe(false)
   })
 })

@@ -106,7 +106,7 @@ import { errorMessage } from '@cc/protocol'
 import { seedBoardApp } from './fixtures/board-app.js'
 import { screenshotPng, seedHeavyStore, type SeedSummary, type StoreProfile } from './fixtures/heavy-store.js'
 import { freePort } from './fixtures/real-host.js'
-import { TEST_HOST_ENV } from '../packages/agent-host/src/updates.test-helpers.js'
+import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 

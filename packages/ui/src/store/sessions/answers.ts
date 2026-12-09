@@ -33,8 +33,8 @@ export const answerActions = (set: StoreSet, get: StoreGet): AnswerActions => ({
         const access = pending?.detail.kind === 'project_access' ? pending.detail : null
         set({
           toast: access
-            ? // A cross-project consent is remembered by the host for the pair, not by a matcher (#371)
-              `Always allowed: ${access.from.name} → ${access.to.name}. Revoke it in Settings.`
+            ? // An older host's card for a project of its own computer: it remembers the pair, not a matcher (#371)
+              `Always allowed: ${access.from.name} → ${access.to.name}.`
             : matcher
               ? `Always allow in ${scope === 'project' ? 'this project' : 'this session'}: ${matcher}`
               : 'Allowed once — this kind of request cannot be always-allowed yet',

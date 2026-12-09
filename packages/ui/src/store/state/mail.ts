@@ -1,17 +1,21 @@
 import type { MailDelivered, MailItem, MailOpened } from '@cc/protocol/client'
+import type { Draft } from './conversation.js'
 
 /** A mail line folded open (#2333): the delivered mails still kept, and how many are gone */
 export type DeliveredMail = { messages: MailItem[]; gone: number }
 
-/** The person's mailbox (design §8): "Waiting on you", every mail by time, and the mail open in the Inbox */
+/** The person's mailbox (design §8): "Waiting on you", every mail by time, and the mail opened in the Inbox */
 export type MailSlice = {
   /** `mail.inbox`, read again on `mail_changed`; `feed` holds every page read so far, and `older` says there are more */
   mail: { waiting: MailItem[]; feed: MailItem[]; older: boolean } | null
-  /** The mail open in the Inbox (`mail.read`); null when the list shows */
+  /** The mail opened in the Inbox (`mail.read`): the pane beside the list shows it, or narrow, over the list; null when the pane follows the cursor */
   mailOpen: MailOpened | null
+  /** The unsent reply per mail id, from a pane's reply box (`ComposerMode`): not the sessions' drafts, nor in the workspace snapshot */
+  replyDrafts: Record<string, Draft>
+  setReplyDraft: (mailId: string, draft: Draft) => void
   /** Keeps the last list on a failure; quiet for a host with no mailbox */
   loadMail: () => Promise<void>
-  /** The next page of "Everything" */
+  /** The next page of "All mail" */
   loadOlderMail: () => Promise<void>
   /** Reading it marks it read for the person */
   openMail: (id: string) => Promise<void>

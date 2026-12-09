@@ -1,8 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { machineProblem } from '@cc/core'
 import { useStore } from '../../../store/store.js'
-import { ActionRow } from './ActionRow.jsx'
-import { MenuDivider } from '../../../components/menu.jsx'
+import { MenuDivider, MenuItem } from '../../../components/Menu.jsx'
 import { menuTrigger } from './RowMenu.jsx'
 import { connectAction, isTrying } from '../../settings/MachinesSection.jsx'
 
@@ -56,7 +55,7 @@ export function ReconnectRow({
   const problem = pressed && began && !trying ? machineProblem(info) : null
   return (
     <>
-      <ActionRow
+      <MenuItem
         label={trying ? 'Connecting…' : action.label}
         title={busy ? 'Wait for the change under way there to finish' : trying ? undefined : action.title}
         disabled={busy}

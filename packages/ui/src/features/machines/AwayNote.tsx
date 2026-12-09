@@ -10,7 +10,7 @@ const next = () => 30_000
  * again, and ssh's own line as the details. The headline is core's `machineProblem`; none of this is an error, so it is in the
  * ink of a state. Null for any other status.
  */
-export function AwayNote({ m, testId }: { m: Pick<MachineInfo, 'status' | 'error' | 'lastConnectedAt' | 'nextAttemptAt'>; testId: string }) {
+export function AwayNote({ m, testId }: { m: Pick<MachineInfo, 'status' | 'error' | 'lastConnectedAt' | 'nextAttemptAt'> & Partial<Pick<MachineInfo, 'reach' | 'autoReconnect'>>; testId: string }) {
   const now = useLabelNow(m.status === 'away' ? next : null)
   if (m.status !== 'away') return null
   const { lastConnected, next: again } = awayNote(m, now)

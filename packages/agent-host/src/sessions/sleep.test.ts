@@ -9,7 +9,7 @@ import type { SessionIdle } from '../idle.js'
 import { createRpcHandler } from '../rpc.js'
 import { ClaudeStreamNormalizer } from '../adapters/claude/normalize.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import {
   DEFAULT_SLEEP_AFTER_MINUTES,
   parseSleepSetting,
@@ -25,6 +25,7 @@ import { PROBLEM, REPLAYED, replayAdapters } from '../adapters/frames/replay-age
 import { temporaryFolder } from '../adapters/frames/replay.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { MINUTE_MS } from '../kernel/time-constants.js'
 
 /**
  * Putting idle sessions to sleep (#568): a session quiet for the set time, holding nothing a person would lose, has
@@ -32,14 +33,13 @@ import { trustedProject } from './trusted-project.test-helpers.js'
  */
 
 const IDLE: SessionIdle = { idle: true }
-const MIN = 60_000
 
 describe('the rule, as data', () => {
-  const base = { live: true, supported: true, idle: IDLE, waitsOn: 0, quietFor: 15 * MIN, afterMs: 15 * MIN }
+  const base = { live: true, supported: true, idle: IDLE, waitsOn: 0, quietFor: 15 * MINUTE_MS, afterMs: 15 * MINUTE_MS }
 
   it('sleeps a live, idle session of a tool that may sleep, once it has been quiet for the set time', () => {
     expect(sleepDecision(base)).toEqual({ sleep: true })
-    expect(sleepDecision({ ...base, quietFor: 15 * MIN - 1 })).toEqual({ sleep: false, why: 'recent' })
+    expect(sleepDecision({ ...base, quietFor: 15 * MINUTE_MS - 1 })).toEqual({ sleep: false, why: 'recent' })
   })
 
   it('keeps awake what a person would lose, and what is about to be answered', () => {
@@ -96,13 +96,13 @@ describe('the sleeper', () => {
     f.add('a')
     f.add('b')
     const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: () => true, now: clock })
-    now += 10 * MIN
+    now += 10 * MINUTE_MS
     sleeper.observe({ type: 'message_delta', sessionId: 'b', role: 'assistant', text: 'still here' })
-    now += 5 * MIN - 1
+    now += 5 * MINUTE_MS - 1
     expect(await sleeper.sweep()).toEqual([])
     now += 1
     expect(await sleeper.sweep()).toEqual(['a'])
-    now += 10 * MIN
+    now += 10 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual(['b'])
     // Asleep is not slept again
     expect(await sleeper.sweep()).toEqual([])
@@ -118,7 +118,7 @@ describe('the sleeper', () => {
     f.rows.get('turn')!.idle = { idle: false, reason: 'turn' }
     f.rows.get('parent')!.waitsOn = ['child']
     const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: (tool) => tool === 'claude', now: clock })
-    now += 60 * MIN
+    now += 60 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual([])
     expect(sleeper.decide(f.rows.get('codex')!.s)).toEqual({ sleep: false, why: 'unsupported' })
     f.rows.get('parent')!.waitsOn = []
@@ -132,10 +132,10 @@ describe('the sleeper', () => {
     const saved: (number | null)[] = []
     const sleeper = new SessionSleeper({ sessions: f.sessions, processes: f.sessions, canSleep: () => true, now: clock, readAfterMinutes: () => 30, writeAfterMinutes: (m) => saved.push(m) })
     expect(sleeper.policy()).toEqual({ afterMinutes: 30 })
-    now += 20 * MIN
+    now += 20 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual([])
     expect(sleeper.setAfterMinutes(null)).toEqual({ afterMinutes: null })
-    now += 600 * MIN
+    now += 600 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual([])
     sleeper.setAfterMinutes(5)
     expect(saved).toEqual([null, 5])
@@ -148,7 +148,7 @@ describe('the sleeper', () => {
 })
 
 /*
- * The act, on the real manager: a fake agent whose process records being disposed, whose conversation has an id to
+ * The act, on a whole host: a fake agent whose process records being disposed, whose conversation has an id to
  * resume, and whose start and end a test can hold.
  */
 class Handle implements SessionHandle {
@@ -206,16 +206,16 @@ class Adapter implements AgentAdapter {
   }
 }
 
-describe('a session put to sleep, on the manager', () => {
+describe('a session put to sleep, on the sessions module', () => {
   let store: Store
   let adapter: Adapter
-  let mgr: HostSessionManager
+  let mgr: TestHost
   let events: NormalizedEvent[]
   let rpc: ReturnType<typeof createRpcHandler>
 
   const build = (s: Store) => {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-    const m = new HostSessionManager(s, adapters, (e) => events.push(e))
+    const m = testHost(s, adapters, (e) => events.push(e))
     return { m, rpc: createRpcHandler(m, adapters) }
   }
 
@@ -239,7 +239,7 @@ describe('a session put to sleep, on the manager', () => {
     adapter.last.emit({ type: 'turn_complete', sessionId: s.id })
     return s.id
   }
-  const live = (id: string) => mgr.listSessions().find((s) => s.id === id)!.live
+  const live = (id: string) => mgr.table.listSessions().find((s) => s.id === id)!.live
 
   it('ends the process, lists the session as asleep and says so; the next message resumes the same conversation', async () => {
     const id = await idleSession()
@@ -317,7 +317,7 @@ describe('a session put to sleep, on the manager', () => {
     await mgr.processes.sleepSession(id)
     // The next host opens the same store; nothing of this one's carries over
     const next = build(store)
-    expect(next.m.listSessions().find((s) => s.id === id)!.live).toBe(false)
+    expect(next.m.table.listSessions().find((s) => s.id === id)!.live).toBe(false)
     expect(adapter.created).toHaveLength(1)
     await next.m.inputs.send(id, 'back again')
     expect(adapter.last.opts.resumeExternalId).toBe(`ext-${id}`)
@@ -325,13 +325,13 @@ describe('a session put to sleep, on the manager', () => {
     await next.m.tenure.disposeAll()
   })
 
-  it('the sleeper wired to the manager, as main.ts wires it: quiet sessions sleep, a session that spoke does not', async () => {
+  it('the sleeper wired to the sessions module, as the assembly wires it: quiet sessions sleep, a session that spoke does not', async () => {
     let now = 0
     const a = await idleSession()
     const b = await idleSession()
-    const sleeper = new SessionSleeper({ sessions: mgr, processes: mgr.processes, canSleep: (tool) => !!adapter.capabilities.sleep && tool === 'claude', now: () => now })
+    const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, canSleep: (tool) => !!adapter.capabilities.sleep && tool === 'claude', now: () => now })
     for (const e of events) sleeper.observe(e)
-    now += 15 * MIN
+    now += 15 * MINUTE_MS
     adapter.created.find((h) => h.sessionId === b)!.emit({ type: 'session_title', sessionId: b, title: 'still in use', auto: true })
     sleeper.observe(events.at(-1)!)
     expect(await sleeper.sweep()).toEqual([a])
@@ -372,7 +372,7 @@ describe('a session put to sleep, on the manager', () => {
     const { resumeExternalId: _b, runningCost: _d, ...b } = plain(woken)
     expect(b).toEqual(a)
     expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort())
-    expect(a).toMatchObject({ sessionId: s.id, model: 'm1', effort: 'high', permissionPreset: 'ask', centraluTools: ['role', 'run', 'standing'] })
+    expect(a).toMatchObject({ sessionId: s.id, model: 'm1', effort: 'high', permissionPreset: 'ask', centraluTools: ['role', 'run', 'served'] })
   })
 })
 
@@ -388,7 +388,7 @@ describe('a parent and the agents it started (start_agent, #561)', () => {
 
   it('a parent stays awake while a child runs the turn it gave it, and may sleep once the child has answered; the child sleeps by the ordinary rule', async () => {
     const parent = await w.callerSession()
-    const r = await w.mgr.startAgent(parent, { task: 'write the parser' })
+    const r = await w.mgr.children.start(parent, { task: 'write the parser' })
     expect(r).toMatchObject({ ok: true, state: 'working' })
     const child = r.ok ? r.sessionId : ''
     await w.until(() => !!w.adapters.get('claude')!.handles.get(child)?.sent.length)
@@ -421,7 +421,7 @@ describe('a Codex session, on the recording of a real app-server (#2027)', () =>
     const store = new Store()
     const events: NormalizedEvent[] = []
     const adapters = replayAdapters(REPLAYED.filter((r) => r.tool === 'codex'))
-    const mgr = new HostSessionManager(store, adapters, (e) => events.push(e))
+    const mgr = testHost(store, adapters, (e) => events.push(e))
     const rpc = createRpcHandler(mgr, adapters)
     try {
       const p = (await trustedProject(rpc, cwd)) as { id: string }
@@ -431,11 +431,11 @@ describe('a Codex session, on the recording of a real app-server (#2027)', () =>
       await vi.waitFor(() => expect(ends()).toBe(1), { timeout: 10_000 * SLOW })
 
       let now = 0
-      const sleeper = new SessionSleeper({ sessions: mgr, processes: mgr.processes, canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep, now: () => now })
-      now += DEFAULT_SLEEP_AFTER_MINUTES * MIN
+      const sleeper = new SessionSleeper({ sessions: mgr.table, processes: mgr.processes, canSleep: (tool) => !!adapters.get(tool)?.capabilities.sleep, now: () => now })
+      now += DEFAULT_SLEEP_AFTER_MINUTES * MINUTE_MS
       expect(await sleeper.sweep()).toEqual([id])
       expect(events).toContainEqual({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
-      expect(mgr.listSessions().find((s) => s.id === id)!.live).toBe(false)
+      expect(mgr.table.listSessions().find((s) => s.id === id)!.live).toBe(false)
 
       const before = events.length
       await mgr.inputs.send(id, 'What was the code word? Answer with the word only.')

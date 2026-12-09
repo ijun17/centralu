@@ -383,9 +383,9 @@ describe('an app-agent session on screen', () => {
 })
 
 // A lock found after a slow background resume handed the session back (#168 item 5): taken as adapter_crashed, the
-// session stays "live" on screen and the fork offer, drawn only from the wake result, never appears.
-describe('a late lock error offers the fork (#168)', () => {
-  it('the session turns dormant with the reason and the fork offer, and the marker does not speak of a turn', () => {
+// session stays "live" on screen and the note that it is open elsewhere, drawn only from the wake result, never appears.
+describe('a late lock error says the conversation is locked (#168)', () => {
+  it('the session turns dormant with the reason and the lock, and the marker does not speak of a turn', () => {
     const id = 'late-lock-168'
     useStore.setState({ sessions: { [id]: { ...sessionInfo(id), live: true } as never }, chat: {}, wakeError: {}, wakeLocked: {} })
     useStore.getState().dispatchEvent({
@@ -424,7 +424,7 @@ describe('a late lock error offers the fork (#168)', () => {
     expect(error?.saidByLine).toBeUndefined()
   })
 
-  it('any other error leaves the session live and offers no fork', () => {
+  it('any other error leaves the session live and marks no lock', () => {
     const id = 'other-error-168'
     useStore.setState({ sessions: { [id]: { ...sessionInfo(id), live: true } as never }, chat: {}, wakeError: {}, wakeLocked: {} })
     useStore.getState().dispatchEvent({
@@ -498,51 +498,27 @@ describe('a session moved into a project (#1141)', () => {
  * a project the sidebar does not have is drawn nowhere.
  */
 describe('the session archive (#204)', () => {
-  it('deleting says where the session went, and restoring brings it and its registered project back', async () => {
+  // Nothing brings an archived session back, so its toast carries no action
+  it.each(['deleteSession', 'archiveSession'] as const)('%s says where the session went, with no action on the toast', async (how) => {
     const mock = new MockPlatform()
-    const p = await trustedProject(mock, '/tmp/trash-a')
+    const p = await trustedProject(mock, `/tmp/trash-${how}`)
     await useStore.getState().attach(mock)
     const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
     // Made in the window it is starred, which the archive refuses (#2633): the person took the star off
     await mock.agents.setStarred(s.id, false)
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s } as NormalizedEvent)
+    // An earlier toast's action does not ride on the archive's
+    useStore.getState().setToast('Restored x to the version from today', { label: 'Undo', run: () => {} })
 
-    await useStore.getState().deleteSession(s.id)
+    if (how === 'deleteSession') await useStore.getState().deleteSession(s.id)
+    else expect(await useStore.getState().archiveSession(s.id, false, false)).toBeNull()
     expect(useStore.getState().sessions[s.id]).toBeUndefined()
     expect(useStore.getState().toast).toBe(`Archived ${s.name} · Settings → Archive keeps it`)
-    expect(useStore.getState().toastAction?.label).toBe('Undo')
-
-    await mock.projects.remove(p.id)
-    useStore.setState((st) => ({ projects: Object.fromEntries(Object.entries(st.projects).filter(([id]) => id !== p.id)) }))
-    expect(await useStore.getState().restoreFromTrash(s.id)).toBeNull()
-    const st = useStore.getState()
-    expect(st.projects[p.id]?.path).toBe('/tmp/trash-a')
-    expect(st.sessions[s.id]?.projectId).toBe(p.id)
-    // Registered again is added again: it is asked about trust as a new project is
-    expect(st.trustAsk).toBe(p.id)
-    expect(await useStore.getState().restoreFromTrash(s.id)).toMatch(/Not in the session archive/)
+    expect(useStore.getState().toastAction).toBeNull()
   })
 })
 
-describe('Undo on the archive toast (#1512)', () => {
-  it('brings the archived session back, and the next toast does not carry the old Undo', async () => {
-    const mock = new MockPlatform()
-    const p = await trustedProject(mock, '/tmp/undo-a')
-    await useStore.getState().attach(mock)
-    const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
-    // Made in the window it is starred, which the archive refuses (#2633): the person took the star off
-    await mock.agents.setStarred(s.id, false)
-    useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s })
-
-    await useStore.getState().deleteSession(s.id, false, true)
-    expect(useStore.getState().sessions[s.id]).toBeUndefined()
-    useStore.getState().toastAction?.run()
-    await vi.waitFor(() => expect(useStore.getState().sessions[s.id]).toBeDefined())
-    expect(useStore.getState().toast).toBe(`Restored: ${s.name}`)
-    // Restored has no Undo of its own: a toast says its own action or none
-    expect(useStore.getState().toastAction).toBeNull()
-  })
-
+describe('the archive dialog (#1589) and a toast\'s action (#1512)', () => {
   it('says nothing of Undo when a toast is said with no action, and clears it when put away', () => {
     useStore.getState().setToast('Archived x', { label: 'Undo', run: () => {} })
     expect(useStore.getState().toastAction?.label).toBe('Undo')
@@ -577,7 +553,7 @@ describe('Undo on the archive toast (#1512)', () => {
       expect(asked).toHaveBeenCalledWith(s.id, box)
       expect(deleted).not.toHaveBeenCalled()
       expect(useStore.getState().sessions[s.id]).toBeUndefined()
-      expect(useStore.getState().toastAction?.label).toBe('Undo')
+      expect(useStore.getState().toastAction).toBeNull()
       expect(bin(mock).get(s.id)?.removeExternal).toBe(box)
     }
   })
@@ -650,37 +626,6 @@ describe('Undo on the archive toast (#1512)', () => {
     expect(useStore.getState().toast).toBe('Could not archive: link lost')
     expect(deleted).not.toHaveBeenCalled()
     expect(useStore.getState().sessions[s.id]).toBeDefined()
-  })
-
-  it('Undo puts the unsent draft back in the composer and the session back in its place in the grid', async () => {
-    const { mock, p, s } = await oneSession('/tmp/undo-place')
-    const other = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
-    useStore.getState().dispatchEvent({ type: 'session_created', sessionId: other.id, session: other })
-    const panels = [`session:${other.id}`, `session:${s.id}`, 'app:x']
-    useStore.setState((st) => ({
-      drafts: { ...st.drafts, [s.id]: { text: 'half a sentence', attachments: [] } },
-      projectPanels: { ...st.projectPanels, [p.id]: { panels, order: panels, hidden: [] } },
-    }))
-
-    await useStore.getState().deleteSession(s.id)
-    expect(useStore.getState().drafts[s.id]).toBeUndefined()
-    expect(useStore.getState().projectPanels[p.id]?.panels).toEqual([`session:${other.id}`, 'app:x'])
-
-    useStore.getState().toastAction?.run()
-    await vi.waitFor(() => expect(useStore.getState().sessions[s.id]).toBeDefined())
-    await vi.waitFor(() => expect(useStore.getState().drafts[s.id]?.text).toBe('half a sentence'))
-    expect(useStore.getState().keptDrafts.some((d) => d.sessionId === s.id)).toBe(false)
-    expect(useStore.getState().projectPanels[p.id]?.panels).toEqual(panels)
-  })
-
-  it('Undo does not overwrite what was typed after the archive', async () => {
-    const { s } = await oneSession('/tmp/undo-place-b')
-    useStore.setState((st) => ({ drafts: { ...st.drafts, [s.id]: { text: 'old words', attachments: [] } } }))
-    await useStore.getState().deleteSession(s.id)
-    useStore.setState((st) => ({ drafts: { ...st.drafts, [s.id]: { text: 'new words', attachments: [] } } }))
-    useStore.getState().toastAction?.run()
-    await vi.waitFor(() => expect(useStore.getState().sessions[s.id]).toBeDefined())
-    expect(useStore.getState().drafts[s.id]?.text).toBe('new words')
   })
 })
 
@@ -795,9 +740,9 @@ describe('registering a session from the host\'s answer (#2171)', () => {
 
   it('shows every fact the host answered with, not the defaults of a new row', async () => {
     const row = await createdFrom((id) =>
-      sessionInfo(id, { projectId: 'p1', kind: 'coordinator', name: 'Named', autoNamed: false, goal: { objective: 'Ship it', status: 'active' }, state: 'working', waitingSince: 5, askedBy: 'asker-1', forkedFrom: 'fork-1' }),
+      sessionInfo(id, { projectId: 'p1', kind: 'coordinator', name: 'Named', autoNamed: false, goal: { objective: 'Ship it', status: 'active' }, state: 'working', waitingSince: 5, askedBy: 'asker-1' }),
     )
-    expect(row).toMatchObject({ kind: 'coordinator', autoNamed: false, goal: { objective: 'Ship it', status: 'active' }, state: 'working', waitingSince: 5, askedBy: 'asker-1', forkedFrom: 'fork-1' })
+    expect(row).toMatchObject({ kind: 'coordinator', autoNamed: false, goal: { objective: 'Ship it', status: 'active' }, state: 'working', waitingSince: 5, askedBy: 'asker-1' })
   })
 
   it('keeps the row session_created registered first: the lastSeq and the preview events built since', async () => {

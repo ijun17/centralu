@@ -9,9 +9,12 @@ import type { HTMLAttributes, MouseEventHandler, ReactNode } from 'react'
  * that waits is the signal at full strength, the brightest line on screen exactly then. `tone` overrides each edge's
  * ink when the content should speak louder (`signal` keeps a waiting count's glow, `bright` is the same white without).
  */
-type PillEdge = 'quiet' | 'live' | 'solid' | 'dashed'
-type PillTone = 'signal' | 'bright' | 'ink' | 'muted' | 'faint'
-type PillSize = 'bar' | 'label' | 'line'
+export const PILL_EDGES = ['quiet', 'live', 'solid', 'dashed'] as const
+type PillEdge = (typeof PILL_EDGES)[number]
+export const PILL_TONES = ['signal', 'bright', 'ink', 'muted', 'faint'] as const
+type PillTone = (typeof PILL_TONES)[number]
+export const PILL_SIZES = ['bar', 'label', 'line'] as const
+type PillSize = (typeof PILL_SIZES)[number]
 
 const EDGE: Record<PillEdge, string> = {
   quiet: 'border-solid border-line',

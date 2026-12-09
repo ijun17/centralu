@@ -1,7 +1,7 @@
 import { GIT_WRITE_TIMEOUT_MS } from '@cc/protocol'
 import { execFailure } from './exec-error.js'
-import { isGitCancelled, runGit } from './git-exec.js'
-import { assertCanonicalGitPath, gitBranches, gitRevParse, gitStatusFiles, isRepo, literalPathspec, type GitTrust } from './git.js'
+import { gitIn, isGitCancelled, runGit, type GitAt } from './git-exec.js'
+import { assertCanonicalGitPath, gitBranches, gitRevParse, gitStatusFiles, isRepo, literalPathspec } from './git.js'
 
 /** The git writes the person asks for from the git panel: switch, stage, commit, push. */
 
@@ -15,7 +15,7 @@ import { assertCanonicalGitPath, gitBranches, gitRevParse, gitStatusFiles, isRep
  * pre-commit type check, a pre-push test run) and the person's credential helper, which can wait on a sign-in.
  * Because that can be long, the person can end one sooner (`signal`, #1007): git is ended as a timeout ends it.
  */
-export function gitWrite(cwd: string, args: string[], signal?: AbortSignal): Promise<string> {
+function gitWrite(cwd: string, args: string[], signal?: AbortSignal): Promise<string> {
   return runGit(cwd, args, { allowRepoPrograms: true, timeout: GIT_WRITE_TIMEOUT_MS, signal })
 }
 
@@ -32,13 +32,14 @@ export type GitWriteResult = { ok: boolean; message?: string; cancelled?: true }
  * `--end-of-options` keeps a name like `-f` from being read as an option.
  */
 export async function gitCheckout(
-  cwd: string,
+  at: GitAt,
   branch: string,
-  opts: { dryRun?: boolean; signal?: AbortSignal } & GitTrust = {},
+  opts: { dryRun?: boolean; signal?: AbortSignal } = {},
 ): Promise<GitWriteResult & { conflicts: string[] }> {
+  const cwd = gitIn(at).cwd
   if (!(await isRepo(cwd))) return { ok: false, conflicts: [], message: 'Not a git repository' }
   if (opts.dryRun) {
-    const dirty = (await gitStatusFiles(cwd, opts)).filter((f) => f.status !== '?').map((f) => f.path)
+    const dirty = (await gitStatusFiles(at)).filter((f) => f.status !== '?').map((f) => f.path)
     return { ok: dirty.length === 0, conflicts: [...new Set(dirty)] }
   }
   try {

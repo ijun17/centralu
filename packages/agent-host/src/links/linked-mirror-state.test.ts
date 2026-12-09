@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, W1 } from './reverse-link.test-helpers.js'
-import { sessionAddress } from '../mail/address.js'
-import { isObj } from '../json-value.js'
+import { sessionAddress } from '../kernel/address.js'
+import { isObj } from '../kernel/json-value.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**
@@ -24,7 +24,7 @@ async function rig() {
     return isObj(s) ? s : undefined
   }
   const inbox = () => hub.mail!.across.foreignState(sessionAddress(hub.id, `m1.${W1}`))
-  const there = () => machine.mgr.listSessions().find((s) => s.id === W1)!
+  const there = () => machine.mgr.table.listSessions().find((s) => s.id === W1)!
   return { machine, hub, row, inbox, there }
 }
 

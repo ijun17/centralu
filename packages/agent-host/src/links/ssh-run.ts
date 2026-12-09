@@ -2,7 +2,7 @@ import { durationText } from '../timing.js'
 import { realOs } from '../os/real.js'
 import type { OsChild } from '../os/port.js'
 import { RUN_STOP_GRACE_MS } from '../os/run.js'
-import { Tail } from '../stream-text.js'
+import { Tail } from '../kernel/stream-text.js'
 
 /**
  * Running the person's own `ssh` to the end, within bounds: the one runner behind the tunnel's

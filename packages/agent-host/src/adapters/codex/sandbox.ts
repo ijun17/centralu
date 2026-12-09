@@ -1,15 +1,17 @@
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { runGit } from '../../dev-services/git-exec.js'
 
 /**
  * ThreadStart/ResumeParams in 0.160 take a sandbox mode, with its details in config (#582). A worktree's shared git folder is made
  * writable, or its commits fail; whether the sandbox reaches the network is the person's own Codex setting (owner 12-06)
  */
-export async function sandboxConfig(cwd: string, readConfig: () => Promise<Record<string, unknown>>): Promise<Record<string, unknown>> {
+/** How the adapter runs git, handed in by the host (`runGit`) */
+export type SandboxGit = (cwd: string, args: string[], opts: { timeout: number }) => Promise<string>
+
+export async function sandboxConfig(cwd: string, readConfig: () => Promise<Record<string, unknown>>, git: SandboxGit): Promise<Record<string, unknown>> {
   const roots: string[] = []
   try {
-    const stdout = await runGit(cwd, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'], { timeout: 5000 })
+    const stdout = await git(cwd, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'], { timeout: 5000 })
     const [gitDir, commonDir] = stdout.trim().split(/\r?\n/)
     if (gitDir && commonDir) {
       const gitPath = await realpath(resolve(cwd, gitDir))

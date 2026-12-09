@@ -1,10 +1,22 @@
 import { errorMessage, oneLineText, type HubOffer } from '@cc/protocol'
 import { z } from 'zod'
 import type { SettingAccess } from '../dev-services/store/settings.js'
-import { NOT_REACHABLE } from '../adapters/contract.js'
+import { NOT_REACHABLE } from './machine-reach.js'
 import { labelHere } from './machine-ids.js'
-import type { AppsPeer } from './linked-apps.js'
-import type { StartingHub } from '../sessions/hub-preset.js'
+import { DAY_MS } from '../kernel/time-constants.js'
+
+/** A linked host whose apps a session here may use */
+export type AppsPeer = {
+  id: string
+  name: string
+  reachable: boolean
+  /** It said it answers app calls on this connection (`apps` on the offer or its answer); false until it did: not reachable yet */
+  answers: boolean
+  /** Its apps are the session's own, with no attach step: a hub's, for a session it started here (§13.5) */
+  gives: boolean
+  /** `apps`, `appCall`, `appCancel`, `appNotice` or `approveAppCall` on the link: `host.*` from a hub, `hub.*` from a machine. `signal` withdraws it there */
+  call(method: 'apps' | 'appCall' | 'appCancel' | 'appNotice' | 'approveAppCall', params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown>
+}
 
 /**
  * The hubs linked to this host (#550, docs/plans/remote-hub.md §12.7). Each hub offers itself (`host.hubOffer`) on the connection
@@ -21,6 +33,9 @@ type Hub = { id: string; name: string; label: string | null; client: number | nu
 
 /** How long a message to a hub may take before the send is refused as not known to have arrived */
 const MAIL_MS = 30_000
+
+/** A hub that started a session here: `apps`, whether it offered its apps then (#1938); absent in a record from before it */
+export type StartingHub = { id: string; name: string; apps?: boolean }
 
 export type LinkedHubsDeps = {
   /** A call to a connected client (`HostServer.call`) */
@@ -46,12 +61,12 @@ const KeptMailHubs = z.array(z.object({ id: z.string().min(1).max(200), name: z.
  * away, so mail to the person names it as away meanwhile, which is the right answer for one that is only off. 30 days
  * outlasts a hub computer left off over a holiday or a long trip, and stops naming one that is gone within a month
  */
-const KEPT_MAIL_HUB_MS = 30 * 24 * 60 * 60_000
+const KEPT_MAIL_HUB_MS = 30 * DAY_MS
 /**
  * How often the hubs that take mail are written again while one is connected: a host that ends without its connections
  * ending (a crash, a power cut) then finds them up within a day of its end, not as of their last offer
  */
-const STAMP_MS = 24 * 60 * 60_000
+const STAMP_MS = DAY_MS
 
 export class LinkedHubs {
   private hubs = new Map<string, Hub>()

@@ -8,7 +8,15 @@ import { LAST_READ_KEPT_MS, readCredentialFile, UsedCredentials, usedEvent, veri
 import { isLimitedToken, limitedToken } from './limited-token.js'
 import { bridgeToken } from './bridge-token.js'
 import { HostRequests } from '../host-requests.js'
+import { wire as wireArchive, type ArchiveDeps } from '../sessions/archive/index.js'
+import { ARCHIVE_TEXTS } from '../tools/centralu/archive.js'
+import { HOUSEKEEPING_TEXTS } from '../tools/centralu/texts.js'
 import { sessionToken } from './session-token.js'
+import { METHOD_RIGHTS } from '../rpc.js'
+import { noModules } from '../sessions/other-modules.test-helpers.js'
+
+/** The window's purge commands as the host builds them (`SessionArchive.asking`): they reach no session, only the card and the calls */
+const ARCHIVE = wireArchive({ host: { archiveTexts: ARCHIVE_TEXTS } as unknown as ArchiveDeps['host'], modules: noModules, housekeepingTexts: HOUSEKEEPING_TEXTS })
 
 describe('the limited credential is derived from the token', () => {
   it('matches the vector the keeper is checked against (#1405 slice 4)', () => {
@@ -39,7 +47,7 @@ type Call = { method: string; params: unknown; ctx: RpcContext | undefined }
 
 async function start() {
   const calls: Call[] = []
-  server = new HostServer({
+  server = new HostServer({ rights: METHOD_RIGHTS,
     port: 0,
     token: TOKEN,
     onRpc: async (method, params, ctx) => {
@@ -190,7 +198,7 @@ describe("a limited machines.update reads the host's state (#1508)", () => {
   it('runs when the host says the machine follows the hub, and is refused as asks otherwise, or by a server given no host state', async () => {
     const follows = new Set(['m1'])
     const calls: Call[] = []
-    server = new HostServer({
+    server = new HostServer({ rights: METHOD_RIGHTS,
       port: 0,
       token: TOKEN,
       onRpc: async (method, params, ctx) => {
@@ -220,7 +228,7 @@ describe("a limited updates.apply reads the host's state (#1509)", () => {
   it('runs when the host is at rest, asks otherwise, and tells the handler it went uncarded', async () => {
     let atRest = true
     const calls: Call[] = []
-    server = new HostServer({
+    server = new HostServer({ rights: METHOD_RIGHTS,
       port: 0,
       token: TOKEN,
       onRpc: async (method, params, ctx) => {
@@ -247,6 +255,7 @@ describe('a limited call that asks the person, over the sockets (#1405 slice 3)'
     const purged: string[] = []
     const requests: HostRequests = new HostRequests({
       emit: (e) => srv.broadcast(e),
+      trashFlow: (ask, rpc) => ARCHIVE.asking(ask, rpc),
       canShow: () => srv.showsHostRequests(),
       rpc: async (method, params) => {
         if (method === 'trash.list') return { sessions: [{ id: 's1', name: 'Fix the parser', tool: 'claude', project: null, deletedAt: 1, messages: 2, bytes: 10, conversationFile: 'keep' }], runs: [], bytes: 10 }
@@ -254,7 +263,7 @@ describe('a limited call that asks the person, over the sockets (#1405 slice 3)'
         return { ok: true }
       },
     })
-    const srv: HostServer = new HostServer({
+    const srv: HostServer = new HostServer({ rights: METHOD_RIGHTS,
       port: 0,
       token: TOKEN,
       onRpc: async (method, params) => {
@@ -375,7 +384,7 @@ async function serveHost(full: object[], opts: { credentialSweepMs?: number; pat
   }
   write(full)
   const path = opts.path ?? 'serve.json'
-  server = new HostServer({
+  server = new HostServer({ rights: METHOD_RIGHTS,
     port: 0,
     token: SERVE_KEY,
     fullCredentials: () => readCredentialFile(path, read, () => {}, opts.now),
@@ -515,7 +524,7 @@ describe("a session's credential at hello (#1405 slice 6)", () => {
   async function startKnowing(known: string[]) {
     const calls: Call[] = []
     let asked: { client: string | null; session?: string } | null = null
-    server = new HostServer({
+    server = new HostServer({ rights: METHOD_RIGHTS,
       port: 0,
       token: TOKEN,
       knowsSession: (id) => known.includes(id),
@@ -568,7 +577,7 @@ async function reportHost(o: { record?: (c: FullCredential | KeyCredential) => v
   const used = new UsedCredentials()
   const written: string[] = []
   const hubs = { told: 0 }
-  const host = new HostServer({
+  const host = new HostServer({ rights: METHOD_RIGHTS,
     port: 0,
     token: REPORT_KEY,
     fullCredentials: () => readCredentialFile('serve.json', () => file, () => {}),

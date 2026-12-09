@@ -1,5 +1,5 @@
 /**
- * SessionManager through RPC with an in-memory adapter: messages, approvals and what the store keeps of a turn.
+ * The host through RPC with an in-memory adapter: messages, approvals and what the store keeps of a turn.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,8 +9,7 @@ import { tmpdir } from 'node:os'
 import type { NormalizedEvent, SessionInfo, StoredMessage } from '@cc/protocol'
 import { NormalizedEvent as NormalizedEventSchema } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { SessionManager } from './manager.js'
-import type { RestartPolicy } from './restart-policy.js'
+import type { TestHost } from '../test-host.js'
 import { normalizeNotification } from '../adapters/codex/normalize.js'
 import { createRpcHandler } from '../rpc.js'
 import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
@@ -19,7 +18,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 let store: Store
 let adapter: FakeAdapter
 let codexAdapter: FakeAdapter
-let mgr: SessionManager
+let mgr: TestHost
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -41,7 +40,7 @@ describe('approvals, read state, and messages', () => {
    * A session was completely stuck during dogfooding: the screen showed "Awaiting approval"
    * with no reaction to clicking it, while the backend's session state was actually idle.
    *
-   * The cause was process replacement. Changing a permission preset makes the manager swap the
+   * The cause was process replacement. Changing a permission preset makes the sessions module swap the
    * process (the drift path in updateSettings), and the new process's approval map starts empty.
    * So the requestId of the card that was already up existed nowhere, and the adapter
    * **silently returned** — the screen stayed waiting for an answer forever.
@@ -137,18 +136,15 @@ describe('approvals, read state, and messages', () => {
   })
 
   it('keeps nothing per session for a turn that ended or a session deleted mid-turn (#392)', async () => {
-    const internals = mgr as unknown as {
-      events: { pendingCommits: Map<string, string> }
-      restartPolicy: RestartPolicy
-    }
+    const internals = { pendingCommits: mgr.events['pendingCommits'], restartPolicy: mgr.parts.restartPolicy }
     const p = await addProject()
     const ended = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     await rpc('agents.send', { sessionId: ended.id, text: 'commit it' })
     // A commit call interrupted before it answered: its result never comes
     adapter.last!.emitToolCall('Bash', 'git commit -m "wip"')
-    expect([...internals.events.pendingCommits.values()]).toEqual([ended.id])
+    expect([...internals.pendingCommits.values()]).toEqual([ended.id])
     adapter.last!.finishTurn()
-    expect(internals.events.pendingCommits.size).toBe(0)
+    expect(internals.pendingCommits.size).toBe(0)
 
     const gone = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     await rpc('agents.send', { sessionId: gone.id, text: 'commit it' })
@@ -156,7 +152,7 @@ describe('approvals, read state, and messages', () => {
     // What its turn's end would have consumed: a restart for a settings change
     internals.restartPolicy.restartAfterTurn.add(gone.id)
     await rpc('agents.deleteSession', { sessionId: gone.id })
-    expect(internals.events.pendingCommits.size).toBe(0)
+    expect(internals.pendingCommits.size).toBe(0)
     expect(internals.restartPolicy.restartAfterTurn.has(gone.id)).toBe(false)
   })
 
@@ -213,7 +209,7 @@ describe('the initial prompt is recorded too', () => {
       expect.objectContaining({ type: 'user_message', sessionId: s.id, seq: first.seq, text: 'do this from the start' }),
     )
     // What I sent counts as read — the initial prompt must not trigger an unread badge.
-    const after = mgr.listSessions().find((x) => x.id === s.id)!
+    const after = mgr.table.listSessions().find((x) => x.id === s.id)!
     expect(after.lastReadSeq).toBeGreaterThanOrEqual(first.seq)
   })
 })
@@ -499,10 +495,10 @@ describe('a tool call is kept whole in the store and leaves it only as its card 
     expect(leaks(store.messages.loadMessages(a.id, 50))).toEqual([])
     expect(leaks(store.messages.loadMessagesFrom(a.id, 0, 50))).toEqual([])
 
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const tools = adapter.lastCentraluTools!
     // Read in process and through the bridge: the card's title is there, its input and output are not
-    for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
+    for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
       expect(read.isError).toBeFalsy()
       expect(read.text).toContain('npm run build')
       expect(leaks(read.text)).toEqual([])
@@ -516,7 +512,7 @@ describe('a tool call is kept whole in the store and leaves it only as its card 
     expect(listed.text).toContain(a.id.slice(0, 8))
     expect(leaks(listed.text)).toEqual([])
 
-    const record = await mgr.handoffNotes.exportHandoffRecord(a.id, 'codex')
+    const record = await mgr.handoffs.handoffNotes.exportHandoffRecord(a.id, 'codex')
     expect(record.text).toContain('npm run build') // the card is there…
     expect(leaks(record.text)).toEqual([]) // …and the record is not
     expect(leaks(readFileSync(record.path, 'utf8'))).toEqual([])
@@ -621,12 +617,12 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     expect(leaks(await rpc('messages.load', { sessionId: a.id, limit: 50 }))).toEqual([])
   })
 
-  it('another session never reads them: sessions read and find, search, the handoff record and note, the memory', async () => {
-    const { a, h } = await setup()
-    const orc = await mgr.assistant()
+  it('another session never reads them: sessions read and find, search, the handoff record, the memory', async () => {
+    const { a } = await setup()
+    const orc = await mgr.assistantSlot.assistant()
     const tools = adapter.lastCentraluTools!
     // Read in process and through the bridge: the parent's words are there, its subagent's are not
-    for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
+    for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
       expect(read.text).toContain('here is what I know.')
       expect(leaks(read.text)).toEqual([])
     }
@@ -638,21 +634,10 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     expect(listed.text).toContain(a.id.slice(0, 8))
     expect(leaks(listed.text)).toEqual([])
 
-    const record = await mgr.handoffNotes.exportHandoffRecord(a.id, 'codex')
+    const record = await mgr.handoffs.handoffNotes.exportHandoffRecord(a.id, 'codex')
     expect(record.text).toContain('here is what I know.')
     expect(leaks(record.text)).toEqual([])
     expect(leaks(readFileSync(record.path, 'utf8'))).toEqual([])
-
-    // A handoff note is the parent's last words after the request — a subagent finishing later does not replace them
-    const asked = store.sessions.listSessions().find((s) => s.id === a.id)!.lastSeq
-    await rpc('agents.send', { sessionId: a.id, text: 'write the handoff note' })
-    h.emitDelta('NOTE: the boundaries test holds.')
-    h.finishTurn()
-    for (const e of subagentWork(a.id)) h.emitEvent(e)
-    await new Promise((r) => setTimeout(r, 0))
-    const note = (await mgr.handoffNotes.exportHandoffNote(a.id, asked))?.text ?? ''
-    expect(note).toMatch(/NOTE: the boundaries test holds\.$/)
-    expect(leaks(note)).toEqual([])
 
     // The Assistant's own subagent is not carried into its next process's prompt either
     for (const e of subagentWork(orc.id)) adapter.handleOf(orc.id)!.emitEvent(e)
@@ -661,14 +646,11 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     expect(leaks(codexAdapter.lastOpts?.systemPromptAppend ?? '')).toEqual([])
   })
 
-  it('they follow the session into the session archive and back, and go with it for good', async () => {
+  it('they follow the session into the session archive, and go with it for good', async () => {
     const { a } = await setup()
     await rpc('agents.deleteSession', { sessionId: a.id })
     expect(leaks(await rpc('trash.read', { sessionId: a.id }))).toEqual([])
     expect((await rpc('messages.subagent', { sessionId: a.id, parentCallId: AGENT }) as StoredMessage[]).length).toBe(4)
-    await rpc('trash.restore', { sessionId: a.id })
-    expect(store.messages.loadSubagentMessages(a.id, AGENT).length).toBe(4)
-    await rpc('agents.deleteSession', { sessionId: a.id })
     await rpc('trash.purge', { sessionId: a.id })
     expect(store.messages.loadSubagentMessages(a.id, AGENT)).toEqual([])
   })

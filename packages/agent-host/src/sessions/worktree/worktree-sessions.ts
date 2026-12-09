@@ -1,0 +1,545 @@
+import { branchWasThereKey } from '../session-facts.js'
+import { basename, dirname, join } from 'node:path'
+import { lstatSync, statSync } from 'node:fs'
+import type { ForkNote, SessionTexts } from '../session-texts.js'
+import { leftText, type LeftBehind, type StartFailed } from '../start-facts.js'
+import type { SessionInfo } from '@cc/protocol'
+import {
+  APP_SLUG,
+  isProjectId,
+  isSessionId,
+  errorMessage,
+  GIT_WRITE_TIMEOUT_MS,
+} from '@cc/protocol'
+import { asObj } from '../../kernel/json-value.js'
+import type { Store } from '../../dev-services/store.js'
+import { gitSummary, gitRevParse, type GitIn } from '../../dev-services/git.js'
+import {
+  gitBranchDelete,
+  gitWorktreeAdd,
+  resolveForkBase,
+  type ForkFound,
+  gitValidBranchName,
+  type Worktree,
+  gitWorktreeRemove,
+  gitWorktreeList,
+  gitUnpublishedCommits,
+  gitWorktreeDirty,
+  gitBranchRemote,
+  gitFetchBranch,
+  gitRemoteTips,
+} from '../../dev-services/git-worktree.js'
+import {
+  copyTree,
+  dropEscapingLinks,
+  prepareCopyTarget,
+  resolveExisting,
+} from '../../dev-services/fs.js'
+import { canonicalKey, canonicalPath, isInside, isMissingPathError } from '../../dev-services/path-guard.js'
+import { prepareWorktreeDependencies } from './worktree-dependencies.js'
+import { rpcError } from '../../kernel/rpc-error.js'
+import { durationText } from '../../timing.js'
+import { realOs } from '../../os/real.js'
+import { isUuid } from '../../kernel/uuid.js'
+import type { SessionCore } from '../session-core.js'
+import type { SessionsModules } from '../other-modules.js'
+
+/** How long a project's setup command may run in a new worktree, within what its provisioning has left */
+const SETUP_TIMEOUT_MS = 90_000
+/**
+ * How long a new worktree's provisioning (copied files, dependencies, setup command) may take in all: with the worktree's
+ * creation and the session's start it stays inside the Codex bridge's 280 seconds for the start's call, past which the caller
+ * cannot be told whether its child exists. A copy of dependencies after a failed install is not cut short: the
+ * install leaves it room (`COPY_RESERVE_MS`).
+ */
+const PROVISION_MS = 150_000
+
+/** Sessions by name, quoted, for a refusal that names who is still in a worktree */
+function sessionNames(sessions: readonly { name: string }[]): string {
+  return sessions.map((s) => `"${s.name}"`).join(', ')
+}
+
+/** Where a new worktree forks from (#1484): the commit, the ref it was read from, and a note for the start answer, without a final period (the answer adds its own) */
+export type ForkBase = Omit<ForkFound, 'fact'> & { note: string }
+
+/** Where a new worktree forks from, before it is worded: the trunk as found, or a branch asked for */
+type Found = Omit<ForkFound, 'fact'> & { fact: ForkNote }
+
+/** A branch a new worktree starts on that was there already (#1662): where it starts, and whether a local branch of that name exists */
+type TakenBranch = Found & { sha: string; existing: boolean }
+
+/**
+ * Whether a worktree folder is there, gone, or cannot be judged (#715). Gone means `lstat` failed with ENOENT and
+ * the folder above it is there: an error of any other kind (EACCES, EIO), or a missing parent (a volume not mounted),
+ * says nothing about the work inside, so the caller must not treat the folder as gone.
+ */
+function worktreeFolderState(path: string): 'present' | 'gone' | { unreachable: string } {
+  try {
+    lstatSync(path)
+    return 'present'
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code
+    if (code !== 'ENOENT') return { unreachable: `${code ?? 'error'}: ${errorMessage(e)}` }
+  }
+  const parent = dirname(path)
+  try {
+    if (statSync(parent).isDirectory()) return 'gone'
+    return { unreachable: `${parent} is not a folder` }
+  } catch (e) {
+    return { unreachable: `${parent} cannot be read (${(e as NodeJS.ErrnoException).code ?? 'error'}), so the folder may be on a volume that is not mounted` }
+  }
+}
+
+/** The folders directly in `dir`, not links; none when it cannot be read */
+function childFolders(dir: string): string[] {
+  try {
+    return realOs().files.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
+  } catch {
+    return []
+  }
+}
+
+/** A worktree session's worktree as the delete dialog reads it (`agents.worktreeStatus`) */
+export type WorktreeStatus = { path: string; branch: string; dirty: boolean; changedFiles: number; more?: true; unknown?: true }
+
+/**
+ * What the worktree code reaches of the sessions (#428), typed as the sessions wire declares each member. The
+ * sessions wire builds it with getters for its fields, so each is read when used, never kept.
+ */
+export type WorktreeHost = {
+  archiveBusy: (sessionId: string) => boolean
+  readonly meta: SessionCore['meta']
+  readonly sessionTexts: Pick<SessionTexts, 'forkNote'>
+  readonly resuming: Map<string, Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean; }>>
+  sessionsInside: (target: SessionInfo) => SessionInfo[]
+  readonly store: Store
+  readonly worktreeRoot: string
+}
+
+/**
+ * A worktree session's worktree (#428): checked out and set up for a new session (FR-2 option, #69, #407). What it reaches of the sessions is `WorktreeHost`.
+ */
+export class WorktreeSessions {
+  constructor(
+    private readonly host: WorktreeHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
+
+  /**
+   * The worktree of a new worktree session (FR-2 option), checked out and set up before its adapter starts, with what
+   * its setup could not do (#841 item 3): a copy skipped or refused, a link dropped, dependencies or the setup command
+   * failing. The session still comes up on a half-set-up worktree (`provisionWorktree`); the caller tells the person.
+   *
+   * A step after the checkout that throws takes the new worktree and branch away again (#774): no session owns them yet,
+   * so nothing would ever remove them.
+   */
+  async createWorktree(
+    params: { cwd: string; projectId: string; askedBy?: string; worktreeBranch?: string; worktreeBase?: string },
+    id: string,
+  ): Promise<{ worktree: Worktree; setupProblems: string[]; base: ForkBase; branchWasThere: boolean }> {
+    let worktree: Worktree
+    let base: ForkBase
+    // The project's trust, read once for the whole start: the reads, the gate, the fetch and the checkout follow it
+    const repo = this.modules().projects.files.workspace(params.projectId, params.cwd).git
+    const summary = await gitSummary(repo)
+    if (!summary.isRepo || summary.denied) {
+      throw rpcError(summary.denied ? 'Cannot read this git repository — grant folder access and try again' : 'Worktrees need a git repository. This directory is not one.')
+    }
+    const path = this.worktreePathFor(params.projectId, id)
+    /*
+     * **Only in a trusted project (#407).** `git worktree add` checks every file out through the
+     * repository's smudge filters and fires its `post-checkout` hook: the repository's own code,
+     * before the person said the repository may run any. Why this refuses instead of checking
+     * out with those turned off: `gitWorktreeAdd`. Nothing before this point ran the
+     * repository's programs (the read above is locked for an untrusted project).
+     */
+    const untrusted = repo.trusted ? null : this.modules().projects.registry.trustGate(params.askedBy ?? null, params.projectId, 'checking out a worktree')
+    // The fact (`refused`, its reason) crosses a link, so a hub's agent is told it in the hub's words (design §10)
+    if (untrusted) throw rpcError(untrusted, 'refused', { data: { reason: 'untrusted_project' } })
+    /*
+     * The person can set the branch name (#69) — because the branch name doubles as the session
+     * name, it is effectively permanent. If not set, the session id's leading characters are used
+     * (the session has no name yet, or the auto-name is applied later, and it can contain spaces
+     * and unicode that would not work as a branch name). Validation is left to git itself — we do
+     * not re-implement ref naming rules.
+     */
+    const requested = params.worktreeBranch?.trim()
+    if (requested && !(await gitValidBranchName(requested))) {
+      throw rpcError(`Not a valid branch name: ${requested}`)
+    }
+    const branch = requested || `${APP_SLUG}/${id.slice(0, 8)}`
+    /*
+     * Where it forks from (#76). Order: **what was asked for -> the project's trunk as the remote has it (#1484) -> the local
+     * trunk -> HEAD**. What was asked for comes first (user feedback, 2026-09-07: "there is no way to say where to fork a new
+     * worker from"): the trunk is the project's default, not the answer for every case, and without a way to say "just this
+     * one, from that branch" the only path left is swapping the branch in the original folder, which gives up the whole reason
+     * for using worktrees. Asked for something that does not exist, it is **rejected:** silently falling back to HEAD would let
+     * the person think it forked from that branch, and the mistake would not show until commits had piled up. A trunk that has
+     * disappeared is stale configuration, not something asked for now, so it falls back to the next place (`resolveForkBase`)
+     * and says so in the start answer.
+     */
+    const asked = params.worktreeBase?.trim()
+    const askedSha = asked ? await gitRevParse(params.cwd, asked) : null
+    if (asked && !askedSha) {
+      throw rpcError(`Not a branch in this repository: ${asked}`)
+    }
+    const trunk = params.projectId ? this.modules().projects.registry.trunkOf(params.projectId) : null
+    /*
+     * Where new work forks from when nothing was asked for (#1484): the trunk as the remote has it, fetched now, never the
+     * checkout's HEAD, which is whatever branch the person left it on. What was asked for is forked as it is here.
+     * `resolveForkBase` says what it could not do (no remote, a fetch that failed) as a fact the start answer words.
+     */
+    // The baseline for merge detection (#69): the point where the branch forked off. Without it, a
+    // freshly created branch would read as "merged" for no reason other than being an ancestor of
+    // the trunk.
+    let taken: TakenBranch | null = null
+    try {
+      // Inside: a repository git refuses to read throws here first (`isRepo`, #841), and is a worktree that could not be made
+      taken = requested ? await this.takeBranch(repo, params.projectId, branch) : null
+      const found: Found = taken ?? (asked && askedSha
+        ? { sha: askedSha, ref: asked, fact: { how: 'asked', ref: asked, sha: askedSha } }
+        : await resolveForkBase(repo, trunk))
+      const { fact, ...where } = found
+      const forkBase: ForkBase = { ...where, note: this.host.sessionTexts.forkNote(fact) }
+      if (!asked && forkBase.ref === 'HEAD') console.error(`[worktree] forking from HEAD: ${forkBase.note}`)
+      // Only on the remote: made from its remote-tracking ref by name, so the new branch tracks it
+      const from = taken && !taken.existing ? taken.ref : forkBase.sha ?? undefined
+      worktree = await gitWorktreeAdd(repo, path, branch, from, taken?.existing)
+      if (forkBase.sha) worktree = { ...worktree, base: forkBase.sha }
+      if (taken?.existing) this.host.store.settings.setAppSetting(branchWasThereKey(id), branch)
+      base = forkBase
+    } catch (err) {
+      const stderr = asObj(err).stderr
+      const cause = (typeof stderr === 'string' ? stderr : errorMessage(err)).trim()
+      throw rpcError(`Could not create the worktree: ${cause}`, 'internal', { data: { step: 'worktree', cause, left: [] } satisfies StartFailed })
+    }
+    // Sets up the empty workspace (#69): copy files -> run the setup command. This order is exactly what VK
+    // verified
+    let setupProblems: string[]
+    try {
+      setupProblems = await this.provisionWorktree(params.cwd, worktree, params.projectId, repo.trusted)
+    } catch (err) {
+      const left = await this.discardNewWorktree(params.cwd, worktree, params.projectId, taken?.existing)
+      const cause = errorMessage(err)
+      throw rpcError(`Could not set up the worktree: ${cause}${left.length ? ` (${leftText(left)})` : ''}`, 'internal', { data: { step: 'worktree_setup', cause, left } satisfies StartFailed })
+    }
+    return { worktree, setupProblems, base, branchWasThere: taken?.existing === true }
+  }
+
+  /**
+   * A branch asked for that is already here or on the remote (#1662): a pull request's, handed to a new session. The
+   * worktree starts on it as the remote has it, instead of `-b` failing on it ("already exists") or forking a second
+   * branch of that name from the trunk. null when the branch is new, which forks as before.
+   *
+   * What holds the branch is freed only when nothing is lost by it, and otherwise refused with the reason:
+   *   - checked out in an archived session's worktree: that worktree is removed when it has no uncommitted change and
+   *     every commit of its own is on a remote or the trunk;
+   *   - checked out anywhere else (a session not archived, the project's folder, a worktree of the person's): refused;
+   *   - a local branch behind the remote is moved to the remote's head; one with commits the remote lacks is refused.
+   * Without a remote to read (none, or the fetch failed) the local branch is taken as it is, and the note says why.
+   */
+  private async takeBranch(repo: GitIn, projectId: string, branch: string): Promise<TakenBranch | null> {
+    const cwd = repo.cwd
+    const remote = await gitBranchRemote(cwd, branch)
+    const fetched = !remote ? { why: null } : await gitFetchBranch(repo, remote, branch)
+    const onRemote = 'sha' in fetched ? fetched.sha : null
+    const there = `${remote}/${branch}`
+    const local = await gitRevParse(cwd, `refs/heads/${branch}`)
+    if (!local) return onRemote ? { sha: onRemote, ref: there, existing: false, fact: { how: 'fetched', there, sha: onRemote } } : null
+    // Every commit of the branch's that ever was on the remote, or is on the trunk, is not lost by moving it or by removing a worktree
+    const trunk = this.modules().projects.registry.trunkOf(projectId) ?? 'HEAD'
+    const pushed = remote ? await gitRemoteTips(cwd, remote, branch) : []
+    const unpushed = onRemote && onRemote !== local ? await gitUnpublishedCommits(cwd, local, branch, trunk, pushed) : 0
+    if (unpushed !== 0) {
+      throw rpcError(`The local ${branch} has ${unpushed ?? 'an unknown number of'} commit(s) that ${there} does not, so it was not moved to ${there}. Push or remove them, then start again.`)
+    }
+    await this.freeBranch(cwd, projectId, branch, trunk, pushed)
+    if (!onRemote) return { sha: local, ref: branch, existing: true, fact: { how: 'local', branch, sha: local, why: 'why' in fetched ? fetched.why : null }, ...(remote ? { unfetched: true as const } : {}) }
+    if (onRemote === local) return { sha: local, ref: branch, existing: true, fact: { how: 'asRemote', branch, there, sha: local } }
+    await repo.run(['branch', '--force', branch, onRemote], { timeout: GIT_WRITE_TIMEOUT_MS })
+    return { sha: onRemote, ref: there, existing: true, fact: { how: 'fetched', there, sha: onRemote, moved: { branch, was: local } } }
+  }
+
+  /** Frees `branch` from the worktree that has it checked out, when that is an archived session's and nothing is lost by it (`takeBranch`) */
+  private async freeBranch(cwd: string, projectId: string, branch: string, trunk: string, pushed: string[]): Promise<void> {
+    const holder = (await gitWorktreeList(cwd)).find((w) => w.branch === branch)
+    if (!holder) return
+    const where = `${branch} is checked out at ${holder.path}`
+    const id = basename(holder.path)
+    const live = this.host.meta.get(id)
+    if (live) throw rpcError(`${where}, a folder named for the session "${live.name}", which is not archived. Delete that session first, or start on another branch.`)
+    const archived = isSessionId(id) ? this.host.store.trash.trashedSession(id) : null
+    // Whose worktree it is, by the path and project the session recorded: where the folder sits under today's root does not decide it
+    const recorded = archived?.record.projectId === projectId ? archived.session.worktree?.path : undefined
+    if (!archived || !recorded || canonicalKey(recorded) !== canonicalKey(holder.path)) {
+      throw rpcError(`${where}, which is not the worktree of an archived session, so it was left alone. Remove it there, or start on another branch.`)
+    }
+    const kept = (why: string) => rpcError(`${where}, the worktree of the archived session "${archived.session.name}", which ${why}. Nothing was removed: start on another branch.`)
+    /*
+     * Held across the checks and the removal: the archive refuses a purge of a session whose worktree is being removed
+     * (`trashOp`), and one already under way is not raced
+     */
+    const sid = archived.session.id
+    if (this.worktreeCleanup.has(sid) || this.host.archiveBusy(sid)) throw kept('is being removed right now')
+    this.worktreeCleanup.set(sid, canonicalPath(holder.path))
+    try {
+      const folder = worktreeFolderState(holder.path)
+      if (typeof folder === 'object') throw kept(`cannot be read (${folder.unreachable})`)
+      if (folder === 'present') {
+        const state = await gitWorktreeDirty(this.modules().projects.files.workspace(projectId, holder.path).git)
+        if (state.unknown) throw kept('may hold uncommitted changes (they could not be read)')
+        if (state.dirty) throw kept(`holds ${state.changedFiles}${state.more ? '+' : ''} uncommitted file${state.changedFiles === 1 ? '' : 's'}`)
+        const head = await gitRevParse(holder.path, 'HEAD')
+        const unpublished = head ? await gitUnpublishedCommits(cwd, head, branch, trunk, pushed) : null
+        if (unpublished === null) throw kept('may hold commits no remote has (it could not be told)')
+        if (unpublished > 0) throw kept(`has ${unpublished} commit${unpublished === 1 ? '' : 's'} that no remote and not the trunk has`)
+      }
+      // A session working in it (a helper started there) loses its folder: refused, as deleting the worktree's session is
+      const occupants = this.host.sessionsInside(archived.session)
+      if (occupants.length) throw kept(`has ${sessionNames(occupants)} working in it`)
+      await gitWorktreeRemove(cwd, holder.path, { worktreeRoot: this.host.worktreeRoot })
+    } finally {
+      this.worktreeCleanup.delete(sid)
+    }
+    console.error(`[worktree] removed the archived session ${sid.slice(0, 8)}'s worktree at ${holder.path} to start a new one on ${branch}`)
+  }
+
+  /**
+   * Removes the session folders in the worktree root that a worktree removal left part way (#2344): a folder named as
+   * this host names one (`<project id>/<session id>`, the id a UUID) that no session owns, that git does not list and
+   * that has no `.git` of its own, so no git command can reach or recover it. Owned means a live or archived session has
+   * its name as its id, or has it (or a folder inside it) as its worktree or working folder.
+   *
+   * A folder no session owns that git still lists stays (`leftoverOnly`): a purge without "remove worktree" keeps it on
+   * the person's word, and "no uncommitted changes and no unpublished commits" still misses what git ignores (`.env`,
+   * local builds). Each removal and each folder kept for want of an owner is a line in the log.
+   *
+   * Run once as the host starts: the folders are listed before this returns its promise, so a worktree made by this
+   * host is never among them; ownership is read again for each folder just before it is judged.
+   */
+  sweepLeftoverWorktrees(): Promise<void> {
+    const root = this.host.worktreeRoot
+    const projects = childFolders(root)
+      .filter(isProjectId)
+      .map((projectId) => ({ projectId, folders: childFolders(join(root, projectId)).filter(isUuid).map((name) => join(root, projectId, name)) }))
+    return (async () => {
+      for (const { projectId, folders } of projects) {
+        const orphans = folders.filter((path) => !this.ownedFolder(path))
+        if (!orphans.length) continue
+        let repo: string
+        try {
+          repo = this.modules().projects.registry.cwdOf(projectId)
+        } catch {
+          console.error(`[worktree] kept ${orphans.length} folder(s) in ${join(root, projectId)} that no session owns: no project ${projectId} is registered here`)
+          continue
+        }
+        for (const path of orphans) {
+          if (this.ownedFolder(path) || !realOs().files.existsSync(path)) continue
+          await gitWorktreeRemove(repo, path, { worktreeRoot: root, leftoverOnly: true }).then(
+            () => console.error(`[worktree] removed ${path}: a worktree removal had left it part way, and no session owns it`),
+            (e: Error) => console.error(`[worktree] kept ${path}, which no session owns: ${e.message.trim()}`),
+          )
+        }
+      }
+    })()
+  }
+
+  /**
+   * Whether a live or archived session has `path`'s name as its id, or `path` or a folder inside it as its worktree or
+   * working folder. Only a path written under the worktree root is resolved: one elsewhere cannot be inside, and resolving
+   * it could wait on a drive that is not there.
+   */
+  private ownedFolder(path: string): boolean {
+    const id = basename(path)
+    if (this.host.meta.has(id) || this.host.store.trash.isTrashed(id)) return true
+    const roots = [this.host.worktreeRoot, canonicalPath(this.host.worktreeRoot)]
+    const real = canonicalPath(path)
+    const sessions = [...this.host.meta.values(), ...this.host.store.sessions.readSessions('1 = 1')]
+    return sessions.some((s) => {
+      if (s.id === id) return true
+      const used = [s.worktree?.path, this.host.store.sessions.sessionCwd(s.id)]
+      return used.some((p) => p != null && roots.some((r) => isInside(r, p)) && isInside(real, canonicalPath(p)))
+    })
+  }
+
+  /**
+   * Takes away a worktree this host just checked out for a session that never came up (#774, #167): the folder and its
+   * branch, which `-b` created in the same call, so it holds no commit. No snapshot is kept (#608): nothing but
+   * Centralu's own setup wrote there (copies of project files, the setup command's output), and no agent ever ran in
+   * it. Returns what was left, none when both went; never throws, as it runs on a failure already thrown.
+   */
+  async discardNewWorktree(cwd: string, worktree: Worktree, projectId: string, keepBranch = false): Promise<LeftBehind[]> {
+    const left: LeftBehind[] = []
+    await gitWorktreeRemove(cwd, worktree.path, { worktreeRoot: this.host.worktreeRoot }).catch((e: unknown) => left.push({ what: 'worktree', name: worktree.path, cause: errorMessage(e).trim() }))
+    // A branch that was there before (#1662) is not this host's to take away; the worktree's folder is named by the session id
+    if (keepBranch) this.host.store.settings.deleteAppSetting(branchWasThereKey(basename(worktree.path)))
+    else await gitBranchDelete(this.modules().projects.files.workspace(projectId, cwd).git, worktree.branch).catch((e: unknown) => left.push({ what: 'branch', name: worktree.branch, cause: errorMessage(e).trim() }))
+    if (left.length) console.error(`[worktree] a worktree made for a session that never started was not removed: ${leftText(left)}`)
+    return left
+  }
+
+  /** A worktree is created **outside the repository** — the person's repository is never touched with it (not
+   * even .gitignore) */
+  private worktreePathFor(projectId: string, sessionId: string): string {
+    /*
+     * The two ids are exactly the two path segments (#132) — if either is not a plain segment, this
+     * path lands outside the root. Given `"../escaped"`, a worktree was once created outside the root,
+     * and the check for whether it was a registered project happened only after that. The type
+     * boundary (`ProjectId`) already filters this, but the code building the path checks it again
+     * itself — this function is also called by callers that never go through RPC.
+     */
+    if (!isProjectId(projectId)) throw rpcError(`Not a project id: ${projectId}`)
+    if (!isSessionId(sessionId)) throw rpcError(`Not a session id: ${sessionId}`)
+    return join(this.host.worktreeRoot, projectId, sessionId)
+  }
+
+  /**
+   * Sets up a new worktree's workspace (#69): copy configured files, install JS dependencies (#2610), run setup. A fresh worktree is an
+   * empty workspace with only tracked files (no node_modules, no .env), so the session's first turn would start with "command
+   * not found", and the agent cannot recover a .env-type file on its own (its contents were never in git). **Session creation
+   * continues even if this fails:** a half-set-up workspace is something the agent can finish itself, but failing to create the
+   * session because setup died would leave the person with nothing and no idea why. A failure is logged to stderr (-> host.log)
+   * and returned, one line each, so the new session can say it (#841 item 3): logged only, a `.env` that never arrived was
+   * found by the agent's first failing command. **All of it shares one deadline (`PROVISION_MS`)**, which may outlast the
+   * 30-second RPC limit: a delayed creation response is better than a first turn competing with an install. The limits and
+   * their measurements: docs/agent-host/delegation/child-workspace.md "A usable worktree".
+   */
+  private async provisionWorktree(projectCwd: string, worktree: Worktree, projectId: string, trusted: boolean): Promise<string[]> {
+    const until = Date.now() + PROVISION_MS
+    const setup = this.host.store.projects.worktreeSetup(projectId) ?? { copyFiles: [], command: '' }
+    const problems: string[] = []
+    const problem = (line: string) => {
+      console.error(`[worktree] ${line}`)
+      problems.push(line)
+    }
+
+    for (const f of setup.copyFiles) {
+      /*
+       * Blocks path escape — this list is only ever meant to hold paths relative to inside the
+       * project. The old comment claimed "same rule as the fs port", but in practice it was a plain
+       * string comparison (#95): a `.env` that was actually a symlink pointing outside still passed
+       * because its text looked like it was inside the project, and `cp -Rc` copied the symlink as a
+       * symlink, leaving a window straight to `~/.ssh` inside the worktree (measured). Now it really
+       * does call the same function — walking each segment with lstat, resolving links, and checking
+       * the result is inside the realpath'd root.
+       *
+       * What comes back is **the real path.** So a `.env` link that pointed inside the project arrives
+       * in the worktree as an actual file — not a window back into the original repository. If
+       * worktree isolation can be broken by a single symlink, this feature has no reason to exist.
+       */
+      let src: string
+      try {
+        src = await resolveExisting(projectCwd, f)
+      } catch (err) {
+        // A missing file is skipped, but leaves a trace — if .env silently never arrives, that is discovered
+        // much too late
+        if (isMissingPathError(err)) problem(`copy skipped (missing): ${f}`)
+        else problem(`copy refused: ${f} — ${errorMessage(err)}`)
+        continue
+      }
+
+      let dst: string
+      try {
+        dst = await prepareCopyTarget(worktree.path, f)
+      } catch (err) {
+        problem(`copy refused (bad target): ${f} — ${errorMessage(err)}`)
+        continue
+      }
+      /*
+       * Session creation continues even if a single copy fails (#167) — this is the promise made in the header comment above.
+       * It sits inside the try block: outside it, a single unreadable file inside node_modules would throw all the way out of
+       * createSession, and since that path runs before the failure cleanup, the worktree and its branch would be left with no
+       * owner.
+       */
+      try {
+        // Clone is tried first (#76) — an 8.5GB target crosses over in 4 seconds and 10MB (measured). Falls
+        // back to a plain copy if that fails
+        await copyTree(src, dst, { links: { from: projectCwd, to: worktree.path } })
+      } catch (err) {
+        problem(`copy failed: ${f} — ${errorMessage(err)}`)
+      }
+      // Links inside the tree are checked only after the copy finishes — the line between what stays
+      // and what gets removed lives in dropEscapingLinks.
+      // Even if the copy stopped partway through, whatever links did cross over are still checked — a
+      // half-finished tree can still have a window in it.
+      // If nothing at all crossed over, there is nothing to check (any other kind of failure is still thrown)
+      const landed = await dropEscapingLinks(worktree.path, dst, projectCwd).catch((err: NodeJS.ErrnoException) => {
+        if (err.code === 'ENOENT') return []
+        throw err
+      })
+      for (const gone of landed) {
+        problem(`link dropped (points outside the worktree): ${gone}`)
+      }
+    }
+
+    // Install scripts by the same trust that decides what the project's sessions read (`settingFilesFor`)
+    const deps = await prepareWorktreeDependencies(projectCwd, worktree.path, { trusted, until }).catch((err: Error) => [
+      `dependencies skipped (${worktree.branch}): ${err.message}`,
+    ])
+    for (const line of deps) problem(line)
+
+    if (!setup.command) return problems
+    const timeoutMs = Math.min(SETUP_TIMEOUT_MS, until - Date.now())
+    if (timeoutMs <= 0) {
+      problem(`setup command not run, as the worktree's setup had no time left: ${setup.command}`)
+      return problems
+    }
+    /*
+     * Two deterministic variables — this is the entire extent of what the app knows about resource
+     * assignment (#69's resource decision). The index is this project's existing worktree session
+     * count + 1. It can be reused after a deletion, but the consequence of a collision is an error
+     * message, not a disaster — the kind of thing an agent can read and fix.
+     */
+    const index = [...this.host.meta.values()].filter((s) => s.projectId === projectId && s.worktree).length + 1
+    // The shell and everything it started end together at the limit: a setup command is a person's own script
+    const ran = await realOs().processes.runShell(setup.command, {
+      cwd: worktree.path,
+      timeoutMs,
+      contained: false,
+      env: { ...process.env, CENTRALU_WORKTREE: worktree.branch, CENTRALU_WORKTREE_INDEX: String(index) },
+    })
+    if (ran.code === 0 && !ran.ended) {
+      console.error(`[worktree] setup ok (${worktree.branch}): ${setup.command}`)
+    } else {
+      // Continues even on failure — the reason is in the comment above
+      const why = ran.ended ? `it did not finish within ${durationText(timeoutMs)}` : `exit ${String(ran.code ?? ran.signal)}`
+      const stderr = ran.stderr.toString('utf8')
+      console.error(`[worktree] setup failed (${worktree.branch}): ${why}\n${stderr.slice(0, 2000)}`)
+      // The session's line carries the end of stderr, where a failing command says why
+      const tail = stderr.trim().split('\n').slice(-3).join(' / ').slice(-300)
+      problems.push(`setup command failed: ${setup.command} — ${why}${tail ? ` (${tail})` : ''}`)
+    }
+    return problems
+  }
+
+  /** Prevent a send/resume from racing the snapshot and worktree removal: the child, by id, and its worktree folder */
+  readonly worktreeCleanup = new Map<string, string>()
+
+  /** The material needed to decide whether a worktree can be deleted. null if this is not a worktree session */
+  async worktreeStatus(sessionId: string): Promise<WorktreeStatus | null> {
+    const m = this.host.meta.get(sessionId)
+    if (!m?.worktree) return null
+    // A failed read is not a clean worktree: the delete dialog then warns instead of removing quietly (#850)
+    const state = await gitWorktreeDirty(this.modules().projects.files.workspace(m.projectId, m.worktree.path).git).catch(() => ({
+      dirty: true,
+      changedFiles: 0,
+      unknown: true as const,
+    }))
+    return { ...m.worktree, ...state }
+  }
+
+  /**
+   * Whether a cleanup under way holds this session still (#647): the child whose worktree goes, and every session whose
+   * folder is inside that worktree. A helper the child started works there; woken during the snapshot, it would write
+   * into a folder about to be removed. Cheap while no cleanup runs, which is nearly always.
+   */
+  worktreeCleanupBlocks(sessionId: string): boolean {
+    if (this.worktreeCleanup.size === 0) return false
+    if (this.worktreeCleanup.has(sessionId)) return true
+    const cwd = this.host.store.sessions.sessionCwd(sessionId) ?? this.host.meta.get(sessionId)?.worktree?.path
+    if (!cwd) return false
+    const path = canonicalPath(cwd)
+    for (const folder of this.worktreeCleanup.values()) if (isInside(folder, path)) return true
+    return false
+  }
+}

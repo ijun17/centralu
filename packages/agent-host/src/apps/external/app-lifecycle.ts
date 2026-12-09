@@ -96,7 +96,7 @@ export class AppLifecycle {
    *
    * **Only one starts at a time.** If five simultaneous needs each saw "none exists" and each started
    * one, five processes would grab hold of the same data folder — the same shape of problem
-   * encountered restoring sessions (see the `resuming` comment in `manager.ts`). Everyone waits on the
+   * encountered restoring sessions (see `SessionProcesses.resuming`). Everyone waits on the
    * same in-progress startup promise instead.
    */
   private ensureRunning(e: AppEntry): Promise<AppProcess> {

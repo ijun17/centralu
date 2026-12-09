@@ -384,6 +384,7 @@ test('a finished session opened from the inbox that is in the grid goes to that 
 
   await page.getByTestId('counter').click()
   await page.getByTestId(`inbox-item-${b}`).click()
+  await page.getByTestId('pane-open-session').click()
 
   // Stays in the grid, and the panel that caused the notification is lit
   expect(await page.evaluate(() => (window as any).__store.getState().view)).toBe('grid')
@@ -410,6 +411,7 @@ test('a session that is not in the grid still goes to the focus view when opened
 
   await page.getByTestId('counter').click()
   await page.getByTestId(`inbox-item-${outside}`).click()
+  await page.getByTestId('pane-open-session').click()
   await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(outside)
   expect(await page.evaluate(() => (window as any).__store.getState().view)).toBe('focus')
 })

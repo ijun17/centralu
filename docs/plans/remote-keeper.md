@@ -35,7 +35,7 @@
 
 ## 1. What happens today, and why it waits
 
-An update of a linked machine (`links/update.ts`, [agent-host/remote/install-and-update.md](../agent-host/remote/install-and-update.md) "Updating, rolling back and
+An update of a linked machine (`machines/update.ts`, [agent-host/remote/install-and-update.md](../agent-host/remote/install-and-update.md) "Updating, rolling back and
 uninstalling") installs the new version beside the running one, then `HostControl.beforeStop` waits, then `serve
 --stop` stops the host, the pointers switch, `serve --detach` starts the new version and a hello from it ends the update.
 `serve --stop` ends everything the host started: no remote runs a keeper ([remote-hub.md](remote-hub.md) §10.4), so
@@ -158,7 +158,7 @@ running ones and exits when it has none.
 
 ### 4.3 C. A Node holder on Windows, grown from the pty broker (not chosen: owner, decision 1)
 
-The host on Windows already starts a Node process that owns node-pty, the terminal broker (`dev-services/pty-broker.mjs`,
+The host on Windows already starts a Node process that owns node-pty, the terminal broker (`terminal/pty-broker.mjs`,
 #1067), and ends it with itself. Instead, `serve` would start such a holder outside the host's job, it would hold
 agents and commands too and speak the keeper's `children.sock` protocol on a named pipe, and the next host would
 reattach as it does to the keeper. P4 and P6 are exactly this, and it works.
@@ -351,7 +351,7 @@ API does not expose). Neither is on the path of a host swap, which is why the st
   linking by name (`DT_NEEDED`) nothing beyond the C runtime (glibc's libraries, the dynamic loader, `libgcc_s`). That
   is an allow-list rather than a list of window libraries, so a window library that would come in through another
   library is refused too, with no `ldd` to follow it. And it asks, in its version needs (`DT_VERNEED`, what
-  `readelf -V` lists), for no glibc newer than `MIN_GLIBC` (`links/install.ts`), the floor a remote's preflight checks
+  `readelf -V` lists), for no glibc newer than `MIN_GLIBC` (`machines/install.ts`), the floor a remote's preflight checks
   before an install: the build machine's glibc sets that number, so a runner moved to a newer distribution fails the
   release instead of a 22.04 remote. The macOS bundle's keeper, which no host-only package carries, keeps its own
   check in `release-npm.mts` (`checkMacKeeperExe`: `file` and `otool`). For step 7, the Windows keeper's check reads
@@ -404,7 +404,7 @@ exception is any same-user process there, not `serve --switch` alone; what bound
 
 All three are written into security-boundaries/README.md in step 4.
 
-**On the hub** (`links/update.ts`, `linked-machine-ops.ts`): the update takes the swap path when the machine's line has
+**On the hub** (`machines/update.ts`, `linked-machine-ops.ts`): the update takes the swap path when the machine's line has
 `switch` in `takes` and a running keeper, and either `keeper.hostApi` is at or above the new host's `needsKeeper` or
 the machine is Linux or WSL, where a keeper below it is handed over first (§5):
 

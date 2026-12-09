@@ -34,7 +34,7 @@ function ProjectAppGroup({ app, projectId, sessions }: { app: ExternalCatalogApp
   )
 }
 
-/** A user-folder app's row and, folded or not (#666), its builder and the agents it started */
+/** A user-folder app's row and, folded or not (#666), the agents it started */
 function UserAppGroup({ app }: { app: ExternalCatalogApp }) {
   const [folded, setFolded] = useGroupFold(appGroupKey(app.key))
   const all = useStore((s) => s.sessions)

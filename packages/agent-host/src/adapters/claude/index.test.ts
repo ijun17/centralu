@@ -126,7 +126,7 @@ describe('when a claude stream ends without warning', () => {
   /*
    * The old process of a swapped-out session (#157). If settings change after a stopped turn, the
    * old CLI ends carrying an error result, and the SDK turns that into a thrown exception. If that
-   * exception surfaced as adapter_crashed, the manager would close a brand-new process by mistake.
+   * exception surfaced as adapter_crashed, the sessions module would close a brand-new process by mistake.
    * Also, simply ending input is not enough — the CLI keeps running the turn it was already on, so
    * dispose has to actually terminate the process.
    */
@@ -186,7 +186,7 @@ describe('when a claude stream ends without warning', () => {
   /*
    * While the SDK is not pulling input (this is what a turn in progress looks like), a message
    * left in the queue goes unread by anyone once dispose runs. Because the UI already shows it as
-   * sent (the manager records it first), silently dropping it would quietly create a "sent, but
+   * sent (the sessions module records it first), silently dropping it would quietly create a "sent, but
    * the agent never saw it" state — the same kind of incident as the codex compact queue loss
    * (2026-09-02).
    */

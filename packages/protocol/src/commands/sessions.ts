@@ -108,7 +108,7 @@ export const SessionInfo = z.object({
    * under it only within one project. What an older peer reads: docs/protocol.md §3.3 ("Fields whose meaning moved").
    */
   askedBy: z.string().nullable().optional(),
-  /** The session this one was forked from (a busy session's copy of its conversation); the sidebar hangs it there */
+  /** Unread: sessions are no longer forked; a later contract step drops it, with its store column */
   forkedFrom: z.string().nullable().optional(),
   /**
    * Its level in its project's sidebar, fixed when it was made (docs/agent-host/tool-profiles.md "Levels"): 1 directly under

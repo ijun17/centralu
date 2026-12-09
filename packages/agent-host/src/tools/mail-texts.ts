@@ -1,13 +1,12 @@
 import { offersChoices, offersNoChoices, oneLineText } from '@cc/protocol'
-import { CENTRALU, isPerson } from '../mail/address.js'
-import type { MailTexts, StopReason } from '../mail/mail-texts.js'
-import type { ReaderMail, MailView, Refusal } from '../mail/port.js'
-import type { ToolOutput } from '../apps/contract.js'
+import { CENTRALU, isPerson } from '../kernel/address.js'
+import type { MailTexts, StopReason, ReaderMail, MailView, Refusal } from '../mail/port.js'
+import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { toolRefusal } from './answer.js'
-import { call, FILL } from '../call-shape.js'
+import { call, FILL } from '../kernel/call-shape.js'
 import { choicesText, mailText, partyText, quotedFirstLine, settledWords } from './mail-reading.js'
-import { sessionLabel, shortId, unresolvedText } from '../session-ref.js'
-import { notice } from '../notice.js'
+import { sessionLabel, shortId, unresolvedText } from '../kernel/session-ref.js'
+import { notice } from '../kernel/notice.js'
 import { acrossRefused } from './remote-texts.js'
 
 /*
@@ -111,7 +110,7 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
 
 /** W24's one refusal for mail to an archived session, with how to read it */
 export function archivedRefusal(what: string, s: { id: string; name: string }): ToolOutput {
-  return toolRefusal(what, `${sessionLabel(s)} is archived, and an archived session gets no mail. It can still be read with ${call('sessions', 'read', { sessionId: shortId(s.id) })}.`, 'start a new session, or ask the person to restore it.')
+  return toolRefusal(what, `${sessionLabel(s)} is archived, and an archived session gets no mail. It can still be read with ${call('sessions', 'read', { sessionId: shortId(s.id) })}.`, 'start a new session.')
 }
 
 function cannotWrite(to: string, reason: Extract<Refusal, { why: 'cannot_write' }>['reason'], ops: MailView): string {

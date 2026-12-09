@@ -87,20 +87,20 @@ export const sessionsParams = {
   'agents.deleteAssistantSkill': z.object({ name: z.string() }),
   /**
    * An ended agent's handoff transcript, built from the store (plus a codex rollout's summary) without its tool. Written to
-   * `<data>/handoff/<project id>/<session id>.md`, as `agents.exportHandoffNote`, and the path returned; `text` is for a
-   * preview. Never written into the user's repository.
+   * `<data>/handoff/<project id>/<session id>.md`, and the path returned; `text` is for a preview. Never written into the
+   * user's repository.
    */
   'agents.exportHandoffRecord': z.object({
     sessionId: SessionId,
     /** The successor's tool, for the transcript header's `codex → claude` */
     toTool: ToolName.optional(),
   }),
-  /**
-   * The agent's reply as its handoff note, placed by the host where `agents.exportHandoffRecord` writes: outside the
-   * repository, which the agent could write only with more permission. The note is the last reply before the next person
-   * message after the request, the first after `afterSeq`. Null: not yet (turn running or no reply), ask again.
-   */
-  'agents.exportHandoffNote': z.object({ sessionId: SessionId, afterSeq: z.number().int().nonnegative() }),
+  /** The window's handoff in one call (R4, docs/protocol.md §3); an older host answers "Unknown method", and the window takes the steps */
+  'agents.handoff': z.object({
+    sessionId: SessionId,
+    tool: ToolName,
+    deleteOld: z.boolean().default(false),
+  }),
   /**
    * Where the agent will compact itself at its next start, as its host decides (its setting, over the model's window).
    * `tokens` null: nothing passed (off, or the window not read yet). An older host's "Unknown method" reads as not set.
@@ -111,11 +111,6 @@ export const sessionsParams = {
   /** Restarts only the agent's process; the conversation stays */
   'agents.restartSession': z.object({ sessionId: SessionId }),
   'agents.resumeSession': z.object({ sessionId: SessionId }),
-  /**
-   * Continues a locked conversation on a copy (codex lets one place write a conversation), without closing the other
-   * app. The original is untouched.
-   */
-  'agents.forkConversation': z.object({ sessionId: SessionId }),
   /**
    * Not part of `agents.updateSettings`: a settings change keeps the conversation, a tool switch cuts it (externalId is
    * per tool).
@@ -244,8 +239,6 @@ export const sessionsParams = {
     limit: z.number().default(200),
     beforeSeq: z.number().optional(),
   }),
-  /** `project` is set when restoring registered a deleted project's folder again, which the screen has not heard of */
-  'trash.restore': z.object({ sessionId: SessionId }),
   'trash.purge': z.object({ sessionId: SessionId }),
   'subagents.usage': z.object({}),
   /** A subagent still running goes on writing its new steps under its card */

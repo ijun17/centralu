@@ -12,15 +12,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3'
 import { realOs } from '../os/real.js'
-import { sessionAddress } from '../mail/address.js'
+import { sessionAddress } from '../kernel/address.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { Store, StoreTooNewError } from './store.js'
 import type { MigrationStep } from './store/migrations/context.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 const STEP = 75
 const HOST = 'hub-aaaaaaaa'
 const NOW = 1_800_000_000_000
-const DAY = 24 * 60 * 60 * 1000
 /** When the fixture's mail was sent */
 const AT = NOW - 60_000
 const S1 = sessionAddress(HOST, 's1')
@@ -162,7 +162,7 @@ function fixture(db: Database.Database): Record<string, string> {
   held(db, pol, S1, 'policy')
   const dis = post(db, 'm_dis', { thread: WORK, sender: S2, kind: 'note', to: [S3], at })
   held(db, dis, S3, 'dismissed')
-  const old = post(db, 'm_old', { thread: WORK, sender: S2, kind: 'note', to: [S1], at: NOW - 200 * DAY })
+  const old = post(db, 'm_old', { thread: WORK, sender: S2, kind: 'note', to: [S1], at: NOW - 200 * DAY_MS })
   return { q, a, n, t, rep, e, ap, pol, dis, old }
 }
 
@@ -183,7 +183,7 @@ const pendingForV74 = (db: Database.Database) =>
     `SELECT m.id FROM mail_receipts r JOIN mail_messages m ON m.id = r.message_id JOIN mail_threads t ON t.id = m.thread_id
       WHERE r.handled_at IS NULL AND COALESCE(r.held, '') <> 'dismissed' AND m.created_at >= ?
         AND (r.delivered_at IS NULL OR r.read_at IS NULL OR m.kind = 'question')`,
-    NOW - 180 * DAY,
+    NOW - 180 * DAY_MS,
   )
 
 describe('step 75: the last move of thread mail', () => {
@@ -261,8 +261,8 @@ describe('step 75: the last move of thread mail', () => {
     delivered(s.raw, asked, S2, true)
     const told = post(s.raw, 'm_told', { thread: WORK, sender: S1, kind: 'note', to: [S2] })
     delivered(s.raw, told, S2, true)
-    const edge = post(s.raw, 'm_edge', { thread: WORK, sender: S1, kind: 'note', to: [S2], at: NOW - 180 * DAY })
-    post(s.raw, 'm_past', { thread: WORK, sender: S1, kind: 'note', to: [S2], at: NOW - 180 * DAY - 1 })
+    const edge = post(s.raw, 'm_edge', { thread: WORK, sender: S1, kind: 'note', to: [S2], at: NOW - 180 * DAY_MS })
+    post(s.raw, 'm_past', { thread: WORK, sender: S1, kind: 'note', to: [S2], at: NOW - 180 * DAY_MS - 1 })
     s.upgrade()
     expect(moved(s.raw).map((r) => r.message_id)).toEqual([asked, edge])
     expect(s.mailbox.recipient(asked, S2)).toMatchObject({ deliveredAt: AT, readAt: AT })
@@ -659,7 +659,7 @@ describe('the move is at most once, whatever the old receipts were', () => {
       for (let i = 1; i <= n; i++) {
         const key = `m_${String(i).padStart(3, '0')}`
         // Time goes forward, now and then back (a clock set back), and some messages are past retention
-        const at = random() < 0.1 ? NOW - 200 * DAY : random() < 0.2 ? NOW - 10_000 - i : NOW - 10_000 + i
+        const at = random() < 0.1 ? NOW - 200 * DAY_MS : random() < 0.2 ? NOW - 10_000 - i : NOW - 10_000 + i
         const replyTo = i > 1 && random() < 0.5 ? `${HOST}.m_${String(i - 1).padStart(3, '0')}` : null
         const to = [S1, S2, S3].filter(() => random() < 0.6)
         const id = post(db, key, { thread: 't1', sender: pick([S1, S2, 'centralu', APP]), kind: pick(KINDS), to, at, replyTo, wake: pick([null, 'no']), needsOwner: random() < 0.2 })
@@ -672,7 +672,7 @@ describe('the move is at most once, whatever the old receipts were', () => {
       }
 
       type Old = Receipt & { kind: string; created_at: number }
-      const isPending = (r: Old) => r.handled_at === null && r.held !== 'dismissed' && r.created_at >= NOW - 180 * DAY && (r.delivered_at === null || r.read_at === null || r.kind === 'question')
+      const isPending = (r: Old) => r.handled_at === null && r.held !== 'dismissed' && r.created_at >= NOW - 180 * DAY_MS && (r.delivered_at === null || r.read_at === null || r.kind === 'question')
       const all = () => rows<Old>(db, `SELECT r.*, m.kind, m.created_at FROM mail_receipts r JOIN mail_messages m ON m.id = r.message_id ORDER BY r.message_id, r.recipient`)
       const expected = all().filter(isPending).map((r) => `${r.message_id}|${r.recipient}`)
 

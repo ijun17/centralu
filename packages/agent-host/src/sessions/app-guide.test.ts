@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { ROLE_NAMES, TOOL_NAMES, type RoleName } from '../tools/roles.js'
 import { servedTools } from '../tools/runner.js'
-import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../tools/system-prompt.js'
-import { appGuide, type GuideSeats } from '../tools/app-guide.js'
-import { BUILD_RULES } from '../tools/app-builder.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../adapters/contract/system-prompt.js'
+import { appGuide, BUILD_RULES, type GuideSeats } from '../tools/app-guide.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 
 /**
  * The guide does not speak of a tool that does not exist (M4 P-4).
  *
  * The app guide is the text the Assistant reads to explain the app to a person, and under M4 it
- * also becomes the first thing an agent building an app reads. That text kept advertising
+ * also becomes the first thing an agent that builds an app reads. That text kept advertising
  * `archive_session` even after the archive feature was removed (58d2335) — if the Assistant
  * trusted it and called the tool, "unknown tool" would come back, and a person would end up being
  * told about a feature that does not exist. The control-rail app's (#81, removed in #97) tools had
@@ -27,7 +26,9 @@ const SEATS: GuideSeats = {
   session: servedTools('session').map((t) => ({ name: t.name, description: t.description })),
 }
 
-const guide = (building: string | null = null): string => appGuide(SEATS, building)
+const PLACES = { template: '/opt/centralu/app-template', userApps: '/home/me/.centralu/apps' }
+
+const guide = (): string => appGuide(SEATS, PLACES)
 
 /** Every tool and every command of the `centralu` tool */
 const KNOWN = new Set<string>([...TOOL_NAMES, ...COMMAND_NAMES])
@@ -74,11 +75,16 @@ describe('the app guide speaks only of tools that exist', () => {
 })
 
 describe('the guide', () => {
-  it('is how an app is built, after which app a builder builds, then every section (design §3 guide)', () => {
+  it('is how an app is built, then every section (design §3 guide)', () => {
     const plain = guide()
     expect(plain.startsWith(BUILD_RULES)).toBe(true)
     for (const heading of ['# Centralu overview', '## Tools the Assistant calls']) expect(plain).toContain(heading)
-    const builder = guide('You are the session that builds the Centralu app "Timer" (id timer).')
-    expect(builder).toBe(`You are the session that builds the Centralu app "Timer" (id timer).\n\n${plain}`)
+  })
+
+  it('says where an app is made from: the template folder and the user apps folder it is handed', () => {
+    const making = (guide().split('\n- Making one: ')[1] ?? '').split('\n- ')[0]!.replace(/\s+/g, ' ')
+    expect(making).toBe(
+      'copy the app template (/opt/centralu/app-template) to .centralu/apps/<id>/ in a project, or to /home/me/.centralu/apps/<id>/ for your own, replace {{APP_ID}}, {{APP_NAME}} and {{APP_DESCRIPTION}} in its files, then run app check.',
+    )
   })
 })

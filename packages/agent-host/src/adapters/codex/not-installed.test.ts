@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CodexAdapter } from './index.js'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /*
  * #838: with codex not on PATH, the adapter spawned the bare name `codex` in the project's folder, and Windows looks a
@@ -32,7 +33,7 @@ describe.skipIf(process.platform !== 'win32')('codex that is not installed', () 
     vi.stubEnv('PATH', bin)
     // Windows' default, which some shells (agent CLIs among them) turn off: the working directory is looked in first
     vi.stubEnv('NoDefaultCurrentDirectoryInExePath', undefined)
-    await expect(new CodexAdapter().listExternalSessions(project, 5)).rejects.toThrow()
+    await expect(new CodexAdapter({ git: NO_GIT }).listExternalSessions(project, 5)).rejects.toThrow()
     expect(existsSync(join(project, 'planted-ran'))).toBe(false)
   })
 })

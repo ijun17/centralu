@@ -5,7 +5,9 @@ import { serverNameProblem } from '@cc/protocol'
 import { assertExistingPathSync, isMissingPathError } from '../../dev-services/path-guard.js'
 import { MANIFEST_FILE, MAX_MANIFEST_BYTES, parseManifest, type AppManifest } from './manifest.js'
 import { outsideAppCode } from './folder-walk.js'
-import { asObj, tryParseJson } from '../../json-value.js'
+import { asObj, tryParseJson } from '../../kernel/json-value.js'
+import { dataRoot } from '../../data-dir.js'
+import { shippedPath } from '../../os.js'
 
 /**
  * Scans the places apps live (M4 A-2, plan decision 1).
@@ -13,6 +15,8 @@ import { asObj, tryParseJson } from '../../json-value.js'
  *   project app   <registered project root>/.centralu/apps/<id>/centralu.app.json
  *   root app      <registered project root>/centralu.app.json — the project is the app (#1141)
  *   user app      <host data folder>/apps/<id>/centralu.app.json
+ *
+ * It also names where the app template lives (`appTemplateDir`), which a session copies to make an app.
  *
  * This file **only reads** — it does not create folders or start processes. What actually gets
  * started is decided by the runtime, based on trust. So an app in an untrusted project is
@@ -24,6 +28,35 @@ export const USER_APPS_REL = 'apps'
 /** The same location as path segments — the folder creator (`createApp`) passes the guard one segment at a time */
 export const PROJECT_APPS_PARTS = ['.centralu', 'apps'] as const
 export const USER_APPS_PARTS = ['apps'] as const
+
+/**
+ * The app template (`packages/agent-host/app-template/`), which a session copies to make an app: the app guide names its
+ * folder. It has to be an app that follows the rules from the start, so an agent that edits it keeps that shape.
+ */
+
+/** A build artifact (`build-app-runtime.mjs`), copied byte for byte */
+export const VERBATIM_DIR = 'runtime'
+
+/** These files must exist for this to count as a template — a template missing the runtime produces an app where `node server.mjs` never starts */
+const REQUIRED = [MANIFEST_FILE, 'server.mjs', join(VERBATIM_DIR, 'centralu-app-runtime.mjs'), join(VERBATIM_DIR, 'mcp-app.js')]
+
+/** Where the template lives, inside the package or next to a bundle's build output (`shippedPath`; `scripts/bundle.mjs` copies it there) */
+export function appTemplateDir(): string {
+  // The bundled layout is checked first — a packaged app trusts only the template next to it (whatever exists three levels up)
+  return shippedPath(
+    [
+      new URL('./app-template/', import.meta.url), // the bundled build layout (next to resources/host/main.mjs)
+      new URL('../../../app-template/', import.meta.url), // the source tree (src/apps/external → packages/agent-host)
+    ],
+    'app template not found (or its runtime is missing)',
+    (d) => REQUIRED.every((f) => existsSync(join(d, f))),
+  )
+}
+
+/** The folders the app guide names: the template, and the person's own apps in this host's data folder */
+export type AppPlaces = { template: string; userApps: string }
+
+export const appPlaces = (): AppPlaces => ({ template: appTemplateDir(), userApps: join(dataRoot(), ...USER_APPS_PARTS) })
 
 export type ScannedApp = {
   /**

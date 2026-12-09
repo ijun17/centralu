@@ -1,8 +1,10 @@
 import { oneLineText } from '@cc/protocol'
-import { call } from '../call-shape.js'
-import { shortId } from '../session-ref.js'
-import type { HandedOffBy, MovedChild, MovedState, SessionTexts, StaleId } from '../sessions/session-texts.js'
-import { plainQuoted } from '../tool-answers.js'
+import { call } from '../kernel/call-shape.js'
+import { shortId } from '../kernel/session-ref.js'
+import type { HandedOffBy, MovedChild, MovedState, SessionTexts, StaleId } from '../sessions/port.js'
+import { cardDenied, cardWithdrawn, plainQuoted } from '../kernel/tool-answers.js'
+import { trustedJsonText } from '../kernel/json-value.js'
+import type { HandoffRefused } from '../adapters/contract.js'
 
 /*
  * A handoff's words (#693, #2360): what moved to the new session and what it can do with each, what the original and the
@@ -89,7 +91,7 @@ const item = (c: MovedChild) => `${movedLabel(c)} (${STATES[c.state]})`
 /** The original's one line (#2360): the Assistant's handoff when there was one, and where what moved went */
 export function originalTold({ handedOffBy, heir, moved }: { handedOffBy: HandedOffBy | null; heir: { name: string; id: string }; moved: readonly MovedChild[] }): string {
   const opens = handedOffBy
-    ? `The Assistant “${handedOffBy.by}” handed this session off to a fresh ${handedOffBy.tool} session [${handedOffBy.successorId}], which starts from a note ${handedOffBy.mode === 'record' ? 'built from the record' : 'this session wrote'}.`
+    ? `The Assistant “${handedOffBy.by}” handed this session off to a fresh ${handedOffBy.tool} session [${handedOffBy.successorId}], which starts from a note built from the record.`
     : ''
   const closes = handedOffBy ? 'This session stays; remove it when you no longer need it.' : ''
   let moves = ''
@@ -129,3 +131,35 @@ export function staleId({ doing, trashed, heir, named }: StaleId): string {
 /** The heir's one line when the original it took over from is archived */
 export const heirTold: SessionTexts['heirTold'] = ({ original, moved }) =>
   `“${original.name}” [${original.id}], which handed over to this session, was archived. This session follows what it still had from now on: ${moved.map(item).join('; ')}.`
+
+/** Why a handoff was refused, as the Assistant's handoff_session answers it and the window's handoff shows it */
+export function handoffRefused(r: HandoffRefused): string {
+  switch (r.why) {
+    case 'self':
+      return 'An Assistant does not hand itself off; the person does that.'
+    case 'remote':
+      return 'That session runs on a linked machine; hand it off there.'
+    case 'unknown':
+      return `No such session: ${r.id}${r.hint ? `.${r.hint}` : ''}`
+    case 'withdrawn':
+      return cardWithdrawn('nothing was handed off')
+    case 'running':
+      return `${trustedJsonText(r.name)} is already being handed off.`
+    case 'notOrdinary':
+      return `${trustedJsonText(r.name)} is not a project's ordinary session (an app's agents are not), so it cannot be handed off.`
+    case 'worktree':
+      return `${trustedJsonText(r.name)} works in a worktree, and worktree sessions cannot hand off yet: merge or delete it first.`
+    case 'background':
+      return `${trustedJsonText(r.name)} has background work still running, so nothing was handed off. Wait for it to end, or ask the person to stop it.`
+    case 'midTurn':
+      return `${trustedJsonText(r.name)} is mid-turn (${r.busy === 'question' ? 'waiting on a question' : r.busy === 'approval' ? 'waiting for an approval' : r.busy}), so nothing was handed off. Wait for the turn to end (${call('sessions', 'read', { sessionId: shortId(r.sessionId) })} shows it), or ask the person.`
+    case 'denied':
+      return cardDenied(`${trustedJsonText(r.name)} was not handed off`)
+    case 'gone':
+      return `${trustedJsonText(r.name)} is gone.`
+    case 'presetChanged':
+      return `The preset of ${trustedJsonText(r.name)} or of the Assistant changed before the successor started; nothing was handed off. Call again to be asked.`
+    case 'failed':
+      return `Nothing was handed off: ${r.error}`
+  }
+}

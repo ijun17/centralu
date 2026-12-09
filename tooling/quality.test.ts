@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
-import { addedLines, baselineFindings, check, isQualitySource, likenessCounts } from '../scripts/quality.mjs'
+import { addedLines, baselineFindings, check, isQualitySource, likenessCounts, sealedFrontDoors } from '../scripts/quality.mjs'
 // @ts-expect-error — a plain .mjs script, as above
 import { codeUnits, isClassList } from '../scripts/quality-code.mjs'
 // @ts-expect-error — a plain .mjs script, as above
@@ -33,7 +33,7 @@ const diffAdding = (added: Record<string, [number, number]>) =>
   Object.entries(added).map(([path, [start, count]]) => `--- a/${path}\n+++ b/${path}\n@@ -0,0 +${start},${count} @@\n`).join('')
 
 /** Runs the check on a head and a base given as { path: text } */
-function run({ head, base = {}, changed, diff, clones, cruise = { modules: [] } }: { head: Record<string, string>; base?: Record<string, string>; changed: Changed[]; diff: string; clones?: { head?: Clone[]; base?: Clone[] }; cruise?: unknown }) {
+function run({ head, base = {}, changed, diff, clones, cruise = { modules: [] }, doors }: { head: Record<string, string>; base?: Record<string, string>; changed: Changed[]; diff: string; clones?: { head?: Clone[]; base?: Clone[] }; cruise?: unknown; doors?: Set<string> }) {
   return check({
     ts,
     paths: Object.keys(head),
@@ -43,6 +43,7 @@ function run({ head, base = {}, changed, diff, clones, cruise = { modules: [] } 
     diff,
     cruise,
     tools: fakeTools(clones),
+    doors,
   }) as { findings: string[]; notes: string[]; ftaDelta: Record<string, number>; likeness: Record<string, Record<string, number>>; reached: string[] }
 }
 
@@ -144,6 +145,21 @@ describe('the quality check of a change', () => {
     expect(r.findings).toEqual(['packages/ui/src/view.ts:1 defines foldText, which packages/core/src/text.ts:1 already defines. Import that one (docs/reuse-index.md lists the shared helpers), or name this one for what it does differently.'])
     // One the file had at the base already is not new
     expect(run({ head, base: { 'packages/ui/src/view.ts': head['packages/ui/src/view.ts'] }, changed: [{ status: 'M', path: 'packages/ui/src/view.ts' }], diff: diffAdding({ 'packages/ui/src/view.ts': [2, 1] }) }).findings).toEqual([])
+  })
+
+  it("leaves a sealed front door's wire alone, and still fails one in a door not sealed or anywhere else", () => {
+    // This repository's tooling/modules.js: its STRICT modules' index.ts, never an open module's or one not sealed yet
+    const doors = sealedFrontDoors(process.cwd())
+    const door = (m: string) => `packages/agent-host/src/${m}/index.ts`
+    const [archive, cards, tools, kernel] = [door('sessions/archive'), door('sessions/cards'), door('tools'), door('kernel')] as const
+    expect([archive, cards, tools, kernel].map((door) => doors.has(door))).toEqual([true, true, false, false])
+    const wire = `export function wire(deps: { host: string }): { host: string } {\n  return { host: deps.host.trim() }\n}\n`
+    const head = { [archive]: wire, [cards]: wire, [tools]: wire, [kernel]: wire, 'packages/agent-host/src/links/other.ts': wire }
+    const added = (path: string) => ({ changed: [{ status: 'A' as const, path }], diff: diffAdding({ [path]: [1, 3] }) })
+    expect(run({ head, doors, ...added(cards) }).findings).toEqual([])
+    const unsealed = run({ head, doors, ...added(tools) })
+    expect(unsealed.findings).toEqual([`${tools}:1 defines wire, which ${kernel}:1, packages/agent-host/src/links/other.ts:1 already defines. Import that one (docs/reuse-index.md lists the shared helpers), or name this one for what it does differently.`])
+    expect(unsealed.likeness.sameNameHelpers).toEqual({ 'packages/agent-host': 1 })
   })
 
   it('fails a sentence the change adds that another file already says, but not a class list', () => {

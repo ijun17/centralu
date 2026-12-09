@@ -1,5 +1,5 @@
 /**
- * SessionManager through RPC with an in-memory adapter: projects, their trust, order and defaults.
+ * The host through RPC with an in-memory adapter: projects, their trust, order and defaults.
  * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,7 @@ import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
 import { plantedRepo } from '../dev-services/planted-repo.test-helpers.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
-import { SessionManager } from './manager.js'
+import type { TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { FakeAdapter, managerWorld, projectDirs } from './manager.test-helpers.js'
@@ -19,7 +19,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 
 let store: Store
 let adapter: FakeAdapter
-let mgr: SessionManager
+let mgr: TestHost
 let events: NormalizedEvent[]
 let rpc: ReturnType<typeof createRpcHandler>
 
@@ -174,7 +174,7 @@ describe('projects', () => {
     // A linked hub (a full credential, no window), a script (the limited one) and the host's own starts do not move it
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex', fromHub: { callerPreset: 'ask' } }, { client: 2, rights: 'full' })
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' }, { client: 3, rights: 'limited', label: 'script' })
-    await mgr.createSession({ projectId: p.id, cwd: p.path, tool: 'codex', permissionPreset: 'ask' })
+    await mgr.starts.createSession({ projectId: p.id, cwd: p.path, tool: 'codex', permissionPreset: 'ask' })
     expect((await list()).find((x) => x.id === p.id)!.defaultTool).toBe('claude')
   })
 })
@@ -183,7 +183,7 @@ describe('projects', () => {
  * When project trust reaches a session (M4 decision 3, #92).
  *
  * A repository's files (.claude/, .codex/) are read once when the tool process starts. So the
- * manager passes along the trust value **at the moment the session is launched**, and changing
+ * sessions module passes along the trust value **at the moment the session is launched**, and changing
  * trust afterward does not swap out a running process — it takes effect the next time one starts.
  */
 describe('project trust → session (#92)', () => {
@@ -203,7 +203,7 @@ describe('project trust → session (#92)', () => {
   })
 
   it('a session with no project (the Assistant) starts untrusted — that folder is a place workers can write to', async () => {
-    await mgr.assistant()
+    await mgr.assistantSlot.assistant()
     expect(adapter.lastOpts?.projectTrusted).toBe(false)
   })
 })
@@ -288,13 +288,13 @@ describe('reordering within a project does not disturb the global order', () => 
       ((await rpc('agents.createSession', { projectId: p1.id, cwd: p1.path, tool: 'claude' })) as { id: string }).id
     const a1 = await mk()
     const a2 = await mk()
-    // What a module reaching the manager's sessions holds, taken before the reorder
-    const held = (mgr as unknown as { meta: Map<string, SessionInfo> }).meta
+    // What a module reaching the sessions holds, taken before the reorder
+    const held = mgr.table.meta
 
     mgr.layout.reorderSessions(p1.id, [a2, a1])
 
     expect([...held.keys()]).toEqual([a2, a1])
-    expect((mgr as unknown as { meta: Map<string, SessionInfo> }).meta).toBe(held)
+    expect(mgr.table.meta).toBe(held)
   })
 })
 
@@ -313,7 +313,7 @@ describe('the last model/effort chosen becomes the project default (#69 5) — p
   it("changing settings writes to that session's tool slot", async () => {
     const p = await addProject()
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
-    await mgr.updateSettings(a.id, { model: 'opus', effort: 'high' })
+    await mgr.sessionSettings.updateSettings(a.id, { model: 'opus', effort: 'high' })
 
     expect(await defaultsOf(p.id)).toEqual({ claude: { model: 'opus', effort: 'high' } })
   })
@@ -327,9 +327,9 @@ describe('the last model/effort chosen becomes the project default (#69 5) — p
   it('selections for different tools do not overwrite each other', async () => {
     const p = await addProject()
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
-    await mgr.updateSettings(a.id, { model: 'opus', effort: 'high' })
+    await mgr.sessionSettings.updateSettings(a.id, { model: 'opus', effort: 'high' })
     const b = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' })) as SessionInfo
-    await mgr.updateSettings(b.id, { model: 'gpt-5-codex' })
+    await mgr.sessionSettings.updateSettings(b.id, { model: 'gpt-5-codex' })
 
     expect(await defaultsOf(p.id)).toEqual({
       claude: { model: 'opus', effort: 'high' },
@@ -343,10 +343,10 @@ describe('project trust changes restart live sessions (#663)', () => {
 
   it("stops an idle session when the person takes its project's trust away, and says why (#2643)", async () => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
+    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
 
-    await mgr.setProjectTrusted(project.id, false)
+    await mgr.projects.registry.setProjectTrusted(project.id, false)
 
     expect(old.disposed).toBe(true)
     // Stopped, not replaced: its restart is refused
@@ -357,11 +357,11 @@ describe('project trust changes restart live sessions (#663)', () => {
 
   it('stops an in-turn session at the end of its turn', async () => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
+    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
     await rpc('agents.send', { sessionId: session.id, text: 'work' })
 
-    await mgr.setProjectTrusted(project.id, false)
+    await mgr.projects.registry.setProjectTrusted(project.id, false)
     expect(old.disposed).toBe(false)
 
     old.finishTurn()
@@ -372,11 +372,11 @@ describe('project trust changes restart live sessions (#663)', () => {
 
   it('stops a live process of an untrusted project whose launch settings did not change (one kept from an earlier build)', async () => {
     const project = await addProject()
-    const session = await mgr.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
+    const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
     // Its fingerprint is written as the untrusted launch would be, so only the trust rule can stop it
     store.projects.setProjectTrusted(project.id, false)
-    mgr.launches.rememberLaunchSettings(mgr.listSessions().find((s) => s.id === session.id)!, project.path)
+    mgr.launches.rememberLaunchSettings(mgr.table.listSessions().find((s) => s.id === session.id)!, project.path)
 
     await mgr.launches.refreshLaunchSettings()
 
@@ -387,10 +387,10 @@ describe('project trust changes restart live sessions (#663)', () => {
   it('leaves the sessions of other projects alone', async () => {
     const project = await addProject()
     const other = await trustedProject(rpc, projectDir('trust-other-'))
-    const bystander = await mgr.createSession({ projectId: other.id, cwd: other.path, tool: 'claude', permissionPreset: 'ask' })
+    const bystander = await mgr.starts.createSession({ projectId: other.id, cwd: other.path, tool: 'claude', permissionPreset: 'ask' })
     const handle = adapter.handleOf(bystander.id)!
 
-    await mgr.setProjectTrusted(project.id, false)
+    await mgr.projects.registry.setProjectTrusted(project.id, false)
 
     expect(handle.disposed).toBe(false)
     expect(adapter.handleOf(bystander.id)).toBe(handle)

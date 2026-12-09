@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { APP_SERVER_PREFIX, appKeyOf, sameApp } from '@cc/protocol'
-import { isObj } from '../../json-value.js'
-import { parseJson } from './json.js'
+import { isObj } from '../../kernel/json-value.js'
+import { parseJson } from '../../kernel/json.js'
 import type { SettingsRecords } from './settings.js'
 
 /**
@@ -18,7 +18,8 @@ import type { SettingsRecords } from './settings.js'
 
 /** Where the record of adopted folders is kept: app id → the project it became, bound to the mark in its folder (`ADOPTION_MARK`) */
 export const ADOPTED_USER_APPS_KEY = 'apps.adoptedUserApps'
-const BUILDERS_KEY = 'apps.builders'
+/** Each app's builder session from before builders went, `<projectId | _user>/<appId>` -> id; only the adoption carry writes it */
+const APP_BUILDERS_KEY = 'apps.builders'
 const VIEW_PORTS_KEY = 'apps.viewPorts'
 const ATTACHED_PREFIX = 'session_apps:'
 
@@ -41,20 +42,26 @@ export class UserAppAdoptionRecords {
     return out
   }
 
+  /** The stored builder map (`apps.builders`, app key to its builder session), as `wasBuilder` reads it */
+  builders(): string | null {
+    return this.settings.appSetting(APP_BUILDERS_KEY)
+  }
+
   /**
    * Registers the folder as a project (unless it already is one: its id and trust are then kept), carries the store's
    * part of one app from the user folder to that project, and records the folder as adopted — one transaction, so the
    * project never stands without its app's state, nor the record without what it says was carried. Returns the
-   * project's id and the ids of the sessions moved into it (the manager holds them in memory too).
+   * project's id and the ids of the sessions moved into it (the sessions module holds them in memory too). A new project is
+   * trusted: a user-folder app is trusted because the person put it there.
    */
-  carry(appId: string, project: { path: string; name: string; trusted: boolean; newId: string }, mark: string): { projectId: string; sessions: string[] } {
+  carry(appId: string, project: { path: string; name: string; newId: string }, mark: string): { projectId: string; sessions: string[] } {
     return this.db.transaction(() => {
       const known = this.db.prepare<unknown[], { id: string }>(`SELECT id FROM projects WHERE path = ?`).get(project.path)
       const projectId = known?.id ?? project.newId
       if (!known) {
         this.db
-          .prepare(`INSERT INTO projects (id, path, name, created_at, trusted) VALUES (?, ?, ?, ?, ?)`)
-          .run(projectId, project.path, project.name, Date.now(), project.trusted ? 1 : 0)
+          .prepare(`INSERT INTO projects (id, path, name, created_at, trusted) VALUES (?, ?, ?, ?, 1)`)
+          .run(projectId, project.path, project.name, Date.now())
       }
       const from = appKeyOf(null, appId)
       const to = appKeyOf(projectId, appId)
@@ -94,7 +101,7 @@ export class UserAppAdoptionRecords {
           .prepare(`UPDATE grid_layout SET panel_key = ?, project_id = ? WHERE panel_key = ? AND kind = 'app' AND project_id IS NULL AND app_id = ?`)
           .run(`app:${to}`, projectId, `app:${from}`, appId)
       // The builder map: the same session, under the new key too
-      this.updateJson(BUILDERS_KEY, (map) => {
+      this.updateJson(APP_BUILDERS_KEY, (map) => {
         if (typeof map[from] === 'string' && map[to] === undefined) map[to] = map[from]
       })
       // The view origin port: the same app keeps the same origin, so its browser storage stays its own

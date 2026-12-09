@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as kit from '../apps/external/test-helpers.js'
-import { attachWorld } from './session-apps.test-helpers.js'
+import { attachWorld } from '../apps/session-apps.test-helpers.js'
 
 /**
  * `attachWorld().dispose()` removes the world's folder while something an app started can still be ending (#368).

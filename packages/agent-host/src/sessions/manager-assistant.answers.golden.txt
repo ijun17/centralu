@@ -1,0 +1,376 @@
+## the Centralu tools see only this app's sessions > marks itself in the list, so it sees where it stands and never takes itself for another session
+
+## the Centralu tools see only this app's sessions > mail to a session by its id reaches it
+
+## the Centralu tools see only this app's sessions > an unknown session returns a reason — it is not swallowed silently
+
+## the Centralu tools see only this app's sessions > mail send takes a session by its id, never by its name: a name is answered with the sessions it may mean, and sends nothing (#2603)
+
+## the Centralu tools see only this app's sessions > an archived session the caller still has the id of > mail send says it is archived and how to read what it did, and sends nothing
+
+## the Centralu tools see only this app's sessions > an archived session the caller still has the id of > gives mail to a handed-off one to the live session it went to, and names that session for a read
+
+## the Centralu tools see only this app's sessions > an archived session the caller still has the id of > sessions read reads it, said to be archived
+
+## the Centralu tools see only this app's sessions > an archived session the caller still has the id of > the Assistant's sessions read answers a name with the live sessions it may mean
+
+## the Centralu tools see only this app's sessions > cannot send to itself
+
+## the Centralu tools see only this app's sessions > sessions read gathers chunks into one line and returns it
+
+## the Centralu tools see only this app's sessions > sessions read folds tool calls
+
+## the Centralu tools see only this app's sessions > sessions read has a total budget > returns at most 12,000 characters in all, notes included, and following its notes back shows every line once
+
+## the Centralu tools see only this app's sessions > sessions read has a total budget > a read around a spot is followed back with before and forward with from, with nothing twice
+
+## the Centralu tools see only this app's sessions > sessions read has a total budget > says nothing when everything fits, and fills a read around a spot from both sides
+
+## the Centralu tools see only this app's sessions > sessions read also only reads this app's sessions, itself included
+
+## the Centralu tools see only this app's sessions > the Assistant can also switch to codex (tools attach through the bridge)
+
+## the Centralu tools see only this app's sessions > the tool-execution door runs a session's own role's tools: the Centralu commands are the Assistant's alone
+> centralu {"action":"list_projects"}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"list_projects"}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> sessions {"action":"stop","args":{"sessionId":"id1"}}
+<! Not stopped: no session you can see has the id "id1".
+> sessions {"action":"find"}
+< ct-XXXXXX (p_s3) · this machine · trusted
+  "New session" (s4) · resting
+no project · this machine
+  "Assistant" (id1) · resting · you
+Next: sessions(action="read", args={sessionId: "s4"}) reads one.
+> centralu {"action":"list_projects"}
+<! Nothing changed: This host has no window calls to make.
+
+## the Centralu tools see only this app's sessions > a plain session can be switched
+
+## the Centralu tools see only this app's sessions > an Assistant that switched tools inherits the past conversation
+
+## the Centralu tools see only this app's sessions > an old row that has a source is not carried into the Assistant's handoff memory
+
+## the Centralu tools see only this app's sessions > switching tools drops model, effort, verbosity, and tier — words not in the other tool's dictionary
+
+## the Centralu tools see only this app's sessions > a plain session gets the session role's tools even after an older window sent the switch off (always on, 2026-10-20)
+
+## the Centralu tools see only this app's sessions > sessions read's around centers that spot and cuts around it
+
+## an ordinary session's tools (#320) > attaches the session role at creation and wake, with no directing role
+
+## an ordinary session's tools (#320) > finds and reads every project's sessions, its own project's first, but never the Assistant (#984)
+> sessions {"action":"read","args":{"sessionId":"s1"}}
+< "other-project" (s1):
+It is still answering: its final answer may be missing.
+{"ts":"<date>","role":"user","text":"the zanzibar secret lives here"}
+{"ts":"<date>","role":"assistant","text":"echo:the zanzibar secret lives here"}
+> sessions {"action":"find","args":{"words":"zanzibar"}}
+< No project or session matches.
+In past conversations, 1 matches in 1:
+- "other-project" (s1), <date> turn 1:
+> [person] the zanzibar secret lives here
+> [agent] echo:the zanzibar secret lives here
+Next: sessions(action="read", args={sessionId: "s1", around: 1}) opens it there.
+
+## an ordinary session's tools (#320) > answers a name with the sessions it reads of that name, and reads an archived one by its id
+> sessions {"action":"read","args":{"sessionId":"sibling"}}
+<! Not read: a session is named by its id. Sessions matching "sibling":
+- "sibling" (s3) · working · id1
+Instead: sessions(action="find", args={words: "sibling"}) lists the sessions you can read.
+> sessions {"action":"read","args":{"sessionId":"other-project"}}
+<! Not read: a session is named by its id. Sessions matching "other-project":
+- "other-project" (s6) · working · id4
+Instead: sessions(action="find", args={words: "other-project"}) lists the sessions you can read.
+> sessions {"action":"read","args":{"sessionId":"Assistant"}}
+<! Not read: a session is named by its id, and no session you can see matches "Assistant".
+Instead: sessions(action="find", args={words: "Assistant"}) lists the sessions you can read.
+> sessions {"action":"read","args":{"sessionId":"id7"}}
+< "gone work" (id7), archived:
+{"ts":"<date>","role":"user","text":"the gone words"}
+{"ts":"<date>","role":"assistant","text":"echo:the gone words"}
+
+## an ordinary session's tools (#320) > stops and archives only the sessions it started, and has no Centralu commands
+
+## an ordinary session's tools (#320) > is still an ordinary worker to provenance: words it sources reach the Assistant as a notice, not as text
+
+## an ordinary session's tools (#320) > cannot be turned off: an "off" stored before or sent by an older window changes nothing
+
+## the Assistant > peek does not create — it is born on the first question, with the tool chosen on the intro screen (#63)
+
+## the Assistant > sessions start — starts one in a project named by name, and refuses a start with no task
+> sessions {"action":"start","args":{"project":"ct-XXXXXX"}}
+<! Wrong arguments for sessions start.
+
+## start
+a child session. The task goes to it as mail that needs its reply.
+Arguments:
+  - task (string, required): the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is
+  - project (string): a project, by its name or id as find lists it; yours if left out
+  - worktree (boolean): in a new worktree of your project
+  - tool (string): the agent CLI (claude, codex, …); the project default if left out
+  - difficulty ("light" | "standard" | "heavy"): light, standard or heavy: picks the model the person set for it
+  - machine (string): a linked machine, by name
+  - name (string): a short name for it
+  - lsp (boolean): give it code intelligence (language servers); off for a child by default
+Example: sessions(action="start", args={task: "Summarize README.md in three lines.", difficulty: "light"})
+> sessions {"action":"start","args":{"task":"do the work","project":"ct-XXXXXX","name":"New worker"}}
+< Started "New worker" (s3) in ct-XXXXXX, as your child. The task went to it as hub-s4.m_id1, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. When it has finished, archive it: sessions(action="archive", args={sessionId: "s3"}).
+
+## the Assistant > sessions start in a project — the difficulty runs on the person's model for it, and code intelligence is off unless asked
+> sessions {"action":"start","args":{"task":"hard work","project":"ct-XXXXXX","difficulty":"heavy"}}
+< Started "hard work" (s3) in ct-XXXXXX, as your child. The task went to it as hub-s4.m_id1, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. When it has finished, archive it: sessions(action="archive", args={sessionId: "s3"}).
+> sessions {"action":"start","args":{"task":"typed work","project":"ct-XXXXXX","lsp":true}}
+< Started "typed work" (s6) in ct-XXXXXX, as your child. The task went to it as hub-s4.m_id5, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. When it has finished, archive it: sessions(action="archive", args={sessionId: "s6"}).
+
+## the Assistant > listing and directing cross project boundaries
+> sessions {"action":"find"}
+< ct-XXXXXX (p_s1) · this machine · trusted
+  "New session" (s2) · resting
+cc-proj-XXXXXX (p_s3) · this machine · trusted
+  "New session" (s4) · resting
+no project · this machine
+  "Assistant" (s5) · resting · you
+Next: sessions(action="read", args={sessionId: "s2"}) reads one.
+> mail {"action":"send","args":{"to":"id6","text":"give it a try","needsReply":false}}
+< Sent to "New session" (s4) as hub-s9.m_id7. It needs no reply.
+
+## the Assistant's app guide and settings (#30) > app guide — takes no args and gives the whole guide; an argument is answered with its usage
+> app {"action":"guide"}
+< # Building a Centralu app
+A Centralu app is not a mobile or web app: it is a program that runs inside Centralu, with tools agents call and a screen the person uses.
+Rules to follow (the app folder's AGENTS.md has the detailed rules — read it once, at the start):
+- An app is one folder: centralu.app.json (the manifest, whose id matches the folder name),
+  server.mjs (the MCP server), and ui/index.html (the screen).
+- runtime/ is a build product Centralu generates. Do not edit it, and do not read it whole. Import
+  what you need from ./runtime/centralu-app-runtime.mjs.
+- Do not install anything: use only Node's built-in modules and the runtime, with no npm install
+  and no package.json.
+- Do not use "__" in a tool name. Give every tool an annotations.readOnlyHint (true if it only
+  reads, false if it changes anything). A tool meant only for the screen to call gets
+  _meta.ui.visibility: ['app']. A tool with a screen gets _meta.ui.resourceUri, and the home tool
+  must always carry a screen.
+- Keep state on the server and store it in the data folder (centralu.readJson/writeJson). Do not
+  write files into the app folder.
+- stdout is the MCP channel. Log with console.error.
+- To start a session of the person's agent (centralu.agent: its work is a mail that needs a reply,
+  whose replies centralu.answers reads), call another app (centralu.callApp), or read Centralu's data
+  (centralu.host), declare it under "uses" in the manifest (agent, apps, host). Centralu refuses a
+  request that was not declared.
+- Do not touch files outside the app unless the person separately asks you to.
+- app check actually starts the app and reads its tool list and screen, then reports any problem;
+  app call calls your app's own tools to confirm the behavior.
+- A running app restarts once its folder has changed and stayed quiet, after any call in progress
+  finishes. To confirm something right away, use app check — it restarts the app from the files as
+  they are now.
+
+# Centralu overview
+A desktop app that runs, watches, and steers several Claude Code, Codex and other coding agent sessions in one window.
+(⌘ in shortcuts is for macOS. On other operating systems it is Ctrl.)
+- Left sidebar: the Assistant and Grid buttons at the top, the project and session list below
+  them, and Add project at the bottom. A project is one local directory.
+- Center: the conversation of the chosen session. Pressing the sidebar's Grid button shows several
+  sessions side by side (dragging a session onto that button also puts it in the grid).
+- Right evidence panel: it stands only while viewing a single session. It has Git, History (commit
+  graph), Files, and Terminal tabs; ⌘⇧1 through ⌘⇧4 pick a tab and ⌘B collapses it.
+- Waiting (⌘I): gathers sessions waiting on the person — waiting for approval, an error, or waiting
+  for a reply (the turn ended and it awaits the next message). ⌘⇧A goes to the next waiting session.
+- The command palette is ⌘K. Settings opens from the Settings button in the top bar or Open
+  settings in the palette.
+Install and update through npm (`npm i -g centralu`; you can also check and install from inside the app).
+For a question this guide does not cover (including bug reports and feature requests), do not
+answer from a guess; point to a GitHub issue: https://github.com/ijun17/centralu/issues
+
+# Sessions
+One session = one agent process (Claude Code, Codex or another coding agent).
+- Creating one: hover over a project row in the sidebar for the ⋯ menu → New session. In the
+  window that opens, start a new conversation, or pick and load a past conversation that tool had
+  in that folder (Load).
+- Projects: **Add project** at the bottom of the sidebar adds a folder that exists (it opens a
+  folder picker); **New folder** beside it makes a new, empty folder in ~/Centralu (or another
+  location) and adds it, or clones a git repository (https or ssh) into it with that machine's own
+  git and saved sign-ins. A linked machine's + offers both, made on that machine. The Assistant
+  makes a new project with create_project, and adds a folder that exists (here or on a linked
+  machine) with its add_project command: either way the person approves the folder's full path on a
+  card first. With zero projects there is no place to open New session from, so for "make me a
+  project" use create_project, and for "add my folder" use add_project or point to Add project.
+- Sleeping and waking: turning the app off and on again keeps the record and only drops the
+  process — choosing the session, clicking the input box, or sending it a message wakes it back up.
+- Worktree option (git repositories only): turning on "Run in a git worktree" in the New session
+  window runs the session in a separate directory and branch, avoiding file conflicts.
+- Handoff: session's ⋯ → Hand off to a fresh session… — the app builds a note from the stored
+  conversation, and the new session starts from
+  that note. You can choose the receiving tool. The dialog archives the original session after the
+  handoff by default; a checkbox keeps it instead. The Assistant can hand a session off too
+  (its handoff_session command), after you approve its card unless the session is at rest and runs under a preset the Assistant has itself; the original stays. A worktree session cannot be
+  handed off yet.
+- Archiving: session's ⋯ → Archive session…. The session leaves the sidebar and goes to the session
+  archive (Settings → Archive), where the person can read it or delete it for good.
+  A dialog asks first, for every session, and also asks whether deleting it for good should delete the
+  conversation file on the tool's side (on by default); with the worktree kept it lists anything the archive drops. Nothing is
+  deleted on its own; turning that off leaves the conversation on the tool, so it can be loaded again
+  from the past-conversation list in the New session window.
+- There is no menu to change a session's agent (claude ↔ codex). A new tool does not know the old
+  conversation, so use a handoff to continue with a different tool. The Assistant is the one
+  exception (Settings → Assistant).
+
+# The Assistant and the other sessions
+Every session has one of two roles.
+- The Assistant (this may be you): there is only one per app. It reads every session, stops and archives
+  any, and manages Centralu itself.
+- Every other session: it reads every session but the Assistant's, archived ones too; it stops and archives
+  only the sessions it started; it starts sessions only in its own project, here or on a linked machine.
+None of them can approve on another session's behalf: the target session's approval settings stay exactly as
+they are.
+
+The lists below are generated from the role table.
+
+## Tools the Assistant calls
+- mail: Use this for every message between agents, and to the person
+- sessions: Use this to see and run sessions, across projects
+- app: Use this for Centralu apps: programs that run inside Centralu, with tools agents call and screens the person uses
+- centralu: Use this to manage Centralu: updates, projects, sessions' settings, stars and the archive, linked machines, apps' versions and runs, preferences and limits.
+Actions:
+- find {words}: commands for what you want to do
+
+## Tools every other session calls
+- mail: Use this for every message between agents, and to the person
+- sessions: Use this to see and run sessions, across projects
+- app: Use this for Centralu apps: programs that run inside Centralu, with tools agents call and screens the person uses
+
+# Apps
+An app is a small tool built where it is used: a folder with a manifest (centralu.app.json) and an
+MCP server. A person uses it through its screen, and agents call the same tools.
+- Where they live: a project's apps are committed with that project and run only if the project is
+  trusted; your own apps (the user folder) work in every project.
+- Making one: copy the app template (<repo>/packages/agent-host/app-template/) to .centralu/apps/<id>/ in a project, or to
+  <tmp>/data/apps/<id>/ for your own, replace {{APP_ID}}, {{APP_NAME}} and {{APP_DESCRIPTION}} in
+  its files, then run app check.
+- Using one: apps stand in the sidebar under their project (your own under "Your apps"); opening one
+  shows its screen in the main area, and it can be pinned into the grid. When an agent calls an
+  app tool that has a screen, the screen opens under that call's card in the conversation.
+- Which sessions get which apps: the Assistant gets your own apps, a project's sessions get
+  that project's apps.
+- Settings → Apps lists every app with its status and, when something is wrong, why.
+
+# Approvals and permissions
+Every session has a permission preset: Ask (the agent's own permission settings) or Auto (rarely
+asks).
+- Ask starts the agent with the person's own settings for that tool, whatever they are. Auto runs
+  Codex with no sandbox and no permission prompts, like Claude's bypass permissions.
+- Under Ask, Centralu also asks before its own risky actions, such as an app tool that changes something,
+  reaching another project, cloning a project, applying an update, a start on a linked machine.
+- When an agent wants to do something risky, an approval card appears — y (allow) / n (deny) /
+  a (always allow in this session), ⌥a (always allow in this project).
+- "Always allow" is saved as a rule and can be cleared from Settings → Permissions.
+- Only the person changes this preset — the Assistant's settings tool (update_session_settings)
+  has no such field. (If it did, switching the preset to Auto would open a back door around
+  approval.)
+
+# Session settings (the menu below the input box)
+- Model: pick from the official list the tool reports.
+- Effort: reasoning effort (shown only when the model supports it).
+- Verbosity: response length (Codex only) — shorter comes back faster.
+- Speed: response speed (shown only when the model reports speed tiers) — faster uses more usage.
+- Permissions: the approval preset (see approvals above).
+Changing a live session's settings restarts the conversation in place — the change applies from
+the next turn on.
+App settings (the Settings button in the top bar): Assistant (change the Centralu tools
+and approved skills; every session can always look at other sessions), Agents (how many agents run per project, how deep they may start agents, which model each difficulty runs), Apps (the app list), Notifications, Appearance, Permissions (saved approval rules),
+Shortcuts (the shortcut list), Archive (archived sessions: read or delete for good), and Updates.
+
+# Updates
+Check from Settings → Updates. It reports a new version based on the npm registry, and the person
+clicks to install it. With "Automatic updates" on (the default), the check runs on startup, every six hours, when
+Updates opens, and on focus when the last check is over an hour old. With it off, use Check now.
+Ordinary checks follow npm, including dist-tag rollbacks. Installing reuses a successful check
+from the last minute or checks again. Only while installing can a higher stored version seen less
+than an hour ago win over the fresh tag. Older observations yield to npm. If the check fails, it
+uses the stored version and says so. Checks preserve install errors until the next install attempt.
+An install asked for with nothing newer known checks first; nothing newer is then "Up to date", not
+a failure. The installed app is replaced by the npm release, even a higher released version, except
+a newer local build (<base>.local.N) waiting to be applied, which is kept; the line says so.
+Once installed, the desktop app offers "Apply now": it relaunches into the new version, and running
+agents, terminals and commands keep going. "Automatic updates" also
+installs a new version without a click and applies it once no session is working or waiting, no
+terminal or command is running, and the person is not typing. An agent can ask for the same Apply now
+(update_centralu's apply action): under auto it applies, under ask the person is asked on a card (none while this switch is on and nothing else is running),
+and it never applies what the button would not offer. With it on, a failed install is tried
+again after 10 minutes, then 1 hour, then every 6 hours; the error stays until the next attempt.
+From the terminal: `centralu update`. `centralu install --force` replaces a kept local build.
+> app {"action":"guide","args":{"topic":"approvals"}}
+<! Wrong arguments for app guide.
+
+## guide
+how to build or change an app. Read it before you do.
+Arguments: none.
+Example: app(action="guide")
+
+## the Assistant's app guide and settings (#30) > update_session_settings — changes, and is reported to the screen as an event (no change without a trace)
+> centralu {"action":"update_session_settings","args":{"sessionId":"id1","effort":"high"}}
+< Changed: "New session" (id1). The person's window shows it too.
+
+## the Assistant's app guide and settings (#30) > update_session_settings — does not interrupt a working session's turn, and applies once it ends (#164)
+> centralu {"action":"update_session_settings","args":{"sessionId":"id1","effort":"low"}}
+< Changed: "New session" (id1), from when the turn now running ends. The person's window shows it too.
+
+## the Assistant's app guide and settings (#30) > update_session_settings schema has no permission preset — blocking backdoor approval
+
+## assistant skills — propose -> approve -> load into prompt (#71) > only an approved skill is loaded into the role prompt, and deleting removes it immediately
+> centralu {"action":"propose_skill","args":{"name":"weekly-report","content":"Every Friday: go through the sessions and write a summary of the week.","why":"a repeated request"}}
+< Proposed the "weekly-report" skill. An approval card appeared on screen, and once the person approves it, it is saved and this session restarts; after the restart, the conversation continues and the skill is in your system prompt. It has no effect until approved.
+
+## assistant skills — propose -> approve -> load into prompt (#71) > an MCP server proposal lands as the person's card, and a command is not a tool by its own name (#512)
+> centralu {"action":"propose_mcp_server","args":{"name":"playwright","command":"npx","args":["-y","@playwright/mcp"]}}
+< Proposed the "playwright" MCP server. An approval card appeared on screen, and once the person approves it, that server becomes a user-folder app and this session restarts; after the restart, the conversation continues and the app tool reaches the new tools as "playwright". It is not installed until approved.
+> propose_skill {"name":"other","content":"x"}
+<! No tool "propose_skill" in Centralu. The tools you have: mail, sessions, app, centralu.
+
+## assistant skills — propose -> approve -> load into prompt (#71) > refuses a command there is not, with the commands like it
+> centralu {"action":"project_trus","args":{"sessionId":"id1"}}
+<! No command "project_trus". 1 command matches:
+- set_project_trust {project, trusted}: Trusts a project (its apps run, its settings apply) or takes trust away.
+Next: centralu(action="set_project_trust", args={project: "…"}); its arguments: centralu(action="help", args={action: "set_project_trust"}).
+
+## assistant skills — propose -> approve -> load into prompt (#71) > broadcasts assistant_proposals_changed after each saved change to a proposal list
+> centralu {"action":"propose_skill","args":{"name":"notify-skill","content":"procedure"}}
+< Proposed the "notify-skill" skill. An approval card appeared on screen, and once the person approves it, it is saved and this session restarts; after the restart, the conversation continues and the skill is in your system prompt. It has no effect until approved.
+> centralu {"action":"propose_skill","args":{"name":"empty-skill","content":"   "}}
+<! Give name and content: a procedure with no name cannot be found, and one with no content is not a procedure.
+
+## assistant skills — propose -> approve -> load into prompt (#71) > enforces the budget — content over 2,000 characters and a name already in use are refused at proposal time
+> centralu {"action":"propose_skill","args":{"name":"too-long","content":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+<! Could not propose it: The content is too long (2001 characters > 2000) — keep only the essentials of the procedure
+> centralu {"action":"propose_skill","args":{"name":"dup-skill","content":"procedure"}}
+< Proposed the "dup-skill" skill. An approval card appeared on screen, and once the person approves it, it is saved and this session restarts; after the restart, the conversation continues and the skill is in your system prompt. It has no effect until approved.
+> centralu {"action":"propose_skill","args":{"name":"dup-skill","content":"a different procedure"}}
+<! Could not propose it: The "dup-skill" skill already exists — the person has to delete it first before it can be changed
+
+## after the control app was removed (#372) > no role is offered its tools, and an in-flight call to one is refused
+> control_notify {"text":"x"}
+<! No tool "control_notify" in Centralu. The tools you have: mail, sessions, app, centralu.
+
+## after the control app was removed (#372) > an older window calling the retired apps.state gets an unknown-method error and changes nothing
+
+## after the control app was removed (#372) > an older window calling the retired apps.setState gets an unknown-method error and changes nothing
+
+## after the control app was removed (#372) > an older window calling the retired apps.setEnabled gets an unknown-method error and changes nothing
+
+## after the control app was removed (#372) > an older window calling the retired agents.createCoordinator gets an unknown-method error and changes nothing
+
+## after the control app was removed (#372) > its stored rows are left in place across a restart, for an older build that may still read them
+
+## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > wakes with the session role, and no Centralu commands
+
+## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > a directive and attachment the Assistant sends to a coordinator session arrive intact in the adapter turn
+
+## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > a directive and attachment the Assistant sends to an ordinary session arrive intact in the adapter turn
+
+## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > a message whose words reach the agent framed (a script’s) hands it none of its attachments
+
+## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > survives a restart — kind is derived from sight relationships, and it wakes with the session role
+
+## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > a foreman the removed control app stood up loads as an ordinary coordinator (#372)
+
+## coordinator sessions an older build left — an ordinary session now (#80/#81, #372) > goes to the session archive like any other session

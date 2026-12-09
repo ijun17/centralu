@@ -1,5 +1,7 @@
-import type { SessionKind } from '@cc/protocol'
-import { RESERVED_APP_IDS } from '@cc/protocol'
+import type { SessionInfo, SessionKind } from '@cc/protocol'
+import { appKeyOf, RESERVED_APP_IDS } from '@cc/protocol'
+import { parseJson } from '../kernel/json.js'
+import { asObj } from '../kernel/json-value.js'
 
 /** What tells a session apart from an ordinary one: its kind, project, creating app (#81) and whether it builds that app */
 export type SessionFacts = {
@@ -9,7 +11,14 @@ export type SessionFacts = {
   builder: boolean
 }
 
-/** An agent session an external app asked for (M4 D-1): a worker the app owns that is not its builder; a reserved app id is never an external app (#372) */
+/** Whether the stored builder map names this session: read so an old builder is never taken for an app's agent */
+export function wasBuilder(stored: string | null, m: Pick<SessionInfo, 'id' | 'appId' | 'projectId'>): boolean {
+  if (!m.appId) return false
+  const map = asObj(parseJson(stored))
+  return map[appKeyOf({ projectId: m.projectId, appId: m.appId })] === m.id
+}
+
+/** An agent session an external app asked for (M4 D-1): a worker the app owns that is no old builder; a reserved app id is never an external app (#372) */
 export function isAppAgent(f: Pick<SessionFacts, 'kind' | 'appId' | 'builder'>): boolean {
   return !!f.appId && f.kind === 'worker' && !RESERVED_APP_IDS.includes(f.appId) && !f.builder
 }
@@ -25,14 +34,14 @@ export function isOrdinary(f: { kind: unknown; builder?: boolean } & Pick<Sessio
 }
 
 /** What decides a session's code intelligence (#686): whether it is a child, and the caller's choice for it */
-export type CodeIntelligenceFacts = Pick<SessionFacts, 'kind' | 'appId' | 'builder'> & {
+export type CodeIntelligenceFacts = Pick<SessionFacts, 'kind' | 'appId'> & {
   askedBy: string | null
-  forkedFrom: string | null
   lsp?: boolean
 }
 
 function isChildSession(f: CodeIntelligenceFacts): boolean {
-  return !!f.askedBy || !!f.forkedFrom || isAppAgent(f)
+  // Decided at creation, and no session is made a builder now
+  return !!f.askedBy || isAppAgent({ ...f, builder: false })
 }
 
 /**
@@ -46,3 +55,6 @@ export function codeIntelligenceOff(f: CodeIntelligenceFacts): boolean {
 
 /** The setting holding `off` for a session created without code intelligence (#686): a setting, not a column, as only the launch reads it */
 export const codeIntelligenceKey = (sessionId: string) => `code_intelligence:${sessionId}`
+
+/** A worktree session's branch that was there before it (#1662), which an older build's cleanup reads to keep it: an app setting, gone with the session */
+export const branchWasThereKey = (sessionId: string) => `worktree_branch_was_there:${sessionId}`

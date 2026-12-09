@@ -31,8 +31,8 @@ export function appSessionsNeedAttention(sessions: SessionSummary[]): boolean {
 }
 
 /**
- * The session list in tree order (#561): each session followed by those it started (`sidebarParentOf`: a fork under its
- * source, #677; a worktree session under the one that held it, #69), and theirs one step further in (#862). Only the
+ * The session list in tree order (#561): each session followed by those it started (`sidebarParentOf`: a worktree session
+ * under the one that held it, #69), and theirs one step further in (#862). Only the
  * sidebar nests; the grid, inbox and palette stay flat. A child whose parent is not listed (archived, or another
  * project's asker) stands at the top level. A loop, which the host never makes, is cut where it closes.
  */

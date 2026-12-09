@@ -65,7 +65,7 @@ gate happens in one place, the broker desk (`desk.ts`).
   refused with the "person" hint (W22), and as a receiver the app is never sent a notice.
 - **`archive { sessionId }`** (design §7: the app's code or the person archives a session it started), with no run
   id, so a timer may too, and only with `uses.agent` declared. Only a session this app started (`isAppAgent`, its app
-  and project); any other, its builder included, is refused as "not a session this app started". It goes through the
+  and project); any other is refused as "not a session this app started". It goes through the
   one archive `sessions archive` uses (`TrashFlow.archive`): a session the person starred is refused, and one already
   archived answers "already archived; nothing changed". SDK: `centralu.archive(sessionId)`.
 - **`answers { mailId }`** (design §7, §12), with no run id, so a timer reads it too. The replies to a
@@ -127,12 +127,9 @@ The schemas are in `packages/protocol/src/commands/methods/apps.ts` (the `apps.*
 | `apps.permissions`, `apps.forgetPermission` | The answers kept for one app; forget one |
 | `apps.usage` | One app's agent use over the last day and 30 days |
 | `apps.restart`, `apps.remove` | Clear a stopped app's failures and stop it (the next need starts it; a view's Stop for a busy app, [trust-lifecycle-calls.md](trust-lifecycle-calls.md#lifecycle)); remove a user-folder app |
-| `apps.create`, `apps.builder`, `apps.createBuilder`, `apps.check`, `apps.askBuilder`, `apps.sendError` | The build loop ([build-loop.md](build-loop.md)) |
+| `apps.check` | The build loop's check ([build-loop.md](build-loop.md)) |
 | `apps.setSecret` | Set, replace or clear one declared secret ([what-an-app-is.md](what-an-app-is.md#where-apps-live)); the value is never returned |
-| `apps.setShared` | Share a project app with the person's other projects, or stop ([other-projects-apps.md](other-projects-apps.md)) |
 | `apps.setOff` | Turn a project app off on this computer, or back on: the copy of an app another computer runs ([plans/remote-hub.md](../plans/remote-hub.md) §13.7) |
-| `apps.importPrepare`, `apps.importCommit`, `apps.importCancel` | Stage an import and return the review; bring it in, turned off or enabled with the review's key; drop the staging ([handing-over.md](handing-over.md)) |
-| `apps.review`, `apps.enable` | The review of an imported app waiting for the person; enable it with that review's key ([handing-over.md](handing-over.md)) |
 | `apps.versions`, `apps.restoreVersion` | Kept versions of a user-folder app, or the git commits that touched a project app; restore a kept version ([handing-over.md](handing-over.md)) |
 | `projects.setTrusted` | Trust ([trust-lifecycle-calls.md](trust-lifecycle-calls.md#trust)) |
 

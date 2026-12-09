@@ -8,6 +8,7 @@ import { isPlainEscape } from '../../app/keys.js'
 import { Button } from '../../components/Button.jsx'
 import { Segmented } from '../../components/Segmented.jsx'
 import { TextInput } from '../../components/TextField.jsx'
+import { Surface } from '../../components/Surface.jsx'
 
 export const SHELL_LABEL: Record<RemoteShell, string> = {
   posix: 'Linux or macOS',
@@ -121,8 +122,9 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
     : !!(name.trim() && probing && choice && !choice.linkedAs)
 
   return (
-    <form
-      className="rounded-lg border border-line bg-surface-raised px-4 py-3.5"
+    <Surface
+      as="form"
+      className="px-4 py-3.5"
       data-testid="machines-add-form"
       onSubmit={async (e) => {
         e.preventDefault()
@@ -287,7 +289,7 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
           {busy ? 'Adding…' : 'Add'}
         </Button>
       </div>
-    </form>
+    </Surface>
   )
 }
 

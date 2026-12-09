@@ -3,8 +3,8 @@ import type { LinkedApproveParams } from '@cc/protocol'
 import * as kit from '../apps/external/test-helpers.js'
 import { runCleanups } from './links-world.test-helpers.js'
 import { hubHost, machineHost, H1, W1, remoteChild } from './reverse-link.test-helpers.js'
-import { linkedApprovals } from './apps-across.js'
-import { recordStartingHub } from '../sessions/hub-preset.js'
+import { linkedApprovals } from '../apps/apps.test-helpers.js'
+import { recordStartingHub } from './starting-hub.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**
@@ -22,7 +22,7 @@ async function linked() {
   // Its copy in the machine's checkout gives the name `w1` calls; the hub's runs (reverse-app-calls.test.ts)
   machine.apps!.plant(kit, 'p-remote', 'board')
   const hub = await hubHost(machine.port, { apps: true, children: [remoteChild('w1')] })
-  await hub.mgr.setProjectTrusted('p-hub', true)
+  await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
   hub.apps!.plant(kit, 'p-hub', 'board')
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.appsPeer(hub.id)?.answers === true)
@@ -48,8 +48,8 @@ async function linked() {
 }
 
 const ask = (session: string): LinkedApproveParams => ({ session, app: 'board', tool: 'poke', args: { to: 1 }, unasked: false, waitMs: 60_000 })
-const cardOf = (host: { mgr: { listSessions(): { id: string; pendingApproval?: { requestId: string; detail?: unknown } | null }[] } }, id: string) =>
-  host.mgr.listSessions().find((s) => s.id === id)?.pendingApproval ?? null
+const cardOf = (host: { mgr: { table: { listSessions(): { id: string; pendingApproval?: { requestId: string; detail?: unknown } | null }[] } } }, id: string) =>
+  host.mgr.table.listSessions().find((s) => s.id === id)?.pendingApproval ?? null
 
 describe('a chain hop for a linked host session is decided there (review D2)', () => {
   it("is refused with no card for a session that called no app on the asking host, either way (review H1)", async () => {

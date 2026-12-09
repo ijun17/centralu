@@ -1,4 +1,4 @@
-import { rpcError } from '../../rpc-error.js'
+import { rpcError } from '../../kernel/rpc-error.js'
 import { waitForExit } from '../../timing.js'
 import { lineSplitter } from '../../transport/json-lines.js'
 import type { AgentProcess, AgentSpawnSpec } from '../contract.js'

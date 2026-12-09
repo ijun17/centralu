@@ -3,15 +3,15 @@ import { useRef, useState } from 'react'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useTextZoom } from '../../store/store.js'
 import { ResizeHandle } from '../../components/ResizeHandle.jsx'
-import { AppPlusIcon, FolderPlusIcon } from '../../components/icons.jsx'
+import { FolderPlusIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
-import { NewAppDialog } from '../project/NewAppDialog.jsx'
 import { AddRemoteProjectDialog } from '../machines/AddRemoteProjectDialog.jsx'
 import { SIDEBAR_VARS } from './layout.js'
 import { AssistantButton } from './AssistantButton.jsx'
 import { GridButton } from './GridButton.jsx'
 import { SearchField } from '../palette/SearchField.jsx'
 import { OverlayScrollbar } from '../../components/OverlayScrollbar.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { ProjectBlock } from './project/ProjectBlock.jsx'
 import { UserApps } from './apps/UserApps.jsx'
 import { AddProjectMachines } from './menus/AddProjectMachines.jsx'
@@ -38,7 +38,6 @@ export function Sidebar() {
   const addProject = useStore((s) => s.addProject)
   const setToast = useStore((s) => s.setToast)
   const [adding, setAdding] = useState(false)
-  const [creatingApp, setCreatingApp] = useState(false)
   const pickHere = async () => {
     setAdding(true)
     try {
@@ -102,10 +101,6 @@ export function Sidebar() {
             <FolderPlusIcon size={14} />
           </IconButton>
         </span>
-        {/* An app is made like a project (#1141): a new folder that joins this list as a project whose root is the app */}
-        <IconButton label="New app" onClick={() => setCreatingApp(true)} testId="create-app" align="right">
-          <AppPlusIcon size={14} />
-        </IconButton>
       </div>
       {/*
         The bar is drawn over the list (OverlayScrollbar): a native one would shift every row as the list outgrows the
@@ -119,12 +114,12 @@ export function Sidebar() {
           {ids.length === 0 && !listed ? (
             <SidebarSkeleton />
           ) : ids.length === 0 ? (
-            <p className="cc-fade px-4 py-6 text-sm leading-body text-ink-faint">
+            <EmptyState size="sm" className="cc-fade px-4 py-6">
               No projects yet.
               <br />
               Start with the buttons beside <span className="text-ink-muted">Projects</span> above: an existing folder or a
               new app.
-            </p>
+            </EmptyState>
           ) : (
             <div className="cc-fade flex flex-col gap-1.5 px-2 py-1.5">
               {ids.map((id) => (
@@ -146,20 +141,18 @@ export function Sidebar() {
       >
         <UserApps />
       </div>
-      {choosing && (
-        <AddProjectMachines
-          machines={machines}
-          anchorEl={addAnchor.current}
-          onClose={() => setChoosing(false)}
-          onPick={(machine) => {
-            setChoosing(false)
-            if (machine) setAddingOn(machine)
-            else void pickHere()
-          }}
-        />
-      )}
+      <AddProjectMachines
+        open={choosing}
+        machines={machines}
+        anchorEl={addAnchor.current}
+        onClose={() => setChoosing(false)}
+        onPick={(machine) => {
+          setChoosing(false)
+          if (machine) setAddingOn(machine)
+          else void pickHere()
+        }}
+      />
       {addingOn && <AddRemoteProjectDialog machine={addingOn} onClose={() => setAddingOn(null)} />}
-      {creatingApp && <NewAppDialog projectId={null} onClose={() => setCreatingApp(false)} />}
     </aside>
   )
 }

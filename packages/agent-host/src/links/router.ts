@@ -3,10 +3,10 @@ import type { CallContext } from '../transport/server.js'
 import { decodeNumber, encodeNumber, findMachine, qualifiedMachine } from './machine-ids.js'
 import { awaySentence, windowAwaySentence } from './machine-reach.js'
 import type { Qualifier } from './qualifier.js'
-import { ROUTES, SCRIPT_TEXT, type Route } from './routes.js'
-import { isObj, type Obj } from '../json-value.js'
-import { refusedWith, rpcError } from '../rpc-error.js'
-import { parseMailId } from '../mail/ids.js'
+import { SCRIPT_TEXT, type Route } from './routes.js'
+import { isObj, type Obj } from '../kernel/json-value.js'
+import { refusedWith, rpcError } from '../kernel/rpc-error.js'
+import { parseMailId } from '../kernel/ids.js'
 
 /**
  * The hub's request router (docs/plans/remote-hub.md §5): one function in front of
@@ -53,11 +53,11 @@ export interface RoutedMachine {
   settled?(): Promise<void>
   /**
    * An agent's call needs the machine (#1532): with Auto reconnect on and the link down, starts one attempt to connect now
-   * (the person's Connect, `LinkedMachineConnection.connect`) unless one is under way, and waits for it a short bound.
+   * (the person's Connect, `LinkedMachine.connect`) unless one is under way, and waits for it a short bound.
    * The caller reads `reachable` after. Absent: nothing to try
    */
   reachForCall?(): Promise<void>
-  /** Resolves once the machine answered this connection's offer, bounded (`LinkedMachineConnection.offerAnswered`, #1948 step 6). Absent: nothing to wait for */
+  /** Resolves once the machine answered this connection's offer, bounded (`LinkedMachine.offerAnswered`, #1948 step 6). Absent: nothing to wait for */
   offerAnswered?(): Promise<void>
   /** How long after a call started an attempt on it another may not (#1532): the window a guess for a name is held off by too (#1547). Absent: no window kept */
   readonly callWindowMs?: number
@@ -92,6 +92,8 @@ export interface ProjectOrder {
 
 export type RouterOptions = {
   local: RpcHandler
+  /** Every method's route, by its name: the declarations' (rpc.ts `ROUTES`) */
+  routes: ReadonlyMap<string, Route>
   machines: () => Iterable<RoutedMachine>
   /** Absent: the order is per machine, the hub's own projects first (as before #734) */
   order?: ProjectOrder
@@ -124,7 +126,7 @@ export class Router {
 
   /** The `onRpc` the server calls */
   readonly handle: RpcHandler = async (method, params, ctx) => {
-    const route: Route | undefined = (ROUTES as Record<string, Route>)[method]
+    const route = this.opts.routes.get(method)
     // Unknown names go to the hub's handler, which answers "Unknown method" as it always has
     if (!route) return this.opts.local(method, params, ctx)
     switch (route.kind) {
@@ -483,8 +485,6 @@ function combine(method: RpcMethodName, acc: unknown, r: unknown, q: Qualifier):
       return [...list(acc), ...list(q.hits(r))]
     case 'apps.list':
       return [...list(acc), ...list(r).map((a) => q.app(a))]
-    case 'projectConsents.list':
-      return [...list(acc), ...list(r).map((c) => q.consent(c))]
     case 'approvals.rules':
       return [...list(acc), ...list(r).map((x) => q.rule(x, (n) => encodeNumber(q.slot, n)))]
     case 'trash.list': {

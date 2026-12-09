@@ -11,6 +11,7 @@ import { formatBytes } from '../../app/format.js'
 import { isPlainEnter } from '../../app/keys.js'
 import { Kbd } from '../../components/primitives.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { TextInput } from '../../components/TextField.jsx'
 import { TRUNCATED_NOTICE, wholeFileText } from './copy.js'
 import { useVirtualCopy } from './useVirtualCopy.js'
@@ -172,12 +173,17 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
 
   if (!path) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2" data-testid="viewer-empty">
-        <p className="text-md text-ink-muted">Select a file</p>
-        <p className="text-xs text-ink-faint">
-          <Kbd>{sc('mod', '⇧2')}</Kbd> pick a file in the tree to open it here
-        </p>
-      </div>
+      <EmptyState
+        form="pane"
+        className="flex-1"
+        testId="viewer-empty"
+        title="Select a file"
+        hint={
+          <>
+            <Kbd>{sc('mod', '⇧2')}</Kbd> pick a file in the tree to open it here
+          </>
+        }
+      />
     )
   }
 

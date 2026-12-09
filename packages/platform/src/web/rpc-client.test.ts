@@ -249,7 +249,6 @@ describe('RpcClient rejects in-flight calls on disconnect (U1)', () => {
 describe('RpcClient — budget for a call ending in a revival (#164)', () => {
   const RESUMING = [
     'agents.updateSettings',
-    'agents.forkConversation',
     'agents.resolveMcpProposal',
     'agents.resolveSkillProposal',
     'agents.deleteAssistantSkill',

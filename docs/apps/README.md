@@ -10,7 +10,7 @@ An app is an **MCP server**, and its screens are **MCP Apps** views (`ui://` res
 app built here is a standard MCP server. What Centralu adds on top is listed in [What is standard and what is Centralu's](#what-is-standard-and-what-is-centralus).
 
 Code: runtime `packages/agent-host/src/apps/external/`, view hosting `packages/agent-host/src/views/`,
-session attachment `sessions/session-apps.ts`, inline views `inline-views.ts`, template
+session attachment `apps/session-apps.ts`, inline views `inline-views.ts`, template
 `packages/agent-host/app-template/`, UI `packages/ui/src/features/{app-frame,pinned-app}/` and
 `session/InlineView.tsx`. These are the only apps: the compiled built-in app framework and its one app,
 the control rail (#81), were removed in #372 (decided in #97). Security reasoning: [security-boundaries/](../security-boundaries/README.md).
@@ -21,7 +21,7 @@ the control rail (#81), were removed in #372 (decided in #97). Security reasonin
 |---|---|---|
 | Standard | MCP server; `ui://` resources (`text/html;profile=mcp-app`) and `_meta.ui.resourceUri`; `_meta.ui.visibility`; `_meta.ui.csp` and `permissions`; the view lifecycle (tool-input, tool-result, tool-cancelled, resource-teardown, size, host context); the sandbox proxy | Works |
 | Standard, inline | A view under the tool card that called it | **Works: `e2e/public-apps.spec.ts`**, two official examples, unmodified |
-| Centralu's way, within the standard | The manifest; the pinned view (the host calls `home`); reaching apps through Centralu's `app` tool; trust; run records; `app check`; the builder | The pinned view needs only a `home` tool with a view in the manifest (not covered by the compatibility test). The rest is invisible to the app |
+| Centralu's way, within the standard | The manifest; the pinned view (the host calls `home`); reaching apps through Centralu's `app` tool; trust; run records; `app check` | The pinned view needs only a `home` tool with a view in the manifest (not covered by the compatibility test). The rest is invisible to the app |
 | Centralu extension | `centralu/notifications/changed`; the fd 3 broker and `_meta["centralu/runId"]`; `run_status`; `centralu.fontScale`; `centralu.variables` (signal, scrollbar) | Does not apply: such an app ignores the notification, so an open view shows what it last read, and it has no broker |
 
 So "an app for another host runs as it is" holds **for the inline surface**. Keeping open views
@@ -47,8 +47,6 @@ another host has not been tested.
   project reaches none.
 - Export (plan E-2) and sharing through a team server are not built: an app is shared by sending
   its folder or a zip of it, or by committing a project app.
-- App links arrive on macOS only, and have been exercised by hand, not in CI ([handing-over.md](handing-over.md#app-links-e-4)). An https
-  host given by name is not checked for resolving to a private address.
 - Dragging an item out of a view ([view-theme-layout-drag.md](view-theme-layout-drag.md#dragging-an-item-out-of-a-view-308)) has run only in Playwright's Chromium and WebKit, not in the
   packaged app's WKWebView or in WebView2; the end point's coordinates there are taken from those
   engines' measurements. During such a drag the page hears nothing, so no drop target lights up.
@@ -65,4 +63,4 @@ another host has not been tested.
 | [attaching.md](attaching.md) | Attaching apps to sessions: which session gets which apps, Claude and Codex, long calls and cancellation |
 | [other-projects-apps.md](other-projects-apps.md) | Another project's apps, on demand |
 | [broker-and-rpcs.md](broker-and-rpcs.md) | The broker (agents, other apps, host data), RPCs and events |
-| [handing-over.md](handing-over.md) | Handing apps over: import, versions, app links |
+| [handing-over.md](handing-over.md) | Handing apps over: versions |

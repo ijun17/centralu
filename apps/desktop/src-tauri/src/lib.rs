@@ -9,7 +9,6 @@
 use centralu_keeper_core::host_proc;
 #[cfg(unix)]
 pub use centralu_keeper_core::keeper;
-mod app_links;
 mod ide;
 mod os_integration;
 mod path_safety;
@@ -26,7 +25,6 @@ mod shell;
 mod sidecar;
 
 // Globs, so `generate_handler!` below finds each command, and the macro Tauri writes beside it, by its name
-use app_links::*;
 use os_integration::*;
 use quit::*;
 use sidecar::{HostBuild, HostInfo, RelaunchInfo, Supervisor};
@@ -307,7 +305,6 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(supervisor.clone())
         .manage(QuitApproved(quit_approved.clone()))
-        .manage(AppLinks::default())
         // Adding a command means also adding it to the list in build.rs and to the
         // `allow-<command>` permission in capabilities/default.json. A command with no
         // permission is refused even from the main window (#143).
@@ -327,7 +324,6 @@ pub fn run() {
             window_controls_drawn,
             shortcut_keys,
             quit_app,
-            take_app_links,
             host_build,
             background_mode,
             set_background_mode,
@@ -376,13 +372,6 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to build the Tauri app")
         .run(move |app, event| {
-            // App links (M4 E-4) — a `centralu://` link handed over by the OS. This is also
-            // where things land when the app is first launched by such a link.
-            #[cfg(target_os = "macos")]
-            if let RunEvent::Opened { urls } = &event {
-                receive_app_links(app, urls.iter().map(|u| u.as_str()));
-                return;
-            }
             /*
              * The exit gate. Until the person confirms in the modal,
              * exit is blocked and the webview is asked instead — only `quit_app` sets the

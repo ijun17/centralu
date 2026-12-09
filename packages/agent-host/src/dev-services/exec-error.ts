@@ -1,4 +1,4 @@
-import { isObj } from '../json-value.js'
+import { isObj } from '../kernel/json-value.js'
 
 /** What a failed child process (execFile, `runGit`, a spawn) or a system call carries besides its message */
 export type ExecFailure = {

@@ -1,15 +1,19 @@
-import type { AttachRefused } from './app-access.js'
+import type { AttachRefused } from '../apps/port.js'
 import type { AgentDifficulty, SessionInfo } from '@cc/protocol'
 import type { LinkedProject, RecallHit, SessionAppTools, SessionReads, SessionToolCalls } from '../adapters/contract.js'
-import type { RoleName } from '../apps/contract.js'
-import type { AcrossFact } from '../mail/across-fact.js'
-import type { ListedSession, ProjectRow, SessionDirectory } from '../session-ref.js'
+import type { RoleName } from '../adapters/contract/tool-contract.js'
+import type { AcrossFact } from '../kernel/across-fact.js'
+import type { ListedSession, ProjectRow, SessionDirectory } from '../kernel/session-ref.js'
+import type { CompactOutcome } from './context/port.js'
 
 /*
  * The sessions and the apps as the MCP module calls them (design §10): interfaces only. The local implementations are
  * local-ports.ts. Every call is for `caller`, a session id; the role table's rules are the MCP module's, what a start, a stop
  * or an archive rests on (level, trust, consent, star) is checked once inside it.
  */
+
+/** A removal staged to be finished or undone (a purge's recovery folder, #647): `commit` once what it waits for is done, `abort` puts it back */
+export type StagedRemoval = { commit: () => Promise<void>; abort: () => Promise<void> }
 
 export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
 
@@ -25,14 +29,15 @@ export type StartOutcome =
   /** `like`: the projects named like the word given, when none was named by it */
   | { state: 'refused'; text: string; like?: string[] }
 
-/** What a stop or an archive did */
-export type ActOutcome =
-  | { state: 'done'; session: { id: string; name: string }; note?: string }
-  | { state: 'refused'; text: string }
+/** What an archive came to, the one fact each caller words (`ArchiveHere`: this host's, `TrashFlow.archive`); `starred`: the person's star keeps it (design §6 "별") */
+export type ArchiveHere = { state: 'done' } | { state: 'refused'; text: string } | { state: 'starred' }
+export type ArchiveOutcome =
+  | ArchiveHere
   /** Why a call on a linked machine's session did not go (`AcrossRefusal`): the facts, which the tools word */
   | { state: 'refused'; said: AcrossFact }
-  /** The person's star keeps it out of the archive (design §6 "별") */
-  | { state: 'starred' }
+
+/** What a stop or an archive did */
+export type ActOutcome = Exclude<ArchiveOutcome, { state: 'done' }> | { state: 'done'; session: { id: string; name: string }; note?: string }
 
 /**
  * Where a start goes, looked up once (sessions-across.ts): a project here (null: none) or a linked machine's. `anywhere`: the caller's role
@@ -44,7 +49,10 @@ export type StartPlace = { here: { id: string; name: string } | null; there?: Li
 export type Sidebar = { projects: ProjectRow[]; sessions: ListedSession[] }
 
 /** One implementation of the sessions (design §10): local-ports.ts or remote-sessions.ts, made one port by sessions-across.ts */
-export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive'> & {
+export type SettingsChange = { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null }
+export type SettingsChanged = { ok: boolean; error?: string; deferred?: boolean; said?: AcrossFact }
+
+export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive' | 'updateSettings'> & {
   sidebar(): Promise<Sidebar>
   /** Its hits, one list per store, each in its own rank: ranks of two stores do not compare */
   recall(caller: string, text: string, limit?: number): Promise<{ lists: RecallHit[][]; notSearched?: AcrossFact[] }>
@@ -60,7 +68,9 @@ export type SessionsPort = {
   start(caller: string, opts: StartOpts, anywhere: boolean): Promise<StartOutcome>
   stop(caller: string, sessionId: string): Promise<ActOutcome>
   archive(caller: string, sessionId: string): Promise<ActOutcome>
-  compact(caller: string, focus?: string, then?: string): { text: string; isError?: boolean }
+  compact(caller: string, focus?: string, then?: string): CompactOutcome
+  /** A session's settings (#30), here or on its machine; no preset in `SettingsChange`, so none approves for another; never the caller's own */
+  updateSettings(caller: string, sessionId: string, s: SettingsChange): Promise<SettingsChanged>
 }
 
 export type AppsFound =

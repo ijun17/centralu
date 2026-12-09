@@ -3,7 +3,7 @@
  * that the hub moved (#2530): only those, so the heir's reply answers one it may read here. Over a real store.
  */
 import { describe, expect, it } from 'vitest'
-import { CENTRALU, sessionAddress } from './address.js'
+import { CENTRALU, sessionAddress } from '../kernel/address.js'
 import { HOST, at, hostWorld } from './host-mail.test-helpers.js'
 
 const HUB = 'hub-bbbbbbbb'

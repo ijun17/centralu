@@ -55,7 +55,7 @@ async function openInbox(page: Page) {
 }
 
 export function inboxDoneTests() {
-  test('an unread finished turn is listed and counted; opening it and reading it takes it off', async ({ page }) => {
+  test('an unread finished turn is listed and counted; read beside the list it stays, and opening and reading it takes it off', async ({ page }) => {
     const { target } = await twoSessions(page)
     await answer(page, target, 'finished while you were elsewhere')
     await expect(waitingCount(page)).toContainText('1')
@@ -63,6 +63,11 @@ export function inboxDoneTests() {
     await openInbox(page)
     await expect(item(page, target)).toBeVisible()
     await item(page, target).click()
+    // Beside the list it reads nothing (B17): the row stays until Done or the session is opened
+    await expect(page.getByTestId('inbox-right')).toContainText('finished while you were elsewhere')
+    await expect(item(page, target)).toBeVisible()
+    await page.getByTestId('pane-open-session').click()
+    await expect(page.getByTestId('inbox')).toBeHidden()
     await expect(page.getByTestId('session-view')).toContainText('finished while you were elsewhere')
 
     // Reading marks it read on the host; the row and the count follow

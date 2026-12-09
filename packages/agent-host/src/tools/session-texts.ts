@@ -1,13 +1,14 @@
-import { call, FILL } from '../call-shape.js'
-import { notice } from '../notice.js'
-import { sessionLabel, shortId } from '../session-ref.js'
-import type { ForkNote, ForkRefused, ReadStopped, RetryEnded, SessionTexts, WakeRefused } from '../sessions/session-texts.js'
+import { call, FILL } from '../kernel/call-shape.js'
+import { notice } from '../kernel/notice.js'
+import { sessionLabel, shortId } from '../kernel/session-ref.js'
+import type { ForkNote, ReadStopped, RetryEnded, SessionTexts, WakeRefused } from '../sessions/port.js'
 import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { appMessageFrame } from './app-messages.js'
 import { buildHandoffRecord, shiftPartLines } from './handoff-record.js'
 import { scriptMessageFrame } from './script-messages.js'
-import { heirTold, movedWork, originalTold, staleId } from './handoff-texts.js'
-import { quittingNow } from '../tool-answers.js'
+import { handoffRefused, heirTold, movedWork, originalTold, staleId } from './handoff-texts.js'
+import { quittingNow } from '../kernel/tool-answers.js'
+import { worktreeSetupNotice } from './start-texts.js'
 
 /*
  * The sessions module's notes and notices that are no tool's answer, worded here from the facts it passes
@@ -81,12 +82,9 @@ function wakeRefused(f: WakeRefused): string {
   }
 }
 
-function forkRefused(f: ForkRefused): string {
-  if (f.why === 'cannotFork') return `${f.tool} cannot fork a conversation`
-  return f.why === 'noConversation' ? 'This session has no conversation to fork from' : 'The session was deleted or switched tools while its conversation was forked'
-}
-
 export const SESSION_TEXTS: SessionTexts = {
+  handoffRefused,
+  worktreeSetupNotice,
   lineShown: (start, end, total) => `characters ${start}-${end} of ${total}`,
   readStopped: ({ budget, count, side, seq, viaHub }: ReadStopped) => {
     const on = side === 'older'
@@ -114,12 +112,6 @@ export const SESSION_TEXTS: SessionTexts = {
         `Read them with ${call('sessions', 'read', { sessionId: shortId(from.sessionId) })} if you need them.`,
     ),
   rootApps: `Project apps are no longer attached by default: ${call('app', 'find')} finds them, and calling one reaches it.`,
-  workRunning: ({ name, sessionId, all, stoppable, other }) =>
-    [
-      `"${name}" has finished its turn, but its background work is still running: ${all}.`,
-      stoppable ? `${call('sessions', 'stop', { sessionId: shortId(sessionId) })} stops ${stoppable}.` : '',
-      other ? `${other} cannot be stopped from here: wait for it, or ask the child or the person to stop it.` : '',
-    ].filter(Boolean).join(' '),
   forkNote,
   staleId,
   notReadable: (id) => `Not a session you can read: ${id}`,
@@ -127,7 +119,6 @@ export const SESSION_TEXTS: SessionTexts = {
   predecessor: (label, archived) => `${label} (your predecessor${archived ? ', archived' : ''})`,
   retryEnded,
   wakeRefused,
-  forkRefused,
   handoffRecord: buildHandoffRecord,
   shiftPartLines,
   assistantFrom: (name) => `The Assistant (${JSON.stringify(name)})`,

@@ -1,16 +1,11 @@
 import type { z } from 'zod'
-import type { ToolOutput } from '../../apps/contract.js'
+import type { ToolOutput } from '../../adapters/contract/tool-contract.js'
 import { action, type ActionSpec } from '../action-tool.js'
-import type { CallArgs } from '../../call-shape.js'
+import type { CallArgs } from '../../kernel/call-shape.js'
 import type { ToolContext } from '../context.js'
-import type { CentraluTools, ProposalAnswer } from '../../adapters/contract.js'
+import type { ProposalAnswer } from '../../sessions/assistant/port.js'
 import { proposalAnswer } from './words.js'
-import type { AppUpkeepRequest } from '../../sessions/app-upkeep-flow.js'
-import type { HousekeepingRequest } from '../../sessions/housekeeping-flow.js'
-import type { MachineRequest } from '../../sessions/machine-flow.js'
-import type { PreferencesRequest } from '../../sessions/preferences-flow.js'
-import type { TrashRequest } from '../../sessions/trash-flow.js'
-import type { TrustRequest } from '../../sessions/trust-flow.js'
+import type { FlowAnswer } from '../../kernel/tool-answers.js'
 
 /*
  * One command of the Assistant's `centralu` tool (docs/agent-host/tool-profiles.md "The centralu tool"): an action like
@@ -64,7 +59,7 @@ export function proposal<S extends z.ZodRawShape, P>(
     args: z.ZodObject<S>
     proposed: (args: z.output<z.ZodObject<S>>) => P
     lacking: (p: P) => string | null
-    send: (ops: CentraluTools, p: P) => Promise<ProposalAnswer>
+    send: (proposals: ToolContext['proposals'], p: P) => ProposalAnswer
     words: (p: P) => Parameters<typeof proposalAnswer>[1]
   },
 ): CommandSpec {
@@ -75,7 +70,7 @@ export function proposal<S extends z.ZodRawShape, P>(
     run: async (args, ctx) => {
       const p = spec.proposed(args)
       const lacking = spec.lacking(p)
-      return lacking ? { text: lacking, isError: true } : proposalAnswer(await spec.send(ctx.ops, p), spec.words(p))
+      return lacking ? { text: lacking, isError: true } : proposalAnswer(spec.send(ctx.proposals, p), spec.words(p))
     },
   })
 }
@@ -87,23 +82,8 @@ function asksOf<S extends z.ZodRawShape>(schema: z.ZodObject<S>, asks: (args: z.
   }
 }
 
-/** What the operations behind whole areas answer: their own text, or why nothing changed */
-type FlowAnswer = { ok: true; text: string } | { ok: false; error: string }
-
-/**
- * A command answered by a flow that writes its own text (machines, trust, the archive…): `pending` is the call, or
- * undefined when the session has no such operation, which it is told with `missing`
- */
-export async function answered(pending: Promise<FlowAnswer> | undefined, missing: string): Promise<ToolOutput> {
-  if (!pending) return { text: missing, isError: true }
+/** A command answered by a flow that writes its own text (machines, trust, the archive…) */
+export async function flowAnswer(pending: Promise<FlowAnswer>): Promise<ToolOutput> {
   const r = await pending
   return r.ok ? { text: r.text } : { text: `Nothing changed: ${r.error}`, isError: true }
 }
-
-/** The commands answered by a flow, one per flow the session's operations run */
-export const trustFlow = (req: TrustRequest, ctx: ToolContext) => answered(ctx.ops.trust?.(req, ctx.signal), 'This session cannot change trust.')
-export const housekeepingFlow = (req: HousekeepingRequest, ctx: ToolContext) => answered(ctx.ops.housekeeping?.(req, ctx.signal), 'This session cannot do this housekeeping.')
-export const trashFlow = (req: TrashRequest, ctx: ToolContext) => answered(ctx.ops.trash?.(req, ctx.signal), 'This session cannot manage the session archive.')
-export const machineFlow = (req: MachineRequest, ctx: ToolContext) => answered(ctx.ops.machine?.(req, ctx.signal), 'This session cannot change linked machines.')
-export const preferencesFlow = (req: PreferencesRequest, ctx: ToolContext) => answered(ctx.ops.preferences?.(req, ctx.signal), 'This session cannot change preferences.')
-export const upkeepFlow = (req: AppUpkeepRequest, ctx: ToolContext) => answered(ctx.ops.appUpkeep?.(req, ctx.signal), 'This session cannot look after apps.')

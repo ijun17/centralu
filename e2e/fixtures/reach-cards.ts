@@ -4,7 +4,8 @@ import { newSession, setup } from './project-screen.js'
 
 /**
  * A session reaching past itself (#371, #561), on screen, driven through the mock platform with the events the host
- * sends: the consent card for using another project's app and the remembered pairs in Settings; the card of a session
+ * sends: the consent card for using another project's app (an older host's for a project of its own computer, and a
+ * linked machine's); the card of a session
  * start, which opens the session it started, and that session's "asked by" link back; a start on a linked machine's
  * card, told in the inbox; and the Assistant's children under its row.
  *
@@ -55,7 +56,7 @@ export function reachCardsTests(): void {
         .poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers))
         .toEqual([{ sessionId: caller, requestId: 'xp-1', decision: 'always' }])
       await expect(card).toHaveCount(0)
-      await expect(page.getByText('Always allowed: consumer → toolkit. Revoke it in Settings.')).toBeVisible()
+      await expect(page.getByText('Always allowed: consumer → toolkit.')).toBeVisible()
     })
 
     // #382: asking into a project the person has not trusted is allowed, and the card says so before they answer
@@ -112,27 +113,6 @@ export function reachCardsTests(): void {
       await expect
         .poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers))
         .toEqual([{ sessionId: caller, requestId: 'xp-m', decision: 'allow' }])
-    })
-
-    // #2633: a session starts work in another project with the sessions tool; its card opens the session its answer names
-    test('Settings lists the pairs allowed always, and revoking one takes it off', async ({ page }) => {
-      const { consumer, toolkit } = await start(page)
-      await page.evaluate(
-        ([c, t]) => {
-          ;(window as any).__mock.consentsList = [
-            { fromProjectId: c, fromName: 'consumer', toProjectId: t, toName: 'toolkit', kind: 'apps', decidedAt: Date.now() },
-          ]
-        },
-        [consumer, toolkit] as const,
-      )
-      await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
-      await page.getByTestId('settings-tab-permissions').click()
-      const row = page.getByTestId(`project-consent-${consumer}>${toolkit}>apps`)
-      await expect(row).toContainText('consumer may use the apps of toolkit')
-      await page.getByTestId(`revoke-consent-${consumer}>${toolkit}>apps`).click()
-      await expect(row).toHaveCount(0)
-      await expect(page.getByTestId('project-consents-empty')).toBeVisible()
-      expect(await page.evaluate(() => (window as any).__mock.consentsList)).toEqual([])
     })
   })
 
@@ -255,6 +235,8 @@ export function reachCardsTests(): void {
       await expect(page.getByTestId('notice')).toHaveCount(0)
       await page.getByTestId('counter').click()
       await page.getByTestId(`inbox-item-${caller}`).click()
+      await page.getByTestId('pane-open-session').click()
+      await expect(page.getByTestId('inbox')).toBeHidden()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(caller)
       await expect(page.locator('[data-testid="approval-card"][data-kind="agent_start"]')).toBeVisible()
       // Opening it does not answer it: the notice stands until the card is answered

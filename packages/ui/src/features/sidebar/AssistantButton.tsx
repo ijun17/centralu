@@ -6,7 +6,7 @@ import { useSelectedSessionId } from '../../store/selectors.js'
 import { INDENT, GUIDE } from './layout.js'
 import { ToolMark } from './marks/ToolMark.jsx'
 import { RowMenu } from './menus/RowMenu.jsx'
-import { ActionRow } from './menus/ActionRow.jsx'
+import { MenuItem, thenClose } from '../../components/Menu.jsx'
 import { ConfirmDelete } from './dialogs/ConfirmDelete.jsx'
 import { CrownIcon, DotsIcon } from '../../components/icons.jsx'
 import { SESSION_MIME } from './reorder.js'
@@ -140,6 +140,7 @@ function AssistantChildRow({ s, setConfirming }: { s: SessionSummary; setConfirm
   const interrupt = useStore((st) => st.interrupt)
   const machines = useStore((st) => st.machines)
   const [menu, setMenu] = useState<HTMLElement | null>(null)
+  const pick = thenClose(() => setMenu(null))
   const focused = selected === s.id
   const unread = isUnread(s)
   return (
@@ -181,29 +182,10 @@ function AssistantChildRow({ s, setConfirming }: { s: SessionSummary; setConfirm
           <DotsIcon size={14} />
         </button>
       </span>
-      {menu && (
-        <RowMenu anchorEl={menu} testId={`session-menu-open-${s.id}`} onClose={() => setMenu(null)}>
-          {isInTurn(s.state) && (
-            <ActionRow
-              label="Stop"
-              onClick={() => {
-                setMenu(null)
-                void interrupt(s.id)
-              }}
-              testId={`stop-session-${s.id}`}
-            />
-          )}
-          <ActionRow
-            label="Archive session…"
-            onClick={() => {
-              setMenu(null)
-              setConfirming(true)
-            }}
-            testId={`delete-session-${s.id}`}
-            danger
-          />
-        </RowMenu>
-      )}
+      <RowMenu open={!!menu} anchorEl={menu} testId={`session-menu-open-${s.id}`} onClose={() => setMenu(null)}>
+        {isInTurn(s.state) && <MenuItem label="Stop" onClick={pick(() => void interrupt(s.id))} testId={`stop-session-${s.id}`} />}
+        <MenuItem label="Archive session…" onClick={pick(() => setConfirming(true))} testId={`delete-session-${s.id}`} danger />
+      </RowMenu>
     </li>
   )
 }

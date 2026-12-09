@@ -27,14 +27,13 @@ they run the CLI by hand; under `auto` there are none.
 ## Centralu's own cards: one table
 
 Which of Centralu's own actions raise a card under each preset is one table, `PRESET_ASKS`, read through
-`asksAbout(preset, action, risky)` by every card that depends on a preset (`HostCards.askHost`'s `action`, the app call
-path, `withdrawReachCards`). A card that is not in it stands under both presets (`askHost` with no `action`): an empty
+`asksAbout(preset, action, risky)` by every card that depends on a preset (`HostCards.askHost`'s `action` and the app call
+path). A card that is not in it stands under both presets (`askHost` with no `action`): an empty
 folder made in a parent the model names or inside an untrusted project, `project_add`, a change card.
 
 | Action | `ask` | `auto` | "risky" |
 |---|---|---|---|
 | `appTool`: an app tool call | when risky | never | the tool does not run unasked (`runsUnasked`: `readOnlyHint`, `local`, or `routine` in the session's own project's app) |
-| `projectAccess`: reaching another project (`project_access`) | always | never | — |
 | `cloneProject`: `create_project` with `git` | always | never | — |
 | `handoff`: `handoff_session` | when risky | never | the successor would be above the Assistant's own preset (`presetWithin`) |
 | `updateApply`: `update_centralu` apply | always | never | — |
@@ -63,14 +62,12 @@ Changing a session's preset changes how its CLI starts, so it restarts the proce
 
 ## Turning things off
 
-Under `auto`, revoked remembered consents do not close attachment (`PRESET_ASKS.projectAccess`); project trust closes it
-under both presets (#2643). Auto attachments are recorded separately from consent grants and stop counting after the
-preset goes to `ask`. The app-sharing switch applies under both. The session-tools switch is gone (always on, 2026-10-20).
+A linked machine's root app is attached with no card under both presets, as a root app here (owner, 2026-12-07);
+project trust closes it under both (#2643). An attachment an earlier build recorded under `auto` or "Allow once" is
+not read. The session-tools switch is gone (always on, 2026-10-20).
 
 | Change | `assistant` | `session` |
 |---|---|---|
 | "Let sessions look at other sessions" off (an older window sending it, or a record an earlier build stored) | No change | No change: sessions always read each other (owner decision 2026-10-20). The host reads the switch as on (`UiPreferencesCommands.uiPreferences`) and does not store an "off" (`setUiPreferences`); the role table ([tool-matrix.md](tool-matrix.md)) does not read it, so a session's calls and the apps it reaches are unaffected |
-| Its project loses trust | No change (reads no project files) | Its sessions stop: an idle one at once, a busy one when its turn ends, and none starts again until the project is trusted ([project-trust.md](project-trust.md)). Its project's apps stop and leave at once, and `app find` and `app call` offer none. Until the turn ends, `sessions start` is refused (#382) and its mail out of the project is held; its sessions' consent cards are withdrawn and their callers told (#673). A builder's app stops, so `app check` cannot start it |
+| Its project loses trust | No change (reads no project files) | Its sessions stop: an idle one at once, a busy one when its turn ends, and none starts again until the project is trusted ([project-trust.md](project-trust.md)). Its project's apps stop and leave at once, and `app find` and `app call` offer none. Until the turn ends, `sessions start` is refused (#382) and its mail out of the project is held; its sessions' consent cards are withdrawn and their callers told (#673). |
 | The other project loses trust | — | Apps reached from it leave at once; `sessions start` into it is refused, since no session starts there |
-| The person revokes a pair in Settings | — | Apps reached under "always" leave at once; the next reach of its app asks again |
-| Sharing of an app turned off | — | Leaves every session that reached it |

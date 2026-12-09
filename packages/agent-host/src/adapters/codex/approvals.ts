@@ -1,4 +1,4 @@
-import { asObj, str } from '../../json-value.js'
+import { asObj, str } from '../../kernel/json-value.js'
 import { type ApprovalDetail } from '@cc/protocol'
 import { fileEditDetail, type FileChange } from '../file-changes.js'
 import { changeKindOf } from './items.js'

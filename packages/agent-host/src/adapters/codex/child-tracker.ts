@@ -1,4 +1,4 @@
-import { asObj, str } from '../../json-value.js'
+import { asObj, str } from '../../kernel/json-value.js'
 import { type BackgroundTask, type NormalizedEvent, type SessionGoal } from '@cc/protocol'
 import { BackgroundEvents, endedSummary } from '../background-events.js'
 import { subagentSteps } from '../subagent-steps.js'

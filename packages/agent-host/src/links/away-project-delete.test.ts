@@ -7,8 +7,8 @@ import { storeProjectDeletes } from './stored.js'
 import { TRIES } from './pending-project-deletes.js'
 import { Store } from '../dev-services/store.js'
 import { realOs } from '../os/real.js'
-import { HostSessionManager } from '../host-session-manager.js'
-import { isObj } from '../json-value.js'
+import { testHost } from '../test-host.js'
+import { isObj } from '../kernel/json-value.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
 /**
@@ -44,7 +44,7 @@ async function rig(o: { deps?: Partial<LinkDeps> } = {}) {
   await connected(hub)
   expect(await view(hub).projects()).toContain('m1.p-remote')
   expect(await view(hub).sessions()).toContain(`m1.${W1}`)
-  const folder = machine.mgr.projectRegistry.projectRow('p-remote')!.path
+  const folder = machine.mgr.projects.registry.projectRow('p-remote')!.path
   const there = {
     projects: () => machine.store.projects.listProjects().map((p) => p.id),
     archived: () => machine.store.trash.listTrash().map((t) => `${t.id} of ${t.record.projectName}`).sort(),
@@ -80,7 +80,7 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     await machine.bounce()
     await connected(hub)
     expect(there.projects()).toEqual([])
-    // Its sessions are in the machine's archive, where they can be restored, and its folder stays
+    // Its sessions are in the machine's archive, and its folder stays
     expect(there.archived()).toEqual([`${W1} of remote-project`])
     expect(realOs().files.existsSync(folder)).toBe(true)
     expect(view(hub).owed()).toEqual([])
@@ -141,7 +141,7 @@ describe('deleting a project of a linked machine that is away (#2330)', () => {
     const { machine, hub, lines, there, stopMachine } = await rig()
     await stopMachine()
     await hub.router.handle('projects.delete', { projectId: 'm1.p-remote' }, WINDOW)
-    await machine.mgr.deleteProject('p-remote')
+    await machine.mgr.projects.deletion.deleteProject('p-remote')
     await machine.bounce()
     await connected(hub)
     expect(there.archived()).toEqual([`${W1} of remote-project`])
@@ -256,7 +256,7 @@ describe('a project deleted on a linked machine itself (#2330)', () => {
   it('is said to the hub, whose windows read the projects again', async () => {
     const { machine, hub } = await rig()
     const told = vi.spyOn(hub.server, 'broadcast')
-    await machine.mgr.deleteProject('p-remote')
+    await machine.mgr.projects.deletion.deleteProject('p-remote')
     await eventually(() => told.mock.calls.some(([e]) => e.type === 'projects_changed'))
     expect(await view(hub).projects()).toEqual(['p-hub'])
   })
@@ -266,14 +266,14 @@ describe('a project deleted on a linked machine itself (#2330)', () => {
     store.projects.addProject({ id: 'p1', path: folder(), name: 'one' })
     seedSession(store, 'p1', 's1')
     const said: string[] = []
-    const mgr = new HostSessionManager(store, scriptedAdapters(), (e) => {
+    const mgr = testHost(store, scriptedAdapters(), (e) => {
       if (e.type === 'projects_changed') said.push(`projects_changed with ${store.projects.listProjects().length} projects`)
       else if (e.type === 'session_deleted') said.push(`session_deleted ${e.sessionId}`)
     })
     cleanups.push(() => mgr.tenure.disposeAll())
-    await mgr.deleteProject('p1')
+    await mgr.projects.deletion.deleteProject('p1')
     expect(said).toEqual(['session_deleted s1', 'projects_changed with 0 projects'])
-    await mgr.deleteProject('p1')
+    await mgr.projects.deletion.deleteProject('p1')
     expect(said).toHaveLength(2)
   })
 })

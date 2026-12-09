@@ -10,7 +10,7 @@
 
 ## 1. What changes, in one paragraph
 
-Today the host decides whose a turn is (`TurnStarter.by`, `sessions/child-ownership.ts:113`), and at the turn's end
+Today the host decides whose a turn is (`TurnStarter.by`, `sessions/children/child-ownership.ts:113`), and at the turn's end
 it reports to that one owner or to nobody (`ChildReports.reportBackIfAwaited`, `sessions/child-reports.ts:301`).
 Under this design a turn has no owner. What has an owner is a **request**: a mail message that waits for an answer.
 Each request is answered on its own: by the agent's reply to it, or, for a task, by Centralu sending the session's
@@ -372,7 +372,7 @@ That is stricter, which floor b allows.
 
 Mail does not cross a link (`mail/reach.ts:87`, `:91`; refusal text `mail/rules.ts:159`). Work on another machine goes
 by `send_to_session` / `start_agent` there and comes back by `LinkedReports` (`sessions/linked-reports.ts`) and
-`RemoteAgents` (`sessions/remote-agents.ts`). Until mail crosses links (mailbox §14), this design changes only what
+`RemoteAgents` (`sessions/remote/remote-agents.ts`). Until mail crosses links (mailbox §14), this design changes only what
 depends on a turn owner:
 
 - **The hub stops reading whose a turn was.** `saidTurn` (`linked-reports.ts:70`) and `by === 'person'` → reported

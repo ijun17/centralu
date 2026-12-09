@@ -83,7 +83,9 @@ label to subscribe. Empty or closed surfaces create no clock work; a reset toolt
 ### Composer text and selection
 
 An unsent draft belongs to its session in the UI store; typing and autocomplete picks update it
-synchronously. Recalled history is edited separately, leaving that draft intact. Autocomplete,
+synchronously. A reply to a mail written in its reply box (`ReplyBox`, under the sender's conversation or under the mail alone) is the mail's (`replyDrafts`, by mail id), apart
+from the session's: it stays until the window closes and is never in the workspace snapshot. Either way the box that edits it is
+the draft's only reader, so a keystroke re-renders that box and nothing around it. Recalled history is edited separately, leaving that draft intact. Autocomplete,
 history recall, and drops of tree paths, links, or text apply their caret in the same React commit as their
 text, in one layout effect. The pending selection is consumed on every commit, even when a recalled
 entry has the same text and caret as the draft shown before it. Deferring the selection until the

@@ -3,12 +3,9 @@ import type {
   ExternalAppInfo,
 } from '@cc/protocol/client'
 
-/** External apps: the list, their questions and change counters, import, share and remove. */
+/** External apps: the list, their questions and change counters, share and remove. */
 export type AppsSlice = {
-  /**
-   * "The state changed" counts per `appKeyOf` (M4 B-5); only a change means anything. `AppFrame` sends the view
-   * `centralu/notifications/changed` on it. Counted for apps not in the list too: missing a signal is worse.
-   */
+  /** "The state changed" counts per `appKeyOf` (M4 B-5), for apps not in the list too: missing a signal is worse. */
   externalAppChanges: Record<string, number>
   /** The view whose own call caused the last change (`cause`), else `null`: `AppFrame` skips a rise of one that was its own. */
   externalAppChangedBy: Record<string, string | null>
@@ -24,19 +21,11 @@ export type AppsSlice = {
   appArrivals: AppArrival[]
   appsSeen: Record<string, string[]>
   dismissAppArrival(key: string): void
-  /** Raised when a cross-project consent is added or revoked (#371): Settings reads its list again */
-  projectConsentsVersion: number
   /**
    * Removes a user-folder app (M4 A-7), on `machine` only (#82); the caller confirms first. Returns whether it was
    * removed; a failure is toasted.
    */
   removeUserApp(appId: string, machine?: string | null): Promise<boolean>
-  /** Shares a project app with the person's other projects (#371); the list follows the host's broadcast. */
-  setAppShared(projectId: string, appId: string, shared: boolean): Promise<void>
   /** Off on this computer (#1938), for an app another computer runs for the same repository. */
   setAppOff(projectId: string, appId: string, off: boolean): Promise<void>
-  /** The app-import window (M4 E-3, E-4): `source` pre-fills it; it reads or downloads nothing before Review. */
-  importDialog: { source: string; fromLink: boolean; at: number } | null
-  openImport(source?: string, fromLink?: boolean): void
-  closeImport(): void
 }

@@ -5,11 +5,12 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { APP_VERSION, MachineInfo, PROTOCOL_VERSION, type NormalizedEvent } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
-import { createRpcHandler } from '../rpc.js'
+import { testHost } from '../test-host.js'
+import { METHOD_RIGHTS, ROUTES, createRpcHandler } from '../rpc.js'
 import { HostServer } from '../transport/server.js'
-import { Links, type LinkDeps } from './links.js'
-import { linkedReader } from './linked-reader.test-helpers.js'
+import { Links } from '../machines/machines.test-helpers.js'
+import type { MachineDeps } from '../machines/machines.test-helpers.js'
+import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { Router, type RoutedMachine } from './router.js'
 import { Qualifier } from './qualifier.js'
 import type { ConnectionLine, Endpoint, Tunnel } from './tunnel.js'
@@ -18,6 +19,7 @@ import { scriptedAdapters } from './scripted-agent.test-helpers.js'
 import { TOKEN, cleanups, folder, lineFor, nothingOwed, runCleanups, seedSession } from './links-world.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
+import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 
 /**
  * Auto reconnect (#1341, owner decision 2026-10-20), a switch per linked machine and on by default. On: the hub connects
@@ -32,8 +34,9 @@ afterEach(runCleanups)
 
 async function remoteHost(store = new Store()) {
   const adapters = scriptedAdapters()
-  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
   const server: HostServer = new HostServer({
+    rights: METHOD_RIGHTS,
     port: 0,
     token: TOKEN,
     onRpc: createRpcHandler(mgr, adapters, {}),
@@ -51,6 +54,7 @@ async function remoteHost(store = new Store()) {
 async function bounce(remote: Awaited<ReturnType<typeof remoteHost>>) {
   await remote.server.close()
   const server: HostServer = new HostServer({
+    rights: METHOD_RIGHTS,
     port: remote.port,
     token: TOKEN,
     onRpc: createRpcHandler(remote.mgr, remote.adapters, {}),
@@ -92,12 +96,12 @@ class ControlledTunnel implements Tunnel {
   }
 }
 
-type HubOptions = { autoReconnect?: boolean; store?: Store; tunnel?: (line: () => ConnectionLine) => Tunnel; deps?: Partial<LinkDeps> }
+type HubOptions = { autoReconnect?: boolean; store?: Store; tunnel?: (line: () => ConnectionLine) => Tunnel; deps?: Partial<MachineDeps> }
 
 async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
   const store = o.store ?? new Store()
   const adapters = scriptedAdapters()
-  const mgr = new HostSessionManager(store, adapters, (e) => server.broadcast(e))
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e))
   const registry = storeRegistry(store)
   if (!registry.list().length) {
     registry.add({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
@@ -105,12 +109,13 @@ async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
   }
   const tunnels: Tunnel[] = []
   const events: NormalizedEvent[] = []
-  const deps: LinkDeps = {
+  const deps: MachineDeps = {
+    mailSwitch: MAIL_SWITCH,
     hub: { version: APP_VERSION, protocolVersion: PROTOCOL_VERSION, dev: false },
     broadcast: (e) => {
       events.push(e)
       server.broadcast(e)
-      mgr.linkedHost.observeLinked(e)
+      mgr.remote.linkedHost.observeLinked(e)
     },
     terminal: (f) => server.pushTerminal(f),
     mirror: storeMirror(store),
@@ -126,10 +131,10 @@ async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
     ...o.deps,
   }
   const links = new Links(deps)
-  mgr.layout.useLinkedSessions((id) => links.knowsSession(id))
-  mgr.useLinkedReader(() => linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
-  const router = new Router({ local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
-  const server: HostServer = new HostServer({ port: 0, token: TOKEN, onRpc: router.handle })
+  mgr.layout.links.set(links)
+  mgr.late.reader.set(linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
+  const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
+  const server: HostServer = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: router.handle })
   await server.listen()
   links.start()
   cleanups.push(async () => {
@@ -373,7 +378,7 @@ describe('a machine with Auto reconnect off (#1341)', () => {
 })
 
 describe('a call that needs a machine that is connecting (#1341)', () => {
-  async function connecting(deps: Partial<LinkDeps> = {}) {
+  async function connecting(deps: Partial<MachineDeps> = {}) {
     const remoteStore = new Store()
     remoteStore.projects.addProject({ id: 'p-app', path: checkout('git@github.com:me/app.git'), name: 'app-checkout' })
     seedSession(remoteStore, 'p-app', 'w1', 'worker', 'ext-w1')
@@ -438,7 +443,7 @@ describe('a machine that does not answer (#1398)', () => {
     'ssh could not reach laptop: ssh: connect to host laptop port 22: Connection refused',
   ]
 
-  async function down(failure: string, deps: Partial<LinkDeps> = {}, autoReconnect = true, port?: number) {
+  async function down(failure: string, deps: Partial<MachineDeps> = {}, autoReconnect = true, port?: number) {
     let tunnel: ControlledTunnel | undefined
     const remote = await remoteHost()
     const hub = await hubHost(() => lineFor(port ?? remote.port), {
@@ -639,7 +644,7 @@ describe('the person’s Disconnect and Connect (#1134)', () => {
   it('disconnects it without unlinking it and connects it again, whatever the switch says', async () => {
     for (const autoReconnect of [true, false]) {
       const remote = await remoteHost()
-      const p = await remote.mgr.projectCreation.addProject(folder())
+      const p = await remote.mgr.projects.creation.addProject(folder())
       const hub = await hubHost(() => lineFor(remote.port), { autoReconnect })
       await eventually(() => hub.row().status === 'connected')
 
@@ -674,7 +679,7 @@ describe('the person’s Disconnect and Connect (#1134)', () => {
      * reconnect before the reply was in it (a full-tier failure of #1238)
      */
     await eventually(async () => (await remote.mgr.record.loadMessages(there, 200)).some((m: any) => m.payload?.text === 'echo: while you were away'))
-    await eventually(() => remote.mgr.listSessions().find((x) => x.id === there)?.state === 'waiting_input')
+    await eventually(() => remote.mgr.table.listSessions().find((x) => x.id === there)?.state === 'waiting_input')
     await expect(hub.call('messages.load', { sessionId: s.id })).rejects.toMatchObject({ data: { reason: 'unreachable' } })
 
     const resyncs = hub.events.filter((e: any) => e.type === 'machine_resync').length
@@ -773,7 +778,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
    * session h1 asks. The hub connected once, so its mirror knows the machine; then its Auto reconnect is off and the
    * link is gone, as it stands after a drop
    */
-  async function rig(o: { off?: boolean; deps?: Partial<LinkDeps> } = {}) {
+  async function rig(o: { off?: boolean; deps?: Partial<MachineDeps> } = {}) {
     const remoteStore = new Store()
     remoteStore.projects.addProject({ id: 'p-app', path: checkout('git@github.com:me/app.git'), name: 'app-checkout' })
     seedSession(remoteStore, 'p-app', 'w1', 'worker', 'ext-w1')
@@ -782,7 +787,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     hubStore.projects.addProject({ id: 'p-hub', path: checkout('https://github.com/me/app'), name: 'app' })
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     const hub = await hubHost(() => lineFor(remote.port), { store: hubStore, ...(o.deps ? { deps: o.deps } : {}) })
-    await hub.mgr.setProjectTrusted('p-hub', true)
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
     await eventually(() => hub.row().status === 'connected')
     if (o.off !== false) {
       await hub.call('machines.setAutoReconnect', { machineId: 'm1', autoReconnect: false })
@@ -790,7 +795,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
       await eventually(() => hub.row().status === 'unreachable')
     }
     const opens = hub.tunnel().opens
-    const name = (await remote.mgr.projectRegistry.listProjects()).find((p) => p.id === 'p-app')!.name
+    const name = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === 'p-app')!.name
     const reader = linkedReader(() => hub.links.all(), (method, params) => hub.call(method, params))
     return { remote, hub, opens, name, reader }
   }
@@ -845,7 +850,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
 
 describe("an agent's call that needs a machine whose link is down makes it connect now (#1532)", () => {
   /** A hub with a machine that has a session w1, connected; its backoff is long (a minute, to five), so the next try is far off */
-  async function rig(o: { autoReconnect?: boolean; deps?: Partial<LinkDeps> } = {}) {
+  async function rig(o: { autoReconnect?: boolean; deps?: Partial<MachineDeps> } = {}) {
     const remoteStore = new Store()
     remoteStore.projects.addProject({ id: 'p-app', path: checkout('git@github.com:me/app.git'), name: 'app-checkout' })
     seedSession(remoteStore, 'p-app', 'w1', 'worker', 'ext-w1')
@@ -1059,7 +1064,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
     hubStore.projects.addProject({ id: 'p-hub', path: checkout('https://github.com/me/app'), name: 'app' })
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     const hub = await hubHost(() => lineFor(remote.port), { store: hubStore, deps: { retryMs: [60_000, 300_000] } })
-    await hub.mgr.setProjectTrusted('p-hub', true)
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
     await eventually(() => hub.row().status === 'connected')
     hub.tunnel().unreachable = true
     hub.tunnel().drop()
@@ -1102,7 +1107,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
       hides: () => false,
     }
     // The machine that is down is a real link, mid-backoff with a long step; Desk is a stand-in that is up
-    hub.mgr.useLinkedReader(() => linkedReader(() => [...hub.links.all(), desk], (method, params) => hub.call(method, params)))
+    hub.mgr.late.reader.set(linkedReader(() => [...hub.links.all(), desk], (method, params) => hub.call(method, params)))
     hub.tunnel().openMs = 5_000 * SLOW
     const opens = hub.tunnel().opens
     const at = Date.now()
@@ -1138,7 +1143,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       tunnel: (line) => Object.assign(new ControlledTunnel(line), { unreachable: true }),
       deps: { retryMs: [60_000, 300_000] },
     })
-    await hub.mgr.setProjectTrusted('p-hub', true)
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
     // sessions start gives its task as mail
     wireHostMail(hub.mgr, hubStore)
     await eventually(() => hub.row().status === 'away')
@@ -1179,23 +1184,23 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       },
       lastKnown: () => null,
     }
-    hub.mgr.useLinkedReader(() => linkedReader(() => [...hub.links.all(), desk, ...(o.dead ? [dead] : [])], (method, params) => hub.call(method, params)))
+    hub.mgr.late.reader.set(linkedReader(() => [...hub.links.all(), desk, ...(o.dead ? [dead] : [])], (method, params) => hub.call(method, params)))
     return { hub, remote, opens: hub.tunnel().opens, deskLists, deadWaits: () => deadWaits }
   }
 
   it('sessions start by the bare name tries it too', async () => {
     const { hub, opens, remote } = await rig()
     // The project is found on the machine and the session made there; this rig runs no mail across, so the task mail fails, said as it is (owner 12-05 Q2)
-    const r = await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
+    const r = await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
     expect(r).toMatchObject({ text: 'Not started: its task did not go: that computer is not linked to this computer now.' })
     expect(hub.tunnel().opens).toBe(opens + 1)
-    expect(remote.mgr.listSessions().filter((s) => s.projectId === 'p-new')).toHaveLength(1)
+    expect(remote.mgr.table.listSessions().filter((s) => s.projectId === 'p-new')).toHaveLength(1)
   })
 
   it('sessions start names the machine it could not ask', async () => {
     const { hub } = await rig()
     hub.tunnel().unreachable = true
-    const r = await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
+    const r = await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
     expect(r).toMatchObject({ isError: true, text: expect.stringMatching(/Laptop.*not reachable right now/) })
     expect(r.text).toContain('may be missing')
   })
@@ -1204,7 +1209,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     const { hub, opens } = await rig()
     hub.tunnel().openMs = 5_000 * SLOW
     const at = Date.now()
-    expect(await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'Site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
+    expect(await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'Site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
   })
@@ -1213,7 +1218,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     const { hub, opens } = await rig()
     hub.tunnel().openMs = 5_000 * SLOW
     const at = Date.now()
-    expect(await hub.mgr.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
+    expect(await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
   })

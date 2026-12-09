@@ -5,7 +5,7 @@ import { setup } from './project-screen.js'
  * Settings → Machines → Add a machine from the ssh config (#514), against the mock: the hosts of
  * `~/.ssh/config` are listed, picking one probes it, and the rows it offers link it with the right
  * shell without typing. The host's side (the config read as OpenSSH reads it, the probe's one
- * command) is links/ssh-config.test.ts and links/probe.test.ts. A function, because it runs in
+ * command) is machines/ssh-config.test.ts and links/probe.test.ts. A function, because it runs in
  * Chromium and in WebKit: the desktop app is WKWebView.
  */
 

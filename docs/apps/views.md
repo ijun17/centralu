@@ -38,7 +38,7 @@ Apps stand in the sidebar under their project. A **root app** is its project (#1
 its own; the project's line carries an app mark (dimmed, with the reason in its label, when the app
 cannot run; lit while its screen shows or its view asks something), and the mark and "Open as app" in
 the project's menu open it. The project's line is dragged onto the grid or its project screen as an
-app row is. Its sessions (its builder, its agents) are the project's sessions. The
+app row is. Its sessions (its agents) are the project's sessions. The
 "Your apps" section is gone, which also settles #732's crowded bottom; a user-folder app still listed
 (a linked machine on a build from before #1141, or one this host could not move into a project)
 stands in "Other apps" above the bottom row, which is drawn only while there is one. Opening one
@@ -46,7 +46,7 @@ makes the host call the manifest's `home` tool, as a `view` caller, and show the
 the main area. A host calling a tool is within the standard, and the view is still born from a tool
 call.
 
-A project app's sessions (its builder, the agents its `run_agent` started) belong to the
+A project app's sessions (the agents its `run_agent` started, a builder an earlier build made) belong to the
 project and stand indented under the app's row, with their session menus and badges (#591).
 Sessions of a removed project app return to the project's ordinary session list. A user-folder
 app's sessions have no project and stand indented under its row in "Other apps". An app row says
@@ -116,7 +116,7 @@ capabilities.
 
 This is how a slider the person has open moves when an agent calls the tool behind it.
 
-**When the app itself comes back on new code** (the builder's turn end, `check`, Restart after an
+**When the app itself comes back on new code** (an edit gone quiet, `check`, Restart after an
 edit), a notification is not enough: the view's HTML is the old app's. The app list carries the
 code the running process loaded (`codeStamp`, part of the folder fingerprint; unchanged by a
 crash-and-restart of the same code, and by new code that failed to start). Each open view

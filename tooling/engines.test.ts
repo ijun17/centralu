@@ -54,7 +54,7 @@ describe('Node version floor stays declared and consistent (#24)', () => {
 
   it('names the Node-API level the floor comes from, and the launcher and the hub read the one value', () => {
     const shim = readJson('packaging/npm/centralu/package.json') as { engines: { node: string } }
-    const hub = readFileSync(new URL('../packages/agent-host/src/links/install.ts', import.meta.url), 'utf8')
+    const hub = readFileSync(new URL('../packages/agent-host/src/machines/install.ts', import.meta.url), 'utf8')
     // The hub reads the npm package's own engines through the bundle's copy; no second number
     expect(hub).toContain("bundled('centralu-package.json'")
     expect(shim.engines.node).toMatch(/^>=22\.14\.\d+$/)

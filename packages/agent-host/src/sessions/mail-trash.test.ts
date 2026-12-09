@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import type { SessionInfo } from '@cc/protocol'
-import type { HostMail } from '../mail/host-mail.js'
+import type { HostMail } from '../mail/port.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
@@ -26,7 +26,7 @@ describe('deleting a session while it holds work in the mailbox', () => {
   it('a mailbox that fails does not undo the move to the trash, and says so', async () => {
     const worker = await create()
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-    world.mgr.mail.useMail({
+    world.mgr.mail.view.hooks.set({
       sessionGone: () => {
         throw new Error('disk full')
       },
@@ -45,7 +45,7 @@ describe('deleting a session while it holds work in the mailbox', () => {
  */
 describe('archiving a session that looks idle', () => {
   const archive = (sessionId: string) => world.rpc('agents.archiveIfAtRest', { sessionId }) as Promise<{ archived: boolean; asks?: string[] }>
-  const listed = () => world.mgr.listSessions().map((s) => s.id)
+  const listed = () => world.mgr.table.listSessions().map((s) => s.id)
 
   it('moves a session that holds no work, and nothing is asked', async () => {
     const worker = await create()
@@ -71,7 +71,7 @@ describe('archiving a session that looks idle', () => {
   it('asks when the mailbox cannot be read, since what it holds there is not known', async () => {
     const worker = await create()
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-    world.mgr.mail.useMail({
+    world.mgr.mail.view.hooks.set({
       sessionGone: () => {},
       openWork: () => {
         throw new Error('database is locked')

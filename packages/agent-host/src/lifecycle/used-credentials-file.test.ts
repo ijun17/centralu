@@ -6,6 +6,7 @@ import { linkPublicKeyOf } from '../transport/link-keys.js'
 import { UsedCredentialsFile, usedCredentialsPath } from './used-credentials-file.js'
 import type { Os } from '../os/port.js'
 import { memoryOs } from '../os/memory.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 const c = (id: string, label: string, o: Partial<FullCredential> = {}): FullCredential => ({ id, label, verifier: verifierOf(id), created: 1, replaced: false, ...o })
 /** A hub's public key, as slice 4's key file will hold one (#1711) */
@@ -416,9 +417,8 @@ describe.each(['posix', 'windows'] as const)('the record of used full credential
     expect(f.os.files.readFileSync(f.file, 'utf8')).toContain(`"goneAt":${t0}`)
     expect(h.used.ids()).toEqual([idOf(1), idOf(2)])
     // A host that starts again later keeps the clock where it was, not where it started: a restart a day does not renew it
-    const day = 24 * 60 * 60 * 1000
     let restarted = f.host()
-    restarted.store.settle(held, t0 + 3 * day)
+    restarted.store.settle(held, t0 + 3 * DAY_MS)
     expect(restarted.used.ids()).toEqual([idOf(1), idOf(2)])
     restarted = f.host()
     restarted.store.settle(held, t0 + WITHDRAWN_KEPT_MS - 1)
@@ -435,32 +435,31 @@ describe.each(['posix', 'windows'] as const)('the record of used full credential
     const f = folder()
     const h = f.host()
     h.hello(c(idOf(1), 'x'))
-    const day = 24 * 60 * 60 * 1000
     const t0 = Date.UTC(2026, 5, 1)
     const named = [{ id: idOf(1), verifier: verifierOf(idOf(1)) }]
     // Withdrawn at t0, then named again (a restored serve.json) three days after
     h.store.settle([], t0)
-    h.store.settle(named, t0 + 3 * day)
+    h.store.settle(named, t0 + 3 * DAY_MS)
     // Withdrawn again after the first note is older than a week: a new week, not the old one
-    h.store.settle([], t0 + 9 * day)
+    h.store.settle([], t0 + 9 * DAY_MS)
     expect(h.used.ids()).toEqual([idOf(1)])
     expect(h.used.gone([]).map((g) => g.id)).toEqual([idOf(1)])
-    expect(f.os.files.readFileSync(f.file, 'utf8')).toContain(`"goneAt":${t0 + 9 * day}`)
+    expect(f.os.files.readFileSync(f.file, 'utf8')).toContain(`"goneAt":${t0 + 9 * DAY_MS}`)
     // The week of the new note, from the file
     const restarted = f.host()
-    restarted.store.settle([], t0 + 9 * day + WITHDRAWN_KEPT_MS - 1)
+    restarted.store.settle([], t0 + 9 * DAY_MS + WITHDRAWN_KEPT_MS - 1)
     expect(restarted.used.ids()).toEqual([idOf(1)])
-    restarted.store.settle([], t0 + 9 * day + WITHDRAWN_KEPT_MS)
+    restarted.store.settle([], t0 + 9 * DAY_MS + WITHDRAWN_KEPT_MS)
     expect(restarted.used.ids()).toEqual([])
     // A restart between the restore and the second withdrawal does not bring the first note back
     const g = folder()
     const first = g.host()
     first.hello(c(idOf(1), 'x'))
     first.store.settle([], t0)
-    first.store.settle(named, t0 + 3 * day)
+    first.store.settle(named, t0 + 3 * DAY_MS)
     const second = g.host()
     expect(second.used.records()).toEqual([{ id: idOf(1), verifier: verifierOf(idOf(1)), label: 'x', created: 1, replaced: false }])
-    second.store.settle([], t0 + 9 * day)
+    second.store.settle([], t0 + 9 * DAY_MS)
     expect(second.used.ids()).toEqual([idOf(1)])
   })
 
@@ -473,7 +472,7 @@ describe.each(['posix', 'windows'] as const)('the record of used full credential
     credentialsReport(f.serveState, () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }) }, h.used, undefined, (l) => settled.push(l))
     expect(settled).toEqual([])
     const named = JSON.stringify({ v: 2, key: 'k', full: [{ id: idOf(1), label: 'x', verifier: verifierOf(idOf(1)), created: 1 }] })
-    const report = credentialsReport(f.serveState, () => named, h.used, undefined, (l) => h.store.settle(l, Date.now() + 365 * 24 * 60 * 60 * 1000))
+    const report = credentialsReport(f.serveState, () => named, h.used, undefined, (l) => h.store.settle(l, Date.now() + 365 * DAY_MS))
     expect(report.usedIds).toEqual([idOf(1)])
     expect(f.os.files.readFileSync(f.file, 'utf8')).not.toContain('goneAt')
   })
@@ -525,32 +524,31 @@ describe.each(['posix', 'windows'] as const)('the record of used full credential
     const key = hubKey()
     const h = f.host()
     h.hello(k('aaaaaaaa', 'hub:a', key))
-    const day = 24 * 60 * 60 * 1000
     const t0 = Date.UTC(2026, 5, 1)
     const named = [{ id: 'aaaaaaaa', publicKey: key }]
     // Withdrawn at t0, then named again (a restored serve.json) three days after
     h.store.settle([], t0)
-    h.store.settle(named, t0 + 3 * day)
+    h.store.settle(named, t0 + 3 * DAY_MS)
     // Withdrawn again after the first note is older than a week: a new week, not the old one
-    h.store.settle([], t0 + 9 * day)
+    h.store.settle([], t0 + 9 * DAY_MS)
     expect(h.used.ids()).toEqual(['aaaaaaaa'])
     expect(h.used.gone([]).map((g) => g.publicKey)).toEqual([key])
-    expect(f.os.files.readFileSync(f.file, 'utf8')).toContain(`"goneAt":${t0 + 9 * day}`)
+    expect(f.os.files.readFileSync(f.file, 'utf8')).toContain(`"goneAt":${t0 + 9 * DAY_MS}`)
     // The week of the new note, from the file
     const restarted = f.host()
-    restarted.store.settle([], t0 + 9 * day + WITHDRAWN_KEPT_MS - 1)
+    restarted.store.settle([], t0 + 9 * DAY_MS + WITHDRAWN_KEPT_MS - 1)
     expect(restarted.used.ids()).toEqual(['aaaaaaaa'])
-    restarted.store.settle([], t0 + 9 * day + WITHDRAWN_KEPT_MS)
+    restarted.store.settle([], t0 + 9 * DAY_MS + WITHDRAWN_KEPT_MS)
     expect(restarted.used.ids()).toEqual([])
     // A restart between the restore and the second withdrawal does not bring the first note back
     const g = folder()
     const first = g.host()
     first.hello(k('aaaaaaaa', 'hub:a', key))
     first.store.settle([], t0)
-    first.store.settle(named, t0 + 3 * day)
+    first.store.settle(named, t0 + 3 * DAY_MS)
     const second = g.host()
     expect(second.used.records()).toEqual([{ id: 'aaaaaaaa', publicKey: key, label: 'hub:a', created: 1, replaced: false }])
-    second.store.settle([], t0 + 9 * day)
+    second.store.settle([], t0 + 9 * DAY_MS)
     expect(second.used.ids()).toEqual(['aaaaaaaa'])
   })
 

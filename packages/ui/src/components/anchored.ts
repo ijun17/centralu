@@ -16,7 +16,8 @@ const GAP = 4
 /** Off the window's edge: flush against it reads as cut off */
 export const EDGE = 8
 
-export type Placement = { top: number; left: number; maxHeight: number }
+/** `above`: it opened above its anchor, flipped or as asked */
+export type Placement = { top: number; left: number; maxHeight: number; above: boolean }
 
 type Box = { top: number; bottom: number; left: number; right?: number }
 type Options = {
@@ -47,7 +48,7 @@ export function placeUnder(
   const top = above ? anchor.top - gap - Math.min(size.height, roomAbove) : anchor.bottom + gap
   const from = align === 'right' ? (anchor.right ?? anchor.left) - size.width : anchor.left
   const left = Math.max(EDGE, Math.min(from, win.width - EDGE - size.width))
-  return { top, left, maxHeight }
+  return { top, left, maxHeight, above }
 }
 
 /** A menu opened at a point (a right-click): its corner at the point, no gap, otherwise `placeUnder`'s rules */
@@ -63,7 +64,7 @@ export function placeAt(
 export type Anchor = RefObject<Element | null> | Element | null | { x: number; y: number }
 
 const isPoint = (a: Anchor): a is { x: number; y: number } => a !== null && 'x' in a && 'y' in a
-const elementOf = (a: Anchor): Element | null => (a === null || isPoint(a) ? null : 'current' in a ? a.current : a)
+export const elementOf = (a: Anchor): Element | null => (a === null || isPoint(a) ? null : 'current' in a ? a.current : a)
 
 /**
  * `placeUnder` (`placeAt` for a point) for a mounted popover, measured before paint; null until then: hide the popover
@@ -107,7 +108,7 @@ export function useAnchoredPlacement(
         next = placeUnder(box, size, win, { align, side })
       }
       // Same numbers, same object: a ResizeObserver callback that set a new one each time would re-render for nothing
-      setPlacement((p) => (p && p.top === next.top && p.left === next.left && p.maxHeight === next.maxHeight ? p : next))
+      setPlacement((p) => (p && p.top === next.top && p.left === next.left && p.maxHeight === next.maxHeight && p.above === next.above ? p : next))
     }
     place()
     window.addEventListener('scroll', place, true)

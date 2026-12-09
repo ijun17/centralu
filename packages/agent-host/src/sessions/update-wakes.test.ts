@@ -3,14 +3,14 @@ import { SESSION_TEXTS } from '../tools/session-texts.js'
 import type { AdapterCapabilities, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, ExternalSessionSummary, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { recordUpdateCut, type UpdateResumeFolder } from '../lifecycle/update-resume.js'
-import { memoryUpdateFolder } from '../lifecycle/update-resume.test-helpers.js'
+import { memoryUpdateFolder, recordUpdateCut, updateNote, type UpdateResumeFolder } from '../updates/updates.test-helpers.js'
 import { createRpcHandler } from '../rpc.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { TurnContinue, UPDATE_SLOT_MS, UPDATE_WAKES_AT_ONCE } from './turn-continue.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
+import { SessionTable } from './session-core.js'
 
 /**
  * The sessions an update's stop left wake a few at a time (#1913): with forty sessions all forty woke together, each one's first request
@@ -81,7 +81,7 @@ const dir = (prefix: string) => {
   dirs.push(d)
   return d
 }
-const hosts: HostSessionManager[] = []
+const hosts: TestHost[] = []
 afterEach(async () => {
   for (const m of hosts.splice(0)) await m.tenure.disposeAll()
   for (const d of dirs.splice(0)) await removeTree(d)
@@ -91,9 +91,9 @@ function host(store: Store, folder: UpdateResumeFolder) {
   const adapter = new Adapter()
   const events: NormalizedEvent[] = []
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: dir('wakes-data-'), updateResume: folder })
+  const mgr = testHost(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: dir('wakes-data-'), updateResume: folder })
   hosts.push(mgr)
-  const session = (id: string) => mgr.listSessions().find((s) => s.id === id)!
+  const session = (id: string) => mgr.table.listSessions().find((s) => s.id === id)!
   return { mgr, adapter, events, session, rpc: createRpcHandler(mgr, adapters) }
 }
 
@@ -131,12 +131,15 @@ function engine(n: number) {
   const sent: string[] = []
   const steps: string[] = []
   const engine = new TurnContinue({
-    texts: SESSION_TEXTS, meta, leaving: () => false, compactTurn: () => false, running: () => true, settings: () => ({ network: true, limit: true }), reachable: async () => true,
+    updates: { updateNote },
+    texts: SESSION_TEXTS, meta, writeSession: new SessionTable().writeSession, leaving: () => false, compactTurn: () => false, running: () => true, settings: () => ({ network: true, limit: true }), reachable: async () => true,
     note: () => {}, changed: () => {}, updateStep: (c, step) => void steps.push(`${c.sessionId}:${step}`),
-    send: async (id, _note, gate) => {
+    deliverMail: async (id, _input, o) => {
       sent.push(id)
-      if (gate.live()) gate.handed()
+      o?.atRest()
     },
+    leavingForUpdate: () => false,
+    notAtRest: () => false,
   })
   const ids = Array.from({ length: n }, (_, i) => `s${i}`)
   for (const id of ids) meta.set(id, { id, state: 'idle' } as SessionInfo)

@@ -8,7 +8,7 @@ import type { MachinesPort } from './machines.js'
 import type { MailPort } from './mail.js'
 import type { HostRequestsPort } from './host-requests.js'
 import type { PreferencesPort, ThemesPort, WorkspacePort } from './preferences.js'
-import type { ProjectConsentsPort, ProjectPort } from './projects.js'
+import type { ProjectPort } from './projects.js'
 import type { PlatformCapabilities, SystemPort } from './system.js'
 import type { CommandRunPort, TerminalPort } from './terminal.js'
 
@@ -38,7 +38,6 @@ export interface Platform {
   fs: FsPort
   search: SearchPort
   rules: ApprovalRulesPort
-  consents: ProjectConsentsPort
   trash: TrashPort
   workspace: WorkspacePort
   prefs: PreferencesPort

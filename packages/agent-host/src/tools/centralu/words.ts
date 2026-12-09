@@ -1,9 +1,10 @@
-import type { ProposalRefused } from '../../adapters/contract.js'
-import type { ToolOutput } from '../../apps/contract.js'
-import type { LookupTexts, Projects } from '../../sessions/app-lookup.js'
-import { shown } from '../../place-labels.js'
-import { call } from '../../call-shape.js'
-import { shortId } from '../../session-ref.js'
+import type { ProposalRefused } from '../../sessions/assistant/port.js'
+import type { ToolOutput } from '../../adapters/contract/tool-contract.js'
+import type { LookupTexts } from '../../apps/port.js'
+import type { Projects } from '../../projects/port.js'
+import { shown } from '../../kernel/place-labels.js'
+import { call } from '../../kernel/call-shape.js'
+import { shortId } from '../../kernel/session-ref.js'
 
 /** What a command answers on a host with no window to call */
 export const NO_WINDOW = 'This host has no window calls to make.'
@@ -29,7 +30,7 @@ export function awayLine(all: Projects, what: string): string[] {
   return all.away.length ? [`Not listed: ${what} on ${all.away.map(shown).join(', ')}, which ${all.away.length === 1 ? 'is' : 'are'} not connected just now.`] : []
 }
 
-/** How the trust, app upkeep and housekeeping commands refuse a project or app their words do not name (sessions/app-lookup.ts) */
+/** How the trust, app upkeep and housekeeping commands refuse a project or app their words do not name (apps/app-lookup.ts) */
 export const LOOKUP_TEXTS: LookupTexts = {
   noProjectArg: 'Give project: its name or id, from list_projects.',
   projectsCalled: (want, places) => `${places.length} projects are called ${shown(want)}: ${places.join(', ')}. Give its id.`,

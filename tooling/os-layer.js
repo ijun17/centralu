@@ -69,7 +69,7 @@ export const OS_LAYER = [
   // One variable of another process's environment, and only that one: the leftover finder's owner mark (#1898)
   'packages/agent-host/src/os/process-env.ts',
   // The terminal's and the Run button's shell
-  'packages/agent-host/src/dev-services/terminal.ts',
+  'packages/agent-host/src/terminal/terminal.ts',
   // How Claude Code is started on Windows (#353)
   'packages/agent-host/src/adapters/claude/exe-link.ts',
   // A program Centralu installs and runs from its own folder (#59, Google's Antigravity agent): which build this machine
@@ -77,7 +77,7 @@ export const OS_LAYER = [
   // helper where the OS can run one, and the person's browser
   'packages/agent-host/src/adapters/antigravity/agent-files.ts',
   // A new project's folder (#515): the Desktop (Windows' known folder, XDG, ~/Desktop) and each OS's path rules
-  'packages/agent-host/src/dev-services/project-folder.ts',
+  'packages/agent-host/src/projects/project-folder.ts',
   // The e2e lock (#1632): when another process started, and whether it is still the one that took the lock
   'tooling/e2e-lock.ts',
   // The npm launcher's platform layer
@@ -104,9 +104,10 @@ export const PLATFORM_MODULES = [
   // The npm launcher's entry: installing and opening the app is a different job on each OS, and its checks name the OS
   // that job is for
   'packaging/npm/centralu/bin/centralu.mjs',
-  // The links mostly compare a linked machine's platform ('win32-x64'), read from that machine: data, not this host's
-  // OS. This host's own are `tunnel.ts`'s code page and the fake host the links tests write as a program
-  'packages/agent-host/src/links/**',
+  // The tunnel reads this Windows host's ANSI code page to decode what a failed ssh prints (`ansiText`)
+  'packages/agent-host/src/links/tunnel.ts',
+  // The installer the hub runs on a linked machine over ssh: there it asks which OS it is on
+  'packages/agent-host/src/machines/remote-install.mjs',
 ]
 
 /**

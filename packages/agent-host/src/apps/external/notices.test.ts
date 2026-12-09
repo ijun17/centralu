@@ -5,7 +5,8 @@ import { memoryCapabilityBook } from './capabilities.js'
 import { BrokerDesk, type DeskApps } from './desk.js'
 import type { AppManifest } from './manifest.js'
 import { ExternalApps, resultText, type AppCaller, type AppRef } from './runtime.js'
-import { appTemplateDir, scaffoldApp } from './scaffold.js'
+import { appTemplateDir } from './discovery.js'
+import { scaffoldApp } from './app-template.test-helpers.js'
 import { fakeBrokerHost, memoryLedger, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -13,7 +14,7 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
  * An app's notice into a session that called it (#1161 item 1): with `uses.notices` declared, a call a session started
  * carries that session's address, and the app posts there later from a timer, with no call in progress. Exercised with
  * an app expanded from the template (the helper, the broker, the desk and the address are the product's own); the
- * session side is a recording `appNotice`, and the manager's half, mail that needs no reply, has its own test (sessions/app-mail.test.ts).
+ * session side is a recording `appNotice`, and the sessions module's half, mail that needs no reply, has its own test (sessions/app-mail.test.ts).
  */
 
 let root = ''

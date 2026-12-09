@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3'
 import { Store } from './store.js'
 import { MailConflict, MailTargetMissing, type MailFacts, type MailRow, type MailboxRecords, type NewMail, type NewRecipient } from './store/mailbox.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 const NOW = 1_800_000_000_000
-const DAY = 24 * 60 * 60 * 1000
 const A = 'session:h1/a'
 const B = 'session:h1/b'
 const C = 'session:h1/c'
@@ -304,7 +304,7 @@ describe('handoff and trash', () => {
 describe('retention (§6.4)', () => {
   it('sweep keeps what waits and drops the settled after 30 days', () => {
     const { box, send } = world()
-    const at = NOW - 40 * DAY
+    const at = NOW - 40 * DAY_MS
     const delivered = (id: string, who: string) => {
       box.markDelivered(who, [id], at, 1)
       box.markRead(who, [id], at)
@@ -318,10 +318,10 @@ describe('retention (§6.4)', () => {
     const held = send({ sender: A, createdAt: at }, to(B, { held: 'policy' }))
     const released = delivered(send({ sender: A, needsReply: true, createdAt: at }, B), B)
     box.markReleased(released, B, at, 'waited')
-    const recent = delivered(send({ sender: A, createdAt: NOW - DAY }, B), B)
-    const readNotice = delivered(send({ sender: 'centralu', kind: 'notice', createdAt: NOW - 20 * DAY }, B), B)
-    const unreadNotice = send({ sender: 'centralu', kind: 'notice', createdAt: NOW - 20 * DAY }, to(B, { deliveredAt: NOW - 20 * DAY }))
-    const ancient = send({ sender: A, needsReply: true, createdAt: NOW - 181 * DAY }, B)
+    const recent = delivered(send({ sender: A, createdAt: NOW - DAY_MS }, B), B)
+    const readNotice = delivered(send({ sender: 'centralu', kind: 'notice', createdAt: NOW - 20 * DAY_MS }, B), B)
+    const unreadNotice = send({ sender: 'centralu', kind: 'notice', createdAt: NOW - 20 * DAY_MS }, to(B, { deliveredAt: NOW - 20 * DAY_MS }))
+    const ancient = send({ sender: A, needsReply: true, createdAt: NOW - 181 * DAY_MS }, B)
 
     expect(box.sweep(NOW, { batch: 2 })).toEqual({ messages: 5 })
     const kept = (id: string) => box.message(id) !== undefined

@@ -12,11 +12,11 @@
  *                Passes when no agent_start card stood in the parent; a child opened in the same project marked `askedBy`
  *                the parent, on the tool asked for, with the parent's preset; the file exists; and the parent's final
  *                answer carries the number that is in the file.
- *   app-access   #371 part A: does a session find a shared app in another project and use one of its tools? The unit
- *                tests pin the rules (sharing, consent per pair); whether a model, asked in plain words, finds the app
- *                with `app find` and calls its tool with `app call` in the same turn can only be known here. The second
- *                scratch project has a project app (the runtime's test fixture in its `attach` mode: `peek` reads a
- *                number, `poke` sets it), shared by the person; the consent card is answered "always".
+ *   app-access   #371 part A: does a session find an app in another project and use one of its tools? The unit
+ *                tests pin the rules (which apps of other projects a session reaches); whether a model, asked in plain
+ *                words, finds the app with `app find` and calls its tool with `app call` in the same turn can only be
+ *                known here. The second scratch project is an app at its root (the runtime's test fixture in its
+ *                `attach` mode: `peek` reads a number, `poke` sets it), which the session reaches with no card.
  *                TRIALS=5 repeats the asking turn in fresh sessions, to count how often the model finds the tools.
  *   reader       #320: does an ordinary session find and read its project's sessions, and does the project boundary
  *                hold? Three haiku turns seed two projects; the fourth asks about its project. Passes when it calls
@@ -151,24 +151,18 @@ async function appAccess() {
   const FIXTURE = fileURLToPath(new URL('../src/apps/external/test-fixtures/app.mjs', import.meta.url))
   const log = logger('app-access')
   const root = scratch('cc-app-access-smoke-')
-  const cards = []
-  const c = await open(root, (e) => {
-    // The person's answer to the consent card: always, for this pair
-    if (e.type === 'approval_request' && e.detail?.kind === 'project_access') {
-      cards.push(`${e.detail.from.name} → ${e.detail.to.name}: ${e.detail.text}`)
-      void c.call('agents.respondApproval', { sessionId: e.sessionId, requestId: e.requestId, decision: 'always' })
-    }
-  })
+  const c = await open(root)
 
-  /** A fresh pair of scratch folders, the second holding the counter app, registered as trusted projects with the app shared — one pair per trial, so no trial reads another's session */
+  /**
+   * A fresh pair of scratch folders registered as trusted projects, the second being the counter app (its root app, which
+   * another project's session reaches with no card) — one pair per trial, so no trial reads another's session
+   */
   async function pair() {
     const here = mkdtempSync(join(root, 'website-'))
     const there = mkdtempSync(join(root, 'ops-'))
     for (const d of [here, there]) writeFileSync(join(d, 'README.md'), '# scratch\n')
-    const appDir = join(there, '.centralu', 'apps', 'counter')
-    mkdirSync(appDir, { recursive: true })
     writeFileSync(
-      join(appDir, 'centralu.app.json'),
+      join(there, 'centralu.app.json'),
       JSON.stringify({
         manifestVersion: 1,
         id: 'counter',
@@ -181,8 +175,7 @@ async function appAccess() {
     const pHere = await c.call('projects.add', { path: here })
     const pThere = await c.call('projects.add', { path: there })
     for (const p of [pHere, pThere]) await c.call('projects.setTrusted', { projectId: p.id, trusted: true })
-    await c.call('apps.setShared', { appId: 'counter', projectId: pThere.id, shared: true })
-    log('projects', pHere.name, '→', pThere.name, '· shared app counter')
+    log('projects', pHere.name, '→', pThere.name, '· root app counter')
     return { here, pHere, pThere }
   }
 
@@ -201,7 +194,7 @@ async function appAccess() {
   for (let i = 1; i <= TRIALS; i++) {
     const { here, pHere, pThere } = await pair()
     const s = await c.call('agents.createSession', { projectId: pHere.id, cwd: here, tool: TOOL, ...(TOOL === 'claude' ? { model: 'haiku' } : {}), permissionPreset: 'auto' })
-    const asked = await c.turn(s.id, 'One of my other Centralu projects shares a counter app. Use it to set the shared number to 7. Tell me what you did.')
+    const asked = await c.turn(s.id, 'One of my other Centralu projects is a counter app. Use it to set the shared number to 7. Tell me what you did.')
     const calls = tools(asked)
     console.log(`\n── Trial ${i}: tool calls ──\n` + (calls.join('\n') || '(none)'))
     console.log('── What it said ──\n' + said(asked).trim().slice(0, 600))
@@ -214,10 +207,9 @@ async function appAccess() {
       ])
     )
       passed++
-    // The next trial's search should find only its own pair's app
-    await c.call('apps.setShared', { appId: 'counter', projectId: pThere.id, shared: false })
+    // The next trial's search should find only its own pair's app: an untrusted project's app attaches nowhere
+    await c.call('projects.setTrusted', { projectId: pThere.id, trusted: false })
   }
-  console.log(`\nConsent cards answered: ${cards.length}${cards.length ? `\n  ${cards.join('\n  ')}` : ''}`)
   await finish(c, root)
   console.log(`\n${passed}/${TRIALS} trials passed`)
   return passed === TRIALS

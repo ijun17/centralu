@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * The model a Codex session runs is the model Centralu shows for it (#1369).
@@ -51,7 +52,7 @@ beforeEach(() => {
 
 async function open(over: { model?: string; effort?: string; resumeExternalId?: string }) {
   const events: NormalizedEvent[] = []
-  const handle = await new CodexAdapter().createSession(
+  const handle = await new CodexAdapter({ git: NO_GIT }).createSession(
     { sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', ...over },
     (e) => events.push(e),
   )
@@ -95,7 +96,7 @@ describe('what the screen shows is what runs', () => {
 
   it("a session with no recorded model hands the host the thread's model and effort, and its turns ask for them", async () => {
     const { handle, events } = await open({ resumeExternalId: 'ext-1' })
-    // Not an event: the host cannot record one before it has registered the handle (sessions/opened-settings.ts)
+    // Not an event: the host cannot record one before it has registered the handle (preferences/opened-settings.ts)
     expect(settingsEvents(events)).toEqual([])
     expect(handle.takeOpenedSettings?.()).toEqual({ model: 'gpt-5.5', effort: 'medium' })
     expect(handle.takeOpenedSettings?.()).toBeNull()
@@ -133,7 +134,7 @@ describe('what the screen shows is what runs', () => {
     let release = () => {}
     state.gate = new Promise<void>((resolve) => (release = resolve))
     const events: NormalizedEvent[] = []
-    const session = new CodexSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'ext-1' }, (e) => events.push(e))
+    const session = new CodexSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', resumeExternalId: 'ext-1' }, (e) => events.push(e), NO_GIT)
     expect(session.takeOpenedSettings()).toBeNull()
     release()
     await session.ready

@@ -1,4 +1,4 @@
-import { tryParseJson } from '../json-value.js'
+import { tryParseJson } from '../kernel/json-value.js'
 
 /**
  * What the host's launcher hands it in the environment (lessons ST16), read once and taken out. They come as variables, never

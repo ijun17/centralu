@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { INTERNAL_DRAG_MIME } from '../files/dragPath.js'
+import { INTERNAL_DRAG_MIME, PATH_MIME } from '../files/dragPath.js'
 import { appReachNotice } from './appReachNotice.js'
-import { droppedPiece, droppedText, insertAtCaret, isOutsideLink, isTextDrag, markdownLink } from './dragLink.js'
+import { composerTakes, droppedPiece, droppedText, insertAtCaret, isOutsideLink, isTextDrag, markdownLink, paneTakes } from './dragLink.js'
 
 const ISSUE = 'https://github.com/ijun17/centralu/issues/306'
 
@@ -75,6 +75,20 @@ describe('which drags the composer and the pane take', () => {
   })
 })
 
+describe('what a reply box takes (ComposerMode "reply"): a mail carries no file, and a path’s @ mention is a session’s', () => {
+  it('its card takes text and links, and no OS file or tree path, which the session’s composer takes', () => {
+    for (const types of [['text/plain'], ['text/uri-list', 'text/plain']]) expect([composerTakes(types, true), composerTakes(types, false)]).toEqual([true, true])
+    for (const types of [['Files'], [PATH_MIME, 'text/plain']]) expect([composerTakes(types, true), composerTakes(types, false)]).toEqual([false, true])
+  })
+
+  it('its pane takes a link from outside the window, and no file', () => {
+    expect([paneTakes(['text/uri-list', 'text/plain'], true), paneTakes(['text/uri-list', 'text/plain'], false)]).toEqual([true, true])
+    for (const types of [['Files'], [PATH_MIME, 'text/plain']]) expect([paneTakes(types, true), paneTakes(types, false)]).toEqual([false, true])
+    // A selection dragged inside the window lands on the card only, in either mode
+    expect([paneTakes(['text/plain'], true), paneTakes(['text/plain'], false)]).toEqual([false, false])
+  })
+})
+
 describe('the line under a link from an app the session cannot reach', () => {
   it('names the app and says what would fix it, for each reason', () => {
     const say = (r: Parameters<typeof appReachNotice>[0], project: string | null = 'alpha') => appReachNotice(r, 'Project board', project)
@@ -84,7 +98,7 @@ describe('the line under a link from an app the session cannot reach', () => {
     expect(say({ reachable: false, reason: 'other-project' }, null)).toMatch(/one of your apps, which only the Assistant can use/)
     expect(say({ reachable: false, reason: 'untrusted' })).toMatch(/alpha is not trusted\. Trust the project/)
     expect(say({ reachable: false, reason: 'app-unusable', status: 'failed' })).toMatch(/Restart it from its view/)
-    expect(say({ reachable: false, reason: 'app-unusable', status: 'unconfirmed' })).toMatch(/not turned on yet/)
+    expect(say({ reachable: false, reason: 'app-unusable', status: 'unconfirmed' })).toMatch(/: the app is not turned on yet\.$/)
     expect(say({ reachable: false, reason: 'app-unusable', status: 'off' })).toBe(
       "This session can't use Project board's tools: the app is turned off on its computer. Turn it on in Settings → Apps.",
     )

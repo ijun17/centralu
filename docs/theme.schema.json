@@ -359,11 +359,6 @@
           "maxLength": 400,
           "description": "Shadows: Pinned question. A CSS box-shadow"
         },
-        "shadow-dock": {
-          "type": "string",
-          "maxLength": 400,
-          "description": "Shadows: Folded composer. A CSS box-shadow"
-        },
         "shadow-dock-raised": {
           "type": "string",
           "maxLength": 400,
@@ -396,6 +391,10 @@
           "description": "Retired: Centralu no longer uses this token and ignores it."
         },
         "activity-5": {
+          "type": "string",
+          "description": "Retired: Centralu no longer uses this token and ignores it."
+        },
+        "shadow-dock": {
           "type": "string",
           "description": "Retired: Centralu no longer uses this token and ignores it."
         }

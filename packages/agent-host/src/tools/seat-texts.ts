@@ -1,20 +1,10 @@
-import type { SeatTexts } from '../sessions/assistant-seat.js'
-import type { LocalPortsTexts } from '../sessions/local-ports.js'
-import type { MailSessionTexts } from '../sessions/mail-sessions.js'
-import type { UpdatesAskedTexts } from '../sessions/updates-asked.js'
-import { questionWithdrawn } from '../tool-answers.js'
-import { NO_MACHINE_LINKED, noMachineCalled } from './centralu/words.js'
-import { CALLER_GONE, nothingWas } from './project-texts.js'
+import type { LocalPortsTexts } from '../sessions/port.js'
+import type { MailSessionTexts } from '../mail/port.js'
+import type { UpdatesAskedTexts } from '../updates/port.js'
+import { questionWithdrawn } from '../kernel/tool-answers.js'
+import { CALLER_GONE } from './project-texts.js'
 
-/* What the Assistant's seat, the update commands, a task's mail and the session ports tell an agent, worded from the facts they pass */
-
-export const SEAT_TEXTS: SeatTexts = {
-  noMachineLinked: (nothing) => nothingWas(nothing, `${NO_MACHINE_LINKED}; leave machine out`),
-  noMachineNamed: (named, nothing) => nothingWas(nothing, `${noMachineCalled(named)}, and leaving machine out means this computer`),
-  ownSettings: 'The person changes its own settings',
-  noSuchSession: (id) => `No such session: ${id}`,
-  appMadeHere: 'an app is made in a project of this computer.',
-}
+/* What the update commands, a task's mail and the session ports tell an agent, worded from the facts they pass */
 
 export const UPDATES_ASKED_TEXTS: UpdatesAskedTexts = {
   updatesUnavailable: 'Update checks are unavailable',
@@ -35,4 +25,6 @@ export const LOCAL_PORTS_TEXTS: LocalPortsTexts = {
   notStopped: 'it could not be stopped.',
   notRunningHere: 'it is not running here.',
   callerGoneLower: 'this session is gone.',
+  ownSettings: 'The person changes its own settings',
+  noSuchSession: (id) => `No such session: ${id}`,
 }

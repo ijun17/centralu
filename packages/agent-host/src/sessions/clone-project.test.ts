@@ -9,10 +9,10 @@ import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
-import { centraluOutcome } from './assistant-commands.test-helpers.js'
+import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
 /**
  * Cloning a repository as a new project (#515), end to end with the machine's real git: a local bare repository is
@@ -97,7 +97,7 @@ afterAll(async () => {
 let centralu: string
 let store: Store
 let events: NormalizedEvent[]
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: (method: string, params: unknown) => Promise<unknown>
 
 beforeEach(() => {
@@ -105,8 +105,8 @@ beforeEach(() => {
   store = new Store()
   events = []
   const agents = new Map<ToolName, CrossAdapter>([['claude', new CrossAdapter('claude')]]) as unknown as Map<ToolName, AgentAdapter>
-  mgr = new HostSessionManager(store, agents, (e) => events.push(e))
-  mgr.projectCreation.useProjectsHome(() => centralu)
+  mgr = testHost(store, agents, (e) => events.push(e))
+  mgr.projects.creation.home.set(() => centralu)
   const handler = createRpcHandler(mgr, agents)
   rpc = (method, params) => handler(method, params)
 })
@@ -178,10 +178,10 @@ describe('projects.create with a git source', () => {
 
 describe('create_project with git (the Assistant)', () => {
   it('the card names the repository and where it goes; the clone runs only after Create, said in the conversation', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { git: `${base}/game.git`, branch: 'dev' } })
-    await eventually(() => mgr.listSessions().find((s) => s.id === orc.id)?.pendingApproval?.detail.kind === 'project_create')
-    const pending = mgr.listSessions().find((s) => s.id === orc.id)!.pendingApproval!
+    await eventually(() => mgr.table.listSessions().find((s) => s.id === orc.id)?.pendingApproval?.detail.kind === 'project_create')
+    const pending = mgr.table.listSessions().find((s) => s.id === orc.id)!.pendingApproval!
     expect(pending.detail).toEqual({ kind: 'project_create', name: 'game', path: join(centralu, 'game'), source: { git: `${base}/game.git`, branch: 'dev' } })
     expect(readdirSync(centralu)).toEqual([])
 
@@ -246,3 +246,5 @@ jcAEozu4ULvnujp9eeIbthSpHDBpvW1MgKR3LHmg76IK1f41rPOOJVStGMG18ybu
 kQBJbs6lmHr0mZ8sSNpMPQd/50w4Md/b8dd+23Jo+tfGc2w/lRTLEk8FN/hA/Wfj
 MbRqlWZwayhU6gjovkrdPtY=
 -----END PRIVATE KEY-----\n`
+
+answersGolden(() => mgr, './clone-project.answers.golden.txt')

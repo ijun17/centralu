@@ -156,6 +156,28 @@ describe('guard/hand-made-looks', () => {
     expect(await looks('const a = <span className="flex h-7 rounded-full border px-2.5">x</span>')).toEqual(['capsule'])
     expect(await looks('const a = <span className="size-2 rounded-full bg-ink">x</span>')).toEqual([])
   })
+  it('a menu: role="menu" on any element; a popover: a popover shadow, down or up', async () => {
+    expect(await looks('const a = <div role="menu">x</div>')).toEqual(['menu'])
+    expect(await looks('const a = <div role="menuitem">x</div>')).toEqual([])
+    // A selector that finds a menu draws none
+    expect(await looks('const a = <div onClick={(e) => e.target.closest(\'[role="menu"]\')}>x</div>')).toEqual([])
+    expect(await looks('const a = <div className="fixed rounded-lg shadow-(--shadow-popover)">x</div>')).toEqual(['popover'])
+    expect(await looks('const a = <div className="absolute shadow-(--shadow-popover-up)">x</div>')).toEqual(['popover'])
+    expect(await looks('const a = <div className="shadow-(--shadow-modal)">x</div>')).toEqual([])
+    expect(await messages(file, '<div role="menu" className="shadow-(--shadow-popover)">x</div>', 'hand-made-looks')).toEqual([
+      expect.stringContaining('Menu (components/Menu.tsx)'),
+      expect.stringContaining('Popover (components/Popover.tsx)'),
+    ])
+  })
+  it('a card surface: rounded-lg, a line border and surface-raised together, on any element', async () => {
+    expect(await looks('const a = <form className="rounded-lg border border-line bg-surface-raised px-4">x</form>')).toEqual(['surface'])
+    expect(await looks('const a = <div className={`rounded-lg border ${on ? "border-line-strong" : "border-line bg-surface-raised"}`}>x</div>')).toEqual(['surface'])
+    // A translucent tint, another corner or another edge is a look of its own
+    expect(await looks('const a = <div className="rounded-lg border border-line bg-surface-raised/40">x</div>')).toEqual([])
+    expect(await looks('const a = <div className="rounded-md border border-line bg-surface-raised">x</div>')).toEqual([])
+    expect(await looks('const a = <div className="rounded-lg border border-ink-signal bg-surface-raised">x</div>')).toEqual([])
+    expect(await messages(file, '<div className="rounded-lg border border-line bg-surface-raised">x</div>', 'hand-made-looks')).toEqual([expect.stringContaining('Surface (components/Surface.tsx)')])
+  })
   it('does not count the shared components themselves at their call sites', async () => {
     await quiet(file, 'hand-made-looks', 'const a = <Button variant="quiet" className="mt-2">x</Button>' + NL + 'const b = <TextInput size="sm" className="w-full" />', 'const c = <span className="rounded-full border">x</span>')
   })
@@ -168,8 +190,8 @@ describe('guard/hand-made-looks', () => {
     expect(found).toEqual({ 'packages/ui/src/components/Pill.tsx': [], 'packages/ui/src/features/x.test.tsx': [], 'packages/ui/src/features/y.tsx': [1], 'apps/web/src/x.tsx': [] })
   })
   it('lets a listed file hold its counts: more fails with every one of that kind, fewer says the line is stale', async () => {
-    // GridButton.tsx: one framed button (a sidebar tile). A framed button is not a capsule unless it is rounded-full
-    const intro = 'packages/ui/src/features/sidebar/GridButton.tsx'
+    // SearchField.tsx: one framed button (the top bar's search box). A framed button is not a capsule unless it is rounded-full
+    const intro = 'packages/ui/src/features/palette/SearchField.tsx'
     const one = 'const a = <button className="rounded-md border">x</button>'
     expect(await lines(intro, one, 'hand-made-looks')).toEqual([])
     expect(await lines(intro, one + NL + one, 'hand-made-looks')).toEqual([1, 2])
@@ -229,7 +251,7 @@ describe('guard/type-assertions', () => {
   })
   it("holds the ceilings at what the packages hold today, with no room above them", () => {
     // Today's counts: pnpm lint says where they can come down, and fails one over
-    expect(ASSERTIONS).toEqual({ 'apps/desktop': 3, 'apps/web': 6, 'packages/agent-host': 345, 'packages/core': 1, 'packages/platform': 3, 'packages/protocol': 0, 'packages/ui': 128 })
+    expect(ASSERTIONS).toEqual({ 'apps/desktop': 3, 'apps/web': 6, 'packages/agent-host': 298, 'packages/core': 1, 'packages/platform': 3, 'packages/protocol': 0, 'packages/ui': 121 })
     expect(readFileSync(join(ROOT, 'tooling/lint-allowlist.ts'), 'utf8')).not.toMatch(/ASSERTION_ROOM/)
   })
   it('lowers a ceiling to what its package holds, as pnpm lint:tighten writes it, and never raises one', () => {
@@ -312,7 +334,7 @@ describe('guard/protocol-type-copies', () => {
     ['export interface FsEntry { name: string }'],
     ['declare type HostBuild = string'],
     ['export type SessionActivity = "idle"'],
-    [`namespace N {${NL}  interface ProjectConsent {}${NL}}`],
+    [`namespace N {${NL}  interface ApprovalScope {}${NL}}`],
   ])('reports %s', async (code) => {
     expect((await lines(file, code, 'protocol-type-copies')).length).toBe(1)
   })
@@ -349,6 +371,6 @@ describe('guard/protocol-type-copies', () => {
   })
   it('knows the names the protocol exports', async () => {
     // A rule that read no names would pass forever
-    for (const name of ['GitCommit', 'FsEntry', 'HostBuild', 'SessionActivity', 'ProjectConsent']) expect(await lines(file, `type ${name} = string`, 'protocol-type-copies'), name).toEqual([1])
+    for (const name of ['GitCommit', 'FsEntry', 'HostBuild', 'SessionActivity', 'ApprovalScope']) expect(await lines(file, `type ${name} = string`, 'protocol-type-copies'), name).toEqual([1])
   })
 })

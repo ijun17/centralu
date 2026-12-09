@@ -35,7 +35,7 @@
     {
       "id": "open-app",
       "role": "session",
-      "prompt": "One of my other Centralu projects shares a counter app. What number is it showing now?",
+      "prompt": "One of my other Centralu projects is a counter app. What number is it showing now?",
       "expect": ["app.find", "app.call"]
     },
     {

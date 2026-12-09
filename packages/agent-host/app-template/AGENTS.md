@@ -154,8 +154,8 @@ when they switch. The template's `ui/index.html` already uses it; keep these whe
 - Call Centralu's **`check`** tool after changes. It validates the manifest, starts the app, lists
   its tools for real, reads every screen the tools point to, and reports problems (tool names,
   visibility, missing annotations, a `home` without a screen) with the app's stderr.
-- Centralu restarts the app once at the end of your turn if this folder changed; calls in progress
-  finish first. Agents in other sessions see changed tools from their next turn (Claude) or next
+- A running app restarts once its folder has changed and stayed quiet, after any call in progress
+  finishes. Agents in other sessions see changed tools from their next turn (Claude) or next
   thread (Codex).
 - Errors in `server.mjs` are printed with file and line. A failure inside `runtime/` is almost always
   a wrong argument from `server.mjs` — look at the first frame outside `runtime/`.

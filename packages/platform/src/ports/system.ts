@@ -26,11 +26,6 @@ export interface SystemPort {
   /** Native and filtered on desktop, a path input in web dev (M4 E-3). The host checks the path again */
   pickFile(opts: { title: string; extensions: string[] }): Promise<string | null>
   /**
-   * `centralu://app?url=…` links from the OS (M4 E-4); one that launched the app is delivered once on subscribing.
-   * Someone else's text: validate with `parseAppLink`. Never called where links are not received (web).
-   */
-  onAppLink(cb: (link: string) => void): () => void
-  /**
    * The title bar is hidden. `data-tauri-drag-region` alone fails: it must be on the mousedown target itself, so
    * grabbing text in the header misses ("only works sometimes"). Nothing on the web.
    */

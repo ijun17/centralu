@@ -5,13 +5,12 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts } from '../adapters/contract.js'
-import { storeRunLedger } from '../app-run-ledger.js'
-import { ExternalApps } from '../apps/external/runtime.js'
+import { storeRunLedger, ExternalApps } from '../apps/apps.test-helpers.js'
 import { PROJECT_APPS, plantApp, until } from '../apps/external/test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
-import { CapturingAdapter, FIXTURE_APP } from './session-apps.test-helpers.js'
+import { testHost, type TestHost } from '../test-host.js'
+import { CapturingAdapter, FIXTURE_APP } from '../apps/session-apps.test-helpers.js'
 
 /**
  * An MCP server a person approved becomes a headless app in the user folder (M4 A-7, decision 8). An approved server is not
@@ -30,12 +29,12 @@ let repo = ''
 let store: Store
 let rt: ExternalApps
 let adapter: CapturingAdapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 
-/** Connects the manager to the runtime — this is also the moment the legacy registry is migrated (the same seam as the host's main) */
+/** Connects the sessions module to the runtime — this is also the moment the legacy registry is migrated (the same seam as the host's main) */
 function connect(): void {
-  mgr.apps.useExternalApps(rt)
+  mgr.apps.attachRuntime(rt)
 }
 
 beforeEach(() => {
@@ -49,8 +48,8 @@ beforeEach(() => {
   store = new Store()
   adapter = new CapturingAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  mgr = new HostSessionManager(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
-  mgr.prLookup = async () => null
+  mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr.merges.prLookup = async () => null
   rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),
     dataRoot,
@@ -75,20 +74,19 @@ const attached = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server
 const live = (sessionId: string) => mgr.apps.sessionAppsHub()!.liveFor(sessionId)!
 
 /** The Assistant's propose_mcp_server, a command of its `centralu` tool */
-const propose = (orcId: string, args: Record<string, unknown>) => mgr.runCentraluTool(orcId, 'centralu', { action: 'propose_mcp_server', args })
+const propose = (orcId: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(orcId, 'centralu', { action: 'propose_mcp_server', args })
 
 async function proposeAndApprove(name: string, server = SERVER, why?: string) {
-  const orc = await mgr.assistant()
+  const orc = await mgr.assistantSlot.assistant()
   const r = await propose(orc.id, { name, ...server, ...(why ? { why } : {}) })
   expect(r.isError).toBeFalsy()
   return { orc, resolved: await mgr.assistantSlot.resolveMcpProposal(name, true) }
 }
 
-
 describe('an approved MCP server becomes a user-folder app (A-7)', () => {
   it('a proposal creates nothing; approval creates the app, which the Assistant reaches with no restart, and the tool is recorded going through the intermediary', async () => {
     connect()
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     await propose(orc.id, { name: 'echoer', ...SERVER, why: 'test server' })
     expect(mgr.assistantSlot.mcpProposals().map((p) => p.name)).toEqual(['echoer'])
     // Nothing exists yet at the proposal stage
@@ -117,7 +115,7 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
     // Calling that tool goes through the intermediary and is recorded with the caller (this Assistant). It writes, and the
     // Assistant's preset asks about a write: the host's card, which the person allows
     const call = live(orc.id).call('app-echoer', 'poke', { to: 3 })
-    const card = await until(() => mgr.sessionInfo(orc.id)?.pendingApproval, (p) => p !== undefined && p !== null)
+    const card = await until(() => mgr.table.sessionInfo(orc.id)?.pendingApproval, (p) => p !== undefined && p !== null)
     expect(card!.detail).toMatchObject({ kind: 'other', raw: 'echoer: poke {"to":3}', about: 'app_call' })
     // The card offers no "always": one sent anyway is read as allow, once, and nothing is remembered for the next call
     mgr.inputs.respondApproval(orc.id, card!.requestId, 'always')
@@ -125,7 +123,7 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
     expect(out.isError).toBeFalsy()
     expect(out.content).toEqual([{ type: 'text', text: 'poked 3' }])
     const again = live(orc.id).call('app-echoer', 'poke', { to: 4 })
-    const second = await until(() => mgr.sessionInfo(orc.id)?.pendingApproval, (p) => p !== undefined && p !== null && p.requestId !== card!.requestId)
+    const second = await until(() => mgr.table.sessionInfo(orc.id)?.pendingApproval, (p) => p !== undefined && p !== null && p.requestId !== card!.requestId)
     expect(second!.detail).toMatchObject({ kind: 'other', raw: 'echoer: poke {"to":4}', about: 'app_call' })
     mgr.inputs.respondApproval(orc.id, second!.requestId, 'deny')
     await again
@@ -136,7 +134,7 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
 
   it('a rejection only clears the proposal — no app, no restart', async () => {
     connect()
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     await propose(orc.id, { name: 'figma', command: 'npx', args: [] })
     const before = adapter.seen.length
     await mgr.assistantSlot.resolveMcpProposal('figma', false)
@@ -159,7 +157,7 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
 
   it('if a different app with the same id appeared while it was awaiting approval, it fails instead of overwriting, and the proposal stays', async () => {
     connect()
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     await propose(orc.id, { name: 'taken', command: 'npx', args: ['-y', 'x'] })
     plantApp(join(dataRoot, 'apps'), 'taken', { server: SERVER })
     const r = await mgr.assistantSlot.resolveMcpProposal('taken', true)
@@ -200,7 +198,7 @@ describe('migrates an approved server from the legacy registry (A-7)', () => {
     expect(JSON.parse(store.settings.appSetting(LEGACY_KEY)!)).toEqual([{ name: 'centralu', command: 'npx', args: ['-y', 'whatever'] }])
 
     // The Assistant receives the migrated app, and the legacy entry is loaded raw nowhere
-    await mgr.assistant()
+    await mgr.assistantSlot.assistant()
     expect(attached(adapter.last())).toEqual(['app-echoer'])
     expect(adapter.last()).not.toHaveProperty('extraMcpServers')
   })

@@ -7,7 +7,7 @@ Settings). This file is that path: what it gives, what holds it, and what it lea
 
 ## What it gives, and what it does not
 
-- **Attribution only.** A trusted socket's calls carry `RpcContext.trustedDev`, which `scriptAuthor` (`rpc.ts`) and the
+- **Attribution only.** A trusted socket's calls carry `RpcContext.trustedDev`, which `scriptAuthor` (`sessions/rpc.ts`) and the
   router's `SCRIPT_TEXT` check (`links/router.ts`) read: its text is the person's. Its rights stay the limited
   credential's (`transport/method-rights.ts`): the person's answers, mail, settings and the window's lists stay refused,
   and what cannot be undone still raises a card in the app's window.

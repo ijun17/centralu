@@ -1,7 +1,7 @@
 import { composingKey, letterOf } from '../../app/keys.js'
 import { isCovered, type CoveringLayers } from '../../store/layers.js'
 
-export type InboxKeyAction = 'down' | 'up' | 'open' | 'done' | 'allow' | 'deny' | 'choose' | 'close'
+export type InboxKeyAction = 'down' | 'up' | 'open' | 'done' | 'allow' | 'deny' | 'choose' | 'tab' | 'close'
 
 /**
  * What a key does in the open waiting list, which listens on the window: the whole rule, with the approval card's
@@ -12,14 +12,18 @@ export type InboxKeyAction = 'down' | 'up' | 'open' | 'done' | 'allow' | 'deny' 
  * - 1 to 6 press that choice on the cursor's card (#2229, up to six), with no modifier and no repeat.
  * - Enter on a focused button or link is that control's (#842 item 2, as `confirmKeyAction`): taking it would keep
  *   Done, Continue, Allow and Deny from pressing at all.
+ * - Tab and Shift+Tab stay in the open Inbox, also from a field (B17): into the pane at its text box, through the pane, then the
+ *   list, and round; the other keys are the field's while it has the keyboard.
  */
 export function inboxKeyAction(
   e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'> &
     Partial<Pick<KeyboardEvent, 'isComposing' | 'keyCode' | 'repeat'>>,
   ctx: { typing: boolean; covered: boolean; onButton?: boolean },
 ): InboxKeyAction | null {
-  if (ctx.covered || ctx.typing) return null
+  if (ctx.covered) return null
   if (composingKey({ key: e.key, isComposing: !!e.isComposing, keyCode: e.keyCode ?? 0 })) return null
+  if (e.key === 'Tab') return e.metaKey || e.ctrlKey || e.altKey ? null : 'tab'
+  if (ctx.typing) return null
   if (e.key === 'Escape') return 'close'
   if (e.metaKey || e.ctrlKey || e.altKey) return null
   if (e.key === 'ArrowDown') return 'down'

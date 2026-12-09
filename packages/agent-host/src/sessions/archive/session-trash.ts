@@ -1,0 +1,500 @@
+import type { SessionAppsHub } from '../../apps/port.js'
+import type { TurnWait } from '../turn-wait.js'
+import { plainQuoted } from '../../kernel/tool-answers.js'
+import { existsSync } from 'node:fs'
+import {
+  atRest,
+  type NormalizedEvent,
+  type StoredMessage,
+  type TrashedRun,
+  type SubagentStepsHeld,
+  type TrashedSession,
+  type TrashedSubagentSteps,
+  type ToolName,
+} from '@cc/protocol'
+import type { SessionHandle } from '../../adapters/contract.js'
+import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from './session-purge.js'
+import { attachmentBytes } from '../../dev-services/attachments.js'
+import { rpcError, Starred } from '../../kernel/rpc-error.js'
+import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.js'
+import type { TurnContinue } from '../turn-continue.js'
+import type { WakeRefused } from '../session-texts.js'
+import type { RunningConfig, SessionCore } from '../session-core.js'
+import type { SessionsModules } from '../other-modules.js'
+
+/**
+ * What the session archive reaches of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
+ * builds it with getters for its fields, so each is read when used, never kept.
+ */
+
+export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropHandle' | 'dropSession'> & {
+  readonly appsHub: SessionAppsHub | null
+  /** The children module's record of who owns a child's work (`ChildOwnership.forgetHandedOver`) */
+  readonly children: { forgetHandedOver(sessionId: string): void }
+  readonly emit: (e: NormalizedEvent) => void
+  forgetCommits: (sessionId: string) => void
+  /** What a session's handoff note takes on disk (`SessionHandoff.noteBytes`) */
+  handoffNoteBytes: (projectId: string, sessionId: string) => Promise<number>
+  /** The rest a card of it was raised in, if one is remembered (`CardRests`) */
+  readonly cardRests: { forget(sessionId: string): void }
+  readonly handles: ReadonlyMap<string, SessionHandle>
+  handoffHeir: (sessionId: string) => string | null
+  /** The cards the host raised (`HostCards.endHostAsks`): one on a session archived now is ended with no answer */
+  readonly hostCards: { endHostAsks(sessionId: string): void }
+  moveChildren: (from: string, to: string, scope: 'kept' | 'goes' | 'removed') => unknown
+  readonly prCheckedAt: Map<string, number>
+  readonly modelWindows: { forget(sessionId: string): void }
+  /** A wake or a resume under way (`SessionProcesses.resuming`): the session is about to take a turn */
+  readonly resuming: ReadonlyMap<string, unknown>
+  readonly running: Map<string, RunningConfig>
+  stopWatchingReconnect: (sessionId: string) => void
+  readonly turnContinue: Pick<TurnContinue, 'forget'>
+  readonly turnObservers: Map<string, Set<TurnWait>>
+  untilWakeWithdrawn: (sessionId: string, why: WakeRefused) => Promise<void>
+  /** A worktree being removed now (`WorktreeSessions.worktreeCleanup`): its session is not archived under it */
+  readonly worktrees: { readonly worktreeCleanup: { has(sessionId: string): boolean } }
+  /** How much one session's recovery snapshots take (`SessionWorktree.worktreeRecoveryBytes`) */
+  worktreeRecoveryBytes(sessionId: string): Promise<number>
+}
+
+/**
+ * A session's way to the session archive (#428). The archive was called the trash until #1404, so the code
+ * keeps `trash`, `Trashed` and `trashSession`; say "archive" in anything a person or an agent reads.
+ * It does: archiving a session once even when asked twice, with what it held let go;
+ * listing and reading the session archive; purging one or all, with a worktree's recovery folder. What it reaches of the sessions is `SessionTrashHost`.
+ */
+export class SessionTrash {
+  /** Deleting for good (session-purge.ts) */
+  readonly purge: SessionPurge
+
+  constructor(
+    private readonly host: SessionTrashHost,
+    private readonly modules: () => Pick<SessionsModules, 'mail' | 'updates' | 'usage'>,
+  ) {
+    this.purge = new SessionPurge(host, modules, (sessionId, run) => this.trashOp(sessionId, run))
+  }
+
+  readonly trashing = new Map<string, Promise<void>>()
+  /**
+   * Archives a session (#204) — what deleting a session means. Nothing is destroyed: the process stops, and the session leaves
+   * every list (sidebar, inbox, palette, grid, search, the agents' and apps' session lists). Its rows, attachments, handoff
+   * note, the tool's conversation file and its worktree stay until the person deletes it for good in Settings (`purgeSession`).
+   * @param removeWorktree remove the worktree **when it is purged**. The default keeps it, as hours of an agent's work can be
+   * sitting there: it stays registered with git and in place while archived, as moving the folder leaves git's record pointing
+   * at nothing (`git worktree prune` or a `gc` then drops it).
+   * @param removeExternal delete the tool's conversation file **when it is purged**. It stays where the tool keeps it while
+   * archived: only the tool's own delete knows its layout (the Claude SDK's `deleteSession`), and left in place it is a second
+   * way back (the tool, and **+ → Past conversations**, still have it).
+   */
+  async trashSession(sessionId: string, removeWorktree = false, removeExternal = false): Promise<void> {
+    await this.trashShared(sessionId, removeWorktree, removeExternal)
+  }
+
+  /** Whether the person's star keeps this session out of the archive: the one rule every archive reads (design §6 "별") */
+  keptByStar(sessionId: string): boolean {
+    return this.host.meta.get(sessionId)?.starred === true
+  }
+
+  /** A session removed with its project: no star keeps it, as removing a project is not an archive (provisional, owner question Q1) */
+  async trashWithProject(sessionId: string): Promise<void> {
+    await this.trashShared(sessionId, false, false, undefined, 'ignore', true)
+  }
+
+  private async trashShared(
+    sessionId: string,
+    removeWorktree: boolean,
+    removeExternal: boolean,
+    onlyIf?: () => boolean,
+    /** A star refuses an archive the person or a session asked for (provisional, owner question Q1) */
+    star: 'refuse' | 'ignore' = 'refuse',
+    /** Removed with its project, not archived: W19 says "it was deleted" */
+    deleted = false,
+  ): Promise<boolean> {
+    /*
+     * A purge still running (#839) is the one that stands
+     */
+    if (this.trashBusy.has(sessionId)) throw rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } })
+    const pending = this.trashing.get(sessionId)
+    if (pending) {
+      // A delete already under way is the one that stands (`trashIfQuiet`)
+      if (onlyIf) return false
+      await pending
+      return false
+    }
+    if (star !== 'ignore' && this.keptByStar(sessionId)) throw new Starred()
+    // The first request owns the options; concurrent sidebar/agent deletes share its result.
+    let moved = false
+    const deleting = this.trashSessionOnce(sessionId, removeWorktree, removeExternal, onlyIf, deleted).then((m) => {
+      moved = m
+    })
+    this.trashing.set(sessionId, deleting)
+    try {
+      await deleting
+    } finally {
+      this.trashing.delete(sessionId)
+    }
+    return moved
+  }
+
+  /**
+   * Whether the session is at rest at this moment: no turn running or about to start (a wake, a restart, a note held for it),
+   * no card on it, no background job running. Read with nothing awaited, in the step that moves it
+   * (`trashIfQuiet`), so a message the person sent a moment ago keeps it
+   */
+  isQuiet(sessionId: string): boolean {
+    const m = this.host.meta.get(sessionId)
+    if (!m) return false
+    if (!atRest(m)) return false
+    return !(this.host.resuming.has(sessionId) || this.host.restartPolicy.deferredRestarts.has(sessionId))
+  }
+
+  /**
+   * A delete the Assistant asked for (#1219), decided here at the last moment: the session moves only if it is still at rest
+   * in the very step that moves it, nothing awaited between (`isQuiet`). It is the person's kind of delete: it never purges,
+   * and a delete already under way is the one that stands. False: it stayed where it was
+   */
+  trashIfQuiet(sessionId: string, also: () => boolean = () => true, removeExternal = false): Promise<boolean> {
+    return this.trashShared(sessionId, false, removeExternal, () => this.isQuiet(sessionId) && also())
+  }
+
+  /**
+   * What moving the session to the session archive drops, in words for a card (see the lines of
+   * `trashSessionOnce` that let go of what the session held): work it waits on, reports its children owe it, what the
+   * person allowed it to read
+   */
+  lossesOf(sessionId: string): string[] {
+    const name = (id: string) => plainQuoted(this.host.meta.get(id)?.name ?? id, 60)
+    const out: string[] = []
+    /*
+     * Work in the mailbox (#1512, mailbox §7.7). What waited for its answer is settled `gone` and its
+     * senders are told. A session that handed over gives all of it to the session that inherited its handoff instead (#1574, `moveChildren`
+     * in `trashSessionOnce`), which the lines name.
+     */
+    const heir = this.host.handoffHeir(sessionId)
+    const plan = heir ? this.modules().mail.view.mailHandOverPreview(sessionId, heir) : null
+    const mail = heir && plan ? null : this.modules().mail.view.mailWork(sessionId)
+    const subjects = (list: string[]) => list.slice(0, 3).map((x) => plainQuoted(x, 60)).join(', ') + (list.length > 3 ? ', …' : '')
+    if (heir && plan) {
+      // Exactly what the move would do (#1574, mailbox §7.7): every message it holds that waits for it goes to the heir
+      if (plan.length) {
+        out.push(`It holds ${plan.length === 1 ? 'a message' : `${plan.length} messages`} waiting for it (${subjects(plan.map((m) => m.firstLine))}); ${plan.length === 1 ? 'it goes' : 'they go'} to ${name(heir)}, which took over from it.`)
+      }
+    } else if (!mail) out.push('Its mailbox could not be read, so what it holds there is not known.')
+    else {
+      if (mail.length) {
+        out.push(`${mail.length === 1 ? 'A message waits for its answer' : `${mail.length} messages wait for its answer`} (${subjects(mail)}); ${mail.length === 1 ? 'its sender is' : 'their senders are'} told it is gone.`)
+      }
+    }
+    return out
+  }
+
+  /** What archiving would lose, for the dialog to show before anything moves (#1595); nothing for a session that is gone */
+  archiveLosses(sessionId: string): string[] {
+    return this.host.meta.get(sessionId) ? this.lossesOf(sessionId) : []
+  }
+
+  /**
+   * The archive the window asks for on a session that looks idle (#1512), decided here by the same rule as `delete_session`'s card:
+   * the session moves only when nothing it holds would be lost (`lossesOf`) and it is still at rest in the very step that moves it
+   * (`trashIfQuiet`). Otherwise nothing moves and the lines say what would be lost, for the window's dialog; `asks` is empty when
+   * the session was merely not at rest, or is no longer here
+   */
+  async archiveIfAtRest(sessionId: string, deleteExternal = false): Promise<{ archived: true } | { archived: false; asks: string[] }> {
+    const m = this.host.meta.get(sessionId)
+    if (!m) return { archived: false, asks: [] }
+    const lost = this.lossesOf(sessionId)
+    if (lost.length > 0) return { archived: false, asks: lost }
+    // The file is the dialog's default to remove when the session is deleted for good; a tool that cannot delete it keeps it instead of refusing the archive
+    const external = deleteExternal && !!this.host.adapters.get(m.tool)?.deleteExternalConversation
+    const moved = await this.trashIfQuiet(sessionId, () => this.lossesOf(sessionId).length === 0, external)
+    return moved ? { archived: true } : { archived: false, asks: [] }
+  }
+
+  private async trashSessionOnce(
+    sessionId: string,
+    removeWorktree: boolean,
+    removeExternal: boolean,
+    onlyIf?: () => boolean,
+    deleted = false,
+  ): Promise<boolean> {
+    const m = this.host.meta.get(sessionId)
+    if (!m) {
+      // Already in the session archive, or never here: nothing to move. Say it is gone anyway, so a screen holding a stale row lets go
+      this.host.emit({ type: 'session_deleted', sessionId })
+      return false
+    }
+    /*
+     * A session with worktree children is deletable though one is unmerged (#69: a worktree whose manager disappeared would be
+     * an orphan nobody sees; but a child is an ordinary session that outlives the session that started it, #561): deleted, the
+     * parent leaves its children in the sidebar on their own, each with its worktree, its branch and a "started by a session no
+     * longer here" mark, so nothing is hidden and nothing pins the parent.
+     */
+    /*
+     * A tool that cannot delete its conversation file is refused now, not when the session archive is emptied: the person
+     * choosing it is here, and "the file stays" is worth hearing before the dialog closes rather than as a purge
+     * that fails later.
+     */
+    const externalId = m.externalId ?? m.importedFrom
+    if (removeExternal && externalId && !this.host.adapters.get(m.tool)?.deleteExternalConversation) {
+      throw cannotDeleteConversation(m.tool)
+    }
+    /*
+     * If a wake is in progress, it is withdrawn and this waits for it to finish (#163): without the wait, a wake would place a
+     * handle on the deleted session and rewrite the row, the deleted session would come back on the next startup, and if the
+     * wake had started from a send, the agent would go on to execute the message that had just been sent.
+     */
+    if (!onlyIf) await this.host.untilWakeWithdrawn(sessionId, { why: 'deleted' })
+    /*
+     * The host's own delete (#378) is decided here, with nothing awaited from this line until the session has left
+     * `meta` below (a handle to dispose is one `onlyIf` refuses): a person's message, a wake or a card either came before
+     * it and keeps the session, or finds the session gone. Checked earlier, a message in between woke the session and the
+     * delete then cancelled that wake, and the message was lost.
+     */
+    if (onlyIf && !onlyIf()) return false
+    /*
+     * A handoff's original that goes (#738): what it still has (settled children, and anything it started after a
+     * handoff that kept it) goes to the session that inherited its handoff, before the teardown below lets go of it. A
+     * handoff whose window said the original goes next moved everything already, and this finds nothing. The move is
+     * its own transaction ahead of the session archive's: a crash between them leaves the children on the heir and the original
+     * standing, one owner either way.
+     */
+    const heir = this.host.handoffHeir(sessionId)
+    if (heir) this.host.moveChildren(sessionId, heir, 'removed')
+    for (const observer of this.host.turnObservers.get(sessionId) ?? []) observer.fail(new Error('the person deleted the session before it answered'))
+    // What a handoff gave away from it, or to it, or the given work itself (#693)
+    this.host.children.forgetHandedOver(sessionId)
+    this.modules().updates.asked.updateApplyConsents.delete(sessionId)
+    // A card raised on this session has nowhere left to be answered: it is ended with no answer
+    this.host.hostCards.endHostAsks(sessionId)
+    const handle = this.host.handles.get(sessionId)
+    if (handle) {
+      await handle.dispose().catch(() => {})
+      this.host.dropHandle(sessionId)
+    }
+    // Its process is gone with it (#648)
+    this.host.restartPolicy.forgetBackground(sessionId)
+    /*
+     * The message being streamed is written out, not dropped: the rows stay, and an archived conversation that stops
+     * mid-sentence is not the one that was deleted. Written before the session archive step, so its index row is dropped with
+     * the rest.
+     */
+    this.host.record.closeStream(sessionId)
+    let project: { name: string; path: string } | undefined
+    if (m.projectId) project = this.host.store.projects.listProjects().find((p) => p.id === m.projectId)
+    this.host.running.delete(sessionId)
+    // Its process is gone: so is the compaction ceiling kept for a later host to adopt it by (#1376)
+    this.host.modelWindows.forget(sessionId)
+    this.host.restartPolicy.restartAfterTurn.delete(sessionId)
+    this.host.restartPolicy.trustRestartNotice.delete(sessionId)
+    // A deleted session's branch is never asked about again (#392: one entry per worktree session ever made)
+    this.host.prCheckedAt.delete(sessionId)
+    this.host.forgetCommits(sessionId)
+    this.host.cardRests.forget(sessionId)
+    this.host.stopWatchingReconnect(sessionId)
+    // A wait to continue it goes with it (#1415)
+    this.host.turnContinue.forget(sessionId)
+    this.host.dropSession(sessionId)
+    await this.host.store.trash.trashSession(sessionId, {
+      projectId: m.projectId,
+      projectName: project?.name ?? null,
+      projectPath: project?.path ?? null,
+      removeExternal: removeExternal && !!externalId,
+      removeWorktree: removeWorktree && !!m.worktree,
+    })
+    // Tears down this session's inline app views (M4 B-1) — releases whatever app it was holding onto
+    this.host.appsHub?.sessionGone(sessionId)
+    // The work it held in the mailbox moves on (§3.3): a thread it was assigned is open again, one it owned is the person's
+    this.modules().mail.view.mailGone(sessionId, { deleted, heir: this.host.handoffHeir(sessionId) !== null })
+    this.host.emit({ type: 'session_deleted', sessionId })
+    return true
+  }
+
+  /** Only one trash operation per session at a time: two purges would delete one session's files twice */
+  private readonly trashBusy = new Set<string>()
+
+  /** Whether a delete for good of this session is under way (#1662: a worktree is not taken from under it) */
+  archiveBusy(sessionId: string): boolean {
+    return this.trashBusy.has(sessionId)
+  }
+
+  private async trashOp<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
+    // A delete still running counts (#839): the session is in the session archive before its last steps
+    if (this.trashBusy.has(sessionId) || this.trashing.has(sessionId) || this.host.worktrees.worktreeCleanup.has(sessionId)) {
+      throw rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } })
+    }
+    this.trashBusy.add(sessionId)
+    try {
+      return await run()
+    } finally {
+      this.trashBusy.delete(sessionId)
+    }
+  }
+
+  /**
+   * The session archive as Settings lists it (#204), with the records of deleted app-agent sessions (#378), the subagent steps moved
+   * there without their session (#418), and the total it takes on this machine
+   */
+  async listTrash(): Promise<{ sessions: TrashedSession[]; runs: TrashedRun[]; bytes: number; subagentSteps: TrashedSubagentSteps[] }> {
+    const projects = new Map(this.host.store.projects.listProjects().map((p) => [p.id, p]))
+    const sessions = await Promise.all(
+      this.host.store.trash.listTrash().map(async (r): Promise<TrashedSession> => {
+        const { record } = r
+        const live = record.projectId ? projects.get(record.projectId) : undefined
+        const files =
+          (await attachmentBytes(r.id).catch(() => 0)) +
+          (await this.host.worktreeRecoveryBytes(r.id).catch(() => 0)) +
+          (record.projectId ? await this.host.handoffNoteBytes(record.projectId, r.id).catch(() => 0) : 0)
+        return {
+          id: r.id,
+          name: r.name,
+          tool: r.tool,
+          project: record.projectId
+            ? {
+                id: record.projectId,
+                name: live?.name ?? record.projectName ?? record.projectId,
+                path: live?.path ?? record.projectPath,
+                exists: !!live,
+              }
+            : null,
+          deletedAt: r.deletedAt,
+          messages: r.messages,
+          bytes: r.bytes + files,
+          conversationFile: !r.hasConversationFile ? 'none' : record.removeExternal ? 'remove' : 'keep',
+          // Only a worktree still on disk is listed — the merged-worktree cleanup removes the folder before the session archive is emptied
+          worktree: r.worktree && existsSync(r.worktree.path) ? { ...r.worktree, remove: record.removeWorktree } : null,
+        }
+      }),
+    )
+    const runs = this.host.store.keptRuns.listKeptRuns().map((r): TrashedRun => ({
+      runId: r.runId,
+      app: { id: r.appId, name: r.appName, projectId: r.projectId, projectName: r.projectId ? (projects.get(r.projectId)?.name ?? r.projectName) : null },
+      sessionName: r.sessionName,
+      tool: r.tool,
+      status: r.status,
+      startedAt: r.startedAt,
+      keptAt: r.keptAt,
+      durationMs: r.durationMs,
+      tokens: r.tokens,
+      requestPreview: r.requestPreview,
+      messages: r.messages,
+      bytes: r.bytes,
+    }))
+    const subagentSteps = this.host.store.subagentSteps.listTrashed().map((r) => ({ ...subagentStepsHeld(r), deletedAt: r.deletedAt }))
+    const bytes = [...sessions, ...runs, ...subagentSteps].reduce((a, x) => a + x.bytes, 0)
+    return { sessions, runs, bytes, subagentSteps }
+  }
+
+  /** An app-agent run's record, read-only (#378): its request, answer and structured output, and a page of its conversation */
+  readTrashedRun(runId: string, limit: number, beforeSeq?: number): { request: string; answer: string; output?: unknown; messages: StoredMessage[] } {
+    const r = this.host.store.keptRuns.readKeptRun(runId, limit, beforeSeq)
+    if (!r) throw rpcError(`Not in the session archive: ${runId}`, 'session_not_found')
+    const output = r.output === null ? undefined : (() => { try { return JSON.parse(r.output) as unknown } catch { return r.output } })()
+    return { request: r.request, answer: r.answer, ...(output !== undefined ? { output } : {}), messages: r.messages }
+  }
+
+  /** Deletes app-agent run records for good (#378), only from Settings like an archived session */
+  purgeTrashedRuns(runIds: readonly string[]): { purged: number } {
+    return { purged: this.host.store.keptRuns.purgeKeptRuns(runIds) }
+  }
+
+  /** An archived conversation, read-only (#204). Live sessions are read through `loadMessages`, not here */
+  async readTrashed(sessionId: string, limit: number, beforeSeq?: number): Promise<StoredMessage[]> {
+    if (!this.host.store.trash.isTrashed(sessionId)) {
+      throw rpcError(`Not in the session archive: ${sessionId}`, 'session_not_found')
+    }
+    return this.host.record.loadMessages(sessionId, limit, beforeSeq)
+  }
+
+  // Deleting for good, every sweep of what is left and emptying the archive are session-purge.ts's
+  purgeSession(sessionId: string): Promise<void> {
+    return this.purge.purgeSession(sessionId)
+  }
+
+  sweepSessionFiles(): Promise<void> {
+    return this.purge.sweepSessionFiles()
+  }
+
+  emptyTrash(): ReturnType<SessionPurge['emptyTrash']> {
+    return this.purge.emptyTrash()
+  }
+
+  // ── A session's subagent steps, in the session archive without it (#418) ──
+  //
+  // The steps of the subagents a session launched (#222) can be most of what it holds, and the session may be one in
+  // use. They go to the session archive on their own and come back under their cards; deleting them for good is the session archive's rule,
+  // as for a session: only the person, from Settings, one at a time or by deleting all archived sessions.
+
+  /** One move, restore or purge of a session's subagent steps at a time */
+  private readonly subagentBusy = new Set<string>()
+
+  private async subagentOp<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
+    if (this.subagentBusy.has(sessionId)) throw rpcError("That session's subagent steps are already being moved")
+    this.subagentBusy.add(sessionId)
+    try {
+      return await run()
+    } finally {
+      this.subagentBusy.delete(sessionId)
+    }
+  }
+
+  /** What each live session's subagent steps take, largest first; Settings lists them beside the session archive */
+  subagentUsage(): { sessions: SubagentStepsHeld[] } {
+    return { sessions: this.host.store.subagentSteps.listHeld().map(subagentStepsHeld) }
+  }
+
+  /** Archives a live session's subagent steps; the conversation and its launch cards stay */
+  async trashSubagentSteps(sessionId: string): Promise<{ steps: number; bytes: number }> {
+    if (!this.host.meta.has(sessionId) || this.trashing.has(sessionId)) throw sessionGone()
+    return this.subagentOp(sessionId, async () => {
+      const moved = await this.host.store.subagentSteps.trash(sessionId)
+      if (!moved) throw sessionGone()
+      return moved
+    })
+  }
+
+  /** Puts a session's archived subagent steps back under their cards */
+  async restoreSubagentSteps(sessionId: string): Promise<void> {
+    return this.subagentOp(sessionId, async () => {
+      if (!(await this.host.store.subagentSteps.restore(sessionId))) throw this.notInTrash(sessionId)
+    })
+  }
+
+  /**
+   * Deletes a session's archived subagent steps for good, those moved there at or before `upTo` (the `deletedAt` the
+   * window listed); the session, the steps under its cards and steps archived since stay
+   */
+  async purgeSubagentSteps(sessionId: string, upTo: number): Promise<void> {
+    return this.subagentOp(sessionId, async () => {
+      if (!(await this.host.store.subagentSteps.purge(sessionId, upTo))) throw this.notInTrash(sessionId)
+    })
+  }
+
+  /** The refusal for steps not in the session archive, naming the session as the person knows it, never by its id */
+  private notInTrash(sessionId: string) {
+    const name = this.host.meta.get(sessionId)?.name
+    return rpcError(`No subagent steps of ${name ? `“${name}”` : 'that session'} are in the session archive`, 'session_not_found')
+  }
+
+  /** How many of one launch card's steps are in the session archive */
+  subagentTrashed(sessionId: string, parentCallId: string): { steps: number } {
+    return { steps: this.host.store.subagentSteps.trashedOf(sessionId, parentCallId) }
+  }
+}
+
+/** A session that is not live (gone, or in the session archive itself): said without its id, which means nothing on screen */
+function sessionGone() {
+  return rpcError('That session is no longer here: it was deleted, or is in the session archive', 'session_not_found')
+}
+
+/** A row of `SubagentStepRecords` as the protocol says it */
+function subagentStepsHeld(r: SubagentStepsRow): SubagentStepsHeld {
+  return {
+    sessionId: r.sessionId,
+    name: r.name,
+    tool: r.tool as ToolName,
+    project: r.projectId ? { id: r.projectId, name: r.projectName ?? r.projectId } : null,
+    runs: r.runs,
+    steps: r.steps,
+    bytes: r.bytes,
+  }
+}

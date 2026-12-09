@@ -1,46 +1,56 @@
+import type { RunningConfig, SessionCore } from './session-core.js'
+import type { SessionChildren } from './children/index.js'
 import { relative, resolve, sep } from 'node:path'
+import type { RestartPolicy } from './restart-policy.js'
+import type { SessionRecord } from './session-record.js'
+import type { SessionCards } from './cards/index.js'
 import type { Attachment, Interruption, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
-import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor } from '@cc/protocol'
-import type { ToolQueriesHost } from './tool-queries.js'
+import type { TurnWait } from './turn-wait.js'
+import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, type LiveStateFields } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import { centraluInputId } from '../adapters/input-receipts.js'
 import { gitHeadSha } from '../dev-services/git.js'
 import { looksLikeGitCommit, parseCommitSha } from '../dev-services/git-attrib.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { inTurn } from '../idle.js'
-import { rpcError } from '../rpc-error.js'
-import { MailNotAtRest, type MailInput } from '../mail/delivery.js'
-import { mailLine } from '../mail/frame.js'
-import { takeInput } from './mail-accept.js'
-import { stopOf, type StopWhy } from './interruptions.js'
-import { ContextMeter } from './context-meter.js'
-import type { AppMessageSource, AppViewPlace } from './session-texts.js'
-import type { DelegationHost } from './delegation-host.js'
-import { isHubSender } from './hub-sender.js'
+import { rpcError } from '../kernel/rpc-error.js'
+import type { MailInput } from '../mail/port.js'
+import { stopOf } from './interruptions.js'
+import type { AppMessageSource, AppViewPlace, SessionTexts } from './session-texts.js'
 import { truncate } from './external-conversations.js'
 import { labelOf } from './transcript-view.js'
 import type { InterruptionWatch } from './interruption-watch.js'
 import type { TurnContinue } from './turn-continue.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { SessionStartsHost } from './session-start.js'
-import type { SessionTrashHost } from './session-trash.js'
-import type { WorktreeHost } from './worktree-sessions.js'
-import type { SelfCompaction } from './self-compaction.js'
-import { notice as noticeHead } from '../notice.js'
-
-/** Whether a message is the person's (`deliverNow`): typed by them (`true`), or Centralu's fixed text their click sent (`click`) */
-export type PersonInput = boolean | 'click'
+import type { WorktreeHost } from './worktree/index.js'
+import type { SessionContext } from './context/index.js'
+import { notice as noticeHead } from '../kernel/notice.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
- * What a session's events and inputs reach of the session manager (#428), typed as the manager declares each member.
- * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What a session's events and inputs reach of the sessions (#428), typed as the sessions wire declares each member.
+ * The sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
-export type SessionEventsHost = Pick<DelegationHost, 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'running' | 'sessionTexts' | 'store' | 'turnObservers'> &
-  Pick<SessionRecordHost, 'cacheLedger' | 'modelWindows'> &
-  Pick<ToolQueriesHost, 'usageRecorder'> & { usageFor: (tool: ToolName) => Promise<unknown> } &
-  Pick<SessionTrashHost, 'hostCards' | 'record' | 'restartPolicy'> &
-  Pick<WorktreeHost, 'cwdOf' | 'resuming'> &
-  Pick<SessionStartsHost, 'appSessions' | 'apps' | 'cardRests' | 'launches' | 'openSession' | 'tools'> & {
+export type SessionEventsHost = Pick<SessionCore, 'dropHandle' | 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'> &
+  {
+    /** `SessionProcesses.running`, typed here: session-processes.ts imports back into this file */
+    readonly running: Map<string, RunningConfig>
+  } &
+  {
+    /** `TurnInputs.turnObservers`, typed here: turn-inputs.ts imports back into this file */
+    readonly turnObservers: Map<string, Set<TurnWait>>
+  } &
+  {
+    readonly children: Pick<SessionChildren['children'], 'turnEnded' | 'noteContinuedCut'>
+    cwdFor: (m: SessionInfo) => string
+    readonly sessionTexts: SessionTexts
+  } &
+  Pick<SessionRecordHost, 'modelWindows'> &
+   { usageFor: (tool: ToolName) => Promise<unknown> } &
+  { readonly hostCards: Pick<SessionCards['hostCards'], 'isHostAsk' | 'raiseHostAsks'>; readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
+  Pick<WorktreeHost, 'resuming'> &
+  Pick<SessionStartsHost, 'apps' | 'cardRests' | 'launches' | 'openSession' | 'tools'> & {
     /** Whether the session's tool reads the context size with every request, so a turn needs no estimate of it (`contextAtRequest`) */
     contextAtRequest(sessionId: string): boolean
     /** Sessions whose hub task's input is tracked (`sendFromHub`): its own turn takes the depth mark down, no other */
@@ -51,18 +61,11 @@ export type SessionEventsHost = Pick<DelegationHost, 'children' | 'cwdFor' | 'em
     notBeingRemoved: (sessionId: string) => void
     /** A session's live process, or `session_not_found` */
     requireHandle: (sessionId: string) => SessionHandle
-    /** Something about a session changed that may let its mail go (#1347): it came to rest, a card was answered. Never throws */
-    mailPoke: (sessionId: string) => void
-    /** A turn of the session ended: the unanswered reminder counts its rest from now. Never throws */
-    mailTurnEnded: (sessionId: string) => void
-    /** A turn of the session opened: a stop no longer holds its mail. Never throws */
-    mailRuns: (sessionId: string) => void
-    /** A turn ended without finishing, and why (with an error's words): the senders of mail it owed a reply are told (W19). Never throws */
-    mailStopped: (sessionId: string, why: StopWhy, error?: string) => void
     /** An event of a session, and whether it ended its turn: what compaction at a break reads (#1451, self-compaction.ts). Never throws */
     compactEvent: (e: NormalizedEvent, endedTurn: boolean) => void
     /** Whether the session's running turn is one Centralu started to compact it (#1451) */
-    readonly selfCompaction: Pick<SelfCompaction, 'compactTurn' | 'stepOpens'>
+    readonly selfCompaction: Pick<SessionContext['selfCompaction'], 'compactTurn' | 'stepOpens'>
+    readonly context: Pick<SessionContext, 'contextMeter'>
     resumeSession: (sessionId: string) => Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }>
   }
 
@@ -87,14 +90,14 @@ const processGone = (e: NormalizedEvent): boolean => e.type === 'error' && (e.er
 /**
  * What a session's tool says, received: kept on the session, stored, broadcast, and what its turn's end settles
  * (`onEvent`); a state the host states itself (`settleState`); the commits a tool call makes; and what goes into a
- * session's conversation (`deliver`). Moved out of the session manager as it was (#428); what it reaches of the
- * manager is `SessionEventsHost`.
+ * session's conversation (`deliver`). What it reaches of the
+ * sessions is `SessionEventsHost`.
  */
 export class SessionEvents {
-  /** The context figure during a turn, from each request's size (#1492, context-meter.ts) */
-  private readonly meter = new ContextMeter()
-
-  constructor(private readonly host: SessionEventsHost) {}
+  constructor(
+    private readonly host: SessionEventsHost,
+    private readonly modules: () => Pick<SessionsModules, 'mail' | 'projects' | 'usage'>,
+  ) {}
 
   /** Receive event -> update metadata -> persist message -> broadcast */
   onEvent(raw: NormalizedEvent, from: SessionHandle | null = null): void {
@@ -137,7 +140,7 @@ export class SessionEvents {
       return null
     }
     // The tool's reading of the turn before, landing after this turn's own requests moved the figure, would put an older size over a newer one (#1492)
-    if (e.type === 'context_update' && this.meter.stale(e)) {
+    if (e.type === 'context_update' && this.host.context.contextMeter.stale(e)) {
       // The compaction rule still hears it: it decides a request on the size the turn ended at
       this.host.compactEvent(e, false)
       return null
@@ -189,9 +192,9 @@ export class SessionEvents {
    * The event on a session this host knows: state, card rest, interruption, a turn opening or ending, its stored row. Whether its turn ended
    * is read again at each step (`turnEnds`), as each step may have moved the state
    */
-  private noteOnSession(e: NormalizedEvent, m: SessionInfo): Applied {
+  private noteOnSession(e: NormalizedEvent, m: Readonly<SessionInfo>): Applied {
     const handle = this.host.handles.get(m.id)
-    if (handle?.externalId && m.externalId !== handle.externalId) m.externalId = handle.externalId
+    if (handle?.externalId && m.externalId !== handle.externalId) this.host.writeSession(m, { externalId: handle.externalId })
     const wasBusy = inTurn(m.state)
     const turnEnds = () => wasBusy && !inTurn(m.state)
     const before = m.state
@@ -206,13 +209,9 @@ export class SessionEvents {
     // A turn opens: a compaction's next step it was sent for is no longer waiting to open (#2164)
     if (!wasBusy && inTurn(m.state)) {
       this.host.selfCompaction.stepOpens(m.id)
-      this.host.mailRuns(m.id)
+      this.modules().mail.view.mailRuns(m.id)
     }
     const endedTurn = turnEnds()
-    // A builder session's turn ended (M4 C-4): its app is relaunched from its files once, here, not on every change of its folder (an app
-    // mid-turn is code only half fixed). The runtime decides whether it actually changed or a call is still in flight
-    const ref = endedTurn ? this.host.appSessions.builderRefOf(m) : undefined
-    if (ref) this.host.apps.appsHub?.rt.builderTurnEnded(ref)
     // An image takes its row here too, in order; its file is written after (#40 part 2, #868: `persistImage`)
     const seq = this.host.record.persistMessage(e, m)
     // Commit attribution (#50) — caught in passing whenever a git commit tool call goes by
@@ -228,14 +227,14 @@ export class SessionEvents {
   private asleep(sessionId: string, from: SessionHandle): void {
     this.retire(sessionId, from)
     const m = this.host.meta.get(sessionId)
-    const hostCard = !!m?.pendingApproval && this.host.hostCards.hostAsks.has(m.pendingApproval.requestId)
+    const hostCard = !!m?.pendingApproval && this.host.hostCards.isHostAsk(m.pendingApproval.requestId)
     if (m && inTurn(m.state) && !hostCard) this.onEvent({ type: 'state_change', sessionId, state: 'waiting_input' })
   }
 
   /** Closed before it is removed — so a message issued during close (notice of an unsent message) still arrives as a message from the registered handle (#157) */
   private retire(sessionId: string, handle: SessionHandle): void {
     void handle.dispose().catch(() => {})
-    this.host.handles.delete(sessionId)
+    this.host.dropHandle(sessionId)
     this.host.running.delete(sessionId)
   }
 
@@ -277,7 +276,7 @@ export class SessionEvents {
   private answerTurnEnd(e: NormalizedEvent, id: string, end: TurnEnd, nowInterrupted: Interruption | null): void {
     if (end.ownTurn || this.host.selfCompaction.compactTurn(id) || this.host.restartPolicy.continuingTurns.has(id)) return
     const stopWhy = stopOf(e, nowInterrupted)
-    if (stopWhy) this.host.mailStopped(id, stopWhy, e.type === 'error' ? e.error.message : undefined)
+    if (stopWhy) this.modules().mail.view.mailStopped(id, stopWhy, e.type === 'error' ? e.error.message : undefined)
   }
 
   /** What follows an event of a session once it is said: its cards, a turn's end, the mail and compaction rules, the context estimate */
@@ -289,13 +288,13 @@ export class SessionEvents {
     if (endedTurn) this.turnEndSettles(id)
     // A turn ended, a card was answered or a state was stated: the mail it was holding may go (#1347)
     // Counted before anything is poked: a delivery it lets go must see the turn that just ended
-    if (endedTurn) this.host.mailTurnEnded(id)
+    if (endedTurn) this.modules().mail.view.mailTurnEnded(id)
     this.host.compactEvent(e, endedTurn)
     // A request of the turn moves the context figure before the turn's end brings the tool's reading (#1492)
     const meta = this.host.meta.get(id)
-    const estimate = meta ? this.meter.observe(e, meta, this.host.contextAtRequest(meta.id)) : null
+    const estimate = meta ? this.host.context.contextMeter.observe(e, meta, this.host.contextAtRequest(meta.id)) : null
     if (estimate) this.onEvent(estimate)
-    if (endedTurn || cardClosed || e.type === 'state_change') this.host.mailPoke(id)
+    if (endedTurn || cardClosed || e.type === 'state_change') this.modules().mail.view.mailPoke(id)
     if (e.type === 'background_tasks') {
       // A deferred restart also waits for the session's background work (#648): the moment it ends is a boundary too
       this.host.restartPolicy.applyDeferredRestart(id)
@@ -331,10 +330,11 @@ export class SessionEvents {
   }
 
   /** A state hint, for storage: the core reducer's rules on the host's copy (`applySessionState`, protocol session-state.ts) */
-  applyStateHint(e: NormalizedEvent, m: SessionInfo): void {
-    const from = m.state
+  applyStateHint(e: NormalizedEvent, m: Readonly<SessionInfo>): void {
+    const live: LiveStateFields = { state: m.state, waitingSince: m.waitingSince, pendingApproval: m.pendingApproval, pendingQuestions: m.pendingQuestions, activity: m.activity, limit: m.limit }
     // An illegal transition is ignored and logged, as the window does (docs/state-management.md §2)
-    if (applySessionState(m, e, Date.now()).illegal) console.warn(`[agent-host] ignored ${e.type} for ${m.id.slice(0, 8)}: ${from} cannot go to ${nextStateFor(e)}`)
+    if (applySessionState(live, e, Date.now()).illegal) console.warn(`[agent-host] ignored ${e.type} for ${m.id.slice(0, 8)}: ${m.state} cannot go to ${nextStateFor(e)}`)
+    this.host.writeSession(m, live)
     this.trackLiveFacts(e, m)
   }
 
@@ -353,13 +353,13 @@ export class SessionEvents {
    * A state the host itself states (a resume, a tool change, a card's rest): through the same rules as an event, so the stored copy is what
    * the window makes of the same `state_change` (#428), then stored and broadcast. Not `onEvent`: no turn ended.
    */
-  settleState(m: SessionInfo, change: Extract<NormalizedEvent, { type: 'state_change' }>): void {
+  settleState(m: Readonly<SessionInfo>, change: Extract<NormalizedEvent, { type: 'state_change' }>): void {
     // The host has said what the state is: no card rest or asked-for turn of before stands over it
     this.host.cardRests.forget(m.id)
     this.applyStateHint(change, m)
     this.host.store.sessions.upsertSession(m)
     this.host.emit(change)
-    this.host.mailPoke(m.id)
+    this.modules().mail.view.mailPoke(m.id)
   }
 
   /**
@@ -368,39 +368,39 @@ export class SessionEvents {
    * loses them; the context reading is the exception (#48, store v17). The cards, the activity and the limit are set with the state they
    * belong to (`applySessionState`, protocol session-state.ts); these are the rest.
    */
-  private trackLiveFacts(e: NormalizedEvent, m: SessionInfo): void {
+  private trackLiveFacts(e: NormalizedEvent, m: Readonly<SessionInfo>): void {
     switch (e.type) {
       case 'usage_update': {
-        m.usage = e.tokens
-        const counted = e.request && this.host.cacheLedger.record(m.tool, m.id, e.request, undefined, m.model)
-        if (e.request && counted) this.host.usageRecorder.request({ sessionId: m.id, projectId: m.projectId, tool: m.tool, model: m.model ?? undefined }, e.request, counted)
+        this.host.writeSession(m, { usage: e.tokens })
+        const counted = e.request && this.modules().usage.ledger.record(m.tool, m.id, e.request, undefined, m.model)
+        if (e.request && counted) this.modules().usage.recorder.request({ sessionId: m.id, projectId: m.projectId, tool: m.tool, model: m.model ?? undefined }, e.request, counted)
         break
       }
       case 'turn_complete':
         // A turn end is when a window has just moved: read the limits (at most every couple of minutes) for the history
-        this.host.usageRecorder.turnEnded(m.tool, (tool) => this.host.usageFor(tool))
+        this.modules().usage.recorder.turnEnded(m.tool, (tool) => this.host.usageFor(tool))
         break
       case 'context_update':
-        m.context = nextContext(m.context, e)
+        this.host.writeSession(m, { context: nextContext(m.context, e) })
         break
       case 'conversation_reset':
         // The old conversation's reading describes nothing (#304); the tool reports the new one when the turn ends
-        m.context = nextContext(m.context, e)
-        this.host.cacheLedger.note(m.id, 'compaction')
+        this.host.writeSession(m, { context: nextContext(m.context, e) })
+        this.modules().usage.ledger.note(m.id, 'compaction')
         break
       case 'compaction':
         // The size it came out at, until the tool's next reading (#1282); stored with the session like any reading
-        m.context = nextContext(m.context, e)
+        this.host.writeSession(m, { context: nextContext(m.context, e) })
         // The conversation the next request sends begins with a summary the cache has never seen (§6.1)
-        this.host.cacheLedger.note(m.id, 'compaction')
+        this.modules().usage.ledger.note(m.id, 'compaction')
         break
       case 'goal':
         // The goal (2026-09-07) is a live field too: after a restart the tool tells us again (codex fetches it on resume)
-        m.goal = e.goal
+        this.host.writeSession(m, { goal: e.goal })
         break
       case 'background_tasks':
         // The same merge the UI's reducer and the mock run (#290), so a reconnect reads back what the screen showed
-        m.backgroundTasks = applyBackgroundTasks(m.backgroundTasks, e)
+        this.host.writeSession(m, { backgroundTasks: applyBackgroundTasks(m.backgroundTasks, e) })
         // Kept for the host that may adopt this process (#648). Only the tool's own full list settles what an adopted process holds: a level
         // built from an ending or a `/loop` timer says nothing of a shell this host never saw, and recording it would hand the next host a list
         // it takes as complete
@@ -409,7 +409,7 @@ export class SessionEvents {
         break
       case 'agent_version':
         // What the process says it runs (#297) replaces what was assumed when it started
-        m.agentVersion = e.version
+        this.host.writeSession(m, { agentVersion: e.version })
         break
     }
   }
@@ -441,7 +441,7 @@ export class SessionEvents {
       this.host.store.sessions.recordCommit(projectId, sha, sid)
       return
     }
-    void gitHeadSha(this.host.cwdOf(projectId))
+    void gitHeadSha(this.modules().projects.registry.cwdOf(projectId))
       .then((head) => head && this.host.store.sessions.recordCommit(projectId, head, sid))
       .catch(() => {})
   }
@@ -493,10 +493,9 @@ export class SessionEvents {
      * that session's own. A line Centralu adds once (`rootAppsNotice`) goes with it as with any text */
     relayedText?: string,
     /** The person typed this themselves (the composer, a slash command, Continue): the tool is told so. Never set for a message that has a
-     * source, or for words Centralu framed (a report, an app's notice, a builder request). Not stamped either when Centralu puts a line of its
-     * own in front of it (`rootAppsNotice`, once). `click`: Centralu's fixed text the person clicked for (the handoff request, #2478), recorded
-     * as theirs (`byPerson`) and not stamped */
-    fromPerson: PersonInput = false,
+     * source, or for words Centralu framed (a report, an app's notice). Not stamped either when Centralu puts a line of its
+     * own in front of it (`rootAppsNotice`, once) */
+    fromPerson = false,
     /** A script wrote this (a call with the limited credential, `label` from the connection, §8.1): stored and shown as the script's, handed to
      * the session under Centralu's header (`scriptMessageFrame`), never stamped as the person's and never naming the session. Set by the host
      * from the connection, not from a field of the call */
@@ -523,12 +522,12 @@ export class SessionEvents {
         ts: Date.now(),
       },
     ])
-    m.lastSeq = seq
-    m.lastReadSeq = seq // Something we sent counts as read
+    // Something we sent counts as read
+    this.host.writeSession(m, { lastSeq: seq, lastReadSeq: seq })
     // A session's name is never coined from a message an app or another session sent (a
     // parent's task or note, an Assistant's instruction, #646) — the name always comes from the person's own words
     if (m.autoNamed && m.name === 'New session' && !fromApp && !from && !fromScript) {
-      m.name = truncate(text)
+      this.host.writeSession(m, { name: truncate(text) })
       this.host.emit({ type: 'session_title', sessionId, title: m.name, auto: true })
     }
     this.host.store.sessions.upsertSession(m)
@@ -558,7 +557,7 @@ export class SessionEvents {
       : fromScript ? this.host.sessionTexts.scriptMessageFrame(fromScript.credential, text)
       // A hub's Assistant directs as this host's own does (`sendFromHub`)
       : relayed && from && relayedText !== undefined ? relayedText
-      : from && (relayed || (this.host.tools.directs(sessionId) && !this.host.tools.directs(from.sessionId) && !isHubSender(from.sessionId)))
+      : from && (relayed || (this.host.tools.directs(sessionId) && !this.host.tools.directs(from.sessionId) && !this.modules().mail.isHubSender(from.sessionId)))
         ? this.host.sessionTexts.sessionMessage(from)
         : null
     // Only the sender's own words carry its files: a framed or swapped text never names them, as it never names the words
@@ -569,7 +568,7 @@ export class SessionEvents {
     this.host.cardRests.turnAsked(sessionId)
     if (sendInput) sendInput(h, input, inputId)
     // Not with a line of Centralu's in front of it: that message is not only the person's words
-    else if (fromPerson === true && !notice) h.send(input, { origin: { kind: 'human' }, id: inputId, ...toAgent })
+    else if (fromPerson && !notice) h.send(input, { origin: { kind: 'human' }, id: inputId, ...toAgent })
     else h.send(input, { id: inputId, ...toAgent })
     // It takes messages again: what could not be told it before goes in now (#1186)
   }
@@ -612,7 +611,7 @@ export class SessionEvents {
     // Asked again after every wait and right before the send: what was true when the delivery began may not be (§4.2, §7.1)
     const clear = () => {
       if (gate.leaving()) throw rpcError('Centralu is restarting: the mail waits for the next host')
-      if (!gate.atRest()) throw new MailNotAtRest()
+      if (!gate.atRest()) throw new (this.modules().mail.MailNotAtRest)()
     }
     if (input.quiet) {
       const restarting = this.host.restartPolicy.deferredRestarts.get(sessionId)
@@ -627,7 +626,7 @@ export class SessionEvents {
       const { h: handle } = await this.awake(sessionId, clear)
       // A turn is asked for now, whether or not the tool announces it before its first card (`CardRests`)
       this.host.cardRests.turnAsked(sessionId)
-      await takeInput(handle, this.withRootAppsNotice(sessionId, input.text).input, { ...(late ? { late } : {}), ...(input.id ? { id: input.id } : {}), ...(input.taken ? { taken: input.taken } : {}) })
+      await this.modules().mail.takeInput(handle, this.withRootAppsNotice(sessionId, input.text).input, { ...(late ? { late } : {}), ...(input.id ? { id: input.id } : {}), ...(input.taken ? { taken: input.taken } : {}) })
     }
     /*
      * A Continue the tool took as a second update's stop began (#1626) is left to the host after it: that stop lists the turn again and the
@@ -643,7 +642,7 @@ export class SessionEvents {
     // A delivery's line counts the messages it opens to, so the window can fold it open to them (#2333), one list for both (`mailLine`): not the
     // one just shown as its sender's message, which would be counted and opened a second time; a delivery of that alone leaves no line. An
     // update's or a compaction's line stands for no messages
-    const { line, mail } = input.listed ? mailLine(input.listed, shown ? input.shown?.messageId : undefined) : { line: input.line, mail: [] }
+    const { line, mail } = input.listed ? this.modules().mail.mailLine(input.listed, shown ? input.shown?.messageId : undefined) : { line: input.line, mail: [] }
     if (line) this.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: input.label ?? 'mail', ...(input.audience ? { audience: input.audience } : {}), text: line, ...(mail.length ? { mail } : {}) })
   }
 
@@ -659,8 +658,7 @@ export class SessionEvents {
     const from = { sessionId: sender.id, name: labelOf(this.host.store.messages, sender) }
     const seq = this.host.store.messages.nextSeq(sessionId)
     this.host.store.messages.appendMessages([{ sessionId, seq, role: 'user', kind: 'text', payload: { text: task.text, from, mail: true }, ts: Date.now() }])
-    m.lastSeq = seq
-    m.lastReadSeq = seq
+    this.host.writeSession(m, { lastSeq: seq, lastReadSeq: seq })
     this.host.store.sessions.upsertSession(m)
     this.host.emit({ type: 'user_message', sessionId, seq, text: task.text, from })
     return true
@@ -697,7 +695,7 @@ export class SessionEvents {
     let root: string
     try {
       if (!m?.projectId) return { ...e, paths: [] }
-      root = this.host.cwdOf(m.projectId)
+      root = this.modules().projects.registry.cwdOf(m.projectId)
     } catch {
       return { ...e, paths: [] }
     }

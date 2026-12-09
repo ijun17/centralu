@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionState } from '@cc/protocol'
-import { appArrivalCandidates, buildInbox, countWaiting, isAppArrivalId, isProposalId, noteAppArrivals, nextWaitingSession, pendingProposals, proposalCandidates, stampProposals, type InboxCandidate } from './inbox.js'
+import { appArrivalCandidates, buildInbox, countWaiting, isAppArrivalId, isProposalId, noteAppArrivals, nextWaitingSession, pendingProposals, proposalCandidates, stampProposals, waitsOnAnswer, type InboxCandidate } from './inbox.js'
 
 const NOW = 1_000_000
 
@@ -210,5 +210,17 @@ describe('apps a trusted project gains (#1141)', () => {
     const [row] = buildInbox(appArrivalCandidates([{ key: 'p1/board', projectId: 'p1', appId: 'board', title: 'Board', asks: [], at: 0 }]), 0)
     expect(row).toMatchObject({ id: 'app-arrival:p1/board', name: 'New app: Board', unread: true, state: 'waiting_input' })
     expect(isAppArrivalId(row!.id)).toBe(true)
+  })
+})
+
+describe('the two groups (owner, 2026-12-07, FR-15)', () => {
+  it('an approval and a question wait on the answer; a proposal, a finished or stopped turn, an error and an app arrival are to check', () => {
+    expect(waitsOnAnswer(s('a', 'waiting_approval'))).toBe(true)
+    expect(waitsOnAnswer(s('q', 'waiting_approval', { asking: true }))).toBe(true)
+    const [proposal] = proposalCandidates([{ kind: 'mcp', name: 'x' }])
+    expect(waitsOnAnswer(proposal!)).toBe(false)
+    const [arrival] = appArrivalCandidates([{ key: 'p1/board', projectId: 'p1', appId: 'board', title: 'Board', asks: [], at: 0 }])
+    expect(waitsOnAnswer(arrival!)).toBe(false)
+    for (const state of ['idle', 'working', 'waiting_input', 'limited', 'error'] as const) expect(waitsOnAnswer(s(state, state)), state).toBe(false)
   })
 })

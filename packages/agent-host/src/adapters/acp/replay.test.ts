@@ -12,7 +12,7 @@ import { readUpdate, RequestPermission } from './wire.js'
 import type { AcpProfile } from './profile.js'
 import { callOrder, loadRecording, of, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
 import { drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
-import { SHARED_PROMPT } from '../../tools/system-prompt.js'
+import { SHARED_PROMPT } from '../contract/system-prompt.js'
 
 /**
  * The adapter against recordings of the real tools (docs/plans/acp-adapter.md §10, #1498). Each recording was made by
@@ -172,7 +172,7 @@ for (const dir of readdirSync(RECORDINGS)) {
     }
 
     if (names.includes('die')) {
-      it('die: a process that dies mid-turn is a crash the manager hears', async () => {
+      it('die: a process that dies mid-turn is a crash the sessions module hears', async () => {
         const { events } = await replay(dir, 'die')
         expect(of(events, 'error').map((e) => e.error.code)).toEqual(['adapter_crashed'])
       })
@@ -196,16 +196,6 @@ for (const dir of readdirSync(RECORDINGS)) {
         expect(lookups).toEqual(['initialize', 'session/list', 'initialize', 'session/load'])
         expect(sent.find((m) => m.method === 'session/list')?.params).toEqual({ cwd: '<cwd>' })
         expect(sent.filter((m) => m.method === 'session/load').map((m) => m.params)).toEqual([{ cwd: '<cwd>', mcpServers: [], sessionId: 'ses-1' }])
-      })
-    }
-
-    if (names.includes('fork')) {
-      it('fork: the copy is a new conversation by session/fork, read back in a process of its own with the original’s words', async () => {
-        const { sent } = await replay(dir, 'fork')
-        const fork = sent.find((m) => m.method === 'session/fork')
-        expect(fork?.params).toEqual({ sessionId: 'ses-1', cwd: '/work', mcpServers: [] })
-        const load = sent.find((m) => m.method === 'session/load')?.params as { sessionId?: string } | undefined
-        expect(load?.sessionId).not.toBe('ses-1')
       })
     }
 

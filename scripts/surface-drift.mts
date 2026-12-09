@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url'
 import { isMain } from './is-main.mjs'
 import type { AgentAdapter, SurfaceEnv } from '../packages/agent-host/src/adapters/contract.js'
 import { createAdapters } from '../packages/agent-host/src/adapters/registry.js'
+import { runGit } from '../packages/agent-host/src/dev-services/git-exec.js'
 import { execTool } from '../packages/agent-host/src/tool-run.js'
 import { baselineSource, compareSurface, findingsKey, surfaceReport, type SurfaceFinding } from '../packages/agent-host/src/adapters/surface-drift.js'
 
@@ -169,7 +170,7 @@ if (isMain(import.meta.url)) {
   const { env, dispose } = latestEnv()
   try {
     process.exitCode = await runSurfaceDrift({
-      adapters: createAdapters(),
+      adapters: createAdapters({ git: runGit }),
       env,
       record: process.argv.includes('--record'),
       fileIssue: process.argv.includes('--file-issue'),

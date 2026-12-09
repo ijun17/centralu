@@ -14,7 +14,7 @@ export type Driver = {
   readonly events: NormalizedEvent[]
   /** The tool being driven */
   readonly tool: string
-  /** The adapter, for what it does outside a session: list, read back or fork a conversation */
+  /** The adapter, for what it does outside a session: list or read back a conversation */
   readonly adapter: AgentAdapter
   /** The session's working folder */
   readonly cwd: string
@@ -650,34 +650,6 @@ export const SCENARIOS: readonly Scenario[] = [
       const listed = await d.adapter.listExternalSessions!(d.cwd, 20)
       if (!listed.some((s) => s.externalId === id)) throw new Error('history: the conversation is not in its folder’s list')
       await readBack(d, id, asked)
-    },
-  },
-  {
-    // A copy of a conversation by the tool's own fork (#2575): a new conversation that reads back with the original's words
-    name: 'fork',
-    tools: ['opencode'],
-    async run(d) {
-      const asked = 'Reply with exactly: noted'
-      const id = await closedConversation(d, asked)
-      const copy = await d.adapter.forkConversation!(id, d.cwd)
-      if (copy === id) throw new Error('fork: the copy has the original’s id')
-      await readBack(d, copy, asked)
-    },
-  },
-  {
-    // A fork of a conversation whose turn still runs, as `ifBusy: "fork"` copies a busy session (#2575): the copy holds the turn's prompt
-    name: 'fork-busy',
-    tools: ['opencode'],
-    async run(d) {
-      const asked = 'Count from 1 to 60, one number per line, and nothing else.'
-      d.session().send(asked)
-      await d.waitFor('the first output', (e) => e.type === 'message_delta' || e.type === 'reasoning_delta')
-      const id = d.session().externalId
-      if (!id) throw new Error('fork-busy: the session has no conversation id')
-      const copy = await d.adapter.forkConversation!(id, d.cwd)
-      if (copy === id) throw new Error('fork-busy: the copy has the original’s id')
-      await d.waitFor('the end of the turn', ended)
-      await readBack(d, copy, asked)
     },
   },
   {

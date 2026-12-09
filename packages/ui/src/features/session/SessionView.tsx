@@ -4,16 +4,18 @@ import { shouldMarkRead } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import { useFocusedSession } from '../../store/selectors.js'
 import { Kbd } from '../../components/primitives.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 import { useSessionAway, useSessionFolder } from '../../store/selectors.js'
 import { lazyComponent } from '../../components/lazy.jsx'
 import { usePresence } from '../../components/presence.js'
-import { isFileDrag } from '../files/dragPath.js'
 import { APP_LINK_DROP_EVENT, type AppLinkDrop } from '../app-frame/dragRelay.js'
-import { isOutsideLink } from './dragLink.js'
+import { paneTakes } from './dragLink.js'
 import { ChatStream } from './chat-stream/ChatStream.jsx'
 import { SessionStart } from './SessionStart.jsx'
 import { Composer, type ComposerDrop } from './Composer.jsx'
-import { SessionHeader } from './SessionHeader.jsx'
+import { ReplyBox } from './ReplyBox.jsx'
+import { COMPOSER_KINDS, type ComposerMode } from './composerMode.js'
+import { CompactHeader, SessionHeader } from './SessionHeader.jsx'
 import { AwayNote, DormantNote, StopNote, useSessionNotes } from './SessionNotes.jsx'
 import { EMPTY_CHAT } from './empty.js'
 import { UntrustedNotice } from '../project/UntrustedNotice.jsx'
@@ -44,36 +46,64 @@ export function SessionView() {
   if (!session) {
     if (!listed) return <div className="flex-1" data-testid="empty-focus-waiting" />
     return (
-      <div
-        className="cc-fade flex flex-1 flex-col items-center justify-center gap-3 text-center"
-        data-testid="empty-focus"
-      >
-        <p className="text-md text-ink-muted">Select a project or session</p>
-        <p className="text-xs text-ink-faint">
-          <Kbd mod /> <Kbd>I</Kbd> shows everything waiting on you
-        </p>
-      </div>
+      <EmptyState
+        form="pane"
+        className="cc-fade flex-1"
+        testId="empty-focus"
+        title="Select a project or session"
+        hint={
+          <>
+            <Kbd mod /> <Kbd>I</Kbd> shows everything waiting on you
+          </>
+        }
+      />
     )
   }
 
   return <SessionPane sessionId={session.id} />
 }
 
-/** One session's screen, for the focus view and the grid alike, so both read one store */
+export { COMPOSER_KINDS, type ComposerMode }
+
+export const PANE_HEADERS = ['full', 'compact'] as const
+
+/**
+ * The header a pane draws. `full`: the session's own screen, the focus view's title bar or a grid panel's handle. `compact`: a
+ * pane put inside another screen (the Inbox), with the session's name, its project and Open session
+ */
+type PaneHeader =
+  | {
+      header?: 'full'
+      /** In the header's row (the grid's dismiss), so it aligns with the header's own buttons */
+      headerExtra?: ReactNode
+      /** The grid's: the header moves the pane, where in the focus view it is the title bar */
+      headerDrag?: (e: DragEvent<HTMLElement>) => void
+    }
+  | {
+      header: 'compact'
+      onOpenSession: () => void
+      /** Narrow, where the pane covers the list it was opened from: the way back to it */
+      onBack?: () => void
+      /** Where the waiting cards stand, after them: what waits on the person here from the screen around it (the Inbox's mail) */
+      asks?: ReactNode
+    }
+
+/**
+ * One session's screen, for the focus view, the grid and the project screen alike, so all read one store; and the one way
+ * another screen shows a conversation (the Inbox: header "compact", the composer a mail's reply box)
+ */
 export function SessionPane({
   sessionId,
-  headerExtra,
-  headerDrag,
   foldWhenShort = false,
+  composer,
+  ...shown
 }: {
   sessionId: string
-  /** In the header's row (the grid's dismiss), so it aligns with the header's own buttons */
-  headerExtra?: ReactNode
   /** The grid and the project screen: the composer folds in a short pane (`FOLD_SHARE`) */
   foldWhenShort?: boolean
-  /** The grid's: the header moves the pane, where in the focus view it is the title bar */
-  headerDrag?: (e: DragEvent<HTMLElement>) => void
-}) {
+  /** What the composer writes and sends: the session's turn when left out */
+  composer?: ComposerMode
+} & PaneHeader) {
   const session = useStore((s) => s.sessions[sessionId])
   const chat = useStore((s) => s.chat[sessionId] ?? EMPTY_CHAT)
   // Paths resolve against this session's folder or worktree (#39, #1209), not the focused one's;
@@ -154,10 +184,12 @@ export function SessionPane({
   }, [sessionId, loaded, loadHistory])
 
   // Read only while the app is in front (#161), as `turn_complete`'s notification and `Notices` judge seen;
-  // coming back restarts the 3 seconds
+  // coming back restarts the 3 seconds. Not in a pane inside another screen: in the Inbox a finished turn is listed while
+  // unread, and would leave the list, and the pane, as the person reads it there; Done takes it off
   const appFocused = useStore((s) => s.appFocused)
+  const marksRead = shown.header !== 'compact'
   useEffect(() => {
-    if (!session || !appFocused) return
+    if (!session || !appFocused || !marksRead) return
     const t = setTimeout(() => {
       const el = scrollRef.current
       const atBottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight < 40 : true
@@ -165,7 +197,7 @@ export function SessionPane({
         void markRead(session.id)
     }, 3000)
     return () => clearTimeout(t)
-  }, [session, chat.length, markRead, appFocused])
+  }, [session, chat.length, markRead, appFocused, marksRead])
 
   // An app's agent session is opened the moment it shows (#378): a short run is deleted inside 3 seconds
   const markOpened = useStore((s) => s.markOpened)
@@ -216,7 +248,7 @@ export function SessionPane({
       // The whole pane takes a drop (#116), for its own session: a folded composer is out of sight
       onDragOver={(e) => {
         // Reordering is someone else's; a link from outside the window is taken like a file (#308)
-        if (!isFileDrag(e.dataTransfer.types) && !isOutsideLink(e.dataTransfer.types)) return
+        if (!paneTakes(e.dataTransfer.types, composer?.kind === 'reply')) return
         /*
          * Over the composer, the highlight is its own, and one place lights, not two. Turned off
          * here, as onto the composer is no dragleave of the pane. Not `defaultPrevented`: App.tsx's
@@ -233,7 +265,7 @@ export function SessionPane({
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false)
       }}
       onDrop={(e) => {
-        if (!isFileDrag(e.dataTransfer.types) && !isOutsideLink(e.dataTransfer.types)) return
+        if (!paneTakes(e.dataTransfer.types, composer?.kind === 'reply')) return
         setDragOver(false)
         // The composer took its own drop already
         if (composerRef.current?.contains(e.target as Node)) return
@@ -252,15 +284,19 @@ export function SessionPane({
           data-testid="pane-drop-target"
         />
       )}
-      <SessionHeader
-        session={session}
-        projectRoot={projectRoot}
-        runOpen={runOpen}
-        setRunOpen={setRunOpen}
-        headerExtra={headerExtra}
-        headerDrag={headerDrag}
-        stop={notes.stop}
-      />
+      {shown.header === 'compact' ? (
+        <CompactHeader session={session} onOpenSession={shown.onOpenSession} onBack={shown.onBack} />
+      ) : (
+        <SessionHeader
+          session={session}
+          projectRoot={projectRoot}
+          runOpen={runOpen}
+          setRunOpen={setRunOpen}
+          headerExtra={shown.headerExtra}
+          headerDrag={shown.headerDrag}
+          stop={notes.stop}
+        />
+      )}
 
       {/* Outside the composer, whose height decides the fold */}
       <UntrustedNotice projectId={session.projectId} className="shrink-0 border-b border-line-chrome px-4 py-1.5" />
@@ -281,6 +317,7 @@ export function SessionPane({
         projectRoot={projectRoot}
         working={session.state === 'working'}
         activity={session.activity}
+        asks={shown.header === 'compact' ? shown.asks : undefined}
       />
 
       {/* No process (FR-10): said before the person writes,
@@ -319,12 +356,11 @@ export function SessionPane({
           if (!e.currentTarget.contains(e.relatedTarget as Node)) setComposerFocused(false)
         }}
       >
-        <Composer
-          sessionId={session.id}
-          framed={!fold}
-          onMenuOpenChange={setComposerMenu}
-          dropRef={composerDrop}
-        />
+        {composer?.kind === 'reply' ? (
+          <ReplyBox mode={composer} framed={!fold} dropRef={composerDrop} />
+        ) : (
+          <Composer sessionId={session.id} framed={!fold} onMenuOpenChange={setComposerMenu} dropRef={composerDrop} />
+        )}
       </div>
 
       {/* The commands window (#60),

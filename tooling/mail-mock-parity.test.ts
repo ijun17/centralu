@@ -3,7 +3,7 @@ import type { MailItem } from '@cc/protocol'
 import { MailMock, mockSessionParty } from '../packages/platform/src/mock/mail.js'
 import { MockClock } from '../packages/platform/src/mock/clock.js'
 import { at, hostWorld } from '../packages/agent-host/src/mail/host-mail.test-helpers.js'
-import { PERSON } from '../packages/agent-host/src/mail/address.js'
+import { PERSON } from '../packages/agent-host/src/kernel/address.js'
 import { MailPerson } from '../packages/agent-host/src/mail/person.js'
 
 /**

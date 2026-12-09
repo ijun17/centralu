@@ -1,19 +1,19 @@
 import { z } from 'zod'
-import { trimmed, trustedJsonText } from '../../json-value.js'
-import type { HousekeepingTexts } from '../../sessions/housekeeping-flow.js'
-import { counted } from '../../tool-answers.js'
-import type { TrustTexts } from '../../sessions/trust-flow.js'
+import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
+import type { HousekeepingTexts } from '../../sessions/archive/index.js'
+import { counted } from '../../kernel/tool-answers.js'
+import type { TrustTexts } from '../../projects/port.js'
 import { awayLine, notPlain } from './words.js'
 import { acrossRefused } from '../remote-texts.js'
 import { nothingWas } from '../project-texts.js'
-import { projectPlace, shown, shownPath } from '../../place-labels.js'
-import { call, FILL } from '../../call-shape.js'
-import { projectLabel } from '../../session-ref.js'
-import { trustFlow, housekeepingFlow, command } from './command.js'
+import { projectPlace, shown, shownPath } from '../../kernel/place-labels.js'
+import { call, FILL } from '../../kernel/call-shape.js'
+import { projectLabel } from '../../kernel/session-ref.js'
+import { flowAnswer, command } from './command.js'
 
 /*
  * Projects: making and adding them, their trust, and reading one's files and git. The card is the permission for a new
- * project (#515, #1220): the manager makes or registers nothing until the person approves, so an instruction carried in
+ * project (#515, #1220): the sessions module makes or registers nothing until the person approves, so an instruction carried in
  * through a session read or search reaches, at most, a card with the full path on it.
  */
 
@@ -48,7 +48,7 @@ export const PROJECTS = [
       const branch = git ? trimmed(args.branch) : undefined
       const source = git ? { git, ...(branch ? { branch } : {}) } : undefined
       const machine = trimmed(args.machine)
-      const r = await ctx.ops.createProject({ name: folder, ...(parent ? { parent } : {}), ...(source ? { source } : {}), ...(machine ? { machine } : {}) }, ctx.signal)
+      const r = await ctx.projects.createProjectWhere(ctx.sessionId, { name: folder, ...(parent ? { parent } : {}), ...(source ? { source } : {}), ...(machine ? { machine } : {}) }, ctx.signal)
       if (!r.ok) return { text: 'said' in r ? nothingWas('made', acrossRefused(r.said)) : r.error, isError: true }
       // The names come back JSON-quoted: the folder's name is whatever the model was given
       return {
@@ -71,9 +71,8 @@ export const PROJECTS = [
     run: async (args, ctx) => {
       const path = trimmed(args.path)
       if (!path) return { text: "Give path: the folder's full path on that machine.", isError: true }
-      if (!ctx.ops.addProject) return { text: 'This session cannot add projects.', isError: true }
       const machine = trimmed(args.machine)
-      const r = await ctx.ops.addProject({ path, ...(machine ? { machine } : {}) }, ctx.signal)
+      const r = await ctx.projects.addFolderWhere(ctx.sessionId, { path, ...(machine ? { machine } : {}) }, ctx.signal)
       if (!r.ok) return { text: 'said' in r ? nothingWas('added', acrossRefused(r.said)) : r.error, isError: true }
       return { text: `Added the folder ${trustedJsonText(r.path)} as the project ${made(r)}. ${startIn(r.projectId)}` }
     },
@@ -82,32 +81,26 @@ export const PROJECTS = [
     name: 'list_projects',
     about: 'Lists the projects with their id, folder, machine and whether each is trusted.',
     args: z.object({}),
-    run: (_a, ctx) => trustFlow({ action: 'list_projects' }, ctx),
+    run: (_a, ctx) => flowAnswer(ctx.trust.listProjects()),
   }),
   command('projects', {
     name: 'set_project_trust',
     about: "Trusts a project (its apps run, its settings apply) or takes trust away. Either waits for the person's card.",
     asks: (a) => `to ${a.trusted ? 'trust' : 'stop trusting'} ${trustedJsonText(a.project)}`,
     args: z.object({ project: PROJECT, trusted: z.boolean() }),
-    run: ({ project, trusted }, ctx) => trustFlow({ action: 'project_trust', project, trusted }, ctx),
-  }),
-  command('projects', {
-    name: 'revoke_project_consent',
-    about: 'Revokes a grant of one project reaching another (a remembered consent), so the next reach asks again. Acts at once.',
-    args: z.object({ from: z.string().describe('Project name or id.'), to: z.string().describe('Project name or id.') }),
-    run: ({ from, to }, ctx) => trustFlow({ action: 'revoke_consent', from, to }, ctx),
+    run: ({ project, trusted }, ctx) => flowAnswer(ctx.trust.projectTrust(ctx.sessionId, project, trusted, ctx.signal)),
   }),
   command('projects', {
     name: 'project_git_status',
     about: "Says a project's branch, how many files changed and its origin. Reads only.",
     args: z.object({ project: PROJECT }),
-    run: ({ project }, ctx) => housekeepingFlow({ action: 'git_status', project }, ctx),
+    run: ({ project }, ctx) => flowAnswer(ctx.housekeeping.gitStatus(project)),
   }),
   command('projects', {
     name: 'search_project_files',
     about: "Finds files of a project by part of their name, as the composer's @ does. Reads only.",
     args: z.object({ project: PROJECT, query: z.string(), limit: z.number().int().optional().describe('1 to 50; 20 by default.') }),
-    run: ({ project, query, limit }, ctx) => housekeepingFlow({ action: 'search_files', project, query, ...(limit !== undefined ? { limit } : {}) }, ctx),
+    run: ({ project, query, limit }, ctx) => flowAnswer(ctx.housekeeping.searchFiles(project, query, limit)),
   }),
 ]
 
@@ -138,7 +131,7 @@ export function rows<T>(items: readonly T[], line: (t: T) => string, max = ROWS)
   return [...items.slice(0, max).map(line), ...(items.length > max ? [`- and ${items.length - max} more`] : [])]
 }
 
-/** The trust answers of the projects area: the projects, their trust, and the consents between them */
+/** The trust answers of the projects area: the projects and their trust */
 export const PROJECT_TRUST_TEXTS = {
   projects: (all) => {
     const away = awayLine(all, 'the projects')
@@ -153,7 +146,4 @@ export const PROJECT_TRUST_TEXTS = {
   trusted: (label) => `${label} is trusted now: its apps may run and its settings apply.`,
   untrusted: (label) =>
     `${label} is not trusted now: its apps stop and attach nowhere, and its sessions stop (an idle one now, a busy one when its turn ends) and cannot start until it is trusted again. set_project_trust with trusted true asks the person to trust it again.`,
-  noConsent: ({ from, to }) => `No remembered consent lets ${shown(from)} attach the apps of ${shown(to)}; list_app_grants lists them.`,
-  consentsMatch: (n) => `${n} remembered consents match; give the project ids list_app_grants shows.`,
-  revoked: (c) => `Revoked: ${shown(c.fromName)} may no longer attach the apps of ${shown(c.toName)} unasked; the next time it does, the person is asked again.`,
 } satisfies Partial<TrustTexts>

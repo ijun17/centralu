@@ -27,9 +27,12 @@ afterEach(async () => {
   for (const f of folders.splice(0)) rmSync(f, { recursive: true, force: true })
 })
 
-/** A folder with an index page, as the web app's */
+/**
+ * A folder with an index page, as the web app's. Named in full (#2695): a Windows temporary folder may be an 8.3 short name
+ * (`RUNNER~1` on CI), whose files vite refuses (a path with `~`) until its first `net use` answers
+ */
 function appFolder(): string {
-  const root = mkdtempSync(join(tmpdir(), 'dev-server-checkout-'))
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dev-server-checkout-')))
   folders.push(root)
   writeFileSync(join(root, 'index.html'), '<!doctype html><title>app</title>')
   return root

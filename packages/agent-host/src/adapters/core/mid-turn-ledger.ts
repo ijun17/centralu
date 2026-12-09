@@ -1,7 +1,7 @@
 import type { NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL, type EventSink, type InputObserver } from '../contract.js'
 import { InputReceipts, type InputReceipt } from '../input-receipts.js'
-import { isUuid } from '../../uuid.js'
+import { isUuid } from '../../kernel/uuid.js'
 import { stopNotConfirmed, stopNotEnded, undeliveredError } from '../session-kit.js'
 import { STOP_CONFIRM_MS } from './ledger.js'
 import type { MidTurnInput, MidTurnWire, ToolTurnEnding } from './seam.js'
@@ -397,7 +397,7 @@ export class MidTurnLedger {
     if (why) this.receipts.failAll(why)
   }
 
-  /** Said before the connection closes, while the session is still this one's (the manager drops a stale one's events) */
+  /** Said before the connection closes, while the session is still this one's (the sessions module drops a stale one's events) */
   async dispose(): Promise<void> {
     const opening = this.phase === 'opening'
     this.close(new Error(PROCESS_ENDED))

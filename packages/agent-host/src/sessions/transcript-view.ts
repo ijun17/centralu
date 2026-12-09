@@ -1,4 +1,4 @@
-import { scriptLabel } from '../mail/script-label.js'
+import { scriptLabel } from '../transport/script-label.js'
 import { frameField, oneLineText, type SessionInfo, type StoredMessage } from '@cc/protocol'
 import type { TurnProgress } from '../adapters/contract.js'
 import { durationText } from '../timing.js'
@@ -6,7 +6,7 @@ import type { MessageRecords } from '../dev-services/store/messages.js'
 import { clipPreview, lastResponse } from './turn-answer.js'
 
 /**
- * The read side of a session's transcript that the manager turns into labels, previews,
+ * The read side of a session's transcript that the sessions module turns into labels, previews,
  * recall context and assistant memory. Only reads stored messages, so it needs no more of
  * the store than this.
  */
@@ -200,7 +200,7 @@ export function previewOf(reader: MessageReader, sessionId: string, maxChars = 1
  * and its own answers go in.** Not a message another session or an app sent (#838), and each message's own line breaks are
  * indented, so its text cannot start a line that reads as the person's. Tool results (the body of another session pulled in
  * through `sessions` read or recall) are excluded: opening a path where text a worker wrote gets promoted into a system prompt
- * would recreate exactly the channel from lower privilege to higher privilege (the same reason assistant-home.ts turns off
+ * would recreate exactly the channel from lower privilege to higher privilege (the same reason `assistantHome` (data-dir.ts) turns off
  * folder documents).
  */
 export function assistantMemory(reader: MessageReader, sessionId: string): string {

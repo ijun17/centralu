@@ -113,7 +113,7 @@ program or to overwrite any of its names (#328, #353, #456).
 Rule: run the app from a copy in `%LOCALAPPDATA%\Programs\Centralu`, install by assembling `.new` and swapping folders
 by rename, keep the old one as `Centralu.old-*` until a later install sweeps it; the path the updater refreshes is the
 launcher's.
-Guard: `host/updates.test.ts` "is the path the launcher's install writes and its update refreshes, on every platform";
+Guard: `host/updates/updates.test.ts` "is the path the launcher's install writes and its update refreshes, on every platform";
 `tooling/launcher-platform.test.ts` "sweeps only the copies an earlier install renamed aside, nothing else in the shared
 Programs folder"; `tooling/launcher-platform.test.ts` "names a running app as the reason Windows will not replace
 files".

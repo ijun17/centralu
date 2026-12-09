@@ -1,7 +1,7 @@
 import { errorMessage } from '@cc/protocol'
 import { z } from 'zod'
 import type { PermissionPreset } from '@cc/protocol'
-import type { AcrossFact } from '../mail/across-fact.js'
+import type { AcrossFact } from '../kernel/across-fact.js'
 
 // What a start tells its caller, as facts (design §5.8, §10), worded by `START_TEXTS` (tools/start-texts.ts)
 

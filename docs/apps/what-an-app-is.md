@@ -20,7 +20,7 @@ under that key. The design and the reasons: [plans/root-apps.md](../plans/root-a
 
 ## The manifest, `centralu.app.json`
 
-One zod schema (`manifest.ts`) judges it, for discovery, `create_app` and `check` alike.
+One zod schema (`manifest.ts`) judges it, for discovery and `check` alike.
 
 | Field | Meaning | Rule |
 |---|---|---|
@@ -31,7 +31,7 @@ One zod schema (`manifest.ts`) judges it, for discovery, `create_app` and `check
 | `home` | The tool that opens the pinned view ([views.md](views.md#pinned-in-the-main-area-centralus-way-within-the-standard)) | Optional. Must be a tool with a `ui://` view that the view may call; `check` reports it otherwise |
 | `uses.agent`, `uses.apps`, `uses.host` | What the app **declares** it will ask Centralu for ([broker-and-rpcs.md](broker-and-rpcs.md#the-broker-agents-other-apps-host-data)) | Optional. A declaration, not a permission. Absent means nothing |
 | `uses.notices` | `true`: the app may post notices into a session that called it ([broker-and-rpcs.md](broker-and-rpcs.md#the-broker-agents-other-apps-host-data), `notify`) | Optional. In `uses`, as above |
-| `uses.background` | What the app does in the background, in words the person reads ([trust-lifecycle-calls.md](trust-lifecycle-calls.md#lifecycle), its "Busy" row) | Optional, 1 to 200 characters. Without it the app cannot keep itself running. In `uses`, so an imported app adding it is reviewed again ([handing-over.md](handing-over.md)) and the trust card lists it |
+| `uses.background` | What the app does in the background, in words the person reads ([trust-lifecycle-calls.md](trust-lifecycle-calls.md#lifecycle), its "Busy" row) | Optional, 1 to 200 characters. Without it the app cannot keep itself running. In `uses`, so the trust card lists it |
 | `secrets` | Names of the secrets the app needs | Optional. Environment-variable names; `CENTRALU_*` and `CC_*` are reserved |
 | `view.origin` | `opaque` (default) or `app` ([views.md](views.md#how-a-view-is-hosted)) | An unknown value is refused, not read as the default |
 | `view.span` | The span, in grid cells, the app **recommends** for its panel on the grid ([views.md](views.md#pinned-in-the-main-area-centralus-way-within-the-standard)): `{ "cols": 2, "rows": 1 }` | Optional, and only a default: the person's choice for the placement and their setting for the app come first. Each side 1 to 4; a whole number outside is clamped, anything else ignored — both with a warning, never an error, since an app without one simply stands at 1 × 1 |
@@ -49,9 +49,9 @@ visibility is not read as the default: the side that is wrong stays closed.
 
 | | Folder | Whose tools | Removing it |
 |---|---|---|---|
-| Project app | `<project>/.centralu/apps/<id>/`: committed with the repository, so it is shared with the team once pushed | The project's sessions, if the project is trusted ([trust-lifecycle-calls.md](trust-lifecycle-calls.md#trust) and [attaching.md](attaching.md)); another project's session that attaches it, if the person shares it ([other-projects-apps.md](other-projects-apps.md)) | Through git. Centralu has no button for it |
-| Root app | `<project>/centralu.app.json`: the project is the app (#1141) | Its project's sessions, if the project is trusted ([trust-lifecycle-calls.md](trust-lifecycle-calls.md#trust) and [attaching.md](attaching.md)); the Assistant and another project's session that attach it ([other-projects-apps.md](other-projects-apps.md)) | Remove the manifest: the app goes, and what is kept under its key (data, secrets, grants, runs, builder) stays for when the manifest comes back. Deleting the project takes its runs, grants and secrets with it |
-| User-folder app | `<data folder>/apps/<id>/` (`~/.centralu/`, or `~/.centralu-dev/` in development): for apps used across projects, and apps imported from elsewhere ([handing-over.md](handing-over.md)) | The Assistant; a project's session that attaches it ([other-projects-apps.md](other-projects-apps.md)) | Settings > Apps, after one confirmation. A running app is stopped, and waited for, before its folder moves to `<data folder>/app-trash/` (Windows will not move a folder a process is working in, #14); runs, data, secrets and kept versions stay, an imported app's mark goes |
+| Project app | `<project>/.centralu/apps/<id>/`: committed with the repository, so it is shared with the team once pushed | The project's sessions, if the project is trusted ([trust-lifecycle-calls.md](trust-lifecycle-calls.md#trust) and [attaching.md](attaching.md)) | Through git. Centralu has no button for it |
+| Root app | `<project>/centralu.app.json`: the project is the app (#1141) | Its project's sessions, if the project is trusted ([trust-lifecycle-calls.md](trust-lifecycle-calls.md#trust) and [attaching.md](attaching.md)); the Assistant and another project's session that attach it ([other-projects-apps.md](other-projects-apps.md)) | Remove the manifest: the app goes, and what is kept under its key (data, secrets, grants, runs) stays for when the manifest comes back. Deleting the project takes its runs, grants and secrets with it |
+| User-folder app | `<data folder>/apps/<id>/` (`~/.centralu/`, or `~/.centralu-dev/` in development): for apps used across projects, and apps an earlier build imported ([imported-apps.md](../security-boundaries/imported-apps.md)) | The Assistant; a project's session that attaches it ([other-projects-apps.md](other-projects-apps.md)) | Settings > Apps, after one confirmation. A running app is stopped, and waited for, before its folder moves to `<data folder>/app-trash/` (Windows will not move a folder a process is working in, #14); runs, data, secrets and kept versions stay, an imported app's mark goes |
 
 - Only the **registered project root** is scanned, never a worktree. A worktree carries its own copy
   of the folder, but the app runs once per project and worktree sessions use the root's app.
@@ -71,11 +71,11 @@ visibility is not read as the default: the side that is wrong stays closed.
   not the folder's file id, which ext4 gives again to a folder made where one was just removed, birth
   time and all). What was kept under `_user/<id>` is carried to `<project id>/<id>`: data,
   logs, kept versions and secrets are copied; grants are copied, and so are other apps' grants to
-  call it; runs and the app's sessions move to the project; the builder map, attachments, grid panel,
-  view origin port and the window's span and open app follow the new key. The project is trusted,
-  except an imported app the person never enabled. Sessions the manager already loaded follow, and
-  windows hear them again (`session_created`), so the builder is found under the new key in the same
-  run. A folder whose manifest is invalid or names another id (a backup copy) is not moved: it stays
+  call it; runs and the app's sessions move to the project; the builder map an earlier build wrote, attachments, grid panel,
+  view origin port and the window's span and open app follow the new key. The project is trusted: the
+  app's own code already runs without a person's check, so holding back its folder's hooks and settings would add a rule
+  without adding safety. Sessions the manager already loaded follow, and
+  windows hear them again (`session_created`) in the same run. A folder whose manifest is invalid or names another id (a backup copy) is not moved: it stays
   listed with its reason, as today. Copies leave the old key's state for a previous
   build during a swap (`user-app-adoption.ts`, [plans/root-apps.md](../plans/root-apps.md) §4). One that
   appears later, such as an approved MCP server, is registered the same way while the host runs.

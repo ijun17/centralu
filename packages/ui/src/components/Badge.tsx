@@ -6,6 +6,8 @@ import type { HTMLAttributes, ReactNode } from 'react'
  * it for one that heads prose or names. `tone="ink"` when what it names needs the eye (an app review's alert). `as`
  * keeps the document's element (a heading where it heads a section). `className` is placement only, as with Button.
  */
+export const BADGE_TONES = ['faint', 'muted', 'ink'] as const
+
 export function Badge({
   as: Tag = 'span',
   readout = false,
@@ -16,7 +18,7 @@ export function Badge({
 }: {
   as?: 'span' | 'p' | 'div' | 'h2' | 'h3' | 'h4' | 'dt' | 'th' | 'legend'
   readout?: boolean
-  tone?: 'faint' | 'muted' | 'ink'
+  tone?: (typeof BADGE_TONES)[number]
   className?: string
   children: ReactNode
 } & Omit<HTMLAttributes<HTMLElement>, 'className' | 'children'>) {

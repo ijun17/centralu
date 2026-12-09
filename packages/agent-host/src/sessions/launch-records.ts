@@ -1,23 +1,23 @@
+import type { SessionCore } from './session-core.js'
 import type { BackgroundTask, RebuildCause, SessionInfo } from '@cc/protocol'
+import type { RestartPolicy } from './restart-policy.js'
 import type { CreateSessionOpts, LaunchSettings } from '../adapters/contract.js'
-import { parseJson } from '../dev-services/store/json.js'
-import { isObj } from '../json-value.js'
+import { parseJson } from '../kernel/json.js'
+import { isObj } from '../kernel/json-value.js'
 import { inTurn } from '../idle.js'
-import type { DelegationHost } from './delegation-host.js'
 import type { AgentTools } from './ports.js'
 import type { RestartHost } from './restart-policy.js'
-import type { SessionRoleHost } from './delegation-host.js'
-import type { SessionTrashHost } from './session-trash.js'
 import { codeIntelligenceKey } from './session-facts.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
- * What the launch records reach of the session manager (#428), typed as the manager declares each member. The manager
- * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the launch records reach of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
+ * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
-export type LaunchRecordsHost = Pick<DelegationHost, 'adapters' | 'handles' | 'meta' | 'store' | 'projectTrusted'> &
-  Pick<SessionTrashHost, 'restartPolicy'> &
+export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'store'> &
+  { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
-  Pick<SessionRoleHost, 'roleOf'> & {
+  {
     readonly tools: Pick<AgentTools, 'prefixHash'>
     /** The settings files reachable from the session, by what it is and its project's trust now (decision 3, #92) */
     settingFilesFor: (m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>) => Pick<CreateSessionOpts, 'projectTrusted' | 'noSettingFiles'>
@@ -26,11 +26,13 @@ export type LaunchRecordsHost = Pick<DelegationHost, 'adapters' | 'handles' | 'm
 /**
  * What a session's process was started with, kept beside the session in the store so a host that adopts the process
  * after a swap knows it (#648, #656): its running background tasks, the tool prefix it was served, its launch
- * settings and its code intelligence; and the restart that applies a change of the last two. Moved out of the session
- * manager as it was (#428); what it reaches of the manager is `LaunchRecordsHost`.
+ * settings and its code intelligence; and the restart that applies a change of the last two. What it reaches of the sessions is `LaunchRecordsHost`.
  */
 export class LaunchRecords {
-  constructor(private readonly host: LaunchRecordsHost) {}
+  constructor(
+    private readonly host: LaunchRecordsHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   /**
    * The running background tasks of a session's process, kept in the store (#648) so the host that adopts the process
@@ -164,7 +166,7 @@ export class LaunchRecords {
           if (trustChange) this.host.restartPolicy.trustRestartNotice.add(session.id)
         },
         // Its restart is refused (#2643), so it stops: one kept from an earlier build, whose settings did not change, too
-        session.projectId !== null && !this.host.projectTrusted(session.projectId),
+        session.projectId !== null && !this.modules().projects.registry.projectTrusted(session.projectId),
       )
     }
   }

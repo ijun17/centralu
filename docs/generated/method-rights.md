@@ -1,6 +1,6 @@
 # What the limited credential may call
 
-Generated from `packages/agent-host/src/transport/method-rights.ts` by `pnpm docs:rights`; do not edit by hand.
+Generated from the RPC declarations (`packages/agent-host/src/rpc/`) by `pnpm docs:rights`; do not edit by hand.
 The rule behind each class is in [security-boundaries/credentials.md](../security-boundaries/credentials.md), "Who holds full power" (#1405).
 The token (a window, or a hub linked to this host) calls every method.
 
@@ -18,9 +18,7 @@ With the limited credential: runs.
 - `agents.clearBackgroundTasks`
 - `agents.commands`
 - `agents.detect`
-- `agents.exportHandoffNote`
 - `agents.exportHandoffRecord`
-- `agents.forkConversation`
 - `agents.interrupt`
 - `agents.listExternalSessions`
 - `agents.mcpProposals`
@@ -39,11 +37,7 @@ With the limited credential: runs.
 - `agents.worktreeStatus`
 - `approvals.deleteRule`
 - `approvals.rules`
-- `apps.askBuilder`
-- `apps.builder`
 - `apps.check`
-- `apps.create`
-- `apps.createBuilder`
 - `apps.errors`
 - `apps.forgetPermission`
 - `apps.inlineViews`
@@ -52,9 +46,7 @@ With the limited credential: runs.
 - `apps.reach`
 - `apps.restart`
 - `apps.restoreVersion`
-- `apps.review`
 - `apps.runs`
-- `apps.sendError`
 - `apps.usage`
 - `apps.versions`
 - `assistant.configure`
@@ -108,8 +100,6 @@ With the limited credential: runs.
 - `prefs.get`
 - `processes.stop`
 - `processes.strays`
-- `projectConsents.list`
-- `projectConsents.revoke`
 - `projects.createPreview`
 - `projects.deleteOutlook`
 - `projects.gitStatus`
@@ -139,7 +129,6 @@ With the limited credential: runs.
 - `trash.list`
 - `trash.read`
 - `trash.readRun`
-- `trash.restore`
 - `trash.restoreSubagentSteps`
 - `updates.status`
 - `usage.history`
@@ -153,10 +142,9 @@ With the limited credential: waits for the person's card in the window and runs 
 - `agents.archiveIfAtRest`
 - `agents.deleteAssistantSkill`
 - `agents.deleteSession`
+- `agents.handoff`
 - `agents.installTool`
 - `agents.signIn`
-- `apps.enable`
-- `apps.importCommit`
 - `apps.remove`
 - `host.trustDevTab`
 - `machines.acceptVersions`
@@ -182,7 +170,6 @@ Asks only for some parameters (everyday otherwise):
 - `agents.createSession`, when it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)
 - `agents.updateSettings`, when it sets a preset other than `ask`
 - `apps.setOff`, when it turns the app back on
-- `apps.setShared`, when it shares the app
 - `machines.update`, when `when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version
 - `prefs.set`, when it sets the agent ceiling or depth, or turns approval notifications or their sound off
 - `updates.apply`, when the person's Automatic updates are off, or something is running (a turn, a card waiting, background work, a terminal or a command)
@@ -200,8 +187,6 @@ With the limited credential: refused, never a card: the person's own answers and
 - `agents.respondApproval`
 - `apps.closeView`
 - `apps.holdViews`
-- `apps.importCancel`
-- `apps.importPrepare`
 - `apps.inlineReopen`
 - `apps.invoke`
 - `apps.openView`

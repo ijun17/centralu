@@ -1,13 +1,14 @@
 import { HubMailResult, errorMessage, oneLineText } from '@cc/protocol'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
-import { isPeerAnswer, reasonWord } from '../rpc-error.js'
-import { withoutStop } from '../tool-answers.js'
-import { PERSON, PERSON_ID, inHubTerms, parseAddress, sessionAddress } from './address.js'
+import { isPeerAnswer, reasonWord } from '../kernel/rpc-error.js'
+import { withoutStop } from '../kernel/tool-answers.js'
+import { PERSON, PERSON_ID, inHubTerms, parseAddress, sessionAddress } from '../kernel/address.js'
 import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
 import type { RefComputers } from './shown-ids.js'
-import type { AcrossFact } from './across-fact.js'
+import type { AcrossFact } from '../kernel/across-fact.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 /**
  * What mail across a link (`MailAcross`, across.ts) is built on: where an address is and how the other side names it, the one call to the other side and
@@ -54,7 +55,7 @@ export type AcrossPeers = {
   selfName(): string
   /**
    * `fn` runs each time a hub offers mail here again: what became of mail that crossed is told then (§6). A hub hears its
-   * machines answer its offer through `LinkDeps.onOfferAnswered`
+   * machines answer its offer through `MachineDeps.onOfferAnswered`
    */
   onConnect?(fn: () => void): void
 }
@@ -91,7 +92,7 @@ const sameMessage = (a: Unsure['fields'], b: Unsure['fields']): boolean =>
   a.text === b.text && a.replyTo === b.replyTo && a.needsReply === b.needsReply && (a.urgent ?? false) === (b.urgent ?? false)
 
 /** How long, and how many, unsure sends are kept: a copy is kept for one only while it is likely to be heard of */
-const UNSURE_MS = 24 * 60 * 60_000
+const UNSURE_MS = DAY_MS
 const UNSURE_MAX = 500
 
 /** What a send across keeps in its copy here: the fields that cross, and that its sender marked it as a question (#2348, `MailFacts.question`), which only this side reads */
@@ -268,4 +269,12 @@ export class AcrossCore {
   protected selfName(): string {
     return this.peers?.selfName() ?? 'this computer'
   }
+}
+
+/** A session's mail to a child it started on a linked machine, and that child gone with its machine */
+export type LinkedMail = {
+  /** Its task: mail from the caller that needs the child's reply (design §5), sent across the link as every mail across is (`MailAcross.send`) */
+  send(callerId: string, childId: string, text: string): Promise<AcrossSent>
+  /** The child is gone for good with its machine (removed from Centralu): the replies it owed end, and their senders are told (W19) */
+  gone(childId: string): void
 }

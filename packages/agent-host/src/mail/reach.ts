@@ -1,4 +1,4 @@
-import { appOf, isPerson, parseAddress, sessionAddress } from './address.js'
+import { appOf, isPerson, parseAddress, sessionAddress } from '../kernel/address.js'
 import type { MailRefusal } from './rules.js'
 
 /*
@@ -8,7 +8,7 @@ import type { MailRefusal } from './rules.js'
 
 export type RefusalReason = MailRefusal
 
-/** What this module asks of the host. A session id is the id the manager knows it by; an address is `session:<host>/<id>` */
+/** What this module asks of the host. A session id is the id the sessions module knows it by; an address is `session:<host>/<id>` */
 export type ReachHost = {
   /** This host's id: an address names the computer its session is on, and only the sessions of this one are looked up here */
   hostId: string

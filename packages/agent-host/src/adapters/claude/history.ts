@@ -1,6 +1,6 @@
 import { errorMessage, launchesSubagent, type NormalizedEvent } from '@cc/protocol'
 import type { ExternalSessionSummary, HistoryMessage } from '../contract.js'
-import { asObj, finite, isObj, trimmed } from '../../json-value.js'
+import { asObj, finite, isObj, trimmed } from '../../kernel/json-value.js'
 import { HISTORY_SESSION, historyEvents, lastLines } from '../history-events.js'
 import { cleanTitle, stripInjectedBlocks } from '../history-text.js'
 import { blocksOf, type AssistantBody } from './json.js'
@@ -39,7 +39,6 @@ type SessionApi = {
   getSessionMessages?: (id: string, o?: Record<string, unknown>) => Promise<SdkSessionMessage[]>
   importSessionToStore?: (id: string, store: TranscriptStore, o?: Record<string, unknown>) => Promise<void>
   deleteSession?: (id: string, o?: Record<string, unknown>) => Promise<void>
-  forkSession?: (id: string, o?: Record<string, unknown>) => Promise<{ sessionId?: unknown }>
 }
 
 let cached: SessionApi | null | undefined
@@ -288,18 +287,4 @@ export async function deleteClaudeSession(externalId: string, cwd: string): Prom
   const sdk = await sessionApi()
   if (!sdk?.deleteSession) throw new Error(UNSUPPORTED)
   await sdk.deleteSession(externalId, { dir: cwd })
-}
-
-/**
- * A copy of a conversation under a new id (#677: a fork of a busy session), through the SDK's own `forkSession` (SDK
- * 0.3.263), which knows its file layout: the copy is a full transcript the CLI resumes like any other. The original is
- * left as it is, and a copy taken mid-turn holds what the transcript has so far. `dir` is the folder the original ran
- * in, the one its transcript is kept under.
- */
-export async function forkClaudeSession(externalId: string, cwd: string): Promise<string> {
-  const sdk = await sessionApi()
-  if (!sdk?.forkSession) throw new Error('The installed Claude Code SDK cannot fork a conversation (update the SDK)')
-  const r = await sdk.forkSession(externalId, { dir: cwd })
-  if (typeof r?.sessionId !== 'string' || !r.sessionId) throw new Error('Claude Code forked the conversation but returned no session id')
-  return r.sessionId
 }

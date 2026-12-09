@@ -3,8 +3,9 @@ import { mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { PermissionPreset } from '@cc/protocol'
-import type { CentraluTools } from '../contract.js'
+import type { SessionToolCalls } from '../contract.js'
 import { removeTree } from '../../temp-dir.test-helpers.js'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * Files in an untrusted project do not reach a Codex thread (M4 decision 3, #92).
@@ -45,7 +46,7 @@ beforeEach(() => {
 afterEach(() => removeTree(cwd))
 
 const start = (permissionPreset: PermissionPreset, projectTrusted: boolean | undefined, extra: Record<string, unknown> = {}) =>
-  new CodexAdapter().createSession({ sessionId: 's1', cwd, permissionPreset, projectTrusted, ...extra }, () => {})
+  new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd, permissionPreset, projectTrusted, ...extra }, () => {})
 
 const PRESET: Record<PermissionPreset, Record<string, unknown>> = {
   ask: {},
@@ -103,7 +104,7 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
 
   it('unknown trust means untrusted — even an Assistant with no project starts that folder as "untrusted"', async () => {
     await start('ask', undefined, {
-      centraluTools: {} as CentraluTools,
+      centraluTools: {} as SessionToolCalls,
       centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' },
     })
     const config = configOf('thread/start')
@@ -112,7 +113,7 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
     expect(config.mcp_servers).toBeDefined() // Merged into one block — neither overwrites the other
   })
 
-  const BRIDGE = { centraluTools: {} as CentraluTools, centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' } }
+  const BRIDGE = { centraluTools: {} as SessionToolCalls, centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' } }
 
   it('a session reading no files at all (noSettingFiles — assistant and coordination sessions) turns off the repository layer even when marked trusted — both start and resume', async () => {
     await start('ask', true, { ...BRIDGE, noSettingFiles: true, toolProfile: 'orchestrator' })
@@ -125,7 +126,7 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
 
   /*
    * Merely receiving the bridge (Centralu tools) does not turn off AGENTS.md (#152). It used
-   * to load `project_doc_max_bytes: 0` whenever the bridge was present, so the manager and the
+   * to load `project_doc_max_bytes: 0` whenever the bridge was present, so the sessions module and the
    * session that creates the worktree lost AGENTS.md even in a trusted project.
    */
   it('a project session that receives the bridge (the reader set of an ordinary session, the session that builds an app) follows trust just like a worker — both start and resume', async () => {

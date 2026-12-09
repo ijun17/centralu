@@ -1,65 +1,56 @@
-import { parseJson } from '../dev-services/store/json.js'
-import { isObj } from '../json-value.js'
-import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, isAssistantKind, sameApp } from '@cc/protocol'
-import { LINKED_FRESH_MS } from '../links/linked-apps.js'
+import type { SessionCore } from './session-core.js'
+import type { SessionTexts } from './session-texts.js'
+import { parseJson } from '../kernel/json.js'
+import type { RestartPolicy } from './restart-policy.js'
+import { isObj } from '../kernel/json-value.js'
+import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedAppNoticeParams, type LinkedApproveParams, type NormalizedEvent, type PermissionPreset, type SessionInfo, type ToolName, isAssistantKind, sameApp } from '@cc/protocol'
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
-import type { RoleName } from '../apps/contract.js'
-import type { AppRef, BrokerHost, ExternalApps } from '../apps/external/runtime.js'
-import { rpcError } from '../rpc-error.js'
-import { AppAccess, writeAppFlag, type AppFlag, type AttachTexts } from './app-access.js'
-import type { AppCallTexts } from './app-results.js'
-import type { AppSessions, AppSessionsHost } from './app-sessions.js'
-import type { DelegationHost } from './delegation-host.js'
-import type { AppMail } from '../mail/mail-reads.js'
-import type { HostCards } from './host-cards.js'
-import type { AssistantProposals } from './assistant-proposals.js'
+import type { RoleName } from '../adapters/contract/tool-contract.js'
+import type { AppAccess, AppCallTexts, AppRef, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, SessionAppsHub } from '../apps/port.js'
+import { later } from '../kernel/later.js'
+import { NO_EXTERNAL_APPS, requireService, rpcError } from '../kernel/rpc-error.js'
+import type { SessionCards } from './cards/index.js'
 import type { RestartHost } from './restart-policy.js'
-import type { SessionRoleHost } from './delegation-host.js'
-import { APP_NAMES_PREFIX, SessionAppsHub, type LinkedApprove } from './session-apps.js'
-import type { SessionTrashHost } from './session-trash.js'
-import type { ToolQueriesHost } from './tool-queries.js'
-import { isAppAgent } from './session-facts.js'
+import { isAppAgent, wasBuilder } from './session-facts.js'
+import type { SessionsModules } from './other-modules.js'
 
 /** `orchestrator_apps_notice:<session id>`: set once an Assistant's first turn by a build since #1205 has gone in (purged with the session) */
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
 
 /**
- * What the app wiring reaches of the session manager (#428), typed as the manager declares each member. The manager
- * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the app wiring reaches of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
+ * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
-export type SessionAppWiringHost = Pick<DelegationHost, 'adapters' | 'presetAsks' | 'trustGate' | 'builderRefOf' | 'ensureProjectAccess' | 'handles' | 'meta' | 'onEvent' | 'sessionTexts' | 'store'> &
-  Pick<AppSessionsHost, 'defaultToolFor'> &
-  Pick<SessionTrashHost, 'restartPolicy'> &
+export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEvent' | 'store'> &
+  { readonly sessionTexts: SessionTexts } &
+  { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
-  Pick<ToolQueriesHost, 'cacheLedger'> &
-  Pick<SessionRoleHost, 'roleOf'> & {
+  { roleOf: (sessionId: string) => RoleName | null } & {
     /** A session's row, or `session_not_found` */
     sessionOf: (sessionId: string) => SessionInfo
-    readonly appSessions: Pick<AppSessions, 'appHostData' | 'startAppAgent' | 'archiveAppAgent'>
-    /** Mail from an app to a session, and what an app reads of its mail (design §7, §12): `MailSessionsView` */
-    readonly mail: AppMail
-    readonly hostCards: Pick<HostCards, 'askHost'>
-    migrateApprovedMcpServers: AssistantProposals['migrateApprovedMcpServers']
+    /** The tool a session starts on in a project, the app's agent's default: `ToolRegistry.defaultToolFor` */
+    defaultToolFor: (projectId: string | null) => ToolName | null
+    readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
+    /** `AssistantProposals.migrateApprovedMcpServers`, typed here: sessions/assistant/rpc.ts imports back into this file through the MCP tools */
+    migrateApprovedMcpServers: (rt: ExternalApps) => void
     /** The MCP module's words for an app call and an attach, and the `run_status` tool it adds to every app (tools/app-call-texts.ts) */
     readonly appCallTexts: AppCallTexts
     readonly attachTexts: AttachTexts
-    readonly runStatusSpec: AppToolSpec
+    readonly runStatusSpec: Omit<AppToolSpec, 'name'>
   }
 
 /**
  * The external app runtime as the sessions meet it (M4 A-5, #371): the hub that attaches apps to a session, another
- * project's apps attached on demand, the session's share of the broker, and an app set that changed under a live
- * process. Moved out of the session manager as it was (#428); what it reaches of the manager is `SessionAppWiringHost`.
+ * project's apps attached on demand, the session's share of the broker, and an app set that changed under a live process
  */
 export class SessionAppWiring {
-  constructor(private readonly host: SessionAppWiringHost) {}
+  constructor(
+    private readonly host: SessionAppWiringHost,
+    private readonly modules: () => Pick<SessionsModules, 'apps' | 'mail' | 'projects'>,
+  ) {}
 
-  /**
-   * Where external apps are attached to a session (M4 A-5). It is null on a host with no runtime
-   * (most tests), and in that case the session accepts no apps — it is optional, like any other
-   * service.
-   */
+  /** Where external apps are attached to a session (M4 A-5): null on a host with no runtime (most tests), where a session takes no apps */
   appsHub: SessionAppsHub | null = null
   /** Another project's apps, attached on demand (#371 part A) — null exactly when `appsHub` is */
   appAccess: AppAccess | null = null
@@ -74,34 +65,24 @@ export class SessionAppWiring {
   private brokerHost(): BrokerHost {
     return {
       defaultAgentTool: (projectId) => this.host.defaultToolFor(projectId),
-      startAgent: (req) => this.host.appSessions.startAppAgent(req),
-      hostData: (name, app) => this.host.appSessions.appHostData(name, app),
+      startAgent: (req) => this.modules().apps.sessions.startAppAgent(req),
+      hostData: (name, app) => this.modules().apps.sessions.appHostData(name, app),
       agentLabel: (tool) => this.host.adapters.get(tool)?.descriptor.label ?? tool,
       // A session of a linked host that called the app hears it there (#1938); one of this host's gets it as mail, needing no reply
       appNotice: async (sessionId, text, app) => {
-        const linked = this.linkedNotice?.(sessionId, text, app)
+        const linked = this.linkedNotices.peek()?.(sessionId, text, app)
         if (linked) return linked
-        this.host.mail.appMail({ projectId: app.projectId, appId: app.appId }, sessionId, { text, needsReply: false })
+        this.modules().mail.view.appMail({ projectId: app.projectId, appId: app.appId }, sessionId, { text, needsReply: false })
       },
-      appAnswers: (app, mailId) => this.host.mail.appAnswers(app, mailId),
-      appArchive: (app, sessionId) => this.host.appSessions.archiveAppAgent(app, sessionId),
+      appAnswers: (app, mailId) => this.modules().mail.view.appAnswers(app, mailId),
+      appArchive: (app, sessionId) => this.modules().apps.sessions.archiveAppAgent(app, sessionId),
     }
   }
 
-  /** Where an app's notice to a session of a linked host goes (#1938, links/apps-across.ts `linkedNotices`); null: its own */
-  private linkedNotice: ((sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void> | null) | null = null
-
-  useLinkedNotices(fn: NonNullable<SessionAppWiring['linkedNotice']>): void {
-    this.linkedNotice = fn
-  }
-
-  /** Where a hop for a linked host's session is decided (links/apps-across.ts `linkedApprovals`) */
-  private linkedApprove: LinkedApprove | null = null
-
-  useLinkedApprovals(fn: LinkedApprove): void {
-    this.linkedApprove = fn
-    this.appsHub?.useLinkedApprovals(fn)
-  }
+  /** Where an app's notice to a session of a linked host goes (#1938, apps/apps-across.ts `linkedNotices`); unset: its own */
+  readonly linkedNotices = later<(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void> | null>("a linked host's app notices")
+  /** Where a hop for a linked host's session is decided (apps/apps-across.ts `linkedApprovals`) */
+  readonly linkedApprovals = later<LinkedApprove>("a linked host's hop asks")
 
   /** A linked host's ask about a hop of a chain made for a session here (`host.approveAppCall`, `hub.approveAppCall`): `approveForLinked` */
   async linkedApproveIn(peer: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }> {
@@ -119,21 +100,24 @@ export class SessionAppWiring {
     const hub = this.appsHub
     if (!m || !hub || this.isAppAgentSession(m)) throw rpcError('That session is not here')
     const ref = { projectId: qualify(hostId, p.projectId), appId: p.appId }
-    await hub.opts.linked?.refresh(m.id, LINKED_FRESH_MS, undefined, hostId)
-    const key = { id: m.id, kind: m.kind, projectId: m.projectId, builderOf: this.host.builderRefOf(m) }
+    await hub.opts.linked?.refresh(m.id, this.modules().apps.LINKED_FRESH_MS, undefined, hostId)
+    const key = { id: m.id, kind: m.kind, projectId: m.projectId }
     if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this app')
-    this.host.mail.appMail(ref, m.id, { text: p.text, needsReply: false })
+    this.modules().mail.view.appMail(ref, m.id, { text: p.text, needsReply: false })
   }
-  useExternalApps(rt: ExternalApps, opts?: Omit<ConstructorParameters<typeof SessionAppsHub>[1], 'onDemand' | 'texts' | 'runStatus'>): void {
+
+  /** The app runtime, once it is made (apps/host-runtime.ts): the hub and the on-demand access are built over it */
+  attachRuntime(rt: ExternalApps, opts?: Omit<ConstructorParameters<typeof SessionAppsHub>[1], 'onDemand' | 'texts' | 'runStatus' | 'linkedApprovals'>): void {
     this.appAccess?.dispose()
     this.appsHub?.dispose()
     /*
      * What a session attached itself (#371 part A) is counted by the hub on every count, through this
-     * port — the hub keeps no copy, so the person's sharing switch and consent are read fresh each time.
+     * port — the hub keeps no copy, so trust and an app's state are read fresh each time.
      */
     const settings = this.host.store.settings
-    this.appsHub = new SessionAppsHub(rt, {
+    this.appsHub = new (this.modules().apps.SessionAppsHub)(rt, {
       ...opts,
+      linkedApprovals: this.linkedApprovals,
       texts: this.host.appCallTexts,
       runStatus: this.host.runStatusSpec,
       // The person's say on an app call, at the call (#2231): the preset now, and the host's card
@@ -145,10 +129,10 @@ export class SessionAppWiring {
       // The names a session has seen stay with their apps for its life (#1141), kept with the session
       names: {
         load: (id) => {
-          const raw = parseJson(settings.appSetting(`${APP_NAMES_PREFIX}${id}`))
+          const raw = parseJson(settings.appSetting(`${this.modules().apps.APP_NAMES_PREFIX}${id}`))
           return isObj(raw) ? Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string')) : {}
         },
-        save: (id, names) => settings.setAppSetting(`${APP_NAMES_PREFIX}${id}`, JSON.stringify(names)),
+        save: (id, names) => settings.setAppSetting(`${this.modules().apps.APP_NAMES_PREFIX}${id}`, JSON.stringify(names)),
       },
       projectName: (id) => this.host.store.projects.listProjects().find((p) => p.id === id)?.name,
       onDemand: {
@@ -165,33 +149,26 @@ export class SessionAppWiring {
         },
       },
     })
-    if (this.linkedApprove) this.appsHub.useLinkedApprovals(this.linkedApprove)
-    this.appAccess = new AppAccess({
+    this.appAccess = new (this.modules().apps.AppAccess)({
       texts: this.host.attachTexts,
-      reachUnasked: (id) => !this.host.presetAsks(id, 'projectAccess', true),
-      trustGate: (...a) => this.host.trustGate(...a),
+      trustGate: (...a) => this.modules().projects.registry.trustGate(...a),
       hub: this.appsHub,
       store: this.host.store,
       session: (id) => {
         const m = this.host.meta.get(id)
         if (!m || this.isAppAgentSession(m)) return null
-        return { id: m.id, kind: m.kind, projectId: m.projectId, builderOf: this.host.builderRefOf(m) }
+        return { id: m.id, kind: m.kind, projectId: m.projectId }
       },
       projects: () => this.host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name })),
-      ensureAccess: (id, to, what, signal) => this.host.ensureProjectAccess(id, to, what, signal),
+      matchProjects: this.modules().projects.matchProjects,
       ...(opts?.toolListWaitMs !== undefined ? { toolListWaitMs: opts.toolListWaitMs } : {}),
     })
-    /*
-     * Progress text sent by a session's app call (M4 D) — a line like "waiting on the person to
-     * approve in session X" is attached as running output to that call's tool card
-     * (`tool_output_delta`: a display-only chunk, never recorded). While an agent an app asked for is
-     * waiting on the person, the calling session's card otherwise says nothing but "still running".
-     */
+    // An app call's progress ("waiting on the person to approve in session X", M4 D) is running output on its tool card
+    // (`tool_output_delta`: shown, never recorded); without it the card says only "still running"
     this.appsHub.onCallProgress((p) => {
       if (this.host.meta.has(p.sessionId)) this.host.onEvent({ type: 'tool_output_delta', sessionId: p.sessionId, callId: p.callId, text: `${p.message}\n` })
     })
-    // The session's share of the broker's body (M4 D) — the runtime knows nothing about sessions, so this is
-    // filled in here
+    // The session's share of the broker's body (M4 D): the runtime knows nothing about sessions
     rt.attachBrokerHost(this.brokerHost())
     // Migrates a previously approved MCP server into an app (A-7) — this runs before any session comes up, so
     // the Assistant has it from the very start
@@ -206,7 +183,7 @@ export class SessionAppWiring {
   appReach(sessionId: string, ref: AppRef): AppReach {
     const m = this.host.sessionOf(sessionId)
     if (!this.appsHub) return { reachable: false, reason: 'unavailable' }
-    const key = this.isAppAgentSession(m) ? null : { id: m.id, kind: m.kind, projectId: m.projectId, builderOf: this.host.builderRefOf(m) }
+    const key = this.isAppAgentSession(m) ? null : { id: m.id, kind: m.kind, projectId: m.projectId }
     return this.appsHub.reach(key, ref)
   }
 
@@ -241,7 +218,7 @@ export class SessionAppWiring {
     const key = `${ROOT_APPS_NOTICE_PREFIX}${sessionId}`
     if (settings.appSetting(key) !== null) return null
     settings.setAppSetting(key, '1')
-    const book = parseJson(settings.appSetting(`${APP_NAMES_PREFIX}${sessionId}`))
+    const book = parseJson(settings.appSetting(`${this.modules().apps.APP_NAMES_PREFIX}${sessionId}`))
     if (!isObj(book)) return null
     const attached = new Set((this.appAccess?.attached(sessionId) ?? []).map((x) => appKeyOf(x.ref)))
     const hadRootApp = Object.keys(book).some((k) => !k.startsWith(`${USER_APP_SCOPE}/`) && !attached.has(k))
@@ -249,27 +226,17 @@ export class SessionAppWiring {
   }
 
   /**
-   * Sets one of a project app's switches (`AppFlag`): sharing (#371 part A), or off on this computer (#1938, `apps.setOff`,
-   * docs/plans/remote-hub.md §13.7). The runtime reads them fresh; off also stops a running copy, and the session side
-   * recounts, so no session here keeps an app that is off.
+   * Turns a project app off on this computer, or on again (#1938, `apps.setOff`, docs/plans/remote-hub.md §13.7). The
+   * runtime reads it fresh; off also stops a running copy, and the session side recounts, so no session here keeps an
+   * app that is off.
    */
-  setAppFlag(flag: AppFlag, ref: { projectId: string; appId: string }, on: boolean): void {
-    const rt = this.requireAppsHub().rt
+  setAppOff(ref: { projectId: string; appId: string }, off: boolean): void {
+    const rt = requireService(this.appsHub, NO_EXTERNAL_APPS).rt
     if (!rt.list().some((a) => sameApp(a, ref))) {
       throw rpcError(`No such app: ${ref.appId}`)
     }
-    writeAppFlag(this.host.store.settings, flag, ref, on)
+    this.modules().apps.writeAppOff(this.host.store.settings, ref, off)
     rt.appSettingsChanged(ref)
-  }
-
-  requireAppAccess(): AppAccess {
-    if (!this.appAccess) throw rpcError('External apps are unavailable')
-    return this.appAccess
-  }
-
-  requireAppsHub(): SessionAppsHub {
-    if (!this.appsHub) throw rpcError('External apps are unavailable')
-    return this.appsHub
   }
 
   /** App attachment for a single handle — passed to the adapter, and closed together whenever the adapter
@@ -285,13 +252,11 @@ export class SessionAppWiring {
      * piece of text the app handed it.
      */
     if (this.isAppAgentSession(m)) return undefined
-    // A builder session receives its own app (C-3) — a user-folder app only ever goes to the Assistant
-    // under decision 4, so it is added here
-    return this.appsHub?.attach({ id: m.id, kind: m.kind, projectId: m.projectId, builderOf: this.host.builderRefOf(m) }) ?? undefined
+    return this.appsHub?.attach({ id: m.id, kind: m.kind, projectId: m.projectId }) ?? undefined
   }
 
   /** Is this an agent session stood up at an external app's request (M4 D-1; `isAppAgent` in tool-profiles.ts) */
   isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean {
-    return isAppAgent({ kind: m.kind, appId: m.appId ?? null, builder: this.host.builderRefOf(m) !== null })
+    return isAppAgent({ kind: m.kind, appId: m.appId ?? null, builder: wasBuilder(this.host.store.adoption.builders(), m) })
   }
 }

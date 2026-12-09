@@ -1,20 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
 import { C1, H1, W1, hubHost, machineHost, remoteChild } from './reverse-link.test-helpers.js'
-import { startedByHubKey } from '../sessions/hub-preset.js'
-import { PERSON, PERSON_ID, sessionAddress } from '../mail/address.js'
-import { MailAcross } from '../mail/across.js'
+import { startedByHubKey } from './starting-hub.js'
+import { PERSON, PERSON_ID, sessionAddress } from '../kernel/address.js'
+import { MailAcross, mailPeers, MailPerson, personSessions } from '../mail/mail.test-helpers.js'
 import { LinkedHubs, MAIL_HUBS_KEY } from './linked-hubs.js'
-import { mailPeers } from './mail-peers.js'
-import { appsPeers } from './apps-across.js'
-import { LinkedApps } from './linked-apps.js'
-import { MailPerson, personSessions } from '../mail/person.js'
+import { appsPeers, LinkedApps } from '../apps/apps.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 /**
  * A linked machine's session writes to the person, who works in the hub's window (#1987): the hub writes it to its person, the
  * machine keeps the copy, and the person's answer and Done reach the machine, Done also while the link is down (#2226).
- * Two real hosts in one process, each with its own store, manager and mail, linked over a loopback socket.
+ * Two real hosts in one process, each with its own store, sessions module and mail, linked over a loopback socket.
  */
 
 afterEach(runCleanups)
@@ -23,7 +21,7 @@ type Hub = Awaited<ReturnType<typeof hubHost>>
 type Machine = Awaited<ReturnType<typeof machineHost>>
 
 const at = (host: Hub | Machine, sessionId: string) => sessionAddress(host.id, sessionId)
-const tool = (host: Hub | Machine, from: string, action: string, args: Record<string, unknown>) => host.mgr.runCentraluTool(from, 'mail', { action, args })
+const tool = (host: Hub | Machine, from: string, action: string, args: Record<string, unknown>) => host.mgr.assistantSlot.runCentraluTool(from, 'mail', { action, args })
 /** The id a send's answer names (W12), or a held one's */
 const idOf = (r: { text: string }) => / as (\S+?)[.:](?: |$)/.exec(r.text)?.[1] ?? /^Held (\S+) /.exec(r.text)?.[1] ?? ''
 
@@ -40,7 +38,7 @@ function personOf(hub: Hub): MailPerson {
 async function rig() {
   const machine = await machineHost({ sessions: ['w1', 'c1'], fromHub: ['c1'], mail: true })
   const hub = await hubHost(machine.port, { mail: true, children: [remoteChild('c1')] })
-  await hub.mgr.setProjectTrusted('p-hub', true)
+  await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
   await eventually(() => hub.machine().status === 'connected')
   await eventually(() => machine.hubs.mailHubs().length === 1 && machine.hubs.mailHubs()[0]!.you === 'm1')
   machine.store.settings.setAppSetting(startedByHubKey(C1), JSON.stringify({ id: hub.id, name: hub.name }))
@@ -90,13 +88,13 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
     const owner = person.inbox().waiting[0]!.sender
     expect(owner).toMatchObject({ name: 'w1 on Remote box' })
-    expect(owner.state).toBe(machine.mgr.sessionInfo(W1)!.state)
+    expect(owner.state).toBe(machine.mgr.table.sessionInfo(W1)!.state)
   })
 
   it('the person’s answer to a session deleted there names it, not its address, in the sentence the agent’s tool says (owner 12-05)', async () => {
     const { machine, person } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
-    await machine.mgr.trash.trashSession(W1)
+    await machine.mgr.archive.trash.trashSession(W1)
     await expect(person.answer(id, 'main')).rejects.toThrow(/^Not sent: "w1 on Remote box" \(m1\.\S+\) is archived, and an archived session gets no mail\./)
   })
 
@@ -107,11 +105,10 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     // What a new host reads at its start: no hub has offered yet
     const again = new LinkedHubs({ call: async () => undefined, settings: machine.store.settings })
     expect(again.mailHubs().map((h) => ({ id: h.id, name: h.name, reachable: h.reachable, you: h.you }))).toEqual([{ id: hub.id, name: 'Hub mac', reachable: false, you: 'm1' }])
-    machine.mail!.across.usePeers(mailPeers({ hostId: machine.id, selfName: () => 'Remote box', hubs: again, settings: machine.store.settings }))
+    machine.mail!.across.linkUp(mailPeers({ hostId: machine.id, selfName: () => 'Remote box', hubs: again, settings: machine.store.settings }))
     await tool(machine, W1, 'send', { to: 'person', text: 'ping', needsReply: true })
     expect(machine.store.mailbox.feedOf(PERSON, { limit: 10 })).toEqual([])
   })
-
 
   it('with several hubs and none that started the session, it stays in this computer’s Inbox', async () => {
     const { machine, hub } = await rig()
@@ -149,7 +146,7 @@ describe('which hub a machine session’s mail to the person goes to (`MailAcros
   const across = (peers: { hubs: string[]; started?: { id: string; name: string }; linked?: string[] }) => {
     const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { acrossRows: () => [], dueRecipients: () => [] } as never, reach: {} as never, ownEntries: () => [] })
     const peer = (id: string) => ({ id, name: `Hub ${id}`, label: id, reachable: true, you: 'm1', call: async () => undefined })
-    a.usePeers({ selfName: () => 'Remote box', hubs: () => peers.hubs.map(peer), hub: (id) => ((peers.linked ?? peers.hubs).includes(id) ? peer(id) : undefined), startingHub: () => peers.started ?? null })
+    a.linkUp({ selfName: () => 'Remote box', hubs: () => peers.hubs.map(peer), hub: (id) => ((peers.linked ?? peers.hubs).includes(id) ? peer(id) : undefined), startingHub: () => peers.started ?? null })
     return a
   }
 
@@ -199,17 +196,16 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
   it('30 days count from when the link was last up, not the offer, and a hub down that long is forgotten while running too', () => {
     vi.useFakeTimers()
     try {
-      const day = 24 * 60 * 60_000
       const s = settings(null)
       const h = hubs(s)
       h.offer(1, { hub: { id: 'hub-a', name: 'Desk' }, mail: true, you: 'm1' })
-      vi.advanceTimersByTime(20 * day)
+      vi.advanceTimersByTime(20 * DAY_MS)
       h.gone(1)
-      vi.advanceTimersByTime(20 * day)
+      vi.advanceTimersByTime(20 * DAY_MS)
       // Up until 20 days ago: still known, here and at the next start
       expect(h.mailHubs().map((x) => x.id)).toEqual(['hub-a'])
       expect(hubs(s).mailHubs().map((x) => x.id)).toEqual(['hub-a'])
-      vi.advanceTimersByTime(11 * day)
+      vi.advanceTimersByTime(11 * DAY_MS)
       expect(h.mailHubs()).toEqual([])
       expect(h.peer('hub-a')).toBeUndefined()
       expect(hubs(s).mailHubs()).toEqual([])
@@ -260,12 +256,11 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
   it('the daily write stamps the connected hubs only: a kept hub that is away keeps when it was last up', () => {
     vi.useFakeTimers()
     try {
-      const day = 24 * 60 * 60_000
-      const keptAt = Date.now() - 10 * day
+      const keptAt = Date.now() - 10 * DAY_MS
       const s = settings(JSON.stringify([{ id: 'hub-k', name: 'Old desk', you: 'm1', at: keptAt }]))
       const h = hubs(s)
       h.offer(1, { hub: { id: 'hub-b', name: 'Laptop' }, mail: true, you: 'm1' })
-      vi.advanceTimersByTime(day)
+      vi.advanceTimersByTime(DAY_MS)
       const written = JSON.parse(s.kept.get(MAIL_HUBS_KEY)!) as { id: string; at: number }[]
       expect(written.map((x) => [x.id, x.at])).toEqual([['hub-k', keptAt], ['hub-b', Date.now()]])
     } finally {
@@ -299,7 +294,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
     expect(h.mailHubs().map((x) => [x.id, x.reachable])).toEqual([['hub-a', false]])
     expect(appsPeers({ hubs: h, settings: s }).startedBy('s1')).toEqual({ hub: { id: 'hub-a', name: 'Desk', apps: true }, link: undefined })
     const apps = new LinkedApps()
-    apps.usePeers(appsPeers({ hubs: h, settings: s }))
+    apps.peers.set(appsPeers({ hubs: h, settings: s }))
     expect(apps.givingHub('s1')).toMatchObject({ id: 'hub-a', reachable: false, answers: true })
   })
 
@@ -308,7 +303,7 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
     const h = hubs(s)
     h.offer(2, { hub: { id: 'hub-b', name: 'Laptop' }, mail: true, you: 'm1' })
     const a = new MailAcross({ mailbox: {} as never, hostId: 'hub-m', records: { acrossRows: () => [], dueRecipients: () => [] } as never, reach: {} as never, ownEntries: () => [] })
-    a.usePeers({ selfName: () => 'Remote box', hubs: () => h.mailHubs(), hub: (id) => h.peer(id), startingHub: () => null })
+    a.linkUp({ selfName: () => 'Remote box', hubs: () => h.mailHubs(), hub: (id) => h.peer(id), startingHub: () => null })
     expect(h.mailHubs().map((x) => [x.id, x.reachable])).toEqual([['hub-a', false], ['hub-b', true]])
     expect(a.personTarget('s', false)).toEqual({ several: true })
   })

@@ -42,7 +42,6 @@ export function sessionFromInfo(f: SessionInfo, cur?: SessionSummary): SessionSu
     kind: f.kind,
     appId: f.appId,
     askedBy: f.askedBy ?? null,
-    forkedFrom: f.forkedFrom ?? null,
     // An older host sends none: no star
     starred: f.starred ?? false,
     goal: f.goal,
@@ -158,7 +157,7 @@ export function forgetSessions(s: AppState, gone: ReadonlySet<string>): Partial<
     .filter((id) => s.drafts[id]?.text.trim())
     .map((id) => ({ sessionId: id, name: s.sessions[id]?.name ?? null, text: s.drafts[id]!.text }))
   return {
-    // A session restored and deleted again keeps its newer text
+    // A session that comes back and goes again keeps its newer text
     ...(lost.length ? { keptDrafts: [...s.keptDrafts.filter((d) => !gone.has(d.sessionId)), ...lost] } : {}),
     chat: keep(s.chat),
     inlineViews: keep(s.inlineViews),

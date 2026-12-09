@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
 import * as kit from '../../apps/external/test-helpers.js'
-import { SessionAppsHub, type AppSessionKey } from '../../sessions/session-apps.js'
-import { attachWorld, type AttachWorld } from '../../sessions/session-apps.test-helpers.js'
+import { SessionAppsHub } from '../../apps/apps.test-helpers.js'
+import type { AppSessionKey } from '../../apps/port.js'
+import { attachWorld, type AttachWorld } from '../../apps/session-apps.test-helpers.js'
 import type { CreateSessionOpts, SessionHandle } from '../contract.js'
 import { toolCallsOver } from '../frames/fakes.test-helpers.js'
 
@@ -71,7 +72,7 @@ async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) 
     { sessionId: key.id },
   )
   handle = await new ClaudeAdapter().createSession(
-    // A project's apps attach only in a trusted project (decision 4) — this session belongs to a trusted project, matching what the manager passes.
+    // A project's apps attach only in a trusted project (decision 4) — this session belongs to a trusted project, matching what the sessions module passes.
     { sessionId: key.id, cwd: '/tmp', permissionPreset: 'ask', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluTools, ...over },
     (e) => {
       if (e.type === 'notice') notices.push(e.text)

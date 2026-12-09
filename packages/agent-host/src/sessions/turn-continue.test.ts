@@ -7,7 +7,7 @@ import { SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { tempRoot } from '../temp-dir.test-helpers.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { isCentraluNote, RETRY_NOTE } from '../adapters/input-receipts.js'
 import { DELAYS_MS } from './turn-continue.js'
 import { loadRecording, recordedFolders } from '../adapters/frames/replay.test-helpers.js'
@@ -47,7 +47,7 @@ let leavingAtError: boolean[]
 function host() {
   const adapter = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
-  const mgr: HostSessionManager = new HostSessionManager(
+  const mgr: TestHost = testHost(
     store,
     adapters,
     (e) => {
@@ -57,7 +57,7 @@ function host() {
     undefined,
     { worktreeRoot: dir },
   )
-  const session = (id: string) => mgr.listSessions().find((s) => s.id === id)!
+  const session = (id: string) => mgr.table.listSessions().find((s) => s.id === id)!
   return { mgr, adapter, session, rpc: createRpcHandler(mgr, adapters) }
 }
 
@@ -179,7 +179,7 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
     const hold = async (id: string, a: Awaited<ReturnType<typeof working>>['a']) => {
       let release!: () => void
       const gate = new Promise<void>((r) => (release = r))
-      ;(a.mgr as unknown as { restartPolicy: { deferredRestarts: Map<string, Promise<void>> } }).restartPolicy.deferredRestarts.set(id, gate)
+      a.mgr.parts.restartPolicy.deferredRestarts.set(id, gate)
       await vi.advanceTimersByTimeAsync(DELAYS_MS[0])
       return release
     }
@@ -274,7 +274,7 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
   it('a message of the person’s that is refused leaves no turn waiting for nothing: the error ends it', async () => {
     const { a, id } = await working()
     a.adapter.last.emit(overloaded(id))
-    ;(a.mgr as unknown as { handles: Map<string, unknown> }).handles.delete(id)
+    a.mgr.table.dropHandle(id)
     a.adapter.failCreate = true
     await expect(a.mgr.inputs.send(id, 'hello', undefined, undefined)).rejects.toThrow()
     expect(errors(id)).toHaveLength(1)
@@ -286,7 +286,7 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
   it('a session with no process at the time ends with the error and a reason, not in a turn that never goes on', async () => {
     const { a, id } = await working()
     a.adapter.last.emit(overloaded(id))
-    ;(a.mgr as unknown as { handles: Map<string, unknown> }).handles.delete(id)
+    a.mgr.table.dropHandle(id)
     await vi.advanceTimersByTimeAsync(DELAYS_MS[0])
     expect(errors(id)).toHaveLength(1)
     expect(errors(id)[0]!.error.message).toMatch(/could not retry the turn: the session has no process left/)

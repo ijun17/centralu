@@ -1,11 +1,12 @@
 import type Database from 'better-sqlite3'
 import { z } from 'zod'
 import { MailChoices } from '@cc/protocol'
-import { isObj } from '../../json-value.js'
-import { parseJson } from './json.js'
+import { isObj } from '../../kernel/json-value.js'
+import { parseJson } from '../../kernel/json.js'
 import { MailFacts, RELEASE_WHY, type HandledWhy, type ReleaseWhy } from './mail-facts.js'
 import { oneRow } from './rows.js'
 import { oldSettled } from './old-mail-words.js'
+import { DAY_MS } from '../../kernel/time-constants.js'
 
 /*
  * Mail without threads (#1684, docs/plans/mailbox.md §5, §6, store step v65): messages addressed to parties, and each
@@ -127,8 +128,7 @@ export type MailboxSweepLimits = {
   batch: number
 }
 
-const DAY = 24 * 60 * 60 * 1000
-export const MAILBOX_RETENTION: MailboxSweepLimits = { waitingMs: 180 * DAY, settledMs: 30 * DAY, readNoticeMs: 14 * DAY, batch: 500 }
+export const MAILBOX_RETENTION: MailboxSweepLimits = { waitingMs: 180 * DAY_MS, settledMs: 30 * DAY_MS, readNoticeMs: 14 * DAY_MS, batch: 500 }
 
 type MailSql = {
   id: string
@@ -182,8 +182,7 @@ const likePrefix = (prefix: string) => `${prefix.replace(/[\\%_]/g, (c) => `\\${
 const WATCHED = `m.needs_reply = 1`
 /**
  * A row that may be delivered: not read, not held (or let go by the person), and not released. A withdrawn
- * or handled mail is still delivered: either takes only its needs-reply mark down (design §5.4), so a session restored from the archive gets what
- * waited for it. An error or a usage limit releases what it settled before it was delivered (`OwedReplies.stopped`); a stop by the person or a
+ * or handled mail is still delivered: either takes only its needs-reply mark down (design §5.4). An error or a usage limit releases what it settled before it was delivered (`OwedReplies.stopped`); a stop by the person or a
  * session holds its waiting mail outside this query (`ReceiverState.stoppedAt`, owner 12-06)
  */
 const WAITING = `r.read_at IS NULL AND (r.held IS NULL OR r.held = 'released') AND r.released_at IS NULL`
@@ -229,6 +228,14 @@ export class MailboxRecords {
   private factsWarned = false
 
   constructor(private readonly db: Database.Database) {}
+
+  /** `ROLE_VIA`, for the mail that writes it: the mail takes the store's interface, not its code */
+  readonly roleVia = ROLE_VIA
+
+  /** Whether `e` is this store's `MailTargetMissing`, which a write throws for a reply whose target is not stored */
+  isTargetMissing(e: unknown): e is MailTargetMissing {
+    return e instanceof MailTargetMissing
+  }
 
   /** One unit of work. `immediate`, so a read then write cannot interleave with another writer */
   transaction<T>(fn: () => T): T {

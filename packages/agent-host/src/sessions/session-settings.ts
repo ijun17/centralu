@@ -1,26 +1,27 @@
+import type { SessionCore } from './session-core.js'
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
-import { applyBackgroundTasks, isAssistantKind, oneLineText } from '@cc/protocol'
+import type { RestartPolicy } from './restart-policy.js'
+import { applyBackgroundTasks, oneLineText } from '@cc/protocol'
 import { inTurn } from '../idle.js'
-import { refusedWith, rpcError } from '../rpc-error.js'
-import type { DelegationHost } from './delegation-host.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import type { RestartHost } from './restart-policy.js'
-import type { SessionEventsHost } from './session-events.js'
+import type { SessionEvents, SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { SessionStartsHost } from './session-start.js'
-import type { SessionTrashHost } from './session-trash.js'
-import type { WorktreeHost } from './worktree-sessions.js'
+import type { WorktreeHost } from './worktree/index.js'
 import type { SessionProcesses } from './session-processes.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
- * What a session's settings reach of the session manager (#1143), typed as the manager declares each member. The
- * manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What a session's settings reach of the sessions (#1143), typed as the sessions wire declares each member. The
+ * sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
-export type SessionSettingsHost = Pick<DelegationHost, 'meta' | 'store' | 'emit' | 'handles' | 'onEvent'> &
+export type SessionSettingsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' | 'onEvent' | 'store' | 'writeSession'> &
   Pick<SessionStartsHost, 'openSession' | 'toolLabel'> &
-  Pick<SessionTrashHost, 'restartPolicy'> &
+  { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
-  Pick<SessionRecordHost, 'cacheLedger' | 'sessionOf'> &
-  Pick<SessionEventsHost, 'requireHandle'> &
+  Pick<SessionRecordHost, 'sessionOf'> &
+  Pick<SessionEventsHost, 'requireHandle'> & { readonly events: Pick<SessionEvents, 'settleState'> } &
   Pick<WorktreeHost, 'resuming'> & {
     /** Why a tool cannot run the session under a preset, or null (`SessionProcesses.toolRefusal`) */
     readonly processes: Pick<SessionProcesses, 'toolRefusal'>
@@ -28,11 +29,13 @@ export type SessionSettingsHost = Pick<DelegationHost, 'meta' | 'store' | 'emit'
 
 /**
  * What the person (or the Assistant for them) changes on a session: its model, effort and permission preset, its
- * name and read mark, its background tasks; and the notices of a move to a newer CLI. Moved out of the session manager
- * as it was (#1143); what it reaches of the manager is `SessionSettingsHost`.
+ * name and read mark, its background tasks; and the notices of a move to a newer CLI. What it reaches of the sessions is `SessionSettingsHost`.
  */
 export class SessionSettings {
-  constructor(private readonly host: SessionSettingsHost) {}
+  constructor(
+    private readonly host: SessionSettingsHost,
+    private readonly modules: () => Pick<SessionsModules, 'usage'>,
+  ) {}
 
   async updateSettings(
     sessionId: string,
@@ -41,12 +44,14 @@ export class SessionSettings {
   ): Promise<SessionInfo & { applied: SettingsApplied }> {
     const m = this.host.openSession(sessionId)
     // Another model reads none of this one's cache (§6.1), whether it applies live or through a restart
-    if (s.model !== undefined && s.model !== m.model) this.host.cacheLedger.note(sessionId, 'model_change')
-    if (s.model !== undefined) m.model = s.model
-    if (s.effort !== undefined) m.effort = s.effort
-    if (s.verbosity !== undefined) m.verbosity = s.verbosity
-    if (s.serviceTier !== undefined) m.serviceTier = s.serviceTier
-    if (s.permissionPreset) m.permissionPreset = s.permissionPreset
+    if (s.model !== undefined && s.model !== m.model) this.modules().usage.ledger.note(sessionId, 'model_change')
+    this.host.writeSession(m, {
+      ...(s.model !== undefined ? { model: s.model } : {}),
+      ...(s.effort !== undefined ? { effort: s.effort } : {}),
+      ...(s.verbosity !== undefined ? { verbosity: s.verbosity } : {}),
+      ...(s.serviceTier !== undefined ? { serviceTier: s.serviceTier } : {}),
+      ...(s.permissionPreset ? { permissionPreset: s.permissionPreset } : {}),
+    })
     this.host.store.sessions.upsertSession(m)
     /*
      * The model and effort chosen most recently become this project's default (#69, item 5). The same lesson default_tool
@@ -94,8 +99,7 @@ export class SessionSettings {
     const handle = this.host.handles.get(sessionId)
     handle?.updateSettings?.(s)
 
-    // The comparison baseline is not the screen's value (meta) but **the configuration the running process
-    // actually has**
+    // Compared with what the running process has, not the screen's value (meta)
     const drifted = this.host.restartPolicy.settingsDrifted(sessionId)
 
     /**
@@ -147,7 +151,7 @@ export class SessionSettings {
   clearBackgroundTasks(sessionId: string): void {
     const m = this.host.sessionOf(sessionId)
     const e: NormalizedEvent = { type: 'background_tasks', sessionId, live: m.backgroundTasks.filter((t) => t.status === 'running'), clearEnded: true }
-    m.backgroundTasks = applyBackgroundTasks(m.backgroundTasks, e)
+    this.host.writeSession(m, { backgroundTasks: applyBackgroundTasks(m.backgroundTasks, e) })
     this.host.emit(e)
   }
 
@@ -194,32 +198,34 @@ export class SessionSettings {
     const m = this.host.sessionOf(sessionId)
     // One line (#838): a name goes into the model's text (`sessions` find, cards, reports), where a line break started a line of its own
     const next = oneLineText(name)
-    // An empty name becomes a row in the list that points at nothing at all — accepting it would create a
-    // nameless session
+    // An empty name would make a nameless row in the list
     if (!next) throw rpcError('Session name cannot be empty')
-    m.name = next
-    m.autoNamed = false
+    this.host.writeSession(m, { name: next, autoNamed: false })
     this.host.store.sessions.upsertSession(m)
-    // auto:false — the receiving side needs to know "the person set this" in order to block the next
-    // auto-name
+    // auto:false: the person set it, which blocks the next auto-name
     this.host.emit({ type: 'session_title', sessionId, title: next, auto: false })
   }
 
-  /** The person's star on a session (#2633, docs/agent-host/tool-profiles.md "Stars"); the same twice changes nothing */
-  setStarred(sessionId: string, starred: boolean): void {
+  /**
+   * Done on a session in error (#1549): the person has read why, and nothing is left to do about the mark. It goes to `idle`
+   * (the table allows error → idle) through the statement a resume makes, so every window hears it and a new error marks the
+   * session again. The error line stays in the conversation; nothing is stopped or sent. Its last answer is read, so a stopped
+   * turn that waits unread in the inbox goes too.
+   */
+  clearError(sessionId: string, seq: number): { cleared: boolean; newer: boolean } {
     const m = this.host.sessionOf(sessionId)
-    // The Assistant is one, and never archived: a star would mark nothing
-    if (isAssistantKind(m.kind)) throw refusedWith('The Assistant is never starred', { reason: 'assistant' })
-    if ((m.starred ?? false) === starred) return
-    m.starred = starred
-    this.host.store.sessions.upsertSession(m)
-    this.host.emit({ type: 'session_starred', sessionId, starred })
+    // Only the error the person saw: a newer row (another error after a Continue, say) is theirs to read first
+    const newer = m.state === 'error' && m.lastSeq > seq
+    const cleared = m.state === 'error' && !newer
+    if (cleared) this.host.events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'error_cleared' })
+    this.markRead(sessionId, seq)
+    return { cleared, newer }
   }
 
   markRead(sessionId: string, seq: number): void {
     const m = this.host.meta.get(sessionId)
     if (!m) return
-    m.lastReadSeq = Math.max(m.lastReadSeq, seq)
+    this.host.writeSession(m, { lastReadSeq: Math.max(m.lastReadSeq, seq) })
     this.host.store.sessions.markRead(sessionId, seq)
   }
 }

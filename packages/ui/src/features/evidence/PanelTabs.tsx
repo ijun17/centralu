@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useDismiss } from '../../components/useDismiss.js'
-import { usePresence } from '../../components/presence.js'
+import { Menu, MenuItem, thenClose } from '../../components/Menu.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { DotsIcon } from '../../components/icons.jsx'
 import { useStore, type PanelTab } from '../../store/store.js'
@@ -243,19 +242,12 @@ function TabGroup({
 /** The collapsed tabs, picked by name from a list below the strip, which has no width to spare */
 function MoreTabs({ gi, hidden, onPick }: { gi: number; hidden: PanelTab[]; onPick: (t: PanelTab) => void }) {
   const [open, setOpen] = useState(false)
-  // The wrapper holds the trigger and the list: a press inside either is not an outside press
+  // The box holds the button: the list hangs under it
   const wrapRef = useRef<HTMLDivElement>(null)
-  const { shown, leaving } = usePresence(open)
-
-  useDismiss({
-    open,
-    onClose: () => setOpen(false),
-    refs: [wrapRef],
-    returnFocusTo: wrapRef.current?.querySelector('button') ?? null,
-  })
+  const pick = thenClose(() => setOpen(false))
 
   return (
-    <div ref={wrapRef} className="relative shrink-0">
+    <div ref={wrapRef} className="shrink-0">
       <IconButton
         label={`${hidden.length} more tabs`}
         onClick={() => setOpen((o) => !o)}
@@ -264,29 +256,18 @@ function MoreTabs({ gi, hidden, onPick }: { gi: number; hidden: PanelTab[]; onPi
       >
         <DotsIcon />
       </IconButton>
-      {shown && (
-        <div
-          role="menu"
-          className={`${leaving ? 'cc-drop-out pointer-events-none' : 'cc-drop'} absolute left-0 top-full z-50 mt-1 min-w-28 overflow-hidden rounded-lg border border-line bg-surface-raised p-1 shadow-(--shadow-popover)`}
-          data-testid={gi === 0 ? 'evidence-tabs-overflow' : `evidence-tabs-overflow-${gi}`}
-        >
-          {hidden.map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="menuitem"
-              data-testid={`evidence-overflow-tab-${id}`}
-              onClick={() => {
-                onPick(id)
-                setOpen(false)
-              }}
-              className="block w-full rounded-lg px-2 py-1.5 text-left text-sm text-ink-muted transition-colors hover:bg-surface-hover/60 hover:text-ink"
-            >
-              {TAB_LABELS[id]}
-            </button>
-          ))}
-        </div>
-      )}
+      <Menu
+        open={open}
+        onClose={() => setOpen(false)}
+        anchor={wrapRef}
+        trigger={wrapRef.current?.querySelector('button') ?? null}
+        testId={gi === 0 ? 'evidence-tabs-overflow' : `evidence-tabs-overflow-${gi}`}
+        className="min-w-28"
+      >
+        {hidden.map((id) => (
+          <MenuItem key={id} label={TAB_LABELS[id]} testId={`evidence-overflow-tab-${id}`} onClick={pick(() => onPick(id))} />
+        ))}
+      </Menu>
     </div>
   )
 }

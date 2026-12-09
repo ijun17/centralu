@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { isObj, type Obj } from '../../json-value.js'
+import { isObj, type Obj } from '../../kernel/json-value.js'
 import { systemSettingsFolder } from '../../os.js'
 import type { OpenCodeConfigs } from './config.js'
 

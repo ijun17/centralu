@@ -149,8 +149,7 @@
   --shadow-notice: 0 12px 32px -12px rgb(0 0 0 / 0.9);
   --shadow-modal: 0 24px 60px -12px rgb(0 0 0 / 0.9);
   --shadow-sticky: 0 8px 24px -8px rgb(0 0 0 / 0.8); /* my pinned question over the conversation */
-  /* The folded composer: `--shadow-dock` rests out of sight (the key stays for themes), `-raised` was tuned by measuring (SessionView) */
-  --shadow-dock: 0 -14px 32px -12px rgb(0 0 0 / 0.6);
+  /* The folded composer's shadow once raised, tuned by measuring (SessionView) */
   --shadow-dock-raised: 0 -19px 40px -15px rgb(0 0 0 / 0.58);
   --shadow-key: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 0 rgb(0 0 0 / 0.7);
   --shadow-chip: inset 0 1px 0 rgb(255 255 255 / 0.06), inset 0 -1px 2px rgb(0 0 0 / 0.5), 0 1px 0 rgb(0 0 0 / 0.6);
@@ -299,7 +298,6 @@
   --shadow-notice: 0 12px 32px -12px rgb(0 0 0 / 0.2);
   --shadow-modal: 0 22px 56px -12px rgb(0 0 0 / 0.22), 0 0 0 0.5px rgb(0 0 0 / 0.08);
   --shadow-sticky: 0 8px 24px -8px rgb(0 0 0 / 0.16);
-  --shadow-dock: 0 -14px 32px -12px rgb(0 0 0 / 0.12);
   --shadow-dock-raised: 0 -19px 40px -15px rgb(0 0 0 / 0.12);
   --shadow-key: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 0 rgb(0 0 0 / 0.12);
   --shadow-chip: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 2px rgb(0 0 0 / 0.06), 0 1px 0 rgb(0 0 0 / 0.08);
@@ -438,7 +436,6 @@
   --shadow-notice: 0 12px 32px -12px rgb(0 0 0 / 0.28);
   --shadow-modal: 0 24px 60px -12px rgb(0 0 0 / 0.32);
   --shadow-sticky: 0 8px 24px -8px rgb(0 0 0 / 0.2);
-  --shadow-dock: 0 -14px 32px -12px rgb(0 0 0 / 0.16);
   --shadow-dock-raised: 0 -19px 40px -15px rgb(0 0 0 / 0.16);
   --shadow-key: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 0 rgb(0 0 0 / 0.25);
   --shadow-chip: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 2px rgb(0 0 0 / 0.1), 0 1px 0 rgb(0 0 0 / 0.2);

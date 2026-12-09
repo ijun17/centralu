@@ -16,7 +16,7 @@ export const InitializeResult = z.looseObject({
       loadSession: nullish(z.boolean()),
       promptCapabilities: nullish(z.looseObject({ image: nullish(z.boolean()) })),
       sessionCapabilities: nullish(
-        z.looseObject({ resume: z.unknown().optional(), list: z.unknown().optional(), close: z.unknown().optional(), fork: z.unknown().optional() }),
+        z.looseObject({ resume: z.unknown().optional(), list: z.unknown().optional(), close: z.unknown().optional() }),
       ),
     }),
   ),
@@ -65,9 +65,6 @@ export const SessionList = z.looseObject({
 
 /** The most pages of `session/list` read for one list, by a lookup and by a session's check that a conversation is gone */
 export const LIST_PAGES = 20
-
-/** `session/fork` (unstable): the new conversation's id */
-export const ForkedSession = z.looseObject({ sessionId: z.string() })
 
 const StopReason = z.enum(['end_turn', 'max_tokens', 'max_turn_requests', 'refusal', 'cancelled'])
 type StopReason = z.infer<typeof StopReason>

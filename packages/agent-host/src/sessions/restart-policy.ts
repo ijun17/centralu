@@ -1,8 +1,6 @@
-import type { ChildOwnership } from './child-ownership.js'
 import type {
   RebuildCause,
   NormalizedEvent,
-  PermissionPreset,
   SessionInfo,
 } from '@cc/protocol'
 import {
@@ -12,42 +10,43 @@ import { endedTaskName } from '../adapters/background-events.js'
 import type { SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { inTurn } from '../idle.js'
+import type { RunningConfig, SessionCore } from './session-core.js'
+import { HOUR_MS } from '../kernel/time-constants.js'
 
 /**
  * How long an adopted session whose background work is unknown (#648, no record from the previous host) may stay quiet
  * before it is taken as holding nothing: until then it is never put to sleep. Two hours is past any quiet a person
  * leaves a running dev server in while still at the machine, and short of keeping a forgotten session awake all night.
  */
-const BACKGROUND_UNKNOWN_MAX_MS = 2 * 60 * 60 * 1000
+const BACKGROUND_UNKNOWN_MAX_MS = 2 * HOUR_MS
 
 /**
  * How long a restart that changes nothing about safety (a model, an app set) waits for the session's background work
  * to end before it is applied anyway (#648). A safety change does not wait at all (`applyDeferredRestart`).
  */
-const BACKGROUND_HOLD_MAX_MS = 60 * 60 * 1000
+const BACKGROUND_HOLD_MAX_MS = HOUR_MS
 
 /**
- * What the restart policy reaches of the session manager (#428), typed as the manager declares each member. The
- * manager builds it with getters for its fields, so each is read when used, never kept.
+ * What the restart policy reaches of the sessions (#428), typed as the sessions wire declares each member. The
+ * sessions wire builds it with getters for its fields, so each is read when used, never kept.
  */
 export type RestartHost = {
   backgroundTasksKey: (sessionId: string) => string
-  readonly children: ChildOwnership
-  readonly handles: Map<string, SessionHandle>
+  readonly handles: ReadonlyMap<string, SessionHandle>
   /** The host is quitting or handing over (#839): no process is replaced then */
   readonly lettingGo: boolean
-  readonly meta: Map<string, SessionInfo>
+  readonly meta: SessionCore['meta']
   onEvent: (raw: NormalizedEvent, from?: SessionHandle | null) => void
   rememberBackgroundTasks: (m: SessionInfo) => void
   restartSession: (sessionId: string, cause?: RebuildCause) => Promise<{ session: SessionInfo; resumed: boolean; reason?: string; }>
-  readonly running: Map<string, { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset; }>
+  readonly running: Map<string, RunningConfig>
   readonly store: Store
 }
 
 /**
  * When a session's process is replaced (#428): the changes that wait for the end of a turn (#164, #589, #663, #371
  * part A), the restarts under way, and the background work a restart that changes nothing about safety waits for
- * (#648). Moved out of the session manager as it was; what it reaches of the manager is `RestartHost`.
+ * (#648). What it reaches of the sessions is `RestartHost`.
  */
 export class RestartPolicy {
   constructor(private readonly host: RestartHost) {}

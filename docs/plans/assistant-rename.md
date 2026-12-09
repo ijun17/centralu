@@ -170,7 +170,7 @@ same N−1 that moves the role writes only `is_orchestrator`, which is why it is
 
 Every machine's previous release is beta.54 or later (owner, recorded on #2133), so every build a person can go back to
 reads the new forms (step 3). A linked machine is another matter: the hub connects to any machine of the same protocol
-version (`PROTOCOL_VERSION` is 1 for every release, `linked-machine-connection.ts` `check`), so a machine that stayed
+version (`PROTOCOL_VERSION` is 1 for every release, `linked-machine-life.ts` `check`), so a machine that stayed
 behind can run a release before step 3. What reaches a linked machine therefore keeps the old value.
 
 **Store.** Step v69 (`store/migrations/v65.ts`) sets `is_assistant` from `is_orchestrator` on every row, sets each new

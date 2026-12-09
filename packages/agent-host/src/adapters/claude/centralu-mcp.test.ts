@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RoleName } from '../../apps/contract.js'
+import type { RoleName } from '../../adapters/contract/tool-contract.js'
 import { servedTools } from '../../tools/runner.js'
 import type { SessionToolCalls } from '../contract.js'
 import { ClaudeServers } from './session-servers.js'
@@ -10,7 +10,7 @@ import { ClaudeServers } from './session-servers.js'
  * deferred behind tool search (sdk.d.ts, `alwaysLoad`).
  */
 function registered(role: RoleName, run: SessionToolCalls['run'] = async () => ({ text: '' })) {
-  const servers = new ClaudeServers({ sessionId: 'probe', opts: { sessionId: 'probe', cwd: '/tmp', permissionPreset: 'ask', centraluTools: { role, run } } })
+  const servers = new ClaudeServers({ sessionId: 'probe', opts: { sessionId: 'probe', cwd: '/tmp', permissionPreset: 'ask', centraluTools: { role, served: () => servedTools(role), run } } })
   servers.load()
   const server = servers.centraluToolsServer as unknown as {
     instance: {
@@ -30,7 +30,7 @@ describe('the Claude in-process server', () => {
     for (const role of ['session', 'assistant'] as const) {
       const { tools, instructions } = registered(role)
       expect(tools, role).toEqual(Object.fromEntries(servedTools(role).map((t) => [t.name, 'loaded'])))
-      // How the tools are used is the session's system prompt and their descriptions (tools/system-prompt.ts)
+      // How the tools are used is the session's system prompt and their descriptions (adapters/contract/system-prompt.ts)
       expect(instructions ?? '', role).toBe('')
     }
     expect(Object.keys(registered('session').tools)).toEqual(['mail', 'sessions', 'app'])

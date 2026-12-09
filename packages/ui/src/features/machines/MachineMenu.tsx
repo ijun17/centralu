@@ -1,8 +1,7 @@
 import { useStore } from '../../store/store.js'
 import { RelativeAge } from '../../components/RelativeAge.jsx'
-import { thenClose } from '../../components/menu.jsx'
+import { MenuItem, thenClose } from '../../components/Menu.jsx'
 import { RowMenu } from '../sidebar/menus/RowMenu.jsx'
-import { ActionRow } from '../sidebar/menus/ActionRow.jsx'
 import { MachineStatusMark } from './MachineStatusMark.jsx'
 import { connectAction, isTrying } from '../settings/MachinesSection.jsx'
 
@@ -10,7 +9,7 @@ import { connectAction, isTrying } from '../settings/MachinesSection.jsx'
  * What the sidebar's machine badge opens: the link's state, last error and last connection, with Connect, so a project
  * whose machine dropped is brought back from its own line. The switches stay in Settings → Machines.
  */
-export function MachineMenu({ machine, anchorEl, onClose }: { machine: string; anchorEl: HTMLElement | null; onClose: () => void }) {
+export function MachineMenu({ open, machine, anchorEl, onClose }: { open: boolean; machine: string; anchorEl: HTMLElement | null; onClose: () => void }) {
   const info = useStore((s) => s.machines[machine])
   const name = info?.name ?? machine
   const status = info?.status ?? 'unreachable'
@@ -22,7 +21,7 @@ export function MachineMenu({ machine, anchorEl, onClose }: { machine: string; a
   const trying = isTrying(status)
   const pick = thenClose(onClose)
   return (
-    <RowMenu anchorEl={anchorEl} testId={`machine-menu-${machine}`} onClose={onClose} className="w-64">
+    <RowMenu open={open} anchorEl={anchorEl} testId={`machine-menu-${machine}`} onClose={onClose} className="w-64">
       <div className="flex flex-col gap-1 px-2 pb-2 pt-1.5">
         <span className="flex items-center justify-between gap-2">
           <span className="truncate text-sm font-medium text-ink">{name}</span>
@@ -48,9 +47,9 @@ export function MachineMenu({ machine, anchorEl, onClose }: { machine: string; a
       </div>
       <div className="border-t border-line pt-1">
         {connected ? (
-          <ActionRow label="Disconnect" disabled={busy} title={busy ? 'Wait for the change under way there to finish' : undefined} onClick={pick(() => void useStore.getState().disconnectMachine(machine))} testId={`machine-menu-disconnect-${machine}`} />
+          <MenuItem label="Disconnect" disabled={busy} title={busy ? 'Wait for the change under way there to finish' : undefined} onClick={pick(() => void useStore.getState().disconnectMachine(machine))} testId={`machine-menu-disconnect-${machine}`} />
         ) : (
-          <ActionRow
+          <MenuItem
             label={trying ? 'Connecting…' : action.label}
             title={busy ? 'Wait for the change under way there to finish' : trying ? undefined : action.title}
             onClick={pick(() => void useStore.getState().reconnectMachine(machine))}
@@ -58,7 +57,7 @@ export function MachineMenu({ machine, anchorEl, onClose }: { machine: string; a
             testId={`machine-menu-connect-${machine}`}
           />
         )}
-        <ActionRow label="Machine settings" onClick={pick(() => useStore.getState().openSettingsAt('machines'))} testId={`machine-menu-settings-${machine}`} />
+        <MenuItem label="Machine settings" onClick={pick(() => useStore.getState().openSettingsAt('machines'))} testId={`machine-menu-settings-${machine}`} />
       </div>
     </RowMenu>
   )

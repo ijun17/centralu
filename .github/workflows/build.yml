@@ -663,7 +663,7 @@ jobs:
   # median and 24% at p90), well inside the limit, and a split by time needed a file of the Mac's times and its refresh.
   #
   # Not the Node the remotes are pinned to (packaging/remote-runtime.json): the hub installs that Node only where
-  # the installer serves it (Linux and Windows, `host tests, remote Node`), and refuses a Mac (links/install.ts).
+  # the installer serves it (Linux and Windows, `host tests, remote Node`), and refuses a Mac (machines/install.ts).
   # A Mac linked as a machine runs the host on the Node the person has, which is what this job runs on.
   macos-tests:
     name: macos tests (vitest ${{ matrix.shard }}/${{ matrix.shards }})
@@ -702,7 +702,8 @@ jobs:
           packages/agent-host/src/os
           packages/agent-host/src/process.test
           packages/agent-host/src/adapters/local-process
-          packages/agent-host/src/apps/
+          packages/agent-host/src/apps/external/
+          packages/agent-host/src/apps/contract
           packages/agent-host/src/dev-services/
           packages/agent-host/src/lifecycle/
           packages/agent-host/src/transport/
@@ -716,6 +717,34 @@ jobs:
           tooling/launcher-
           tooling/e2e-lock
           tooling/screen-protocol-rules
+          packages/agent-host/src/kernel/json.test
+          packages/agent-host/src/sessions/handoff/handoff-note-files.test
+          packages/agent-host/src/sessions/worktree/worktree-dependencies.test
+          packages/agent-host/src/sessions/worktree/worktree-recovery.test
+          packages/agent-host/src/sessions/message-image.test
+          packages/agent-host/src/sessions/remote/linked-sessions.test
+          packages/agent-host/src/projects/project-clone.test
+          packages/agent-host/src/projects/project-folder.test
+          packages/agent-host/src/projects/workspace/git-pr.test
+          packages/agent-host/src/projects/workspace/project-files.test
+          packages/agent-host/src/mail/mail-peers.test
+          packages/agent-host/src/mail/mail-switch.test
+          packages/agent-host/src/apps/linked-apps.test
+          packages/agent-host/src/apps/linked-views.test
+          packages/agent-host/src/machines/autostart.test
+          packages/agent-host/scripts/dev-build.test
+          packages/agent-host/src/machines/hub-auto.test
+          packages/agent-host/src/machines/install.test
+          packages/agent-host/scripts/remote-dev.test
+          packages/agent-host/src/machines/ssh-config.test
+          packages/agent-host/src/machines/update.test
+          packages/agent-host/src/updates/update-ended.test
+          packages/agent-host/src/updates/update-resume.test
+          packages/agent-host/src/updates/update-stopped.test
+          packages/agent-host/src/terminal/broker-pty.test
+          packages/agent-host/src/terminal/commands.test
+          packages/agent-host/src/terminal/strays.test
+          packages/agent-host/src/terminal/terminal.test
 
       # The tests that reach the OS, by the rule Windows picks by (tooling/os-tests.ts), and the tests that make folders in the
       # temp folder (`--macos`); the rest run once, on Linux, in `verify`'s test shards (`verify-tests`). Within the host, the protocol and tooling/.

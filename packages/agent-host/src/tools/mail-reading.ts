@@ -1,10 +1,10 @@
 import { oneLineText, sentenceStart } from '@cc/protocol'
 import type { MailRow } from '../dev-services/store/mailbox.js'
-import { CENTRALU, isPerson, senderKind } from '../mail/address.js'
+import { CENTRALU, isPerson, senderKind } from '../kernel/address.js'
 import type { ReaderMail, MailView } from '../mail/port.js'
 import { quote } from './answer.js'
-import { call, FILL } from '../call-shape.js'
-import { sessionLabel } from '../session-ref.js'
+import { call, FILL } from '../kernel/call-shape.js'
+import { sessionLabel } from '../kernel/session-ref.js'
 
 /*
  * How a mail reads (W7, W8, W10, W11): who wrote it to whom, where it stands, and the mail whole with its choices and the

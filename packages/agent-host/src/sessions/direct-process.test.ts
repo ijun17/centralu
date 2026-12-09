@@ -4,10 +4,10 @@ import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protoco
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { alive, fakeAgentCli, goneWithin, helperPid, killLeftovers, ownCli } from '../adapters/fake-agent-cli.test-helpers.js'
 import { spawnLocalAgent, type LocalAgentProcess } from '../adapters/local-process.js'
-import { AgentVersionService } from '../agent-versions.js'
+import { AgentVersionService } from '../updates/updates.test-helpers.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -97,17 +97,17 @@ function host() {
   const adapter = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   const ref: { svc?: AgentVersionService } = {}
-  const mgr = new HostSessionManager(store, adapters, (e: NormalizedEvent) => ref.svc?.observe(e), undefined, { worktreeRoot: tmpdir() })
+  const mgr = testHost(store, adapters, (e: NormalizedEvent) => ref.svc?.observe(e), undefined, { worktreeRoot: tmpdir() })
   const svc = new AgentVersionService({
     tools: () => [{ tool: 'claude', installedVersion: () => adapter.installedVersion() }],
-    sessions: mgr,
+    sessions: mgr.table,
     processes: mgr.processes,
     notes: mgr.sessionSettings,
     publish: () => {},
     quietMs: 0,
   })
   ref.svc = svc
-  mgr.useVersionHint((tool) => svc.installedNow(tool))
+  mgr.late.versions.set(svc)
   return { adapter, mgr, svc, rpc: createRpcHandler(mgr, adapters, { agentVersions: svc }) }
 }
 
@@ -127,7 +127,7 @@ describe('a session’s own process without a keeper, for real', () => {
     expect(await h.mgr.processes.sleepSession(s)).toBe(true)
     expect(alive(first.process.pid!)).toBe(false)
     expect(await goneWithin(first.helper, GONE_MS)).toBe(true)
-    expect(h.mgr.listSessions().find((x) => x.id === s)!.live).toBe(false)
+    expect(h.mgr.table.listSessions().find((x) => x.id === s)!.live).toBe(false)
 
     await h.mgr.inputs.send(s, 'still there?')
     expect(h.adapter.created).toHaveLength(2)
@@ -154,7 +154,7 @@ describe('a session’s own process without a keeper, for real', () => {
     expect(h.adapter.created).toHaveLength(2)
     const second = h.adapter.created.at(-1)!
     expect(alive(second.process.pid!) && alive(second.helper)).toBe(true)
-    expect(h.mgr.listSessions().find((x) => x.id === s)!.agentVersion).toBe('2.1.290')
+    expect(h.mgr.table.listSessions().find((x) => x.id === s)!.agentVersion).toBe('2.1.290')
     await h.mgr.tenure.disposeAll()
     expect(await goneWithin(second.helper, GONE_MS)).toBe(true)
   })

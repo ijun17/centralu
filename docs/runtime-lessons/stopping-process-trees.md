@@ -7,8 +7,8 @@ Windows and in debug builds). The keeper's equivalents are [keeper-children-and-
 Happened: node-pty's `kill()` signals one pid; commands run as `zsh -lc <cmd>`, so the shell died and the dev server
 kept its port (63c27e84).
 Rule: Stop signals the process group, TERM then KILL after 3 s.
-Guard: `host/dev-services/commands.test.ts` "stop sends SIGTERM to the process group, and SIGKILL if it is still
-alive after the grace period"; `host/dev-services/commands.test.ts` "no SIGKILL if it dies within the grace period —
+Guard: `host/terminal/commands.test.ts` "stop sends SIGTERM to the process group, and SIGKILL if it is still
+alive after the grace period"; `host/terminal/commands.test.ts` "no SIGKILL if it dies within the grace period —
 a polite exit is honored".
 Platforms: macOS, Linux.
 
@@ -68,12 +68,12 @@ binary of the system volume, whose environment `ps` does not show (measured on m
 hardened `claude`, not for `/bin/sleep`), unless it runs under a marked process. Offered, by the same rule: what the
 person started in a Centralu terminal that detached itself (`code .`, `nohup`, `tmux new -d`), which the host's shell
 marked; the switch that stops the list is off by default.
-Guard: `host/dev-services/strays.test.ts` "picks only a marked process, and what runs under it, with no terminal in our
-folder"; `host/dev-services/strays.test.ts` "a process a living app holds is not on the list (VS Code extensions), nor
-an unmarked orphan"; `host/dev-services/strays.test.ts` "a detached editor with no mark is not offered; an orphaned
-marked dev server and what runs under it are"; `host/dev-services/strays.test.ts` "a host started under ours is offered by its own mark; what runs
-under it, marked by that host, is not"; `host/dev-services/strays.test.ts` "what started the host is never
-offered, marked or not"; `host/dev-services/strays.test.ts` "a real marked leftover is offered and gone after the
+Guard: `host/terminal/strays.test.ts` "picks only a marked process, and what runs under it, with no terminal in our
+folder"; `host/terminal/strays.test.ts` "a process a living app holds is not on the list (VS Code extensions), nor
+an unmarked orphan"; `host/terminal/strays.test.ts` "a detached editor with no mark is not offered; an orphaned
+marked dev server and what runs under it are"; `host/terminal/strays.test.ts` "a host started under ours is offered by its own mark; what runs
+under it, marked by that host, is not"; `host/terminal/strays.test.ts` "what started the host is never
+offered, marked or not"; `host/terminal/strays.test.ts` "a real marked leftover is offered and gone after the
 grace; an unmarked one beside it is neither" (also the measuring again before the kill); `host/os/process-env.test.ts`
 "takes only the asked variable per pid: never another variable, never a process that shows none";
 `host/lifecycle/host-process.test.ts` "the first child the host spawns sees none of the launcher's variables, the token
@@ -97,14 +97,14 @@ Platforms: all.
 **KL8. Closing a terminal takes the tree, then hangs up.**
 Happened: `close()` sent SIGHUP to the shell only, and a job-control server that ignored HUP kept its port (#435).
 Rule: `stopTree` while the shell is alive (the tree is only visible under it), then HUP; no HUP on Windows.
-Guard: `host/dev-services/terminal.test.ts` "closing one also ends a server started from its shell that ignores the
+Guard: `host/terminal/terminal.test.ts` "closing one also ends a server started from its shell that ignores the
 hang-up". The Windows branch is **UNGUARDED**.
 Platforms: all.
 
 **KL9. Quitting kills every pty tree at once.**
 Happened: dispose sent one HUP, and a server that handles HUP outlived quitting (d2993770).
 Rule: dispose sends KILL to every live pty's tree with no grace.
-Guard: `host/dev-services/commands.test.ts` "an app shutdown (disposeAll) sends SIGKILL to the group immediately —
+Guard: `host/terminal/commands.test.ts` "an app shutdown (disposeAll) sends SIGKILL to the group immediately —
 there is no process to wait a grace period for". The terminal's `disposeAll` is **UNGUARDED**.
 Platforms: macOS, Linux.
 
@@ -141,7 +141,7 @@ Happened: `restart()` killed the old pty; its exit arrived after the new pty too
 (3492dd38); a replaced Claude handle's late crash killed the new one (#157).
 Rule: events act only when they come from the current handle; dispose terminates the Claude process, and an error after
 close is not a crash.
-Guard: `host/dev-services/terminal.test.ts` "a late exit from the old shell does not overwrite the new shell";
+Guard: `host/terminal/terminal.test.ts` "a late exit from the old shell does not overwrite the new shell";
 `host/adapters/claude/index.test.ts` "does not raise a crash even when the stream ends with an exception after closing,
 and terminates the process on close (#157)".
 Platforms: all.

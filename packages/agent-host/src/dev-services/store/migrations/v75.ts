@@ -1,4 +1,4 @@
-import { parseAddress } from '../../../mail/address.js'
+import { parseAddress } from '../../../kernel/address.js'
 import { MigrationRange, type MigrationStep } from './context.js'
 import { endOldHolds } from './v65.js'
 

@@ -20,7 +20,7 @@ export function adapterNotice(sessionId: string, text: string): NormalizedEvent 
 /**
  * What a message the person sent and the CLI never read is called, by when it was left behind (`when`, read after
  * the count: "were still queued when the session closed"). The screen already shows such a message as sent (the
- * manager records it first), so dropping it silently leaves "sent, but the agent never read it" (the 2026-09-02 loss
+ * sessions module records it first), so dropping it silently leaves "sent, but the agent never read it" (the 2026-09-02 loss
  * incident): every place that lets one go says so with this text.
  */
 export function undeliveredText(count: number, when: string): string {

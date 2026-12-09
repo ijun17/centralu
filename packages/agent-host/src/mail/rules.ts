@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
-import { oneLineText } from '@cc/protocol'
-import { asObj } from '../json-value.js'
-import { rpcError, type RpcError } from '../rpc-error.js'
+import { asObj } from '../kernel/json-value.js'
+import { rpcError, type RpcError } from '../kernel/rpc-error.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { MailRefused, type Refusal } from './port.js'
+import { hourFloor } from '../kernel/time-constants.js'
 
 /**
  * The rules of the mailbox that need no store (docs/plans/mailbox.md §3.2, §3.3, §9.4): who may send which kind, who may
@@ -59,10 +59,8 @@ export function refusalReason(err: unknown): MailRefusal | undefined {
 
 // ── Mail without threads (docs/plans/mailbox.md §1, §8.2, §15; M2). The constants of the design are here and nowhere else ──
 
-export const MINUTE_MS = 60_000
-export const HOUR_MS = 60 * MINUTE_MS
 /** The dedupe key of a notice sent at most once a clock hour: `key` and the hour `now` falls in (the warnings and refusals, §7.5) */
-export const hourlyKey = (key: string, now: number): string => `${key}:${Math.floor(now / HOUR_MS) * HOUR_MS}`
+export const hourlyKey = (key: string, now: number): string => `${key}:${hourFloor(now)}`
 /**
  * Mail-started turns an hour, with no word from the person, past which Centralu writes the person one warning (#2014): between one pair of sessions,
  * and across the host. Mail is never held or deferred for them
@@ -92,11 +90,6 @@ export const WARNING_TEXT = {
   noStoreCopy: (short: { free: string; needed: string } | null) =>
     `This update changed Centralu's data on this computer without keeping a copy first: ${short ? `the disk has ${short.free === short.needed ? 'just under ' : ''}${short.free} free, and the copy is made only when ${short.needed} is free (twice the size of the data)` : 'the copy could not be written'}. The change cannot be undone, and there is no copy to go back to. Centralu works as usual.`,
 } as const
-
-/** The first line of a text on one line, cut at `max`: how a message or a call is quoted in a notice, a card or a record */
-export function firstLineOf(text: string, max = Infinity): string {
-  return oneLineText(text.split(/\r\n|[\n\r]/)[0] ?? '', max)
-}
 
 /** The first 16 hex digits of the sha256 of the parts: the stable part of a Centralu dedupe key (§6.5) */
 export function hash16(parts: readonly string[]): string {

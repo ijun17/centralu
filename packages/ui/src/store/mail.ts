@@ -5,13 +5,14 @@ import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { alertPerson } from './events/notices.js'
 import { coalescedRead } from './single-flight.js'
+import { withDraft } from './patch.js'
 
 // The person's mailbox (design §8): the host owns every fact, and nothing is drawn ahead of its answer.
 
 // An error with the protocol's code, not a link that dropped, timed out or never sent the call
 const hostAnswered = (e: unknown): boolean => e instanceof Error && 'code' in e && ProtocolErrorCode.safeParse(e.code).success
 
-type MailActions = Pick<AppState, 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'readDeliveredMail' | 'answerMail' | 'doneMail'>
+type MailActions = Pick<AppState, 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'readDeliveredMail' | 'answerMail' | 'doneMail' | 'setReplyDraft'>
 
 /** The open mail read again, as another window or the host changed it; a mail gone since (retention) leaves it as it was */
 async function refreshOpen(get: StoreGet, set: StoreSet): Promise<void> {
@@ -111,6 +112,13 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
 
     doneMail(id) {
       return act('mark that done', (platform) => platform.mail.done(id))
+    },
+
+    setReplyDraft(mailId, draft) {
+      set((s) => {
+        const replyDrafts = withDraft(s.replyDrafts, mailId, draft)
+        return replyDrafts ? { replyDrafts } : {}
+      })
     },
   }
 }

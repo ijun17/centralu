@@ -1,5 +1,5 @@
 import type { StoredMessage } from '@cc/protocol'
-import { asObj } from '../json-value.js'
+import { asObj } from '../kernel/json-value.js'
 
 /** A message someone else sent into the conversation (a session, an app, a script): its row says who; the person's own says nothing */
 function isNote(m: StoredMessage): boolean {

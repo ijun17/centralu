@@ -2,7 +2,7 @@
  * A link or text dropped on the composer (#308): `text/uri-list` and `text/plain` become a Markdown link
  * (`[#306 App panels too narrow](https://…/issues/306)`), so the agent has the words and the address; plain text goes as is.
  */
-import { INTERNAL_DRAG_MIME } from '../files/dragPath.js'
+import { INTERNAL_DRAG_MIME, isFileDrag } from '../files/dragPath.js'
 
 export type DroppedText = { kind: 'link'; url: string; title: string } | { kind: 'text'; text: string }
 
@@ -94,4 +94,14 @@ export function isTextDrag(types: readonly string[]): boolean {
  */
 export function isOutsideLink(types: readonly string[]): boolean {
   return types.includes('text/uri-list') && !types.includes('Files') && !types.some((t) => t.startsWith('application/x-cc-'))
+}
+
+/** What a composer's card takes: a reply box (`ComposerMode` "reply") text and links only, as a mail carries no file */
+export function composerTakes(types: readonly string[], reply: boolean): boolean {
+  return isTextDrag(types) || (!reply && isFileDrag(types))
+}
+
+/** What the whole pane takes for its composer: a link from outside the window, and a file unless the composer is a reply box */
+export function paneTakes(types: readonly string[], reply: boolean): boolean {
+  return isOutsideLink(types) || (!reply && isFileDrag(types))
 }

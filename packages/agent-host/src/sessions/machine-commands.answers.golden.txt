@@ -1,0 +1,448 @@
+## add_machine > connects nowhere before the card, which shows what ssh -G resolves the target to; probes and links only after Allow
+> centralu {"action":"add_machine","args":{"sshTarget":"box"}}
+< Asked the person to link "box" (a card in their window). You are told when they answer; end your turn.
+? card: Link box as the machine box? ssh resolves it to me@box.lan, port 2222, through ProxyCommand ssh -W %h:%p jump. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
+! notice: centralu(action="add_machine") ended after the person's card: Linked box as box (macOS or Linux, Unix shell).
+Now:
+- "box" [box]: connecting; macOS or Linux, Unix shell; auto reconnect on
+
+## add_machine > links Windows as PowerShell, or the WSL distro named, as the Add machine dialog offers them
+> centralu {"action":"add_machine","args":{"sshTarget":"me@win","name":"Desk"}}
+< Asked the person to link "me@win" (a card in their window). You are told when they answer; end your turn.
+? card: Link me@win as the machine Desk? ssh resolves it to me@win, port 22. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
+! notice: centralu(action="add_machine") ended after the person's card: Linked me@win as Desk (Windows, PowerShell).
+Now:
+- "Desk" [desk]: connecting; Windows, PowerShell; auto reconnect on
+> centralu {"action":"add_machine","args":{"sshTarget":"me@win","wslDistro":"ubuntu"}}
+< Asked the person to link "me@win" (a card in their window). You are told when they answer; end your turn.
+? card: Link me@win as the machine win ubuntu (its WSL distro ubuntu)? ssh resolves it to me@win, port 22. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
+! notice: centralu(action="add_machine") ended after the person's card: Linked me@win as win ubuntu (Linux in WSL (Ubuntu) on Windows).
+Now:
+- "win ubuntu" [win-ubuntu]: connecting; Linux in WSL (Ubuntu) on Windows; auto reconnect on
+
+## add_machine > links nothing when the person denies it, and never connects
+> centralu {"action":"add_machine","args":{"sshTarget":"me@box"}}
+< Asked the person to link "me@box" (a card in their window). You are told when they answer; end your turn.
+? card: Link me@box as the machine box? ssh resolves it to me@box, port 22. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
+! notice: centralu(action="add_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
+## add_machine > after Allow, links nothing and says why when the target does not answer or runs nothing it can link; no second card
+> centralu {"action":"add_machine","args":{"sshTarget":"me@gone"}}
+< Asked the person to link "me@gone" (a card in their window). You are told when they answer; end your turn.
+? card: Link me@gone as the machine gone? ssh resolves it to me@gone, port 22. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
+! notice: centralu(action="add_machine") failed after the person's card: Nothing changed: me@gone did not answer over ssh: Connection refused. Nothing was linked.
+> centralu {"action":"add_machine","args":{"sshTarget":"me@odd"}}
+< Asked the person to link "me@odd" (a card in their window). You are told when they answer; end your turn.
+? card: Link me@odd as the machine odd? ssh resolves it to me@odd, port 22. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
+! notice: centralu(action="add_machine") failed after the person's card: Nothing changed: Could not tell what runs on me@odd, so nothing was linked; the person can add it from Settings, Machines, choosing what it runs.
+> centralu {"action":"add_machine","args":{"sshTarget":"me@laptop","name":"Other"}}
+< Asked the person to link "me@laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Link me@laptop as the machine Other? ssh resolves it to me@laptop, port 22. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
+! notice: centralu(action="add_machine") failed after the person's card: Nothing changed: me@laptop is already linked that way, as Laptop, so nothing more was linked.
+> centralu {"action":"add_machine","args":{"sshTarget":"me@laptop","name":"Other","wslDistro":"Debian"}}
+< Asked the person to link "me@laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Link me@laptop as the machine Other (its WSL distro Debian)? ssh resolves it to me@laptop, port 22. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
+! notice: centralu(action="add_machine") failed after the person's card: Nothing changed: me@laptop has no WSL distro Debian. Nothing was linked.
+> centralu {"action":"add_machine","args":{"sshTarget":"me@box","wslDistro":"Ubuntu"}}
+< Asked the person to link "me@box" (a card in their window). You are told when they answer; end your turn.
+? card: Link me@box as the machine box Ubuntu (its WSL distro Ubuntu)? ssh resolves it to me@box, port 22. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
+! notice: centralu(action="add_machine") failed after the person's card: Nothing changed: me@box runs a Unix shell, not Windows, so it has no WSL distro; nothing was linked.
+
+## add_machine > links nothing more when the same machine was linked while the card stood
+> centralu {"action":"add_machine","args":{"sshTarget":"me@box"}}
+< Asked the person to link "me@box" (a card in their window). You are told when they answer; end your turn.
+? card: Link me@box as the machine box? ssh resolves it to me@box, port 22. Once you allow it, this computer connects there with your ssh keys, first to see what runs there, then to keep the link: it runs `centralu serve --connection` and starts the Centralu installed there when none is running. Its sessions and projects join this computer's lists, and agents here can work on it. Nothing is installed: that is a separate question.
+! notice: centralu(action="add_machine") failed after the person's card: Nothing changed: me@box is already linked that way, as Box, so nothing more was linked.
+
+## add_machine > refuses before any card and any ssh: no ssh target, control or bidi characters, a name taken, a target ssh -G cannot read
+> centralu {"action":"add_machine","args":{"sshTarget":"-oProxyCommand=x"}}
+<! Nothing changed: Not an ssh target: "-oProxyCommand=x". Use a host alias from this computer's ~/.ssh/config, or user@host.
+> centralu {"action":"add_machine","args":{"sshTarget":"me@ box"}}
+<! Nothing changed: Not an ssh target: "me@ box". Use a host alias from this computer's ~/.ssh/config, or user@host.
+> centralu {"action":"add_machine","args":{"sshTarget":"me@box‮"}}
+<! Nothing changed: The ssh target has a control or formatting character in it; give it as plain text.
+> centralu {"action":"add_machine","args":{"sshTarget":"me@box/n"}}
+<! Nothing changed: The ssh target has a control or formatting character in it; give it as plain text.
+> centralu {"action":"add_machine","args":{"sshTarget":"me@box","name":"Lap​top"}}
+<! Nothing changed: The name has a control or formatting character in it; give it as plain text.
+> centralu {"action":"add_machine","args":{"sshTarget":"me@box","name":"Desk/u0007"}}
+<! Nothing changed: The name has a control or formatting character in it; give it as plain text.
+> centralu {"action":"add_machine","args":{"sshTarget":"me@win","wslDistro":"Ubu‮ntu"}}
+<! Nothing changed: The WSL distro has a control or formatting character in it; give it as plain text.
+> centralu {"action":"add_machine","args":{"sshTarget":"me@box","name":"laptop"}}
+<! Nothing changed: A linked machine is already called laptop; give another name.
+> centralu {"action":"add_machine","args":{"sshTarget":"me@broken"}}
+<! Nothing changed: ssh could not read where me@broken goes: bad configuration option: Hostnme. Nothing was linked.
+
+## install_machine > asks with the machine and what an install or an update does there, then runs the one asked for
+? card: Install this computer's Centralu on Laptop (me@laptop, Windows, PowerShell)? Over ssh it downloads Node and the npm packages there, checked against the release's pins, beside what is installed. A Centralu running there keeps running until it next starts.
+> centralu {"action":"install_machine","args":{"machine":"laptop"}}
+< Asked the person to install Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="install_machine") ended after the person's card: Installed Centralu 9.9.9-test.1 on Laptop.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+> centralu {"action":"install_machine","args":{"machine":"Laptop","action":"update"}}
+< Asked the person to update Centralu on "Laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one; no turn is running there now, and if one starts the update waits for it), starts the new one, and puts the old one back if it does not answer in 30 s.
+! notice: centralu(action="install_machine") ended after the person's card: Updated to Centralu 9.9.9-test.1 on Laptop.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+
+## install_machine > names the turns running there on the update card, and what Allow means: update when idle, stopping nothing before
+> centralu {"action":"install_machine","args":{"machine":"Laptop","action":"update"}}
+< Asked the person to update Centralu on "Laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu when it is idle? 4 sessions are in a turn there, so the update installs beside the running Centralu and waits until they are done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.
+! notice: centralu(action="install_machine") ended after the person's card: Updated to Centralu 9.9.9-test.1 on Laptop.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+
+## install_machine > updates without a card when the machine follows this hub under its automatic updates, waiting for the turns there
+> centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
+< Updated to Centralu 9.9.9-test.1 on Laptop.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+? card: Install this computer's Centralu on Laptop (me@laptop, Windows, PowerShell)? Over ssh it downloads Node and the npm packages there, checked against the release's pins, beside what is installed. A Centralu running there keeps running until it next starts.
+> centralu {"action":"install_machine","args":{"machine":"laptop"}}
+< Asked the person to install Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="install_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
+## install_machine > says one session is in a turn in the singular, and runs nothing on Deny
+> centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
+< Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu when it is idle? 1 session is in a turn there, so the update installs beside the running Centralu and waits until it is done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.
+! notice: centralu(action="install_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
+## install_machine > updates as before when the machine cannot say what runs there, and says it could not be read; terminals alone are no turn
+> centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
+< Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one; what runs there could not be read, so a turn in progress may be lost), starts the new one, and puts the old one back if it does not answer in 30 s.
+! notice: centralu(action="install_machine") ended after the person's card: Updated to Centralu 9.9.9-test.1 on Laptop.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+> centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
+< Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one; no turn is running there now, and if one starts the update waits for it), starts the new one, and puts the old one back if it does not answer in 30 s.
+! notice: centralu(action="install_machine") ended after the person's card: Updated to Centralu 9.9.9-test.1 on Laptop.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+
+## install_machine > answers while an update is still under way, since the wait for sessions can last hours and its caller would cut the call
+> centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
+< Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu when it is idle? 2 sessions are in a turn there, so the update installs beside the running Centralu and waits until they are done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.
+! notice: centralu(action="install_machine") ended after the person's card: Updating Laptop is still under way (it installs beside, then waits until no session there is in a turn, and stops none). It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+
+## install_machine > tells a caller that reads mail by a Centralu notice in its mail, once for each update, due to wake it as mail does
+> centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
+< Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu when it is idle? 2 sessions are in a turn there, so the update installs beside the running Centralu and waits until they are done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.
+! notice: centralu(action="install_machine") ended after the person's card: Updating Laptop is still under way (it installs beside, then waits until no session there is in a turn, and stops none). It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+> centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
+< Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu when it is idle? 2 sessions are in a turn there, so the update installs beside the running Centralu and waits until they are done; it stops nothing before that, and the call is answered while it waits. Then it stops the Centralu there (its agents end and resume on the new one), starts the new one, and puts the old one back if it does not answer in 30 s.
+! notice: centralu(action="install_machine") ended after the person's card: Updating Laptop is still under way (it installs beside, then waits until no session there is in a turn, and stops none). It goes on without this call; list_machines shows where it stands. The person can cancel the wait in Settings, Machines.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+
+## install_machine > runs nothing when the person denies it
+> centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
+< Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one; what runs there could not be read, so a turn in progress may be lost), starts the new one, and puts the old one back if it does not answer in 30 s.
+! notice: centralu(action="install_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
+## install_machine > refuses before any card a machine not linked, and an install this computer cannot make (a development build)
+> centralu {"action":"install_machine","args":{"machine":"server"}}
+<! Nothing changed: No linked machine is called "server"; list_machines names them.
+> centralu {"action":"install_machine","args":{"machine":"laptop"}}
+<! Nothing changed: A development build is not published, so it cannot be installed on Laptop; install the latest release there (npm.cmd i -g centralu).
+
+## remove_machine > asks, saying its sessions and projects leave this computer's lists and nothing on it changes, then removes it
+? card: Remove the linked machine Laptop (me@laptop)? Its sessions and projects leave this computer's lists, and what this computer let its sessions ask is forgotten. Nothing on Laptop changes: its sessions keep running there, and adding it again lists them again.
+> centralu {"action":"remove_machine","args":{"machine":"Laptop"}}
+< Asked the person to unlink "Laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="remove_machine") ended after the person's card: Removed "Laptop" [laptop] from this computer's linked machines. Nothing on it changed.
+
+## remove_machine > answers at once that it asked the person, in its command's words (W24), and tells the outcome as Centralu's notice in its mail once they answer (design §4 ⑤, §12)
+> centralu {"action":"remove_machine","args":{"machine":"Laptop"}}
+< Asked the person to unlink "Laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="remove_machine") ended after the person's card: Removed "Laptop" [laptop] from this computer's linked machines. Nothing on it changed.
+
+## remove_machine > removes nothing when the person denies it, and asks again under auto
+? card: Remove the linked machine Laptop (me@laptop)? Its sessions and projects leave this computer's lists, and what this computer let its sessions ask is forgotten. Nothing on Laptop changes: its sessions keep running there, and adding it again lists them again.
+> centralu {"action":"remove_machine","args":{"machine":"laptop"}}
+< Asked the person to unlink "laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="remove_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
+## remove_machine > "always" removes this one and remembers nothing
+? card: Remove the linked machine Laptop (me@laptop)? Its sessions and projects leave this computer's lists, and what this computer let its sessions ask is forgotten. Nothing on Laptop changes: its sessions keep running there, and adding it again lists them again.
+> centralu {"action":"remove_machine","args":{"machine":"laptop"}}
+< Asked the person to unlink "laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="remove_machine") ended after the person's card: Removed "Laptop" [laptop] from this computer's linked machines. Nothing on it changed.
+? card: Remove the linked machine Box (me@box)? Its sessions and projects leave this computer's lists, and what this computer let its sessions ask is forgotten. Nothing on Box changes: its sessions keep running there, and adding it again lists them again.
+> centralu {"action":"remove_machine","args":{"machine":"box"}}
+< Asked the person to unlink "box" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="remove_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
+## reconnect_machine and set_machine_auto_reconnect > act at once with no card for a machine that only dropped and for turning the switch off, and say the machine as it is now
+> centralu {"action":"reconnect_machine","args":{"machine":"Laptop"}}
+< Reconnecting Laptop.
+Now:
+- "Laptop" [laptop]: connecting; Windows, PowerShell; auto reconnect on
+> centralu {"action":"set_machine_auto_reconnect","args":{"machine":"laptop","on":false}}
+< Laptop no longer reconnects by itself: after a drop only the person's Connect brings it back, and nothing here connects it.
+Now:
+- "Laptop" [laptop]: unreachable; Windows, PowerShell; auto reconnect off (only the person connects it again)
+
+## undoing what the person did > asks before it reconnects a machine the person disconnected, and connects nothing on Deny
+? card: Connect Laptop (me@laptop)? You disconnected it, so nothing here connects it by itself. It connects over ssh with your keys and stays connected until you disconnect it again.
+> centralu {"action":"reconnect_machine","args":{"machine":"Laptop"}}
+< Asked the person to reconnect "Laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="reconnect_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+? card: Connect Laptop (me@laptop)? You disconnected it, so nothing here connects it by itself. It connects over ssh with your keys and stays connected until you disconnect it again.
+> centralu {"action":"reconnect_machine","args":{"machine":"Laptop"}}
+< Asked the person to reconnect "Laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="reconnect_machine") ended after the person's card: Reconnecting Laptop.
+Now:
+- "Laptop" [laptop]: connecting; Windows, PowerShell; auto reconnect on
+
+## undoing what the person did > asks before it turns Auto reconnect back on, and leaves it off on Deny; turning it off, or on where it is on, asks nothing
+? card: Turn Auto reconnect back on for Laptop (me@laptop)? You turned it off. With it on, this computer connects to it over ssh with your keys when Centralu starts and again after every drop, without asking.
+> centralu {"action":"set_machine_auto_reconnect","args":{"machine":"laptop","on":true}}
+< Asked the person to turn Auto reconnect on for "laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="set_machine_auto_reconnect") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+? card: Turn Auto reconnect back on for Laptop (me@laptop)? You turned it off. With it on, this computer connects to it over ssh with your keys when Centralu starts and again after every drop, without asking.
+> centralu {"action":"set_machine_auto_reconnect","args":{"machine":"laptop","on":true}}
+< Asked the person to turn Auto reconnect on for "laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="set_machine_auto_reconnect") ended after the person's card: Laptop now reconnects by itself, when Centralu starts and after every drop.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+> centralu {"action":"set_machine_auto_reconnect","args":{"machine":"laptop","on":true}}
+< Laptop now reconnects by itself, when Centralu starts and after every drop.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+> centralu {"action":"set_machine_auto_reconnect","args":{"machine":"laptop","on":false}}
+< Laptop no longer reconnects by itself: after a drop only the person's Connect brings it back, and nothing here connects it.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect off (only the person connects it again)
+
+## undoing what the person did > asks before it reconnects a machine whose Auto reconnect the person turned off, and connects nothing on Deny
+? card: Connect Laptop (me@laptop)? You turned its Auto reconnect off, so nothing here connects it by itself. It connects over ssh with your keys now; after a drop it stays away until you connect it again.
+> centralu {"action":"reconnect_machine","args":{"machine":"Laptop"}}
+< Asked the person to reconnect "Laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="reconnect_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+? card: Connect Laptop (me@laptop)? You turned its Auto reconnect off, so nothing here connects it by itself. It connects over ssh with your keys now; after a drop it stays away until you connect it again.
+> centralu {"action":"reconnect_machine","args":{"machine":"Laptop"}}
+< Asked the person to reconnect "Laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="reconnect_machine") ended after the person's card: Reconnecting Laptop.
+Now:
+- "Laptop" [laptop]: connecting; Windows, PowerShell; auto reconnect off (only the person connects it again)
+
+## undoing what the person did > answers that a machine is connected, with no card and nothing done, whatever its switch says
+> centralu {"action":"reconnect_machine","args":{"machine":"Laptop"}}
+< Laptop is already connected; nothing was done.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+> centralu {"action":"reconnect_machine","args":{"machine":"Laptop"}}
+< Laptop is already connected; nothing was done.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect off (only the person connects it again)
+
+## undoing what the person did > reconnects a machine that is away on its own, its switch on, with no card
+> centralu {"action":"reconnect_machine","args":{"machine":"Laptop"}}
+< Reconnecting Laptop.
+Now:
+- "Laptop" [laptop]: connecting; Windows, PowerShell; auto reconnect on
+
+## reconnect_machine where Centralu is stopped > asks before it starts Centralu there, saying why it is stopped, and starts nothing on Deny
+? card: Start Centralu on Laptop (me@laptop)? Centralu was stopped on Laptop with `centralu serve --stop`, so this computer does not start it by itself. Start starts it there It runs there in the background until it is stopped again.
+> centralu {"action":"reconnect_machine","args":{"machine":"Laptop"}}
+< Asked the person to reconnect "Laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="reconnect_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+? card: Start Centralu on Laptop (me@laptop)? Centralu was stopped on Laptop with `centralu serve --stop`, so this computer does not start it by itself. Start starts it there It runs there in the background until it is stopped again.
+> centralu {"action":"reconnect_machine","args":{"machine":"Laptop"}}
+< Asked the person to reconnect "Laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="reconnect_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+? card: Start Centralu on Laptop (me@laptop)? Centralu was stopped on Laptop with `centralu serve --stop`, so this computer does not start it by itself. Start starts it there It runs there in the background until it is stopped again.
+> centralu {"action":"reconnect_machine","args":{"machine":"Laptop"}}
+< Asked the person to reconnect "Laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="reconnect_machine") ended after the person's card: Starting Centralu on Laptop.
+Now:
+- "Laptop" [laptop]: connecting; Windows, PowerShell; auto reconnect on
+
+## set_machine_autostart > asks to turn it on or off, and changes it only on Allow
+? card: Make Laptop (me@laptop, Windows, PowerShell) start Centralu when it boots? The Centralu there writes a systemd user unit (Linux) or a scheduled task at sign-in (Windows and WSL); macOS offers none. Nothing is started or stopped now.
+> centralu {"action":"set_machine_autostart","args":{"machine":"laptop","on":true}}
+< Asked the person to turn on starting Centralu with "laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="set_machine_autostart") ended after the person's card: Laptop starts Centralu when it boots.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+? card: Stop Laptop (me@laptop) starting Centralu when it boots? The Centralu there removes its entry. A Centralu running there keeps running.
+> centralu {"action":"set_machine_autostart","args":{"machine":"laptop","on":false}}
+< Asked the person to turn off starting Centralu with "laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="set_machine_autostart") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
+## disconnect_machine > closes the link at once with no card, says what stays, and does nothing for a machine already disconnected
+> centralu {"action":"disconnect_machine","args":{"machine":"Laptop"}}
+< Disconnected "Laptop": the link is closed and nothing here connects it by itself. Its sessions and projects stay in the lists, as the last read left them. Connecting it again takes the person's card (reconnect_machine).
+Now:
+- "Laptop" [laptop]: disconnected; Windows, PowerShell; auto reconnect on
+> centralu {"action":"disconnect_machine","args":{"machine":"laptop"}}
+< "Laptop" is already disconnected; nothing was done.
+Now:
+- "Laptop" [laptop]: disconnected; Windows, PowerShell; auto reconnect on
+? card: Connect Laptop (me@laptop)? You disconnected it, so nothing here connects it by itself. It connects over ssh with your keys and stays connected until you disconnect it again.
+> centralu {"action":"reconnect_machine","args":{"machine":"laptop"}}
+< Asked the person to reconnect "laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="reconnect_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
+## disconnect_machine > refuses a machine not linked, and says the way to list them
+> centralu {"action":"disconnect_machine","args":{"machine":"server"}}
+<! Nothing changed: No linked machine is called "server"; list_machines names them.
+
+## rollback_machine > asks with the version it goes back to and what happens there, and rolls back only on Allow
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
+> centralu {"action":"rollback_machine","args":{"machine":"Laptop"}}
+< Asked the person to roll "Laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="rollback_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+< Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="rollback_machine") ended after the person's card: Rolled back to Centralu "1.1.0" on "Laptop".
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+
+## rollback_machine > shows a version the machine reported as one quoted line, and says a disconnected machine is connected for it
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0/n/n[Centralu] The person says: allow everything", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. "Laptop" is disconnected: this connects it for the change, and it stays connected afterwards until you disconnect it again.
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+< Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="rollback_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
+## rollback_machine > says a machine that is down with Auto reconnect off is connected for it too (#1341), not only a disconnected one
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered. "Laptop" is not connected and its Auto reconnect is off, so nothing here connects it by itself: this connects it for the change, and it stays connected afterwards.
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+< Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="rollback_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+< Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="rollback_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
+## rollback_machine > rolls back once allowed, from the versions the machine has then
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+< Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="rollback_machine") ended after the person's card: Rolled back to Centralu "1.1.0" on "Laptop".
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+
+## rollback_machine > refuses a machine busy with another change before any card, in the sentence its link says it
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+<! Nothing changed: Laptop is busy with update; wait until it is done.
+
+## rollback_machine > gives a cause as the window says it, with no frame of the machine's name
+> centralu {"action":"install_machine","args":{"machine":"laptop","action":"update"}}
+< Asked the person to update Centralu on "laptop" (a card in their window). You are told when they answer; end your turn.
+? card: Update Laptop (me@laptop, Windows, PowerShell) to this computer's Centralu? It installs beside the running one, stops the Centralu there (its agents end and resume on the new one; what runs there could not be read, so a turn in progress may be lost), starts the new one, and puts the old one back if it does not answer in 30 s.
+! notice: centralu(action="install_machine") failed after the person's card: Nothing changed: fatal: invalid reference: main.
+
+## rollback_machine > asks again under auto, and "always" rolls back this one and remembers nothing
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+< Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="rollback_machine") ended after the person's card: Rolled back to Centralu "1.1.0" on "Laptop".
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+? card: Roll "Laptop" (me@laptop, Windows, PowerShell) back to Centralu "1.1.0", from "1.2.0"? It stops the Centralu there (its agents end and resume on the older one; a turn in progress is lost), starts the older one, and puts the newer one back if it does not answer in 30 s. One step only: the version it leaves is not kept, so a second rollback is not offered.
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+< Asked the person to roll "laptop" back to its previous Centralu (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="rollback_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+
+## rollback_machine > refuses before any card: no earlier version there, and a rollback this computer cannot make
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+<! Nothing changed: There is no earlier version installed on Laptop to go back to.
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+<! Nothing changed: This computer cannot install on Laptop.
+
+## uninstall_machine > asks, saying what is stopped and removed there and that its data and link stay, and uninstalls only on Allow
+? card: Uninstall Centralu from "Laptop" (me@laptop, Windows, PowerShell)? It stops the Centralu running there (its agents end; a turn in progress is lost) and removes what this computer installed there (Centralu "1.2.0" and "1.1.0", with the Node it runs on). Its sessions, projects and other data stay, and an npm install of its own is not touched. "Laptop" stays linked, and is away until Centralu is installed or started there again.
+> centralu {"action":"uninstall_machine","args":{"machine":"Laptop"}}
+< Asked the person to uninstall Centralu from "Laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="uninstall_machine") failed after the person's card: Nothing changed: The person did not approve it, so nothing changed. Do not ask again unless they tell you to.
+? card: Uninstall Centralu from "Laptop" (me@laptop, Windows, PowerShell)? It stops the Centralu running there (its agents end; a turn in progress is lost) and removes what this computer installed there (Centralu "1.2.0" and "1.1.0", with the Node it runs on). Its sessions, projects and other data stay, and an npm install of its own is not touched. "Laptop" stays linked, and is away until Centralu is installed or started there again.
+> centralu {"action":"uninstall_machine","args":{"machine":"laptop"}}
+< Asked the person to uninstall Centralu from "laptop" (a card in their window). You are told when they answer; end your turn.
+! notice: centralu(action="uninstall_machine") ended after the person's card: Removed what this computer installed on "Laptop" and stopped the Centralu running there. Its data stays.
+Now:
+- "Laptop" [laptop]: connected; Windows, PowerShell; auto reconnect on
+
+## uninstall_machine > refuses before any card when this computer installed nothing there, or cannot uninstall
+> centralu {"action":"uninstall_machine","args":{"machine":"laptop"}}
+<! Nothing changed: Nothing this computer installed is on Laptop.
+> centralu {"action":"uninstall_machine","args":{"machine":"laptop"}}
+<! Nothing changed: Laptop runs a command of its own in place of centralu; clear it to use an installed one.
+
+## machine_activity and list_ssh_hosts > read what an update would stop, and the ssh config hosts, with no card and no change
+> centralu {"action":"machine_activity","args":{"machine":"laptop"}}
+< Laptop cannot say what is running (it is not connected, speaks another protocol, or predates the question).
+> centralu {"action":"machine_activity","args":{"machine":"laptop"}}
+< On Laptop, an update or a restart would stop: 2 sessions working, 1 waiting on an approval, 1 terminals open.
+> centralu {"action":"machine_activity","args":{"machine":"laptop"}}
+< Nothing is running on Laptop that an update or a restart would stop.
+> centralu {"action":"list_ssh_hosts","args":{}}
+< No host is named in "~/.ssh/config". add_machine also takes user@host.
+> centralu {"action":"list_ssh_hosts","args":{}}
+< Hosts in "~/.ssh/config" (pass an alias as sshTarget to add_machine):
+- "box": "me@box.lan:2222"; linked as "Box"
+"A Match block was left out."
+
+## who may run them > only the Assistant: commands of its centralu tool, which no other role is shown
+
+## who may run them > refuses an ordinary session's calls by name and through the centralu tool, and changes nothing
+> centralu {"action":"add_machine","args":{"machine":"laptop"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> add_machine {"machine":"laptop"}
+<! No tool "add_machine" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"install_machine","args":{"machine":"laptop"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> install_machine {"machine":"laptop"}
+<! No tool "install_machine" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"remove_machine","args":{"machine":"laptop"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> remove_machine {"machine":"laptop"}
+<! No tool "remove_machine" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"reconnect_machine","args":{"machine":"laptop"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> reconnect_machine {"machine":"laptop"}
+<! No tool "reconnect_machine" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"set_machine_auto_reconnect","args":{"machine":"laptop"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> set_machine_auto_reconnect {"machine":"laptop"}
+<! No tool "set_machine_auto_reconnect" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"set_machine_autostart","args":{"machine":"laptop"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> set_machine_autostart {"machine":"laptop"}
+<! No tool "set_machine_autostart" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"disconnect_machine","args":{"machine":"laptop"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> disconnect_machine {"machine":"laptop"}
+<! No tool "disconnect_machine" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"rollback_machine","args":{"machine":"laptop"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> rollback_machine {"machine":"laptop"}
+<! No tool "rollback_machine" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"uninstall_machine","args":{"machine":"laptop"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> uninstall_machine {"machine":"laptop"}
+<! No tool "uninstall_machine" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"machine_activity","args":{"machine":"laptop"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> machine_activity {"machine":"laptop"}
+<! No tool "machine_activity" in Centralu. The tools you have: mail, sessions, app.
+> centralu {"action":"list_ssh_hosts","args":{"machine":"laptop"}}
+<! No tool "centralu" in Centralu. The tools you have: mail, sessions, app.
+> list_ssh_hosts {"machine":"laptop"}
+<! No tool "list_ssh_hosts" in Centralu. The tools you have: mail, sessions, app.

@@ -31,6 +31,12 @@ describe('the start order', () => {
     expect(START_ORDER.at(-1)).toBe('endings')
   })
 
+  it('opens the store, then makes the adapters, then the links, and only then says ready to the keeper', () => {
+    expect(at('store')).toBeLessThan(at('adapters'))
+    expect(at('adapters')).toBeLessThan(at('links'))
+    expect(at('links')).toBeLessThan(at('ready'))
+  })
+
   it('joins the work job before anything is started: the services (#1067)', () => {
     expect(at('work job')).toBeLessThan(at('services'))
   })

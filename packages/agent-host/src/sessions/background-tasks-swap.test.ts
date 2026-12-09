@@ -5,7 +5,7 @@ import { BackgroundEvents } from '../adapters/background-events.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, ExternalSessionSummary, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -90,8 +90,8 @@ beforeEach(() => {
 function host() {
   const claude = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
-  const mgr = new HostSessionManager(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
-  const session = (id: string) => mgr.listSessions().find((s) => s.id === id)!
+  const mgr = testHost(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
+  const session = (id: string) => mgr.table.listSessions().find((s) => s.id === id)!
   return { mgr, claude, session, rpc: createRpcHandler(mgr, adapters) }
 }
 
@@ -110,7 +110,7 @@ describe('a restart held back by background work (#648)', () => {
     const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
     a.claude.last.emit({ type: 'background_tasks', sessionId: s.id, live: [shell] })
     expect(store.settings.appSetting(`background_tasks:${s.id}`)).not.toBeNull()
-    await a.mgr.trash.trashSession(s.id)
+    await a.mgr.archive.trash.trashSession(s.id)
     expect(store.settings.appSetting(`background_tasks:${s.id}`)).toBeNull()
   })
 
@@ -157,7 +157,7 @@ describe('a restart held back by background work (#648)', () => {
     const { id, old } = await sessionWithShell(b)
     old.emit({ type: 'state_change', sessionId: id, state: 'working' })
     const restart = vi.spyOn(b.mgr.processes, 'restartSession')
-    if (typeof settings === 'object') expect((await b.mgr.updateSettings(id, settings)).applied).toBe('after_turn')
+    if (typeof settings === 'object') expect((await b.mgr.sessionSettings.updateSettings(id, settings)).applied).toBe('after_turn')
     else {
       if (settings === 'definitions') store.settings.setAppSetting(`tool_prefix:${id}`, 'old-prefix')
       else b.claude.fingerprint = 'v2'
@@ -178,7 +178,7 @@ describe('a restart held back by background work (#648)', () => {
     const b = host()
     const { id, old } = await sessionWithShell(b)
     old.emit({ type: 'state_change', sessionId: id, state: 'working' })
-    expect((await b.mgr.updateSettings(id, { model: 'opus' })).applied).toBe('after_turn')
+    expect((await b.mgr.sessionSettings.updateSettings(id, { model: 'opus' })).applied).toBe('after_turn')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
@@ -201,7 +201,7 @@ describe('a restart held back by background work (#648)', () => {
     const b = host()
     const { id, old } = await sessionWithShell(b)
     old.emit({ type: 'state_change', sessionId: id, state: 'working' })
-    await b.mgr.updateSettings(id, { model: 'opus' })
+    await b.mgr.sessionSettings.updateSettings(id, { model: 'opus' })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
@@ -227,7 +227,7 @@ describe('a restart held back by background work (#648)', () => {
     const b = host()
     const { id, old } = await sessionWithShell(b)
     old.emit({ type: 'state_change', sessionId: id, state: 'working' })
-    await b.mgr.updateSettings(id, { model: 'opus' })
+    await b.mgr.sessionSettings.updateSettings(id, { model: 'opus' })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
@@ -240,7 +240,7 @@ describe('a restart held back by background work (#648)', () => {
       // The new process starts a dev server, and another model change waits for it from the end of this turn
       next.emit({ type: 'background_tasks', sessionId: id, live: [shell], snapshot: true })
       next.emit({ type: 'state_change', sessionId: id, state: 'working' })
-      await b.mgr.updateSettings(id, { model: 'sonnet' })
+      await b.mgr.sessionSettings.updateSettings(id, { model: 'sonnet' })
       await vi.advanceTimersByTimeAsync(10 * 60_000)
       next.emit({ type: 'turn_complete', sessionId: id })
       // Seventy minutes after the first wait began, forty after this one did
@@ -260,7 +260,7 @@ describe('a restart held back by background work (#648)', () => {
     const b = host()
     const { id, old } = await sessionWithShell(b)
     old.emit({ type: 'state_change', sessionId: id, state: 'working' })
-    await b.mgr.updateSettings(id, { model: 'opus' })
+    await b.mgr.sessionSettings.updateSettings(id, { model: 'opus' })
     old.emit({ type: 'turn_complete', sessionId: id })
     await new Promise((r) => setTimeout(r, 10))
     expect(old.disposed).toBe(false)

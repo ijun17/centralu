@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { Store } from '../dev-services/store.js'
-import { sessionAddress } from './address.js'
+import { sessionAddress } from '../kernel/address.js'
 import { HOST, at, hostWorld } from './host-mail.test-helpers.js'
 
 const THERE = sessionAddress(HOST, 'm1.c')

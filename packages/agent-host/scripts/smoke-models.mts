@@ -7,6 +7,7 @@
  */
 import { ClaudeAdapter } from '../src/adapters/claude/index.js'
 import { CodexAdapter } from '../src/adapters/codex/index.js'
+import { runGit } from '../src/dev-services/git-exec.js'
 
 const cwd = process.cwd()
 
@@ -35,7 +36,7 @@ async function tryClaude() {
 }
 
 async function tryCodex() {
-  const a = new CodexAdapter()
+  const a = new CodexAdapter({ git: runGit })
   console.log('\n── codex ──')
   try {
     const models = await a.listModels()

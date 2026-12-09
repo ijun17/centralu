@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import type { SessionInfo } from '@cc/protocol'
 import { Interruption as InterruptionSchema, readPreset, sessionLiveDefaults, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
 import { z } from 'zod'
-import { readJson, readJsonList } from './json.js'
+import { readJson, readJsonList } from '../../kernel/json.js'
 
 /** The sessions table: one row per session, how a row becomes a `SessionInfo`, and what the host keeps on a session besides it (its directory, touched paths, read mark, commit links) */
 export class SessionRecords {
@@ -62,6 +62,7 @@ export class SessionRecords {
         roleAppend: s.roleAppend ?? null,
         appId: s.appId ?? null,
         askedBy: s.askedBy ?? null,
+        // Unread: sessions are no longer forked; a later contract step drops the column
         forkedFrom: s.forkedFrom ?? null,
         /*
          * Context rides the ordinary upsert (issue #48), run after every event, so a reading is on disk when it arrives.
@@ -219,7 +220,7 @@ export class SessionRecords {
    * and left alone, and the upsert that saves names and states would let any later save replace it with whatever the
    * caller held. `touched_paths` lives on the same terms.
    *
-   * null means "we do not know yet" — an Assistant row that predates v14. The manager
+   * null means "we do not know yet" — an Assistant row that predates v14. The sessions module
    * resolves it the first time it needs the path and writes it back.
    */
   sessionCwd(sessionId: string): string | null {
@@ -233,13 +234,13 @@ export class SessionRecords {
 
   /** Every session's folder, any session (the trash's too): what the folder move looks through (#2532) */
   allFolders(): string[] {
-    return this.db.prepare<[], { cwd: string }>(`SELECT DISTINCT cwd FROM sessions /* includes the archive: a session restored from it keeps its folder */ WHERE cwd IS NOT NULL`).all().map((r) => r.cwd)
+    return this.db.prepare<[], { cwd: string }>(`SELECT DISTINCT cwd FROM sessions /* includes the archive: an archived session's folder is read there */ WHERE cwd IS NOT NULL`).all().map((r) => r.cwd)
   }
 
   /** Each session folder and touched path that `moved` gives a new place, moved there, in one transaction (#2532) */
   moveFolders(moved: (path: string) => string | null): void {
     this.db.transaction(() => {
-      const rows = this.db.prepare<[], { id: string; cwd: string | null; p: string }>(`SELECT id, cwd, touched_paths AS p FROM sessions /* includes the archive: a session restored from it keeps its folder */`).all()
+      const rows = this.db.prepare<[], { id: string; cwd: string | null; p: string }>(`SELECT id, cwd, touched_paths AS p FROM sessions /* includes the archive: an archived session's folder is read there */`).all()
       for (const { id, cwd, p } of rows) {
         const to = cwd === null ? null : moved(cwd)
         if (to !== null) this.setSessionCwd(id, to)

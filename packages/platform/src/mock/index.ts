@@ -1,9 +1,9 @@
 import { defaultCapabilities } from '../capabilities.js'
-import { changedFileCount, type DevTab, type NormalizedEvent, type SavedCommand } from '@cc/protocol/client'
+import { changedFileCount, gridWithSuccessor, type DevTab, type NormalizedEvent, type SavedCommand } from '@cc/protocol/client'
 import type { AgentPort, DiagnosticsPort, Platform } from '../ports/index.js'
 import { AgentVersionsMock } from './agent-versions.js'
-import { AppBuilderMock } from './app-builder.js'
-import { AppImportsMock } from './app-imports.js'
+import { AppReachMock } from './app-reach.js'
+import { AppVersionsMock } from './app-versions.js'
 import { AppRegistry } from './app-registry.js'
 import { AppSettingsMock } from './app-settings.js'
 import { ApprovalsMock } from './approvals.js'
@@ -56,21 +56,24 @@ export class MockPlatform implements Platform {
   private readonly projectStore = new ProjectStore(() => changedFileCount(this.gitMock.gitState.files))
   private readonly externalSessionsMock = new ExternalSessionsMock(this.store)
   private readonly gridMock = new GridMock(this.store, this.projectStore)
-  private readonly trashMock = new TrashMock(this.clock, this.forward, this.store, this.projectStore, this.toolsMock, this.gridMock)
+  private readonly trashMock = new TrashMock(this.clock, this.forward, this.store, this.projectStore, this.gridMock)
   private readonly sessionsMock = new SessionsMock(this.clock, this.forward, this.store, this.projectStore, this.externalSessionsMock, this.trashMock)
   private readonly agentVersionsMock = new AgentVersionsMock(this.clock, this.forward, this.store, this.toolsMock, this.backgroundMock, this.sessionsMock)
   private readonly registry = new AppRegistry(this.forward)
   private readonly assistantMock = new AssistantMock(this.clock, this.store, this.toolsMock)
-  private readonly appBuilderMock = new AppBuilderMock(this.clock, this.forward, this.store, this.projectStore, this.registry, this.toolsMock, this.assistantMock)
-  private readonly appImportsMock = new AppImportsMock(this.clock, this.forward, this.registry)
+  private readonly appReachMock = new AppReachMock(this.store, this.registry)
+  private readonly appVersionsMock = new AppVersionsMock(this.clock, this.forward, this.registry)
   private readonly appSettingsMock = new AppSettingsMock(this.forward, this.registry)
-  private readonly rulesMock = new RulesMock(this.forward)
+  private readonly rulesMock = new RulesMock()
   private readonly approvalsMock = new ApprovalsMock(this.clock, this.forward, this.store, this.rulesMock)
   private readonly appsMock = new AppsMock(this.clock, this.forward, this.store, this.registry)
   private readonly terminalsMock = new TerminalsMock(this.clock, this.projectStore)
   private readonly commandsMock = new CommandsMock(this.clock, this.terminalsMock)
   private readonly filesMock = new FilesMock()
-  private readonly handoffMock = new HandoffMock(this.store)
+  private readonly handoffMock = new HandoffMock(this.store, this.projectStore, () => this.agents, this.forward, (from, to) => {
+    const grid = gridWithSuccessor(this.gridMock.gridPanels, from, to)
+    if (grid) this.gridMock.gridPanels = grid
+  })
   private readonly updatesMock = new UpdatesMock(this.clock, this.forward)
   private readonly hostRequestsMock = new HostRequestsMock(this.clock, this.forward)
   private readonly keeperMock = new KeeperMock(this.updatesMock)
@@ -99,9 +102,9 @@ export class MockPlatform implements Platform {
   }
   readonly apps = {
     ...this.appsMock.apps,
-    ...this.appBuilderMock.apps,
+    ...this.appReachMock.apps,
     ...this.appSettingsMock.apps,
-    ...this.appImportsMock.apps,
+    ...this.appVersionsMock.apps,
   }
   readonly projects = {
     ...this.projectsMock.projects,
@@ -130,18 +133,10 @@ export class MockPlatform implements Platform {
   readonly background = this.keeperMock.background
   readonly processes = this.keeperMock.processes
   readonly search = this.rulesMock.search
-  readonly consents = this.rulesMock.consents
   readonly rules = this.rulesMock.rules
 
   constructor(opts: MockOptions = {}) {
     if (opts.now) this.clock.now = opts.now
-    // An app made or imported without a project lands in a new project folder, as on the host (#1141)
-    this.appBuilderMock.makeProject = (name, parent) => this.projectsMock.projects.create(name, parent)
-    this.appImportsMock.makeProject = async (name, parent, trusted) => {
-      const made = await this.projectsMock.projects.create(name, parent)
-      if (!trusted) await this.projectsMock.projects.setTrusted(made.id, false)
-      return { ...made, trusted }
-    }
   }
 
   // The Mac name, so on-screen text does not vary with the machine e2e runs on (Chromium and WebKit)
@@ -192,7 +187,6 @@ export class MockPlatform implements Platform {
   set externalAppList(value: AppRegistry['externalAppList']) { this.registry.externalAppList = value }
   get appErrors() { return this.registry.appErrors }
   get appRuns() { return this.registry.appRuns }
-  get appBuilders() { return this.registry.appBuilders }
   get pinnedInstances() { return this.registry.pinnedInstances }
   get inlineInstances() { return this.registry.inlineInstances }
   get inlineRecords() { return this.registry.inlineRecords }
@@ -239,6 +233,7 @@ export class MockPlatform implements Platform {
   // handoff.ts
   get handoffNotes() { return this.handoffMock.handoffNotes }
   set handoffNotes(value: HandoffMock['handoffNotes']) { this.handoffMock.handoffNotes = value }
+  set handoffUnknown(value: boolean) { this.handoffMock.handoffUnknown = value }
 
   // external-sessions.ts
   get externalSessions() { return this.externalSessionsMock.externalSessions }
@@ -324,34 +319,19 @@ export class MockPlatform implements Platform {
   get appResources() { return this.appsMock.appResources }
   get appResourceReads() { return this.appsMock.appResourceReads }
 
-  // app-builder.ts
-  get appAttachments() { return this.appBuilderMock.appAttachments }
-  get reachAsks() { return this.appBuilderMock.reachAsks }
-  get errorSends() { return this.appBuilderMock.errorSends }
-  get errorReads() { return this.appBuilderMock.errorReads }
-  set errorReads(value: AppBuilderMock['errorReads']) { this.appBuilderMock.errorReads = value }
-  get sendErrorGate() { return this.appBuilderMock.sendErrorGate }
-  set sendErrorGate(value: AppBuilderMock['sendErrorGate']) { this.appBuilderMock.sendErrorGate = value }
-  get createdApps() { return this.appBuilderMock.createdApps }
-  get builderAsks() { return this.appBuilderMock.builderAsks }
+  // app-reach.ts
+  get appAttachments() { return this.appReachMock.appAttachments }
+  get reachAsks() { return this.appReachMock.reachAsks }
 
   // app-settings.ts
   get secretWrites() { return this.appSettingsMock.secretWrites }
-  get sharedWrites() { return this.appSettingsMock.sharedWrites }
   get appPermissions() { return this.appSettingsMock.appPermissions }
   get appUsage() { return this.appSettingsMock.appUsage }
   get forgottenPermissions() { return this.appSettingsMock.forgottenPermissions }
 
-  // app-imports.ts
-  get importSources() { return this.appImportsMock.importSources }
-  get importRefusals() { return this.appImportsMock.importRefusals }
-  get appReviews() { return this.appImportsMock.appReviews }
-  get importPrepares() { return this.appImportsMock.importPrepares }
-  get importCommits() { return this.appImportsMock.importCommits }
-  get importCancels() { return this.appImportsMock.importCancels }
-  get enabledApps() { return this.appImportsMock.enabledApps }
-  get appVersions() { return this.appImportsMock.appVersions }
-  get restoredVersions() { return this.appImportsMock.restoredVersions }
+  // app-versions.ts
+  get appVersions() { return this.appVersionsMock.appVersions }
+  get restoredVersions() { return this.appVersionsMock.restoredVersions }
 
   // projects.ts
   get takenPaths() { return this.projectsMock.takenPaths }
@@ -481,8 +461,6 @@ export class MockPlatform implements Platform {
   set searchHold(value: RulesMock['searchHold']) { this.rulesMock.searchHold = value }
   get rulesList() { return this.rulesMock.rulesList }
   set rulesList(value: RulesMock['rulesList']) { this.rulesMock.rulesList = value }
-  get consentsList() { return this.rulesMock.consentsList }
-  set consentsList(value: RulesMock['consentsList']) { this.rulesMock.consentsList = value }
 
   requestApproval(...args: Parameters<ApprovalsMock['requestApproval']>): ReturnType<ApprovalsMock['requestApproval']> { return this.approvalsMock.requestApproval(...args) }
   raiseHostRequest(...args: Parameters<HostRequestsMock['raiseHostRequest']>): string { return this.hostRequestsMock.raiseHostRequest(...args) }
@@ -497,7 +475,6 @@ export class MockPlatform implements Platform {
   emitTerminalExit(...args: Parameters<TerminalsMock['emitTerminalExit']>): ReturnType<TerminalsMock['emitTerminalExit']> { return this.terminalsMock.emitTerminalExit(...args) }
   emitCommandOutput(...args: Parameters<CommandsMock['emitCommandOutput']>): ReturnType<CommandsMock['emitCommandOutput']> { return this.commandsMock.emitCommandOutput(...args) }
   exitCommand(...args: Parameters<CommandsMock['exitCommand']>): ReturnType<CommandsMock['exitCommand']> { return this.commandsMock.exitCommand(...args) }
-  openAppLink(...args: Parameters<SystemMock['openAppLink']>): ReturnType<SystemMock['openAppLink']> { return this.systemMock.openAppLink(...args) }
   setHostBusy(...args: Parameters<KeeperMock['setHostBusy']>): ReturnType<KeeperMock['setHostBusy']> { return this.keeperMock.setHostBusy(...args) }
   agentApply(...args: Parameters<UpdatesMock['agentApply']>): ReturnType<UpdatesMock['agentApply']> { return this.updatesMock.agentApply(...args) }
   offerUpdate(...args: Parameters<UpdatesMock['offerUpdate']>): ReturnType<UpdatesMock['offerUpdate']> { return this.updatesMock.offerUpdate(...args) }

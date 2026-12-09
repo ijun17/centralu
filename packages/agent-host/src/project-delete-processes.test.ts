@@ -4,16 +4,15 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { CommandRunner } from './dev-services/commands.js'
+import { CommandRunner, TerminalService } from './terminal/terminal.test-helpers.js'
 import { heldFileIndexes, invalidateFileIndex } from './dev-services/file-search.js'
 import { Store } from './dev-services/store.js'
-import { TerminalService } from './dev-services/terminal.js'
-import { HostSessionManager } from './host-session-manager.js'
+import { testHost, type TestHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
 
 /**
  * Deleting a project also ends its terminals and Run-menu executions (#177).
- * Both use the path as their key, and the manager knows nothing about them. Without ending them the deleted project's dev server
+ * Both use the path as their key, and the sessions module knows nothing about them. Without ending them the deleted project's dev server
  * would keep holding its port until the app quits, and re-adding the same folder would bring the pre-deletion terminal back to
  * life in the list. Observed from the RPC door that the webview knocks on.
  *
@@ -43,7 +42,7 @@ function fakePtyModule(spawned: FakePty[]) {
 let fixture = ''
 let spawned: FakePty[] = []
 let rpc: ReturnType<typeof createRpcHandler>
-let mgr: HostSessionManager
+let mgr: TestHost
 
 beforeEach(() => {
   fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-proj-del-')))
@@ -52,7 +51,7 @@ beforeEach(() => {
   spawned = []
   const store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>()
-  mgr = new HostSessionManager(store, adapters, () => {})
+  mgr = testHost(store, adapters, () => {})
   const terminals = new TerminalService(() => {})
   const commands = new CommandRunner(() => {})
   for (const svc of [terminals, commands]) {
@@ -103,12 +102,12 @@ describe('project deletion — what was held for the folder (#392)', () => {
     mkdirSync(join(fixture, 'a', 'src'))
     await rpc('fs.watch', { projectId: a.id, paths: ['', 'src'] })
     await rpc('files.search', { projectId: a.id, query: 'x', limit: 5 })
-    expect(mgr.watchedDirCount(a.id)).toBe(2)
+    expect(mgr.projects.files.watchedDirCount(a.id)).toBe(2)
     expect(heldFileIndexes()).toBe(1)
 
     await rpc('projects.delete', { projectId: a.id })
 
-    expect(mgr.watchedDirCount(a.id)).toBe(0)
+    expect(mgr.projects.files.watchedDirCount(a.id)).toBe(0)
     expect(heldFileIndexes()).toBe(0)
   })
 })
@@ -120,12 +119,12 @@ describe('watch sets per window, through the RPC door (#842 item 6)', () => {
     mkdirSync(join(fixture, 'a', 'docs'))
     await rpc('fs.watch', { projectId: a.id, paths: ['', 'src'] }, { client: 1 })
     await rpc('fs.watch', { projectId: a.id, paths: ['', 'docs'] }, { client: 2 })
-    expect(mgr.watchedDirCount(a.id)).toBe(3)
+    expect(mgr.projects.files.watchedDirCount(a.id)).toBe(3)
 
     await rpc('fs.watch', { projectId: a.id, paths: [''] }, { client: 1 })
-    expect(mgr.watchedDirCount(a.id)).toBe(2)
+    expect(mgr.projects.files.watchedDirCount(a.id)).toBe(2)
 
-    mgr.files.forgetWatchHolder(2)
-    expect(mgr.watchedDirCount(a.id)).toBe(1)
+    mgr.projects.files.forgetWatchHolder(2)
+    expect(mgr.projects.files.watchedDirCount(a.id)).toBe(1)
   })
 })

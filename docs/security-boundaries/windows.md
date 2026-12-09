@@ -24,7 +24,7 @@ tests. What differs from macOS and Linux, and what holds it:
   a drive) is not used and `C:\Windows` is (#428): an empty `SystemRoot` made taskkill's path
   `System32\taskkill.exe`, which Windows looks up in the working directory, the project's folder (`os.test.ts`).
   The remote installer, which runs on its own on a linked Windows machine, names its `tar.exe` by the same rule
-  (`links/remote-install.mjs` `tarProgram`, `install.test.ts`).
+  (`machines/remote-install.mjs` `tarProgram`, `install.test.ts`).
 - **Tool shims are read, not shelled.** npm and pnpm install a tool as a `.cmd` file, which Node
   starts only through `cmd.exe`, and cmd.exe would read `%`, `^`, `&` and quotes in our arguments
   (JSON, prompts) as its own syntax. The shim is read for the `.js` or `.exe` it starts, and that
@@ -57,8 +57,8 @@ tests. What differs from macOS and Linux, and what holds it:
 
 Limits:
 
-- The files written `0600` here (`app-secrets.json`, `app-imports.json`) get no mode on Windows,
-  which has no mode bits; they are as private as the folder they are in. The default data folder
+- The file written `0600` here (`app-secrets.json`) gets no mode on Windows,
+  which has no mode bits; it is as private as the folder it is in. The default data folder
   is in the user's profile, which only that user (and administrators) can read. A `CC_DATA_DIR`
   elsewhere gets that folder's ACL.
 - Junctions are reported as links by `lstat` and so are treated like symlinks, except one whose target

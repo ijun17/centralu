@@ -4,7 +4,7 @@ import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
 /**
- * Capability approval (M4 D-4, #2237, owner 12-06 Q4) with a real manager, runtime, app process and store: what an app
+ * Capability approval (M4 D-4, #2237, owner 12-06 Q4) with a whole host, runtime, app process and store: what an app
  * declares runs with no card, whatever the caller's preset; a remembered deny, or a word this build does not know,
  * refuses until forgotten.
  */

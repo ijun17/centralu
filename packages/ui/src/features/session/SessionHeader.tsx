@@ -3,7 +3,9 @@ import type { DragEvent, ReactNode } from 'react'
 import type { SessionSummary } from '@cc/core'
 import { formatWhen } from '../../app/format.js'
 import { useStore } from '../../store/store.js'
-import { CrownIcon, RestartIcon } from '../../components/icons.jsx'
+import { projectLabelOf } from '../../store/names.js'
+import { Button } from '../../components/Button.jsx'
+import { CrownIcon, RestartIcon, StepIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { DragRegion } from '../../components/DragRegion.jsx'
 import { RunMenu } from './RunMenu.jsx'
@@ -39,7 +41,7 @@ export function SessionHeader({
   stop: TurnStop | null
 }) {
   const restart = useStore((s) => s.restartSession)
-  // Whether the process is being swapped out (the same lock as wake/fork) — the basis for the
+  // Whether the process is being swapped out (the same lock as wake) — the basis for the
   // button spinning and locking
   const restarting = useStore((s) => !!s.resuming[session.id])
   // The note says a time (a limit's continue or reset): the limit badge leaves it there and keeps its gauge
@@ -186,5 +188,35 @@ export function SessionHeader({
     <DragRegion className={HEADER} testId="pane-header">
       {header}
     </DragRegion>
+  )
+}
+
+/**
+ * The header of a pane put inside another screen (`SessionPane` header "compact"): which session, of which project, and the
+ * way to its own screen, and narrow, the way back to the list it covers. Nothing that moves the window or changes the session:
+ * those stay on its own screen.
+ */
+export function CompactHeader({ session, onOpenSession, onBack }: { session: SessionSummary; onOpenSession: () => void; onBack?: () => void }) {
+  const project = useStore((s) => projectLabelOf(s.projects, session.projectId))
+  return (
+    <div className="flex h-10 shrink-0 items-center gap-2.5 border-b border-line-chrome px-4" data-testid="pane-header-compact">
+      {/* The window's own back chevron (App `NavButtons`): one shape for "back" */}
+      {onBack && (
+        <IconButton label="Back to the list" onClick={onBack} testId="pane-back">
+          <StepIcon dir={-1} />
+        </IconButton>
+      )}
+      <h2 className="min-w-0 truncate text-md font-medium text-ink" data-testid="pane-compact-name">
+        {session.name}
+      </h2>
+      {project && (
+        <span className="min-w-0 truncate text-xs text-ink-faint" data-testid="pane-compact-project">
+          {project}
+        </span>
+      )}
+      <Button size="sm" variant="quiet" className="ml-auto" onClick={onOpenSession} data-testid="pane-open-session">
+        Open session
+      </Button>
+    </div>
   )
 }

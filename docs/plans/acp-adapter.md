@@ -701,7 +701,6 @@ Values for the ACP adapter, decided per profile and, where marked, from the `ini
 | `sleep` | false | until resume is measured to lose nothing on Cursor |
 | `compactCommand` (method) | absent on the adapter; the session's says null for Cursor | §5.6 |
 | `listExternalSessions`, `readExternalHistory` (methods) | every ACP tool; each refuses, unasked, when `initialize` does not offer `sessionCapabilities.list` or `loadSession` | §8 |
-| `forkConversation` (method) | OpenCode only (the profile's `forks`), refused when `initialize` does not offer `sessionCapabilities.fork` | §8 |
 
 No new capability field is needed for PR 1. Whether a tool offers compaction is the presence of `compactCommand`,
 which is how the contract already expresses capability (contract.ts: optional methods, not flags).
@@ -733,13 +732,11 @@ session's own process ended with code 1 at its stop's 2 s grace, as a killed tre
   Otherwise `session/load {cwd, mcpServers: [], sessionId}` in a lookup, its replay kept instead of dropped: one mapper
   for every tool, the person's and the agent's text by line and each tool call as the live normalizer makes it (the
   Codex import's `historyEvents` and `lastLines`). A call the replay never ended is ended failed, so no card spins.
-- **The fork** (`forkConversation`, #2575, OpenCode only): `session/fork {sessionId, cwd, mcpServers: []}` (unstable),
-  whose answer's `sessionId` is the copy; OpenCode replays the copy as it forks it, which the lookup does not read. Cursor
-  and Antigravity offer no fork, so a fork there starts a new conversation with the handoff.
+- **No fork** (owner 12-07): sessions are no longer forked, so `session/fork` (#2575, OpenCode's) is not asked.
 - **Delete:** none of the three offers `session/delete`, so `deleteExternalConversation` stays absent.
 
-- **No lookup or fork where a session would be refused.** One check, the owner's: a session's gone check, catch-up and
-  both forks (`SessionProcesses.forkConversation`, the RPC, and `DelegationForks.forkFor`) ask `SessionProcesses.toolRefusal`;
+- **No lookup where a session would be refused.** One check, the owner's: a session's gone check and catch-up ask
+  `SessionProcesses.toolRefusal`;
   the list, which has no session, asks `ToolRegistry.refusal` with the project's trust and a preset the tool keeps (it runs
   no turn). OpenCode and Cursor run only in trusted projects, so an untrusted one gets the refusal's words and no process.
 - **Catch-up on a wake: imported conversations only** (owner decision, 2026-11-29). For Claude and Codex a list or a read

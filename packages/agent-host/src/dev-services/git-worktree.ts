@@ -1,11 +1,10 @@
 import { existsSync, lstatSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { execFailure } from './exec-error.js'
-import { runGit } from './git-exec.js'
-import { git, gitHeadSha, gitRevParse, gitSummary, isRepo, type GitTrust, type SummaryLimits } from './git.js'
-import { cloneEnv } from './project-clone.js'
-import { gitWrite } from './git-write.js'
+import { GIT_WRITE_TIMEOUT_MS } from '@cc/protocol'
+import { cloneEnv, gitIn, type GitIn } from './git-exec.js'
+import { git, gitHeadSha, gitRevParse, gitSummary, isRepo, type GitAt, type SummaryLimits } from './git.js'
 import { removeData } from './data-folder.js'
 import { canonicalKey, canonicalPath, isInside } from './path-guard.js'
 
@@ -33,20 +32,20 @@ export type Worktree = { path: string; branch: string; base?: string }
  * than its named trunk is never detected as merged.
  */
 export async function gitWorktreeAdd(
-  repoCwd: string,
+  repo: GitIn,
   path: string,
   branch: string,
   from?: string,
-  trust: GitTrust = {},
   /** The branch is there already (#1662): the worktree checks it out as it is, and `from` is not read */
   existing = false,
 ): Promise<Worktree> {
   // **Only in a trusted project:** why neither turning the filters off nor `--no-checkout` is a safe middle is in
-  // docs/security-boundaries/project-trust.md "Git before trust (#407)". The manager says why before it gets here.
-  if (trust.trusted !== true) {
+  // docs/security-boundaries/project-trust.md "Git before trust (#407)". The sessions module says why before it gets here.
+  if (!repo.trusted) {
     throw rpcError('A worktree can only be created in a trusted project')
   }
-  await gitWrite(repoCwd, existing ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, ...(from ? [from] : [])])
+  // A write's bound (#980): the checkout runs the repository's filters and its post-checkout hook
+  await repo.run(existing ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, ...(from ? [from] : [])], { timeout: GIT_WRITE_TIMEOUT_MS })
   return { path, branch }
 }
 
@@ -104,10 +103,11 @@ async function configValue(cwd: string, key: string): Promise<string> {
  * and `baseSha` is then exactly what the branch started from.
  */
 export async function resolveForkBase(
-  repoCwd: string,
+  repo: GitIn,
   trunk: string | null,
-  opts: { trusted?: boolean; timeoutMs?: number } = {},
+  opts: { timeoutMs?: number } = {},
 ): Promise<ForkFound> {
+  const repoCwd = repo.cwd
   const remotes = (await git(repoCwd, ['remote']).catch(() => '')).split('\n').map((r) => r.trim()).filter(Boolean)
   const local = async (name: string) => (await gitRevParse(repoCwd, `refs/heads/${name}`)) ? name : null
   let branch: string | null = null
@@ -139,10 +139,10 @@ export async function resolveForkBase(
   let why: string | null
   if (!remote || !tracking) {
     why = null
-  } else if (opts.trusted !== true) {
+  } else if (!repo.trusted) {
     why = `Not fetched: ${UNTRUSTED_NO_FETCH}`
   } else {
-    const fetched = await gitFetchBranch(repoCwd, remote, branch, opts.timeoutMs)
+    const fetched = await gitFetchBranch(repo, remote, branch, opts.timeoutMs)
     if ('why' in fetched) why = fetched.why
     else {
       // Commits only the local trunk has: not on the remote, so not in the worktree
@@ -184,15 +184,16 @@ export async function gitBranchRemote(repoCwd: string, branch: string, remotes?:
 
 /**
  * Fetches `branch` from `remote` into its remote-tracking ref, bounded (`timeoutMs`), and gives the commit it is at; or
- * why not, in words for an answer. It runs the repository's network settings, so a caller fetches for a trusted
- * project only. A prompt no one can answer has nothing to wait on (`cloneEnv`), as for a clone.
+ * why not, in words for an answer. It runs the repository's network settings, so an untrusted project's is not fetched.
+ * A prompt no one can answer has nothing to wait on (`cloneEnv`), as for a clone.
  */
-export function gitFetchBranch(repoCwd: string, remote: string, branch: string, timeoutMs = FORK_FETCH_TIMEOUT_MS): Promise<{ sha: string } | { why: string }> {
+export function gitFetchBranch(repo: GitIn, remote: string, branch: string, timeoutMs = FORK_FETCH_TIMEOUT_MS): Promise<{ sha: string } | { why: string }> {
+  if (!repo.trusted) return Promise.resolve({ why: UNTRUSTED_NO_FETCH })
   // Starts at once share one fetch (#1488): two fetches of one ref in one repository lose a lock race to each other, and wait twice
-  const flight = `${canonicalKey(repoCwd)}\n${remote}\n${branch}`
+  const flight = `${canonicalKey(repo.cwd)}\n${remote}\n${branch}`
   const running = fetchesInFlight.get(flight)
   if (running) return running
-  const fetch = fetchBranch(repoCwd, remote, branch, timeoutMs).finally(() => fetchesInFlight.delete(flight))
+  const fetch = fetchBranch(repo, remote, branch, timeoutMs).finally(() => fetchesInFlight.delete(flight))
   fetchesInFlight.set(flight, fetch)
   return fetch
 }
@@ -201,7 +202,8 @@ const fetchesInFlight = new Map<string, Promise<{ sha: string } | { why: string 
 /** What git says when it fails on this computer's own repository, not on the remote: it says nothing of the remote, so it is not remembered */
 const LOCAL_FETCH_FAILURE = /cannot lock ref|unable to write|unable to create|unpack-objects|index-pack|permission denied.*\.git|no space left/i
 
-async function fetchBranch(repoCwd: string, remote: string, branch: string, timeoutMs: number): Promise<{ sha: string } | { why: string }> {
+async function fetchBranch(repo: GitIn, remote: string, branch: string, timeoutMs: number): Promise<{ sha: string } | { why: string }> {
+  const repoCwd = repo.cwd
   const tracking = `refs/remotes/${remote}/${branch}`
   // A remote that just failed is not asked again for a while (#1488): every start would otherwise wait out the bound
   const key = `${canonicalKey(repoCwd)}\n${remote}`
@@ -209,8 +211,7 @@ async function fetchBranch(repoCwd: string, remote: string, branch: string, time
   if (failed && Date.now() - failed.at < FETCH_RETRY_AFTER_MS) return { why: failed.why }
   try {
     const own = (await configValue(repoCwd, 'core.sshCommand')) !== ''
-    await runGit(repoCwd, ['fetch', '--no-tags', '--no-recurse-submodules', '--quiet', '--', remote, `+refs/heads/${branch}:${tracking}`], {
-      allowRepoPrograms: true,
+    await repo.run(['fetch', '--no-tags', '--no-recurse-submodules', '--quiet', '--', remote, `+refs/heads/${branch}:${tracking}`], {
       timeout: timeoutMs,
       env: cloneEnv(process.env, own),
     })
@@ -328,19 +329,6 @@ export async function gitWorktreeRemove(
 }
 
 /**
- * How many commits `branch` holds that `trunk` does not (#715): what deleting the branch would lose. null when it
- * cannot be told (the branch or the trunk is not there), which a caller must read as "keep the branch".
- */
-export async function gitBranchAhead(repoCwd: string, branch: string, trunk: string): Promise<number | null> {
-  try {
-    const n = Number((await git(repoCwd, ['rev-list', '--count', `${trunk}..refs/heads/${branch}`])).trim())
-    return Number.isFinite(n) ? n : null
-  } catch {
-    return null
-  }
-}
-
-/**
  * How many commits of a worktree's own neither a remote nor the trunk has (#1161 item 3): what removing the worktree and
  * its branch would lose for good. Its own: those its checkout is on now (`head`, a commit id) and those of the branch
  * made for it, which the agent may have moved off. Read in the repository, against every remote-tracking ref as last
@@ -357,8 +345,8 @@ export async function gitUnpublishedCommits(repoCwd: string, head: string, branc
 }
 
 /** Deletes a branch ref after the caller has preserved local work or obtained the person's discard decision. */
-export async function gitBranchDelete(repoCwd: string, branch: string, trust: GitTrust = {}): Promise<void> {
-  await git(repoCwd, ['branch', '-D', branch], trust)
+export async function gitBranchDelete(repo: GitAt, branch: string): Promise<void> {
+  await git(repo, ['branch', '-D', branch])
 }
 
 /**
@@ -367,15 +355,15 @@ export async function gitBranchDelete(repoCwd: string, branch: string, trust: Gi
  * removal asks first (the case of trust taken away after the worktree was made).
  */
 export async function gitWorktreeDirty(
-  path: string,
-  trust: GitTrust = {},
+  at: GitAt,
   limits: SummaryLimits = {},
 ): Promise<{ dirty: boolean; changedFiles: number; more?: true; unknown?: true }> {
-  const summary = await gitSummary(path, trust, limits)
+  const { cwd: path, trusted } = gitIn(at)
+  const summary = await gitSummary(at, limits)
   // Not known to be clean is not clean: removal asks first. A folder the system denied is not known either
   if (summary.unknown || summary.denied) return { dirty: true, changedFiles: 0, unknown: true }
   let changedFiles = summary.changedFiles
-  if (trust.trusted !== true && summary.isRepo) {
+  if (!trusted && summary.isRepo) {
     // `ls-files --stage` reads the index only; mode 160000 is a submodule (a gitlink)
     const staged = await git(path, ['ls-files', '--stage', '-z']).catch(() => '')
     changedFiles += staged.split('\0').filter((line) => line.startsWith('160000 ')).length
@@ -405,7 +393,3 @@ export async function gitWorktreeList(repoCwd: string): Promise<WorktreeEntry[]>
   })
 }
 
-/** Cleans up only the registration of a worktree that is gone (does not delete the directory) */
-export async function gitWorktreePrune(repoCwd: string): Promise<void> {
-  await git(repoCwd, ['worktree', 'prune'])
-}

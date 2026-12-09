@@ -1,7 +1,7 @@
 import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
-import { isObj } from '../../json-value.js'
-import { parseJson } from './json.js'
+import { isObj } from '../../kernel/json-value.js'
+import { parseJson } from '../../kernel/json.js'
 import { type SettingsRecords } from './settings.js'
 
 /** One linked machine as stored (#82, v46): the registry's record (links/links.ts `MachineRecord`) */

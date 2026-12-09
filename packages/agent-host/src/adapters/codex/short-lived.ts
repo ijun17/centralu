@@ -3,11 +3,11 @@ import { CodexClient } from './client.js'
 
 /**
  * A short-lived `codex app-server` for one lookup or one change outside any session (#428): a thread list, the model
- * list, usage, a fork, a delete. Kept separate from the session process — piling lookup traffic onto a thread that is
+ * list, usage, a delete. Kept separate from the session process — piling lookup traffic onto a thread that is
  * mid-conversation would slow that thread down, and if something fails, there would be no telling which side died.
  *
  * It is initialized, handed to `fn`, and closed however `fn` ends. **Its close never replaces `fn`'s outcome**: an
- * `await client.dispose()` left bare in a `finally` would turn a fork that succeeded into the close's error. Server
+ * `await client.dispose()` left bare in a `finally` would turn a delete that succeeded into the close's error. Server
  * requests (an approval nobody here can give) are answered empty.
  *
  * **`fn`'s promise must be awaited inside it.** A bare return of a request still in flight would let the close run

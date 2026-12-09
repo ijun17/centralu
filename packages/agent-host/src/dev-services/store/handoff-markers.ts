@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
-import { asObj } from '../../json-value.js'
-import { parseJson } from './json.js'
+import { asObj } from '../../kernel/json-value.js'
+import { parseJson } from '../../kernel/json.js'
 
 /** The predecessor a stored handoff marker names; null for any other row, or one that cannot be read */
 function handoffFrom(payload: string): string | null {
@@ -19,7 +19,7 @@ export class HandoffMarkers {
    * The JOIN drops markers whose session is gone, so a dead session holds no note.
    */
   handoffPredecessors(): Set<string> {
-    // A successor in the trash still claims its note (#204): restoring it must find the note it was handed, so only deleting it for good lets the note go
+    // A successor in the trash still claims its note (#204): it stays readable there, so only deleting it for good lets the note go
     const rows = this.db
       .prepare<unknown[], { payload: string }>(
         `/* includes the archive: an archived successor keeps its note */
@@ -56,6 +56,24 @@ export class HandoffMarkers {
       )
       .all(fromSessionId)
     return rows.map((r) => ({ sessionId: r.sessionId, trashed: !!r.trashed }))
+  }
+
+  /**
+   * The generation walk of `HandoffNotes.handoffHeir` (also the stale-id help's, #1981): the newest successor of this session
+   * that `isLive` accepts. A successor that was removed passes on to its own successors, newest first; the nearest generation
+   * with a live one wins.
+   */
+  liveHeir(sessionId: string, isLive: (id: string) => boolean): string | null {
+    const seen = new Set([sessionId])
+    let generation = [sessionId]
+    while (generation.length) {
+      const heirs = generation.flatMap((at) => this.handoffHeirs(at)).filter((h) => !seen.has(h.sessionId))
+      for (const h of heirs) seen.add(h.sessionId)
+      const live = heirs.find((h) => !h.trashed && isLive(h.sessionId))
+      if (live) return live.sessionId
+      generation = heirs.map((h) => h.sessionId)
+    }
+    return null
   }
 
   /**

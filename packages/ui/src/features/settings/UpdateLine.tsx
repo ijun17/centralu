@@ -1,8 +1,8 @@
-import { APP_VERSION } from '@cc/protocol/client'
+import { APP_VERSION, applyOffer, installedUpdate } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { Tooltip } from '../../components/primitives.jsx'
 import { Pill } from '../../components/Pill.jsx'
-import { installedUpdate, applyOffer, useRelaunchCheck } from './apply-update.js'
+import { useRelaunchCheck } from './apply-update.js'
 
 /**
  * "A new version is available" (#43), shown only while something new is in the registry: an always-on item costs

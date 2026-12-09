@@ -26,7 +26,7 @@ A Codex app-server that exits **while its session has no turn in flight** (nothi
 **Terminals and commands.** `TerminalService` and `CommandRunner` run node-pty; stopping or closing them walks the
 process tree (`kill-tree.ts`). Closing a terminal takes the tree before the shell gets its hang-up: a dev server started
 from it is in a group of its own (job control), and one that ignored the hang-up used to be left running. Both hold
-each pty in a `PtySlot` (`dev-services/pty-slot.ts`, #428): its output (256 KiB), its exit, reported once the output
+each pty in a `PtySlot` (`terminal/pty-slot.ts`, #428): its output (256 KiB), its exit, reported once the output
 has ended (at most 1 s after it, `exit-after-drain.ts`), its tree stopped, and a failed start, node-pty not loading
 included, said on screen and followed by an exit.
 

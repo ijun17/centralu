@@ -19,10 +19,13 @@ export const START_ORDER = [
   // HO6: right after the lock, a signal is held until the shutdown exists
   'hold signals',
   'store',
+  // The Assistant's folders renamed with the tools' records of them before any session is restored (#2532)
+  'adapters',
   // Windows (#1067): the job that ends this host's work with it, joined before anything is started (lifecycle/work-job.ts)
   'work job',
-  // Sessions, apps, terminals, views, links: wiring only, nothing is pushed to a screen (HO11)
+  // Sessions, apps, terminals and views, then the links and the window's door: wiring only, nothing is pushed to a screen (HO11)
   'services',
+  'links',
   // HO13: loopback only, a busy port is a sentence
   'listen',
   // The ready line; the supervisor reads it from stdout

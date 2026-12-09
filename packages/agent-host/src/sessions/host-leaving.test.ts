@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
-import { HostSessionManager } from '../host-session-manager.js'
+import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
@@ -70,7 +70,7 @@ class Adapter implements AgentAdapter {
 let store: Store
 let events: NormalizedEvent[]
 let claude: Adapter
-let mgr: HostSessionManager
+let mgr: TestHost
 let projectId: string
 
 beforeEach(async () => {
@@ -78,7 +78,7 @@ beforeEach(async () => {
   events = []
   claude = new Adapter()
   const other = Object.assign(new Adapter(), { tool: 'claude-two' as ToolName })
-  mgr = new HostSessionManager(store, new Map<ToolName, AgentAdapter>([['claude', claude], ['claude-two' as ToolName, other]]), (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
+  mgr = testHost(store, new Map<ToolName, AgentAdapter>([['claude', claude], ['claude-two' as ToolName, other]]), (e) => events.push(e), undefined, { worktreeRoot: tmpdir() })
   projectId = (await trustedProject(mgr, tmpdir())).id
 })
 afterEach(async () => {
@@ -95,7 +95,7 @@ const holdNextStart = () => {
     release()
   }
 }
-const session = async () => (await mgr.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })).id
+const session = async () => (await mgr.starts.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })).id
 /** Starts the host quitting and holds it while its sweep stops a live session's process. The returned function lets it finish */
 const leaveHeld = (live: Handle) => {
   let release!: () => void
@@ -130,13 +130,13 @@ describe('a host leaving (#839)', () => {
     expect(claude.created).toHaveLength(3)
     expect(claude.last.sessionId).toBe(id)
     expect(claude.last.disposed).toBe(true)
-    expect(mgr.listSessions().find((s) => s.id === id)?.live).toBe(false)
+    expect(mgr.table.listSessions().find((s) => s.id === id)?.live).toBe(false)
   })
 
   it('a new session whose process comes up during a quit stops it, and is not created', async () => {
     const live = await session()
     const release = holdNextStart()
-    const creating = mgr.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })
+    const creating = mgr.starts.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })
     void creating.catch(() => {})
     const left = leaveHeld(claude.last)
     release()
@@ -154,7 +154,7 @@ describe('a host leaving (#839)', () => {
     const live = claude.last
     await mgr.inputs.send(id, 'work')
     // A model change mid-turn waits for the turn's end (#164)
-    await mgr.updateSettings(id, { model: 'other' })
+    await mgr.sessionSettings.updateSettings(id, { model: 'other' })
     const left = leaveHeld(live)
     // The turn ends while the host is stopping the process
     live.emit({ type: 'turn_complete', sessionId: id })

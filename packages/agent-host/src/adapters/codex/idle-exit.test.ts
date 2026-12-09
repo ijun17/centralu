@@ -3,6 +3,7 @@ import type { NormalizedEvent } from '@cc/protocol'
 import type { AgentSpawnSpec } from '../contract.js'
 import { codexCodec, loadRecording, recordedFolders, ReplayPeer, replaySpawner, temporaryFolder, type Recording } from '../frames/replay.test-helpers.js'
 import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, recordedVersion } from './recorded.test-helpers.js'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * A Codex app-server that exits on its own, on the path every session takes: the host starts the process itself. A
@@ -52,7 +53,7 @@ function open(recording: Recording) {
   const { spawn, state, peers } = replaySpawner(recording, codexCodec(folder.path))
   wire.spawn = spawn
   const events: NormalizedEvent[] = []
-  const created = new CodexAdapter().createSession(
+  const created = new CodexAdapter({ git: NO_GIT }).createSession(
     { sessionId: 's1', cwd: folder.path, permissionPreset: recording.header.preset as 'ask', projectTrusted: true, ...CODEX_REPLAY_SESSION },
     (e) => events.push(e),
   )

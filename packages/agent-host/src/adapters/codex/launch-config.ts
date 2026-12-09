@@ -24,7 +24,7 @@ export function permissionOptionsFor(preset: PermissionPreset): Record<string, u
 
 /**
  * Keeps the repository's files from altering this thread (M4 decision 3, #92, #152; docs/security-boundaries/project-trust.md
- * "Repository configuration and project trust"): an untrusted project, or `noSettingFiles` (the manager decides from the
+ * "Repository configuration and project trust"): an untrusted project, or `noSettingFiles` (the sessions module decides from the
  * session kind and project, not from whether it receives tools). Read from codex source (main 75e0e0a, 2026-09-25) and
  * the installed 0.153.4 binary's strings, not by a logged-in run:
  *   - with trust **unset** and a writable cwd, app-server persists the folder as trusted in `~/.codex/config.toml`

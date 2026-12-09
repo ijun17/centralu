@@ -45,7 +45,9 @@ const focused = (page: Page) => page.evaluate(() => (window as any).__store.getS
 const hostPending = (page: Page, id: string) =>
   page.evaluate((sid) => ((window as any).__mock as Mock).sessions.get(sid)?.pendingApproval?.requestId ?? null, id)
 
+/** The list alone, 560px wide (B17's narrow Inbox, as it was before the pane beside it): the width these rows' rules are measured on */
 async function openInbox(page: Page) {
+  await page.setViewportSize({ width: 800, height: 720 })
   await page.getByTestId('counter').click()
   await expect(page.getByTestId('inbox')).toBeVisible()
 }
@@ -233,7 +235,7 @@ export function rowApprovalTests() {
     await expect(page.getByTestId(`inbox-approval-what-${target}`)).toContainText('rm -rf /')
   })
 
-  test('a card that offers more than allow and deny shows Open on its row, which opens the session', async ({ page }) => {
+  test('a card that offers more than allow and deny shows Open on its row, which opens the session’s pane over the list', async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
     const agents = await newSession(page, 'alpha')
     const files = await newSession(page, 'alpha')
@@ -273,9 +275,9 @@ export function rowApprovalTests() {
     await page.keyboard.press('y')
     await page.getByTestId(`inbox-approve-open-${agents}`).click()
 
-    await expect(page.getByTestId('inbox')).toBeHidden()
-    expect(await focused(page)).toBe(agents)
-    await expect(page.getByTestId('approval-card')).toBeVisible()
+    // The whole card, in the session's pane over the list; the session on screen stays as it was
+    await expect(page.getByTestId('inbox-right').getByTestId('approval-card')).toBeVisible()
+    expect(await focused(page)).not.toBe(agents)
     expect(await answers(page)).toEqual([])
   })
 

@@ -2,11 +2,11 @@ import type { OsChild } from '../os/port.js'
 import { realOs } from '../os/real.js'
 import { oneLineText, type StoreWork, storeWorkOf } from '@cc/protocol'
 import { createHash } from 'node:crypto'
-import { asObj, tryParseJson } from '../json-value.js'
+import { asObj, tryParseJson } from '../kernel/json-value.js'
 import { createConnection, createServer } from 'node:net'
 import { hostname } from 'node:os'
 import type { InstallSource, RemoteShell } from '@cc/protocol'
-import { Tail } from '../stream-text.js'
+import { Tail } from '../kernel/stream-text.js'
 import { endChild, runSsh, SshRunFailure, type SshExpectedLine, type SshRunResult } from './ssh-run.js'
 import { isHostCrash, NodeTooOld } from './node-floor.js'
 import { CONNECT_FAILED } from './away.js'
@@ -672,7 +672,7 @@ export function serveCommand(spec: RemoteSpec): string {
 /**
  * `centralu serve --autostart on|off|status` there, found the same way (plan §10.4, owner decision 4):
  * the boot entry of the Centralu the lookup finds, written, removed or read by that Centralu itself
- * (links/autostart.ts). Only the lookup crosses ssh, as short as `--connection`'s, so it always fits
+ * (machines/autostart.ts). Only the lookup crosses ssh, as short as `--connection`'s, so it always fits
  * cmd.exe's line (`WINDOWS_INLINE_MAX`); the scheduled task's PowerShell, which is long, is built and
  * run there by `serve`, on a command line of its own
  */

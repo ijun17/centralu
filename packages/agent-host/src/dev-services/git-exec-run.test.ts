@@ -7,7 +7,6 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileS
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runGit, streamGit, stopGitChildren } from './git-exec.js'
-import { cloneFailure } from './project-clone.js'
 import { settle } from './process-tree.test-helpers.js'
 import { ownProcesses, pidIn } from '../process.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
@@ -53,26 +52,6 @@ describe("git's messages untranslated, text still UTF-8 (#982)", () => {
     vi.stubEnv('LANG', 'de_DE.UTF-8')
     vi.stubEnv('LANGUAGE', 'de')
   }
-
-  /*
-   * Fails without the fix only where git is translated and a German locale is installed (Homebrew's git on macOS);
-   * CI's runners have neither, and there it passes either way. The test below is the guard everywhere.
-   */
-  it('names the missing branch of a clone under a German locale (meaningful only where git is translated)', async () => {
-    root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-git-locale-')))
-    const source = join(root, 'source')
-    mkdirSync(source)
-    git(source, 'init', '-q')
-    git(source, '-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'one')
-    german()
-    // `cloneArgs` refuses a local source (`protocol.file.allow=never`); the failure and its reading are the same
-    const failed = await runGit(root, ['clone', '--branch', 'nope', '--', source, join(root, 'into')], { allowRepoPrograms: true }).then(
-      () => null,
-      (e: unknown) => e,
-    )
-    expect(failed).not.toBeNull()
-    expect(cloneFailure(failed, source, 'nope')).toBe('The repository has no branch "nope".')
-  })
 
   // The guard on every machine: what git and its hooks get, whether or not this machine's git is translated
   it("gives git, and the hooks it runs, an untranslated UTF-8 locale whatever the host's", async () => {

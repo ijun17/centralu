@@ -4,10 +4,10 @@
 //
 // open_pr runs main's copy of this folder (scripts/pre-pr.mjs): import nothing from outside `scripts/`.
 import { git, textAtCommit } from './pre-pr-worktrees.mjs'
-import { BASELINE_FILE, baselineFindings, check, isQualitySource, packageOf, readText, typescriptOf } from './quality.mjs'
+import { BASELINE_FILE, baselineFindings, check, isQualitySource, packageOf, readText, sealedFrontDoors, typescriptOf } from './quality.mjs'
 
 /** The real check, with the worktree's own typescript; `input` as scripts/quality.mjs's `check` takes it. Tests replace it. */
-export const qualityRunner = (dir, input) => check({ ...input, ts: typescriptOf(dir) })
+export const qualityRunner = (dir, input) => check({ ...input, ts: typescriptOf(dir), doors: sealedFrontDoors(dir) })
 
 /** The baseline at a commit: null where there is none; an error that says so where it does not parse */
 function baselineAt(root, commit) {

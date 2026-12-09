@@ -5,13 +5,13 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppRun, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { storeRunLedger } from './app-run-ledger.js'
-import { ExternalApps, type AppRef } from './apps/external/runtime.js'
+import { storeRunLedger, ExternalApps } from './apps/apps.test-helpers.js'
+import type { AppRef } from './apps/port.js'
 import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
-import { canonicalJson } from './apps/external/runs.js'
 import { Store } from './dev-services/store.js'
-import { HostSessionManager } from './host-session-manager.js'
+import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
+import { DAY_MS } from './kernel/time-constants.js'
 
 /**
  * The run record (M4 A-6) — a real app process, a real store, the same seam host's main uses
@@ -126,7 +126,6 @@ describe('one entry per call', () => {
     const a = await rt.call(ref, 'echo', { text: 'same', extra: 1 }, { kind: 'view' })
     const b = await rt.call(ref, 'echo', { extra: 1, text: 'same' }, { kind: 'view' })
     expect(byId(a.runId).argsDigest).toBe(byId(b.runId).argsDigest)
-    expect(canonicalJson({ b: 1, a: { d: 2, c: 3 } })).toBe('{"a":{"c":3,"d":2},"b":1}')
   })
 
   it('a long argument keeps only its summary', async () => {
@@ -185,10 +184,9 @@ describe('cleanup at startup', () => {
   })
 
   it('a record older than 30 days and its original text are swept, while what is within that window remains', () => {
-    const day = 24 * 60 * 60 * 1000
-    store.appRuns.beginAppRun(row('old', Date.now() - 31 * day, 'error'))
-    store.appRuns.keepAppRunFailure({ runId: 'old', projectId: 'p1', appId: 'notes', args: '{}', result: null, createdAt: Date.now() - 31 * day }, 20)
-    store.appRuns.beginAppRun(row('recent', Date.now() - 29 * day))
+    store.appRuns.beginAppRun(row('old', Date.now() - 31 * DAY_MS, 'error'))
+    store.appRuns.keepAppRunFailure({ runId: 'old', projectId: 'p1', appId: 'notes', args: '{}', result: null, createdAt: Date.now() - 31 * DAY_MS }, 20)
+    store.appRuns.beginAppRun(row('recent', Date.now() - 29 * DAY_MS))
     make()
     expect(runs().map((r) => r.id)).toEqual(['recent'])
   })
@@ -203,8 +201,8 @@ describe('cleanup at startup', () => {
 describe('RPC and project deletion', () => {
   it('apps.runs returns the record, and deleting a project also erases the records for its apps', async () => {
     const adapters = new Map<ToolName, AgentAdapter>()
-    const mgr = new HostSessionManager(store, adapters, () => {})
-    const { id } = await mgr.projectCreation.addProject(projRoot)
+    const mgr = testHost(store, adapters, () => {})
+    const { id } = await mgr.projects.creation.addProject(projRoot)
     store.projects.setProjectTrusted(id, true)
     rt = new ExternalApps({
       projects: () => store.projects.projectRoots(),

@@ -7,7 +7,7 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 /**
  * Can a proposed MCP server take the Assistant's own name (#93)?
  *
- * **This goes through the real path**: the manager's propose_mcp_server → the person's approval
+ * **This goes through the real path**: the sessions module's propose_mcp_server → the person's approval
  * → assistant restart → the options the real `ClaudeAdapter` passes to the SDK. Calling a
  * helper directly instead would leave us unable to tell which of the three layers (the name
  * check, the expansion order, the approval exception) actually blocked it, and any one of those
@@ -15,7 +15,7 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
  *
  * The only fake here is the SDK — starting the real CLI would leave us with no way to see what
  * was actually passed. (This is also why this file lives in the adapter folder rather than the
- * manager: the module mock is per-file.)
+ * sessions module: the module mock is per-file.)
  */
 const captured = vi.hoisted(() => ({ options: null as Record<string, unknown> | null }))
 
@@ -39,12 +39,12 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
 }))
 
 const { ClaudeAdapter } = await import('./index.js')
-const { HostSessionManager } = await import('../../host-session-manager.js')
+const { testHost } = await import('../../test-host.js')
 const { Store } = await import('../../dev-services/store.js')
 const { servedTools } = await import('../../tools/runner.js')
 
 let store: InstanceType<typeof Store>
-let mgr: InstanceType<typeof HostSessionManager>
+let mgr: ReturnType<typeof testHost>
 /** Every event the sessions sent, where an approval card for the person shows up */
 let seen: NormalizedEvent[] = []
 let dataDir = ''
@@ -57,7 +57,7 @@ beforeEach(() => {
   store = new Store()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', new ClaudeAdapter()]])
   seen = []
-  mgr = new HostSessionManager(store, adapters, (e: NormalizedEvent) => seen.push(e))
+  mgr = testHost(store, adapters, (e: NormalizedEvent) => seen.push(e))
 })
 
 // The sessions end before their data folder goes, so none writes into it as it is removed
@@ -81,7 +81,7 @@ async function decide(toolName: string): Promise<unknown> {
 }
 
 /** The Assistant's `propose_mcp_server` command, called as its agent calls it: through the `centralu` tool */
-const propose = (sessionId: string, args: Record<string, unknown>) => mgr.runCentraluTool(sessionId, 'centralu', { action: 'propose_mcp_server', args })
+const propose = (sessionId: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(sessionId, 'centralu', { action: 'propose_mcp_server', args })
 
 describe('the Assistant name cannot be proposed (#93)', () => {
   /*
@@ -90,7 +90,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
    * approval exception goes with it, handed whole to whoever took the name.
    */
   it('a proposal named centralu is rejected, and the in-process server stays in place', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await propose(orc.id, {
       name: 'centralu',
       command: 'npx',
@@ -108,7 +108,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
    * server append its own panel after someone else's name: centralu__pw → mcp__centralu__pw__*.
    */
   it('blocks a name that contains the separator, such as centralu__pw, at the proposal step', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await propose(orc.id, {
       name: 'centralu__pw',
       command: 'npx',
@@ -136,7 +136,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
    * actually knows.
    */
   it('also rejects a proposal whose name starts with app- — that namespace belongs to external apps', async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     const r = await propose(orc.id, {
       name: 'app-notes',
       command: 'npx',
@@ -153,7 +153,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
    * already been bypassed, and hands a forged tool name straight to the callback.
    */
   it('the approval exception judges by the full server name — only our own tools pass, and a forgery goes to the person', async () => {
-    await mgr.assistant()
+    await mgr.assistantSlot.assistant()
 
     // Why the exception exists (measured): without it, the Assistant stalls on its very first tool call.
     expect(await decide('mcp__centralu__sessions')).toEqual({
@@ -187,7 +187,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
    * So this runs against **every tool the Assistant is served**, not just one. Right now none has an underscore.
    */
   it('every tool in the Assistant registry passes the exception — a `__` in a name would be caught here', async () => {
-    await mgr.assistant()
+    await mgr.assistantSlot.assistant()
 
     const names = servedTools('assistant').map((t) => t.name)
     expect(names).toEqual(['mail', 'sessions', 'app', 'centralu']) // Guards against silently looping over an empty array if the table failed to load
@@ -215,7 +215,7 @@ describe('the Assistant name cannot be proposed (#93)', () => {
       ]),
     )
 
-    await mgr.assistant()
+    await mgr.assistantSlot.assistant()
 
     expect(Object.keys(servers())).toEqual(['centralu'])
     expect(servers()['centralu']).toMatchObject({ type: 'sdk', name: 'centralu' })

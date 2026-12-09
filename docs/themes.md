@@ -108,7 +108,7 @@ lowercase letters, digits and hyphens. A theme the app files by its name never t
   names it, and nothing is wrong with that file: `activity-1` to `activity-5` went with the working
   orbit (#742), and the schema still accepts them, marked retired (`RETIRED_THEME_TOKENS`).
 
-**Live.** The host watches the folder (`packages/agent-host/src/themes.ts`) and announces every
+**Live.** The host watches the folder (`packages/agent-host/src/preferences/themes.ts`) and announces every
 change (`themes_changed`); the screen re-reads the list and re-applies. Saving the file in an
 editor changes the open window.
 

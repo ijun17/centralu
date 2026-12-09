@@ -29,11 +29,9 @@ export function SessionHeaderMenu({ session }: { session: SessionSummary }) {
       >
         <DotsIcon />
       </button>
-      {open && (
-        <RowMenu anchorEl={anchor.current} testId="session-more-menu" onClose={() => setOpen(false)} className="w-64">
-          <AskedByRow callerId={session.askedBy} projectId={session.projectId ?? null} onDone={() => setOpen(false)} />
-        </RowMenu>
-      )}
+      <RowMenu open={open} anchorEl={anchor.current} testId="session-more-menu" onClose={() => setOpen(false)} className="w-64">
+        <AskedByRow callerId={session.askedBy} projectId={session.projectId ?? null} onDone={() => setOpen(false)} />
+      </RowMenu>
     </span>
   )
 }

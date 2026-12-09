@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup } from './fixtures/control.js'
 import { startSession } from './fixtures/new-session.js'
+import { entrancesOver } from './fixtures/motion.js'
 
 /**
  * The side of the file tree that **changes** files (#18, #19).
@@ -239,11 +240,31 @@ test('with text zoomed in, the right-click menu still appears where clicked and 
   const row = (await page.getByTestId('file-a.ts').boundingBox())!
   const at = { x: row.x + row.width - 10, y: row.y + row.height / 2 }
   await page.mouse.click(at.x, at.y, { button: 'right' })
+  await entrancesOver(page.getByTestId('file-menu'))
   const menu = (await page.getByTestId('file-menu').boundingBox())!
   const viewport = page.viewportSize()!
 
   expect(menu.x + menu.width).toBeLessThanOrEqual(viewport.width)
   expect(Math.abs(menu.y - at.y)).toBeLessThanOrEqual(4)
+})
+
+/** With no room below the point, the menu opens above it and comes up from there, its shadow falling upward (Popover, design-system.md §9) */
+test('a right-click near the window’s bottom opens the menu upward, rising from the point', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await seedTree(page, { '': [{ name: 'a.ts' }] })
+  await openTree(page)
+  const y = page.viewportSize()!.height - 6
+  await page.getByTestId('file-a.ts').evaluate((el, clientY) => {
+    const r = el.getBoundingClientRect()
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY }))
+  }, y)
+  const menu = page.getByTestId('file-menu')
+  await expect(menu).toBeVisible()
+  expect(await menu.getAttribute('class')).toMatch(/(^|\s)cc-hang(\s|$)/)
+  await entrancesOver(menu)
+  const box = (await menu.boundingBox())!
+  expect(Math.round(box.y + box.height)).toBe(y)
+  expect(await menu.getAttribute('class')).toContain('shadow-(--shadow-popover-up)')
 })
 
 /*

@@ -1,7 +1,40 @@
-import { useState, type HTMLAttributes, type ReactNode } from 'react'
+import { useState, type ComponentType, type HTMLAttributes, type ReactNode } from 'react'
+import { ListRow } from '../../components/ListRow.jsx'
+import { Surface } from '../../components/Surface.jsx'
+import { EmptyState } from '../../components/EmptyState.jsx'
 
 // The parts every Settings category is laid out with, so the pages read as one window. `More` stays in the page while
 // closed (`hidden`): what a row says for safety stays there for a screen reader's search and a test reading the text.
+/** The rail: a row per category, the chosen one `current` */
+export function SettingsNav<Id extends string>({
+  categories,
+  current,
+  onPick,
+}: {
+  categories: readonly { id: Id; label: string; Icon: ComponentType<{ size?: number }> }[]
+  current: Id
+  onPick: (id: Id) => void
+}) {
+  return (
+    <nav className="w-[196px] shrink-0 overflow-y-auto border-r border-line p-2" data-testid="settings-nav" aria-label="Settings categories">
+      <ul className="space-y-px">
+        {categories.map((c) => (
+          <ListRow key={c.id} current={c.id === current} onClick={() => onPick(c.id)} testId={`settings-tab-${c.id}`}>
+            <span
+              className={`flex items-center gap-2.5 whitespace-nowrap text-md ${c.id === current ? '' : 'text-ink-muted group-hover/listrow:text-ink'}`}
+            >
+              <span className={c.id === current ? '' : 'text-ink-faint group-hover/listrow:text-ink-muted'}>
+                <c.Icon size={14} />
+              </span>
+              {c.label}
+            </span>
+          </ListRow>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
 export function SettingsPage({
   title,
   lead,
@@ -70,18 +103,18 @@ export function SettingsCard({
   testId?: string
 } & Omit<HTMLAttributes<HTMLElement>, 'className' | 'children'>) {
   return (
-    <Tag className={`divide-y divide-line rounded-lg border border-line bg-surface-raised ${className}`.trim()} data-testid={testId} {...rest}>
+    <Surface as={Tag} className={`divide-y divide-line ${className}`.trim()} data-testid={testId} {...rest}>
       {children}
-    </Tag>
+    </Surface>
   )
 }
 
 /** A quiet line inside a card, where its list is empty */
 export function SettingsEmpty({ children, testId }: { children: ReactNode; testId?: string }) {
   return (
-    <p className="px-4 py-3 text-sm text-ink-faint" data-testid={testId}>
+    <EmptyState size="sm" className="px-4 py-3" testId={testId}>
       {children}
-    </p>
+    </EmptyState>
   )
 }
 

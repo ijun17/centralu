@@ -7,10 +7,6 @@ import { trimmed } from '../tolerant.js'
 export const ApprovalDecision = z.enum(['allow', 'deny', 'always'])
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>
 
-/** How one project may reach another: 'apps' another project's app tools. A stored kind not listed is not read */
-export const ProjectConsentKind = z.enum(['apps'])
-export type ProjectConsentKind = z.infer<typeof ProjectConsentKind>
-
 export const ApprovalScope = z.enum(['session', 'project'])
 export type ApprovalScope = z.infer<typeof ApprovalScope>
 
@@ -49,8 +45,8 @@ const ApprovalDetailKinds = z.discriminatedUnion('kind', [
    */
   z.object({ kind: z.literal('other'), raw: z.string(), about: z.string().optional() }),
   /**
-   * A session of one project using another project's apps, raised by the host the first time a session of `from` asks. Three
-   * answers: allow once, always (remembered for the pair, revocable in Settings), deny (not remembered).
+   * A session of one project using another project's apps. Only a host of v0.1.0-beta.85 or beta.86 raises it (protocol.md §3.2):
+   * kept so a newer window still answers such a host's card. Three answers: allow once, always, deny.
    */
   z.object({
     kind: z.literal('project_access'),
@@ -258,19 +254,6 @@ export function sessionOnlyAlways(d: ApprovalDetail): boolean {
     (d.kind === 'other' && (d.about === CENTRALU_APPLY || d.about === SESSION_HANDOFF))
   )
 }
-
-/** One remembered "always" from one project to another: a row of Settings' list, with the names as they are now */
-export const ProjectConsent = z.object({
-  fromProjectId: z.string(),
-  fromName: z.string(),
-  toProjectId: z.string(),
-  toName: z.string(),
-  kind: ProjectConsentKind,
-  decidedAt: z.number(),
-  /** A consent kept by a linked machine; absent or null for the hub's own */
-  machine: z.string().nullable().optional(),
-})
-export type ProjectConsent = z.infer<typeof ProjectConsent>
 
 /**
  * The add-folder card's question, whole as its `text`, which a window that does not know the kind shows. Here, not in

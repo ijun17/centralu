@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { CENTRALU } from './address.js'
+import { CENTRALU } from '../kernel/address.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
 import { REMINDER_MS } from './reminders.js'
 

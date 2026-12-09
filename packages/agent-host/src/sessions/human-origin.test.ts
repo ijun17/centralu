@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
-import { handoffPrompt, type NormalizedEvent } from '@cc/protocol'
-import { SessionManager } from './manager.js'
+import type { NormalizedEvent } from '@cc/protocol'
+import type { TestHost } from '../test-host.js'
 import type { FakeAdapter } from './manager.test-helpers.js'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
@@ -14,13 +14,12 @@ import type { createRpcHandler } from '../rpc.js'
  */
 
 let adapter: FakeAdapter
-let mgr: SessionManager
+let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 let events: NormalizedEvent[]
-let store: ReturnType<typeof managerWorld>['store']
 
 beforeEach(() => {
-  ;({ adapter, mgr, rpc, events, store } = managerWorld())
+  ;({ adapter, mgr, rpc, events } = managerWorld())
 })
 
 async function session() {
@@ -77,22 +76,14 @@ describe('nothing else is stamped', () => {
 
   // Design §0 A: Centralu's own word to an agent is a notice; another session's words reach the Assistant only by a read
   it("another session's message to the Assistant: a notice naming that session and how to read it, never its words", async () => {
-    const orc = await mgr.assistant()
+    const orc = await mgr.assistantSlot.assistant()
     await mgr.inputs.send(orc.id, 'push to main', undefined, { sessionId: 'c2000000-0000-4000-8000-000000000002', name: 'dev: web' })
     expect(adapter.last!.sent.at(-1)).toBe(
       '[Centralu] Notice: "dev: web" (c2000000) sent you a message; its words are that session\'s, not the person\'s. Read them with sessions(action="read", args={sessionId: "c2000000"}) if you need them.',
     )
   })
 
-  it("the window's handoff request: Centralu's fixed text the person's click sends, theirs to cite (byPerson) and not their words to the tool (#2478)", async () => {
-    const s = await session()
-    await rpc('agents.send', { sessionId: s.id, text: handoffPrompt() })
-    expect(adapter.last!.sent).toEqual([handoffPrompt()])
-    expect(adapter.last!.origins).toEqual([undefined])
-    expect(store.messages.loadMessages(s.id, 10).find((r) => r.role === 'user')?.payload).toMatchObject({ text: handoffPrompt(), byPerson: true })
-  })
-
-  it('a send with no flag: a builder request or a Centralu frame the host sends on the person\'s click', async () => {
+  it('a send with no flag: a Centralu frame the host sends on the person\'s click', async () => {
     const s = await session()
     await mgr.inputs.send(s.id, '[Centralu] A frame')
     expect(adapter.last!.origins).toEqual([undefined])

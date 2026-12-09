@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { wireJoin } from '@cc/protocol'
-import { runGit, type GitTrust } from './git-exec.js'
+import { gitIn, type GitAt, type GitIn } from './git-exec.js'
 
 /**
  * File search for `@` autocomplete.
@@ -37,7 +37,7 @@ export function heldFileIndexes(): number {
   return cache.size
 }
 
-async function gitFiles(root: string, trust: GitTrust): Promise<string[] | null> {
+async function gitFiles(g: GitIn): Promise<string[] | null> {
   try {
     /*
      * Tracked files plus new files that are not ignored = everything a person might want to open.
@@ -46,9 +46,7 @@ async function gitFiles(root: string, trust: GitTrust): Promise<string[] | null>
      * to be a file that did not exist. `-z` splits names with NUL, with no quoting at all.
      * Before trust it runs none of the repository's programs (`core.fsmonitor` ran here, #407).
      */
-    const stdout = await runGit(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-      allowRepoPrograms: trust.trusted === true,
-    })
+    const stdout = await g.run(['ls-files', '-z', '--cached', '--others', '--exclude-standard'])
     const files = stdout.split('\0').filter(Boolean)
     return files.length > 0 ? files.slice(0, MAX_FILES) : null
   } catch {
@@ -96,13 +94,14 @@ async function walk(root: string): Promise<string[]> {
   return out
 }
 
-async function indexOf(root: string, trust: GitTrust): Promise<string[]> {
+async function indexOf(g: GitIn): Promise<string[]> {
+  const root = g.cwd
   const now = Date.now()
   const hit = cache.get(root)
   if (hit && now - hit.at < TTL_MS) return hit.files
   // A stale index is never read again, so it is swept here rather than kept until the same root is searched (#392)
   for (const [r, index] of cache) if (now - index.at >= TTL_MS) cache.delete(r)
-  const files = (await gitFiles(root, trust)) ?? (await walk(root))
+  const files = (await gitFiles(g)) ?? (await walk(root))
   cache.set(root, { files, at: Date.now() })
   return files
 }
@@ -162,8 +161,8 @@ function subsequenceScore(haystack: string, needle: string): number | null {
   return Math.min(best * 4, 150)
 }
 
-export async function searchFiles(root: string, query: string, limit = 20, trust: GitTrust = {}): Promise<FileHit[]> {
-  const files = await indexOf(root, trust)
+export async function searchFiles(at: GitAt, query: string, limit = 20): Promise<FileHit[]> {
+  const files = await indexOf(gitIn(at))
   // The list is kept normalized to NFC — the query also has to be the same shape for Korean to compare correctly (#176)
   const q = query.trim().normalize('NFC')
 

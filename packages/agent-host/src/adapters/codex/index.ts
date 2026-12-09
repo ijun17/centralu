@@ -4,7 +4,7 @@ import type { AdapterCapabilities, ToolDescriptor } from '@cc/protocol'
 import { whichTool } from '../../env-path.js'
 import { toolCommand } from '../../tool-launch.js'
 import { execTool } from '../../tool-run.js'
-import { installedCliVersion } from '../../cli-version.js'
+import { installedCliVersion } from '../../kernel/cli-version.js'
 import type { AgentAdapter, CreateSessionOpts, DetectResult, EventSink, SessionHandle } from '../contract.js'
 import { withCodexClient } from './short-lived.js'
 import { codexHome } from './home.js'
@@ -15,11 +15,11 @@ import { listCodexThreads, readCodexHistory } from './history.js'
 import { readCodexUsage } from './usage-client.js'
 import { listCodexModels } from './models.js'
 import { raceTimeout } from '../../timing.js'
-import { threadIdOf } from './turn-reads.js'
 import { CodexSession, LAZY_RESUME_WAIT_MS } from './session.js'
 import { CODEX_SURFACE } from './surface.js'
 import { CODEX_SUBAGENT_TOOL } from './thread-open.js'
 import { CODEX_TOOL_TIMEOUT_SEC, permissionOptionsFor, repoFilesConfig } from './launch-config.js'
+import type { SandboxGit } from './sandbox.js'
 
 export { CODEX_TOOL_TIMEOUT_SEC, LAZY_RESUME_WAIT_MS, repoFilesConfig }
 
@@ -45,6 +45,7 @@ void _allVerbositiesListed
 
 export class CodexAdapter implements AgentAdapter {
   readonly tool = 'codex' as const
+  constructor(private readonly deps: { git: SandboxGit }) {}
   /** The API a ChatGPT sign-in talks to, or the one a key's base URL names (`AgentAdapter.apiUrl`, `codexApiUrl`) */
   apiUrl(): Promise<string> {
     return codexApiUrl()
@@ -71,7 +72,7 @@ export class CodexAdapter implements AgentAdapter {
     verbosities: [...CODEX_VERBOSITIES],
     // The app-server's writer lock ("already has an active writer" — the error client.ts
     // translates). This is a guarantee that every record change while we hold the handle is ours,
-    // and the manager marks a catch-up skip on top of it (the basis for skipping a 48.6MB/8-second thread/read).
+    // and the sessions module marks a catch-up skip on top of it (the basis for skipping a 48.6MB/8-second thread/read).
     exclusiveWriter: true,
     // Child agents, from their threads' status and turns (#290), and a command or an active goal kept past a turn (#2027): CodexChildTracker
     backgroundTasks: true,
@@ -132,27 +133,8 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   /**
-   * Splits off a new thread from a locked conversation (`thread/fork`).
-   *
-   * Uses a **short-lived client**, for the same reason as the usage lookup — this happens
-   * **before** a session is created, not as part of one, so there is no thread yet to hold onto.
-   *
-   * The original is left untouched. Codex leaves the provenance on the new thread as `forkedFromId`.
-   */
-  async forkConversation(externalId: string, cwd: string): Promise<string> {
-    return withCodexClient({ cwd, command: toolCommand('codex') }, async (client) => {
-      // Only the new id is read: the forked history stays with Codex (#342, the same deprecation as resume's)
-      const res = await client.request<Record<string, unknown>>('thread/fork', { threadId: externalId, excludeTurns: true })
-      const forked = threadIdOf(res)
-      // Claiming a fork happened without giving a new id leaves nothing to continue from — falling back to the original silently would just be locked again
-      if (!forked) throw new Error('codex forked the conversation but returned no thread id')
-      return forked
-    })
-  }
-
-  /**
-   * Deletes the original thread (the thread/delete RPC). A short-lived client, for the same reason
-   * as fork — the session has already been disposed of, so there is no process left to hold onto.
+   * Deletes the original thread (the thread/delete RPC). A short-lived client: the session has already
+   * been disposed of, so there is no process left to hold onto.
    * This call is what makes the tool itself reclaim the rollout file (measured: a 550MB one
    * disappears here).
    */
@@ -164,7 +146,7 @@ export class CodexAdapter implements AgentAdapter {
         /*
          * **Asking to delete something that does not exist is not a failure.** Measured: codex issues the thread id at
          * thread/start and writes the rollout file on **the first turn**, so a session with no message has no file and
-         * thread/delete rejects it with -32600 "no rollout found for thread id". Thrown, it would stop the manager and
+         * thread/delete rejects it with -32600 "no rollout found for thread id". Thrown, it would stop the sessions module and
          * leave the session row and the worktree undeleted; nothing is left on the tool side, so it is success.
          * Any other failure is thrown: answering "deleted" while the original still exists is the worst outcome.
          */
@@ -196,7 +178,7 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   async createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle> {
-    const session = new CodexSession(opts, emit)
+    const session = new CodexSession(opts, emit, this.deps.git)
     /*
      * **Resume works like Claude's — we do not make the person wait for it** (dogfooding: the same thread took 3 seconds
      * in the CLI, 13+ seconds on our path, thread/resume re-reading the whole file). Resume already knows the thread id,
@@ -204,7 +186,7 @@ export class CodexAdapter implements AgentAdapter {
      * (`excludeTurns`, #342), but what Codex spends loading a long rollout is not measured, so the early handle stays.
      *
      * We do wait synchronously for 3 seconds, though: a lock error ("already has an active writer") arrives in ~0.3s
-     * (measured), and it has to be thrown within this window for the "open elsewhere -> continue in a fork" choice.
+     * (measured), and it has to be thrown within this window, so the session says at once that it is open elsewhere.
      * A brand-new thread (thread/start) waits to completion: resume is only possible once an id exists (M1.5 defect 5).
      */
     if (opts.resumeExternalId) {

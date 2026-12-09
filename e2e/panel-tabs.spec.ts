@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup, newSession } from './fixtures/panel.js'
+import { entrancesOver } from './fixtures/motion.js'
 
 /**
  * The right-hand panel and the grid around it: the panel's tabs — reorder, split and one global
@@ -119,6 +120,48 @@ test('when the strip runs out of room the extra tabs fold into a … menu', asyn
   // The picked tab gets a slot (a different tab folds instead to make room)
   await expect(page.getByTestId('evidence-tab-terminal')).toBeVisible()
   await expect(page.getByTestId('evidence-actions').getByTestId('terminal-add')).toBeVisible()
+})
+
+/**
+ * The … list is a Menu: drawn into the body under its button, so the panel's edge never cuts it, with the menu's keys, and
+ * closed by a press outside or Escape, which gives the button the keyboard back
+ */
+test('the … menu hangs under its button in the body, moves by ↑ and ↓, and closes by a press outside or Escape', async ({ page }) => {
+  await setup(page)
+  await newSession(page, 'alpha', 'claude', 'task')
+  await page.getByTestId('evidence-tab-files').click()
+  await page.evaluate(() => (window as never as { __store: any }).__store.getState().setPanelWidth(240))
+  const more = page.getByTestId('evidence-tabs-more')
+  const list = page.getByTestId('evidence-tabs-overflow')
+
+  await more.click()
+  await expect(list).toBeVisible()
+  await entrancesOver(list)
+  expect(await list.evaluate((el) => el.parentElement === document.body)).toBe(true)
+  // 4px under the box that holds the button, its left edge on the box's, where it hung as the box's child
+  const holder = await more.evaluate((el) => {
+    const r = el.closest('div')!.getBoundingClientRect()
+    return { bottom: r.bottom, left: r.left }
+  })
+  const box = (await list.boundingBox())!
+  expect(Math.round(box.y - holder.bottom)).toBe(4)
+  expect(Math.round(box.x)).toBe(Math.round(holder.left))
+
+  await page.mouse.click(5, 5)
+  await expect(list).toBeHidden()
+
+  await more.focus()
+  await page.keyboard.press('Enter')
+  await expect(list).toBeVisible()
+  await page.keyboard.press('Tab')
+  const items = await list.getByRole('menuitem').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid'))
+  expect(await focused()).toBe(items[0])
+  await page.keyboard.press('ArrowUp')
+  expect(await focused()).toBe(items.at(-1))
+  await page.keyboard.press('Escape')
+  await expect(list).toBeHidden()
+  expect(await focused()).toBe('evidence-tabs-more')
 })
 
 test('tab order is dragged, and survives a relaunch — one arrangement for the whole app (#20)', async ({

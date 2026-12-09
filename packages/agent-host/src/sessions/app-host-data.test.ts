@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionInfo } from '@cc/protocol'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
-import { gitStatusForApp } from './app-sessions.js'
+import { gitStatusForApp } from '../apps/apps.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
- * Host data (M4 D-3) — what the manager gives back for each name. Checked with a real manager,
+ * Host data (M4 D-3) — what the sessions module gives back for each name. Checked with a whole host,
  * store, git and app process. The gate's own refusals (declaration, a closed list) are covered by
  * apps/external/host-data.test.ts.
  */
@@ -51,7 +51,7 @@ describe('sessions.list', () => {
   it('a user-folder app receives every session — a user-folder app belongs to the Assistant', async () => {
     w.plant('user', 'timer', { host: ['sessions.list'] })
     w.rt.refresh()
-    const assistant = await w.mgr.assistant()
+    const assistant = await w.mgr.assistantSlot.assistant()
     const worker = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
     const r = await read(assistant, 'app-timer', 'sessions.list')
     const ids = (r.structured as { sessions: { id: string }[] }).sessions.map((s) => s.id).sort()
@@ -70,11 +70,11 @@ describe('sessions.list for a project that is an app (#1141)', () => {
     const other = join(w.root, 'other')
     execFileSync('git', ['init', '-q', '-b', 'main', other])
     const otherId = (await trustedProject(w.rpc, other)).id
-    const assistant = await w.mgr.assistant()
+    const assistant = await w.mgr.assistantSlot.assistant()
     const mine = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
     const elsewhere = (await w.rpc('agents.createSession', { projectId: otherId, cwd: other, tool: 'claude' })) as SessionInfo
     // The Assistant reaches a root app when it needs one (#1205): app find names it, as its agent does
-    const attached = await w.mgr.runCentraluTool(assistant.id, 'app', { action: 'find', args: { app: 'board' } })
+    const attached = await w.mgr.assistantSlot.runCentraluTool(assistant.id, 'app', { action: 'find', args: { app: 'board' } })
     expect(attached.text).toMatch(/^board, \d+ tools\./)
     expect(attached.isError).toBeFalsy()
     const r = await read(assistant, 'app-board', 'sessions.list')
@@ -103,7 +103,7 @@ describe('git.status', () => {
   it('a user-folder app has no project to pick — refused, with a reason', async () => {
     w.plant('user', 'timer', { host: ['git.status'] })
     w.rt.refresh()
-    const assistant = await w.mgr.assistant()
+    const assistant = await w.mgr.assistantSlot.assistant()
     expect(await read(assistant, 'app-timer', 'git.status')).toMatchObject({
       isError: true,
       text: 'host_data failed: git.status needs a project — this app lives in your user folder, so there is no project to read',

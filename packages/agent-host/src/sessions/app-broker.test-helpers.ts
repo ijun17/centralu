@@ -6,20 +6,18 @@ import { join } from 'node:path'
 import { isAppCall } from '@cc/protocol'
 import type { AdapterCapabilities, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, AppCallOpts, AppToolResult, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
-import { storePermissionBook } from '../app-permission-book.js'
-import { storeRunLedger } from '../app-run-ledger.js'
-import { ExternalApps, type RuntimeTiming } from '../apps/external/runtime.js'
+import { storePermissionBook, storeRunLedger, ExternalApps, appNameOf } from '../apps/apps.test-helpers.js'
+import type { RuntimeTiming } from '../apps/port.js'
 import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
-import { HostSessionManager } from '../host-session-manager.js'
-import { appNameOf } from './session-apps.js'
-import { FIXTURE_APP, type PlantKit } from './session-apps.test-helpers.js'
+import { testHost, type TestHost } from '../test-host.js'
+import { FIXTURE_APP, type PlantKit } from '../apps/session-apps.test-helpers.js'
 import { wireHostMail } from './host-mail.test-helpers.js'
-import type { HostMail } from '../mail/host-mail.js'
+import type { HostMail } from '../mail/port.js'
 
 /**
- * A test world that follows an app's mediation (M4 D) all the way through the manager — a real
- * manager, runtime, app process (the fixture's `mediation`) and run record. Only the adapter is
+ * A test world that follows an app's mediation (M4 D) all the way through the sessions module — a whole
+ * host, runtime, app process (the fixture's `mediation`) and run record. Only the adapter is
  * fake: it records the options it received, and emits the agent's answer however the test
  * dictates.
  *
@@ -154,7 +152,7 @@ export type BrokerWorld = {
   rt: ExternalApps
   claude: FakeAdapter
   codex: FakeAdapter
-  mgr: HostSessionManager
+  mgr: TestHost
   /** The host's mail, wired as `main.ts` wires it: a session an app starts is given its task as mail (design §7) */
   mail: HostMail
   rpc: ReturnType<typeof createRpcHandler>
@@ -195,7 +193,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     ['codex', codex],
   ])
   const events: NormalizedEvent[] = []
-  // eslint-disable-next-line prefer-const -- the world (w) is only assigned after the manager is created. The broadcast listener reads that later w
+  // eslint-disable-next-line prefer-const -- the world (w) is only assigned after the host is made. The broadcast listener reads that later w
   let w: BrokerWorld
   /** The app calls open through `appCall`, by session: the start of the card each would raise (`<app>: <tool> `) */
   const openCalls = new Map<string, string[]>()
@@ -215,8 +213,8 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
       }
     }
   }
-  const mgr = new HostSessionManager(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
-  mgr.prLookup = async () => null
+  const mgr = testHost(store, adapters, onEvent, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
+  mgr.merges.prLookup = async () => null
   const rt = new ExternalApps({
     projects: () => store.projects.projectRoots(),
     dataRoot,
@@ -226,7 +224,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, ...timing },
   })
   rt.refresh()
-  mgr.apps.useExternalApps(rt)
+  mgr.apps.attachRuntime(rt)
   const mail = wireHostMail(mgr, store)
   const rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
@@ -261,7 +259,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     callFromSession(session, server, args, signal) {
       return w.appCall(session, server, 'ask_broker', { mode: 'run', ...args }, signal ? { signal } : {})
     },
-    agentSessions: () => mgr.listSessions().filter((s) => s.appId !== null),
+    agentSessions: () => mgr.table.listSessions().filter((s) => s.appId !== null),
     async dispose() {
       // The timers still to fire land while the store is open, before and after the sessions are let go of (#1354)
       await timers.settle()

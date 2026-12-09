@@ -11,7 +11,7 @@ by the host of the machine the project lives on, with that machine's own path ru
 | Rule | Where |
 |---|---|
 | The name is one folder: no `/` or `\`, not `.` or `..`, no control characters, at most 255 bytes, no Windows device name (`CON`, `nul.txt`, `COM1`) on any machine; on Windows also none of `< > : " \| ? *` and no trailing dot or space | `folderNameError` (protocol, shared with the dialog and the mock) |
-| Nothing there is reused: a folder, a file or a broken link of that name refuses the call, and `mkdir` is never recursive for the folder itself, so a name taken after the check is refused too | `projectFolderTarget`, `makeProjectFolder` (`dev-services/project-folder.ts`) |
+| Nothing there is reused: a folder, a file or a broken link of that name refuses the call, and `mkdir` is never recursive for the folder itself, so a name taken after the check is refused too | `projectFolderTarget`, `makeProjectFolder` (`projects/project-folder.ts`) |
 | A given `parent` is a full path to a folder that exists; it is never made | same |
 | No `parent`: the machine's `~/Centralu`, made if missing | `projectsHome` |
 
@@ -24,12 +24,12 @@ the mock shows too). It is made on first use.
 | `~/Centralu`, not the Desktop (owner, 2026-10-12; the first build of #515 used the Desktop) | No permission prompt: on macOS the Desktop is a protected folder, and the first look into it (typing a name in the dialog) asked for access in Centralu's name; a folder of the home is not protected. Visible: it is found in Finder or Explorer, where a person looks for their work. One rule everywhere: no Desktop known-folder lookup (PowerShell on Windows, XDG on Linux), and a WSL distro or a server, which have no Desktop, get the same folder as a laptop |
 | Apart from the data folder (`~/.centralu`) | The data folder is the app's and an uninstall may remove it; projects are the person's work and must not go with it |
 
-The host only has a default location when `main.ts` wires one in (`ProjectCreation.useProjectsHome`); without it a
+The host only has a default location when the assembly wires one in (`assembly.ts`) (`ProjectCreation.useProjectsHome`); without it a
 call with no `parent` is refused. That is what keeps tests and the linked-hosts e2e (which give a temporary `HOME`'s
 `Centralu`) out of the home of whoever runs them.
 
 **A clone instead of an empty folder** (`source: { git, branch? }`; the owner's addition on #515). The folder is made
-empty first, by the same rules, and then `git clone -- <url> <folder>` runs into it (`dev-services/project-clone.ts`):
+empty first, by the same rules, and then `git clone -- <url> <folder>` runs into it (`projects/project-clone.ts`):
 
 | Rule | How |
 |---|---|
@@ -48,7 +48,7 @@ path that answers 401 for a repository that needs a sign-in (`sessions/clone-pro
 **The Assistant's `create_project { name?, parent?, git?, branch? }`**, a command of the `centralu` tool, makes the project
 rather than lighting up the sidebar's Add project button. It raises a card in the Assistant's own approval slot
 (`project_create`: the name, the full path and, for a clone, the repository and branch), and the call waits for the answer, as a start's
-consent card in another project does (`askHost`). Nothing is made until the person chooses Create; "always" is read as
+card on a linked machine does (`askHost`). Nothing is made until the person chooses Create; "always" is read as
 allow and nothing is remembered; deny, or the call stopping, makes nothing. The target is checked
 before the card (a refusal costs the person nothing) and again after it. A project made this way is
 announced with `projects_changed`, which every window answers by re-reading the project list. It is
@@ -75,14 +75,13 @@ a folder, and nothing named the machines. Both are commands of the `centralu` to
    `added` (additive), and a window asks about the project's trust as it does for a folder the person added.
 
 A machine on a Centralu from before `projects.inspect` is named as too old, before any card. `list_machines` answers one
-line per machine from what `machines.list` answers (`SessionManager.useMachineList`, wired to `links.list()` in
-`main.ts`): its name, status, OS and shell (from the shell the hub reaches it with), and whether it reconnects by itself
+line per machine from what `machines.list` answers (`SessionsDeps.machineList`, wired to `links.list()` in `assembly.ts`): its name, status, OS and shell (from the shell the hub reaches it with), and whether it reconnects by itself
 (Auto reconnect, `MachineInfo.autoReconnect`, #1341).
 
 **Managing the linked machines** (#1219, second slice). The Assistant's `centralu` commands `add_machine { sshTarget, name?,
 wslDistro? }`, `install_machine { machine, action: install | update }`, `remove_machine`, `reconnect_machine`,
 `set_machine_auto_reconnect { on }` and `set_machine_autostart { on }` make the calls the Machines screen makes on the
-hub's links (`MachineFlow`, `sessions/machine-flow.ts`, wired by `SessionManager.useMachineOps(links)` in main.ts).
+hub's links (`MachineFlow`, `machines/machine-flow.ts`, wired by `flow.useOps(links)` in `machines/host-runtime.ts`).
 `add_machine` connects nowhere before the person's card (security review of #1238): the target is resolved with `ssh -G`
 (`Links.resolve`; no connection, no key loaded) and the card shows the host, user and port ssh would use, and its
 ProxyCommand or ProxyJump when one is set. After Allow one BatchMode ssh probes what runs there (`machines.probe`); a

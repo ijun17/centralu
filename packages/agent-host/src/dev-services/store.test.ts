@@ -732,20 +732,6 @@ describe('migration v43 — an app panel keeps its span', () => {
   })
 })
 
-describe('remembered consents between projects across builds (#384)', () => {
-  it('a kind a newer build added stays in the store but is not listed here', () => {
-    const s = seeded()
-    s.projects.addProject({ id: 'p2', path: '/tmp/p2', name: 'p2' })
-    s.permissions.setProjectConsent('p1', 'p2', 'apps')
-    const db = (s as unknown as { db: Database.Database }).db
-    // 'delegate' is one an earlier build kept (ask_project's, #2633): read as any kind this build does not know
-    db.prepare(`INSERT INTO project_consents (from_project_id, to_project_id, kind, decided_at) VALUES ('p1', 'p2', 'files', 1), ('p1', 'p2', 'delegate', 1)`).run()
-    expect(s.permissions.listProjectConsents().map((c) => c.kind)).toEqual(['apps'])
-    expect(db.prepare(`SELECT kind FROM project_consents ORDER BY kind`).all()).toEqual([{ kind: 'apps' }, { kind: 'delegate' }, { kind: 'files' }])
-    s.close()
-  })
-})
-
 /**
  * There is one marker, kind (#13). There used to be a separate markAssistant, which meant
  * "two write paths." With the project assistant retired (v26), the marked session is once
@@ -927,7 +913,7 @@ describe('v14 migration — remembers the directory a session was created in', (
    * and the only source left is `assistantHome()`, which creates a directory under the
    * user's home. A migration that does that on every open is how `pnpm verify` once created
    * `~/.centralu/orchestrator` and blocked the real data move (see data-dir.ts). So it stays
-   * NULL here and the manager resolves it the first time it actually needs a path.
+   * NULL here and the sessions module resolves it the first time it actually needs a path.
    */
   it('the Assistant stays NULL — the migration does not touch the home directory', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-v14-orc-'))
@@ -1868,30 +1854,11 @@ describe('the session archive (#204)', () => {
     expect(undecided).toEqual([])
     // `readSessions` takes its condition from the caller — every caller has to name the session archive in it
     const callers = [...body.matchAll(/this\.(?:sessions\.)?readSessions\(`([^`]*)`/g)].map((m) => m[1]!)
-    expect(callers.length).toBeGreaterThanOrEqual(3)
+    expect(callers.length).toBeGreaterThanOrEqual(2)
     expect(callers.filter((w) => !/deleted_at/.test(w))).toEqual([])
   })
 
-  it('restoring rebuilds the index and brings the session back into its project as it was', async () => {
-    const s = seeded()
-    s.messages.appendMessages(galaxy('s1', 5))
-    s.messages.appendMessages([{ sessionId: 's1', seq: 6, role: 'assistant', kind: 'tool_call', payload: { id: 'x' }, ts: 6 }])
-    s.permissions.addApprovalRule({ scope: 'session', projectId: 'p1', sessionId: 's1', matcher: 'Bash(ls)', decision: 'allow' })
-    const before = s.sessions.listSessions()[0]!
-    await s.trash.trashSession('s1', KEEP_ALL)
-
-    const back = await s.trash.restoreSession('s1', 'p1')
-    expect(back).toEqual(before)
-    expect(s.sessions.listSessions()).toEqual([before])
-    expect(s.trash.listTrash()).toEqual([])
-    expect(s.messages.searchMessages('galaxy')).toHaveLength(5)
-    expect(indexRowsOf(s, 's1')()).toBe(5) // a message with no text gets no index row, as when it was written
-    expect(s.permissions.listApprovalRules().map((r) => r.sessionId)).toEqual(['s1'])
-    expect(await s.trash.restoreSession('s1', 'p1')).toBeNull() // only what is in the session archive comes back
-    s.close()
-  })
-
-  it('moving to the session archive and back let the event loop go between chunks, and search reaches it only once it is back', async () => {
+  it('moving to the session archive lets the event loop go between chunks, and search does not reach it', async () => {
     const s = seeded()
     const n = 1000
     s.messages.appendMessages(galaxy('s1', n))
@@ -1913,15 +1880,6 @@ describe('the session archive (#204)', () => {
     // Out of reach from the first chunk, with every message still there
     expect(seen.every((at) => at.hits === 0 && at.listed === 0 && at.messages === n)).toBe(true)
     expect(indexRowsOf(s, 's1')()).toBe(0)
-
-    seen.length = 0
-    busy = true
-    setImmediate(look)
-    await s.trash.restoreSession('s1', 'p1', 100)
-    busy = false
-    expect(seen.length).toBeGreaterThanOrEqual(5)
-    expect(seen.every((at) => at.hits === 0 && at.listed === 0)).toBe(true)
-    expect(s.messages.searchMessages('galaxy', n)).toHaveLength(n)
     s.close()
   })
 
@@ -2027,40 +1985,6 @@ describe('the session archive (#204)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  })
-})
-
-/**
- * v44: the person's "always" for one project reaching another (#371). One row per (from, to, kind), revocable, and
- * gone with either project.
- */
-describe('migration v44 — consent from one project to another', () => {
-  it('remembers a pair per direction and kind, lists it, and forgets it on revoke', () => {
-    const s = seeded()
-    s.projects.addProject({ id: 'p2', path: '/tmp/p2', name: 'p2' })
-    expect(s.permissions.getProjectConsent('p1', 'p2', 'apps')).toBeNull()
-    s.permissions.setProjectConsent('p1', 'p2', 'apps')
-    expect(s.permissions.getProjectConsent('p1', 'p2', 'apps')).toMatchObject({ fromProjectId: 'p1', toProjectId: 'p2', kind: 'apps' })
-    // The other direction and the other kind are separate consents
-    expect(s.permissions.getProjectConsent('p2', 'p1', 'apps')).toBeNull()
-    s.permissions.setProjectConsent('p1', 'p2', 'apps')
-    expect(s.permissions.listProjectConsents()).toHaveLength(1)
-    expect(s.permissions.forgetProjectConsent('p1', 'p2', 'apps')).toBe(true)
-    expect(s.permissions.forgetProjectConsent('p1', 'p2', 'apps')).toBe(false)
-    expect(s.permissions.listProjectConsents()).toEqual([])
-    s.close()
-  })
-
-  it('a deleted project takes the consents to and from it', () => {
-    const s = seeded()
-    s.projects.addProject({ id: 'p2', path: '/tmp/p2', name: 'p2' })
-    s.projects.addProject({ id: 'p3', path: '/tmp/p3', name: 'p3' })
-    s.permissions.setProjectConsent('p1', 'p2', 'apps')
-    s.permissions.setProjectConsent('p2', 'p3', 'apps')
-    s.permissions.setProjectConsent('p1', 'p3', 'apps')
-    s.trash.deleteProject('p2')
-    expect(s.permissions.listProjectConsents().map((c) => `${c.fromProjectId}>${c.toProjectId}`)).toEqual(['p1>p3'])
-    s.close()
   })
 })
 

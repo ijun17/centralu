@@ -50,7 +50,6 @@ let foldSaveSeq = 0
 
 type LayoutActions = Pick<
   AppState,
-  | 'setBuilderPane'
   | 'setAppFocused'
   | 'dismissNotices'
   | 'togglePanel'
@@ -71,8 +70,6 @@ type LayoutActions = Pick<
   | 'toggleUsage'
   | 'toggleSettings'
   | 'openSettingsAt'
-  | 'openImport'
-  | 'closeImport'
   | 'requestSettingsMenu'
   | 'setStickToBottom'
   | 'setScrollAnchor'
@@ -90,10 +87,6 @@ type LayoutActions = Pick<
 >
 
 export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
-  setBuilderPane(sessionId) {
-    if (get().builderPaneSessionId !== sessionId) set({ builderPaneSessionId: sessionId })
-  },
-
   setAppFocused(focused) {
     // Only the false→true edge: `onVisibility` fires at mount, and focus and visibilitychange both fire for one alt-tab
     const returning = focused && !get().appFocused
@@ -213,15 +206,6 @@ export const layoutActions = (set: StoreSet, get: StoreGet): LayoutActions => ({
 
   openSettingsAt(category) {
     set({ settingsOpen: true, settingsRequest: { category, at: Date.now() } })
-  },
-
-  openImport(source = '', fromLink = false) {
-    // `at`: a new link reaching an open dialog still brings it up again for that link
-    set({ importDialog: { source, fromLink, at: Date.now() }, settingsOpen: false })
-  },
-
-  closeImport() {
-    set({ importDialog: null })
   },
 
   requestSettingsMenu(sessionId) {

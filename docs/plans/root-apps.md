@@ -74,7 +74,7 @@ MCP server) follows while the host runs. Its state is carried from `_user/<id>` 
 | Runs and kept failures | Moved to the project (`project_id` set) |
 | Builder map, sessions | Map entry added; the app's sessions (builder, its agents) move into the project |
 | Attachments (`session_apps:*`), grid panels, view origin port, the window's spans and open app | Rewritten or copied to the new key |
-| Trust | Trusted, except an imported app the person never enabled (untrusted: trusting it is enabling it) |
+| Trust | Trusted: the app's own code already runs without a person's check, so holding back its folder's hooks and settings would add a rule without adding safety (owner) |
 
 The adopted folders are recorded (`apps.adoptedUserApps`, bound to a random mark written in the folder,
 `.centralu/adopted`), so a project the person later deletes is not brought back at the next start, and a
@@ -109,7 +109,7 @@ may reach other projects. Capability grants stay as they are (#1173 folds them i
 apps inside it alike, to no session, its own project's included, and under `auto` too; #603's opening
 of an untrusted project's apps to an `auto` session no longer applies to apps. The project's sessions
 still run and may still read its code. Apps inside a project (`.centralu/apps`) keep their share
-switch and the pair consent for reaching other projects.
+switch, which now lets a linked hub's sessions reach them; another project of this computer never attaches them.
 
 **Names are stable.** A session's agent calls an app by its server name (`app-<id>`), and a Codex
 thread keeps the names it started with. Once a session has seen a name, it stays bound to the same app

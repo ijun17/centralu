@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalJson, describeArgs, RunRow, type RunLedger } from './runs.js'
+import { describeArgs, RunRow, type RunLedger } from './runs.js'
 import { redactor } from './secrets.js'
 
 /*
@@ -58,7 +58,7 @@ describe('a secret is masked in a run record however JSON spells it', () => {
     const head = { id: 'r2', projectId: null, appId: 'a', kind: 'tool', tool: 't', callerKind: 'agent', callerSessionId: null, parentRunId: null, createdAt: 0 }
     new RunRow(ledger, head as ConstructorParameters<typeof RunRow>[1], {}, redact).close('error', 'failed', value as never)
     expect(failure!.result).toBe('{"__proto__":{"token":"[redacted:PASS]"},"isError":true}')
-    expect(canonicalJson(JSON.parse('{"__proto__":{"a":1}}'))).not.toBe(canonicalJson(JSON.parse('{"__proto__":{"a":2}}')))
+    expect(describeArgs(JSON.parse('{"__proto__":{"a":1}}'), redact).digest).not.toBe(describeArgs(JSON.parse('{"__proto__":{"a":2}}'), redact).digest)
   })
 })
 

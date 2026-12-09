@@ -6,7 +6,7 @@ reads its address once per thread, so a new port or token silently cut every bri
 Rule: the keeper's front door keeps one port and token for its life and hands the token to every host; bridges and app
 views get the front door's address, derived HTTP secret included.
 Guard: `scripts/keeper-integration.mjs` check "the host is given the front door’s token, so clients keep one token
-across hosts"; `host/keeper-control.test.ts` "under a keeper is the front door, which outlives this host, and not the
+across hosts"; `host/transport/keeper-control.test.ts` "under a keeper is the front door, which outlives this host, and not the
 host’s own port"; `host/transport/server.test.ts` "is the same for every host given the same keeper token, differs per
 token, is a valid secret and is not the token".
 Platforms: macOS, Linux.
@@ -125,7 +125,7 @@ Platforms: all.
 **SW15. A host names its build from its own code.**
 Rule: the commit is the compiled-in one, never the keeper's record; a malformed record is ignored rather than failing
 the start.
-Guard: `host/keeper-link.test.ts` "keeps its own commit when the record names another"; `host/keeper-link.test.ts`
+Guard: `host/updates/keeper-link.test.ts` "keeps its own commit when the record names another"; `host/updates/keeper-link.test.ts`
 "starts with what it has when the record is unreadable".
 Platforms: all.
 
@@ -134,6 +134,6 @@ Happened: counting a finished turn (`waiting_input`) as busy kept every session 
 idle exit and automatic updates never fired (f5894d37).
 Rule: busy is a working or approval-waiting session, a pending question or background work, an open terminal or a
 running command; unknown counts as busy.
-Guard: `host/keeper-link.test.ts` "is not busy with a session whose turn finished and waits for the next message
-(waiting_input)"; `host/keeper-link.test.ts` "is busy with an open terminal or a running command".
+Guard: `host/updates/keeper-link.test.ts` "is not busy with a session whose turn finished and waits for the next message
+(waiting_input)"; `host/updates/keeper-link.test.ts` "is busy with an open terminal or a running command".
 Platforms: all.

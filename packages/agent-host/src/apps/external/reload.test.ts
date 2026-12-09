@@ -2,7 +2,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExternalApps, resultText, type AppRef, type RuntimeTiming } from './runtime.js'
-import { appTemplateDir, scaffoldApp } from './scaffold.js'
+import { appTemplateDir } from './discovery.js'
+import { scaffoldApp } from './app-template.test-helpers.js'
 import { until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
@@ -20,7 +21,6 @@ import { SLOW } from '../../../../../tooling/test-timing.js'
 let root = ''
 let dataRoot = ''
 let projRoot = ''
-let busy = false
 let rt: ExternalApps
 
 const ID = 'counter'
@@ -33,7 +33,6 @@ beforeEach(() => {
   projRoot = join(root, 'proj')
   mkdirSync(dataRoot)
   mkdirSync(projRoot)
-  busy = false
 })
 
 afterEach(async () => {
@@ -41,13 +40,12 @@ afterEach(async () => {
   await removeTree(root)
 })
 
-function make(opts: { builder?: boolean; timing?: Partial<RuntimeTiming> } = {}) {
+function make(opts: { timing?: Partial<RuntimeTiming> } = {}) {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: projRoot, trusted: true }],
     dataRoot,
     reservedIds: [],
-    timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, reloadQuietMs: 400, turnEndDebounceMs: 100, ...opts.timing },
-    ...(opts.builder === false ? {} : { builderBusy: () => busy }),
+    timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000, reloadQuietMs: 400, ...opts.timing },
   })
   rt.refresh()
   return rt
@@ -92,98 +90,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
  * progress). A test that says "nothing happens" waits until this is empty instead of for a stretch of the clock: a
  * wrongly scheduled reload shows here, and the assertion after it sees its result however slow the machine is (#845).
  */
-type ReflectorState = { turnEndTimers: Map<string, unknown>; quietTimers: Map<string, unknown>; reloading: Map<string, unknown> }
+type ReflectorState = { quietTimers: Map<string, unknown>; reloading: Map<string, unknown> }
 const reflector = () => (rt as unknown as { reflector: ReflectorState }).reflector
-const reflectPending = () => reflector().turnEndTimers.size + reflector().quietTimers.size + reflector().reloading.size
+const reflectPending = () => reflector().quietTimers.size + reflector().reloading.size
 const reflectDone = () => until(reflectPending, (n) => n === 0, 10_000)
 
-describe('restarts when the building session\'s turn ends', () => {
-  it('stays the same mid-turn even if the folder changes — restarts once, with the new code, once the turn ends', async () => {
-    plant()
-    make()
-    await rt.tools(ref)
-    const before = await pid()
-    busy = true
-    addTool('added')
-    rt.refresh() // the scan watching would trigger
-    await reflectDone() // a quiet timer started anyway would run out (and reload) here
-    expect(await pid()).toBe(before)
-    expect(known()).not.toContain('added')
-
-    busy = false
-    // turn end and a state change arriving back to back still produce one restart
-    rt.builderTurnEnded(ref)
-    rt.builderTurnEnded(ref)
-    rt.builderTurnEnded(ref)
-    await until(known, (names) => names.includes('added'))
-    expect(await pid()).not.toBe(before)
-    await reflectDone() // what the turn-end and quiet paths hold is done; a second restart from them would show in reloads()
-    expect(reloads()).toBe(1)
-    expect(status()).toBe('running')
-  })
-
-  it('never cuts off a call in progress — waits for it to finish, then restarts', async () => {
-    plant()
-    make()
-    await rt.tools(ref)
-    const before = await pid()
-    const held = rt.call(ref, 'hold', {}, SESSION)
-    await until(() => (rt as unknown as { calls: { openRuns: Map<string, unknown> } }).calls.openRuns.size, (n) => n === 1)
-    addTool('added')
-    rt.builderTurnEnded(ref)
-    // The reload has begun and waits for the call: it is in the reflector's list of reloads in progress
-    await until(() => reflector().reloading.size, (n) => n === 1, 10_000)
-    // The call is what the reload waits for: dropping that wait cuts the call off, and the assertions after the gate fail
-    expect(known()).not.toContain('added')
-    writeFileSync(gate(), '')
-    const out = await held
-    expect({ status: out.status, error: out.error }).toEqual({ status: 'ok', error: null })
-    expect(resultText(out.result!)).toBe(`held by ${before}`)
-    await until(known, (names) => names.includes('added'))
-    expect(await pid()).not.toBe(before)
-  })
-
-  it('does not restart at turn end if the folder is unchanged', async () => {
-    plant()
-    make()
-    await rt.tools(ref)
-    const before = await pid()
-    // Writing the same content again is not a change (an editor's save, or checking out the same content)
-    writeFileSync(serverFile(), readFileSync(serverFile(), 'utf8'))
-    rt.builderTurnEnded(ref)
-    await reflectDone() // the turn-end timer has run and found nothing changed
-    expect(await pid()).toBe(before)
-  })
-
-  it('starts even an app that went idle and stopped, with the new code, at turn end, to move the tool list forward', async () => {
-    plant()
-    make()
-    await rt.tools(ref)
-    await rt.restart(ref) // stops it (never starts it)
-    expect(status()).toBe('stopped')
-    addTool('added')
-    rt.builderTurnEnded(ref)
-    await until(known, (names) => names.includes('added'))
-    expect(status()).toBe('running')
-  })
-
-  it('when the edited code fails to start, the reason is recorded, and it is tried again at the next fix\'s turn end', async () => {
-    plant()
-    make()
-    await rt.tools(ref)
-    addTools(`  throw new Error('half-written tool')`)
-    rt.builderTurnEnded(ref)
-    await until(status, (s) => s === 'crashed')
-    expect(rt.list().find((a) => a.appId === ID)!.error).toContain('half-written tool')
-    writeFileSync(serverFile(), readFileSync(serverFile(), 'utf8').replace(`  throw new Error('half-written tool')\n`, ''))
-    addTool('fixed')
-    rt.builderTurnEnded(ref)
-    await until(known, (names) => names.includes('fixed'))
-    expect(status()).toBe('running')
-  })
-})
-
-describe('restarts after going quiet when there is no building session', () => {
+describe('restarts after going quiet', () => {
   /*
    * Judged by when the reload happened, from its own log line, rather than by asking the app at a moment chosen with
    * sleeps: that check had 150 ms to spare on each side (two 250 ms sleeps against 400 ms of quiet), and a loaded
@@ -192,7 +104,7 @@ describe('restarts after going quiet when there is no building session', () => {
   it('waits for things to go quiet after the last change — a continuing change resets the count', async () => {
     plant()
     const quietMs = 1_000 * SLOW
-    make({ builder: false, timing: { reloadQuietMs: quietMs } })
+    make({ timing: { reloadQuietMs: quietMs } })
     await rt.tools(ref)
     const before = await pid()
     addTool('one')
@@ -210,25 +122,14 @@ describe('restarts after going quiet when there is no building session', () => {
     expect(reloadedAt - last).toBeGreaterThanOrEqual(quietMs - 5)
   })
 
-  it('follows the same path when the building session is idle (edited from an editor) — waits for turn end if mid-turn', async () => {
-    plant()
-    make()
-    await rt.tools(ref)
-    const before = await pid()
-    addTool('edited')
-    rt.refresh()
-    await until(known, (names) => names.includes('edited'))
-    expect(await pid()).not.toBe(before)
-  })
-
   it('saving the file of an app that gave up after failing starts it again with the fix, but its own writes into its folder do not (#2487)', async () => {
     plant()
-    make({ builder: false, timing: { maxFailures: 1 } })
+    make({ timing: { maxFailures: 1 } })
     await rt.tools(ref)
     const broken = readFileSync(serverFile(), 'utf8')
     // Fails at start and leaves a file in its own folder each time, as a program with a log there does
     addTools(`  process.getBuiltinModule('node:fs').appendFileSync(new URL('./crash.log', import.meta.url), 'start\\n')\n  throw new Error('half-written tool')`)
-    rt.builderTurnEnded(ref)
+    rt.refresh()
     await until(status, (s) => s === 'failed')
     const starts = () => readFileSync(join(dirname(serverFile()), 'crash.log'), 'utf8').split('\n').length - 1
     const before = starts()
@@ -236,7 +137,7 @@ describe('restarts after going quiet when there is no building session', () => {
     await reflectDone()
     expect(starts()).toBe(before)
     expect(status()).toBe('failed')
-    // No building session turn ends here: the person fixes the file in an editor and saves
+    // The person fixes the file in an editor and saves
     writeFileSync(serverFile(), broken)
     addTool('fixed')
     rt.refresh()
@@ -247,10 +148,10 @@ describe('restarts after going quiet when there is no building session', () => {
 
   it('a writer that outlives an app that gave up starts it once, not again and again (#2487)', async () => {
     plant()
-    make({ builder: false, timing: { maxFailures: 1 } })
+    make({ timing: { maxFailures: 1 } })
     await rt.tools(ref)
     addTools(`  process.getBuiltinModule('node:fs').appendFileSync(new URL('./start.log', import.meta.url), 'start\\n')\n  throw new Error('half-written tool')`)
-    rt.builderTurnEnded(ref)
+    rt.refresh()
     await until(status, (s) => s === 'failed')
     const dir = dirname(serverFile())
     const starts = () => readFileSync(join(dir, 'start.log'), 'utf8').split('\n').length - 1
@@ -271,13 +172,13 @@ describe('restarts after going quiet when there is no building session', () => {
 
   it('an app a save started that then gives up while running is started by the next save too (#2487)', async () => {
     plant()
-    make({ builder: false, timing: { maxFailures: 1 } })
+    make({ timing: { maxFailures: 1 } })
     await rt.tools(ref)
     const good = readFileSync(serverFile(), 'utf8')
     const logStart = "process.getBuiltinModule('node:fs').appendFileSync(new URL('./start.log', import.meta.url), 'start\\n')"
     addTools(`  ${logStart}
   throw new Error('half-written tool')`)
-    rt.builderTurnEnded(ref)
+    rt.refresh()
     await until(status, (s) => s === 'failed')
     // A save starts it, and it runs, then exits on its own and gives up again, with no change to a file
     writeFileSync(serverFile(), good)
@@ -297,7 +198,7 @@ describe('restarts after going quiet when there is no building session', () => {
 
   it('never wakes a non-running app because of an edit', async () => {
     plant()
-    make({ builder: false })
+    make()
     await rt.tools(ref)
     await rt.restart(ref)
     addTool('added')
@@ -338,73 +239,10 @@ describe('a call in progress runs to completion even if the manifest changes', (
  * screen went blank and reopened with the half-edited code. The manifest is treated the same as any
  * other file in the folder — once, at turn end.
  */
-describe('a manifest change mid-turn still happens once, at turn end', () => {
-  const log = () => readFileSync(join(dataRoot, 'app-logs', 'p1', `${ID}.log`), 'utf8')
-  const count = (re: RegExp) => (log().match(re) ?? []).length
-  const description = () => rt.list().find((a) => a.appId === ID)?.description
-
-  it('the old manifest\'s app keeps running mid-turn — at turn end, it stops once, then starts once under the new manifest', async () => {
-    plant()
-    make()
-    await rt.tools(ref)
-    const before = await pid()
-    busy = true
-    const mf = join(projRoot, '.centralu', 'apps', ID, 'centralu.app.json')
-    writeFileSync(mf, readFileSync(mf, 'utf8').replace('"description": "counter"', '"description": "counter, renamed"'))
-    rt.refresh() // the scan watching would trigger
-    await reflectDone()
-    expect(await pid()).toBe(before)
-    expect(description()).toBe('counter')
-    expect(count(/stopping: manifest changed/g)).toBe(0)
-
-    busy = false
-    // turn end and a state change arriving back to back still produce one restart
-    rt.builderTurnEnded(ref)
-    rt.builderTurnEnded(ref)
-    await until(description, (d) => d === 'counter, renamed')
-    // starts without being called — this moves the building session's tool list to the app under the new manifest
-    await until(status, (s) => s === 'running')
-    expect(await pid()).not.toBe(before)
-    await reflectDone()
-    expect(count(/stopping: manifest changed/g)).toBe(1)
-    expect(count(/starting: /g)).toBe(2)
-  })
-
-  it('a scan that reads the manifest after the builder went idle, before the turn-end timer runs, still has the app start under it', async () => {
-    plant()
-    make()
-    await rt.tools(ref)
-    const before = await pid()
-    busy = true
-    const mf = join(projRoot, '.centralu', 'apps', ID, 'centralu.app.json')
-    writeFileSync(mf, readFileSync(mf, 'utf8').replace('"description": "counter"', '"description": "counter, renamed"'))
-    rt.refresh()
-    expect(description()).toBe('counter')
-
-    busy = false
-    rt.builderTurnEnded(ref)
-    // The file watcher's scan arriving late: the builder is idle, so this scan replaces the entry itself, before the timer
-    rt.refresh()
-    expect(description()).toBe('counter, renamed')
-    await until(status, (s) => s === 'running')
-    expect(await pid()).not.toBe(before)
-    await reflectDone()
-    expect(count(/stopping: manifest changed/g)).toBe(1)
-    expect(count(/starting: /g)).toBe(2)
-  })
-})
-
-/**
- * The list's `codeStamp` (C-4, the screen side) — the key an open screen uses to know "my HTML is old
- * code". Changes only when a process that actually started has different code: starting again with
- * the same code (died and came back, restarted) and new code that fails to start both leave it
- * unchanged — reopening the screen then would show either nothing different or only a failure. This
- * distinction is what keeps a screen from reopening repeatedly.
- */
 describe('the list\'s codeStamp — the fingerprint of the code currently running', () => {
   const stamp = () => rt.list().find((a) => a.appId === ID)?.codeStamp
 
-  it('is absent before starting, unchanged when it starts again with the same code, and changes when it starts again with new code (turn end, check)', async () => {
+  it('is absent before starting, unchanged when it starts again with the same code, and changes when it starts again with new code (an edit, a check)', async () => {
     plant()
     make()
     expect(stamp()).toBeUndefined()
@@ -423,19 +261,15 @@ describe('the list\'s codeStamp — the fingerprint of the code currently runnin
     await pid()
     expect(stamp()).toBe(first)
 
-    // Starts again with new code at the building session's turn end
-    busy = true
+    // Starts again with new code once an edit goes quiet
     addTool('added')
     rt.refresh()
-    busy = false
-    rt.builderTurnEnded(ref)
     await until(known, (names) => names.includes('added'))
     const second = stamp()
     expect(second).toMatch(/^[0-9a-f]{16}$/)
     expect(second).not.toBe(first)
 
-    // A check mid-turn starts with the current files — it changes without waiting for turn end (turn end has nothing left to do at that point)
-    busy = true
+    // A check starts with the current files at once, without waiting for the edit to go quiet
     addTool('checked')
     await rt.check(ref)
     expect(stamp()).not.toBe(second)
@@ -447,7 +281,7 @@ describe('the list\'s codeStamp — the fingerprint of the code currently runnin
     await rt.tools(ref)
     const first = stamp()
     addTools(`  throw new Error('half-written tool')`)
-    rt.builderTurnEnded(ref)
+    rt.refresh()
     await until(status, (s) => s === 'crashed')
     expect(stamp()).toBe(first)
   })

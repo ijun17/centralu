@@ -60,8 +60,7 @@ start." The descriptions are the design's texts W3–W6 word for word (`tools/*-
 - **`sessions compact`** compacts the caller's own conversation when its turn ends ([context-compaction.md](context-compaction.md));
   the compaction notice names it.
 - **`app find`** shows an app the session can use and `app call` reaches it: there is no attach or detach step. `app guide`
-  is how to build one, and a builder's `app guide` first says which app it builds. `app check` restarts an app and reports
-  its problems.
+  is how to build one. `app check` restarts an app in the session's folder and reports its problems.
 
 ## One spec per tool
 
@@ -99,7 +98,7 @@ type Role = {
 
 | | `assistant` | `session` |
 |---|---|---|
-| Who | the one Assistant | every other session: a project's sessions, the Assistant's children, worktree children, an app's builder and the agents an app starts |
+| Who | the one Assistant | every other session: a project's sessions, the Assistant's children, worktree children and the agents an app starts |
 | Tools | `mail`, `sessions`, `app`, `centralu` | `mail`, `sessions`, `app` |
 | Reads | every session, archived ones included | every session but the Assistant's conversation, archived ones included |
 | Stops and archives | any session | the sessions it started |
@@ -113,7 +112,7 @@ type Role = {
 - **Acting is narrower than reading.** Stopping or archiving a session the caller did not start would cut into someone
   else's work; such a call is refused with the way to mail it instead. "Started" is the target's `askedBy`, which a handoff
   moves to the heir, so a successor keeps acting on its predecessor's children (#2234). Archiving takes no card: an
-  archived session stays readable and can be restored.
+  archived session stays readable.
 - **A start in another project** is the Assistant's only (owner 12-05 B-21): any other session that names another project
   is refused with one sentence that says to mail the Assistant. A linked machine's project counts as the caller's own when
   it is a checkout of the same repository (the same `origin`). A start in an untrusted project is refused (#2654). The session made there is given the task as mail from
@@ -194,7 +193,7 @@ module's (`MailTexts`, `tools/mail-texts.ts`). The plan and its history: [plans/
   told once that it gets the mail when the reader runs again. Until it does, what waited at the stop is not delivered and
   no reminder fires; a message sent after the stop wakes it as any mail, and what waited goes with it (a notice does not wake it,
   owner 12-06: it waits for the next message). An archived session's is
-  kept for it, and a restored one gets it. W16, W18 and W19 are stored as mail
+  kept for it. W16, W18 and W19 are stored as mail
   from Centralu, found with `mail find`; a reply to one is refused.
 - **Who may be mailed.** A session in an untrusted project takes no new mail (the send is refused with why); what it
   already has stays. Archived and handed-off sessions: [Naming a session](#naming-a-session). `parent` from a session
@@ -251,6 +250,10 @@ short id, machine and trust; `no sessions` when it has none). A project is shown
 `"name" (short id) · working|resting`, the caller's own marked `· you`. The caller's project comes first, then the others
 by their latest activity; within a project starred sessions, then working ones, then the most recent, each tree kept whole.
 A session in no project, or in one its machine has not listed, keeps a heading of its own rather than leaving the list.
+A session's parent is the window's own rule (`sidebarParentOf`, through `listedSession`), on this computer and for a linked
+machine's sessions alike: a worktree session under the one that holds it, else under the session that started it, among the
+sessions of its project on its machine. A linked machine's session the hub's session started, or whose parent is gone, stands
+at the top of its project, under the heading that names its machine.
 
 The list keeps to 40 lines (about 1,000 tokens), and one project to 8 when several are listed. What does not fit is never
 cut silently: a project's rest folds into `+N more [state]: sessions(action="find", args={project: "…"})`, a single
@@ -261,8 +264,8 @@ conversations; `since` ("30m", "2h", "3d" or a date) keeps the sessions active s
 
 ## One system prompt
 
-What a session's agent is told about Centralu is one text (`tools/system-prompt.ts`), assembled by `agentTextOf` in
-`tools/agent-text.ts`. Every session with Centralu's tools gets `SHARED_PROMPT`:
+What a session's agent is told about Centralu is one text (`adapters/contract/system-prompt.ts`), assembled by `agentTextOf` in
+`adapters/contract/agent-text.ts`. Every session with Centralu's tools gets `SHARED_PROMPT`:
 
 > You are running inside Centralu, an app that runs and connects the person's agent sessions. Centralu's tools come from
 > the MCP server named "centralu". Unless the person says otherwise, use them before any other way of doing the same thing.
@@ -341,6 +344,9 @@ Old names are not aliased: a call of one is answered as an unknown tool, with th
 | `compact_self` | `sessions compact` |
 | the `help` tool; `centralu_commands`, `centralu_help`, `centralu_run`; the Assistant's other tools as tools | each tool's `help`; the `centralu` tool |
 | `find_apps`, `attach_app`, `detach_app`, `app_guide`, the builder's `check` | `app find`, `guide`, `check` |
-| the profiles `assistant`, `reader`, `helper`, `builder`, `scoped` (coordinator) and the worker seat; per-seat instructions; the app builder's session prompt | the two roles; one system prompt; the builder's text is the top of `app guide` |
+| the profiles `assistant`, `reader`, `helper`, `builder`, `scoped` (coordinator) and the worker seat; per-seat instructions; the app builder's session prompt | the two roles; one system prompt; the building rules are the top of `app guide` |
+| the Assistant's `create_app` and the builder session each app was given | none: a session whose folder holds the app writes it (usually from a copy of the template) and runs `app check` on it |
+| the Assistant's `revoke_project_consent`, and the consents between two projects of this computer it revoked | none: another project's inner app on this computer is never attached, so nothing is asked or kept |
+| the Assistant's `share_app`, and an inner app shared with a linked hub | none: a machine gives a hub its projects' root apps only, with no card (owner, 2026-12-07) |
 | watches: `mail watch` and `close`, the session header's watch badge, the `watches_changed` event | none: a pull request's checks are waited on by the project board's `wait-checks.mjs`. Protocol 2 dropped `watches.list` and `watches.cancel` with the event; the `mail_watches` table stays until a later contract step (#2656) |
 | the per-set ceilings (`READER_`, `HELPER_READ_`, `DELEGATE_`, `AGENT_`, `MAIL_`, `COMPACT_`, `APP_ACCESS_`, `APP_BUDGET_CHARS`) | one ceiling per role over the generated text |

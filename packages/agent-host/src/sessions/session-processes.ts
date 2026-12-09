@@ -1,33 +1,33 @@
-import type { PermissionPreset, RebuildCause, SessionInfo, ToolName } from '@cc/protocol'
-import { errorMessage } from '@cc/protocol'
+import type { RunningConfig, SessionCore } from './session-core.js'
+import type { RebuildCause, SessionInfo, ToolName } from '@cc/protocol'
+import type { RestartPolicy } from './restart-policy.js'
+import type { SessionRecord } from './session-record.js'
 import type { EventSink, SessionHandle } from '../adapters/contract.js'
 import { inTurn, sessionIdle, type SessionIdle } from '../idle.js'
-import { rpcError, sessionNotFound } from '../rpc-error.js'
-import type { DelegationHost } from './delegation-host.js'
+import { rpcError, sessionNotFound } from '../kernel/rpc-error.js'
 import type { LaunchRecordsHost } from './launch-records.js'
-import type { MailSessionsHost } from './mail-sessions.js'
-import type { AssistantSlotHost } from './assistant-slot.js'
+import type { MailSessionsHost } from '../mail/port.js'
+import type { ToolRegistry } from './tool-registry.js'
 import type { SessionEventsHost } from './session-events.js'
 import type { SessionRecordHost } from './session-record.js'
 import { freshStartKey, type SessionStarts, type SessionStartsHost } from './session-start.js'
-import type { SessionTrashHost } from './session-trash.js'
+import type { SessionWorktree } from './worktree/index.js'
 import type { WakeRefused } from './session-texts.js'
 import { sessionDemands, unfitError } from './tool-fit.js'
-import type { WorktreeHost } from './worktree-sessions.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
- * What a session's processes reach of the session manager (#1143), typed as the manager declares each member. The manager builds it with
- * getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What a session's processes reach of the sessions (#1143), typed as the sessions wire declares each member. The sessions wire builds it with
+ * getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
-export type SessionProcessesHost = Pick<DelegationHost, 'adapters' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'sessionTexts' | 'store'> &
-  Pick<SessionStartsHost, 'externals' | 'openSession' | 'worktrees'> &
-  Pick<SessionTrashHost, 'record' | 'restartPolicy'> &
+export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'> &
+  Pick<SessionStartsHost, 'externals' | 'openSession'> & { readonly worktrees: Pick<SessionWorktree['worktrees'], 'worktreeCleanupBlocks'> } &
+  { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
   Pick<SessionRecordHost, 'modelWindows' | 'sessionOf'> &
   Pick<SessionEventsHost, 'notBeingRemoved'> &
   Pick<MailSessionsHost, 'events'> &
   Pick<LaunchRecordsHost, 'settingFilesFor'> &
-  Pick<AssistantSlotHost, 'refusal'> &
-  Pick<WorktreeHost, 'projectTrusted'> & {
+  Pick<ToolRegistry, 'refusal'> & {
     /** A session's process brought up, for a new session or a wake (session-start.ts) */
     readonly starts: Pick<SessionStarts, 'doResumeSession' | 'untrusted'>
     /** Refuses a process swap while the host lets its sessions go (#839) */
@@ -35,11 +35,14 @@ export type SessionProcessesHost = Pick<DelegationHost, 'adapters' | 'children' 
   }
 
 /**
- * A session's process: woken (one wake at a time), forked, switched to another tool, put to sleep, restarted, and whether it is idle enough
- * for that. Moved out of the session manager as it was (#1143); what it reaches of the manager is `SessionProcessesHost`.
+ * A session's process: woken (one wake at a time), switched to another tool, put to sleep, restarted, and whether it is idle enough
+ * for that. What it reaches of the sessions is `SessionProcessesHost`.
  */
 export class SessionProcesses {
-  constructor(private readonly host: SessionProcessesHost) {}
+  constructor(
+    private readonly host: SessionProcessesHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   /**
    * **The configuration the currently running process actually holds.**
@@ -50,10 +53,7 @@ export class SessionProcesses {
    * because compared against meta nothing changed (dogfooding: "it shows auto selected but keeps
    * asking anyway"). So the comparison baseline is always this map, not meta.
    */
-  readonly running = new Map<
-    string,
-    { model: string | null; effort: string | null; verbosity: string | null; serviceTier: string | null; permissionPreset: PermissionPreset }
-  >()
+  readonly running = new Map<string, RunningConfig>()
   /**
    * Session currently being resumed -> its promise.
    *
@@ -84,12 +84,8 @@ export class SessionProcesses {
    * session".
    */
   /**
-   * `lockedElsewhere` is **a signal, not a sentence.**
-   *
-   * If the reason were only given as a sentence, the UI would have to pattern-match that sentence
-   * back with a regex — a contract that silently breaks the moment the wording changes. The fact
-   * that another side holds this conversation is raised as its own flag, so the screen can decide
-   * whether to offer "fork and continue" independent of the exact wording.
+   * `lockedElsewhere` is **a signal, not a sentence**: the screen says only that the conversation is open elsewhere, with no
+   * Retry, on this flag, never by matching the reason's wording, a contract that would break when the wording changes.
    */
   async resumeSession(
     sessionId: string,
@@ -111,52 +107,10 @@ export class SessionProcesses {
     if (!this.host.restartPolicy.trustRestartNotice.delete(sessionId)) return
     const m = this.host.meta.get(sessionId)
     if (!m || !this.host.handles.has(sessionId)) return
-    const text = this.host.projectTrusted(m.projectId)
+    const text = this.modules().projects.registry.projectTrusted(m.projectId)
       ? "Restarted the agent to apply this project's new trust: it now reads the project's own settings and instruction files (CLAUDE.md, AGENTS.md)."
       : "Stopped the agent: this project is no longer trusted. Its sessions can't start and its apps don't run until you trust it."
     this.host.events.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'restart', text })
-  }
-
-  /**
-   * **Forks off** from a locked conversation and continues in this session instead.
-   *
-   * The original is left untouched — a conversation another app was using is never taken away. Only
-   * this session's externalId is changed to point at the new copy, and then it is resumed. Someone
-   * reaching this point has already seen "already open elsewhere" and chosen this themselves, so it
-   * is never asked again.
-   *
-   * Our store's conversation record is not touched at all. What the person sees on screen stays
-   * exactly as it was, and only what happens from here on piles up in the copy.
-   */
-  async forkConversation(sessionId: string): Promise<{ session: SessionInfo; resumed: boolean; reason?: string }> {
-    const m = this.host.openSession(sessionId)
-
-    const source = m.externalId ?? m.importedFrom
-    if (!source) {
-      return { session: m, resumed: false, reason: this.host.sessionTexts.forkRefused({ why: 'noConversation' }) }
-    }
-
-    const adapter = this.host.adapters.get(m.tool)
-    if (!adapter?.forkConversation) {
-      // If it cannot do this, say so — quietly doing nothing is far worse
-      return { session: m, resumed: false, reason: this.host.sessionTexts.forkRefused({ why: 'cannotFork', tool: m.tool }) }
-    }
-    // A fork starts the tool: never where its session would be refused
-    const refused = this.startRefusal(m)
-    if (refused) return { session: m, resumed: false, reason: refused }
-
-    const tool = m.tool
-    try {
-      const forked = await adapter.forkConversation(source, this.host.cwdFor(m))
-      // Deleted or switched while the tool forked (#839): the copy read before is not written back
-      if (this.host.meta.get(sessionId) !== m || m.tool !== tool) return { session: m, resumed: false, reason: this.host.sessionTexts.forkRefused({ why: 'changed' }) }
-      m.externalId = forked
-      this.host.store.sessions.upsertSession(m)
-    } catch (err) {
-      return { session: m, resumed: false, reason: errorMessage(err) }
-    }
-
-    return this.resumeSession(sessionId)
   }
 
   /** Withdraws an in-progress wake and waits for it to finish (leaving) — called first by delete and
@@ -174,7 +128,7 @@ export class SessionProcesses {
 
   /**
    * The event sink handed to an adapter — **it carries which handle sent it** (#157). A callback shared by every handle would
-   * let the manager only look at the session id and read an event as coming from "whichever handle is currently registered".
+   * let the sessions module only look at the session id and read an event as coming from "whichever handle is currently registered".
    * When a settings change swaps the process, a late message from the old handle (text from a turn that was winding down, a
    * late adapter_crashed) would be attributed to the new handle, and a late crash would tear down the freshly launched process.
    * A message that arrives before a handle has been placed (before `own`) has no known owner yet, so it is still received by
@@ -197,7 +151,7 @@ export class SessionProcesses {
 
   /**
    * Why running `m`'s tool now is refused: its project's trust (#2643), then what the tool cannot keep. For a path that
-   * runs the tool before the session's start (a fork, a tool switch, the tool's own list or history)
+   * runs the tool before the session's start (a tool switch, the tool's own list or history)
    */
   startRefusal(m: SessionInfo, tool: ToolName = m.tool): string | null {
     return this.host.starts.untrusted(m.projectId) ?? this.toolRefusal(m, tool)
@@ -253,7 +207,7 @@ export class SessionProcesses {
     if (old) {
       await old.dispose().catch(() => {})
       stillHere()
-      this.host.handles.delete(sessionId)
+      this.host.dropHandle(sessionId)
       this.running.delete(sessionId)
       // The message in progress ends here — kept and indexed (#66), but only once the old process is gone, so its
       // last deltas grow the open row instead of opening a second one (#213, restartSession's comment)
@@ -261,25 +215,17 @@ export class SessionProcesses {
       this.endTurnWithProcess(sessionId)
     }
 
-    m.tool = tool
-    // The new tool knows nothing about the old conversation. Carrying the thread over would attach the wrong
-    // conversation
-    m.externalId = null
-    m.importedFrom = null
+    // The new tool knows nothing about the old conversation: carrying the thread over would attach the wrong one
+    this.host.writeSession(m, { tool, externalId: null, importedFrom: null })
     /*
      * **The model and its dependent settings are also let go together.** Measured (smoke-switch-tool): switching a session that
      * had sonnet picked on claude over to codex brings the process up, but the first turn dies with a 400, "The 'sonnet' model
-     * is not supported when using Codex with a ChatGPT account"; clearing the model works. A value with meaning only to one
-     * tool would be carried across to another. A model id is a tool's own vocabulary ('sonnet' and 'gpt-5.6-terra' are words
-     * that do not exist in each other's dictionary), effort has different ranges (claude up to max, codex up to high), and
-     * verbosity/serviceTier are codex-only. So these are **values to pick fresh**, and null means "that tool's default". The
-     * permission preset is kept: safe/normal/auto is a policy the person sets, not the tool, and both adapters implement it
-     * with the same meaning.
+     * is not supported when using Codex with a ChatGPT account"; clearing the model works. A model id is a tool's own
+     * vocabulary, effort has different ranges (claude up to max, codex up to high), and verbosity/serviceTier are codex-only:
+     * **values to pick fresh**, null meaning "that tool's default". The permission preset is kept: safe/normal/auto is a
+     * policy the person sets, and both adapters implement it with the same meaning.
      */
-    m.model = null
-    m.effort = null
-    m.verbosity = null
-    m.serviceTier = null
+    this.host.writeSession(m, { model: null, effort: null, verbosity: null, serviceTier: null })
     /*
      * Everything up to here is the old tool's conversation — the boundary is recorded (the guard in
      * doResumeSession reads it). Without recording it, "there is history but no id to resume from"
@@ -305,7 +251,7 @@ export class SessionProcesses {
 
   /**
    * Whether the session is fully idle (#290, #297): its process can be swapped without losing work. The rule is
-   * `sessionIdle` in idle.ts; this adds what only the manager knows, whether a process runs and whether its tool
+   * `sessionIdle` in idle.ts; this adds what only the sessions module knows, whether a process runs and whether its tool
    * reports background work.
    */
   sessionIdle(sessionId: string): SessionIdle {
@@ -337,7 +283,7 @@ export class SessionProcesses {
     const h = this.host.handles.get(sessionId)
     if (!h || this.resuming.has(sessionId) || this.host.restartPolicy.deferredRestarts.has(sessionId) || this.sleeping.has(sessionId) || this.leaving.has(sessionId)) return false
     if (!this.sessionIdle(sessionId).idle || this.waitsOn(sessionId).length > 0) return false
-    this.host.handles.delete(sessionId)
+    this.host.dropHandle(sessionId)
     this.running.delete(sessionId)
     // No process to adopt any more: its compaction ceiling is of no use to a later host (#1376)
     this.host.modelWindows.forget(sessionId)
@@ -386,7 +332,7 @@ export class SessionProcesses {
       // Stamped **after** dispose finishes — so even the outgoing process's last flush falls inside the
       // marker
       this.host.externals.stampExternalSynced(sessionId)
-      this.host.handles.delete(sessionId)
+      this.host.dropHandle(sessionId)
       this.running.delete(sessionId)
       /*
        * The dying process's last words are kept (#66), and the message closes only now (#213). Closed before the

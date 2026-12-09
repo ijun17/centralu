@@ -22,7 +22,7 @@ const { ConfirmHandoff, KeepNote } = await import('./ConfirmHandoff.jsx')
 
 const render = (over: Partial<Parameters<typeof ConfirmHandoff>[0]> = {}) =>
   renderToStaticMarkup(
-    <ConfirmHandoff name="Fix login" tool="claude" dead={false} blocked={null} backgroundTasks={0} working={false} onConfirm={() => {}} onCancel={() => {}} {...over} />,
+    <ConfirmHandoff name="Fix login" tool="claude" dead={false} backgroundTasks={0} working={false} onConfirm={() => {}} onCancel={() => {}} {...over} />,
   )
 
 /** The archive box's own tag, so a `checked` elsewhere cannot pass for it */

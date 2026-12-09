@@ -1,16 +1,19 @@
-import type { CentraluTools } from '../adapters/contract.js'
-import type { ToolOutput } from '../apps/contract.js'
+import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { roleOf } from '../tools/roles.js'
 import { runTool } from '../tools/runner.js'
-import type { SessionDirectory, SessionRow } from '../session-ref.js'
+import type { SessionDirectory, SessionRow } from '../kernel/session-ref.js'
 import type { MailPort } from './port.js'
-import type { SessionsPort } from '../sessions/ports.js'
+import { bodyRefusal } from './rules.js'
+import { TOOL_APPS } from '../apps/apps.test-helpers.js'
+import { osOf } from '../machines/machines.test-helpers.js'
+import { TOOL_USAGE } from '../usage/usage.test-helpers.js'
+import type { SessionsPort } from '../sessions/port.js'
 
 /** A session as a test's table holds it */
 export type ToolSession = { id: string; name: string; projectId: string | null; askedBy?: string | null; assistant?: boolean }
 
 /**
- * The real `mail` tool (tools/mail-tool.ts) for a host a test wires without a manager: the host's mail port, and the
+ * The real `mail` tool (tools/mail-tool.ts) for a host a test wires without the sessions module: the host's mail port, and the
  * sessions a call names read from the test's table
  */
 export function mailToolOver(sessions: () => readonly ToolSession[], mail: MailPort | null) {
@@ -25,8 +28,8 @@ export function mailToolOver(sessions: () => readonly ToolSession[], mail: MailP
   return (sessionId: string, action: string, args: Record<string, unknown> = {}): Promise<ToolOutput> => {
     const me = sessions().find((s) => s.id === sessionId)
     const none = () => Promise.reject(new Error('the mail tool reaches no session'))
-    const sessionsPort: SessionsPort = { directory: dir, recall: none, read: none, start: none, stop: none, archive: none, compact: () => ({ text: '' }) }
-    const ctx = { sessionId, role: roleOf(me?.assistant === true), me: { id: sessionId, projectId: me?.projectId ?? null }, mail, sessions: sessionsPort, apps: {} as never, ops: {} as CentraluTools, guide: () => ({ assistant: [], session: [] }), building: () => null }
+    const sessionsPort: SessionsPort = { directory: dir, recall: none, read: none, start: none, stop: none, archive: none, updateSettings: none, compact: () => ({ state: 'no_command' }) }
+    const ctx = { sessionId, role: roleOf(me?.assistant === true), me: { id: sessionId, projectId: me?.projectId ?? null }, mail, bodyRefusal, machines: { list: () => [], osOf }, usage: TOOL_USAGE, updates: {} as never, proposals: {} as never, handoff: {} as never, projects: {} as never, trust: {} as never, preferences: {} as never, appUpkeep: {} as never, archive: {} as never, housekeeping: {} as never, appsModule: TOOL_APPS, sessions: sessionsPort, apps: {} as never, machineFlow: {} as never, guide: () => ({ assistant: [], session: [] }), building: () => null }
     return runTool(ctx, 'mail', { action, args })
   }
 }

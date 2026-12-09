@@ -13,7 +13,7 @@
  *
  * Options: --cli claude,codex  --reps 2  --model haiku  --codex-model <id>  --change-model <id|none>
  *          --phases resident,cache,results,selection  --prompts <file>  --out <file>  --keep
- *          --kinds none,session,assistant,builder (the session kinds the resident phase starts)
+ *          --kinds none,session,assistant (the session kinds the resident phase starts)
  *          --only <id,id> (run only these prompts of the set)
  *
  * Every host it starts runs on a temporary data folder (`CC_DATA_DIR` and `--db`), never `~/.centralu`.
@@ -37,7 +37,7 @@ import { APP_TOOL } from '../src/tools/app-tool.js'
 import { MAIL_TOOL } from '../src/tools/mail-tool.js'
 import { shownActions, TOOL_NAMES, type RoleName } from '../src/tools/roles.js'
 import { SESSIONS_TOOL } from '../src/tools/sessions-tool.js'
-import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../src/tools/system-prompt.js'
+import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../src/adapters/contract/system-prompt.js'
 import { MeasuredHost, bareName, toolCalls, toolResults, type Call, type Json } from './measure-tools/host.mjs'
 import { ApiRecorder, call, say, setOurPrompt, type RecordedRequest, type Usage } from './measure-tools/recorder.mjs'
 import { REBUILD_TOKENS, compare, median, printSummary, total, withLoss, type Cli, type RequestRow, type SelectionRun, type Summary } from './measure-tools/report.mjs'
@@ -56,7 +56,7 @@ const { values: opt, positionals } = parseArgs({
     out: { type: 'string' },
     keep: { type: 'boolean', default: false },
     only: { type: 'string' },
-    kinds: { type: 'string', default: 'none,session,assistant,builder' },
+    kinds: { type: 'string', default: 'none,session,assistant' },
   },
   allowPositionals: true,
 })
@@ -145,7 +145,7 @@ const definitions = Object.fromEntries((['claude', 'codex'] as const).map((cli) 
 const summary: Summary = { definitions }
 const raw: { claudeRequests: RecordedRequest[]; approvals: unknown[]; models: Json } = { claudeRequests: [], approvals: [], models: {} }
 
-/** The scratch world of one host: two trusted git projects, the second sharing a counter app */
+/** The scratch world of one host: two trusted git projects, the second a counter app */
 async function world(cli: Cli, recorder: ApiRecorder | null) {
   const root = mkdtempSync(join(tmpdir(), `cc-measure-tools-${cli}-`))
   const data = join(root, 'data')
@@ -159,10 +159,9 @@ async function world(cli: Cli, recorder: ApiRecorder | null) {
     execFileSync('git', ['-c', 'user.name=measure', '-c', 'user.email=measure@localhost', 'add', '.'], { cwd: d })
     execFileSync('git', ['-c', 'user.name=measure', '-c', 'user.email=measure@localhost', 'commit', '-q', '-m', 'init'], { cwd: d })
   }
-  const appDir = join(there, '.centralu', 'apps', 'counter')
-  mkdirSync(appDir, { recursive: true })
+  // The project is the app (#1141): another project's session reaches its root app with no card
   writeFileSync(
-    join(appDir, 'centralu.app.json'),
+    join(there, 'centralu.app.json'),
     JSON.stringify({
       manifestVersion: 1,
       id: 'counter',
@@ -196,7 +195,6 @@ async function world(cli: Cli, recorder: ApiRecorder | null) {
   const pHere = await host.rpc('projects.add', { path: here })
   const pThere = await host.rpc('projects.add', { path: there })
   for (const p of [pHere, pThere]) await host.rpc('projects.setTrusted', { projectId: p.id, trusted: true })
-  await host.rpc('apps.setShared', { appId: 'counter', projectId: pThere.id, shared: true })
   return { root, here, there, host, pHere, pThere }
 }
 
@@ -229,14 +227,12 @@ class Driver {
     return this.w.host
   }
 
-  async session(kind: 'none' | 'session' | 'assistant' | 'builder'): Promise<Json> {
-    const { host, pHere, pThere, here } = this.w
+  async session(kind: 'none' | 'session' | 'assistant'): Promise<Json> {
+    const { host, pHere, here } = this.w
     let s: Json
     if (kind === 'assistant') {
       await host.rpc('assistant.configure', { tool: this.cli })
       s = await host.rpc('assistant.get', {})
-    } else if (kind === 'builder') {
-      s = await host.rpc('apps.createBuilder', { appId: 'counter', projectId: pThere.id, tool: this.cli })
     } else {
       s = await host.rpc('agents.createSession', { projectId: pHere.id, cwd: here, tool: this.cli, ...(this.model ? { model: this.model } : {}), permissionPreset: 'ask' })
     }
@@ -271,7 +267,7 @@ class Driver {
       await this.recorder.settle()
       /*
        * The CLI's own errands (a title) are left out; a request that failed has no usage. So are other sessions':
-       * every Claude session of the host goes through the recorder, and a turn can start one (#512: a builder the
+       * every Claude session of the host goes through the recorder, and a turn can start one (#512: a session the
        * Assistant handed work to made its requests inside the Assistant's window)
        */
       const window = this.recorder.requests.slice(since).filter((r) => r.main)
@@ -325,7 +321,7 @@ function rowOf(r: RecordedRequest): RequestRow {
 
 /** Resident context: a fresh session of each kind, one short turn, its first request */
 async function residentPhase(d: Driver): Promise<void> {
-  const kinds = (['none', 'session', 'assistant', 'builder'] as const).filter((k) => KINDS.includes(k))
+  const kinds = (['none', 'session', 'assistant'] as const).filter((k) => KINDS.includes(k))
   const out: NonNullable<Summary['resident']>[Cli] = {}
   const walk: RequestRow[] = []
   for (const kind of kinds) {
@@ -366,7 +362,7 @@ async function cachePhase(d: Driver): Promise<void> {
   for (let rep = 0; rep < (LIVE ? REPS : 1); rep++) {
     const key = `cache:${rep}`
     const rows: RequestRow[] = []
-    d.host.approvals = (e) => (e.detail?.kind === 'project_access' ? 'always' : 'deny')
+    d.host.approvals = () => 'deny'
     const s = await d.session('session')
     const step = async (name: string, event: string, text: string, fake?: Parameters<ApiRecorder['queue']>) => {
       const r = await d.turn(key, s.id, name, event, text, { fake })
@@ -479,7 +475,7 @@ const isOurs = (name: string) =>
 async function tidy(d: Driver, keep: string[]): Promise<void> {
   const host = d.host
   /*
-   * Stopped before they are deleted: a builder the Assistant stood up and handed work to runs on the
+   * Stopped before they are deleted: a session the Assistant stood up and handed work to runs on the
    * CLI's default model under the person's own settings, and in the first runs one went on working after its turn
    */
   const others = ((await host.rpc('sessions.list', {}).catch(() => [])) as unknown as Json[]).filter((s) => !keep.includes(s.id))

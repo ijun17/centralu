@@ -13,7 +13,7 @@ import type {
   ToolDescriptor,
   ToolSetup,
 } from '@cc/protocol'
-import type { RoleName, Standing, ToolOutput } from '../apps/contract.js'
+import type { RoleName, ServedTool, ToolOutput } from './contract/tool-contract.js'
 import type { AgentProcess, AgentSpawnSpec } from './contract/process.js'
 import type { SessionApps } from './contract/session-apps.js'
 import type { AdapterSurface } from './contract/surface.js'
@@ -39,10 +39,11 @@ export * from './contract/centralu-tools.js'
 export * from './contract/session-apps.js'
 export * from './contract/process.js'
 export * from './contract/surface.js'
+export * from './contract/tool-contract.js'
 
 /**
  * The `state_change` reason an adapter gives a turn the tool interrupted when nobody here asked it to (#698): Codex's
- * `turn/completed` with `interrupted` that no `turn/interrupt` of ours preceded. The manager reads it as an
+ * `turn/completed` with `interrupted` that no `turn/interrupt` of ours preceded. The sessions module reads it as an
  * interruption the person and the Assistant are told of. A Stop of ours ends a turn with `interrupted`.
  */
 export const INTERRUPTED_BY_TOOL = 'interrupted_by_tool'
@@ -70,7 +71,7 @@ export type CreateSessionOpts = {
   serviceTier?: string
   /**
    * Where the agent compacts its conversation by itself, in tokens (#1376): Centralu's share of the model's window
-   * (`sessions/auto-compact.ts`). Claude takes it as `autoCompactWindow` (it compacts a little before it, by its own
+   * (`sessions/context/auto-compact.ts`). Claude takes it as `autoCompactWindow` (it compacts a little before it, by its own
    * reserve), Codex as `model_auto_compact_token_limit`. Absent: nothing is passed and the agent's own settings decide.
    */
   autoCompactTokens?: number
@@ -83,7 +84,7 @@ export type CreateSessionOpts = {
    * does not read `.claude/`'s settings, hooks and commands or CLAUDE.md, and Codex does not read
    * `.codex/`'s settings, hooks and rules or AGENTS.md. The user's own settings (`~/.claude`, `~/.codex`) still apply.
    *
-   * **Absent means untrusted.** The manager decides it from what the session **is** (`settingFilesFor`): a project's
+   * **Absent means untrusted.** The sessions module decides it from what the session **is** (`settingFilesFor`): a project's
    * session (worker, manager, the one that creates a project app) gets that project's trust, and the one that creates a
    * user-folder app gets trust without a project, since that folder is the user's (decision 3). It is read from the
    * repository at every start (creation or waking), so a running session gets a changed trust only when it next starts.
@@ -106,7 +107,7 @@ export type CreateSessionOpts = {
   noSettingFiles?: boolean
   /**
    * Start without code intelligence (#686): the language servers the CLI would start for this session are turned off,
-   * for this session only. The manager sets it for child sessions (start_agent's, a fork, an app's agent) unless their
+   * for this session only. The sessions module sets it for child sessions (start_agent's, an app's agent) unless their
    * caller asked for it (`codeIntelligenceOff`); sessions the person starts never get it. What it means is the adapter's:
    * Claude disables, in this session's flag settings, every enabled plugin that declares `lspServers`; the person's
    * settings files are not touched. An adapter whose CLI starts no language server (Codex) ignores it.
@@ -128,7 +129,7 @@ export type CreateSessionOpts = {
   /**
    * The running cost of the conversation, for a tool that reports only its total (an ACP tool's `usage_update.cost`, OpenCode's):
    * `last` is the total the session's previous process read last, null when none is known (a new conversation starts from 0, an
-   * import or a fork from nothing); `keep` saves each new one, so a turn after a restart or a host swap still has its cost
+   * import from nothing); `keep` saves each new one, so a turn after a restart or a host swap still has its cost
    */
   runningCost?: { last: number | null; keep(total: number): void }
   /**
@@ -192,8 +193,8 @@ export function readsRepoFiles(opts: Pick<CreateSessionOpts, 'projectTrusted' | 
 /** A session's Centralu tools as an adapter serves them: its role (which tools it is served) and the one door every call goes through */
 export type SessionToolCalls = {
   role: RoleName
-  /** Where the session stands (its level), which its sessions tool's description says; a session the person started when absent */
-  standing?: Standing
+  /** The tools it is served, each with the actions its role is shown, described for where it stands (tools/runner.ts) */
+  served(): ServedTool[]
   run(name: string, input: Record<string, unknown>, call?: { signal?: AbortSignal; callId?: string; waitMs?: number }): Promise<ToolOutput>
 }
 
@@ -379,7 +380,7 @@ export interface SessionHandle {
   }): void
   /**
    * Slash commands (skills) usable in this session.
-   * May throw if the tool is still starting up — the manager falls back to the cache.
+   * May throw if the tool is still starting up — the sessions module falls back to the cache.
    */
   listCommands?(): Promise<{ name: string; description?: string; argumentHint?: string }[]>
   interrupt(): void
@@ -396,7 +397,7 @@ export interface SessionHandle {
   dispose(): Promise<void>
 }
 
-/** Whose price ratios between uncached input, a cache read and a cache write the tool's model is billed by (`sessions/cache-cost.ts`, #1492) */
+/** Whose price ratios between uncached input, a cache read and a cache write the tool's model is billed by (`usage/cache-cost.ts`, #1492) */
 export type CacheBilling = 'anthropic' | 'openai'
 
 /** What a tool with no limits says about its usage (`AgentAdapter.localUsage`) */
@@ -469,7 +470,7 @@ export interface AgentAdapter {
   /**
    * A versioned fingerprint of the launch settings this adapter derives for one session (#589).
    *
-   * A keeper can retain a process across a host swap. When this changes, the manager restarts an
+   * A keeper can retain a process across a host swap. When this changes, the sessions module restarts an
    * idle retained process (or waits for its turn) so it receives the new adapter settings.
    * Adapters without a fingerprint remain compatible; they simply cannot opt into that check.
    */
@@ -499,7 +500,7 @@ export interface AgentAdapter {
   /**
    * The list of previous sessions the tool keeps for this directory.
    * Treated as unsupported when unimplemented — support is stated by capabilities.listExternal.
-   * May throw when facing an older tool version: the manager degrades with a reason.
+   * May throw when facing an older tool version: the sessions module degrades with a reason.
    */
   listExternalSessions?(cwd: string, limit: number): Promise<ExternalSessionList>
 
@@ -523,7 +524,7 @@ export interface AgentAdapter {
    * Deleting our own session only cleared our own database: the codex rollout (measured at 550MB)
    * and claude's JSONL belong to the tool, so they were left alone. The rule that leaving things
    * behind is the default still holds — this method is only called when the person has explicitly
-   * checked the box. Thrown failures propagate: the manager stops deleting on our side and reports
+   * checked the box. Thrown failures propagate: the sessions module stops deleting on our side and reports
    * it as-is (saying "deleted" while the original survives would be the worst outcome).
    */
   deleteExternalConversation?(externalId: string, cwd: string): Promise<void>
@@ -547,7 +548,7 @@ export interface AgentAdapter {
    *
    * Takes no argument because it is a property of the **account**, not a session or a directory.
    * Only covers subscription limits — additional billing (credits) is out of scope.
-   * Throws when it cannot be fetched: the manager degrades with a reason. `NO_LIMITS` when the plan has none.
+   * Throws when it cannot be fetched: the sessions module degrades with a reason. `NO_LIMITS` when the plan has none.
    */
   listUsage?(): Promise<LimitsAnswer>
 
@@ -574,26 +575,9 @@ export interface AgentAdapter {
    * Takes no argument because it is the same **account** axis as usage — the answer is the same no
    * matter which directory it is asked from. Exists so that we do not have to maintain the list
    * ourselves: when the tool ships a new model, it simply follows through here. May throw when
-   * facing an older tool version — the manager degrades with a reason.
+   * facing an older tool version — the sessions module degrades with a reason.
    */
   listModels?(): Promise<ModelOption[]>
-
-  /**
-   * **Splits off** a new thread from a locked conversation — returns a new externalId.
-   *
-   * Depending on the tool, only one writer can hold a conversation at a time: codex blocks this with a lock ("already has an
-   * active writer"), leaving no way to continue it from this app short of the person closing the other app.
-   *
-   * But **only writing is blocked.** What we confirmed by measurement:
-   *   thread/resume  blocked
-   *   thread/read    works even while locked
-   *   thread/fork    works even while locked
-   *
-   * So we leave the original untouched and continue from the copy. Claude never locks (a concurrent resume works, measured)
-   * but implements it for a fork a requester chose for a busy session (#677, `ifBusy: "fork"`). Unimplemented: a fork is
-   * not offered.
-   */
-  forkConversation?(externalId: string, cwd: string): Promise<string>
 
   /**
    * Called once by the host on its way out, after every session was disposed: waits a moment for

@@ -3,26 +3,26 @@
 The other half of [serve.md](serve.md): the host a window is attached to (the **hub**) links to the `centralu serve` hosts of other
 machines and shows their sessions and projects as its own ([plans/remote-hub.md](../../plans/remote-hub.md); the protocol
 side is [protocol.md](../../protocol.md) §6). Hosts talk only to hosts: the window still talks to one host, and each machine
-stays the one writer of its own store. The code is `packages/agent-host/src/links/`.
+stays the one writer of its own store. The code is `packages/agent-host/src/links/` (the link) and `packages/agent-host/src/machines/` (the machine over it).
 
-**The pieces, as `main.ts` wires them.**
+**The pieces, as `machines/host-runtime.ts` wires them.**
 
 | Piece | File | What it does |
 |---|---|---|
 | Registry | `stored.ts`, store v46 `linked_machines` | The machines the person linked: id, name, ssh target, remote shell, the `slot` for folding numbers, the version pair accepted |
 | Transport | `tunnel.ts` (`SshTunnel`) | Asks the remote for its connection line over ssh, then holds an ssh local forward |
-| Link | `linked-machine-connection.ts`, `linked-machine-ops.ts` (`LinkedMachine`) | One per machine: transport, version check, client, backoff, status, the hidden-session set, the mirror's updates; and what the person asks of it (install, update, rollback, uninstall, autostart, activity) |
-| Links | `links-registry.ts` (`Links`), `link-deps.ts`; `links.ts` re-exports them | Every link of this hub, added and removed with the registry, and the ssh hosts and probe |
+| Link | `linked-machine-connection.ts`, `call-reach.ts`, `session-mirror.ts`, `machines/linked-machine-life.ts`, `machines/linked-machine-ops.ts` (`LinkedMachine`) | One per machine: the link (transport, client, backoff, status, the hidden-session set, the mirror's updates), which knows no machine; the machine's life over it (credentials, starting a host there, the offer, switches, version check); and what the person asks of it (install, update, rollback, uninstall, autostart, activity) |
+| Links | `machines/links-registry.ts` (`Links`), `link-deps.ts` (the link's; the machines' are `machines/linked-machine-life.ts` `MachineDeps`); `links.ts` re-exports the link's types | Every link of this hub, added and removed with the registry, and the ssh hosts and probe |
 | Client | `remote-client.ts` | The hub's WebSocket to the remote host: hello, cursor and epoch, calls, events, terminal frames |
 | Router | `router.ts`, `routes.ts` | In front of `HostServer.onRpc`: sends a call to the machine its ids name, merges lists, answers the rest locally |
 | Qualifier | `qualifier.ts`, `machine-ids.ts` | `<machine>.<id>` on the way in, stripped on the way out; numbers folded per slot |
 | Mirror | `stored.ts`, store v46 `machine_headers` | Each machine's sessions and projects as last listed, for when it cannot be reached and for the readers that do not ask it (mail's directory and Inbox, the agents' lists). A session row's state facts follow the machine's events by the shared state rule (`applySessionState`, #2288) |
 | Deletes owed | `pending-project-deletes.ts`, `stored.ts` (`app_settings` `hub.pendingProjectDeletes`) | A project the person deleted while its machine could not be asked (#2330): kept in the hub's store, taken out of the mirror at once, and asked of the machine's own `projects.delete` at its next hello; one the machine failed stays owed and is asked again, and the person is told in the Inbox when the hub gives up ([plans/remote-hub.md](../../plans/remote-hub.md) §5 "Recovery") |
-| Installer | `install.ts`, `registry.ts`, `remote-install.mjs` | `machines.install`: preflight, the pinned Node and the npm packages on the remote, checked against the release's pin and the registry's signed metadata ([install-and-update.md](install-and-update.md)) |
-| Update | `update.ts` | `machines.update`, `machines.rollback`, `machines.uninstall`: stop the remote's host, switch its pointers, start and check, or put back ([install-and-update.md](install-and-update.md)) |
-| Dev build | `dev-build.ts`, `remote-dev.ts` | `pnpm remote-dev <machine> --ref <commit> --repo <path>` (#1036): a dev build of the host made there from a commit, marked `source: { kind: 'dev' }`, swapped in by the update's steps ([plans/remote-hub.md](../../plans/remote-hub.md) §10.11). A command on the hub, no RPC |
-| Autostart | `autostart.ts` | `machines.autostart`: `centralu serve --autostart` there, through the lookup (below) |
-| Ssh config, probe | `ssh-config.ts`, `probe.ts` | `machines.sshHosts`: the hosts of this computer's `~/.ssh/config`; `machines.probe`: what runs at one of them, before it is linked (below) |
+| Installer | `machines/install.ts`, `registry.ts`, `machines/remote-install.mjs` | `machines.install`: preflight, the pinned Node and the npm packages on the remote, checked against the release's pin and the registry's signed metadata ([install-and-update.md](install-and-update.md)) |
+| Update | `machines/update.ts` | `machines.update`, `machines.rollback`, `machines.uninstall`: stop the remote's host, switch its pointers, start and check, or put back ([install-and-update.md](install-and-update.md)) |
+| Dev build | `packages/agent-host/scripts/dev-build.ts`, `packages/agent-host/scripts/remote-dev.ts` | `pnpm remote-dev <machine> --ref <commit> --repo <path>` (#1036): a dev build of the host made there from a commit, marked `source: { kind: 'dev' }`, swapped in by the update's steps ([plans/remote-hub.md](../../plans/remote-hub.md) §10.11). A command on the hub, no RPC |
+| Autostart | `machines/autostart.ts` | `machines.autostart`: `centralu serve --autostart` there, through the lookup (below) |
+| Ssh config, probe | `machines/ssh-config.ts`, `probe.ts` | `machines.sshHosts`: the hosts of this computer's `~/.ssh/config`; `machines.probe`: what runs at one of them, before it is linked (below) |
 
 The three choke points of remote-hub.md §5 are where it sits: the router is the `onRpc` the server calls, a link puts
 the remote's events into `server.broadcast` (so they get the hub's own `seq` and replay) and its terminal frames into

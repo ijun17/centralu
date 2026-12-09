@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { SessionId } from '../../entities.js'
+import { RelaunchCheck, SessionId } from '../../entities.js'
 import { HostHandover } from '../../host-logon.js'
 import { MachineId, RemoteShell } from '../../machines.js'
 import { HostMailParams, HubOffer, LinkedAppCallParams, LinkedAppCancelParams, LinkedAppNoticeParams, LinkedAppsParams, LinkedApproveParams, MailMoveParams, MailRowsParams } from '../../machines-hub.js'
@@ -23,12 +23,14 @@ export const hostParams = {
    * 30 s RPC deadline. Progress comes as `update_status`.
    */
   'updates.apply': z.object({}),
-  /** The first ready window gets a ticket; every other answer, and one after the host stopped asking, gets null */
+  /** The first ready window gets a ticket, judged from `relaunch` (null: it cannot) when sent (`applyVerdict`); null otherwise */
   'updates.answerApply': z.object({
     requestId: z.string(),
     ready: z.boolean(),
     reason: z.string().optional(),
     version: z.string().optional(),
+    relaunch: RelaunchCheck.nullable().optional(),
+    windowVersion: z.string().optional(),
   }),
   /**
    * `started` right before the relaunch, then `error`, or neither once the shell accepted it. The window may close before

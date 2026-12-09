@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Os } from '../../os/port.js'
-import { parseJson, readJsonList } from './json.js'
+import { parseJson, readJsonList } from '../../kernel/json.js'
 import { type MigrationStep } from './migrations/context.js'
 import { ReaderGate } from './reader-gate.js'
 import { type CopySkipped, StoreCopies } from './store-copy.js'

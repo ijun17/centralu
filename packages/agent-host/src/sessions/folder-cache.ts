@@ -1,5 +1,5 @@
 /**
- * How many tool-and-folder keys the session manager's per-folder caches keep (`commandCache`, `externalIndex`).
+ * How many tool-and-folder keys the sessions module's per-folder caches keep (`commandCache`, `externalIndex`).
  *
  * Both are keyed by tool and folder (Claude and Codex each take a key per folder), and a worktree session has a
  * folder of its own, so every worktree ever opened added entries (a slash-command list can run to tens of KB with

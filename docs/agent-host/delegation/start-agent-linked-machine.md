@@ -1,6 +1,6 @@
 # Starting an agent on a linked machine
 
-**On a linked machine** (#1038, `sessions/remote-agents.ts`). `sessions` start's `machine` (a linked machine's id or name) starts the
+**On a linked machine** (#1038, `sessions/remote/remote-agents.ts`). `sessions` start's `machine` (a linked machine's id or name) starts the
 child on that machine, in its checkout of the project named (or of the caller's own project): the same `origin` remote on both
 sides (`projects.origin`, compared by `gitRemoteKey`, so `git@github.com:me/app.git` and `https://github.com/me/app` are
 one repository). No such checkout is refused with that machine's projects and their origins; two checkouts are
@@ -20,7 +20,7 @@ when asked (the machine's own rules apply: a worktree needs a project trusted th
 session another project's session started ([tool-profiles.md](../tool-profiles.md) "Levels").
 **The limits are the hub's** (#2621). A machine judges its sessions' starts by its own preferences, and a headless one
 (`serve`) has no window to change them, so the hub tells every machine how many levels a project may have (`agentDepth`) and when agents
-compact (`HUB_SETTINGS`, `links/hub-settings.ts`), as a change of the machine's preferences at every connect and when one
+compact (`HUB_SETTINGS`, `preferences/hub-settings.ts`), as a change of the machine's preferences at every connect and when one
 changes on the hub (`offerHubSettings`). **The hub on the link governs** (`setPreferences`, #2632): linking a machine
 means it runs under the hub's settings.
 - A host takes its hub's offer whatever stamp it holds, and hands it on to its own machines. So a replaced hub (a new

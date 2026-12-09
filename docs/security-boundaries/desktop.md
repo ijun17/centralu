@@ -16,11 +16,9 @@ the grants and the call sites to each other, and fails on `remote` or a wildcard
 permissions have no call site to hold them to, so the test names every one that is granted: adding
 a plugin, or widening one, is a change to that list. The one widening so far is a scoped `opener:allow-open-url` for
 `vscode://vscode-remote/ssh-remote+*` (VS Code's Remote-SSH links for a linked machine's project, #82); the test holds
-it to that one pattern. It also holds the app-link setup (M4 E-4) to
-one URL scheme, `centralu`, and no deep-link plugin.
+it to that one pattern.
 
-Measured on a real Tauri instance (#186, when there were 12; `take_app_links` came with app links,
-M4 E-4, and the five keeper commands came with #280 — `host_build`, `switch_host_build` (gone with #1895 step 4 PR 3), `background_mode`,
+Measured on a real Tauri instance (#186, when there were 12; the five keeper commands came with #280 — `host_build`, `switch_host_build` (gone with #1895 step 4 PR 3), `background_mode`,
 `set_background_mode`, `quit_and_stop_agents` — and none of those has been measured this way): all 12 answer from the main page, in dev and in a
 `tauri://localhost` debug build. From an app frame holding a leaked invoke key, 60 of 60 calls were
 refused by the permission check and none reached a handler.
@@ -60,7 +58,7 @@ or folder from a link (`security.promptForRemoteFileProtocolHandling`); the hub 
 A worktree session's file links (#1209) name the session: `fs.readFile` and `fs.resolve` with a `sessionId` take that
 session's folder as the root instead of the project's (its worktree, or the project when it has none), and every check
 above runs against that root. The host builds the root from its own record of the session, never from a path the window
-sends, and hands the same string to the containment check and to the read (`ProjectFiles.folderOf`, `dev-services/project-files.ts`). A session of
+sends, and hands the same string to the containment check and to the read (`ProjectFiles.folderOf`, `projects/workspace/project-files.ts`). A session of
 another project is refused, so a project id cannot carry a stranger's folder, and a path outside the worktree is refused
 like one outside the project, the main checkout included. A session's folder is only read, revealed and opened: `trash`
 and `project` with a `sessionId` are refused.
@@ -88,7 +86,7 @@ the window asks the session's host for it (`messages.image`, [protocol.md](../pr
 answer, as before.
 
 Since the file can be anywhere, the project root is not the boundary here. Three checks are, each on its own
-(`dev-services/message-image.ts`, `SessionRecord.messageImage`):
+(`sessions/message-image.ts`, `SessionRecord.messageImage`):
 
 - **Only a path this session's replies wrote.** The host looks for the path in the session's own stored replies
   (`assistant` `text` rows, its subagents' included) and in the reply still streaming. The person's messages, reasoning
@@ -128,17 +126,17 @@ that one descriptor. A refusal comes back as an answer with its reason (not ment
 large, unreadable), shown in the picture's place with the path the reply wrote. When there is a file there, the answer
 carries its resolved path, and the window offers to reveal it in the file manager through the shell's `reveal_path`,
 which still refuses a relative path or one with a link in it. For a session on a linked machine the hub drops that path
-from the answer (`links/routes.ts`) and the window offers no reveal: the file is on the other machine.
+from the answer (its route, `sessions/rpc.ts`) and the window offers no reveal: the file is on the other machine.
 
 Markdown links to local files or folders outside `projectRoot` (or in sessions with no project) follow the same
-boundary (`messages.resolveFile`, `SessionRecord.messageFile`, `dev-services/message-image.ts` `resolveMessageFile`).
+boundary (`messages.resolveFile`, `SessionRecord.messageFile`, `sessions/message-image.ts` `resolveMessageFile`).
 Raster image links (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) preview in-app through `messages.image` (right-click
 reveals); all other local files and folders are resolved by `messages.resolveFile` and handed only to `reveal_path`,
 never to an OS opener that could execute the target. Before touching disk, `messages.resolveFile` verifies that the
 session's own replies named the path (`repliesName`), runs the same on-machine and Windows `walkLinks` + `DRIVE_PATH` +
 `realpath` checks without reading file bytes, strips a trailing `#L…` or `:line` suffix only as a fallback after
 `repliesName` succeeds, refuses filesystem roots (`/` and `C:\`), and refuses linked-machine sessions locally on the hub
-without forwarding (`links/routes.ts` `noRemote`). Local destinations never enter DOM `<a href>` or `<img src>`.
+without forwarding (its `noRemote` route, `sessions/rpc.ts`). Local destinations never enter DOM `<a href>` or `<img src>`.
 
 Limits:
 

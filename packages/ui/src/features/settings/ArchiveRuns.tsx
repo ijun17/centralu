@@ -5,7 +5,7 @@ import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { formatBytes, formatDay, formatDuration } from '../../app/format.js'
 import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 import { Markdown } from '../session/Markdown.jsx'
-import { ReaderItem } from './ArchiveReaderItem.jsx'
+import { ReaderMessages } from './ArchiveReaderItem.jsx'
 import { SettingsCard } from './SettingsLayout.jsx'
 
 /** One app's records, in the order the session archive lists them (most recently kept first) */
@@ -200,15 +200,7 @@ export function ArchiveRunReader({ run, onBack }: { run: TrashedRun; onBack: () 
         </dl>
       )}
       <p className="mt-3 border-t border-line pt-2 text-2xs text-ink-faint">The conversation</p>
-      {more && oldest !== null && (
-        <button type="button" className="mt-2 text-xs text-ink-faint hover:text-ink" onClick={() => page(oldest)} data-testid="trash-reader-older">
-          Load earlier messages
-        </button>
-      )}
-      <ol className="mt-2 space-y-2" data-testid="trash-reader-messages">
-        {items?.length === 0 && <li className="text-sm text-ink-faint">Nothing was said in this run</li>}
-        {items?.map((it, i) => <ReaderItem key={`${it.storedSeq ?? 'x'}-${i}`} item={it} />)}
-      </ol>
+      <ReaderMessages items={items} older={more && oldest !== null ? () => page(oldest) : null} nothing="Nothing was said in this run" />
     </section>
   )
 }

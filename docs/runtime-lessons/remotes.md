@@ -110,9 +110,9 @@ one rename; a managed `serve` leaves `<data>/bin/` alone.
 Guard: `tooling/launcher-serve.test.ts` "runs the version current names on its Node, marked managed, and follows current
 when it moves"; `tooling/launcher-serve.test.ts` "leaves <data>/bin/centralu alone under the managed launcher, and keeps
 it otherwise"; `tooling/launcher-serve.test.ts` "reads current and previous as two plain words, and nothing that could
-leave the install". The installer's side: `host/links/install.test.ts` "replaces current by a rename, never by writing
-into the file the launcher reads"; `host/links/install.test.ts` "moves the old current to previous before current
-changes"; the launcher written once: `host/links/install.test.ts` "keeps current and previous only: a third version
+leave the install". The installer's side: `host/machines/install.test.ts` "replaces current by a rename, never by writing
+into the file the launcher reads"; `host/machines/install.test.ts` "moves the old current to previous before current
+changes"; the launcher written once: `host/machines/install.test.ts` "keeps current and previous only: a third version
 removes the first".
 Platforms: all remotes. *Changed by #462 and phase 3 step 3.*
 
@@ -122,7 +122,7 @@ Rule: install beside, stop, switch, start, check the version that answers, and d
 host is gone; keep `current` and `previous`. The installer (step 3) switches `current` and prunes to current and
 previous only, so the version a running host uses becomes `previous` and stays; a folder that cannot be removed is
 reported in `left`, never fatal.
-Guard: keeping current and previous: `host/links/install.test.ts` "keeps current and previous only: a third version
+Guard: keeping current and previous: `host/machines/install.test.ts` "keeps current and previous only: a third version
 removes the first". Stop before switch, and the Windows refusal itself: **UNGUARDED** (phase 3 step 4, not built).
 Platforms: Windows remotes. *Changed by phase 3 step 3.*
 
@@ -139,11 +139,11 @@ Rule: the Node archive's SHA-256 is the one the release pinned (`remote-runtime.
 tarball's sha512 is the `integrity` the hub read from version metadata whose registry signature it checked (a
 published, unexpired key, over `<name>@<version>:<integrity>`); a mismatch stops before unpacking and leaves at most
 nothing, and what ran before keeps running.
-Guard: `host/links/install.test.ts` "refuses a Node archive whose SHA-256 is not the pinned one, and leaves nothing";
-`host/links/install.test.ts` "refuses a package whose bytes are not what the signed metadata names, and keeps what
+Guard: `host/machines/install.test.ts` "refuses a Node archive whose SHA-256 is not the pinned one, and leaves nothing";
+`host/machines/install.test.ts` "refuses a package whose bytes are not what the signed metadata names, and keeps what
 runs"; `host/links/registry.test.ts` "refuses metadata signed by a key the registry does not publish";
 `host/links/registry.test.ts` "refuses a signature made with a key that has expired". The PowerShell Node step
-(`Get-FileHash`) is checked as text only: `host/links/install.test.ts` "a Windows remote checks the Node zip with
+(`Get-FileHash`) is checked as text only: `host/machines/install.test.ts` "a Windows remote checks the Node zip with
 Get-FileHash and unpacks it with System32 tar.exe".
 Platforms: all remotes; the Windows path is not run in CI.
 
@@ -153,8 +153,8 @@ build of node-pty (remote-hub.md §10.2): installed anyway, the host would die a
 Rule: the preflight refuses glibc below 2.34, musl, an architecture with no package, a missing `tar`, `gzip`,
 downloader or SHA-256 tool, and too little space, each in one sentence, and the hub asks the registry nothing until it
 passes.
-Guard: `host/links/install.test.ts` "refuses, in one sentence each, what the published host cannot run on or the
-install cannot do"; `host/links/install.test.ts` "refuses before downloading anything: an old glibc there, or registry
+Guard: `host/machines/install.test.ts` "refuses, in one sentence each, what the published host cannot run on or the
+install cannot do"; `host/machines/install.test.ts` "refuses before downloading anything: an old glibc there, or registry
 metadata whose signature fails".
 Platforms: Linux and Windows remotes.
 
@@ -162,7 +162,7 @@ Platforms: Linux and Windows remotes.
 Happened: CreateProcess takes 32,767 characters, and a WSL script is base64 inside UTF-16LE base64 (about 5.3
 characters per byte of script).
 Rule: the step-2 `.mjs` travels gzipped; every step's command stays under 30,000 characters in all three shells.
-Guard: `host/links/install.test.ts` "fits one Windows command line in every shell, the installer itself included".
+Guard: `host/machines/install.test.ts` "fits one Windows command line in every shell, the installer itself included".
 Platforms: Windows and WSL remotes.
 
 **RE18. A script on a Windows remote's stdin is read from the stream up to a marker line, and confirmed.**

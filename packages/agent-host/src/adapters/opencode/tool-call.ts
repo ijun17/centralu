@@ -1,4 +1,4 @@
-import { asObj, isObj } from '../../json-value.js'
+import { asObj, isObj } from '../../kernel/json-value.js'
 import type { ToolCallFields } from '../acp/wire.js'
 
 /**

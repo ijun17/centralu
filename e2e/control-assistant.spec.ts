@@ -451,6 +451,7 @@ test('The Assistant is still the Assistant screen when entered via the inbox', a
   await page.keyboard.press('Meta+i')
   await expect(page.getByTestId('inbox')).toBeVisible()
   await page.getByTestId(`inbox-item-${orc}`).click()
+  await page.getByTestId('pane-open-session').click()
 
   // The evidence lane does not drag along — the Assistant has no repository to show
   await expect(page.getByTestId('evidence-panel')).toHaveCount(0)

@@ -1,32 +1,39 @@
+import type { SessionCore } from './session-core.js'
 import { gitBranchMerged } from '../dev-services/git-worktree.js'
-import type { BranchPr } from '../dev-services/git-pr.js'
-import type { DelegationHost } from './delegation-host.js'
-import type { WorktreeHost } from './worktree-sessions.js'
+import type { BranchPr } from '../projects/workspace/port.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
- * What the merge checks reach of the session manager (#428), typed as the manager declares each member. The manager
- * builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What the merge checks reach of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
+ * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
-export type MergeChecksHost = Pick<DelegationHost, 'disposing' | 'emit' | 'meta'> &
-  Pick<WorktreeHost, 'cwdOf' | 'trunkOf'> & {
-    /** The PR status checker (#76, stage 3): the manager's field, which a test swaps out */
-    readonly prLookup: (projectCwd: string, branch: string, signal?: AbortSignal) => Promise<BranchPr | 'unavailable' | null>
-    /** How often a branch's PR is asked about at most: the manager's field, which a test sets to 0 */
-    readonly prPollMs: number
+export type MergeChecksHost = Pick<SessionCore, 'emit' | 'meta' | 'writeSession'> &
+  {
+    /** `HostTenure.disposing`, typed here: host-tenure.ts imports back into this file */
+    readonly disposing: boolean
   }
 
 /**
  * Whether a project's worktree branches have landed on its trunk (#69, #76): by local git, else by the branch's PR
- * where gh is installed, and the checks nobody awaits that a leaving host ends (#368). Moved out of the session
- * manager as it was (#428); what it reaches of the manager is `MergeChecksHost`.
+ * where gh is installed, and the checks nobody awaits that a leaving host ends (#368). What it reaches of the sessions is `MergeChecksHost`.
  */
+type PrLookup = (projectCwd: string, branch: string, signal?: AbortSignal) => Promise<BranchPr | 'unavailable' | null>
+
 export class MergeChecks {
-  constructor(private readonly host: MergeChecksHost) {}
+  constructor(
+    private readonly host: MergeChecksHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
+
+  /** The PR status checker: the projects' (`branchPr`) unless a test sets one, as gh is a network call a test cannot measure */
+  prLookup: PrLookup | null = null
+  /** How often a branch's PR is asked about at most; a test sets it to 0 */
+  prPollMs = 120_000
 
   /**
    * **The merge checks nobody awaits, so `disposeAll` can end them** (#368). Started at startup and on every project refresh,
-   * each runs git, and gh where it is installed, in the project's folder. They must not outlive the manager: a test that
-   * disposes a manager and removes its temporary project right away would meet a gh still running in that folder, which Windows
+   * each runs git, and gh where it is installed, in the project's folder. They must not outlive the sessions module: a test that
+   * disposes the sessions module and removes its temporary project right away would meet a gh still running in that folder, which Windows
    * refuses to remove (EPERM on windows-2022, #368). `disposeAll` aborts the checks and waits for them: an aborted
    * `gitBranchPr` ends gh with the processes it started and returns once gh has exited, and a check stops at its next session
    * once it has begun, so what is left to wait for is at most one git read (its own 10 s limit). A `prLookup` swapped in by a
@@ -58,11 +65,11 @@ export class MergeChecks {
    * a one-way flag means no event storm either.
    */
   async refreshMergedWorktrees(projectId: string): Promise<void> {
-    const cwd = this.host.cwdOf(projectId)
+    const cwd = this.modules().projects.registry.cwdOf(projectId)
     // If a trunk has been set, use it as the baseline (#76). If not, HEAD — this is the case for
     // worktrees created before a manager existed, and the baseline at that time is exactly what it meant back
     // then
-    const trunk = this.host.trunkOf(projectId) ?? 'HEAD'
+    const trunk = this.modules().projects.registry.trunkOf(projectId) ?? 'HEAD'
     // Over a copy: the loop waits on git and gh, and a reorder meanwhile refills the sessions in place (#1143)
     for (const m of [...this.host.meta.values()]) {
       if (this.host.disposing) return
@@ -81,9 +88,9 @@ export class MergeChecks {
       if (!merged && this.ghAvailable && !this.host.disposing) {
         const now = Date.now()
         // Not for a session deleted during the git check above: its entry would outlive it (#392)
-        if (this.host.meta.get(m.id) === m && now - (this.prCheckedAt.get(m.id) ?? 0) >= this.host.prPollMs) {
+        if (this.host.meta.get(m.id) === m && now - (this.prCheckedAt.get(m.id) ?? 0) >= this.prPollMs) {
           this.prCheckedAt.set(m.id, now)
-          const pr = await this.host.prLookup(cwd, m.worktree.branch, this.mergeChecksStop.signal).catch(() => null)
+          const pr = await (this.prLookup ?? this.modules().projects.branchPr)(cwd, m.worktree.branch, this.mergeChecksStop.signal).catch(() => null)
           if (pr === 'unavailable') {
             this.ghAvailable = false
             // Logs it once, at the end — without this, "why is the PR chip never showing up" becomes a
@@ -94,7 +101,7 @@ export class MergeChecks {
             const chip = { number: pr.number, state: pr.state, url: pr.url }
             // Never written if it was deleted while this was waiting (#163) — it would resurrect an id-less row in meta
             if (this.host.meta.get(m.id) === m && JSON.stringify(chip) !== JSON.stringify(m.worktreePr)) {
-              m.worktreePr = chip
+              this.host.writeSession(m, { worktreePr: chip })
               this.host.emit({ type: 'worktree_pr', sessionId: m.id, pr: chip })
             }
           }
@@ -109,7 +116,7 @@ export class MergeChecks {
       if (!merged || this.host.meta.get(m.id) !== m) continue
       // A merged branch is never asked about again (the sweep skips it), so its TTL entry has no reader
       this.prCheckedAt.delete(m.id)
-      m.worktreeMerged = true
+      this.host.writeSession(m, { worktreeMerged: true })
       this.host.emit({ type: 'worktree_merged', sessionId: m.id })
       console.error(`[worktree] branch merged into trunk: ${m.worktree.branch} (${m.id.slice(0, 8)})`)
     }

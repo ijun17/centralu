@@ -1,4 +1,5 @@
 import type { AgentLook, StoredMessage } from '@cc/protocol'
+import type { HandoffRefused } from '../adapters/contract.js'
 import type { RetryLaterReason } from '../adapters/overloaded.js'
 import type { ForkFact } from '../dev-services/git-worktree.js'
 // The sessions module's notes and notices that are no tool's answer, as facts the MCP module words (design §10, `SESSION_TEXTS`)
@@ -18,16 +19,13 @@ export type MovedChild = {
 export type MovedState = 'question' | 'approval' | 'working' | 'finished' | 'attached' | 'notAttached' | 'unread' | 'awaiting'
 
 /** The Assistant's handoff of the original (#694) */
-export type HandedOffBy = { by: string; tool: string; successorId: string; mode: 'record' | 'agent' }
+export type HandedOffBy = { by: string; tool: string; successorId: string }
 
 /** What the new session can do with a moved piece */
 export type MovedCan = 'read' | 'stop' | 'none' | 'callApp' | 'reachApp' | 'answer'
 
 /** `count` lines of one side a read did not show; `seq`: where the read that goes on starts */
 export type ReadStopped = { budget: number; count: number; side: 'older' | 'newer'; seq: number; viaHub: boolean }
-
-/** A worktree child whose background work still runs, by the work's names */
-export type WorkRunning = { name: string; sessionId: string; all: string; stoppable: string | null; other: string | null }
 
 /** Where a worktree started (W20 Note): the trunk as found (`ForkFact`), or a branch asked for; `why` null: the repository has no remote */
 export type ForkNote =
@@ -47,9 +45,6 @@ export type WakeRefused =
   | { why: 'noAdapter' | 'noResume'; tool: string }
   | { why: 'lostId' | 'noProject' | 'deleted' | 'switched' | 'quitting' }
   | { why: 'held'; by: string }
-
-/** Why a session's conversation was not forked (session-processes.ts) */
-export type ForkRefused = { why: 'noConversation' | 'changed' } | { why: 'cannotFork'; tool: string }
 
 /** The source of a message an app sent (M4 B-1, B-4, D-1) — the name comes from its manifest */
 export type AppMessageSource = { appId: string; projectId: string | null; name: string }
@@ -92,6 +87,10 @@ export type HandoffRecordFacts = {
 }
 
 export type SessionTexts = {
+  /** Why a handoff was refused: the window's handoff error and the Assistant's handoff_session answer */
+  handoffRefused(r: HandoffRefused): string
+  /** The line a new session shows when its worktree was set up only in part; `problems` from `createWorktree` */
+  worktreeSetupNotice(problems: readonly string[]): string
   lineShown(start: number, end: number, total: number): string
   readStopped(fact: ReadStopped): string
   /** For a linked machine from before the budget, whose lines carry no seq */
@@ -104,7 +103,6 @@ export type SessionTexts = {
   /** What the Assistant reads in place of another session's message */
   sessionMessage(from: { sessionId: string; name: string }): string
   rootApps: string
-  workRunning(fact: WorkRunning): string
   forkNote(fact: ForkNote): string
   /** Added to a "not a session" refusal, with its leading space */
   staleId(fact: StaleId): string
@@ -115,7 +113,6 @@ export type SessionTexts = {
   /** The line added to the turn's error */
   retryEnded(fact: RetryEnded): string
   wakeRefused(fact: WakeRefused): string
-  forkRefused(fact: ForkRefused): string
   /** The handoff record (#78), with no model */
   handoffRecord(fact: HandoffRecordFacts): string
   /** The record's table of parts after `by` lines were put above it */

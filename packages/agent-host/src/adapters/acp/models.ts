@@ -1,6 +1,6 @@
 import { errorMessage, ModelOption } from '@cc/protocol'
 import { z } from 'zod'
-import { asObj, tryParseJson } from '../../json-value.js'
+import { asObj, tryParseJson } from '../../kernel/json-value.js'
 import { NO_SESSION_FOR_MODELS } from '../contract.js'
 import { realOs } from '../../os/real.js'
 import { writeFileWholeAsync } from '../../os/write-file-whole.js'

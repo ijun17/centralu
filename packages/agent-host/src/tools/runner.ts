@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { ToolOutput } from '../apps/contract.js'
+import type { ServedTool as AnyServedTool, ToolOutput } from '../adapters/contract/tool-contract.js'
 import { ACTION_ARGS, argsObject, toolDescription, inputJsonSchema, inputShape, runAction, type ToolSpec } from './action-tool.js'
 import { APP_TOOL } from './app-tool.js'
 import { CENTRALU_DESCRIPTION, runCentralu } from './centralu-tool.js'
@@ -15,8 +15,7 @@ import { SESSIONS_TOOL } from './sessions-tool.js'
 
 const SPECS: Record<Exclude<CentraluToolName, 'centralu'>, ToolSpec<ToolContext>> = { mail: MAIL_TOOL, sessions: SESSIONS_TOOL, app: APP_TOOL }
 
-/** One tool as a path serves it: the zod shape for Claude's in-process server, the JSON schema for the bridge */
-export type ServedTool = { name: CentraluToolName; description: string; shape: z.ZodRawShape; inputSchema: Record<string, unknown> }
+export type ServedTool = AnyServedTool & { name: CentraluToolName }
 
 const CENTRALU_SHAPE = { action: z.string(), args: ACTION_ARGS }
 

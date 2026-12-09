@@ -64,7 +64,6 @@ import { processActions } from './sessions/process.js'
 import { answerActions } from './sessions/answers.js'
 export { inFlightKey } from './sessions/answers.js'
 import { handoffActions } from './sessions/handoff.js'
-export { handoffBlockedBy, handoffPrompt } from './sessions/handoff.js'
 import { sendActions } from './sessions/send.js'
 export { composerTarget, droppedQuestionsText } from './sessions/send.js'
 import { focusActions } from './sessions/focus.js'
@@ -179,7 +178,6 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     themeFiles: [] as ThemeFileEntry[],
     // What the last run showed stands in for a custom theme whose file is broken when the window starts (`cachedThemeFiles`)
     lastGoodThemes: cachedThemeFiles(),
-    projectConsentsVersion: 0,
     skillProposals: [] as { name: string; content: string; why?: string; at?: number }[],
     history: {},
     subagentSteps: {},
@@ -196,9 +194,6 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     inlineViews: {} as Record<string, Record<string, InlineView>>,
     inlineFramesVersion: 0,
     gridPanels: [] as GridPanel[],
-    builderPaneSessionId: null,
-    builderPaneFor: null as string | null,
-    runsPanelFor: null as string | null,
     assistantId: null as string | null,
     assistantWaking: false,
     assistantTool: null as ToolName | null,
@@ -230,7 +225,6 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     composerFocusFor: null as string | null,
     usageOpen: false,
     settingsOpen: false,
-    importDialog: null as { source: string; fromLink: boolean; at: number } | null,
     update: null,
     hostRequests: [],
     hostRequestsHeard: 0,
@@ -238,6 +232,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     toolSetups: {},
     mail: null,
     mailOpen: null,
+    replyDrafts: {},
     sleepPolicy: null,
     machines: {} as Record<string, MachineInfo>,
     machineAgentVersions: {} as Record<string, AgentVersions>,

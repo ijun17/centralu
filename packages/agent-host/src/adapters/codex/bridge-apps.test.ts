@@ -5,22 +5,21 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { PROTOCOL_VERSION, type AdapterCapabilities, type SessionInfo, type ToolName } from '@cc/protocol'
-import { storeRunLedger } from '../../app-run-ledger.js'
-import { ExternalApps } from '../../apps/external/runtime.js'
+import { storeRunLedger, ExternalApps } from '../../apps/apps.test-helpers.js'
 import { PROJECT_APPS, plantApp, until } from '../../apps/external/test-helpers.js'
 import { Store } from '../../dev-services/store.js'
-import { createRpcHandler } from '../../rpc.js'
-import { HostSessionManager } from '../../host-session-manager.js'
-import { FIXTURE_APP } from '../../sessions/session-apps.test-helpers.js'
+import { METHOD_RIGHTS, createRpcHandler } from '../../rpc.js'
+import { testHost, type TestHost } from '../../test-host.js'
+import { FIXTURE_APP } from '../../apps/session-apps.test-helpers.js'
 import { HostServer } from '../../transport/server.js'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../contract.js'
-import { bridgeAddress } from '../../keeper-control.js'
+import { bridgeAddress } from '../../transport/keeper-control.js'
 import { bridgeToken } from '../../transport/bridge-token.js'
 import { bridgePath } from '../bridge-path.js'
 
 /**
  * Tests the stdio bridge Codex and ACP agents reach Centralu through, **as a whole bridge**, for apps (#2231) — a real bridge
- * process, a real host WS server, a real manager, runtime and app. In Codex's spot, the test itself stands in and speaks MCP
+ * process, a real host WS server, a real host, runtime and app. In Codex's spot, the test itself stands in and speaks MCP
  * over stdio.
  *
  * Why Codex itself is not used: what is checked is what happens once Codex starts this bridge and sends tools/list and
@@ -60,12 +59,12 @@ class NullAdapter implements AgentAdapter {
 }
 
 const TOKEN = 'bridge-test-token-0123'
-/** What the manager handed the adapter to start each session's bridge with */
+/** What the sessions module handed the adapter to start each session's bridge with */
 const handedBridge = new Map<string, { url: string; token: string }>()
 let root = ''
 let store: Store
 let rt: ExternalApps
-let mgr: HostSessionManager
+let mgr: TestHost
 let server: HostServer
 let port = 0
 /** The host's RPC handler, called directly: what the person's own app can do */
@@ -119,12 +118,12 @@ beforeEach(async () => {
   // `opencode` stands for an ACP agent, which reaches Centralu's tools through the same bridge (#2231)
   const adapters = new Map<ToolName, AgentAdapter>([['codex', new NullAdapter()], ['opencode', new NullAdapter('opencode')]])
   // The host's own wiring (main.ts): each session's bridge gets its own credential, not TOKEN
-  mgr = new HostSessionManager(store, adapters, () => {}, (sessionId) => bridgeAddress(undefined, port, TOKEN, sessionId))
+  mgr = testHost(store, adapters, () => {}, (sessionId) => bridgeAddress(undefined, port, TOKEN, sessionId))
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], runs: storeRunLedger(store) })
-  mgr.apps.useExternalApps(rt)
+  mgr.apps.attachRuntime(rt)
   const rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   call = (m, p) => rpc(m as never, p)
-  server = new HostServer({ port: 0, token: TOKEN, onRpc: (m, p) => rpc(m as never, p) })
+  server = new HostServer({ rights: METHOD_RIGHTS, port: 0, token: TOKEN, onRpc: (m, p) => rpc(m as never, p) })
   port = await server.listen()
   projectId = ((await rpc('projects.add', { path: proj })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
@@ -141,7 +140,7 @@ afterEach(async () => {
 })
 
 const worker = async (permissionPreset: 'ask' | 'auto' = 'ask', tool: ToolName = 'codex') =>
-  (await mgr.createSession({ projectId, cwd: root, tool, permissionPreset })) as SessionInfo
+  (await mgr.starts.createSession({ projectId, cwd: root, tool, permissionPreset })) as SessionInfo
 
 /** An `app` call as Codex sends it through the bridge */
 const appCall = (app: string, tool: string, input: Record<string, unknown> = {}) => ({ name: 'app', arguments: { action: 'call', args: { app, tool, input } } })
@@ -199,7 +198,7 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     await request('initialize', {})
     expect((await request('tools/call', appCall('notes', 'peek'))).result).toMatchObject({ isError: false })
     const pending = request('tools/call', appCall('notes', 'poke', { to: 4 }))
-    const card = await until(() => mgr.listSessions().find((x) => x.id === s.id)?.pendingApproval, (c) => c !== undefined && c !== null, 10_000)
+    const card = await until(() => mgr.table.listSessions().find((x) => x.id === s.id)?.pendingApproval, (c) => c !== undefined && c !== null, 10_000)
     expect(card!.detail).toMatchObject({ kind: 'other', raw: expect.stringContaining('notes: poke {"to":4}'), about: 'app_call' })
     expect(rt.runs({ projectId, appId: 'notes' }).map((r) => r.tool)).toEqual(['peek'])
     await call('agents.respondApproval', { sessionId: s.id, requestId: card!.requestId, decision: 'allow' })
@@ -217,7 +216,7 @@ describe('the bridge — an ACP agent reaches apps through the same host gate an
     const { request } = bridge(s.id)
     await request('initialize', {})
     const denied = request('tools/call', appCall('notes', 'poke', { to: 6 }))
-    const card = await until(() => mgr.listSessions().find((x) => x.id === s.id)?.pendingApproval, (c) => c !== undefined && c !== null, 10_000)
+    const card = await until(() => mgr.table.listSessions().find((x) => x.id === s.id)?.pendingApproval, (c) => c !== undefined && c !== null, 10_000)
     await call('agents.respondApproval', { sessionId: s.id, requestId: card!.requestId, decision: 'deny' })
     expect((await denied).result).toMatchObject({ isError: true })
     expect(JSON.stringify((await denied).result)).toContain('The person denied this call. Nothing ran.')

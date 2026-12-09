@@ -6,11 +6,16 @@ import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'rea
  * `readout` among figures. `surface`: the floor, a step below its dialog; `raised` on a panel that is the floor already
  * (a run's log); `side` for the sidebar's ground. `className` is placement only, as with Button.
  */
+export const TEXT_INPUT_SIZES = ['xs', 'sm', 'md'] as const
+export const TEXT_INPUT_TEXTS = ['xs', 'sm'] as const
+export const TEXT_INPUT_FONTS = ['body', 'mono', 'readout'] as const
+export const TEXT_INPUT_SURFACES = ['floor', 'raised', 'side'] as const
+
 export type TextInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & {
-  size?: 'xs' | 'sm' | 'md'
-  text?: 'xs' | 'sm'
-  font?: 'body' | 'mono' | 'readout'
-  surface?: 'floor' | 'raised' | 'side'
+  size?: (typeof TEXT_INPUT_SIZES)[number]
+  text?: (typeof TEXT_INPUT_TEXTS)[number]
+  font?: (typeof TEXT_INPUT_FONTS)[number]
+  surface?: (typeof TEXT_INPUT_SURFACES)[number]
   invalid?: boolean
 }
 
@@ -25,7 +30,7 @@ export function textInputClass({
   invalid = false,
 }: Pick<TextInputProps, 'size' | 'text' | 'font' | 'surface' | 'invalid'> = {}): string {
   return [
-    'rounded-md border text-ink placeholder:text-ink-faint focus:outline-none',
+    'rounded-md border text-ink placeholder:text-ink-faint focus:outline-none disabled:opacity-50',
     invalid ? 'border-danger' : 'border-line focus:border-line-strong',
     surface === 'raised' ? 'bg-surface-raised' : surface === 'side' ? 'bg-surface-side' : 'bg-surface-floor',
     PAD[size],

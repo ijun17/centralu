@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gitArgv, gitFilterListings, runGit } from './git-exec.js'
+import { cloneEnv, runGit } from './git-exec.js'
 import { __forgetPrograms } from '../tool-launch.js'
 
 // That no other file starts git itself is the lint rule `guard/git-start` (tooling/eslint-guards.js, #1606)
@@ -48,56 +48,6 @@ describe('git output written directly to a file', () => {
   })
 })
 
-describe('one listing of the filter drivers for one operation (#368)', () => {
-  it('keeps a listing per folder: a superproject and a module inside it each get their own drivers', async () => {
-    const repo = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-git-filters-')))
-    const module = join(repo, 'module')
-    try {
-      await runGit(repo, ['init', '-q'])
-      await runGit(repo, ['config', 'filter.outer.clean', 'outer-clean'])
-      mkdirSync(module)
-      // A module checked out inside its superproject has a repository and a configuration of its own
-      await runGit(module, ['init', '-q'])
-      await runGit(module, ['config', 'filter.inner.clean', 'inner-clean'])
-      const shared = gitFilterListings()
-      const outer = await gitArgv(repo, ['status'], false, shared)
-      const inner = await gitArgv(module, ['status'], false, shared)
-      expect(outer).toContain('filter.outer.clean=')
-      expect(outer).not.toContain('filter.inner.clean=')
-      expect(inner).toContain('filter.inner.clean=')
-      expect(inner).not.toContain('filter.outer.clean=')
-      expect([...shared.keys()]).toEqual([repo, module])
-    } finally {
-      rmSync(repo, { recursive: true, force: true })
-    }
-  })
-
-  it('lists once for the calls that share it, and lists again after a listing that failed', async () => {
-    const repo = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-git-filters-')))
-    try {
-      await runGit(repo, ['init', '-q'])
-      await runGit(repo, ['config', 'filter.planted.clean', 'planted-clean'])
-      const config = join(repo, '.git', 'config')
-      const good = readFileSync(config, 'utf8')
-      const shared = gitFilterListings()
-      expect(await gitArgv(repo, ['status'], false, shared)).toContain('filter.planted.clean=')
-      // A driver added later is not seen by calls that share the earlier listing; a new operation sees it
-      await runGit(repo, ['config', 'filter.later.clean', 'later-clean'])
-      expect(await gitArgv(repo, ['ls-files'], false, shared)).not.toContain('filter.later.clean=')
-      expect(await gitArgv(repo, ['ls-files'], false, gitFilterListings())).toContain('filter.later.clean=')
-      expect(await gitArgv(repo, ['ls-files'])).toContain('filter.later.clean=')
-      // A configuration git cannot read fails the listing, and that failure is not kept for the next call
-      const failing = gitFilterListings()
-      writeFileSync(config, '[broken')
-      await expect(gitArgv(repo, ['status'], false, failing)).rejects.toThrow()
-      writeFileSync(config, good)
-      expect(await gitArgv(repo, ['status'], false, failing)).toContain('filter.planted.clean=')
-    } finally {
-      rmSync(repo, { recursive: true, force: true })
-    }
-  })
-})
-
 /*
  * #838: with git not on PATH at all, the bare name was spawned, and Windows looks a bare name up in the child's working
  * folder first: every git call runs in the project, so a git.exe committed to it ran on the first status read, before
@@ -127,5 +77,29 @@ describe.skipIf(process.platform !== 'win32')('git that is not installed', () =>
     vi.stubEnv('NoDefaultCurrentDirectoryInExePath', undefined)
     __forgetPrograms()
     await expect(runGit(project, ['status'])).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+})
+
+/**
+ * The parts of a clone (#515) that a local test server cannot show: a clone run with no terminal fails the same with or
+ * without the prompt settings, so what keeps it from asking, on a machine where something could answer, is pinned
+ * here. The end-to-end clone is `sessions/clone-project.test.ts`.
+ */
+describe('a clone asks nobody', () => {
+  it('turns off git\'s prompt, every askpass helper and Git Credential Manager\'s window, and ssh\'s questions', () => {
+    expect(cloneEnv({})).toEqual({
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_ASKPASS: '',
+      SSH_ASKPASS: '',
+      SSH_ASKPASS_REQUIRE: 'never',
+      GCM_INTERACTIVE: 'never',
+      GIT_SSH_COMMAND: 'ssh -o BatchMode=yes',
+    })
+  })
+
+  it("leaves the person's own ssh command alone", () => {
+    expect(cloneEnv({ GIT_SSH_COMMAND: 'ssh -i ~/.ssh/work' })).not.toHaveProperty('GIT_SSH_COMMAND')
+    expect(cloneEnv({ GIT_SSH: 'plink' })).not.toHaveProperty('GIT_SSH_COMMAND')
+    expect(cloneEnv({}, true)).not.toHaveProperty('GIT_SSH_COMMAND')
   })
 })

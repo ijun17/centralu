@@ -1,38 +1,32 @@
+import type { RunningConfig, SessionCore } from './session-core.js'
 import { unfitError } from './tool-fit.js'
+import type { RestartPolicy } from './restart-policy.js'
+import type { SessionRecord } from './session-record.js'
 import { randomUUID } from 'node:crypto'
 import type { CreateSessionParams, SessionInfo, ToolName } from '@cc/protocol'
-import { autoCompactPlan } from './auto-compact.js'
-import { autoCompactOf, launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage } from '@cc/protocol'
+import type { SessionContext } from './context/port.js'
+import { launchRefusal, sessionLiveDefaults, isAssistantKind, errorMessage, presetFromHub, HANDOFF_FROM_ELSEWHERE } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionApps, SessionHandle } from '../adapters/contract.js'
-import type { AppRef } from '../apps/external/runtime.js'
 import type { Worktree } from '../dev-services/git-worktree.js'
-import { writeHandoffNoteSync } from '../dev-services/handoff-notes.js'
-import { rpcError } from '../rpc-error.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { leftText, startFailedOf, type StartFailed } from './start-facts.js'
 import { levelAtStart } from './levels.js'
-import { presetFromHub, recordStartingHub, startedFromHubKey, type StartingHub } from './hub-preset.js'
-import { adoptOpenedSettings } from './opened-settings.js'
-import type { AppSessions } from './app-sessions.js'
-import type { CardRests } from './card-rest.js'
-import type { DelegationHost } from './delegation-host.js'
-import type { HandedOffBy, WakeRefused } from './session-texts.js'
+import { recordStartingHub, startedFromHubKey } from '../links/starting-hub.js'
+import type { HostCardsHost, SessionCards } from './cards/index.js'
+import type { HandedOffBy, WakeRefused, SessionTexts } from './session-texts.js'
 import { truncate, type ExternalConversations } from './external-conversations.js'
-import type { HandoffChildren } from './handoff-children.js'
-import type { HandoffNotes } from './handoff-notes.js'
-import type { HostCardsHost } from './host-cards.js'
+import type { SessionHandoff } from './handoff/index.js'
 import type { LaunchRecords, LaunchRecordsHost } from './launch-records.js'
-import type { ProjectRegistry } from './project-registry.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { AgentTools } from './ports.js'
-import type { SessionTrashHost } from './session-trash.js'
 import type { ToolQueries } from './tool-queries.js'
 import { codeIntelligenceKey, codeIntelligenceOff } from './session-facts.js'
 import { withTimeout } from '../timing.js'
-import { worktreeSetupNotice, type ForkBase, type WorktreeSessions } from './worktree-sessions.js'
-import type { ApprovalRules } from './approval-rules.js'
-import { NO_AGENT_ADAPTER, quittingNow } from '../tool-answers.js'
+import type { ForkBase, SessionWorktree } from './worktree/index.js'
+import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
  * Where the marker "conversation up to here belongs to the old tool" is stored.
@@ -67,52 +61,64 @@ function externalMissingReason(label: string, cwd: string): string {
 }
 
 /**
- * What starting a session's process reaches of the session manager (#428), typed as the manager declares each member.
- * The manager builds it with getters for its fields (`SessionManager.parts`), so each is read when used, never kept.
+ * What starting a session's process reaches of the sessions (#428), typed as the sessions wire declares each member.
+ * The sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
-export type SessionStartsHost = Pick<DelegationHost, 'adapters' | 'children' | 'cwdFor' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'running' | 'sessionTexts' | 'store' | 'roleOf' | 'uiPreferences'> &
-  Pick<SessionRecordHost, 'cacheLedger' | 'modelWindows'> &
-  Pick<SessionTrashHost, 'record' | 'restartPolicy'> &
+export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles' | 'meta' | 'onEvent' | 'putHandle' | 'putSession' | 'store' | 'writeSession'> &
+  {
+    /** `SessionProcesses.running`, typed here: session-processes.ts imports back into this file */
+    readonly running: Map<string, RunningConfig>
+  } &
+  {
+    cwdFor: (m: SessionInfo) => string
+    readonly sessionTexts: SessionTexts
+  } &
+  Pick<SessionRecordHost, 'modelWindows'> &
+  { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'lettingGo'> &
   Pick<HostCardsHost, 'settleState'> &
-  Pick<LaunchRecordsHost, 'settingFilesFor'> &
-  Pick<ProjectRegistry, 'projectRow' | 'trustGate'> & {
-    readonly appSessions: AppSessions
+  Pick<LaunchRecordsHost, 'settingFilesFor'> & {
+    readonly context: Pick<SessionContext, 'ceilingOf'>
     readonly apps: SessionAppWiring
-    readonly cardRests: CardRests
+    readonly cardRests: SessionCards['cardRests']
     /** The host's address and one session's bridge credential, once the host listens */
     readonly endpoint: ((sessionId: string) => { url: string; token: string } | null) | undefined
     readonly externals: ExternalConversations
     /** The event sink handed to an adapter, carrying which handle sent each event (#157) */
     handleSink: () => { sink: EventSink; own: (h: SessionHandle) => void }
-    readonly handoffChildren: HandoffChildren
-    readonly handoffNotes: HandoffNotes
+    readonly handoffChildren: SessionHandoff['handoffChildren']
+    readonly handoffNotes: SessionHandoff['handoffNotes']
+    /** `SessionHandoff.writeNote` */
+    writeHandoffNote: SessionHandoff['writeNote']
     readonly launches: LaunchRecords
     /** Session waiting for a wake to finish so it can be deleted or switched -> the reason (#163) */
     readonly leaving: Map<string, WakeRefused>
     listCommands: ToolQueries['listCommands']
     /** A session's row that is not being removed, or `session_not_found` */
-    openSession: (sessionId: string) => SessionInfo
+    openSession: (sessionId: string) => Readonly<SessionInfo>
     /** The Assistant's memory handoff for a new process */
     assistantMemory: (sessionId: string) => string
     /** The remembered approval rules for a session's process */
-    readonly approvalRules: Pick<ApprovalRules, 'rulesFor'>
+    readonly approvalRules: Pick<SessionCards['approvalRules'], 'rulesFor'>
     /** The Assistant's approved skills, as its role text names them (#71) */
     assistantSkills: () => readonly { name: string; content: string }[]
     toolLabel: (tool: ToolName) => string
     readonly tools: AgentTools
     /** The installed version of a tool as last read (#297), or null */
-    readonly versionHint: ((tool: ToolName) => string | null) | null
-    readonly worktrees: WorktreeSessions
+    versionHint: (tool: ToolName) => string | null
+    readonly worktrees: Pick<SessionWorktree['worktrees'], 'createWorktree' | 'discardNewWorktree'>
   }
 
 /**
  * A session's process brought up: a new session (`createSession`), or a wake of a stored one (`doResumeSession`), with
- * the options both launch with and the keeper as their process source. Moved out of the session manager as it was
- * (#428); what it reaches of the manager is `SessionStartsHost`.
+ * the options both launch with and the keeper as their process source.
+ * What it reaches of the sessions is `SessionStartsHost`.
  */
 export class SessionStarts {
-  constructor(private readonly host: SessionStartsHost) {}
+  constructor(
+    private readonly host: SessionStartsHost,
+    private readonly modules: () => Pick<SessionsModules, 'preferences' | 'projects' | 'usage'>,
+  ) {}
 
   /**
    * No session of any tool starts in a project the person has not trusted (#2643): the refusal, read at each start and
@@ -120,7 +126,7 @@ export class SessionStarts {
    * project (the Assistant, a user-folder app's) is not gated
    */
   untrusted(projectId: string | null): string | null {
-    return projectId === null ? null : this.host.trustGate(null, projectId, 'starting sessions')
+    return projectId === null ? null : this.modules().projects.registry.trustGate(null, projectId, 'starting sessions')
   }
 
   /**
@@ -160,19 +166,11 @@ export class SessionStarts {
        * start that moves the project's default tool, and the start of a session the person made, which is starred. Not in the RPC contract: the host sets it from the connection
        */
       personsPick?: true
-      /** The app that created this session (#81). Filled by the host's own paths for an app (builder, `run_agent`),
+      /** The app that created this session (#81). Filled by the host's own path for an app (`run_agent`),
        * never by the app itself */
       appId?: string | null
-      /**
-       * This session is that app's **builder session** (M4 C-2) — filled only by `createAppBuilder`.
-       * Written **before** the adapter is launched: the app to attach and the tool bundle (C-3) see
-       * this relationship the moment they launch it.
-       */
-      builderOf?: AppRef
       /** The same-project session that started this agent (#561). */
       askedBy?: string
-      /** The session whose conversation this one is a copy of (#677, a fork of a busy session) */
-      forkedFrom?: string
       /** start_agent's choice of code intelligence for its child (#686); absent: a child starts without it */
       lsp?: boolean
       /** What the new worktree's setup could not do (#841 item 3), for a caller that tells the agent; the person gets a notice */
@@ -183,7 +181,7 @@ export class SessionStarts {
        * The hub whose connection asked for this session with `fromHub` (#2067): the session's mail to `parent` goes to that hub
        * and no other. Not in the RPC contract: the host sets it from the connection the call came in on (`LinkedHubs.on`)
        */
-      startedByHub?: StartingHub
+      startedByHub?: Parameters<typeof recordStartingHub>[2]
     },
   ): Promise<SessionInfo> {
     /*
@@ -193,7 +191,7 @@ export class SessionStarts {
      */
     const original = params.handoff?.fromSessionId
     if (original && (!params.projectId || this.host.meta.get(original)?.projectId !== params.projectId)) {
-      throw rpcError('A handoff comes from a live session of the same project')
+      throw rpcError(HANDOFF_FROM_ELSEWHERE)
     }
     // A handoff's heir stands where its original stood (levels.ts): under the original's parent, when that is still here, at its level
     const from = original ? this.host.meta.get(original) : undefined
@@ -213,7 +211,7 @@ export class SessionStarts {
 
     const id = randomUUID()
     // Started from a linked computer (#1273): `auto` there only as this computer's switch allows, read at this start
-    const permissionPreset = presetFromHub(params, this.host.uiPreferences())
+    const permissionPreset = presetFromHub(params, this.modules().preferences.store.uiPreferences())
 
     /*
      * Worktree session (FR-2 option). Created **before the adapter is launched** — it has to be
@@ -272,11 +270,10 @@ export class SessionStarts {
        * was none (#69); that role was folded into ordinary sessions (#561 part 3).
        */
       parentSessionId: worktree && params.askedBy ? params.askedBy : null,
-      ...(params.forkedFrom ? { forkedFrom: params.forkedFrom } : {}),
       ...(params.fromHub ? { startedFromHub: true } : {}),
       ...sessionLiveDefaults(),
       // Started from what is installed now, until the process says (#297)
-      agentVersion: this.host.versionHint?.(params.tool) ?? null,
+      agentVersion: this.host.versionHint(params.tool),
     }
     // Fixed now and never after (levels.ts); a session the person makes in their window is starred, and a handoff's heir has its
     // original's star (owner 12-05 Q3); the Assistant never is
@@ -295,13 +292,10 @@ export class SessionStarts {
     let handle: SessionHandle
     let apps: SessionApps | undefined
     let noCodeIntelligence = false
-    // The apps of a handoff's original that the successor was not given (an "Allow once" answer), for its note
-    let leftBehind: string[] = []
     this.host.record.unborn.set(id, [])
     // Everything from here until the session is saved is inside the cleanup below: a throw before the adapter starts
     // left the new worktree with no session pointing at it (#774)
     try {
-      if (params.builderOf) this.host.appSessions.setBuilder(params.builderOf, id)
       // External apps (M4 A-5) — a worker gets these too. If the handle never comes up, the catch below closes
       // it
       const role = this.host.tools.roleOfRow(info)
@@ -310,18 +304,16 @@ export class SessionStarts {
        * fixes them when it starts (the app server's reload takes no servers of ours, so a later one would not reach it), and Claude reads them
        * as it loads. What an app is allowed to see of this session (its role, its preset) is read from the host's record of sessions,
        * which does not have this one yet, so `starting` gives the checks those two until the row is saved. A copy, not a move, as the original
-       * keeps what it can still use; they leave with it when it is deleted. An "Allow once" answer is the original's only, unless the original goes
+       * keeps what it can still use; they leave with it when it is deleted
        */
       this.host.apps.starting.set(id, { permissionPreset, role })
-      if (params.handoff?.fromSessionId) leftBehind = this.host.apps.appAccess?.carry(params.handoff.fromSessionId, id, !!params.handoff.removesOriginal) ?? []
+      if (params.handoff?.fromSessionId) this.host.apps.appAccess?.carry(params.handoff.fromSessionId, id)
       apps = this.host.apps.appsFor(info)
       // Code intelligence (#686): decided once, here, from what the session is, and recorded below for every wake
       noCodeIntelligence = codeIntelligenceOff({
         kind: info.kind,
         appId: info.appId ?? null,
-        builder: !!params.builderOf,
         askedBy: info.askedBy ?? null,
-        forkedFrom: info.forkedFrom ?? null,
         ...(params.lsp !== undefined ? { lsp: params.lsp } : {}),
       })
       const from = this.host.handleSink()
@@ -353,8 +345,6 @@ export class SessionStarts {
       this.host.record.unborn.delete(id)
       this.host.modelWindows.forget(id)
       apps?.close()
-      // A session that never came up is not a builder session — clear the slot the app points at
-      if (params.builderOf) this.host.appSessions.setBuilder(params.builderOf, null, id)
       // If the adapter fails, nobody will ever use the worktree just created — do not leave an
       // orphaned directory behind. (A session that fails here is never even saved, so there is no
       // way to recover it later if it is not cleaned up now.)
@@ -378,8 +368,8 @@ export class SessionStarts {
     }
 
     // An imported conversation keeps the model it was started with: the record follows what runs (#1369), before it is saved
-    adoptOpenedSettings(handle, info, { model: info.model, effort: info.effort }, !!params.resumeExternalId)
-    this.host.meta.set(id, info)
+    Object.assign(info, this.modules().preferences.adoptOpenedSettings(handle, info, { model: info.model, effort: info.effort }, !!params.resumeExternalId))
+    this.host.putSession(info)
     this.host.apps.starting.delete(id)
     this.host.store.sessions.upsertSession(info)
     if (noCodeIntelligence) this.host.store.settings.setAppSetting(codeIntelligenceKey(id), 'off')
@@ -406,17 +396,17 @@ export class SessionStarts {
      * never becomes the person's default (#2350).
      */
     if (params.projectId && params.personsPick) {
-      const owner = this.host.projectRow(params.projectId)
+      const owner = this.modules().projects.registry.projectRow(params.projectId)
       if (owner && owner.defaultTool !== params.tool) {
         this.host.store.projects.setProjectDefaultTool(params.projectId, params.tool)
         this.host.emit({ type: 'projects_changed' })
       }
     }
-    this.host.handles.set(id, handle)
+    this.host.putHandle(id, handle)
     // A new process holds no background work yet (#648)
     this.host.launches.rememberBackgroundTasks(info)
     // The cache's first request (§6.1): a new conversation, or one taken over from outside in a new process
-    this.host.cacheLedger.note(id, params.resumeExternalId ? 'new_process' : 'cold_start')
+    this.modules().usage.ledger.note(id, params.resumeExternalId ? 'new_process' : 'cold_start')
     this.host.running.set(id, {
       model: info.model,
       effort: info.effort,
@@ -441,7 +431,7 @@ export class SessionStarts {
         level: 'warning',
         from: 'Centralu',
         label: 'worktree setup',
-        text: worktreeSetupNotice(setupProblems),
+        text: this.host.sessionTexts.worktreeSetupNotice(setupProblems),
       })
       params.onSetupProblems?.(setupProblems)
     }
@@ -459,7 +449,7 @@ export class SessionStarts {
     // The resume identifier is saved **immediately on creation.** Waiting for an event would mean
     // that if the host died before the first response, the session could never be resumed again (FR-10).
     if (handle.externalId) {
-      info.externalId = handle.externalId
+      this.host.writeSession(info, { externalId: handle.externalId })
       this.host.store.sessions.upsertSession(info)
     }
 
@@ -496,7 +486,7 @@ export class SessionStarts {
       const moved = fromSessionId
         ? [
             ...this.host.handoffChildren.moveChildren(fromSessionId, id, params.handoff.removesOriginal ? 'goes' : 'kept', params.handedOffBy?.(id)),
-            ...this.host.handoffChildren.carriedApps(id, leftBehind),
+            ...this.host.handoffChildren.carriedApps(id),
           ]
         : []
       if (moved.length) {
@@ -504,7 +494,7 @@ export class SessionStarts {
         // The record's table of parts names lines; they move down by the block put above them (#1481)
         note = movedBlock + this.host.sessionTexts.shiftPartLines(note, movedBlock.split('\n').length - 1)
         try {
-          if (fromSessionId && params.projectId) writeHandoffNoteSync(params.projectId, fromSessionId, note)
+          if (fromSessionId && params.projectId) this.host.writeHandoffNote(params.projectId, fromSessionId, note)
         } catch (e) {
           console.error(`[agent-host] handoff note not rewritten with the moved children: ${errorMessage(e)}`)
         }
@@ -522,7 +512,7 @@ export class SessionStarts {
           ts: Date.now(),
         },
       ])
-      info.lastSeq = seq
+      this.host.writeSession(info, { lastSeq: seq })
       this.host.emit({ type: 'handoff', sessionId: id, seq, from })
     }
     if (params.initialPrompt) {
@@ -531,8 +521,8 @@ export class SessionStarts {
       this.host.store.messages.appendMessages([
         { sessionId: id, seq, role: 'user', kind: 'text', payload: { text: params.initialPrompt, ...(from ? { from } : {}), ...(params.fromScript ? { fromScript: params.fromScript } : {}) }, ts: Date.now() },
       ])
-      info.lastSeq = seq
-      info.lastReadSeq = seq // Something we sent counts as read
+      // Something we sent counts as read
+      this.host.writeSession(info, { lastSeq: seq, lastReadSeq: seq })
       this.host.store.sessions.upsertSession(info)
       this.host.emit({ type: 'user_message', sessionId: id, seq, text: params.initialPrompt, ...(from ? { from } : {}), ...(params.fromScript ? { fromScript: params.fromScript } : {}) })
       this.host.cardRests.turnAsked(id)
@@ -548,13 +538,13 @@ export class SessionStarts {
    * whose window reading follows the point it was started with, said to `ModelWindows`, so that reading is not taken for the
    * model's window; another tool's readings always count.
    */
-  private autoCompactFor(m: SessionInfo): Pick<CreateSessionOpts, 'autoCompactTokens'> {
-    const { tokens } = autoCompactPlan(autoCompactOf(this.host.uiPreferences()), this.host.modelWindows, m)
+  private autoCompactFor(m: Readonly<SessionInfo>): Pick<CreateSessionOpts, 'autoCompactTokens'> {
+    const tokens = this.host.context.ceilingOf(m)
     this.host.modelWindows.started(m.id, tokens === null ? null : (this.host.adapters.get(m.tool)?.windowCeilingFor?.(tokens) ?? null), false)
     // The point of the process before this one is not this one's: its first reading says the new (#1553)
     if (m.context?.compactAt !== undefined) {
       const { compactAt: _before, ...rest } = m.context
-      m.context = rest
+      this.host.writeSession(m, { context: rest })
     }
     return tokens === null ? {} : { autoCompactTokens: tokens }
   }
@@ -592,14 +582,12 @@ export class SessionStarts {
       ...(o.knownGoal ? { knownGoal: o.knownGoal } : {}),
       ...(m.agentVersion ? { agentVersion: m.agentVersion } : {}),
       // Which settings files reach this session (decision 3, #92, #152) — what the session is,
-      // and the trust at this exact moment of launch. If this is a builder session, the
-      // directory above already points at this session (setBuilder)
+      // and the trust at this exact moment of launch
       /*
        * Trust is **re-read every time it wakes** (decision 3, #92). Even if trust is changed
        * while a session is running, the tool process already read its files and stays as it was
        * — it picks up the changed value the next time it comes up (restart, resume). What it
-       * trusts is decided by the same check used at creation (settingFilesFor) — a session waking
-       * as a manager and a builder session both get the same answer here.
+       * trusts is decided by the same check used at creation (settingFilesFor).
        */
       ...this.host.settingFilesFor(m),
       ...(o.noCodeIntelligence ? { noCodeIntelligence: true } : {}),
@@ -608,8 +596,7 @@ export class SessionStarts {
       // An inherited note must still be readable after waking up (#142) — the first message still points
       // at that path
       ...this.host.handoffNotes.handoffReadDirs(m.projectId, o.inheritsHandoff),
-      // An Assistant gets all of them, a builder session (M4 C-3) just its own app's check (the bundle blocks
-      // the rest), an ordinary session its own project, read-only (#320, #561)
+      // An Assistant gets all of them, an ordinary session its own project, read-only (#320, #561)
       /*
        * **Tool and role must carry over on resume too.**
        *
@@ -650,12 +637,12 @@ export class SessionStarts {
    * a session opened and never answered is refused at every wake (#1676); once idle sessions sleep, each of them would hit it.
    * Null (the wake fails as it did) when the agent has written anything here, or the session was imported.
    */
-  private async startOver(m: SessionInfo, tool: ToolName): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean } | null> {
+  private async startOver(m: Readonly<SessionInfo>, tool: ToolName): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean } | null> {
     if (m.importedFrom || this.host.store.messages.hasAgentRows(m.id)) return null
     // The session may have been deleted or moved to another tool while it woke: nothing is started for it then
     if (this.host.leaving.has(m.id) || !this.host.meta.has(m.id) || m.tool !== tool) return null
     console.error(`[agent-host] ${m.id.slice(0, 8)} tool=${m.tool}: conversation ${m.externalId ?? '?'} is gone and the agent wrote nothing here, starting a new one`)
-    m.externalId = null
+    this.host.writeSession(m, { externalId: null })
     this.host.store.sessions.upsertSession(m)
     // As a tool switch does: what is stored is not a conversation lost (the guard in doResumeSession)
     this.host.store.settings.setAppSetting(freshStartKey(m.id), String(this.host.store.messages.loadMessages(m.id, 1)[0]?.seq ?? 0))
@@ -717,7 +704,7 @@ export class SessionStarts {
      * ("Could not resume the conversation: Project not found" — measured). It was, in effect, a
      * session that could only be created but never resumed.
      */
-    const project = m.projectId === null ? null : this.host.projectRow(m.projectId)
+    const project = m.projectId === null ? null : this.modules().projects.registry.projectRow(m.projectId)
     if (m.projectId !== null && !project) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noProject' }) }
     const cwd = this.host.cwdFor(m)
 
@@ -777,7 +764,7 @@ export class SessionStarts {
       permissionPreset: m.permissionPreset,
     }
     // The CLI version this process runs, until it says (#297): a new process starts from what is installed now
-    m.agentVersion = this.host.versionHint?.(tool) ?? null
+    this.host.writeSession(m, { agentVersion: this.host.versionHint(tool) })
     try {
       const creating = startFit(
         adapter,
@@ -853,11 +840,13 @@ export class SessionStarts {
        * What the tool's conversation turned out to run with, taken into the record before anything reads it (#1369):
        * `launched` below becomes what this process runs, and the record follows it
        */
-      if (adoptOpenedSettings(handle, m, launched, m.importedFrom != null)) {
+      const taken = this.modules().preferences.adoptOpenedSettings(handle, m, launched, m.importedFrom != null)
+      if (Object.keys(taken).length) {
+        this.host.writeSession(m, taken)
         this.host.store.sessions.upsertSession(m)
         this.host.emit({ type: 'settings_changed', sessionId, model: m.model, effort: m.effort, verbosity: m.verbosity, serviceTier: m.serviceTier, by: 'tool' })
       }
-      this.host.handles.set(sessionId, handle)
+      this.host.putHandle(sessionId, handle)
       this.host.launches.rememberToolPrefix(sessionId)
       this.host.launches.rememberLaunchSettings(m, cwd)
       // A new process holds no background work yet (#648)
@@ -866,12 +855,12 @@ export class SessionStarts {
       // Every window learns it is awake, not only the one that asked (#568)
       this.host.emit({ type: 'session_live', sessionId, live: true })
       // Why the process came up again, if a restart said so; a wake, a revive or a manual restart otherwise (§6.1)
-      this.host.cacheLedger.note(sessionId, this.host.restartPolicy.restartReasons.get(sessionId) ?? 'new_process')
+      this.modules().usage.ledger.note(sessionId, this.host.restartPolicy.restartReasons.get(sessionId) ?? 'new_process')
       this.host.restartPolicy.restartReasons.delete(sessionId)
       this.host.running.set(sessionId, launched)
       handle.applyRules?.(this.host.approvalRules.rulesFor(sessionId, m.projectId))
       // The identifier may only now be available — record it for the next resume
-      if (handle.externalId && handle.externalId !== m.externalId) m.externalId = handle.externalId
+      if (handle.externalId && handle.externalId !== m.externalId) this.host.writeSession(m, { externalId: handle.externalId })
       if (this.host.restartPolicy.continuingTurns.has(sessionId)) {
         // A turn an update cut, woken to be continued (#1618): it stays in its turn until the note's turn takes over
         this.host.store.sessions.upsertSession(m)
@@ -934,7 +923,7 @@ export class SessionStarts {
       /*
        * The adapter tells us with a code that "another side is holding this conversation" (codex's
        * lock). Only that code is read, never a message re-parsed — this is the basis on which the
-       * screen offers a fork.
+       * screen says the conversation is open elsewhere.
        */
       const locked = (err as { code?: string }).code === 'conversation_locked'
       return { session: m, resumed: false, reason: errorMessage(err), lockedElsewhere: locked || undefined }
@@ -945,7 +934,7 @@ export class SessionStarts {
 /**
  * The tool's session, unless its project is not trusted (`untrusted`, #2643) or the launch asks what the tool declared it
  * cannot keep (`launchRefusal`): then it is refused before any process starts. Every start and wake passes here, so the
- * host is the gate whatever path asked (a picker, start_agent, an app's agent, a fork, a handoff, a restart).
+ * host is the gate whatever path asked (a picker, start_agent, an app's agent, a handoff, a restart).
  */
 function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSink, untrusted: string | null): Promise<SessionHandle> {
   if (untrusted) return Promise.reject(rpcError(untrusted, 'refused', { retryable: false }))

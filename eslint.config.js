@@ -7,6 +7,7 @@ import { IGNORES } from './tooling/eslint-ignores.js'
 import platformChecks from './tooling/eslint-platform-checks.js'
 import agentAdapterChecks from './tooling/eslint-agent-adapter-checks.js'
 import { PLATFORM_MODULES } from './tooling/os-layer.js'
+import { HOST, MODULES } from './tooling/modules.js'
 
 /**
  * The modules that may ask which OS this is, and the OS layer they are part of, are defined in tooling/os-layer.js
@@ -138,8 +139,12 @@ export default tseslint.config(
         { type: 'platform-impl', mode: 'full', pattern: 'packages/platform/src/(web|tauri)/**/*' },
         // Listed before `ui`: the first element a file matches is its type. Tests take the mock platform (docs/platform-abstraction.md §6)
         { type: 'ui-test', mode: 'full', pattern: 'packages/ui/src/**/*.test.{ts,tsx}' },
+        // A component's entry in the design gallery: it takes the gallery's entry format, which the product never does
+        { type: 'ui-gallery', mode: 'full', pattern: 'packages/ui/src/**/*.gallery.tsx' },
         { type: 'ui', mode: 'full', pattern: 'packages/ui/src/**/*' },
         { type: 'agent-host', mode: 'full', pattern: 'packages/agent-host/src/**/*' },
+        // The dev-only design gallery (/design.html), listed before `app`: it draws the components' entries
+        { type: 'design-gallery', mode: 'full', pattern: 'apps/web/src/design/**/*' },
         { type: 'app', mode: 'full', pattern: 'apps/**/*' },
       ],
     },
@@ -161,6 +166,8 @@ export default tseslint.config(
             { from: 'ui', allow: ['ui', 'core', 'common', 'ports', 'protocol'] },
             { from: 'agent-host', allow: ['agent-host', 'common', 'protocol'] },
             { from: 'app', allow: ['app', 'ui', 'core', 'common', 'ports', 'platform-impl', 'platform-mock', 'protocol'] },
+            { from: 'ui-gallery', allow: ['ui', 'design-gallery', 'core', 'common', 'ports', 'protocol'] },
+            { from: 'design-gallery', allow: ['design-gallery', 'ui-gallery', 'ui', 'core', 'common', 'ports', 'platform-mock', 'protocol'] },
           ],
         },
       ],
@@ -212,6 +219,46 @@ export default tseslint.config(
         { selector: "NewExpression[callee.name='WebSocket']", message: 'no direct WS use from ui — go through a port' },
         { selector: "CallExpression[callee.name='fetch']", message: 'no fetch from ui — go through a port' },
         { selector: "MemberExpression[object.name='window'][property.name='fetch']", message: 'no fetch from ui — go through a port' },
+      ],
+    },
+  },
+  /*
+   * A host module's index.ts is its front door (docs/architecture.md §2): it names its port's types, wire() and the RPC methods it
+   * declares (`DECLARATIONS`, which rpc.ts gathers), nothing else. `export *` would pass every inner file through the door, and
+   * the module rules with it.
+   */
+  {
+    files: MODULES.filter((m) => m.home && !m.open).map((m) => `${HOST}${m.home}index.ts`),
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'ExportAllDeclaration', message: "A module's index.ts names what it exports: its port's types and wire()" },
+        { selector: 'ExportDefaultDeclaration', message: "A module's index.ts exports its port's types and wire() only" },
+        { selector: "ExportNamedDeclaration > *.declaration:not(FunctionDeclaration[id.name='wire'])", message: "A module's index.ts exports its port's types and wire() only: a type goes in port.ts" },
+        { selector: "ExportNamedDeclaration[exportKind='value'] > ExportSpecifier[exportKind='value']:not([exported.name='wire']):not([exported.name='DECLARATIONS'])", message: "A module's index.ts exports its port's types, wire() and DECLARATIONS only" },
+        { selector: "ExportNamedDeclaration[source.value!='./port.js'] > ExportSpecifier[exportKind='type']", message: "A module's index.ts passes on its port's types (from './port.js') only" },
+        { selector: "ExportNamedDeclaration[exportKind='type'][source.value!='./port.js']", message: "A module's index.ts passes on its port's types (from './port.js') only" },
+      ],
+    },
+  },
+  /*
+   * The assembly only calls wire (docs/architecture.md §2): each step of its functions is a const a call makes, a call, or the
+   * return, with no logic of its own; what a function handed to a module does is that module's. Its size is the old
+   * session-manager split's budget (§6.3): 300 lines
+   */
+  {
+    files: [`${HOST}src/assembly.ts`],
+    rules: {
+      'max-lines': ['error', { max: 300, skipBlankLines: false, skipComments: false }],
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'Program > :not(ImportDeclaration, ExportNamedDeclaration)', message: 'The assembly holds its exported wiring functions and types only' },
+        { selector: 'Program > ExportNamedDeclaration > VariableDeclaration', message: 'The assembly holds its exported wiring functions and types only' },
+        { selector: 'Program > ExportNamedDeclaration > FunctionDeclaration > BlockStatement > :not(VariableDeclaration[kind="const"], ExpressionStatement, ReturnStatement)', message: 'The assembly only calls wire: each step is a const, a call or the return' },
+        { selector: 'Program > ExportNamedDeclaration > FunctionDeclaration > BlockStatement > ExpressionStatement[expression.type!="CallExpression"]', message: 'The assembly only calls wire: a step that is not a const is a call' },
+        { selector: 'NewExpression:not(ArrowFunctionExpression NewExpression)', message: 'The assembly makes nothing itself: a module wire makes it' },
+        { selector: ':matches(AssignmentExpression, UpdateExpression):not(ArrowFunctionExpression *)', message: 'The assembly sets nothing: a value made later goes through a `later` cell (kernel/later.ts)' },
+        { selector: "CallExpression[callee.object.name='Object'][callee.property.name=/^(assign|defineProperty|defineProperties)$/]", message: 'The assembly sets nothing: a value made later goes through a `later` cell (kernel/later.ts)' },
       ],
     },
   },

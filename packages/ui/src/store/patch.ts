@@ -1,9 +1,15 @@
-import type { AppState } from './state.js'
+import type { AppState, Draft } from './state.js'
 
 export function omitKey<T>(obj: Record<string, T>, key: string): Record<string, T> {
   const next = { ...obj }
   delete next[key]
   return next
+}
+
+/** `drafts` with `key`'s draft set; an empty one is dropped, so leftovers do not pile up as their sessions and mails go. Null: nothing changes */
+export function withDraft(drafts: Record<string, Draft>, key: string, draft: Draft): Record<string, Draft> | null {
+  if (draft.text || draft.attachments.length > 0) return { ...drafts, [key]: draft }
+  return key in drafts ? omitKey(drafts, key) : null
 }
 
 /**

@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CALL_TEXTS, RUN_STATUS_SPEC } from '../../tools/app-call-texts.js'
 import type { NormalizedEvent, PermissionPreset } from '@cc/protocol'
 import * as kit from '../../apps/external/test-helpers.js'
-import { SessionAppsHub, type AppSessionKey } from '../../sessions/session-apps.js'
-import { attachWorld, type AttachWorld } from '../../sessions/session-apps.test-helpers.js'
+import { SessionAppsHub } from '../../apps/apps.test-helpers.js'
+import type { AppSessionKey } from '../../apps/port.js'
+import { attachWorld, type AttachWorld } from '../../apps/session-apps.test-helpers.js'
 import type { CreateSessionOpts, SessionHandle, SessionToolCalls } from '../contract.js'
+import { servedTools } from '../../tools/runner.js'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * External apps of a Codex session (#2231): reached through Centralu's bridge and its `app` tool, never a bridge per app, so
@@ -68,8 +71,8 @@ const ORCH: AppSessionKey = { id: 'codex-o1', kind: 'orchestrator', projectId: n
 async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) {
   state.instances.length = 0
   events = []
-  handle = await new CodexAdapter().createSession(
-    // A project's app only attaches in a trusted project (decision 4) — matching what the manager passes, this session belongs to a trusted project
+  handle = await new CodexAdapter({ git: NO_GIT }).createSession(
+    // A project's app only attaches in a trusted project (decision 4) — matching what the sessions module passes, this session belongs to a trusted project
     { sessionId: key.id, cwd: '/tmp', permissionPreset: 'ask', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluBridge: BRIDGE, ...over },
     (e) => events.push(e),
   )
@@ -99,7 +102,7 @@ afterEach(async () => {
 })
 
 /** An ordinary session's tools; the bridge runs them, never this adapter */
-const tools: SessionToolCalls = { role: 'session', run: async () => ({ text: '' }) }
+const tools: SessionToolCalls = { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) }
 
 describe("thread/start — Centralu's bridge alone, whatever apps the session has (#2231)", () => {
   it('a session with apps loads only the centralu bridge: the apps are reached through its app tool', async () => {

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * A wake the mailbox hands Codex is taken when `turn/start` answers (docs/agent-host/lifecycle/turn-endings-and-mail.md "The mailbox's delivery in the host"), not when the write returns:
@@ -35,7 +36,7 @@ beforeEach(() => {
   state.startRefused = null
 })
 
-const open = () => new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
+const open = () => new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, () => {})
 
 describe('a wake handed to Codex', () => {
   it('is accepted when turn/start answers, once, before the turn is recorded; a rejected turn/start fails it', async () => {

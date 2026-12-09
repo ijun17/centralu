@@ -5,7 +5,7 @@ import { realOs } from '../../os/real.js'
 import { writeFileWhole } from '../../os/write-file-whole.js'
 
 /**
- * One small JSON document kept in the host's data folder that only this user may read (app secrets, the imported-app marks).
+ * One small JSON document kept in the host's data folder that only this user may read (app secrets, the apps' busy book).
  * **Reading:** a missing file is the empty document; a file that parses to another shape, or not at all, is moved aside as
  * `<file>.unreadable-<ms>` and reported (a person can recover it; the rename keeps its 0600 mode) and the empty document is
  * returned. **A file that could not be read at all is left where it is:** a read error (EACCES, EMFILE, a file an antivirus
@@ -72,33 +72,17 @@ export class PrivateJsonFile<T> {
     return this.settled(doc)
   }
 
-  /** Replaces the file with `doc`. Throws, writing nothing, while the last read was a stand-in */
+  /** Replaces the file with `doc` through a temp file of its own, which never stays. Throws, writing nothing, while the last read was a stand-in */
   write(doc: T): void {
-    this.put(doc, 'replace')
-  }
-
-  /**
-   * Writes `doc` as the file **only while there is none**, and says whether it did. A check for the file and then `write`
-   * leaves a window in which a file the other host of a swap wrote, or a person put back, is replaced by the rename (#1172). A
-   * hard link to the finished temp file never replaces anything: EEXIST means another file won, and it is left as it is.
-   * Throws, writing nothing, while the last read was a stand-in, as `write` does
-   */
-  create(doc: T): boolean {
-    return this.put(doc, 'create')
-  }
-
-  /** Writes `doc` to a temp file of its own and moves it onto the file, or links it there while there is none (false: there is one). The temp file never stays */
-  private put(doc: T, how: 'replace' | 'create'): boolean {
     if (this.standIn) {
       throw new Error(`${this.opts.label} could not be read, so it was not overwritten. Fix or remove ${this.path}`)
     }
     // Created at 0600 from the start; tightening once more after the move covers a loosened file already there
     const text = JSON.stringify(doc, null, this.opts.indent)
-    if (!writeFileWhole(realOs().files, this.path, text, { mode: 0o600, create: how === 'create' })) return false
+    writeFileWhole(realOs().files, this.path, text, { mode: 0o600 })
     // What the person re-entered is the file now: the line about the one moved aside has done its job
     this.lastTrouble = null
     chmodSync(this.path, 0o600)
-    return true
   }
 
   private settled(doc: T): T {

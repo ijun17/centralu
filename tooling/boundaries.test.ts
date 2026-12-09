@@ -15,10 +15,11 @@ async function lint(filePath: string, code: string) {
 const ruleIds = (msgs: { ruleId?: string | null }[]) => msgs.map((m) => m.ruleId)
 
 /*
- * Three guards that read source files lived here, and are lint rules (tooling/eslint-guards.js, #1606): the protocol writes
- * no tool name (`guard/no-tool-names`, #59), the app runtime does not import the sessions that carry it (#97), and the
- * external app runtime borrows only the named physics modules from dev-services (`guard/import-boundary`;
- * dependency-cruiser's `host-app-runtime-physics-only` enforces the same list).
+ * Two guards that read source files are lint rules (tooling/eslint-guards.js, #1606): the protocol writes no tool name
+ * (`guard/no-tool-names`, #59), and the external app runtime borrows only the named physics modules from dev-services
+ * (`guard/import-boundary`; dependency-cruiser's `host-app-runtime-physics-only` enforces the same list). That the app
+ * runtime does not import the sessions that carry it (#97) is dependency-cruiser's `host-app-guest-pass` and
+ * `host-app-runtime-physics-only`.
  */
 
 describe('ui layer boundary', () => {

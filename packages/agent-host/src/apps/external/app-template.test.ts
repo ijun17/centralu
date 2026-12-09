@@ -9,7 +9,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { serveBroker, type BrokerHandler } from './broker.js'
 import { ExternalApps, resultText, type AgentRunRequest, type AppRef } from './runtime.js'
-import { appTemplateDir, scaffoldApp } from './scaffold.js'
+import { appTemplateDir } from './discovery.js'
+import { scaffoldApp } from './app-template.test-helpers.js'
 import { StreamTransport } from './stream-transport.js'
 import { fakeBrokerHost, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
@@ -262,7 +263,7 @@ describe('the helper', () => {
 /**
  * The helper that starts a session (M4 D-1, design §7) — the path from the template's `centralu.agent()` to the desk, and
  * `centralu.answers()` reading the replies to the app's mail. The body of it (a session and its mail) is the host's core's
- * job, so here a fake host receives it instead; the session side runs with a real manager in sessions/app-mail.test.ts.
+ * job, so here a fake host receives it instead; the session side runs with a whole host in sessions/app-mail.test.ts.
  */
 describe('centralu.agent (D-1)', () => {
   const asker = (id: string, uses: unknown) => {

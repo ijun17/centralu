@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
+import { NO_GIT } from './no-git.test-helpers.js'
 
 /**
  * What a turn Codex starts began from (#1604). Codex merges a message sent while a turn runs into it, yet starts a turn of its
@@ -46,7 +47,7 @@ async function session() {
   const startedFrom: (readonly string[] | null)[] = []
   const events: NormalizedEvent[] = []
   const handle: { current?: Awaited<ReturnType<InstanceType<typeof CodexAdapter>['createSession']>> } = {}
-  handle.current = await new CodexAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => {
+  handle.current = await new CodexAdapter({ git: NO_GIT }).createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => {
     events.push(e)
     if (e.type === 'state_change' && e.state === 'working') startedFrom.push(handle.current?.turnStartInputs?.() ?? null)
   })

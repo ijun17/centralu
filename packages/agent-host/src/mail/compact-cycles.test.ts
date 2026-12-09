@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { PERSON } from './address.js'
+import { PERSON } from '../kernel/address.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
-import { HOUR_MS } from './rules.js'
+import { HOUR_MS, hourFloor } from '../kernel/time-constants.js'
 
 /**
  * The warning about a session that keeps compacting and going on (#2024): it is the mailbox's own warning to the person (#2014, D32), written
@@ -22,7 +22,7 @@ describe('compact cycles warning (#2024)', () => {
     expect(told).toHaveLength(1)
     expect(told[0]?.facts.compactCycles).toEqual({ session: at('a'), count: 7 })
     expect(told[0]?.body).toBe('alpha asked to compact its conversation and went on to its next step 7 times in the last hour. It keeps working: look at it if that is more than you expect.')
-    expect(told[0]?.dedupeKey).toBe(`compactcycles:${at('a')}:${Math.floor(world.clock.t / HOUR_MS) * HOUR_MS}`)
+    expect(told[0]?.dedupeKey).toBe(`compactcycles:${at('a')}:${hourFloor(world.clock.t)}`)
     // For the person only, and no session is woken for it
     expect(world.store.mailbox.recipients(told[0]?.id ?? '').map((r) => r.recipient)).toEqual([PERSON])
     expect(world.delivered).toEqual([])

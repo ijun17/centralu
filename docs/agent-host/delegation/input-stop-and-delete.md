@@ -5,11 +5,9 @@
 which only `agents.send` (the composer, slash commands, the person's Continue) sets.
 `SessionEvents.deliver` hands it to the handle as `send(text, { origin: { kind: 'human' } })`, and the Claude adapter
 writes `origin: { kind: 'human' }` on that stdin message. A message with a source (a caller's delivery, a report), an app's
-notice or view message, a builder request, a new session's first message (only the UI's handoff opening, which quotes an
-agent's note), a message with a Centralu line in front of it (`rootAppsNotice`) and every note through `sendTracked` carry
-none, as before. The handoff request the window writes for the predecessor also goes through `agents.send`; it is Centralu's
-fixed text (`handoffPrompt()`), which the host knows by its words, so it is recorded as the person's click (`byPerson`, which a
-cited request reads) and not stamped (#2478). Measured on CLI
+notice or view message, a new session's first message (only the UI's handoff opening, which quotes a
+handoff record), a message with a Centralu line in front of it (`rootAppsNotice`) and every note through `sendTracked` carry
+none, as before. Measured on CLI
 2.1.296: the CLI accepts it, echoes it on the replayed user message, and answers the same with or without it, mid-turn
 wording and `/compact` included (`docs/plans/mailbox.md` §7.1).
 
@@ -65,7 +63,7 @@ in the same project (`askedBy` or `parentSessionId` equals the caller). The host
 `trashSession` path (the session archive's entry point; the code names say trash): withdraw a pending wake, settle waits, dispose the child process if present, flush streamed
 messages, then move the session to the archive and emit `session_deleted`.
 A busy child is archived too: its process stops, and the senders of the mail it owed are told why (W19,
-`TrashFlow.archive`, design §6); it does not stop the parent's turn. A starred one is refused. History and the tool's conversation remain restorable.
+`TrashFlow.archive`, design §6); it does not stop the parent's turn. A starred one is refused. History stays readable in the archive, and the tool's conversation remains.
 Concurrent sidebar and agent archive requests share one operation per session: the first request's options and
 result apply to both, with one process disposal, store write and deletion event.
 The result is `deleted` without worktree/branch recovery fields. A session belonging to another caller, an
