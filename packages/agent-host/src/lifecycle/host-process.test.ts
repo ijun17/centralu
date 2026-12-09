@@ -313,9 +313,10 @@ describe('the host process, started for real', () => {
 
   /*
    * And the host hands it to Claude: a session it starts reads none of the person's settings and none of their MCP servers.
-   * Which rows each case reads is the adapter's own rule (claude/project-trust.test.ts); this is the start that reaches it
+   * Which rows each case reads is the adapter's own rule (claude/project-trust.test.ts); this is the start that reaches it.
+   * Not on Windows, where a session starts a link of npm's claude.exe (exe-link.ts), which a script on PATH is not
    */
-  it('starts Claude without the person’s settings for a script that asked for none', async () => {
+  it.skipIf(!posix)('starts Claude without the person’s settings for a script that asked for none', async () => {
     const s = setup()
     const token = 'script-token-0123456789abcdef'
     const bin = fakeCliOnPath(s.dir, 'claude')
