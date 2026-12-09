@@ -1,6 +1,6 @@
 # Centralu Product Spec
 
-> A lightweight desktop app that runs, watches and controls several agentic coding tools (Claude Code, Codex, Cursor, OpenCode and Antigravity) from a single window
+> A lightweight desktop app that runs, watches and controls several agentic coding tools (Claude Code, Codex, Cursor, OpenCode, Antigravity and Grok Build) from a single window
 
 - Version: v0.5 (**synced to the implementation, 2026-08-26** — M2 is done and the app is in dogfooding, so this document now describes what exists, not what is planned)
 - Written: 2026-08-15 (v0.4), realigned 2026-08-26 (v0.5)
@@ -97,7 +97,7 @@ To stop the scope leaking, what v1 explicitly **does not do**:
 | Item | Decision | Reasoning |
 |---|---|---|
 | App shell | **Tauri 2.x** (Rust core + native webview) | The "lightweight" requirement. Drastically lower memory and energy use than Electron |
-| Supported agents | **Claude Code, Codex, Cursor, OpenCode, Antigravity** | Started with the first two (v1); the others came through the adapter interface |
+| Supported agents | **Claude Code, Codex, Cursor, OpenCode, Antigravity, Grok Build** | Started with the first two (v1); the others came through the adapter interface |
 | Integration | **SDK/protocol based** (not PTY wrapping) | Receive state detection (is it waiting), context usage and approval requests precisely, as structured events |
 | Agent adapter execution | Node.js sidecar process | Run the Claude Agent SDK (TypeScript) and the Codex protocol client in Node, supervised by Tauri |
 | Front end | **React** (settled) | Idle energy is decided by the render policy (§7.1), not the framework. The ecosystem and agent-driven-development friendliness are a clear advantage |

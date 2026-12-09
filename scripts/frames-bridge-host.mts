@@ -1,7 +1,5 @@
 import { createRequire } from 'node:module'
-import type { ToolProfile } from '../packages/agent-host/src/apps/contract.js'
-import type { CentraluTools } from '../packages/agent-host/src/adapters/contract.js'
-import { centraluToolSchemas, runCentraluTool } from '../packages/agent-host/src/sessions/centralu-tools.js'
+import type { SessionToolCalls } from '../packages/agent-host/src/adapters/contract.js'
 
 /**
  * The host end of Centralu's stdio bridge, for a recording run (#1498): an ACP agent starts the real bridge script
@@ -24,7 +22,7 @@ type Frame = { kind?: string; token?: string; id?: string; method?: string; para
 
 const { WebSocketServer } = createRequire(new URL('../packages/agent-host/package.json', import.meta.url))('ws') as { WebSocketServer: new (options: { host: string; port: number }) => Server }
 
-export async function startBridgeHost(tools: CentraluTools, profile: ToolProfile): Promise<BridgeHost> {
+export async function startBridgeHost(tools: SessionToolCalls): Promise<BridgeHost> {
   const token = 'recording-bridge'
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   server.on('connection', (socket) => {
@@ -41,8 +39,8 @@ export async function startBridgeHost(tools: CentraluTools, profile: ToolProfile
       }
       if (frame.kind !== 'rpc') return
       const answer = async (): Promise<unknown> => {
-        if (frame.method === 'assistant.tools') return centraluToolSchemas(profile)
-        if (frame.method === 'assistant.tool') return runCentraluTool(tools, String(frame.params?.name), frame.params?.args ?? {}, { sessionId: frame.params?.sessionId ?? null, profile })
+        if (frame.method === 'assistant.tools') return tools.served().map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))
+        if (frame.method === 'assistant.tool') return tools.run(String(frame.params?.name), frame.params?.args ?? {})
         throw new Error(`no such method: ${frame.method}`)
       }
       answer().then(

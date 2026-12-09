@@ -116,6 +116,7 @@ describe('the surface job watches what became possible (#270)', () => {
   it('reads the latest CLIs, not whatever the runner has', () => {
     expect(job).toContain('@anthropic-ai/claude-code@latest')
     expect(job).toContain('@openai/codex@latest')
+    expect(job).toContain('@xai-official/grok@latest')
   })
 
   it("installs each adapter's npm packages at @latest, never the workspace pins", () => {

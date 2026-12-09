@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { PermissionPreset, type NormalizedEvent } from '@cc/protocol'
 import { cursorProfile } from '../cursor-agent/index.js'
 import { openCodeProfile } from '../opencode/index.js'
+import { grokProfile } from '../grok/index.js'
 import { AcpAdapter } from './adapter.js'
 import { AcpNormalizer } from './normalize.js'
 import { detailOf } from './session.js'
@@ -27,7 +28,7 @@ class ReplayAdapter extends AcpAdapter {
 }
 
 /** The tool's own profile, by the recording's folder (`<tool>-<version>`), started on the recording instead of its CLI */
-const PROFILES: Record<string, (version: () => Promise<string>) => AcpProfile> = { 'cursor-agent': () => cursorProfile(), opencode: (version) => openCodeProfile({ version }) }
+const PROFILES: Record<string, (version: () => Promise<string>) => AcpProfile> = { 'cursor-agent': () => cursorProfile(), opencode: (version) => openCodeProfile({ version }), grok: (version) => grokProfile({ version }) }
 
 const profile = (dir: string, version: string): AcpProfile => {
   const tool = Object.keys(PROFILES).find((t) => dir.startsWith(`${t}-`))
@@ -100,13 +101,23 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
+    if (names.includes('repo-rules-trusted') && names.includes('repo-rules-untrusted')) {
+      it("repo-rules: the project's AGENTS.md is followed in a trusted project and not in another", async () => {
+        const said = async (name: string) => of((await replay(dir, name)).events, 'message_delta').map((e) => e.text).join('')
+        expect(await said('repo-rules-trusted')).toMatch(/^PELICAN-7/)
+        expect(await said('repo-rules-untrusted')).not.toContain('PELICAN-7')
+      })
+    }
+
     if (names.includes('approval')) {
       it('approval: asks with a card the command reads on, answers by kind, and keeps "always" as its own rule', async () => {
         const { events } = await replay(dir, 'approval')
         const cards = of(events, 'approval_request')
         // The fourth run of the same command is answered by the rule, without a card
         expect(cards).toHaveLength(3)
-        expect(cards.map((c) => (c.detail.kind === 'command' ? c.detail.command : c.detail.kind))).toEqual(['echo probe-1', 'echo probe-2', 'echo probe-3'])
+        // Grok runs echo unasked, so it is asked about one that writes (`commandAsked`)
+        const asked = (n: number) => (dir.startsWith('grok-') ? `echo probe-${n} | tee probe-${n}.txt` : `echo probe-${n}`)
+        expect(cards.map((c) => (c.detail.kind === 'command' ? c.detail.command : c.detail.kind))).toEqual([asked(1), asked(2), asked(3)])
         expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['allow', 'deny', 'always'])
         expect(of(events, 'turn_complete')).toHaveLength(4)
       })

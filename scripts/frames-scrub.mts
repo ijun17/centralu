@@ -245,8 +245,8 @@ export function scrub(frames: readonly Frame[], cwd: string, home: string = home
       if (key === 'messageId') return stable('msg', v)
       if (key === 'request_id' && !/^req_/.test(v)) return stable('rid', v)
       if (key === 'serverName') return stable('server', v)
-      // Codex: the account's plan, which says more of the person than the recording needs
-      if (key === 'planType') return '<plan>'
+      // Codex's and Grok's (`_x.ai/settings/update`): the account's plan, which says more of the person than the recording needs
+      if (key === 'planType' || key === 'subscription_tier_display') return '<plan>'
       // Centralu's bridge, as the host puts it in a Codex thread's config: the program, its file, the host's address and the session's credential
       if (key === 'CC_BRIDGE_TOKEN' || key === 'CC_HOST_CREDENTIAL') return '<secret>'
       if (key === 'CC_HOST_URL') return 'ws://127.0.0.1:<port>'
@@ -256,6 +256,8 @@ export function scrub(frames: readonly Frame[], cwd: string, home: string = home
       if (key === 'path' && /rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-/.test(v)) return walk(v.replace(/rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-/, 'rollout-2000-01-01T00-00-00-'), 'rolloutPath')
       // Codex: the machine's system, as `initialize` answers with it
       if (key === 'userAgent') return v.replace(/\([^)]*\d+\.\d+[^)]*; [\w-]+\)/, '(<os>; <arch>)')
+      // Grok: the machine's name, as `initialize` answers with it (`_meta.hostname`)
+      if (key === 'hostname') return '<host>'
       if (key === 'signature' && v.length > 40) return '<signature>'
       const scrubbed = mcpNames(claudeIds(scrubPieces([v], places, key === 'partial_json')[0]!))
       // Cut after scrubbing: the start that stays has lost its paths and ids like the rest

@@ -61,6 +61,8 @@ export class ToolsMock {
     }],
     // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
     ['antigravity', { models: [], capabilities: { ...NO_ROLE_TEXT, instructionChannel: 'developer', roleText: true } }],
+    // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
+    ['grok', { models: [], capabilities: { ...NO_ROLE_TEXT, instructionChannel: 'developer', roleText: true } }],
     // No role text on the real host (each adapter's `CAPABILITIES`); mock-capability-parity.test.ts holds them together
     // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies these CLIs' model and capability data.
     ['cursor-agent', { models: [], capabilities: NO_ROLE_TEXT }],

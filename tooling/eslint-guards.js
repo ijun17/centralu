@@ -837,7 +837,7 @@ export const guardConfigs = [
       ],
     },
   },
-  { files: [`${HOST_SRC}/adapters/{acp,frames,cursor-agent}/*.test.ts`], rules: { 'guard/no-sleeps': 'error' } },
+  { files: [`${HOST_SRC}/adapters/{acp,frames,cursor-agent,grok}/*.test.ts`], rules: { 'guard/no-sleeps': 'error' } },
   // Every shipped reader of a session's kind, on both sides of the wire (#2133)
   { files: ['packages/*/src/**/*.{ts,tsx}', 'apps/web/src/**/*.{ts,tsx}'], ignores: ['**/*.test.{ts,tsx}', '**/*.test-helpers.{ts,tsx}'], rules: { 'guard/assistant-kind': 'error' } },
   // The folders whose comments have been swept (#2355); each sweep adds its own

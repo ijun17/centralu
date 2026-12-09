@@ -1,0 +1,60 @@
+import type { SurfaceBaseline } from '../contract.js'
+
+/**
+ * What the tool offered when its surface was last reviewed (#270, `contract/surface.ts`). Written by
+ * `pnpm drift:surface --record`, not by hand: what the adapter limits goes in `surface.ts`'s limitations.
+ */
+export const SURFACE_BASELINE: SurfaceBaseline = {
+  recorded: '2026-12-09',
+  version: 'grok 1.0.106',
+  offered: {
+    command: [
+      'agent',
+      'clone',
+      'completions',
+      'dashboard',
+      'doctor',
+      'du',
+      'export',
+      'help',
+      'inspect',
+      'leader',
+      'login',
+      'logout',
+      'mcp',
+      'memory',
+      'models',
+      'plugin',
+      'sessions',
+      'setup',
+      'trace',
+      'update',
+      'usage',
+      'version',
+      'worker',
+      'worktree',
+      'wrap',
+    ],
+    capability: [
+      '_meta.x.ai/capabilities.toolOverrides.x_keyword_search',
+      '_meta.x.ai/capabilities.toolOverrides.x_semantic_search',
+      '_meta.x.ai/capabilities.toolOverrides.x_thread_fetch',
+      '_meta.x.ai/capabilities.toolOverrides.x_user_search',
+      '_meta.x.ai/fs_notify',
+      '_meta.x.ai/hooks.blockingEvents',
+      '_meta.x.ai/hooks.decisions',
+      '_meta.x.ai/hooks.stopSignals',
+      'auth',
+      'authMethods.grok.com',
+      'loadSession',
+      'mcpCapabilities.http',
+      'mcpCapabilities.sse',
+      'promptCapabilities.audio',
+      'promptCapabilities.embeddedContext',
+      'promptCapabilities.image',
+      'sessionCapabilities.close',
+      'sessionCapabilities.list',
+      'sessionCapabilities.resume',
+    ],
+  },
+}
