@@ -8,7 +8,7 @@ import { MAIN_URL, REUSE_ENV } from '../tooling/dev-server-checkout.js'
  * Only the startup-screen test runs on its **own** server.
  *
  * What startup.spec.ts checks is "what happens when the app comes up with no token", and that
- * token is baked in when the dev server starts. A person who followed CONTRIBUTING and started
+ * token is baked in when the app is built or the dev server starts. A person who followed CONTRIBUTING and started
  * `VITE_HOST_TOKEN=... pnpm dev` has a server on 5174 that **does** have a token, and if
  * reuseExistingServer attaches to that one, the test fails without knowing what it was even
  * measuring. So this one suite alone starts fresh on a different port, with no reuse, and the
@@ -23,7 +23,7 @@ const STARTUP_SPEC = /startup\.spec\.ts/
  * to be built with a token and a host address — the address of the TCP relay the spec puts in
  * front of the host (e2e/fixtures/real-host.ts), which lets the spec drop the page's socket and
  * restart the host behind it. Its own server for the same reason as the startup suite's: the
- * token and address are baked in when vite starts.
+ * token and address are baked in when its app is built.
  */
 const RECOVERY_PORT = 5177
 const RECOVERY_URL = `http://127.0.0.1:${RECOVERY_PORT}`
@@ -78,6 +78,21 @@ const SERVE = (url: string) => `node ../scripts/e2e-web-server.mjs --url ${url} 
 // Where the servers record a death, read after the run by web-server-report.ts. Set once, by the runner: the workers
 // load this file too, and inherit the runner's value
 process.env.E2E_WEB_SERVER_EVENTS ??= join(tmpdir(), `centralu-e2e-web-server-${process.pid}-${Date.now()}.jsonl`)
+// Where this run's builds go, one folder per project, removed after the run by web-server-report.ts; set once as above
+process.env.E2E_WEB_BUILDS ??= join(tmpdir(), `centralu-e2e-web-${process.pid}-${Date.now()}`)
+/**
+ * A server serves the web app built for its project (#2697): the dev server transformed the app's modules again on every
+ * page load, about half of the suite's time. The build is a development one (`NODE_ENV`, as the dev server's is), so
+ * `import.meta.env.DEV` and React's own checks stay as they were. Each project bakes its token and host address in (its
+ * `env`), so each builds its own. The command is one argument to the keeper, which starts it again whole when it dies.
+ */
+const BUILD_ENV = { NODE_ENV: 'development' }
+const BUILT = (project: string, url: string) => {
+  const out = join(process.env.E2E_WEB_BUILDS!, project)
+  const vite = 'pnpm --filter @cc/web exec vite'
+  const config = '--config ../../e2e/web-build.config.ts'
+  return `${SERVE(url)} "${vite} build ${config} --outDir ${out} --emptyOutDir --logLevel warn && ${vite} preview ${config} --outDir ${out} --host 127.0.0.1 --port ${new URL(url).port} --strictPort"`
+}
 
 const replayPart = e2eReplayPart()
 const leftOut = ENGINE === 'webkit' ? [WEBKIT_TWIN] : ENGINE === 'chromium' ? [WEBKIT_TWIN, WEBKIT_ONLY] : []
@@ -98,8 +113,9 @@ const servers: [project: string, server: WebServer][] = [
   [
     'app',
     {
-      command: `${SERVE(MAIN_URL)} pnpm --filter @cc/web exec vite --port ${new URL(MAIN_URL).port} --strictPort`,
+      command: BUILT('app', MAIN_URL),
       url: MAIN_URL,
+      env: BUILD_ENV,
       // Every checkout's `pnpm dev` listens there too: `pnpm e2e` (tooling/with-e2e-lock.ts) says to reuse it only when it
       // serves this checkout, outside CI, and refuses any other (#2451). Unset, as for Playwright started by hand: never
       reuseExistingServer: process.env[REUSE_ENV] === 'true',
@@ -109,11 +125,11 @@ const servers: [project: string, server: WebServer][] = [
   [
     'startup',
     {
-      command: `${SERVE(STARTUP_URL)} pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${STARTUP_PORT} --strictPort`,
+      command: BUILT('startup', STARTUP_URL),
       url: STARTUP_URL,
       // An empty value makes bootstrap treat it as 'absent' — this way even a person who has
       // exported a token in their shell gets the same test
-      env: { VITE_HOST_TOKEN: '' },
+      env: { ...BUILD_ENV, VITE_HOST_TOKEN: '' },
       reuseExistingServer: false,
       timeout: 60000,
     },
@@ -121,10 +137,10 @@ const servers: [project: string, server: WebServer][] = [
   [
     'recovery',
     {
-      command: `${SERVE(RECOVERY_URL)} pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${RECOVERY_PORT} --strictPort`,
+      command: BUILT('recovery', RECOVERY_URL),
       url: RECOVERY_URL,
       // Must match RECOVERY_TOKEN and RECOVERY_RELAY_PORT in e2e/fixtures/real-host.ts
-      env: { VITE_HOST_TOKEN: 'e2e-recovery-token', VITE_HOST_URL: 'ws://127.0.0.1:5178' },
+      env: { ...BUILD_ENV, VITE_HOST_TOKEN: 'e2e-recovery-token', VITE_HOST_URL: 'ws://127.0.0.1:5178' },
       reuseExistingServer: false,
       timeout: 60000,
     },
@@ -132,10 +148,10 @@ const servers: [project: string, server: WebServer][] = [
   [
     'linked',
     {
-      command: `${SERVE(LINKED_URL)} pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${LINKED_PORT} --strictPort`,
+      command: BUILT('linked', LINKED_URL),
       url: LINKED_URL,
       // Must match LINKED_TOKEN and LINKED_RELAY_PORT in e2e/fixtures/linked-hosts.ts
-      env: { VITE_HOST_TOKEN: 'e2e-linked-token', VITE_HOST_URL: 'ws://127.0.0.1:5180' },
+      env: { ...BUILD_ENV, VITE_HOST_TOKEN: 'e2e-linked-token', VITE_HOST_URL: 'ws://127.0.0.1:5180' },
       reuseExistingServer: false,
       timeout: 60000,
     },
@@ -143,10 +159,10 @@ const servers: [project: string, server: WebServer][] = [
   [
     'replay',
     {
-      command: `${SERVE(REPLAY_URL)} pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${REPLAY_PORT} --strictPort`,
+      command: BUILT('replay', REPLAY_URL),
       url: REPLAY_URL,
       // Must match REPLAY_TOKEN and REPLAY_RELAY_PORT in e2e/fixtures/replay-host.ts
-      env: { VITE_HOST_TOKEN: 'e2e-replay-token', VITE_HOST_URL: 'ws://127.0.0.1:5182' },
+      env: { ...BUILD_ENV, VITE_HOST_TOKEN: 'e2e-replay-token', VITE_HOST_URL: 'ws://127.0.0.1:5182' },
       reuseExistingServer: false,
       timeout: 60000,
     },
