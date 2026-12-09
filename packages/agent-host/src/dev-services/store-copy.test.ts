@@ -5,7 +5,7 @@
  * this build's, with one project in it, and "the next build" is this build's `Store` with steps added after the real
  * list: one that breaks older readers deletes the project, which is how a test tells the copy from the store.
  */
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type Database from 'better-sqlite3'
 import type { Os } from '../os/port.js'
 import { realOs } from '../os/real.js'
@@ -65,14 +65,23 @@ const logged = (): string[] => said.mock.calls.map(([line]) => String(line))
 
 /** This build's store with one project, closed: `store.db` in a folder of its own */
 function storeFile(): string {
+  if (!made) {
+    made = tempRoot('cc-store-copy-made-')
+    const s = new Store(join(made, 'store.db'))
+    s.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
+    s.close()
+  }
   const dir = tempRoot('cc-store-copy-')
   dirs.push(dir)
-  const file = join(dir, 'store.db')
-  const s = new Store(file)
-  s.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
-  s.close()
-  return file
+  // Made once and copied: a store's every step from nothing was most of each test's time, and on a loaded runner over its limit
+  for (const f of files.readdirSync(made)) files.copyFileSync(join(made, f), join(dir, f))
+  return join(dir, 'store.db')
 }
+/** The folder of the store `storeFile` copies, made by its first call */
+let made: string | null = null
+afterAll(async () => {
+  if (made) await removeTree(made)
+})
 
 /** This build's newest step */
 const LATEST = (() => {
