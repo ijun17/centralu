@@ -378,11 +378,12 @@ describe('the ACP session against a scripted agent', () => {
     // None recorded: the code Grok's source matches in the text (FREE_USAGE_EXHAUSTED_ERROR_CODE, xai-grok-shell sampling/error.rs:29),
     // prepended to the server's message as its `parse_error_bytes` does
     const quota = { ...perMinute, data: 'API error (status 429 Too Many Requests): subscription:free-usage-exhausted: 601362/600000' }
-    const ended = async (error: { code: number; message: string; data?: unknown }, withProfile: AcpProfile = grok) => {
+    const ended = async (error: { code: number; message: string; data?: unknown }, withProfile: AcpProfile = grok, stopped = false) => {
       const w = world(base, {}, withProfile)
       const s = await w.start()
       s.send('go')
       await w.peers[0]!.next(isPrompt)
+      if (stopped) s.interrupt()
       w.peers[0]!.release('session/prompt', { error })
       return ((await w.event((e) => e.type === 'error')) as Extract<NormalizedEvent, { type: 'error' }>).error
     }
@@ -395,6 +396,10 @@ describe('the ACP session against a scripted agent', () => {
       expect(await ended(quota)).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true })
       expect(await ended({ ...perMinute, code: -32603 })).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true })
       expect(await ended(perMinute, profile)).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true })
+    })
+
+    it('is not held when the person stopped the turn before the tool refused it: a retry would run what they stopped', async () => {
+      expect(await ended(perMinute, grok, true)).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true })
     })
   })
 

@@ -159,6 +159,21 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
     expect(a.adapter.last.sent).toEqual(['try again yourself'])
   })
 
+  it('is cancelled by a turn the tool opens from a message it had queued behind the failed one, which carries the work on', async () => {
+    const { a, id } = await working()
+    a.adapter.last.emit(overloaded(id))
+    // An ACP tool's queue drains as the failed turn ends: the next turn opens at once
+    a.adapter.last.emit({ type: 'state_change', sessionId: id, state: 'working' })
+    await vi.advanceTimersByTimeAsync(DELAYS_MS[0] * 2)
+    expect(a.adapter.last.sent).toHaveLength(0)
+    // That turn's own refusal is held as a first one, not ended for a wait that stood for the turn before
+    a.adapter.last.emit(overloaded(id))
+    expect(errors(id)).toHaveLength(0)
+    expect(retryLines(id).at(-1)!.text).toContain('in 30 seconds (retry 1 of 4)')
+    await vi.advanceTimersByTimeAsync(DELAYS_MS[0])
+    expect(a.adapter.last.sent).toEqual([RETRY_NOTE])
+  })
+
   it('a host that quits during the wait ends the turn with the error it stood in for, and no later host sends anything', async () => {
     const { a, id } = await working()
     a.adapter.last.emit(overloaded(id))

@@ -281,6 +281,8 @@ export class TurnContinue {
     if (u?.phase === 'waking' && wakeEnded(e)) this.endUpdate(id, u, null)
     else if (u && e.type === 'session_deleted') this.endUpdate(id, u, 'dropped')
     if (e.type === 'turn_complete' || e.type === 'error' || e.type === 'limit_reached' || e.type === 'session_deleted' || (e.type === 'state_change' && e.state !== 'working')) this.cancelHeld(id)
+    // A turn opens while the retry waits: a message the tool queued behind the held turn, which carries the work on as one sent during the wait does (`supersede`)
+    if (e.type === 'state_change' && e.state === 'working' && this.held.get(id)?.phase === 'waiting') this.cancelHeld(id)
     if (e.type === 'session_deleted') this.dropStop(id)
     // A turn starts that is not this engine's continue (that one's wait went when it was handed): mail the mailbox gave, a wake. It carries
     // the work on, so the wait goes, and who the stop's notice was held from hears it now (#2239). Before the interruption is

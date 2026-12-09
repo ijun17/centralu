@@ -116,8 +116,8 @@ export function acpFailure(err: unknown, deps: FailureWords): Error {
   return err instanceof Error ? err : new Error(String(err))
 }
 
-/** `edit`: the asked call is an edit whose run may come as a new call (`AcpToolShape.editRunsAsNewCall`), with its files */
-type Card = { callId: string; options: PermissionOption[]; edit: string[] | null; answer(outcome: PermissionOutcome): void }
+/** `edit`: the asked call is an edit whose run may come as a new call (`AcpToolShape.editRunsAsNewCall`), with its files; `turn`: the turn that asked */
+type Card = { callId: string; options: PermissionOption[]; edit: string[] | null; turn: Turn; answer(outcome: PermissionOutcome): void }
 
 /** A question the agent asked through a permission request (`AcpToolShape.isQuestion`): one option per answer */
 type QuestionCard = { callId: string; question: string; options: PermissionOption[]; answer(outcome: PermissionOutcome): void }
@@ -601,9 +601,9 @@ class AcpWire implements ToolWire {
         turn.core.end({ how: 'failed', error: { code: 'not_logged_in', message: failure.message, retryable: false }, inputError: failure })
         return
       }
-      // Sent too often, after the tool's own retries: the host holds the turn and retries it (`TurnContinue`), as for Codex's 429
+      // Sent too often, after the tool's own retries: the host holds the turn and retries it (`TurnContinue`), as for Codex's 429. Not one the person stopped
       const shape = this.deps.shape
-      const limited = failure instanceof RpcError && failure.code === shape?.rateLimitCode && !shape.quotaSpent?.(failure)
+      const limited = !turn.core.stopAsked && failure instanceof RpcError && failure.code === shape?.rateLimitCode && !shape.quotaSpent?.(failure)
       const error = { code: 'internal' as const, message: `${this.label}: ${failure.message}`, retryable: true, ...(limited ? { data: { reason: RATE_LIMITED } } : {}) }
       turn.core.end({ how: 'failed', error, inputError: failure })
       return
@@ -804,7 +804,7 @@ class AcpWire implements ToolWire {
   }
 
   /** Whether a question asked now belongs to a turn that still runs: none after Stop or a refusal (both cancelled), after the turn's end or the close */
-  private askable(turn: Turn | null): boolean {
+  private askable(turn: Turn | null): turn is Turn {
     return turn !== null && this.turn === turn && !turn.core.stopAsked && !turn.refusal
   }
 
@@ -833,7 +833,7 @@ class AcpWire implements ToolWire {
     }
     const requestId = this.cardIds.next('acp-req')
     return new Promise<PermissionOutcome>((resolve) => {
-      this.cards.set(requestId, { callId: req.toolCall.toolCallId, options: req.options, edit, answer: resolve })
+      this.cards.set(requestId, { callId: req.toolCall.toolCallId, options: req.options, edit, turn, answer: resolve })
       this.emit({ type: 'approval_request', sessionId: this.sessionId, requestId, detail })
     })
   }
@@ -913,7 +913,7 @@ class AcpWire implements ToolWire {
     const option = pick(card.options, decision === 'deny' ? 'reject_once' : 'allow_once')
     if (decision === 'deny' || !option) this.normalizer.refuse(card.callId)
     else this.allowedEdit(card.callId, card.edit)
-    if (decision === 'deny' && this.turn) this.turn.denied = true
+    if (decision === 'deny') card.turn.denied = true
     card.answer(option ? selected(option) : CANCELLED)
     this.emit({ type: 'approval_resolved', sessionId: this.sessionId, requestId, decision })
     return true
