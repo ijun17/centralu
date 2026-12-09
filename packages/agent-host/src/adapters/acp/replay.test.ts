@@ -269,7 +269,7 @@ for (const dir of readdirSync(RECORDINGS)) {
         expect(reads).toHaveLength(1)
         expect(of(events, 'tool_result').find((r) => r.callId === reads[0]!.callId)).toMatchObject({ ok: false, summary: expect.stringContaining('missing-file.txt') })
         // Grok sends a short command's output only with its end (recorded), the others stream it
-        expect([...of(events, 'tool_output_delta').map((d) => d.text), ...of(events, 'tool_result').map((r) => r.output)].some((t) => t.includes('boom'))).toBe(true)
+        expect([...of(events, 'tool_output_delta').map((d) => d.text), ...of(events, 'tool_result').map((r) => r.output ?? '')].some((t) => t.includes('boom'))).toBe(true)
         // OpenCode ends both commands `completed`; only `metadata.exit` tells them apart (3, then 0 for one that prints EXIT=3), #2045
         const commands = of(events, 'tool_call').filter((c) => c.summary.tool === 'Bash')
         const okOf = (i: number) => of(events, 'tool_result').find((r) => r.callId === commands[i]!.callId)?.ok
