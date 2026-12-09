@@ -383,9 +383,9 @@ function fallbackWeight(tests: readonly string[], durations: Durations): number 
 /**
  * Splits tests into `shards` lists of about equal time: longest first, each to the lightest list so far, ties by path,
  * so that every shard computes the same split. A file weighs its measured time plus `collectSecs`, what loading it
- * costs (`COLLECT_SECS`: without it the files timed at 0 s all fell in one shard, and the remote Node's Windows shards ran
-379 and 204 files, run 48224388439). A file with no
- * measured time weighs the median of those that have one, and at least a second: a new test is usually an ordinary one.
+ * costs (`COLLECT_SECS`: without it the files timed at 0 s all fell in one shard, and the remote Node's Windows shards
+ * ran 379 and 204 files, run 48224388439). A file with no measured time weighs the median of those that have one, and
+ * at least a second: a new test is usually an ordinary one.
  */
 export function balance(tests: readonly string[], durations: Durations, shards: number, collectSecs: number): string[][] {
   const fallback = fallbackWeight(tests, durations)

@@ -2181,11 +2181,6 @@ async function removeShippedHost(dir: string) {
 /** How `--detach` starts here: inside WSL with Windows interop it is a WMI-created `wsl.exe`, which these tests run for real (#1716) */
 const HOW = detachHow(process.platform, process.env) as 'setsid' | 'wsl' | 'wmi'
 
-/*
- * #2150: each process starting a host names its start (`serve-starting/<pid>.json`), and `--stop` waits for it rather than
- * find nothing running and leave the host to come up after the stop. Only a record its live writer still holds counts, and
- * the whole stop ends within its budget, the start ended or said to be still going.
- */
 /**
  * A stop's clock (Date, which runs on) moved past `LOCK_GRACE_MS` once its wait has begun: a stop called right before has
  * already seen the folder held (its first look runs before it awaits anything), so it has held it past the grace
@@ -2196,6 +2191,11 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/*
+ * #2150: each process starting a host names its start (`serve-starting/<pid>.json`), and `--stop` waits for it rather than
+ * find nothing running and leave the host to come up after the stop. Only a record its live writer still holds counts, and
+ * the whole stop ends within its budget, the start ended or said to be still going.
+ */
 describe('a --stop during a start (#2150)', () => {
   const stopNow = async (d: string, o: { budgetMs?: number; writer?: (h: unknown) => boolean | null } = {}) => {
     const lines: string[] = []
@@ -2564,8 +2564,11 @@ describe('a host that works on its store before it answers (#2334)', () => {
     pastTheGrace()
     // Three looks past the grace: a start counted as one that hung would have its host ended by now
     const before = looked()
-    await vi.waitFor(() => expect(looked()).toBeGreaterThan(before + 2), { timeout: 10_000 * SLOW })
-    looks.mockRestore()
+    try {
+      await vi.waitFor(() => expect(looked()).toBeGreaterThan(before + 2), { timeout: 10_000 * SLOW })
+    } finally {
+      looks.mockRestore()
+    }
     expect(ended).toBe(false)
     expect(isAlive(pid)).toBe(true)
     // Its work done, it is stopped as any host that does not answer is (this stand-in never listens), once the time a host
