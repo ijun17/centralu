@@ -254,6 +254,36 @@ describe('the real OS is made of the layer modules', () => {
   )
 
   /*
+   * #2697: what a rename is refused for while it is held is waited out, though the target is there: the held folder itself
+   * under another case, and a file another process opened with no sharing (PowerShell's FileShare.None, as a scanner does)
+   */
+  it.runIf(HOST_FAMILY === 'windows')(
+    'windows: a rename to another case of a held folder, or onto a held file, is tried again until it is let go',
+    async () => {
+      const root = realpathSync.native(mkdtempSync(os.paths.path.join(tmpdir(), 'cc-os-held-')))
+      roots.push(root)
+      const { join } = os.paths.path
+      const dir = join(root, 'Held')
+      os.files.mkdirSync(dir)
+      os.files.writeFileSync(join(root, 'target.txt'), 'old')
+      os.files.writeFileSync(join(root, 'new.txt'), 'new')
+      const script = `$h = [System.IO.File]::Open('${join(root, 'target.txt')}', 'Open', 'Read', 'None'); [Console]::Out.Write('in'); [Console]::In.ReadToEnd() | Out-Null; $h.Close()`
+      const holders = [
+        os.processes.start(process.execPath, ['-e', "process.stdout.write('in'); process.stdin.on('end', () => process.exit(0)).resume()"], { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'] }),
+        os.processes.start('powershell', ['-NoProfile', '-Command', script], { stdio: ['pipe', 'pipe', 'ignore'] }),
+      ]
+      await Promise.all(holders.map((h) => new Promise((resolve) => h.stdout?.once('data', resolve))))
+      const moved = Promise.all([os.files.promises.rename(dir, join(root, 'held')), os.files.promises.rename(join(root, 'new.txt'), join(root, 'target.txt'))])
+      for (const h of holders) h.stdin?.end()
+      await moved
+      expect(os.files.readdirSync(root).sort()).toEqual(['held', 'target.txt'])
+      expect(os.files.readFileSync(join(root, 'target.txt'), 'utf8')).toBe('new')
+      await Promise.all(holders.map((h) => h.exited))
+    },
+    30_000 * SLOW,
+  )
+
+  /*
    * #2697: Windows says EPERM for a rename onto a folder, onto a read-only file or into its own source, as for a held
    * file; the files say no wait ends these, so each is thrown at once
    */

@@ -81,14 +81,16 @@ const heldAsync = <T>(op: () => Promise<T>, cannotClear?: CannotClear): Promise<
 
 /**
  * Whether a rename Windows refused is one no wait ends: into its own source, onto a folder or onto a read-only file. A
- * folder onto a file is not one (Windows replaces the file), and a target it cannot read is taken as held
+ * folder onto a file is not one (Windows replaces the file), nor a target that is the source by another name (a change
+ * of case), and a target it cannot read is taken as held
  */
 function renameCannotClear(from: string, to: string): boolean {
   const inside = relative(from, to)
   if (inside !== '' && !inside.startsWith('..') && !isAbsolute(inside)) return true
   try {
-    const target = fs.lstatSync(to, { throwIfNoEntry: false })
-    return !!target && (target.isDirectory() || (target.mode & 0o200) === 0)
+    const target = fs.lstatSync(to, { bigint: true, throwIfNoEntry: false })
+    if (!target || target.ino === fs.lstatSync(from, { bigint: true, throwIfNoEntry: false })?.ino) return false
+    return target.isDirectory() || (target.mode & 0o200n) === 0n
   } catch {
     return false
   }
