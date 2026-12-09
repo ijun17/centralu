@@ -300,13 +300,14 @@ describe('the real OS is made of the layer modules', () => {
     f.writeFileSync(join(root, 'locked'), '')
     f.chmodSync(join(root, 'locked'), 0o444)
     f.mkdirSync(join(root, 'dir', 'inner'), { recursive: true })
+    f.mkdirSync(join(root, 'dir', '..sub'))
     f.mkdirSync(join(root, 'empty'))
     const refused = [
       ['file', 'empty'],
       ['dir', 'empty'],
       ['file', 'locked'],
       ['dir', join('dir', 'inner', 'moved')],
-      ['dir', join('dir', '..below')],
+      ['dir', join('dir', '..sub', 'moved')],
     ].map(([a = '', b = '']) => [join(root, a), join(root, b)] as const)
     const t0 = performance.now()
     for (const [a, b] of refused) {
