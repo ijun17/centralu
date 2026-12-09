@@ -2568,6 +2568,9 @@ describe('a host that works on its store before it answers (#2334)', () => {
       pastTheGrace()
       // Past the grace the stop waits for the work, not for the start that hung: it says so, then looks again and again
       await vi.waitFor(() => expect(said.mock.calls.some(([t]) => String(t).includes('waiting for it to finish before it is stopped'))).toBe(true), { timeout: 10_000 * SLOW })
+      // Past the 30 s a host has to listen once its work is done (serve-handover.mjs WORK_TO_LISTEN_MS): a stop that left
+      // the wait on the work early would end the host now
+      vi.setSystemTime(Date.now() + 35_000)
       const before = looked()
       await vi.waitFor(() => expect(looked()).toBeGreaterThan(before + 2), { timeout: 10_000 * SLOW })
     } finally {
