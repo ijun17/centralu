@@ -2566,6 +2566,8 @@ describe('a host that works on its store before it answers (#2334)', () => {
     const before = looked()
     await vi.waitFor(() => expect(looked()).toBeGreaterThan(before + 2), { timeout: 10_000 * SLOW })
     looks.mockRestore()
+    // The rest on the real clock: past the grace now, the wait goes on by its other rules
+    vi.useRealTimers()
     expect(ended).toBe(false)
     expect(isAlive(pid)).toBe(true)
     // Its work done, it is stopped as any host that does not answer is (this stand-in never listens)
