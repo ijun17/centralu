@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InputObserver, SessionHandle } from '../adapters/contract.js'
 import { DELIVERY_STEPS, MAIL_ACCEPT_MS } from '../mail/mail.test-helpers.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
+import { modulesOver } from './other-modules.test-helpers.js'
 
 function world(handle: Partial<SessionHandle>, state = 'idle') {
   const events: unknown[] = []
@@ -23,13 +24,12 @@ function world(handle: Partial<SessionHandle>, state = 'idle') {
     record: { closeStream: () => {} },
     cardRests: { turnAsked: () => {} },
     apps: { rootAppsNotice: () => null },
-    mail: DELIVERY_STEPS,
     meta: new Map([['s1', { id: 's1', state }]]),
     reports: { inputEnded: () => false, stopSettling: () => {}, turnStopped: () => {} },
     children: { dropContinuedCut: () => {} },
-    mailStopped: (id: string, why: string) => void stops.push([id, why]),
   }
-  const sessionEvents = new SessionEvents(host as unknown as SessionEventsHost)
+  const modules = modulesOver({ mail: { ...DELIVERY_STEPS, view: { mailStopped: (id: string, why: string) => void stops.push([id, why]), mailRuns: () => {}, mailPoke: () => {}, mailTurnEnded: () => {} } } })
+  const sessionEvents = new SessionEvents(host as unknown as SessionEventsHost, modules)
   Object.assign(sessionEvents, { onEvent: (e: unknown) => void events.push(e) })
   return { sessionEvents, events, stops }
 }

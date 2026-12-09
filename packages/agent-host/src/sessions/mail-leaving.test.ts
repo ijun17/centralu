@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { DELIVERY_STEPS, MailNotAtRest } from '../mail/mail.test-helpers.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
+import { modulesOver } from './other-modules.test-helpers.js'
 
 function world() {
   const sent: string[] = []
@@ -29,9 +30,8 @@ function world() {
     record: { closeStream: () => {} },
     cardRests: { turnAsked: () => {} },
     apps: { rootAppsNotice: () => null },
-    mail: DELIVERY_STEPS,
   }
-  const sessionEvents = new SessionEvents(host as unknown as SessionEventsHost)
+  const sessionEvents = new SessionEvents(host as unknown as SessionEventsHost, modulesOver({ mail: DELIVERY_STEPS }))
   Object.assign(sessionEvents, { onEvent: (e: unknown) => void events.push(e) })
   const gate = { leaving: () => leaving, atRest: () => atRest }
   return { sessionEvents, sent, events, leave: () => (leaving = true), personTypes: () => (atRest = false), gate, finishResume, handles }

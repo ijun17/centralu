@@ -6,5 +6,5 @@ export { DECLARATIONS } from './rpc.js'
 
 /** The app's one Assistant, built once for the host (docs/architecture.md §2) */
 export function wire(deps: AssistantDeps): SessionAssistant {
-  return new AssistantSlot(deps.host)
+  return new AssistantSlot(deps.host, deps.modules)
 }

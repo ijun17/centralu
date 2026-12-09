@@ -1,10 +1,9 @@
 import { launchRefusal } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
 import type { SessionInfo } from '@cc/protocol'
-import type { BusyAnswer, ChildRunResult, StartAgentOpts } from '../../adapters/contract.js'
+import type { ChildRunResult, StartAgentOpts } from '../../adapters/contract.js'
 import type { SessionCore } from '../session-core.js'
 import type { ToolRegistry } from '../tool-registry.js'
-import type { UiPreferenceStore } from '../../preferences/port.js'
 import { newAssistantAgentFolder } from '../../data-dir.js'
 import { agentStartGateError, type AgentStartGateHost } from '../agent-start-gates.js'
 import { AgentChoices, type AgentChoicesHost } from './agent-choices.js'
@@ -13,6 +12,7 @@ import { realOs } from '../../os/real.js'
 import { startFailedOf } from '../start-facts.js'
 import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
 import type { SessionStarts } from '../session-start.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /** A child made and given its task: it works, and its reply comes to its starter by mail (design §5.3) */
 type AgentChildMade = { child: { id: string; name: string; tool: string }; notice: string | undefined; taskMail: string }
@@ -24,7 +24,6 @@ type AgentChoice = { tool: string; model?: string; effort?: string; worktreeBran
 export type AgentStartFlowHost = AgentChoicesHost &
   AgentStartGateHost &
   Pick<SessionCore, 'adapters' | 'meta' | 'store'> &
-  Pick<UiPreferenceStore, 'uiPreferences'> &
   Pick<ToolRegistry, 'firstTool'> &
   Pick<SessionStarts, 'createSession'> & {
     /*
@@ -33,10 +32,6 @@ export type AgentStartFlowHost = AgentChoicesHost &
      */
     /** `SessionSettings.rename` */
     rename: (sessionId: string, name: string) => void
-    /** `MailSessionsView.mailTask` */
-    mailTask: (callerId: string, target: SessionInfo, text: string) => Extract<BusyAnswer, { state: 'mailed' }> | { error: string }
-    /** `MailSessionsView.notice` */
-    notice: (sessionId: string, text: string) => void
   }
 
 /**
@@ -47,8 +42,11 @@ export class AgentStartFlow {
   /** A child's worktree branch, and its model and effort checked (agent-choices.ts) */
   private readonly choices: AgentChoices
 
-  constructor(private readonly host: AgentStartFlowHost) {
-    this.choices = new AgentChoices(host)
+  constructor(
+    private readonly host: AgentStartFlowHost,
+    private readonly modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'projects'>,
+  ) {
+    this.choices = new AgentChoices(host, modules)
   }
 
   /**
@@ -82,7 +80,7 @@ export class AgentStartFlow {
     // A session outside any project has no repository to make a worktree of: it starts without one, and the answer says so
     const noWorktree = outside && (opts.worktree || opts.branch) ? this.host.startTexts.startNoWorktree : undefined
     // Trust and level. The trust is read again where the child's session is made (`SessionStarts.untrusted`, #2643), through the same gate (`trustGate`)
-    const gated = agentStartGateError(this.host, callerId, project.id)
+    const gated = agentStartGateError(this.host, this.modules, callerId, project.id)
     if (gated) return done({ ok: false, error: gated })
     const tool = opts.tool ?? this.host.firstTool(project.defaultTool)
     if (!tool) return done({ ok: false, error: NO_AGENT_ADAPTER })
@@ -98,7 +96,7 @@ export class AgentStartFlow {
     }
     // The model named, else the person's for the difficulty named (#729), else the project's remembered one (#107)
     const { model, effort, difficulty, fellBack } = agentChoice(
-      opts, outside ? undefined : this.host.store.projects.projectToolDefaults(project.id)[tool], this.host.uiPreferences().agentModels?.[tool], adapter.descriptor.label,
+      opts, outside ? undefined : this.host.store.projects.projectToolDefaults(project.id)[tool], this.modules().preferences.store.uiPreferences().agentModels?.[tool], adapter.descriptor.label,
     )
     // A setting's choice is checked as a named one is: a model retired since it was picked is refused with the list.
     // The caller never named it, so the remedy it reads is to tell the person or name a model, not to leave it out
@@ -195,9 +193,9 @@ export class AgentStartFlow {
     // A worktree session is named by its branch, as every worktree session is, unless the caller named it (#861)
     if (choice.name) this.host.rename(child.id, choice.name)
     // What its setup could not do reaches it first, as Centralu's notice (#841 item 3: an agent met a missing `.env` as a failing command)
-    if (setupProblems.length) this.host.notice(child.id, this.host.startTexts.worktreeSetup(setupProblems))
+    if (setupProblems.length) this.modules().mail.view.notice(child.id, this.host.startTexts.worktreeSetup(setupProblems))
     // The task is mail from its starter that needs the child's reply (design §5.3): the delivery gives it as the child's first input
-    const mailed = this.host.mailTask(callerId, child, choice.task)
+    const mailed = this.modules().mail.view.mailTask(callerId, child, choice.task)
     // Its error as it is: the session stays, the caller's child (owner 12-05 Q2)
     if ('error' in mailed) return done({ ok: false, error: mailed.error })
     const made = { id: child.id, name: this.host.meta.get(child.id)?.name ?? child.name, tool: child.tool }

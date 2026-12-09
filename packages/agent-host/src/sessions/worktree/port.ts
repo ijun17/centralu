@@ -1,5 +1,6 @@
 import type { WorktreeHost, WorktreeSessions } from './worktree-sessions.js'
 import type { StagedRemoval } from '../ports.js'
+import type { SessionsModules } from '../other-modules.js'
 
 export type { ForkBase, WorktreeHost, WorktreeStatus } from './worktree-sessions.js'
 
@@ -24,4 +25,4 @@ export type SessionWorktree = {
 }
 
 /** What the module is built from: the sessions' members it reaches, read when used */
-export type WorktreeDeps = { readonly host: WorktreeHost }
+export type WorktreeDeps = { readonly host: WorktreeHost; readonly modules: () => SessionsModules }

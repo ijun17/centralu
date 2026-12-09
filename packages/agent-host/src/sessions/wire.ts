@@ -4,18 +4,14 @@ import { TurnContinue } from './turn-continue.js'
 import { apiAnswers } from './api-answers.js'
 import { LaunchRecords, type LaunchRecordsHost } from './launch-records.js'
 import { MergeChecks, type MergeChecksHost } from './merge-checks.js'
-import type { HostMachines } from '../machines/port.js'
-import type { HostPreferences } from '../preferences/port.js'
-import type { SessionProjects } from '../projects/port.js'
 import { windowCalls, type WindowRpc } from './window-rpc.js'
 import type { Later } from '../kernel/later.js'
-import type { HostUpdates } from '../updates/port.js'
 import { SessionAppWiring, type SessionAppWiringHost } from './session-app-wiring.js'
 import { localApps, type LocalPortsHost } from './local-ports.js'
 import { wire as wireRemote, type AcrossHost, type LinkedHostHost, type RemoteAgentsHost, type SessionRemote } from './remote/index.js'
 import type { AgentTools, AppsPort, SessionsPort } from './ports.js'
-import type { SessionMail } from '../mail/port.js'
 import { SessionStarts, type SessionStartsHost } from './session-start.js'
+import type { SessionsModules } from './other-modules.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'
 import { TurnInputs, type TurnInputsHost } from './turn-inputs.js'
 import { SessionProcesses, type SessionProcessesHost } from './session-processes.js'
@@ -28,7 +24,6 @@ import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, 
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
 import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSetting } from './sleep.js'
 import { ToolSignIns } from '../tool-sign-ins.js'
-import type { HostUsage } from '../usage/port.js'
 import { worktreesFolder } from '../data-dir.js'
 import type { MachineInfo, NormalizedEvent, ToolName } from '@cc/protocol'
 import { autoContinueOf, autoCompactOf } from '@cc/protocol'
@@ -50,7 +45,6 @@ import { wire as wireCards, type HostCardsHost, type SessionCards } from './card
 import { ExternalConversations, type ExternalConversationsHost } from './external-conversations.js'
 import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
-import type { HostApps } from '../apps/port.js'
 import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type SessionArchive } from './archive/index.js'
 
 /**
@@ -60,17 +54,6 @@ import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type Ses
 export type SessionsWiring<T extends AgentTools = AgentTools> = {
   texts: { parts: Pick<SessionsParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'runStatusSpec' | 'archiveTexts'>; modules: ModuleTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
   tools(host: ToolsHost, ports: { sessions: SessionsPort; apps: AppsPort }): T
-}
-
-/** The modules the assembly builds over the sessions' parts, which the sessions reach in turn */
-export type SessionsModules = {
-  readonly projects: Pick<SessionProjects, 'registry' | 'branchPr' | 'creation' | 'files' | 'trust' | 'readProjects' | 'findProject' | 'listedProject' | 'matchProjects' | 'projectNamed'>
-  readonly usage: Pick<HostUsage, 'ledger' | 'recorder' | 'startHistory' | 'historyFor' | 'addRow' | 'tokensOf'>
-  readonly preferences: Pick<HostPreferences, 'store' | 'adoptOpenedSettings' | 'flow'>
-  readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists' | 'updateNote'>
-  readonly machines: HostMachines
-  readonly apps: HostApps
-  readonly mail: Pick<SessionMail, 'view' | 'MailNotAtRest' | 'bodyRefusal' | 'isHubSender' | 'takeInput' | 'mailLine'>
 }
 
 /** What the sessions module is built with (docs/architecture.md §2) */
@@ -217,23 +200,10 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return adapters
     },
     interrupt: (id) => inputs.interrupt(id),
-    roleMoved: (toId) => modules().mail.view.hooks.peek()?.roleMoved?.(toId),
     compactEvent: (e, ended) => context.observe(e, ended),
     applyStateHint: (...a) => events.applyStateHint(...a),
     get appsHub() {
       return apps.appsHub
-    },
-    get appSessions() {
-      return modules().apps.sessions
-    },
-    get appsModule() {
-      return modules().apps
-    },
-    get preferences() {
-      return modules().preferences
-    },
-    get updates() {
-      return modules().updates
     },
     get apps() {
       return apps
@@ -244,24 +214,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     isAppAgentSession: (m) => apps.isAppAgentSession(m),
     presetAsks: (...a) => access.presetAsks(...a),
     backgroundTasksKey: (...a) => launches.backgroundTasksKey(...a),
-    mailTask: (...a) => modules().mail.view.mailTask(...a),
-    stoppedBy: (id, by) => {
-      const address = modules().mail.view.addressOf(by)
-      if (address) modules().mail.view.stoppedBy(id, address)
-    },
-    get linkedMail() {
-      return modules().mail.view.linkedMail
-    },
-    get cacheLedger() {
-      return modules().usage.ledger
-    },
-    get usageRecorder() {
-      return modules().usage.recorder
-    },
-    forgetUsage: (id) => {
-      modules().usage.recorder.forget(id)
-      modules().usage.ledger.forget(id)
-    },
     usageFor: (...a) => toolQueries.usageFor(...a),
     get modelWindows() {
       return context.modelWindows
@@ -305,7 +257,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
     createSession: (...a) => starts.createSession(...a),
     cwdFor: (...a) => access.cwdFor(...a),
-    cwdOf: (...a) => modules().projects.registry.cwdOf(...a),
     defaultToolFor: (...a) => toolRegistry.defaultToolFor(...a),
     get remoteAgents() {
       return remote.remoteAgents
@@ -327,30 +278,15 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return externals
     },
     firstTool: (...a) => toolRegistry.firstTool(...a),
-    mailPoke: (id) => modules().mail.view.mailPoke(id),
-    mailStopped: (id, why, error) => modules().mail.view.mailStopped(id, why, error),
-    mailTurnEnded: (id) => modules().mail.view.mailTurnEnded(id),
-    mailRuns: (id) => modules().mail.view.mailRuns(id),
-    mailWork: (id) => modules().mail.view.mailWork(id),
-    mailHandOver: (...a) => modules().mail.view.hooks.peek()?.handOver?.(...a) ?? [],
-    mailHandOverPreview: (from, to) => modules().mail.view.mailHandOverPreview(from, to),
-    mailGone: (id, how) => modules().mail.view.mailGone(id, how),
     forgetCommits: (...a) => events.forgetCommits(...a),
     handoffNoteBytes: (...a) => handoffs.noteBytes(...a),
     writeHandoffNote: (...a) => handoffs.writeNote(...a),
-    workspace: (...a) => modules().projects.files.workspace(...a),
     handleSink: () => processes.handleSink(),
     get processes() {
       return processes
     },
-    get mail() {
-      return modules().mail
-    },
     get merges() {
       return merges
-    },
-    get projects() {
-      return modules().projects
     },
     get selfCompaction() {
       return context.selfCompaction
@@ -425,13 +361,9 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get proposals() {
       return assistantSlot.proposals
     },
-    branchPr: (...a) => modules().projects.branchPr(...a),
     get prCheckedAt() {
       return merges.prCheckedAt
     },
-    projectRow: (...a) => modules().projects.registry.projectRow(...a),
-    projectTrusted: (...a) => modules().projects.registry.projectTrusted(...a),
-    trustGate: (...a) => modules().projects.registry.trustGate(...a),
     get record() {
       return record
     },
@@ -444,11 +376,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get assistantSlot() {
       return assistantSlot
     },
-    startUsageHistory: () =>
-      modules().usage.startHistory(
-        () => [...new Set([...handles.keys()].map((id) => meta.get(id)?.tool).filter((t): t is ToolName => t !== undefined))],
-        (tool) => toolQueries.usageFor(tool),
-      ),
     rememberBackgroundTasks: (...a) => launches.rememberBackgroundTasks(...a),
     rename: (...a) => sessionSettings.rename(...a),
     requireHandle: (...a) => table.requireHandle(...a),
@@ -475,8 +402,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return store
     },
     sweepOrphanHandoffNotes: (...a) => handoffs.handoffNotes.sweepOrphanHandoffNotes(...a),
-    notice: (...a) => modules().mail.view.notice(...a),
-    tellStart: (callerId, told) => modules().mail.view.notice(callerId, deps.texts.parts.startTexts.told(told)),
     ...deps.texts.parts,
     roleOf: (...a) => tools.roleOf(...a),
     toolLabel: (...a) => toolRegistry.toolLabel(...a),
@@ -493,12 +418,10 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get trashing() {
       return archive.trash.trashing
     },
-    trunkOf: (...a) => modules().projects.registry.trunkOf(...a),
     turnRunning: (...a) => inputs.turnRunning(...a),
     get turnObservers() {
       return inputs.turnObservers
     },
-    uiPreferences: (...a) => modules().preferences.store.uiPreferences(...a),
     untilWakeWithdrawn: (...a) => processes.untilWakeWithdrawn(...a),
     machineList: () => deps.late.machineList.peek()?.() ?? [],
     seatTarget: (...a) => assistantSlot.target(...a),
@@ -516,9 +439,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return rpc ? windowCalls(rpc) : null
     },
     updateSettings: (...a) => sessionSettings.updateSettings(...a),
-    get updateApplyConsents() {
-      return modules().updates.asked.updateApplyConsents
-    },
     versionHint: (tool) => deps.late.versions.peek()?.installedNow(tool) ?? null,
     get worktreeRoot() {
       return worktreeRoot
@@ -534,18 +454,18 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   }
 
   const hosts = moduleHosts(parts, deps.texts.modules)
-  const tenure = new HostTenure(parts)
-  const toolRegistry = new ToolRegistry(parts)
-  const launchInputs = new LaunchInputs(parts)
+  const tenure = new HostTenure(parts, modules)
+  const toolRegistry = new ToolRegistry(parts, modules)
+  const launchInputs = new LaunchInputs(parts, modules)
   const layout = new SessionLayout(parts)
-  const remote = wireRemote({ host: parts })
-  const sessionSettings = new SessionSettings(parts)
+  const remote = wireRemote({ host: parts, modules })
+  const sessionSettings = new SessionSettings(parts, modules)
   const cards = wireCards({ host: parts })
-  const children = wireChildren({ host: parts })
-  const handoffs = wireHandoff({ host: parts })
+  const children = wireChildren({ host: parts, modules })
+  const handoffs = wireHandoff({ host: parts, modules })
   const sessions = remote.across({ reader: () => deps.late.reader.peek() ?? null, sessionTexts: deps.texts.parts.sessionTexts, noLinks: deps.texts.parts.remoteTexts.noLinks, address: (id) => modules().mail.view.addressOf(id) })
-  const tools = deps.tools(hosts.tools, { sessions, apps: localApps(parts) })
-  const apps = new SessionAppWiring(parts)
+  const tools = deps.tools(hosts.tools, { sessions, apps: localApps(parts, modules) })
+  const apps = new SessionAppWiring(parts, modules)
   const access = new SessionAccess({
     store,
     meta,
@@ -554,8 +474,8 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     sessionOf: (sessionId) => table.sessionOf(sessionId),
     starting: apps.starting,
   })
-  const merges = new MergeChecks(parts)
-  const launches = new LaunchRecords(parts)
+  const merges = new MergeChecks(parts, modules)
+  const launches = new LaunchRecords(parts, modules)
   const interruptions = new InterruptionWatch(parts)
   const context = wireContext({
     settings: store.settings,
@@ -583,16 +503,16 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       hasCompactTool: (id) => modules().mail.view.canReadMail(id),
     },
   })
-  const externals = new ExternalConversations(parts)
-  const record = new SessionRecord(parts)
-  const toolQueries = new ToolQueries(parts)
-  const archive = wireArchive({ host: parts, housekeepingTexts: deps.texts.housekeeping })
+  const externals = new ExternalConversations(parts, modules)
+  const record = new SessionRecord(parts, modules)
+  const toolQueries = new ToolQueries(parts, modules)
+  const archive = wireArchive({ host: parts, modules, housekeepingTexts: deps.texts.housekeeping })
   const restartPolicy = new RestartPolicy(parts)
-  const worktree = wireWorktree({ host: parts })
-  const starts = new SessionStarts(parts)
-  const events = new SessionEvents(parts)
+  const worktree = wireWorktree({ host: parts, modules })
+  const starts = new SessionStarts(parts, modules)
+  const events = new SessionEvents(parts, modules)
   const inputs = new TurnInputs(parts)
-  const processes = new SessionProcesses(parts)
+  const processes = new SessionProcesses(parts, modules)
   /*
    * Idle sessions go to sleep (#568, sleep.ts): after 15 minutes by default ("Put idle sessions to sleep after", saved as
    * `agents.sleepAfterMinutes`, `off` for never). Every session event is heard: a session that said anything is not quiet
@@ -635,23 +555,14 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     leavingForUpdate: () => tenure.leavingForUpdate(),
     notAtRest: (err) => err instanceof modules().mail.MailNotAtRest,
   })
-  const assistantSlot = wireAssistant({ host: parts })
+  const assistantSlot = wireAssistant({ host: parts, modules })
 
-  /**
-   * What the Centralu tools reach of the sessions (#428). Its fields are read when a tool runs, never kept: a kept value would
-   * leave the tools on an old one (#757 review).
-   */
+  /** What the Centralu tools reach of the sessions (#428); the other modules' members are read when a tool runs, as `modules` is filled after the sessions are built */
   const seat: AssistantSeatHost = {
-    get store() {
-      return store
-    },
-    get meta() {
-      return meta
-    },
-    projectTrusted: (...a) => parts.projectTrusted(...a),
-    get sessionTexts() {
-      return deps.texts.parts.sessionTexts
-    },
+    store,
+    meta,
+    projectTrusted: (...a) => modules().projects.registry.projectTrusted(...a),
+    sessionTexts: deps.texts.parts.sessionTexts,
     get projects() {
       return modules().projects
     },

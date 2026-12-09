@@ -1,17 +1,16 @@
 import type { SessionCore } from './session-core.js'
 import type { SessionChildren } from './children/index.js'
-import type { SessionInfo } from '@cc/protocol'
+import type { SessionInfo, ToolName } from '@cc/protocol'
 import { errorMessage } from '@cc/protocol'
-import type { ProjectFiles } from '../projects/workspace/port.js'
 import { cutTurns, inTurn, turnCut } from '../idle.js'
 import { crashedInSystemEnd, cutBySystemEnd, type SystemEnd } from '../lifecycle/system-end.js'
-import type { Ended, HostUpdates, Stopped, UpdateResumeFolder, UpdateResumeLists } from '../updates/port.js'
+import type { Ended, Stopped, UpdateResumeFolder, UpdateResumeLists } from '../updates/port.js'
 import { refusedWith } from '../kernel/rpc-error.js'
 import type { SessionCards } from './cards/index.js'
 import type { SessionRemote } from './remote/port.js'
 import type { ExternalConversations } from './external-conversations.js'
 import { withHubMark } from '../links/starting-hub.js'
-import type { MailSessionsHost, SessionMail } from '../mail/port.js'
+import type { MailSessionsHost } from '../mail/port.js'
 import type { MergeChecks } from './merge-checks.js'
 import type { RestartPolicy } from './restart-policy.js'
 import type { SessionContext } from './context/port.js'
@@ -21,12 +20,12 @@ import type { SessionProcesses } from './session-processes.js'
 import type { SessionRecord } from './session-record.js'
 import type { UpdateCut, UpdateStep } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
-import type { UsageRecorder } from '../usage/index.js'
 import type { SessionAssistant } from './assistant/index.js'
 import type { SessionHandoff } from './handoff/index.js'
 import type { SessionArchive } from './archive/index.js'
 import type { SessionWorktree } from './worktree/index.js'
 import { quittingNow } from '../kernel/tool-answers.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
  * What the host's tenure reaches of the sessions (#1143), typed as the sessions wire declares each member. The sessions wire builds it with
@@ -37,26 +36,21 @@ export type HostTenureHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit
   Pick<MailSessionsHost, 'events'> & {
     /** What the stops before this start left (`SessionsDeps.keeperOpts`) */
     readonly keeperOpts: { updateResume?: UpdateResumeFolder; systemEnd?: SystemEnd | null }
-    /** What an update's stop records for the next host, and how this one reads it (updates/) */
-    readonly updates: Pick<HostUpdates, 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists'>
     readonly apps: SessionAppWiring
+    /** What a tool reports of its plan's use (`ToolQueries.usageFor`), for the usage history's first read */
+    usageFor: (tool: ToolName) => Promise<unknown>
     readonly cardRests: Pick<SessionCards['cardRests'], 'restore'>
     readonly remoteAgents: Pick<SessionRemote['remoteAgents'], 'restore'>
     readonly externals: ExternalConversations
-    readonly projects: { readonly files: Pick<ProjectFiles, 'close'> }
     readonly hostCards: Pick<SessionCards['hostCards'], 'endHostAsks'>
     readonly inputs: TurnInputs
-    readonly mail: Pick<SessionMail, 'view'>
     readonly merges: MergeChecks
     readonly processes: SessionProcesses
     readonly record: SessionRecord
     readonly restartPolicy: RestartPolicy
     readonly selfCompaction: SessionContext['selfCompaction']
-    readonly usageRecorder: UsageRecorder
     listSessions: () => SessionInfo[]
     stopSelfCompaction: () => void
-    /** Usage over time: the stored figures back and this run's recorder started (`HostUsage.startHistory`) */
-    startUsageHistory(): void
     readonly assistantSlot: Pick<SessionAssistant, 'renameFromOldName'>
     readonly handoffNotes: Pick<SessionHandoff['handoffNotes'], 'sweepOrphanHandoffNotes'>
     readonly trash: Pick<SessionArchive['trash'], 'sweepSessionFiles'>
@@ -68,7 +62,10 @@ export type HostTenureHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit
  * how it lets them go (a quit, or a stop for an update). What it reaches of the sessions is `HostTenureHost`.
  */
 export class HostTenure {
-  constructor(private readonly host: HostTenureHost) {}
+  constructor(
+    private readonly host: HostTenureHost,
+    private readonly modules: () => Pick<SessionsModules, 'mail' | 'projects' | 'updates' | 'usage'>,
+  ) {}
 
   /**
    * The turns this host continues because an update cut them, and when its start took them up (#1618): said in every hello,
@@ -107,7 +104,7 @@ export class HostTenure {
     this.host.emit(change)
     this.host.children.turnEnded(m.id)
     // Centralu cut this turn and could not continue it: the mailbox decides what that ends (a cut of the host's ends no reply owed, `stopReason`)
-    this.host.mail.view.mailStopped(m.id, 'uncontinued')
+    this.modules().mail.view.mailStopped(m.id, 'uncontinued')
   }
 
   /**
@@ -185,7 +182,7 @@ export class HostTenure {
   }
 
   async disposeAll(): Promise<void> {
-    this.host.usageRecorder.stop()
+    this.modules().usage.recorder.stop()
     this.host.stopSelfCompaction()
     this.sweepingHandles = true
     try {
@@ -217,7 +214,7 @@ export class HostTenure {
      * as its process ends, and the store's record of them is emptied at the next start. Idle sessions count: a dev server
      * outlives the turn that started it.
      */
-    const stopped = this.host.updates.stoppedAtUpdate(sessions, (id, callId) => this.host.store.messages.toolCallInput(id, callId), woken.flatMap((w) => (w.stopped ? [w.stopped] : [])))
+    const stopped = this.modules().updates.stoppedAtUpdate(sessions, (id, callId) => this.host.store.messages.toolCallInput(id, callId), woken.flatMap((w) => (w.stopped ? [w.stopped] : [])))
     // The messages in progress are written as they stand — a shutdown must not swallow the last two seconds (#66).
     // Written, not closed: the supervisor may kill the host before the processes are down
     for (const [id, run] of this.host.record.streams) this.host.record.flushStream(id, run)
@@ -233,7 +230,7 @@ export class HostTenure {
     if ((cut.length || stopped.length) && this.host.keeperOpts.updateResume) {
       // One mark for both, read now: the processes are down and their last rows written, which the next start's reading must find
       const mark = (id: string) => this.host.store.messages.nextSeq(id) - 1
-      this.host.updates.recordUpdateCut(this.host.keeperOpts.updateResume, cut.map((t) => ({ ...t, seq: mark(t.id) })), stopped.map((x) => ({ ...x, seq: mark(x.id) })))
+      this.modules().updates.recordUpdateCut(this.host.keeperOpts.updateResume, cut.map((t) => ({ ...t, seq: mark(t.id) })), stopped.map((x) => ({ ...x, seq: mark(x.id) })))
     }
     // Stamped after dispose finishes (see the comment on stampExternalSynced). Never stamped on a
     // crash — stamping the current time when the actual moment of death is unknown could swallow
@@ -251,7 +248,7 @@ export class HostTenure {
   private leaveHost(why: string): void {
     // Reconnect clocks die with the host (#698); the next one starts its own from the session's next event
     this.host.interruptions.stopAll()
-    this.host.projects.files.close()
+    this.modules().projects.files.close()
     // Ends a merge check's gh; the check itself is waited for with the processes (#368). The next host checks merges
     // again at its start
     this.host.merges.mergeChecksStop.abort()
@@ -267,7 +264,10 @@ export class HostTenure {
    * the sessions it left, and the sweeps of what it left part way
    */
   restore(): void {
-    this.host.startUsageHistory()
+    this.modules().usage.startHistory(
+      () => [...new Set([...this.host.handles.keys()].map((id) => this.host.meta.get(id)?.tool).filter((t): t is ToolName => t !== undefined))],
+      (tool) => this.host.usageFor(tool),
+    )
     this.restoreAtStart()
     this.host.assistantSlot.renameFromOldName()
     // Orphaned handoff notes (#106): no handoff is under way at the start; a failure does not hold the restore, so it is not awaited
@@ -287,7 +287,7 @@ export class HostTenure {
     const cutByUpdate: SessionInfo[] = []
     /** What an update's stop ended in each session besides its turn (#1902), by session: told once the start is done (`TurnContinue.wakeAfterUpdate`) */
     const stoppedBy = new Map<string, Stopped>()
-    const lists = keeperOpts.updateResume ? new this.host.updates.UpdateResumeLists(keeperOpts.updateResume) : null
+    const lists = keeperOpts.updateResume ? new (this.modules().updates.UpdateResumeLists)(keeperOpts.updateResume) : null
     this.updateLists = lists
     for (const s of store.sessions.listSessions()) {
       const { fixed, lost, goesOn, bySystem } = resetLiveState(s, lists, store, keeperOpts.systemEnd)

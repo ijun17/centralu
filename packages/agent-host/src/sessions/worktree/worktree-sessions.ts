@@ -14,7 +14,6 @@ import {
 import { asObj } from '../../kernel/json-value.js'
 import type { Store } from '../../dev-services/store.js'
 import { gitSummary, gitRevParse, type GitIn } from '../../dev-services/git.js'
-import type { ProjectFiles } from '../../projects/workspace/port.js'
 import {
   gitBranchDelete,
   gitWorktreeAdd,
@@ -43,6 +42,7 @@ import { durationText } from '../../timing.js'
 import { realOs } from '../../os/real.js'
 import { isUuid } from '../../kernel/uuid.js'
 import type { SessionCore } from '../session-core.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /** How long a project's setup command may run in a new worktree, within what its provisioning has left */
 const SETUP_TIMEOUT_MS = 90_000
@@ -108,16 +108,11 @@ export type WorktreeStatus = { path: string; branch: string; dirty: boolean; cha
  */
 export type WorktreeHost = {
   archiveBusy: (sessionId: string) => boolean
-  cwdOf: (projectId: string | null) => string
-  workspace: ProjectFiles['workspace']
   readonly meta: SessionCore['meta']
-  projectTrusted: (projectId: string | null) => boolean
-  trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null
   readonly sessionTexts: Pick<SessionTexts, 'forkNote'>
   readonly resuming: Map<string, Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean; }>>
   sessionsInside: (target: SessionInfo) => SessionInfo[]
   readonly store: Store
-  trunkOf: (projectId: string) => string | null
   readonly worktreeRoot: string
 }
 
@@ -125,7 +120,10 @@ export type WorktreeHost = {
  * A worktree session's worktree (#428): checked out and set up for a new session (FR-2 option, #69, #407). What it reaches of the sessions is `WorktreeHost`.
  */
 export class WorktreeSessions {
-  constructor(private readonly host: WorktreeHost) {}
+  constructor(
+    private readonly host: WorktreeHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   /**
    * The worktree of a new worktree session (FR-2 option), checked out and set up before its adapter starts, with what
@@ -142,7 +140,7 @@ export class WorktreeSessions {
     let worktree: Worktree
     let base: ForkBase
     // The project's trust, read once for the whole start: the reads, the gate, the fetch and the checkout follow it
-    const repo = this.host.workspace(params.projectId, params.cwd).git
+    const repo = this.modules().projects.files.workspace(params.projectId, params.cwd).git
     const summary = await gitSummary(repo)
     if (!summary.isRepo || summary.denied) {
       throw rpcError(summary.denied ? 'Cannot read this git repository — grant folder access and try again' : 'Worktrees need a git repository. This directory is not one.')
@@ -155,7 +153,7 @@ export class WorktreeSessions {
      * out with those turned off: `gitWorktreeAdd`. Nothing before this point ran the
      * repository's programs (the read above is locked for an untrusted project).
      */
-    const untrusted = repo.trusted ? null : this.host.trustGate(params.askedBy ?? null, params.projectId, 'checking out a worktree')
+    const untrusted = repo.trusted ? null : this.modules().projects.registry.trustGate(params.askedBy ?? null, params.projectId, 'checking out a worktree')
     // The fact (`refused`, its reason) crosses a link, so a hub's agent is told it in the hub's words (design §10)
     if (untrusted) throw rpcError(untrusted, 'refused', { data: { reason: 'untrusted_project' } })
     /*
@@ -185,7 +183,7 @@ export class WorktreeSessions {
     if (asked && !askedSha) {
       throw rpcError(`Not a branch in this repository: ${asked}`)
     }
-    const trunk = params.projectId ? this.host.trunkOf(params.projectId) : null
+    const trunk = params.projectId ? this.modules().projects.registry.trunkOf(params.projectId) : null
     /*
      * Where new work forks from when nothing was asked for (#1484): the trunk as the remote has it, fetched now, never the
      * checkout's HEAD, which is whatever branch the person left it on. What was asked for is forked as it is here.
@@ -249,7 +247,7 @@ export class WorktreeSessions {
     const local = await gitRevParse(cwd, `refs/heads/${branch}`)
     if (!local) return onRemote ? { sha: onRemote, ref: there, existing: false, fact: { how: 'fetched', there, sha: onRemote } } : null
     // Every commit of the branch's that ever was on the remote, or is on the trunk, is not lost by moving it or by removing a worktree
-    const trunk = this.host.trunkOf(projectId) ?? 'HEAD'
+    const trunk = this.modules().projects.registry.trunkOf(projectId) ?? 'HEAD'
     const pushed = remote ? await gitRemoteTips(cwd, remote, branch) : []
     const unpushed = onRemote && onRemote !== local ? await gitUnpublishedCommits(cwd, local, branch, trunk, pushed) : 0
     if (unpushed !== 0) {
@@ -288,7 +286,7 @@ export class WorktreeSessions {
       const folder = worktreeFolderState(holder.path)
       if (typeof folder === 'object') throw kept(`cannot be read (${folder.unreachable})`)
       if (folder === 'present') {
-        const state = await gitWorktreeDirty(this.host.workspace(projectId, holder.path).git)
+        const state = await gitWorktreeDirty(this.modules().projects.files.workspace(projectId, holder.path).git)
         if (state.unknown) throw kept('may hold uncommitted changes (they could not be read)')
         if (state.dirty) throw kept(`holds ${state.changedFiles}${state.more ? '+' : ''} uncommitted file${state.changedFiles === 1 ? '' : 's'}`)
         const head = await gitRevParse(holder.path, 'HEAD')
@@ -330,7 +328,7 @@ export class WorktreeSessions {
         if (!orphans.length) continue
         let repo: string
         try {
-          repo = this.host.cwdOf(projectId)
+          repo = this.modules().projects.registry.cwdOf(projectId)
         } catch {
           console.error(`[worktree] kept ${orphans.length} folder(s) in ${join(root, projectId)} that no session owns: no project ${projectId} is registered here`)
           continue
@@ -375,7 +373,7 @@ export class WorktreeSessions {
     await gitWorktreeRemove(cwd, worktree.path, { worktreeRoot: this.host.worktreeRoot }).catch((e: unknown) => left.push({ what: 'worktree', name: worktree.path, cause: errorMessage(e).trim() }))
     // A branch that was there before (#1662) is not this host's to take away; the worktree's folder is named by the session id
     if (keepBranch) this.host.store.settings.deleteAppSetting(branchWasThereKey(basename(worktree.path)))
-    else await gitBranchDelete(this.host.workspace(projectId, cwd).git, worktree.branch).catch((e: unknown) => left.push({ what: 'branch', name: worktree.branch, cause: errorMessage(e).trim() }))
+    else await gitBranchDelete(this.modules().projects.files.workspace(projectId, cwd).git, worktree.branch).catch((e: unknown) => left.push({ what: 'branch', name: worktree.branch, cause: errorMessage(e).trim() }))
     if (left.length) console.error(`[worktree] a worktree made for a session that never started was not removed: ${leftText(left)}`)
     return left
   }
@@ -522,7 +520,7 @@ export class WorktreeSessions {
     const m = this.host.meta.get(sessionId)
     if (!m?.worktree) return null
     // A failed read is not a clean worktree: the delete dialog then warns instead of removing quietly (#850)
-    const state = await gitWorktreeDirty(this.host.workspace(m.projectId, m.worktree.path).git).catch(() => ({
+    const state = await gitWorktreeDirty(this.modules().projects.files.workspace(m.projectId, m.worktree.path).git).catch(() => ({
       dirty: true,
       changedFiles: 0,
       unknown: true as const,

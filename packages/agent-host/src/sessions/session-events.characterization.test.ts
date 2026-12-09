@@ -50,7 +50,7 @@ function shower() {
   return show
 }
 
-/** The host, with every call into it written to `log`: a function member, or a method of an object member, by its path */
+/** The host or the modules, with every call into them written to `log`: a function member, or a method of an object member, by its path */
 function recording<T extends object>(target: T, log: string[], show: (v: unknown) => unknown, path = ''): T {
   return new Proxy(target, {
     get(t, prop) {
@@ -76,6 +76,10 @@ async function world() {
   const show = shower()
   const parts: SessionEventsHost = w.mgr.parts
   Reflect.set(w.mgr.events, 'host', recording(parts, log, show))
+  // The other modules it calls (`SessionsDeps.modules`), in the same log, by their path
+  const modules: unknown = Reflect.get(w.mgr.events, 'modules')
+  if (typeof modules !== 'function') throw new Error('no modules')
+  Reflect.set(w.mgr.events, 'modules', () => recording(modules(), log, show))
   const project = await trustedProject(w.rpc, root)
   const start = async (more: { askedBy?: string } = {}) => {
     const s = (await w.mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask', ...more }))

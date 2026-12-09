@@ -3,14 +3,13 @@ import type { LaunchDemands, ToolName } from '@cc/protocol'
 import { launchRefusal } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { registeredTool } from '../adapters/registry.js'
-import type { ProjectRegistry } from '../projects/port.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
  * What the tool registry reaches of the sessions (#1143), typed as the sessions wire declares each member. The
  * sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
-export type ToolRegistryHost = Pick<SessionCore, 'store'> &
-  Pick<ProjectRegistry, 'projectRow'> & {
+export type ToolRegistryHost = Pick<SessionCore, 'store'> & {
     /** The agent tools this host runs, by name: the adapters it was started with */
     readonly adapters: ReadonlyMap<ToolName, AgentAdapter>
   }
@@ -20,7 +19,10 @@ export type ToolRegistryHost = Pick<SessionCore, 'store'> &
  * tool's name on screen, its account, and whether it can start a session now. What it reaches of the sessions is `ToolRegistryHost`.
  */
 export class ToolRegistry {
-  constructor(private readonly host: ToolRegistryHost) {}
+  constructor(
+    private readonly host: ToolRegistryHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   /**
    * The tool to use when nothing has chosen one — the first registered adapter, or none.
@@ -52,7 +54,7 @@ export class ToolRegistry {
    */
   defaultToolFor(projectId: string | null): ToolName | null {
     if (projectId !== null) {
-      const project = this.host.projectRow(projectId)
+      const project = this.modules().projects.registry.projectRow(projectId)
       return this.firstTool(project?.defaultTool)
     }
     return this.firstTool(this.host.store.settings.assistantTool())

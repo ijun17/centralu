@@ -10,7 +10,7 @@ export { DECLARATIONS } from './rpc.js'
 
 /** The session archive, the purge and the person's star, built once for the host (docs/architecture.md §2) */
 export function wire(deps: ArchiveDeps): SessionArchive {
-  const trash = new SessionTrash(deps.host)
+  const trash = new SessionTrash(deps.host, deps.modules)
   const trashFlow = new TrashFlow(deps.host, trash)
   return {
     archive: (sessionId) => trashFlow.archive(sessionId),
@@ -20,6 +20,6 @@ export function wire(deps: ArchiveDeps): SessionArchive {
     asking: (askHost, rpc) => new TrashFlow({ archiveTexts: deps.host.archiveTexts, meta: new Map(), hostCards: { askHost }, window: () => windowCalls(rpc) }),
     trash,
     trashFlow,
-    housekeepingFlow: new HousekeepingFlow(deps.housekeepingTexts, deps.host),
+    housekeepingFlow: new HousekeepingFlow(deps.housekeepingTexts, deps.host, deps.modules),
   }
 }

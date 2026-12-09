@@ -8,6 +8,7 @@ import type { AgentAdapter } from '../../adapters/contract.js'
 import { branchWasThereKey, codeIntelligenceKey } from '../session-facts.js'
 import type { Store } from '../../dev-services/store.js'
 import { SessionTrash, type SessionTrashHost } from './session-trash.js'
+import { modulesOver, noModules } from '../other-modules.test-helpers.js'
 
 /*
  * The session archive's own rules (#428): a session is deleted once however often it is asked, one trash operation at a
@@ -21,8 +22,8 @@ type Private = {
 }
 const privates = (t: SessionTrash) => t as unknown as Private
 
-function trashWith(host: Partial<SessionTrashHost>): SessionTrash {
-  return new SessionTrash({ meta: new Map(), ...host } as SessionTrashHost)
+function trashWith(host: Partial<SessionTrashHost>, modules = noModules): SessionTrash {
+  return new SessionTrash({ meta: new Map(), ...host } as SessionTrashHost, modules)
 }
 
 describe('deleting', () => {
@@ -140,14 +141,14 @@ describe('purging a session for good', () => {
       adapters: new Map<string, AgentAdapter>([['claude', (o.adapter === false ? {} : { deleteExternalConversation }) as unknown as AgentAdapter]]),
       restartPolicy: { forgetBackground: (i: string) => calls.push(`forgetBackground:${i}`) },
       sweepOrphanHandoffNotes: async () => {},
-      forgetUsage: () => {},
       store: {
         trash: { trashedSession: () => ({ session, record }), purgeSession: async () => void calls.push('rows') },
         sessions: { sessionCwd: () => join(data, 'cwd') },
         settings: { deleteAppSetting: (k: string) => calls.push(`setting:${k}`) },
       },
     }
-    return { trash: trashWith(host as unknown as Partial<SessionTrashHost>), calls, deleteExternalConversation }
+    const usage = { recorder: { forget: () => {} }, ledger: { forget: () => {} } }
+    return { trash: trashWith(host as unknown as Partial<SessionTrashHost>, modulesOver({ usage })), calls, deleteExternalConversation }
   }
 
   it('lets go of its attachments, its settings key and its background state, and asks nothing of the tool by default', async () => {

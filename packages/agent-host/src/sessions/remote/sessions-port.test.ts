@@ -7,6 +7,7 @@ import { localSessions, type LocalPortsHost } from '../local-ports.js'
 import type { ActOutcome, SessionsImpl } from '../ports.js'
 import { remoteSessions } from './remote-sessions.js'
 import { Qualifier } from '../../links/qualifier.js'
+import { modulesOver } from '../other-modules.test-helpers.js'
 
 /**
  * One suite for the sessions port's two implementations (design §10 "포트마다 시험 묶음 하나를 로컬·원격 구현에 두 번"): this computer's over
@@ -49,10 +50,9 @@ function localWorld(): World {
       recall: async () => ({ hits: [HIT('w')] }),
     }),
     archive: async (_caller: string, id: string) => (id === 'k' ? { state: 'refused', text: 'kept: refused where it lives' } : (archived.push(id), { state: 'done' })),
-    stoppedBy: () => {},
     interrupt: (id: string) => void stopped.push(id),
   } as unknown as LocalPortsHost
-  return { impl: localSessions(host), ids: { worker: 'w', assistant: 'a', kept: 'k' }, stopped: () => stopped, archived: () => archived, keptRefused: { state: 'refused', text: 'kept: refused where it lives' } }
+  return { impl: localSessions(host, modulesOver({ mail: { view: { addressOf: () => undefined } } })), ids: { worker: 'w', assistant: 'a', kept: 'k' }, stopped: () => stopped, archived: () => archived, keptRefused: { state: 'refused', text: 'kept: refused where it lives' } }
 }
 
 /** The machine's failure to archive `kept`: a fact with its cause */

@@ -11,6 +11,7 @@ import { branchWasThereKey, codeIntelligenceKey } from '../session-facts.js'
 import type { SessionRecord } from '../session-record.js'
 import type { StagedRemoval } from '../ports.js'
 import type { SessionCore } from '../session-core.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /** The refusal when the person asked for a tool's conversation file to go and the tool cannot delete it: at archive time and at purge */
 export const cannotDeleteConversation = (tool: string) => rpcError(`${tool} does not support deleting its conversation file`)
@@ -24,8 +25,6 @@ export type SessionPurgeHost = {
   readonly restartPolicy: RestartPolicy
   readonly store: Store
   sweepOrphanHandoffNotes: (projectId?: string) => Promise<void>
-  /** The purged session's usage counts not yet written are dropped (the store deleted the written ones, §6.2) */
-  forgetUsage: (sessionId: string) => void
   readonly worktreeRoot: string
   /** A purge's removal of the session's recovery snapshots, staged before its rows go (`SessionWorktree.stageWorktreeRecoveryRemoval`) */
   stageWorktreeRecoveryRemoval: (sessionId: string) => Promise<StagedRemoval>
@@ -39,6 +38,7 @@ export type SessionPurgeHost = {
 export class SessionPurge {
   constructor(
     private readonly host: SessionPurgeHost,
+    private readonly modules: () => Pick<SessionsModules, 'usage'>,
     private readonly op: <T>(sessionId: string, run: () => Promise<T>) => Promise<T>,
   ) {}
 
@@ -107,7 +107,8 @@ export class SessionPurge {
       try {
         await this.host.store.trash.purgeSession(sessionId)
         // Straight after the rows went, with nothing awaited between: a flush cannot bring them back
-        this.host.forgetUsage(sessionId)
+        this.modules().usage.recorder.forget(sessionId)
+        this.modules().usage.ledger.forget(sessionId)
         this.host.restartPolicy.forgetBackground(sessionId)
         this.host.store.settings.deleteAppSetting(codeIntelligenceKey(sessionId))
         this.host.store.settings.deleteAppSetting(branchWasThereKey(sessionId))

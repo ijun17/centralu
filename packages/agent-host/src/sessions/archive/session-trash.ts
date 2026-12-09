@@ -17,10 +17,10 @@ import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from '.
 import { attachmentBytes } from '../../dev-services/attachments.js'
 import { rpcError, Starred } from '../../kernel/rpc-error.js'
 import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.js'
-import type { HandedOverMessage } from '../../mail/port.js'
 import type { TurnContinue } from '../turn-continue.js'
 import type { WakeRefused } from '../session-texts.js'
 import type { RunningConfig, SessionCore } from '../session-core.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /**
  * What the session archive reaches of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
@@ -37,12 +37,6 @@ export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropHandle'
   handoffNoteBytes: (projectId: string, sessionId: string) => Promise<number>
   /** The rest a card of it was raised in, if one is remembered (`CardRests`) */
   readonly cardRests: { forget(sessionId: string): void }
-  /** The mail it held: its watched rows are settled and their senders told (#1347, `StopNotices.partyGone`). Never throws */
-  mailGone: (sessionId: string, how: { deleted: boolean; heir: boolean }) => void
-  /** The first lines of the messages that wait for its answer (what `mailGone` settles); null when the mailbox could not be read */
-  mailWork: (sessionId: string) => string[] | null
-  /** What a handoff's move would give `heir` of its mail if it went now (`Handoffs.handOverPreview`); null when the mailbox could not be read */
-  mailHandOverPreview: (sessionId: string, heir: string) => HandedOverMessage[] | null
   readonly handles: ReadonlyMap<string, SessionHandle>
   handoffHeir: (sessionId: string) => string | null
   /** The cards the host raised (`HostCards.endHostAsks`): one on a session archived now is ended with no answer */
@@ -57,7 +51,6 @@ export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropHandle'
   readonly turnContinue: Pick<TurnContinue, 'forget'>
   readonly turnObservers: Map<string, Set<TurnWait>>
   untilWakeWithdrawn: (sessionId: string, why: WakeRefused) => Promise<void>
-  readonly updateApplyConsents: Set<string>
   /** A worktree being removed now (`WorktreeSessions.worktreeCleanup`): its session is not archived under it */
   readonly worktrees: { readonly worktreeCleanup: { has(sessionId: string): boolean } }
   /** How much one session's recovery snapshots take (`SessionWorktree.worktreeRecoveryBytes`) */
@@ -74,8 +67,11 @@ export class SessionTrash {
   /** Deleting for good (session-purge.ts) */
   readonly purge: SessionPurge
 
-  constructor(private readonly host: SessionTrashHost) {
-    this.purge = new SessionPurge(host, (sessionId, run) => this.trashOp(sessionId, run))
+  constructor(
+    private readonly host: SessionTrashHost,
+    private readonly modules: () => Pick<SessionsModules, 'mail' | 'updates' | 'usage'>,
+  ) {
+    this.purge = new SessionPurge(host, modules, (sessionId, run) => this.trashOp(sessionId, run))
   }
 
   readonly trashing = new Map<string, Promise<void>>()
@@ -175,8 +171,8 @@ export class SessionTrash {
      * in `trashSessionOnce`), which the lines name.
      */
     const heir = this.host.handoffHeir(sessionId)
-    const plan = heir ? this.host.mailHandOverPreview(sessionId, heir) : null
-    const mail = heir && plan ? null : this.host.mailWork(sessionId)
+    const plan = heir ? this.modules().mail.view.mailHandOverPreview(sessionId, heir) : null
+    const mail = heir && plan ? null : this.modules().mail.view.mailWork(sessionId)
     const subjects = (list: string[]) => list.slice(0, 3).map((x) => plainQuoted(x, 60)).join(', ') + (list.length > 3 ? ', …' : '')
     if (heir && plan) {
       // Exactly what the move would do (#1574, mailbox §7.7): every message it holds that waits for it goes to the heir
@@ -267,7 +263,7 @@ export class SessionTrash {
     for (const observer of this.host.turnObservers.get(sessionId) ?? []) observer.fail(new Error('the person deleted the session before it answered'))
     // What a handoff gave away from it, or to it, or the given work itself (#693)
     this.host.children.forgetHandedOver(sessionId)
-    this.host.updateApplyConsents.delete(sessionId)
+    this.modules().updates.asked.updateApplyConsents.delete(sessionId)
     // A card raised on this session has nowhere left to be answered: it is ended with no answer
     this.host.hostCards.endHostAsks(sessionId)
     const handle = this.host.handles.get(sessionId)
@@ -308,7 +304,7 @@ export class SessionTrash {
     // Tears down this session's inline app views (M4 B-1) — releases whatever app it was holding onto
     this.host.appsHub?.sessionGone(sessionId)
     // The work it held in the mailbox moves on (§3.3): a thread it was assigned is open again, one it owned is the person's
-    this.host.mailGone(sessionId, { deleted, heir: this.host.handoffHeir(sessionId) !== null })
+    this.modules().mail.view.mailGone(sessionId, { deleted, heir: this.host.handoffHeir(sessionId) !== null })
     this.host.emit({ type: 'session_deleted', sessionId })
     return true
   }

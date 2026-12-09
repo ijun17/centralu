@@ -1,6 +1,5 @@
 import { sep } from 'node:path'
 import type { SessionContext } from './context/port.js'
-import type { CacheLedger } from '../usage/index.js'
 import {
   appViewRecord,
   continuesStreamRow,
@@ -31,6 +30,7 @@ import { saveAttachment, sweepAttachments } from '../dev-services/attachments.js
 import type { RunningConfig, SessionCore } from './session-core.js'
 import { windowAround } from './snippet.js'
 import { labelOf } from './transcript-view.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
  * Interval for flushing to disk during streaming (#66).
@@ -60,7 +60,6 @@ type StreamRun = OpenStreamRow & {
  * sessions wire builds it with getters for its fields, so each is read when used, never kept.
  */
 export type SessionRecordHost = {
-  readonly cacheLedger: CacheLedger
   /** Each model's context window as the tools reported it (sessions/context) */
   readonly modelWindows: SessionContext['modelWindows']
   readonly emit: (e: NormalizedEvent) => void
@@ -82,7 +81,10 @@ export type SessionRecordHost = {
  * is `SessionRecordHost`.
  */
 export class SessionRecord {
-  constructor(private readonly host: SessionRecordHost) {}
+  constructor(
+    private readonly host: SessionRecordHost,
+    private readonly modules: () => Pick<SessionsModules, 'usage'>,
+  ) {}
 
   /** A session's name as the sessions tool lists it: a compacted conversation goes by its first instruction */
   labelOf(s: SessionInfo): string {
@@ -193,7 +195,7 @@ export class SessionRecord {
     if (!m) return
     const live = this.host.running.get(e.sessionId)
     // The tool switched models by itself (a refusal's fallback, #304): the next request reads none of the cache
-    if (e.model !== undefined && e.model !== (live ?? m).model) this.host.cacheLedger.note(e.sessionId, 'model_change')
+    if (e.model !== undefined && e.model !== (live ?? m).model) this.modules().usage.ledger.note(e.sessionId, 'model_change')
     let changed = false
     for (const k of ['model', 'effort', 'verbosity', 'serviceTier'] as const) {
       const v = e[k]

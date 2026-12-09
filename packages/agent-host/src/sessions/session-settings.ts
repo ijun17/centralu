@@ -10,6 +10,7 @@ import type { SessionRecordHost } from './session-record.js'
 import type { SessionStartsHost } from './session-start.js'
 import type { WorktreeHost } from './worktree/index.js'
 import type { SessionProcesses } from './session-processes.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
  * What a session's settings reach of the sessions (#1143), typed as the sessions wire declares each member. The
@@ -19,7 +20,7 @@ export type SessionSettingsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' 
   Pick<SessionStartsHost, 'openSession' | 'toolLabel'> &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
-  Pick<SessionRecordHost, 'cacheLedger' | 'sessionOf'> &
+  Pick<SessionRecordHost, 'sessionOf'> &
   Pick<SessionEventsHost, 'requireHandle'> & { readonly events: Pick<SessionEvents, 'settleState'> } &
   Pick<WorktreeHost, 'resuming'> & {
     /** Why a tool cannot run the session under a preset, or null (`SessionProcesses.toolRefusal`) */
@@ -31,7 +32,10 @@ export type SessionSettingsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta' 
  * name and read mark, its background tasks; and the notices of a move to a newer CLI. What it reaches of the sessions is `SessionSettingsHost`.
  */
 export class SessionSettings {
-  constructor(private readonly host: SessionSettingsHost) {}
+  constructor(
+    private readonly host: SessionSettingsHost,
+    private readonly modules: () => Pick<SessionsModules, 'usage'>,
+  ) {}
 
   async updateSettings(
     sessionId: string,
@@ -40,7 +44,7 @@ export class SessionSettings {
   ): Promise<SessionInfo & { applied: SettingsApplied }> {
     const m = this.host.openSession(sessionId)
     // Another model reads none of this one's cache (§6.1), whether it applies live or through a restart
-    if (s.model !== undefined && s.model !== m.model) this.host.cacheLedger.note(sessionId, 'model_change')
+    if (s.model !== undefined && s.model !== m.model) this.modules().usage.ledger.note(sessionId, 'model_change')
     this.host.writeSession(m, {
       ...(s.model !== undefined ? { model: s.model } : {}),
       ...(s.effort !== undefined ? { effort: s.effort } : {}),

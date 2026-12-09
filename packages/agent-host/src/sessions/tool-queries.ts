@@ -1,4 +1,3 @@
-import type { CacheLedger, UsageRecorder } from '../usage/index.js'
 import { remember } from './folder-cache.js'
 import {
   errorMessage,
@@ -14,6 +13,7 @@ import type { Store } from '../dev-services/store.js'
 import { withTimeout } from '../timing.js'
 import { isFromTheFuture } from '../kernel/usage-clock.js'
 import type { SessionCore } from './session-core.js'
+import type { SessionsModules } from './other-modules.js'
 
 /** How long one read of a tool's model list may run, whoever waits on it (#660) */
 const MODEL_LIST_READ_MS = 60_000
@@ -37,8 +37,6 @@ function withinAMinute(at: number): boolean {
  */
 export type ToolQueriesHost = {
   readonly adapters: Map<string, AgentAdapter>
-  readonly cacheLedger: CacheLedger
-  readonly usageRecorder: UsageRecorder
   cwdFor: (m: SessionInfo) => string
   readonly handles: ReadonlyMap<string, SessionHandle>
   readonly meta: SessionCore['meta']
@@ -51,7 +49,10 @@ export type ToolQueriesHost = {
  * tool from holding a call. What it reaches is `ToolQueriesHost`.
  */
 export class ToolQueries {
-  constructor(private readonly host: ToolQueriesHost) {}
+  constructor(
+    private readonly host: ToolQueriesHost,
+    private readonly modules: () => Pick<SessionsModules, 'usage'>,
+  ) {}
 
   /**
    * Slash-command cache per tool and directory (so a list can be returned even before a session is ready). Written
@@ -117,7 +118,7 @@ export class ToolQueries {
      * The cache figures are summed now, on the question, from what this host counted: a sum over a day's requests at
      * most, cheap next to the tool call below, and nothing is kept up to date while nobody asks.
      */
-    const cache = this.host.cacheLedger.stats(tool, (id) => this.host.meta.get(id)?.name)
+    const cache = this.modules().usage.ledger.stats(tool, (id) => this.host.meta.get(id)?.name)
     const adapter = this.host.adapters.get(tool)
     const label = adapter?.descriptor.label ?? tool
     /*
@@ -185,7 +186,7 @@ export class ToolQueries {
         this.usageCache.set(tool, { answer, at: Date.now() })
         // A fresh reading is kept for the history (§6.2), whoever asked: the gauge, a turn end or the ten-minute sample
         const own = ownLimits(answer)
-        if (own) void this.host.usageRecorder.snapshot(tool, own)
+        if (own) void this.modules().usage.recorder.snapshot(tool, own)
         return answer
       })
       .finally(() => this.limitReads.delete(tool))

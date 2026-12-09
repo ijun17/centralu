@@ -14,7 +14,7 @@ import { freshStartKey, type SessionStarts, type SessionStartsHost } from './ses
 import type { SessionWorktree } from './worktree/index.js'
 import type { WakeRefused } from './session-texts.js'
 import { sessionDemands, unfitError } from './tool-fit.js'
-import type { WorktreeHost } from './worktree/index.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
  * What a session's processes reach of the sessions (#1143), typed as the sessions wire declares each member. The sessions wire builds it with
@@ -27,8 +27,7 @@ export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' |
   Pick<SessionEventsHost, 'notBeingRemoved'> &
   Pick<MailSessionsHost, 'events'> &
   Pick<LaunchRecordsHost, 'settingFilesFor'> &
-  Pick<ToolRegistry, 'refusal'> &
-  Pick<WorktreeHost, 'projectTrusted'> & {
+  Pick<ToolRegistry, 'refusal'> & {
     /** A session's process brought up, for a new session or a wake (session-start.ts) */
     readonly starts: Pick<SessionStarts, 'doResumeSession' | 'untrusted'>
     /** Refuses a process swap while the host lets its sessions go (#839) */
@@ -40,7 +39,10 @@ export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' |
  * for that. What it reaches of the sessions is `SessionProcessesHost`.
  */
 export class SessionProcesses {
-  constructor(private readonly host: SessionProcessesHost) {}
+  constructor(
+    private readonly host: SessionProcessesHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   /**
    * **The configuration the currently running process actually holds.**
@@ -105,7 +107,7 @@ export class SessionProcesses {
     if (!this.host.restartPolicy.trustRestartNotice.delete(sessionId)) return
     const m = this.host.meta.get(sessionId)
     if (!m || !this.host.handles.has(sessionId)) return
-    const text = this.host.projectTrusted(m.projectId)
+    const text = this.modules().projects.registry.projectTrusted(m.projectId)
       ? "Restarted the agent to apply this project's new trust: it now reads the project's own settings and instruction files (CLAUDE.md, AGENTS.md)."
       : "Stopped the agent: this project is no longer trusted. Its sessions can't start and its apps don't run until you trust it."
     this.host.events.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'restart', text })

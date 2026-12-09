@@ -12,9 +12,11 @@ import { ASK_THE_PERSON } from '../../tools/start-texts.js'
 import { REGISTRY_TEXTS } from '../../tools/project-texts.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
 import { boundGit } from '../../dev-services/git-exec.js'
+import { modulesOver, noModules } from '../other-modules.test-helpers.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /** A project's folder as its workspace binds it (`ProjectFiles.workspace`): the start reads trust from it */
-const workspaceOf = (trusted: boolean): WorktreeHost['workspace'] => (_p, folder = '') => ({ git: boundGit(folder, trusted), files: async () => [], search: async () => [] })
+const workspaceOf = (trusted: boolean): SessionsModules['projects']['files']['workspace'] => (_p, folder = '') => ({ git: boundGit(folder, trusted), files: async () => [], search: async () => [] })
 
 /*
  * The worktree code over a host it reaches only through `WorktreeHost` (#428): the refusals before anything is checked
@@ -56,7 +58,7 @@ describe('before anything is checked out', () => {
   it('a folder that is not a git repository has no worktrees', async () => {
     const plain = join(root, 'plain')
     mkdirSync(plain)
-    const wt = new WorktreeSessions(hostWith({ workspace: workspaceOf(false) }))
+    const wt = new WorktreeSessions(hostWith({}), modulesOver({ projects: { files: { workspace: workspaceOf(false) } } }))
     await expect(wt.createWorktree({ cwd: plain, projectId: 'p1' }, 's1')).rejects.toThrow('Worktrees need a git repository. This directory is not one.')
   })
 
@@ -66,10 +68,7 @@ describe('before anything is checked out', () => {
     // The projects' trust gate over this test's store, which has no project p1 registered: not trusted
     const registry = registryOver({ store, registryTexts: REGISTRY_TEXTS, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never, () => ({ atAdoptedFolder: () => false }))
     const wt = new WorktreeSessions(hostWith({
-      workspace: workspaceOf(false),
-      trustGate: (...a) => registry.trustGate(...a),
-      worktreeRoot: join(root, 'trees'),
-    }))
+      worktreeRoot: join(root, 'trees') }), modulesOver({ projects: { registry: { trustGate: registry.trustGate.bind(registry) }, files: { workspace: workspaceOf(false) } } }))
     // The person (no caller) is not told what a session should do instead
     await expect(wt.createWorktree({ cwd: dir, projectId: 'p1' }, 's1')).rejects.toThrow(/^Project "p1" is not trusted, so checking out a worktree is refused — trust it from the project menu.$/)
     await expect(wt.createWorktree({ cwd: dir, projectId: 'p1', askedBy: 'parent' }, 's1')).rejects.toThrow(`Project "p1" is not trusted, so checking out a worktree is refused — the person can trust it from the project menu. ${ASK_THE_PERSON}`)
@@ -78,7 +77,7 @@ describe('before anything is checked out', () => {
 
   it('a branch name git would refuse is refused before the checkout', async () => {
     const dir = repo('trusted')
-    const wt = new WorktreeSessions(hostWith({ workspace: workspaceOf(true), trustGate: () => null, worktreeRoot: join(root, 'trees') }))
+    const wt = new WorktreeSessions(hostWith({ worktreeRoot: join(root, 'trees') }), modulesOver({ projects: { registry: { trustGate: () => null }, files: { workspace: workspaceOf(true) } } }))
     await expect(wt.createWorktree({ cwd: dir, projectId: 'p1', worktreeBranch: 'bad..name' }, 's1')).rejects.toThrow('Not a valid branch name: bad..name')
   })
 })
@@ -87,7 +86,7 @@ describe('what a cleanup under way holds still (#647)', () => {
   it('the child whose worktree goes, and any session working inside that worktree; nobody else', () => {
     const tree = join(root, 'trees', 'child')
     mkdirSync(join(tree, 'pkg'), { recursive: true })
-    const wt = new WorktreeSessions(hostWith({ store, meta }))
+    const wt = new WorktreeSessions(hostWith({ store, meta }), noModules)
     const at = (id: string, path: string) => meta.set(id, { id, worktree: { path, branch: 'b' } } as SessionInfo)
     at('helper', join(tree, 'pkg'))
     at('other', root)
@@ -125,14 +124,10 @@ describe('where a new session worktree forks from (#1484)', () => {
     const wt = new WorktreeSessions(
       hostWith({
         store,
-        workspace: workspaceOf(true),
-        projectTrusted: () => true,
-        trustGate: () => null,
-        trunkOf: () => 'main',
         worktreeRoot: join(root, 'trees'),
-        sessionTexts: SESSION_TEXTS,
-      }),
-    )
+        sessionTexts: SESSION_TEXTS }),
+    modulesOver({ projects: { registry: { projectTrusted: () => true, trustGate: () => null, trunkOf: () => 'main' }, files: { workspace: workspaceOf(true) } } }),
+  )
     const id = '00000000-0000-4000-8000-000000000001'
     const { worktree, base } = await wt.createWorktree({ cwd: dir, projectId: 'p1' }, id)
     expect(git(worktree.path, ['rev-parse', 'HEAD'])).toBe(tip)

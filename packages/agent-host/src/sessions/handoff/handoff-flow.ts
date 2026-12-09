@@ -6,6 +6,7 @@ import { trustedJsonText } from '../../kernel/json-value.js'
 import { isOrdinary } from '../session-facts.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import type { SessionCore } from '../session-core.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /**
  * What the handoff flow reaches of the sessions (#428), each member read when used: the sessions module builds it with
@@ -19,7 +20,6 @@ export type HandoffFlowHost = {
   toolProblem(tool: string): Promise<string | null>
   /** `HostCardsHost.presetAsks`, by the caller's own preset (#603); one let through is logged only when `log` is given */
   presetAsks(sessionId: string, action: PresetAction, risky: boolean, log?: string): boolean
-  cwdOf(projectId: string | null): string
   sessionOf(sessionId: string): SessionInfo
   readonly store: { readonly projects: { projectToolDefaults(projectId: string): Record<string, ToolDefaults> } }
   listModels(tool: ToolName): Promise<{ supported: boolean; models: ModelOption[] }>
@@ -73,7 +73,10 @@ export class HandoffFlow {
   /** Assistants the person told "always" on a handoff card, while this host serves them */
   private readonly always = new Set<string>()
 
-  constructor(private readonly host: HandoffFlowHost) {}
+  constructor(
+    private readonly host: HandoffFlowHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   /** Why no one may hand `target` off now (the window's handoff and the Assistant's), or null */
   private refusal(target: SessionInfo): HandoffRefused | null {
@@ -189,7 +192,7 @@ export class HandoffFlow {
     const projectId = target.projectId!
     const info = await this.host.createSession({
       projectId,
-      cwd: this.host.cwdOf(projectId),
+      cwd: this.modules().projects.registry.cwdOf(projectId),
       ...heirSettings(target, tool, await this.remembered(projectId, tool)),
       initialPrompt: handoffOpening(target.name, note.text, note.path, instructions ? { from: this.host.sessionTexts.assistantFrom(callerName), text: instructions } : undefined),
       initialFrom: { sessionId: callerId, name: callerName },
@@ -224,7 +227,7 @@ export class HandoffFlow {
       const note = await this.host.exportHandoffRecord(sessionId, tool)
       const info = await this.host.createSession({
         projectId,
-        cwd: this.host.cwdOf(projectId),
+        cwd: this.modules().projects.registry.cwdOf(projectId),
         ...heirSettings(target, tool, await this.remembered(projectId, tool)),
         initialPrompt: handoffOpening(target.name, note.text, note.path),
         // The id tells the host's cleanup the note still has an owner (#106); an original that goes gives the successor all its children (#738)

@@ -10,6 +10,7 @@ import { normalizeNotification } from '../adapters/codex/normalize.js'
 import { recordedNotifications } from '../adapters/codex/recorded.test-helpers.js'
 import { SessionRecord, STREAM_FLUSH_CHARS, STREAM_FLUSH_MS, type SessionRecordHost } from './session-record.js'
 import { SessionTable } from './session-core.js'
+import { noModules } from './other-modules.test-helpers.js'
 
 /*
  * What a session's events leave in the store, on its own (#428): one row per streamed message, closed at a boundary
@@ -32,7 +33,7 @@ function open(file?: string) {
   })
   m.lastSeq = 0
   const meta = new Map([['s', m]])
-  rec = new SessionRecord({ store, meta, writeSession: new SessionTable().writeSession } as unknown as SessionRecordHost)
+  rec = new SessionRecord({ store, meta, writeSession: new SessionTable().writeSession } as unknown as SessionRecordHost, noModules)
 }
 beforeEach(() => open())
 afterEach(() => store.close())

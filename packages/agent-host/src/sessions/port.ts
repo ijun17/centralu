@@ -14,7 +14,8 @@ export type { ToolRegistry } from './tool-registry.js'
 export type { SessionCore, SessionTable } from './session-core.js'
 export type { SessionEvents } from './session-events.js'
 export type { SessionLayout } from './session-layout.js'
-export type { SessionsDeps, SessionsModule, SessionsModules, SessionsParts, SessionsWiring } from './wire.js'
+export type { SessionsModules } from './other-modules.js'
+export type { SessionsDeps, SessionsModule, SessionsParts, SessionsWiring } from './wire.js'
 export type { SessionRecord } from './session-record.js'
 export type {
   AppMessageSource,

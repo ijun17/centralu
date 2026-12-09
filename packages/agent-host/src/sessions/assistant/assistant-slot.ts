@@ -1,7 +1,7 @@
 import type { SessionCore } from '../session-core.js'
 import type { LaunchDemands, SessionInfo, ToolName } from '@cc/protocol'
 import type { ToolRegistry } from '../tool-registry.js'
-import type { SessionAppsHub, HostApps } from '../../apps/port.js'
+import type { SessionAppsHub } from '../../apps/port.js'
 import { ASSISTANT_DEMANDS, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { BRIDGE_ANSWER_MS } from '../../adapters/contract.js'
@@ -12,6 +12,7 @@ import type { SessionStartsHost, SessionStarts } from '../session-start.js'
 import { unfitError } from '../tool-fit.js'
 import { seatTarget, type AssistantSeatHost, type SeatTarget } from './assistant-seat.js'
 import type { SessionSettings } from '../session-settings.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /**
  * What the Assistant's slot reaches of the sessions (#1143), typed as the sessions wire declares each member. The
@@ -22,13 +23,10 @@ export type AssistantSlotHost = Pick<SessionCore, 'meta' | 'store' | 'emit'> &
   Pick<SessionStarts, 'createSession'> &
   Pick<SessionSettings, 'rename'> &
   { readonly appsHub: SessionAppsHub | null } &
-  { readonly appsModule: Pick<HostApps, 'proposedMcpServerNameError'> } &
   Pick<RestartHost, 'restartSession'> &
   Pick<SessionStartsHost, 'tools'> & {
     /** Why a tool cannot run a session that demands this, or null (`ToolRegistry.refusal`) */
     refusal: (tool: ToolName, demands: LaunchDemands) => string | null
-    /** The role is the Assistant made now's: unsettled mail sent to the role follows it (mailbox §7.7, D15). Never throws */
-    roleMoved?: (toSessionId: string) => void
     /** What the Centralu tools reach of the sessions module (`AssistantSeatHost`), made once and read when a tool runs */
     seat: () => AssistantSeatHost
   }
@@ -42,12 +40,15 @@ export class AssistantSlot {
   /** The Assistant's MCP-server and skill proposals and its approved skills (#71, M4 A-7) */
   readonly proposals: AssistantProposals
 
-  constructor(private readonly host: AssistantSlotHost) {
+  constructor(
+    private readonly host: AssistantSlotHost,
+    private readonly modules: () => Pick<SessionsModules, 'apps' | 'mail'>,
+  ) {
     this.proposals = new AssistantProposals(
       host.store.settings,
       () => this.host.appsHub?.rt,
       // The apps module is built over the sessions after them: its check is looked up when a proposal comes, not now
-      (...a) => this.host.appsModule.proposedMcpServerNameError(...a),
+      (...a) => this.modules().apps.proposedMcpServerNameError(...a),
       () => this.host.emit({ type: 'assistant_proposals_changed' }),
     )
   }
@@ -155,7 +156,7 @@ export class AssistantSlot {
     const creating = this.createAssistant().then((made) => {
       // The one before it is gone, in the trash or for good: what was sent to the role and is not settled goes to this one, delivered afresh (#1683)
       try {
-        this.host.roleMoved?.(made.id)
+        this.modules().mail.view.hooks.peek()?.roleMoved?.(made.id)
       } catch (e) {
         console.error(`[mail] the Assistant's mail could not follow its role: ${e instanceof Error ? e.message : String(e)}`)
       }

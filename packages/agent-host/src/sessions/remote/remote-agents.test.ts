@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { START_TEXTS } from '../../tools/start-texts.js'
 import { REMOTE_START_TEXTS } from '../../tools/remote-texts.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
-import type { StartTold } from '../start-facts.js'
-import { PRESET_ASKS, asksAbout, sessionLiveDefaults, type PresetAction, type SessionInfo } from '@cc/protocol'
+import { DEFAULT_UI_PREFERENCES, PRESET_ASKS, asksAbout, sessionLiveDefaults, type PresetAction, type SessionInfo } from '@cc/protocol'
 import type { ChildRunResult, LinkedSessions, OrchestratedSession } from '../../adapters/contract.js'
 import { Store } from '../../dev-services/store.js'
 import type { LinkedMail } from '../../mail/port.js'
@@ -13,6 +12,7 @@ import type { StartPlace } from '../ports.js'
 import { REGISTRY_TEXTS } from '../../tools/project-texts.js'
 import type { ProjectRegistryHost } from '../../projects/port.js'
 import { registryOver } from '../../projects/projects.test-helpers.js'
+import { modulesOver } from '../other-modules.test-helpers.js'
 
 /** The task mail's link dropped */
 const DROPPED: AcrossFact = { fact: 'away', computer: 'Box' }
@@ -86,6 +86,8 @@ let meta: Map<string, SessionInfo>
 let told: string[]
 /** What a test puts in place of the sessions' members (its cards, its `auto` boundary) */
 let more: Record<string, unknown>
+/** This computer's mail across the link: null when its mail is not running */
+let linkedMail: ReturnType<typeof mail.api> | null
 
 /** The sessions' `presetAsks` as it is: the caller's preset read against the table, a crossing let through logged */
 function presetAsks(id: string, action: PresetAction, risky: boolean, log?: string): boolean {
@@ -99,24 +101,26 @@ function agents(): RemoteAgents {
   const host = {
     store,
     linkedReader: machine.reader(),
-    linkedMail: mail.api(),
     meta,
-    notice: (_to: string, text: string) => void told.push(text),
-    tellStart: (_to: string, t: StartTold) => void told.push(START_TEXTS.told(t)),
     startTexts: START_TEXTS,
     remoteTexts: REMOTE_START_TEXTS,
     registryTexts: REGISTRY_TEXTS,
     presetAsks,
     emit: () => {},
-    uiPreferences: () => ({}),
     adapters: new Map(),
     hostCards: { askHost: async () => 'allow' },
-    projects: { files: { projectOrigin: async () => 'https://github.com/me/app' } },
     ...more,
   } as unknown as RemoteAgentsHost
-  // The manager's project-trust gate over this host's store and its `auto` (#2159)
+  // The projects' trust gate over this host's store and its `auto` (#2159)
   const registry = registryOver(host as unknown as ProjectRegistryHost, () => ({ atAdoptedFolder: () => false }))
-  const ra = new RemoteAgents(Object.assign(host, { trustGate: (...a: Parameters<typeof registry.trustGate>) => registry.trustGate(...a) }))
+  const ra = new RemoteAgents(
+    host,
+    modulesOver({
+      mail: { view: { linkedMail, notice: (_to: string, text: string) => void told.push(text) } },
+      preferences: { store: { uiPreferences: () => DEFAULT_UI_PREFERENCES } },
+      projects: { registry, files: { projectOrigin: async () => 'https://github.com/me/app' } },
+    }),
+  )
   ra.restore()
   return ra
 }
@@ -127,6 +131,7 @@ beforeEach(() => {
   store.projects.setProjectTrusted('p1', true)
   machine = new Machine()
   mail = new Mail()
+  linkedMail = mail.api()
   meta = new Map([[caller.id, caller]])
   told = []
   more = {}
@@ -252,7 +257,7 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
   })
 
   it("says that this computer's mail is not running, not that the machine is older, when there is no mail to carry the work", async () => {
-    more = { linkedMail: null }
+    linkedMail = null
     const without = agents()
     expect(await start(without)).toEqual({ ok: false, error: 'Nothing was made on Box: this computer gives work to another machine only by mail, and its mail is not running.' })
   })

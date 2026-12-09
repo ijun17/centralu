@@ -12,6 +12,7 @@ import type { Store } from '../dev-services/store.js'
 import { isCentraluNote } from '../adapters/input-receipts.js'
 import { folderBeforeMove } from '../lifecycle/folder-move.js'
 import type { SessionCore } from './session-core.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
  * Maximum number of lines of conversation to load, the older side cut first: pushing a session with hundreds of turns in whole
@@ -90,7 +91,6 @@ export type ExternalConversationsHost = {
   readonly meta: SessionCore['meta']
   writeSession: SessionCore['writeSession']
   readonly store: Store
-  trustGate: (callerId: string | null, projectId: string | null, boundary: string) => string | null
   refusal: (tool: ToolName, demands: LaunchDemands) => string | null
   /** Why running a session's tool now is refused (`SessionProcesses.startRefusal`) */
   readonly processes: { startRefusal(m: SessionInfo): string | null }
@@ -102,7 +102,10 @@ export type ExternalConversationsHost = {
  * sessions is `ExternalConversationsHost`.
  */
 export class ExternalConversations {
-  constructor(private readonly host: ExternalConversationsHost) {}
+  constructor(
+    private readonly host: ExternalConversationsHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   /**
    * Conversation a tool holds -> when it was last changed (a short-lived cache). It keeps the `updatedAt` the list gives
@@ -183,7 +186,7 @@ export class ExternalConversations {
 
   /** Why a session of this tool here would be refused (trust, then `ToolRegistry.refusal`): no list starts it there */
   private listRefusal(tool: ToolName, adapter: AgentAdapter, projectId: string): string | null {
-    return this.host.trustGate(null, projectId, 'starting sessions') ?? this.host.refusal(tool, { projectTrusted: true })
+    return this.modules().projects.registry.trustGate(null, projectId, 'starting sessions') ?? this.host.refusal(tool, { projectTrusted: true })
   }
 
   /**

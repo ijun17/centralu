@@ -5,22 +5,24 @@ import type { SessionInfo } from '@cc/protocol'
 import type { CreateSessionOpts } from '../adapters/contract.js'
 import type { SessionAssistant } from './assistant/index.js'
 import { assistantMemory } from './transcript-view.js'
-import type { WorktreeHost } from './worktree/index.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
  * What the launch inputs reach of the sessions (#1143), typed as the sessions wire declares each member. The sessions wire
  * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type LaunchInputsHost = Pick<SessionCore, 'store'> &
-  { readonly apps: Pick<SessionAppWiring, 'isAppAgentSession'> } &
-  Pick<WorktreeHost, 'projectTrusted'> & {
+  { readonly apps: Pick<SessionAppWiring, 'isAppAgentSession'> } & {
     /** The Assistant's approved skills (#71), read for its prompt */
     readonly proposals: Pick<SessionAssistant['proposals'], 'assistantSkills'>
   }
 
 /** What a session's process is launched with beyond its own settings: the setting files it may read, and the Assistant's memory and skills */
 export class LaunchInputs {
-  constructor(private readonly host: LaunchInputsHost) {}
+  constructor(
+    private readonly host: LaunchInputsHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   /**
    * The settings files reachable from this session (M4 decision 3, #92, #152), decided by **what the session is**; creating and
@@ -46,7 +48,7 @@ export class LaunchInputs {
      * session runs inside the project, and the person already decided through trust whether it gets the project's settings.
      */
     if (m.projectId === null && this.host.apps.isAppAgentSession(m)) return { projectTrusted: false }
-    return { projectTrusted: this.host.projectTrusted(m.projectId) }
+    return { projectTrusted: this.modules().projects.registry.projectTrusted(m.projectId) }
   }
 
   /** The approved skills, for the Assistant's role text (AssistantProposals.assistantSkills) */

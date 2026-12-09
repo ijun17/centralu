@@ -1,6 +1,7 @@
 import type { ChildRunResult, StartAgentOpts } from '../../adapters/contract.js'
 import type { ChildOwnership } from './child-ownership.js'
 import type { AgentStartFlowHost } from './start-agent-flow.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /** The children module (docs/architecture.md §2), as the other modules take it from `wire()` */
 export type SessionChildren = {
@@ -11,4 +12,4 @@ export type SessionChildren = {
 }
 
 /** What the module is built from: the sessions' members the start reaches, read when used */
-export type ChildrenDeps = { readonly host: AgentStartFlowHost }
+export type ChildrenDeps = { readonly host: AgentStartFlowHost; readonly modules: () => SessionsModules }

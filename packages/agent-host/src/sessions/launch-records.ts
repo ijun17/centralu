@@ -1,4 +1,3 @@
-import type { ProjectRegistry } from '../projects/port.js'
 import type { SessionCore } from './session-core.js'
 import type { BackgroundTask, RebuildCause, SessionInfo } from '@cc/protocol'
 import type { RestartPolicy } from './restart-policy.js'
@@ -9,12 +8,13 @@ import { inTurn } from '../idle.js'
 import type { AgentTools } from './ports.js'
 import type { RestartHost } from './restart-policy.js'
 import { codeIntelligenceKey } from './session-facts.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
  * What the launch records reach of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
  * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
-export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'store'> & Pick<ProjectRegistry, 'projectTrusted'> &
+export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'store'> &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
   {
@@ -29,7 +29,10 @@ export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta
  * settings and its code intelligence; and the restart that applies a change of the last two. What it reaches of the sessions is `LaunchRecordsHost`.
  */
 export class LaunchRecords {
-  constructor(private readonly host: LaunchRecordsHost) {}
+  constructor(
+    private readonly host: LaunchRecordsHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   /**
    * The running background tasks of a session's process, kept in the store (#648) so the host that adopts the process
@@ -163,7 +166,7 @@ export class LaunchRecords {
           if (trustChange) this.host.restartPolicy.trustRestartNotice.add(session.id)
         },
         // Its restart is refused (#2643), so it stops: one kept from an earlier build, whose settings did not change, too
-        session.projectId !== null && !this.host.projectTrusted(session.projectId),
+        session.projectId !== null && !this.modules().projects.registry.projectTrusted(session.projectId),
       )
     }
   }

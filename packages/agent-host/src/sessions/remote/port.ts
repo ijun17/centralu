@@ -5,6 +5,7 @@ import type { linkedSessions } from './linked-sessions.js'
 import type { RemoteAgents, RemoteAgentsHost } from './remote-agents.js'
 import type { RemoteSessionsHost } from './remote-sessions.js'
 import type { AcrossHost } from './sessions-across.js'
+import type { SessionsModules } from '../other-modules.js'
 
 export type { AcrossHost, LinkedHostHost, RemoteAgentsHost }
 
@@ -18,4 +19,4 @@ export type SessionRemote = {
   reader: typeof linkedSessions
 }
 
-export type RemoteDeps = { readonly host: LinkedHostHost & RemoteAgentsHost & AcrossHost & LocalPortsHost }
+export type RemoteDeps = { readonly host: LinkedHostHost & RemoteAgentsHost & AcrossHost & LocalPortsHost; readonly modules: () => SessionsModules }

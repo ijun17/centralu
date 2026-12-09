@@ -21,7 +21,7 @@ export const MODULES = [
   { id: 'base/transport', base: true, open: true, home: 'src/transport/' },
   { id: 'base/lifecycle', base: true, open: true, home: 'src/lifecycle/', also: ['src/keeper/'], files: ['src/data-dir.ts', 'src/dev-services/data-folder.ts', 'src/dev-services/instance-lock.ts', 'src/drain.ts', 'src/elevation.ts', 'src/env-path.ts', 'src/exit-after-drain.ts', 'src/idle.ts', 'src/log-file.ts', 'src/timing.ts'] },
   { id: 'base/link', base: true, open: true, home: 'src/links/' },
-  { id: 'sessions', home: 'src/sessions/', testDoor: ['src/sessions/assistant-commands.test-helpers.ts', 'src/sessions/host-mail.test-helpers.ts', 'src/sessions/manager.test-helpers.ts', 'src/sessions/trusted-project.test-helpers.ts'] },
+  { id: 'sessions', home: 'src/sessions/', testDoor: ['src/sessions/assistant-commands.test-helpers.ts', 'src/sessions/host-mail.test-helpers.ts', 'src/sessions/manager.test-helpers.ts', 'src/sessions/other-modules.test-helpers.ts', 'src/sessions/trusted-project.test-helpers.ts'] },
   { id: 'sessions/context', home: 'src/sessions/context/' },
   { id: 'sessions/archive', home: 'src/sessions/archive/' },
   { id: 'sessions/handoff', home: 'src/sessions/handoff/' },

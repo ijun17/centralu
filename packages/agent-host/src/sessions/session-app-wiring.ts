@@ -1,4 +1,3 @@
-import type { ProjectRegistry, SessionProjects } from '../projects/port.js'
 import type { SessionCore } from './session-core.js'
 import type { SessionTexts } from './session-texts.js'
 import { parseJson } from '../kernel/json.js'
@@ -8,14 +7,13 @@ import { UNKNOWN_PRESET, USER_APP_SCOPE, appKeyOf, type AppReach, type LinkedApp
 import { qualify } from '../links/machine-ids.js'
 import type { AppToolSpec, SessionApps } from '../adapters/contract.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
-import type { AppAccess, AppCallTexts, AppRef, AppSessions, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, HostApps, SessionAppsHub } from '../apps/port.js'
+import type { AppAccess, AppCallTexts, AppRef, AttachTexts, BrokerHost, ExternalApps, LinkedApprove, SessionAppsHub } from '../apps/port.js'
 import { later } from '../kernel/later.js'
 import { NO_EXTERNAL_APPS, requireService, rpcError } from '../kernel/rpc-error.js'
-import type { AppMail } from '../mail/port.js'
 import type { SessionCards } from './cards/index.js'
 import type { RestartHost } from './restart-policy.js'
-import type { ToolQueriesHost } from './tool-queries.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
+import type { SessionsModules } from './other-modules.js'
 
 /** `orchestrator_apps_notice:<session id>`: set once an Assistant's first turn by a build since #1205 has gone in (purged with the session) */
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
@@ -25,21 +23,14 @@ export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
  * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEvent' | 'store'> &
-  Pick<ProjectRegistry, 'trustGate'> &
-  { readonly projects: Pick<SessionProjects, 'matchProjects'> } &
-  { readonly appsModule: Pick<HostApps, 'AppAccess' | 'SessionAppsHub' | 'writeAppOff' | 'LINKED_FRESH_MS' | 'APP_NAMES_PREFIX'> } &
   { readonly sessionTexts: SessionTexts } &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
-  Pick<ToolQueriesHost, 'cacheLedger'> &
   { roleOf: (sessionId: string) => RoleName | null } & {
     /** A session's row, or `session_not_found` */
     sessionOf: (sessionId: string) => SessionInfo
     /** The tool a session starts on in a project, the app's agent's default: `ToolRegistry.defaultToolFor` */
     defaultToolFor: (projectId: string | null) => ToolName | null
-    readonly appSessions: Pick<AppSessions, 'appHostData' | 'startAppAgent' | 'archiveAppAgent'>
-    /** Mail from an app to a session, and what an app reads of its mail (design §7, §12): `MailSessionsView` */
-    readonly mail: { readonly view: AppMail }
     readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
     /** `AssistantProposals.migrateApprovedMcpServers`, typed here: sessions/assistant/rpc.ts imports back into this file through the MCP tools */
     migrateApprovedMcpServers: (rt: ExternalApps) => void
@@ -54,7 +45,10 @@ export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEv
  * project's apps attached on demand, the session's share of the broker, and an app set that changed under a live process
  */
 export class SessionAppWiring {
-  constructor(private readonly host: SessionAppWiringHost) {}
+  constructor(
+    private readonly host: SessionAppWiringHost,
+    private readonly modules: () => Pick<SessionsModules, 'apps' | 'mail' | 'projects'>,
+  ) {}
 
   /** Where external apps are attached to a session (M4 A-5): null on a host with no runtime (most tests), where a session takes no apps */
   appsHub: SessionAppsHub | null = null
@@ -71,17 +65,17 @@ export class SessionAppWiring {
   private brokerHost(): BrokerHost {
     return {
       defaultAgentTool: (projectId) => this.host.defaultToolFor(projectId),
-      startAgent: (req) => this.host.appSessions.startAppAgent(req),
-      hostData: (name, app) => this.host.appSessions.appHostData(name, app),
+      startAgent: (req) => this.modules().apps.sessions.startAppAgent(req),
+      hostData: (name, app) => this.modules().apps.sessions.appHostData(name, app),
       agentLabel: (tool) => this.host.adapters.get(tool)?.descriptor.label ?? tool,
       // A session of a linked host that called the app hears it there (#1938); one of this host's gets it as mail, needing no reply
       appNotice: async (sessionId, text, app) => {
         const linked = this.linkedNotices.peek()?.(sessionId, text, app)
         if (linked) return linked
-        this.host.mail.view.appMail({ projectId: app.projectId, appId: app.appId }, sessionId, { text, needsReply: false })
+        this.modules().mail.view.appMail({ projectId: app.projectId, appId: app.appId }, sessionId, { text, needsReply: false })
       },
-      appAnswers: (app, mailId) => this.host.mail.view.appAnswers(app, mailId),
-      appArchive: (app, sessionId) => this.host.appSessions.archiveAppAgent(app, sessionId),
+      appAnswers: (app, mailId) => this.modules().mail.view.appAnswers(app, mailId),
+      appArchive: (app, sessionId) => this.modules().apps.sessions.archiveAppAgent(app, sessionId),
     }
   }
 
@@ -106,10 +100,10 @@ export class SessionAppWiring {
     const hub = this.appsHub
     if (!m || !hub || this.isAppAgentSession(m)) throw rpcError('That session is not here')
     const ref = { projectId: qualify(hostId, p.projectId), appId: p.appId }
-    await hub.opts.linked?.refresh(m.id, this.host.appsModule.LINKED_FRESH_MS, undefined, hostId)
+    await hub.opts.linked?.refresh(m.id, this.modules().apps.LINKED_FRESH_MS, undefined, hostId)
     const key = { id: m.id, kind: m.kind, projectId: m.projectId }
     if (!hub.refsFor(key).some((h) => sameApp(h.ref, ref))) throw rpcError('That session does not use this app')
-    this.host.mail.view.appMail(ref, m.id, { text: p.text, needsReply: false })
+    this.modules().mail.view.appMail(ref, m.id, { text: p.text, needsReply: false })
   }
 
   /** The app runtime, once it is made (apps/host-runtime.ts): the hub and the on-demand access are built over it */
@@ -121,7 +115,7 @@ export class SessionAppWiring {
      * port — the hub keeps no copy, so trust and an app's state are read fresh each time.
      */
     const settings = this.host.store.settings
-    this.appsHub = new this.host.appsModule.SessionAppsHub(rt, {
+    this.appsHub = new (this.modules().apps.SessionAppsHub)(rt, {
       ...opts,
       linkedApprovals: this.linkedApprovals,
       texts: this.host.appCallTexts,
@@ -135,10 +129,10 @@ export class SessionAppWiring {
       // The names a session has seen stay with their apps for its life (#1141), kept with the session
       names: {
         load: (id) => {
-          const raw = parseJson(settings.appSetting(`${this.host.appsModule.APP_NAMES_PREFIX}${id}`))
+          const raw = parseJson(settings.appSetting(`${this.modules().apps.APP_NAMES_PREFIX}${id}`))
           return isObj(raw) ? Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string')) : {}
         },
-        save: (id, names) => settings.setAppSetting(`${this.host.appsModule.APP_NAMES_PREFIX}${id}`, JSON.stringify(names)),
+        save: (id, names) => settings.setAppSetting(`${this.modules().apps.APP_NAMES_PREFIX}${id}`, JSON.stringify(names)),
       },
       projectName: (id) => this.host.store.projects.listProjects().find((p) => p.id === id)?.name,
       onDemand: {
@@ -155,9 +149,9 @@ export class SessionAppWiring {
         },
       },
     })
-    this.appAccess = new this.host.appsModule.AppAccess({
+    this.appAccess = new (this.modules().apps.AppAccess)({
       texts: this.host.attachTexts,
-      trustGate: (...a) => this.host.trustGate(...a),
+      trustGate: (...a) => this.modules().projects.registry.trustGate(...a),
       hub: this.appsHub,
       store: this.host.store,
       session: (id) => {
@@ -166,7 +160,7 @@ export class SessionAppWiring {
         return { id: m.id, kind: m.kind, projectId: m.projectId }
       },
       projects: () => this.host.store.projects.listProjects().map((p) => ({ id: p.id, name: p.name })),
-      matchProjects: this.host.projects.matchProjects,
+      matchProjects: this.modules().projects.matchProjects,
       ...(opts?.toolListWaitMs !== undefined ? { toolListWaitMs: opts.toolListWaitMs } : {}),
     })
     // An app call's progress ("waiting on the person to approve in session X", M4 D) is running output on its tool card
@@ -224,7 +218,7 @@ export class SessionAppWiring {
     const key = `${ROOT_APPS_NOTICE_PREFIX}${sessionId}`
     if (settings.appSetting(key) !== null) return null
     settings.setAppSetting(key, '1')
-    const book = parseJson(settings.appSetting(`${this.host.appsModule.APP_NAMES_PREFIX}${sessionId}`))
+    const book = parseJson(settings.appSetting(`${this.modules().apps.APP_NAMES_PREFIX}${sessionId}`))
     if (!isObj(book)) return null
     const attached = new Set((this.appAccess?.attached(sessionId) ?? []).map((x) => appKeyOf(x.ref)))
     const hadRootApp = Object.keys(book).some((k) => !k.startsWith(`${USER_APP_SCOPE}/`) && !attached.has(k))
@@ -241,7 +235,7 @@ export class SessionAppWiring {
     if (!rt.list().some((a) => sameApp(a, ref))) {
       throw rpcError(`No such app: ${ref.appId}`)
     }
-    this.host.appsModule.writeAppOff(this.host.store.settings, ref, off)
+    this.modules().apps.writeAppOff(this.host.store.settings, ref, off)
     rt.appSettingsChanged(ref)
   }
 

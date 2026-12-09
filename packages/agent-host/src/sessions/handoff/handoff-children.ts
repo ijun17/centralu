@@ -1,10 +1,10 @@
 import type { SessionCore } from '../session-core.js'
 import type { SessionInfo } from '@cc/protocol'
 import { busyWith, errorMessage } from '@cc/protocol'
-import type { HandOverScope } from '../../dev-services/store/mailbox.js'
 import type { HandedOverMessage } from '../../mail/port.js'
 import type { SessionAppWiring } from '../session-app-wiring.js'
 import type { HandedOffBy, MovedCan, MovedChild, MovedState, SessionTexts } from '../session-texts.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /** What a handoff's move of the original's children reaches of the sessions (#428), read when used, never kept */
 export type HandoffChildrenHost = Pick<SessionCore, 'emit' | 'meta' | 'onEvent' | 'store' | 'writeSession'> &
@@ -20,14 +20,10 @@ export type HandoffChildrenHost = Pick<SessionCore, 'emit' | 'meta' | 'onEvent' 
     readonly remoteAgents: { moveCaller(from: string, to: string): string[] }
   } &
   {
-    /** The mail that waited for the session may go (#1347). Never throws */
-    mailPoke: (sessionId: string) => void
     /** Whether a turn runs in the session for anyone: its state, or a wait on it not settled yet (`TurnInputs.turnRunning`) */
     turnRunning: (m: SessionInfo) => boolean
     /** The apps a session attached itself (#1638) */
     readonly apps: Pick<SessionAppWiring, 'appAccess'>
-    /** The original's mail and the tasks it gave the children that move, moved to the successor inside the store's transaction (`Handoffs.handOver`); nothing without a mailbox */
-    mailHandOver: (fromSessionId: string, toSessionId: string, which: HandOverScope, children: readonly string[]) => HandedOverMessage[]
   }
 
 /**
@@ -35,7 +31,10 @@ export type HandoffChildrenHost = Pick<SessionCore, 'emit' | 'meta' | 'onEvent' 
  * that lists them. What it reaches of the sessions is `HandoffChildrenHost`.
  */
 export class HandoffChildren {
-  constructor(private readonly host: HandoffChildrenHost) {}
+  constructor(
+    private readonly host: HandoffChildrenHost,
+    private readonly modules: () => Pick<SessionsModules, 'mail'>,
+  ) {}
 
   /**
    * A handoff moves the original's children to the session that took over (#693, #738, #1475): left with the original, their
@@ -103,7 +102,7 @@ export class HandoffChildren {
         { sessions },
         // The mail's one move (docs/plans/mailbox.md §10.6.5): what the original holds, and the work it gave the children that move
         () => {
-          if (mailWhich !== null) threads = this.host.mailHandOver(from, to, mailWhich, mailChildren)
+          if (mailWhich !== null) threads = this.modules().mail.view.hooks.peek()?.handOver?.(from, to, mailWhich, mailChildren) ?? []
         },
       )
     } catch (e) {
@@ -121,7 +120,7 @@ export class HandoffChildren {
      * The unread mail that moved waits for the successor. One being created takes it at the end of its first turn, after the note;
      * a successor that is told now (an original removed later) is poked once the move has committed
      */
-    if (removed && threads.some((t) => t.unread)) this.host.mailPoke(to)
+    if (removed && threads.some((t) => t.unread)) this.modules().mail.view.mailPoke(to)
 
     for (const id of sessions) {
       const s = this.host.meta.get(id)!

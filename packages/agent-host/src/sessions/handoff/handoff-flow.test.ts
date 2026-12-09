@@ -3,6 +3,7 @@ import { PRESET_ASKS, asksAbout, sessionLiveDefaults, type ModelOption, type Pre
 import type { ChangeAsker } from '../change-card.js'
 import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
+import { modulesOver } from '../other-modules.test-helpers.js'
 
 /*
  * The Assistant's handoff_session on its own (#694): the steps a handoff takes, in order, and what each failure on
@@ -63,7 +64,6 @@ beforeEach(() => {
       return target({ id: 'heir', name: 'New session', tool: params.tool })
     },
     rename: (id, name) => void steps.push(`rename ${id} ${name}`),
-    cwdOf: (projectId) => `/work/${projectId}`,
     sessionOf: (id) => {
       const m = meta.get(id)
       if (!m) throw new Error(`Session not found: ${id}`)
@@ -81,7 +81,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const flowOf = () => new HandoffFlow(host)
+const flowOf = () => new HandoffFlow(host, modulesOver({ projects: { registry: { cwdOf: (projectId: string | null) => `/work/${projectId}` } } }))
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
 
 describe('from the record', () => {

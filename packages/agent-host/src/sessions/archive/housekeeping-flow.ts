@@ -1,10 +1,10 @@
 import { HIDDEN_CHARS, SessionId, type RpcResult, type SessionInfo } from '@cc/protocol'
 import type { LookupTexts } from '../../apps/port.js'
-import type { SessionProjects } from '../../projects/port.js'
 import { projectPlace } from '../../kernel/place-labels.js'
 import { issuesOf, type WindowCalls, type WindowPort, withWindow } from '../window-rpc.js'
 import { refusedReason } from '../../kernel/rpc-error.js'
 import type { FlowAnswer } from '../../kernel/tool-answers.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /** The window's calls the housekeeping commands make, and no others */
 export type HousekeepingMethod =
@@ -23,7 +23,7 @@ export type HousekeepingMethod =
 type Calls = WindowCalls<HousekeepingMethod>
 
 /** What the housekeeping commands reach of the sessions: the window, and how a project is found by name */
-export type HousekeepingFlowHost = { readonly window: WindowPort<HousekeepingMethod>; readonly projects: Pick<SessionProjects, 'readProjects' | 'findProject'> }
+export type HousekeepingFlowHost = { readonly window: WindowPort<HousekeepingMethod> }
 
 /** A session as the answers name it */
 type Named = Pick<SessionInfo, 'id' | 'name'>
@@ -81,6 +81,7 @@ export class HousekeepingFlow {
   constructor(
     private readonly texts: HousekeepingTexts,
     private readonly host: HousekeepingFlowHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {}
 
   /** A command against the window: refused without one, a thrown error answered with its message */
@@ -169,8 +170,8 @@ export class HousekeepingFlow {
 
   gitStatus(named: string): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
-      const all = await this.host.projects.readProjects(call)
-      const found = this.host.projects.findProject(all, named, this.texts)
+      const all = await this.modules().projects.readProjects(call)
+      const found = this.modules().projects.findProject(all, named, this.texts)
       if ('error' in found) return { ok: false, error: found.error }
       const p = found.project
       const [status, origin] = await Promise.all([call('projects.gitStatus', { projectId: p.id }), call('projects.origin', { projectId: p.id }).catch(() => null)])
@@ -183,8 +184,8 @@ export class HousekeepingFlow {
       const q = query.trim()
       if (!q) return { ok: false, error: this.texts.queryMissing }
       if (HIDDEN_CHARS.test(q)) return { ok: false, error: this.texts.queryHidden }
-      const all = await this.host.projects.readProjects(call)
-      const found = this.host.projects.findProject(all, named, this.texts)
+      const all = await this.modules().projects.readProjects(call)
+      const found = this.modules().projects.findProject(all, named, this.texts)
       if ('error' in found) return { ok: false, error: found.error }
       const n = Math.min(Math.max(Math.trunc(limit ?? 20), 1), 50)
       const hits = await call('files.search', { projectId: found.project.id, query: q, limit: n })

@@ -3,17 +3,16 @@ import { listedModel, type ModelOption } from '@cc/protocol'
 import type { StartAgentOpts } from '../../adapters/contract.js'
 import { gitSummary } from '../../dev-services/git.js'
 import { gitValidBranchName } from '../../dev-services/git-worktree.js'
-import type { ProjectFiles } from '../../projects/workspace/port.js'
 import type { SessionCore } from '../session-core.js'
 import type { StartTexts } from '../start-facts.js'
 import type { ToolQueries } from '../tool-queries.js'
 import { agentBranch } from '../start-agent.js'
 import { START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /** What the choices read of the sessions */
 export type AgentChoicesHost = Pick<SessionCore, 'adapters'> &
   Pick<ToolQueries, 'modelsWithin'> &
-  Pick<ProjectFiles, 'workspace'> &
   { readonly startTexts: StartTexts }
 
 /**
@@ -22,7 +21,10 @@ export type AgentChoicesHost = Pick<SessionCore, 'adapters'> &
  * reaches of the sessions is `AgentChoicesHost`.
  */
 export class AgentChoices {
-  constructor(private readonly host: AgentChoicesHost) {}
+  constructor(
+    private readonly host: AgentChoicesHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   /**
    * The branch a child's new worktree goes on (#561 part 2): the one asked for, checked by git's own rule, or one
@@ -30,7 +32,7 @@ export class AgentChoices {
    * is never asked about a worktree that cannot be made.
    */
   async agentWorktreeBranch(project: { id: string; path: string }, opts: StartAgentOpts, basis = opts.task): Promise<{ branch: string } | { error: string }> {
-    const summary = await gitSummary(this.host.workspace(project.id, project.path).git)
+    const summary = await gitSummary(this.modules().projects.files.workspace(project.id, project.path).git)
     if (!summary.isRepo) return { error: this.host.startTexts.notGitRepo }
     const asked = opts.branch?.trim()
     if (asked) return (await gitValidBranchName(asked)) ? { branch: asked } : { error: this.host.startTexts.badBranch(asked) }

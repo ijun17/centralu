@@ -1,4 +1,3 @@
-import type { HostPreferences, UiPreferenceStore } from '../preferences/port.js'
 import type { RunningConfig, SessionCore } from './session-core.js'
 import { unfitError } from './tool-fit.js'
 import type { RestartPolicy } from './restart-policy.js'
@@ -18,7 +17,6 @@ import type { HandedOffBy, WakeRefused, SessionTexts } from './session-texts.js'
 import { truncate, type ExternalConversations } from './external-conversations.js'
 import type { SessionHandoff } from './handoff/index.js'
 import type { LaunchRecords, LaunchRecordsHost } from './launch-records.js'
-import type { ProjectRegistry } from '../projects/port.js'
 import type { RestartHost } from './restart-policy.js'
 import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SessionRecordHost } from './session-record.js'
@@ -28,6 +26,7 @@ import { codeIntelligenceKey, codeIntelligenceOff } from './session-facts.js'
 import { withTimeout } from '../timing.js'
 import type { ForkBase, SessionWorktree } from './worktree/index.js'
 import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
  * Where the marker "conversation up to here belongs to the old tool" is stored.
@@ -70,19 +69,15 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles
     /** `SessionProcesses.running`, typed here: session-processes.ts imports back into this file */
     readonly running: Map<string, RunningConfig>
   } &
-  Pick<UiPreferenceStore, 'uiPreferences'> &
   {
-    /** The settings a resumed conversation was opened with, taken onto the session (preferences/opened-settings.ts) */
-    readonly preferences: Pick<HostPreferences, 'adoptOpenedSettings'>
     cwdFor: (m: SessionInfo) => string
     readonly sessionTexts: SessionTexts
   } &
-  Pick<SessionRecordHost, 'cacheLedger' | 'modelWindows'> &
+  Pick<SessionRecordHost, 'modelWindows'> &
   { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'lettingGo'> &
   Pick<HostCardsHost, 'settleState'> &
-  Pick<LaunchRecordsHost, 'settingFilesFor'> &
-  Pick<ProjectRegistry, 'projectRow' | 'trustGate'> & {
+  Pick<LaunchRecordsHost, 'settingFilesFor'> & {
     readonly context: Pick<SessionContext, 'ceilingOf'>
     readonly apps: SessionAppWiring
     readonly cardRests: SessionCards['cardRests']
@@ -120,7 +115,10 @@ export type SessionStartsHost = Pick<SessionCore, 'adapters' | 'emit' | 'handles
  * What it reaches of the sessions is `SessionStartsHost`.
  */
 export class SessionStarts {
-  constructor(private readonly host: SessionStartsHost) {}
+  constructor(
+    private readonly host: SessionStartsHost,
+    private readonly modules: () => Pick<SessionsModules, 'preferences' | 'projects' | 'usage'>,
+  ) {}
 
   /**
    * No session of any tool starts in a project the person has not trusted (#2643): the refusal, read at each start and
@@ -128,7 +126,7 @@ export class SessionStarts {
    * project (the Assistant, a user-folder app's) is not gated
    */
   untrusted(projectId: string | null): string | null {
-    return projectId === null ? null : this.host.trustGate(null, projectId, 'starting sessions')
+    return projectId === null ? null : this.modules().projects.registry.trustGate(null, projectId, 'starting sessions')
   }
 
   /**
@@ -213,7 +211,7 @@ export class SessionStarts {
 
     const id = randomUUID()
     // Started from a linked computer (#1273): `auto` there only as this computer's switch allows, read at this start
-    const permissionPreset = presetFromHub(params, this.host.uiPreferences())
+    const permissionPreset = presetFromHub(params, this.modules().preferences.store.uiPreferences())
 
     /*
      * Worktree session (FR-2 option). Created **before the adapter is launched** — it has to be
@@ -370,7 +368,7 @@ export class SessionStarts {
     }
 
     // An imported conversation keeps the model it was started with: the record follows what runs (#1369), before it is saved
-    Object.assign(info, this.host.preferences.adoptOpenedSettings(handle, info, { model: info.model, effort: info.effort }, !!params.resumeExternalId))
+    Object.assign(info, this.modules().preferences.adoptOpenedSettings(handle, info, { model: info.model, effort: info.effort }, !!params.resumeExternalId))
     this.host.putSession(info)
     this.host.apps.starting.delete(id)
     this.host.store.sessions.upsertSession(info)
@@ -398,7 +396,7 @@ export class SessionStarts {
      * never becomes the person's default (#2350).
      */
     if (params.projectId && params.personsPick) {
-      const owner = this.host.projectRow(params.projectId)
+      const owner = this.modules().projects.registry.projectRow(params.projectId)
       if (owner && owner.defaultTool !== params.tool) {
         this.host.store.projects.setProjectDefaultTool(params.projectId, params.tool)
         this.host.emit({ type: 'projects_changed' })
@@ -408,7 +406,7 @@ export class SessionStarts {
     // A new process holds no background work yet (#648)
     this.host.launches.rememberBackgroundTasks(info)
     // The cache's first request (§6.1): a new conversation, or one taken over from outside in a new process
-    this.host.cacheLedger.note(id, params.resumeExternalId ? 'new_process' : 'cold_start')
+    this.modules().usage.ledger.note(id, params.resumeExternalId ? 'new_process' : 'cold_start')
     this.host.running.set(id, {
       model: info.model,
       effort: info.effort,
@@ -706,7 +704,7 @@ export class SessionStarts {
      * ("Could not resume the conversation: Project not found" — measured). It was, in effect, a
      * session that could only be created but never resumed.
      */
-    const project = m.projectId === null ? null : this.host.projectRow(m.projectId)
+    const project = m.projectId === null ? null : this.modules().projects.registry.projectRow(m.projectId)
     if (m.projectId !== null && !project) return { session: m, resumed: false, reason: this.host.sessionTexts.wakeRefused({ why: 'noProject' }) }
     const cwd = this.host.cwdFor(m)
 
@@ -842,7 +840,7 @@ export class SessionStarts {
        * What the tool's conversation turned out to run with, taken into the record before anything reads it (#1369):
        * `launched` below becomes what this process runs, and the record follows it
        */
-      const taken = this.host.preferences.adoptOpenedSettings(handle, m, launched, m.importedFrom != null)
+      const taken = this.modules().preferences.adoptOpenedSettings(handle, m, launched, m.importedFrom != null)
       if (Object.keys(taken).length) {
         this.host.writeSession(m, taken)
         this.host.store.sessions.upsertSession(m)
@@ -857,7 +855,7 @@ export class SessionStarts {
       // Every window learns it is awake, not only the one that asked (#568)
       this.host.emit({ type: 'session_live', sessionId, live: true })
       // Why the process came up again, if a restart said so; a wake, a revive or a manual restart otherwise (§6.1)
-      this.host.cacheLedger.note(sessionId, this.host.restartPolicy.restartReasons.get(sessionId) ?? 'new_process')
+      this.modules().usage.ledger.note(sessionId, this.host.restartPolicy.restartReasons.get(sessionId) ?? 'new_process')
       this.host.restartPolicy.restartReasons.delete(sessionId)
       this.host.running.set(sessionId, launched)
       handle.applyRules?.(this.host.approvalRules.rulesFor(sessionId, m.projectId))

@@ -1,20 +1,19 @@
-import type { UiPreferenceStore } from '../../preferences/port.js'
 import type { StartTexts } from '../start-facts.js'
 import type { LinkedSessions } from '../../adapters/contract.js'
 import { levelRefusal } from '../levels.js'
 import type { SessionsPort, StartOutcome, StartPlace } from '../ports.js'
 import { localSessions, type LocalPortsHost } from '../local-ports.js'
-import type { ProjectLookupTexts, SessionProjects } from '../../projects/port.js'
+import type { ProjectLookupTexts } from '../../projects/port.js'
 import { remoteSessions, type RemoteSessionsHost } from './remote-sessions.js'
 import { takeInTurns } from '../snippet.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /** What picking the implementation reads: the caller's project and level, the projects here, the links, and how a project lookup's refusals are worded */
-export type AcrossHost = Pick<UiPreferenceStore, 'uiPreferences'> & { readonly startTexts: StartTexts } & {
+export type AcrossHost = { readonly startTexts: StartTexts } & {
   readonly meta: ReadonlyMap<string, { projectId: string | null; level?: number | null }>
   readonly store: { projects: { listProjects(): readonly { id: string; name: string }[] } }
   readonly linkedReader: LinkedSessions | null
   readonly projectLookupTexts: ProjectLookupTexts
-  readonly projects: Pick<SessionProjects, 'projectNamed' | 'matchProjects'>
 }
 
 /**
@@ -23,8 +22,8 @@ export type AcrossHost = Pick<UiPreferenceStore, 'uiPreferences'> & { readonly s
  * once, here, for every start: a session at the deepest level starts none anywhere (design §6, owner 12-05 Q1). The project a start names is
  * looked up once, here, among this computer's projects and the linked machines' (`projectNamed`)
  */
-export function sessionsAcross(host: AcrossHost & LocalPortsHost, remoteHost: RemoteSessionsHost): SessionsPort {
-  const local = localSessions(host)
+export function sessionsAcross(host: AcrossHost & LocalPortsHost, modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'projects'>, remoteHost: RemoteSessionsHost): SessionsPort {
+  const local = localSessions(host, modules)
   const remote = remoteSessions(remoteHost)
   const of = (sessionId: string) => (host.linkedReader?.machineOf(sessionId) ? remote : local)
   return {
@@ -48,9 +47,9 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, remoteHost: Re
     updateSettings: (caller, sessionId, s) => of(sessionId).updateSettings(caller, sessionId, s),
     start: async (caller, o, anywhere) => {
       const me = host.meta.get(caller)
-      const held = me && levelRefusal(me, host.uiPreferences())
+      const held = me && levelRefusal(me, modules().preferences.store.uiPreferences())
       if (held) return { state: 'refused', text: host.startTexts.levelHeld(held) }
-      const place = await placeOf(host, caller, o.project?.trim(), anywhere)
+      const place = await placeOf(host, modules, caller, o.project?.trim(), anywhere)
       if ('state' in place) return place
       return (o.machine?.trim() || place.there ? remote : local).start(caller, o, place)
     },
@@ -64,13 +63,13 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, remoteHost: Re
  * in its own project (owner 12-05 B-21) is refused another project here; a linked machine's project named stays with its own as `here`, and
  * the remote start checks that it is a checkout of it
  */
-async function placeOf(host: AcrossHost, caller: string, ref: string | undefined, anywhere: boolean): Promise<StartPlace | Extract<StartOutcome, { state: 'refused' }>> {
+async function placeOf(host: AcrossHost, modules: () => Pick<SessionsModules, 'projects'>, caller: string, ref: string | undefined, anywhere: boolean): Promise<StartPlace | Extract<StartOutcome, { state: 'refused' }>> {
   const own = host.meta.get(caller)?.projectId ?? null
   const projects = host.store.projects.listProjects()
   const mine = projects.find((p) => p.id === own)
   const ownPlace = mine ? { id: mine.id, name: mine.name } : null
-  if (!ref || (ownPlace && host.projects.matchProjects(ref, [{ ...ownPlace, machine: null, machineId: null }]).length)) return { here: ownPlace, anywhere }
-  const named = await host.projects.projectNamed(ref, projects, host.linkedReader, host.projectLookupTexts)
+  if (!ref || (ownPlace && modules().projects.matchProjects(ref, [{ ...ownPlace, machine: null, machineId: null }]).length)) return { here: ownPlace, anywhere }
+  const named = await modules().projects.projectNamed(ref, projects, host.linkedReader, host.projectLookupTexts)
   if (!named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
   if ('there' in named) return { here: anywhere ? null : ownPlace, there: named.there, anywhere }
   if (!anywhere && named.here.id !== own) return { state: 'refused', text: host.startTexts.otherProject(named.here.name) }

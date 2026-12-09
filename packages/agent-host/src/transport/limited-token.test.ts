@@ -13,9 +13,10 @@ import { ARCHIVE_TEXTS } from '../tools/centralu/archive.js'
 import { HOUSEKEEPING_TEXTS } from '../tools/centralu/texts.js'
 import { sessionToken } from './session-token.js'
 import { METHOD_RIGHTS } from '../rpc.js'
+import { noModules } from '../sessions/other-modules.test-helpers.js'
 
 /** The window's purge commands as the host builds them (`SessionArchive.asking`): they reach no session, only the card and the calls */
-const ARCHIVE = wireArchive({ host: { archiveTexts: ARCHIVE_TEXTS } as unknown as ArchiveDeps['host'], housekeepingTexts: HOUSEKEEPING_TEXTS })
+const ARCHIVE = wireArchive({ host: { archiveTexts: ARCHIVE_TEXTS } as unknown as ArchiveDeps['host'], modules: noModules, housekeepingTexts: HOUSEKEEPING_TEXTS })
 
 describe('the limited credential is derived from the token', () => {
   it('matches the vector the keeper is checked against (#1405 slice 4)', () => {

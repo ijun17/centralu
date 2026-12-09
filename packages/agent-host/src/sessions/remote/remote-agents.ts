@@ -1,15 +1,13 @@
-import { taskMailOf, type AutoThere, type RemoteStartTexts, type StartTold } from '../start-facts.js'
+import { taskMailOf, type AutoThere, type RemoteStartTexts } from '../start-facts.js'
 import { randomUUID } from 'node:crypto'
 import { gitRemoteKey, presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PresetAction, type PermissionPreset, oneLineText } from '@cc/protocol'
 import type { ChildRunResult, LinkedProject, LinkedSessions, OrchestratedSession } from '../../adapters/contract.js'
 import { readJsonObjects } from '../../kernel/json.js'
 import { agentStartGateError, type AgentStartGateHost } from '../agent-start-gates.js'
-import type { ProjectFiles } from '../../projects/workspace/port.js'
 import type { SessionCore } from '../session-core.js'
-import type { UiPreferenceStore } from '../../preferences/port.js'
 import type { StartOpts, StartPlace } from '../ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
-import type { MailSessionsView } from '../../mail/port.js'
+import type { SessionsModules } from '../other-modules.js'
 
 /** The task as one line on a card; past `max` characters it says how much there is in all (#838) */
 function cardTask(task: string, max = 160): string {
@@ -58,9 +56,7 @@ export const REMOTE_PRESET: PermissionPreset = 'ask'
  * The sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type RemoteAgentsHost = AgentStartGateHost &
-  Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> &
-  Pick<MailSessionsView, 'linkedMail' | 'notice'> &
-  Pick<UiPreferenceStore, 'uiPreferences'> & {
+  Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> & {
     /** The session's host cards (`HostCards.askHost`): the start's card raised */
     readonly hostCards: {
       askHost(sessionId: string, detail: Extract<ApprovalDetail, { kind: 'agent_start' }>, signal?: AbortSignal): Promise<'allow' | 'always' | 'deny' | null>
@@ -68,10 +64,7 @@ export type RemoteAgentsHost = AgentStartGateHost &
     /** `HostCardsHost.presetAsks`: whether the session's preset raises a card for `action`; one let through is logged when `log` is given */
     presetAsks: (sessionId: string, action: PresetAction, risky: boolean, log?: string) => boolean
     readonly linkedReader: LinkedSessions | null
-    readonly projects: { readonly files: Pick<ProjectFiles, 'projectOrigin'> }
     readonly remoteTexts: RemoteStartTexts
-    /** Tells a start's caller how a start that answered before it ended came out, in the MCP module's words (design §5.8) */
-    tellStart: (callerId: string, told: StartTold) => void
   }
 
 /** The start's own fields a start over the link reads */
@@ -87,7 +80,10 @@ type Start = Pick<StartOpts, 'task' | 'worktree' | 'tool' | 'difficulty' | 'name
 export class RemoteAgents {
   private loaded: StoredRemoteAgent[] | null = null
 
-  constructor(private readonly host: RemoteAgentsHost) {}
+  constructor(
+    private readonly host: RemoteAgentsHost,
+    private readonly modules: () => Pick<SessionsModules, 'mail' | 'preferences' | 'projects'>,
+  ) {}
 
   private get texts(): RemoteStartTexts {
     return this.host.remoteTexts
@@ -106,7 +102,7 @@ export class RemoteAgents {
       if ((r.owed === undefined && !held) || !this.host.meta.has(r.callerId)) continue
       lost.set(r.callerId, [...(lost.get(r.callerId) ?? []), { name: r.name, machine: r.machine, sessionId: r.sessionId, owed: r.owed !== undefined, held }])
     }
-    for (const [callerId, children] of lost) this.host.notice(callerId, this.texts.legacy(children))
+    for (const [callerId, children] of lost) this.modules().mail.view.notice(callerId, this.texts.legacy(children))
     this.save(stored.map(({ owed: _o, whose: _w, given: _g, queued: _q, sent: _s, turn: _t, ...r }) => r))
   }
 
@@ -155,14 +151,14 @@ export class RemoteAgents {
     const project = place.there ?? place.here
     if (!caller || !project) return { ok: false, error: this.texts.machineNeedsProject }
     // Trust of a project here, checked before anything is asked, as by a local start's first gate
-    const gated = place.here && agentStartGateError(this.host, callerId, place.here.id)
+    const gated = place.here && agentStartGateError(this.host, this.modules, callerId, place.here.id)
     if (gated) return { ok: false, error: gated }
     // The Assistant's start in a linked machine's project asks nothing and reads no origin; any other start is in the checkout of its project
     const unasked = !!direct && place.anywhere
     let target: LinkedProject
     if (direct && place.anywhere) target = direct
     else {
-      const origin = place.there ? await reader.origin(place.there) : { ok: true as const, origin: await this.host.projects.files.projectOrigin(project.id) }
+      const origin = place.there ? await reader.origin(place.there) : { ok: true as const, origin: await this.modules().projects.files.projectOrigin(project.id) }
       if (!origin.ok) return { ok: false, error: this.texts.notStarted(place.there?.machine ?? machine.name, origin.said) }
       // A linked project named by a caller that starts only in its own: it is its own when it has the same `origin`, as `checkoutOn` reads it
       if (place.there && !place.anywhere && !(await this.ownCheckout(place.here, origin.origin))) return { ok: false, error: this.host.startTexts.otherProject(place.there.name) }
@@ -174,11 +170,11 @@ export class RemoteAgents {
     const asked = !unasked && this.machineMatters(callerId) ? await this.autoThere(machine, reader) : null
     if (asked && 'error' in asked) return { ok: false, error: asked.error }
     // Its work goes as mail (design §5): with no mailbox here, nothing is asked or made
-    if (!this.host.linkedMail) return { ok: false, error: this.texts.noMail(machine.name) }
+    if (!this.modules().mail.view.linkedMail) return { ok: false, error: this.texts.noMail(machine.name) }
     const tool = opts.tool ?? target.defaultTool ?? caller.tool
     // The person's model for a difficulty is read here, as for a local child; the machine is not asked for its list
     const label = this.host.adapters.get(tool)?.descriptor.label ?? tool
-    const { model, effort, difficulty, fellBack } = agentChoice(opts, undefined, this.host.uiPreferences().agentModels?.[tool], label, this.texts.machinePicks(machine.name))
+    const { model, effort, difficulty, fellBack } = agentChoice(opts, undefined, this.modules().preferences.store.uiPreferences().agentModels?.[tool], label, this.texts.machinePicks(machine.name))
     const given = givenAgentName(opts.name)
     const siblings = [...this.records().filter((r) => r.callerId === callerId).map((r) => r.name), ...[...this.host.meta.values()].filter((s) => s.askedBy === callerId).map((s) => s.name)]
     const basis = given ?? distinguishingText(opts.task, siblings)
@@ -223,14 +219,14 @@ export class RemoteAgents {
 
   /** How a start that answered while its card stood ended, as Centralu's notice to the caller (W20, or why none started) */
   private tell(callerId: string, task: string, r: ChildRunResult, where: { project: string; machine: string; worktree: boolean }): void {
-    this.host.tellStart(callerId, r.ok && r.state === 'working'
+    this.modules().mail.view.notice(callerId, this.host.startTexts.told(r.ok && r.state === 'working'
       ? { started: { session: { id: r.sessionId, name: r.sessionName }, taskMail: taskMailOf(r), ...(r.notice ? { note: r.notice } : {}), ...where } }
-      : { notStarted: { task, why: r.ok ? '' : r.error } })
+      : { notStarted: { task, why: r.ok ? '' : r.error } }))
   }
 
   /** Whether `origin`, a linked project's, is the caller's own project's: the same repository (`gitRemoteKey`) */
   private async ownCheckout(own: { id: string } | null, origin: string | null): Promise<boolean> {
-    const mine = own && (await this.host.projects.files.projectOrigin(own.id))
+    const mine = own && (await this.modules().projects.files.projectOrigin(own.id))
     const key = mine ? gitRemoteKey(mine) : null
     return !!key && !!origin && gitRemoteKey(origin) === key
   }
@@ -279,7 +275,7 @@ export class RemoteAgents {
     this.save([...this.records(), rec])
     // Its row came to the windows before the hub knew whose it is: now it names the caller as its `askedBy`, and the caller points to it (#1038, #1416)
     this.owned(rec.sessionId, callerId)
-    const mail = this.host.linkedMail
+    const mail = this.modules().mail.view.linkedMail
     if (!mail) return { ok: false, error: this.texts.noMail(machine.name) }
     const sent = await mail.send(callerId, rec.sessionId, opts.task)
     // Its error as it is: the session stays, the caller's child (owner 12-05 Q2)
@@ -353,7 +349,7 @@ export class RemoteAgents {
     if (!rec) return
     this.save(this.records().filter((r) => r.sessionId !== sessionId))
     const reader = this.host.linkedReader
-    if (reader && !reader.machineLinked(rec.machineId)) this.host.linkedMail?.gone(sessionId)
+    if (reader && !reader.machineLinked(rec.machineId)) this.modules().mail.view.linkedMail?.gone(sessionId)
   }
 
   /** The caller's preset as it is now; `UNKNOWN_PRESET` for one gone, so nothing is decided on a preset no one has */

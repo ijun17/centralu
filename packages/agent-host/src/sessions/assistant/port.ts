@@ -1,5 +1,6 @@
 import type { AssistantProposals } from './assistant-proposals.js'
 import type { AssistantSlot, AssistantSlotHost } from './assistant-slot.js'
+import type { SessionsModules } from '../other-modules.js'
 
 export type { AssistantSeatHost } from './assistant-seat.js'
 export type { AssistantSlotHost } from './assistant-slot.js'
@@ -26,4 +27,4 @@ export type SessionAssistant = Pick<
 }
 
 /** What the module is built from: the sessions' members it reaches, read when used */
-export type AssistantDeps = { readonly host: AssistantSlotHost }
+export type AssistantDeps = { readonly host: AssistantSlotHost; readonly modules: () => SessionsModules }

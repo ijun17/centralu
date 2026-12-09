@@ -5,6 +5,7 @@ import type { HousekeepingFlow, HousekeepingFlowHost, HousekeepingMethod, Housek
 import type { SessionTrash, SessionTrashHost } from './session-trash.js'
 import type { StarHost } from './starred.js'
 import type { ArchiveTexts, EmptyFailure, TrashFlow, TrashFlowHost, TrashMethod } from './trash-flow.js'
+import type { SessionsModules } from '../other-modules.js'
 
 export type { ArchiveTexts, EmptyFailure, HousekeepingFlow, HousekeepingMethod, HousekeepingTexts, TrashMethod }
 
@@ -54,6 +55,7 @@ export type SessionArchive = {
 
 /** What the module is built from: the sessions' members it reaches, read when used, and the words of the housekeeping answers */
 export type ArchiveDeps = {
+  readonly modules: () => SessionsModules
   readonly host: SessionTrashHost & TrashFlowHost & StarHost & HousekeepingFlowHost
   readonly housekeepingTexts: HousekeepingTexts
 }

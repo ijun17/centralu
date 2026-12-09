@@ -1,7 +1,7 @@
 import type { SessionCore } from './session-core.js'
 import { gitBranchMerged } from '../dev-services/git-worktree.js'
 import type { BranchPr } from '../projects/workspace/port.js'
-import type { WorktreeHost } from './worktree/index.js'
+import type { SessionsModules } from './other-modules.js'
 
 /**
  * What the merge checks reach of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
@@ -11,10 +11,6 @@ export type MergeChecksHost = Pick<SessionCore, 'emit' | 'meta' | 'writeSession'
   {
     /** `HostTenure.disposing`, typed here: host-tenure.ts imports back into this file */
     readonly disposing: boolean
-  } &
-  Pick<WorktreeHost, 'cwdOf' | 'trunkOf'> & {
-    /** The projects' PR status checker (#76, stage 3: `SessionProjects.branchPr`) */
-    readonly branchPr: PrLookup
   }
 
 /**
@@ -24,7 +20,10 @@ export type MergeChecksHost = Pick<SessionCore, 'emit' | 'meta' | 'writeSession'
 type PrLookup = (projectCwd: string, branch: string, signal?: AbortSignal) => Promise<BranchPr | 'unavailable' | null>
 
 export class MergeChecks {
-  constructor(private readonly host: MergeChecksHost) {}
+  constructor(
+    private readonly host: MergeChecksHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+  ) {}
 
   /** The PR status checker: the projects' (`branchPr`) unless a test sets one, as gh is a network call a test cannot measure */
   prLookup: PrLookup | null = null
@@ -66,11 +65,11 @@ export class MergeChecks {
    * a one-way flag means no event storm either.
    */
   async refreshMergedWorktrees(projectId: string): Promise<void> {
-    const cwd = this.host.cwdOf(projectId)
+    const cwd = this.modules().projects.registry.cwdOf(projectId)
     // If a trunk has been set, use it as the baseline (#76). If not, HEAD — this is the case for
     // worktrees created before a manager existed, and the baseline at that time is exactly what it meant back
     // then
-    const trunk = this.host.trunkOf(projectId) ?? 'HEAD'
+    const trunk = this.modules().projects.registry.trunkOf(projectId) ?? 'HEAD'
     // Over a copy: the loop waits on git and gh, and a reorder meanwhile refills the sessions in place (#1143)
     for (const m of [...this.host.meta.values()]) {
       if (this.host.disposing) return
@@ -91,7 +90,7 @@ export class MergeChecks {
         // Not for a session deleted during the git check above: its entry would outlive it (#392)
         if (this.host.meta.get(m.id) === m && now - (this.prCheckedAt.get(m.id) ?? 0) >= this.prPollMs) {
           this.prCheckedAt.set(m.id, now)
-          const pr = await (this.prLookup ?? this.host.branchPr)(cwd, m.worktree.branch, this.mergeChecksStop.signal).catch(() => null)
+          const pr = await (this.prLookup ?? this.modules().projects.branchPr)(cwd, m.worktree.branch, this.mergeChecksStop.signal).catch(() => null)
           if (pr === 'unavailable') {
             this.ghAvailable = false
             // Logs it once, at the end — without this, "why is the PR chip never showing up" becomes a
