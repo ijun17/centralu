@@ -7,6 +7,7 @@ import { realOs } from '../../os/real.js'
 import { openCodeDb, openCodeRecords, openCodeRunning } from './folder-records.js'
 import { readsRepoFiles, type DetectResult } from '../contract.js'
 import { readOpenCodeConfigs } from './config-files.js'
+import { deleteOpenCodeConversation } from './conversation-delete.js'
 import { presetEnv } from './config.js'
 import { findOpenCode } from './install.js'
 import { openCodeRefusal } from './refusal.js'
@@ -118,5 +119,14 @@ export class OpenCodeAdapter extends AcpAdapter {
   folderRecords(): ToolRecords {
     const os = realOs()
     return openCodeRecords(os, openCodeDb(os), () => openCodeRunning(os))
+  }
+
+  /** With its own CLI; the host's folder lends it no config (`OPENCODE_DISABLE_PROJECT_CONFIG`, as for the Assistant) */
+  deleteExternalConversation(externalId: string): Promise<void> {
+    return deleteOpenCodeConversation(externalId, async (args) => {
+      const l = findOpenCode()
+      if (!l) throw new Error('OpenCode not found')
+      return execText(l.command, [...l.args, ...args], { timeoutMs: 30_000, env: { ...process.env, OPENCODE_DISABLE_PROJECT_CONFIG: '1' }, name: 'OpenCode' })
+    })
   }
 }

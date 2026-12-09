@@ -6,7 +6,6 @@ import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { Surface } from '../../components/Surface.jsx'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
-import { ASSISTANT_DEMANDS, useRefusals } from '../project/useToolChoice.js'
 
 /**
  * The intro (#63), once on the first run: meet the Assistant, as a person only uses what they have tried. Each card is
@@ -22,9 +21,8 @@ export function Intro() {
   useReloadOnReconnect(detected.reload)
   const detect = detected.reload
 
-  // A tool that cannot take the Assistant's role is shown with the reason, as one not connected is
-  const refusal = useRefusals(tools, ASSISTANT_DEMANDS)
-  const ready = (t: ToolStatus) => t.installed && t.loggedIn && refusal(t.name) === null
+  // Every tool can be the Assistant (#2712): a card is ready once its tool is installed and signed in
+  const ready = (t: ToolStatus) => t.installed && t.loggedIn
   const anyReady = (tools ?? []).some(ready)
   // detect returns **every** tool along with its status — the reason even an uninstalled tool gets a card
   const cards = tools ?? []
@@ -46,9 +44,8 @@ export function Intro() {
         <div className="mt-2 grid grid-cols-2 gap-3">
           {cards.map((t) => {
             const ok = ready(t)
-            // A tool Centralu installs or signs in itself holds its action in the card; the others show the command to run.
-            // One the Assistant cannot take is a plain refused card (its sign-in is in the new-session dialog)
-            const managed = (t.setup?.install === 'centralu' || t.setup?.signIn === 'centralu') && refusal(t.name) === null
+            // A tool Centralu installs or signs in itself holds its action in the card; the others show the command to run
+            const managed = t.setup?.install === 'centralu' || t.setup?.signIn === 'centralu'
             const pick = () => void completeIntro(t.name)
             return (
               <Surface
@@ -97,13 +94,11 @@ export function Intro() {
                   <>
                     {/* The diagnosis first, for an eye that does not know a terminal; the command below it */}
                     <span className="mt-1 block text-sm text-ink-muted" data-testid={`intro-card-${t.name}-status`}>
-                      {refusal(t.name) ?? 'Not connected'}
+                      Not connected
                     </span>
-                    {refusal(t.name) === null && (
-                      <code className="mt-1.5 block truncate rounded-md bg-surface-side px-1.5 py-1 font-mono text-2xs text-ink-faint">
-                        {t.installed ? t.login : t.install}
-                      </code>
-                    )}
+                    <code className="mt-1.5 block truncate rounded-md bg-surface-side px-1.5 py-1 font-mono text-2xs text-ink-faint">
+                      {t.installed ? t.login : t.install}
+                    </code>
                   </>
                 )}
               </Surface>
