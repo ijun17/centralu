@@ -62,9 +62,11 @@ test('usage gets one donut per tool — the screen never guesses which tool is m
  */
 test('a tool that is not logged in gets an signed-out donut, not a usage one (#59)', async ({ page }) => {
   await page.goto('/?mock=1')
+  // The app's module puts the mock there: waited for, rather than taken as there once the page has loaded
+  await page.waitForFunction(() => '__mock' in window)
   await page.evaluate(() => {
     const m = (window as never as { __mock: any }).__mock
-    const as = (name: string, s: object) => ({ ...m.detected.find((t: any) => t.name === name), ...s })
+    const as =(name: string, s: object) => ({ ...m.detected.find((t: any) => t.name === name), ...s })
     m.detected = [
       as('claude', { installed: true, loggedIn: true, detail: 'mock 2.1.0' }),
       as('codex', { installed: true, loggedIn: false, detail: 'not logged in' }),
