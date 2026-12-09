@@ -540,6 +540,8 @@ as the operating system's Recycle Bin and permanently deleted 108 sessions; the 
     the tool's file in the tool's layout, and only the tool's own delete knows that layout; left in
     place it is also a second way back (the tool, and **+ → Past conversations**, still have it). If
     a live session has pulled the same conversation back meanwhile, deleting for good leaves the file.
+    A tool with no delete of its own, or one this build does not run, keeps its file: the dialogs do
+    not offer to delete it, and archiving or deleting for good never refuses for it (#2711, decision 43).
   - *the worktree* stays in place and registered with git. Moving a worktree folder leaves git's
     record pointing at nothing (`git worktree list` calls it prunable, and `prune` or a `gc` then
     drops the record), and Claude files a conversation by its working directory, so a moved worktree

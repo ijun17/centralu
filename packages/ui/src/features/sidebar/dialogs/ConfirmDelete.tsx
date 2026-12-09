@@ -37,7 +37,7 @@ export function ConfirmDelete({
    * the person means to clean up. Off, the notice in the same spot says it stays; the two are never shown together.
    */
   const [fileChosen, setDeleteExternal] = useState(true)
-  // A file the host cannot delete is neither offered nor promised (a tool this build does not run)
+  // A file the host cannot delete is neither offered nor promised (a tool with no delete for it, or one this build does not run)
   const deletesFile = useDeletesConversationFile(tool)
   const deleteExternal = deletesFile && fileChosen
 

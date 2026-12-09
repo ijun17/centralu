@@ -168,4 +168,5 @@ start a new session to go on." (`wakeRefused` `noAdapter`), and a handoff builds
 tool this build runs: the window's dialog picks one, and a `handoff_session` that names no tool takes the scope's
 default (`ToolRegistry.heirTool`; a session whose tool is run keeps its own). Archiving, a handoff that archives
 it and deleting it for good never refuse it: nothing here can delete that tool's conversation file, so it stays where the
-tool keeps it (`conversationRemover`), and the archive and handoff dialogs neither offer nor promise it. No list of retired tools exists, and no removed tool's name stays in code.
+tool keeps it (`conversationRemover`, the same for a tool that runs with no `deleteExternalConversation`, decision 43),
+and the archive and handoff dialogs neither offer nor promise it (`ToolStatus.deletesConversation`). No list of retired tools exists, and no removed tool's name stays in code.

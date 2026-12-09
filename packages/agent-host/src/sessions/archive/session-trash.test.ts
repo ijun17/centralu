@@ -185,11 +185,11 @@ describe('purging a session for good', () => {
     expect(calls).toContain('rows')
   })
 
-  it('stops, with the session still in the session archive, when the tool cannot delete its file', async () => {
+  it('goes, its file left where the tool keeps it, when the tool has no delete for it (decision 43)', async () => {
     const id = randomUUID()
     const { trash, calls } = setup(id, { removeExternal: true, adapter: false })
-    await expect(trash.purgeSession(id)).rejects.toThrow('claude does not support deleting its conversation file')
-    expect(calls).not.toContain('rows')
+    await expect(trash.purgeSession(id)).resolves.toBeUndefined()
+    expect(calls).toContain('rows')
   })
 
   it('goes, its file left where that tool keeps it, when this build no longer runs the tool (archived with the file to go before)', async () => {

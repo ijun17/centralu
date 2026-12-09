@@ -13,20 +13,14 @@ import type { StagedRemoval } from '../ports.js'
 import type { SessionCore } from '../session-core.js'
 import type { SessionsModules } from '../other-modules.js'
 
-/** The refusal when the person asked for a tool's conversation file to go and the tool cannot delete it: at archive time and at purge */
-export const cannotDeleteConversation = (tool: string) => rpcError(`${tool} does not support deleting its conversation file`)
-
 /**
- * What deletes the conversation file of a session of `tool`, at archive time and at purge: its adapter's delete; a tool that
- * cannot delete it is refused. Null for a tool this build does not run: nothing here knows that tool's files, so the session
- * goes and the file stays, never a refusal (#2711)
+ * What deletes the conversation file of a session of `tool`, at archive time and at purge: its adapter's delete. Null for a
+ * tool that has none, or one this build does not run: nothing here can delete that file, so the session goes and the file
+ * stays, never a refusal, and the dialogs do not offer it (`ToolStatus.deletesConversation`; #2711, decision 43)
  */
 export function conversationRemover(adapters: SessionPurgeHost['adapters'], tool: string): ((externalId: string, cwd: string) => Promise<void>) | null {
   const adapter = adapters.get(tool)
-  if (!adapter) return null
-  const remove = adapter.deleteExternalConversation?.bind(adapter)
-  if (!remove) throw cannotDeleteConversation(tool)
-  return remove
+  return adapter?.deleteExternalConversation?.bind(adapter) ?? null
 }
 
 /** What deleting for good reaches of the sessions, part of `SessionTrashHost` */

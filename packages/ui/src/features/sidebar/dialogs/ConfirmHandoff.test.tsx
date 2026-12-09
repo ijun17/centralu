@@ -8,8 +8,8 @@ import type { AppState } from '../../../store/store.js'
  * are: `useStore` reads a seeded state (as in SessionListRow.test.tsx) and the modal's portal is replaced by its children.
  */
 let tools = [
-  { name: 'claude', label: 'Claude Code', mark: 'C', install: '' },
-  { name: 'codex', label: 'Codex', mark: 'X', install: '' },
+  { name: 'claude', label: 'Claude Code', mark: 'C', install: '', deletesConversation: true },
+  { name: 'codex', label: 'Codex', mark: 'X', install: '', deletesConversation: true },
 ]
 vi.mock('../../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../store/store.js')>()

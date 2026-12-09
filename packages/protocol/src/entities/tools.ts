@@ -78,6 +78,8 @@ export const ToolStatus = ToolDescriptor.extend({
   loggedIn: z.boolean(),
   detail: z.string(),
   setup: ToolSetup.optional(),
+  /** Whether archiving can delete its conversation file when deleted for good (#2711, decision 43). Absent (an older host): true */
+  deletesConversation: z.boolean().optional(),
 })
 export type ToolStatus = z.infer<typeof ToolStatus>
 

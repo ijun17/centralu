@@ -155,11 +155,15 @@ describe('handoff_session (#694)', () => {
     expect(readFileSync(path, 'utf8')).toContain('Parser half done')
   })
 
-  describe('a session whose tool this build no longer runs, with a conversation file that tool kept', () => {
+  // The fake claude here has no delete for its file, as OpenCode, Antigravity and Grok Build (decision 43)
+  describe.each([
+    ['has no delete for', false],
+    ['this build no longer runs', true],
+  ])('a session whose tool %s its conversation file', (_, removed) => {
     async function gone() {
       const { target } = await world('auto')
       expect(info(target).externalId).toBe(`ext-${target}`)
-      adapters.delete('claude')
+      if (removed) adapters.delete('claude')
       return target
     }
 

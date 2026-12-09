@@ -204,9 +204,7 @@ export class SessionTrash {
     if (!m) return { archived: false, asks: [] }
     const lost = this.lossesOf(sessionId)
     if (lost.length > 0) return { archived: false, asks: lost }
-    // The file is the dialog's default to remove when the session is deleted for good; a tool that cannot delete it keeps it instead of refusing the archive
-    const external = deleteExternal && !!this.host.adapters.get(m.tool)?.deleteExternalConversation
-    const moved = await this.trashIfQuiet(sessionId, () => this.lossesOf(sessionId).length === 0, external)
+    const moved = await this.trashIfQuiet(sessionId, () => this.lossesOf(sessionId).length === 0, deleteExternal)
     return moved ? { archived: true } : { archived: false, asks: [] }
   }
 
@@ -228,11 +226,6 @@ export class SessionTrash {
      * an orphan nobody sees; but a child is an ordinary session that outlives the session that started it, #561): deleted, the
      * parent leaves its children in the sidebar on their own, each with its worktree, its branch and a "started by a session no
      * longer here" mark, so nothing is hidden and nothing pins the parent.
-     */
-    /*
-     * A tool that cannot delete its conversation file is refused now, not when the session archive is emptied: the person
-     * choosing it is here, and "the file stays" is worth hearing before the dialog closes rather than as a purge
-     * that fails later.
      */
     const externalId = m.externalId ?? m.importedFrom
     const external = removeExternal && !!externalId && conversationRemover(this.host.adapters, m.tool) !== null
