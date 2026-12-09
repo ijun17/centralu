@@ -29,9 +29,15 @@ export function useRunsTool(tool: ToolName): boolean {
   return useStore((s) => s.tools.some((t) => t.name === tool))
 }
 
-/** Whether archiving can delete `tool`'s conversation file when deleted for good: a tool this build runs that says it can (`conversationRemover`) */
+/**
+ * Whether archiving can delete `tool`'s conversation file when deleted for good: a tool this build runs that does not say
+ * it cannot (`conversationRemover`; an older host says nothing and deletes the files it can, as before)
+ */
 export function useDeletesConversationFile(tool: ToolName): boolean {
-  return useStore((s) => s.tools.find((t) => t.name === tool)?.deletesConversation ?? false)
+  return useStore((s) => {
+    const listed = s.tools.find((t) => t.name === tool)
+    return !!listed && listed.deletesConversation !== false
+  })
 }
 
 export function useToolMeta(tool: ToolName): ToolDescriptor {
