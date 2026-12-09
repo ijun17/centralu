@@ -1,6 +1,7 @@
 /**
  * docs/generated/module-graph.md: the imports between the host's modules, the module rules' findings and the cycles between
- * modules (docs/architecture.md §2). Written by `pnpm docs:modules`; a test fails while it is stale or when a row grows past main's.
+ * modules (docs/architecture.md §2). Written by `pnpm docs:modules`; a test fails while it is stale or on a row past main's
+ * (`rowsPastMain`).
  */
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -110,7 +111,8 @@ export function renderModuleGraph(map: ModuleMap, { imports, findings }: { impor
     '# Imports between the host\'s modules',
     '',
     'Generated from `tooling/modules.js` by `pnpm docs:modules`; do not edit by hand. The module rules are in',
-    '[architecture.md](../architecture.md) §2. A test fails while this file is stale, and when a row has grown past main\'s.',
+    '[architecture.md](../architecture.md) §2. A test fails while this file is stale, on an import or cycle row between two',
+    'modules main has none of, and on a finding new or grown past main\'s.',
     'The window layer owns each method\'s declared rights; the judging is the transport\'s.',
     '',
     '## Imports',
@@ -131,11 +133,15 @@ export function renderModuleGraph(map: ModuleMap, { imports, findings }: { impor
   ].join('\n')
 }
 
-/** The rows of `doc` that main's `base` does not have or has fewer of, each named by its section */
-export function grownRows(base: string, doc: string): string[] {
+/**
+ * The rows of `doc` past main's `base`, each named by its section: an import or cycle row between two modules main's does not
+ * have, and a finding it does not have or has fewer of. More imports along a pair main already has is ordinary work (a new
+ * adapter file using the OS layer, which is in the base layers' cycle, #2713), so only a new pair counts there
+ */
+export function rowsPastMain(base: string, doc: string): string[] {
   const rows = (text: string) => {
     let section = ''
-    return new Map(
+    return new Map<string, number>(
       text.split('\n').flatMap((line) => {
         if (line.startsWith('## ')) section = line.slice(3)
         const row = /^\| (.+) \| (\d+) \|$/.exec(line)
@@ -144,7 +150,8 @@ export function grownRows(base: string, doc: string): string[] {
     )
   }
   const before = rows(base)
-  return [...rows(doc)].filter(([key, count]) => count > (before.get(key) ?? 0)).map(([key, count]) => `${key}: ${count} (main: ${before.get(key) ?? 0})`)
+  const past = ([key, count]: readonly [string, number]) => (key.startsWith('Findings: ') ? count > (before.get(key) ?? 0) : !before.has(key))
+  return [...rows(doc)].filter(past).map(([key, count]) => `${key}: ${count} (main: ${before.get(key) ?? 0})`)
 }
 
 /** Main's copy of the document where this branch left it, or null when main has none or this checkout cannot tell */

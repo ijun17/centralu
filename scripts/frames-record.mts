@@ -2,7 +2,7 @@
 /**
  * Records the scenarios against an installed CLI (docs/plans/acp-adapter.md §10.5, #1498):
  *
- *   pnpm exec tsx scripts/frames-record.mts <cursor-agent | opencode | claude | codex | antigravity> [scenario ...] [--raw <folder>] [--agy-data <folder>]
+ *   pnpm exec tsx scripts/frames-record.mts <cursor-agent | opencode | claude | codex | antigravity | grok> [scenario ...] [--raw <folder>] [--agy-data <folder>]
  *
  * Each scenario (`adapters/frames/scenarios.test-helpers.ts`) drives the real adapter, as the host would, in a new
  * temporary folder; the adapter's own recorder writes the frames, and they are scrubbed into
@@ -29,6 +29,9 @@ import { runGit } from '../packages/agent-host/src/dev-services/git-exec.js'
 import { drive, scenariosFor, type Scenario } from '../packages/agent-host/src/adapters/frames/scenarios.test-helpers.js'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts } from '../packages/agent-host/src/adapters/contract.js'
 import { cursorProfile } from '../packages/agent-host/src/adapters/cursor-agent/index.js'
+import { grokProfile } from '../packages/agent-host/src/adapters/grok/index.js'
+import { grokHome } from '../packages/agent-host/src/adapters/grok/install.js'
+import { realOs } from '../packages/agent-host/src/os/real.js'
 import { spawnLocalAgent } from '../packages/agent-host/src/adapters/local-process.js'
 import { openCodeProfile } from '../packages/agent-host/src/adapters/opencode/index.js'
 import { startBridgeHost, type BridgeHost } from './frames-bridge-host.mts'
@@ -37,8 +40,8 @@ import { rateLimitedApi, removeDir, temporaryClaudeConfig, temporaryCodexHome } 
 import { scrub } from './frames-scrub.mts'
 
 const ADAPTERS = fileURLToPath(new URL('../packages/agent-host/src/adapters/', import.meta.url))
-const TOOLS = ['cursor-agent', 'opencode', 'claude', 'codex', 'antigravity']
-const ACP_TOOLS = ['cursor-agent', 'opencode', 'antigravity']
+const TOOLS = ['cursor-agent', 'opencode', 'claude', 'codex', 'antigravity', 'grok']
+const ACP_TOOLS = ['cursor-agent', 'opencode', 'antigravity', 'grok']
 
 class RecordingAdapter extends AcpAdapter {
   readonly tool = 'recording'
@@ -68,7 +71,7 @@ async function main(): Promise<number> {
   const agyData = takeFlag('--agy-data')
   const [tool, ...names] = args
   if (!tool || !TOOLS.includes(tool) || keepRaw === '' || agyData === '' || (agyData !== null && tool !== 'antigravity')) {
-    console.error('usage: frames-record.mts <cursor-agent | opencode | claude | codex | antigravity> [scenario ...] [--raw <folder>] [--agy-data <folder>]')
+    console.error('usage: frames-record.mts <cursor-agent | opencode | claude | codex | antigravity | grok> [scenario ...] [--raw <folder>] [--agy-data <folder>]')
     return 2
   }
   let signedIn: ReturnType<typeof signedInAgy> | null = null
@@ -129,7 +132,7 @@ async function main(): Promise<number> {
       const raw = keepRaw ? join(keepRaw, scenario.name) : mkdtempSync(join(tmpdir(), 'frames-raw-'))
       process.env.CC_RECORD_FRAMES = raw
       let last: AgentProcess | null = null
-      const spawn = (spec: AgentSpawnSpec) => (last = spawnLocalAgent(tool === 'claude' ? claudeFlags(spec, scenario.drive.settings, claudeConfig) : spec))
+      const spawn = (spec: AgentSpawnSpec) => (last = spawnLocalAgent(tool === 'claude' ? claudeFlags(spec, scenario.drive.settings, claudeConfig) : tool === 'grok' ? grokAway(spec, data, scenario.drive.signedOut === true) : spec))
       agy = agyCli ? temporaryAgy(data, scenario.name, scenario.drive.signedOut === true) : null
       const adapter = signedIn?.(spawn) ?? agy?.adapter(spawn) ?? adapterFor(tool, spawn)
       const version = (await adapter.installedVersion?.()) ?? 'unknown'
@@ -151,7 +154,7 @@ async function main(): Promise<number> {
         }
         // An ACP agent reaches Centralu's tools through the stdio bridge, which asks a host: this run's is a fixed-answer one
         const given = ACP_TOOLS.includes(tool) ? scenario.drive.session?.() : undefined
-        if (given?.centraluTools) bridge = await startBridgeHost(given.centraluTools, given.toolProfile ?? 'reader')
+        if (given?.centraluTools) bridge = await startBridgeHost(given.centraluTools)
         // The `agy acp` run sets its model through a proxy (`frames-record-agy.mts`); Centralu's own install takes the session's
         const session = { ...sessionFor(tool, spawn).session, ...(signedIn ? { model: AGY_MODEL } : {}), ...(bridge ? { centraluBridge: { url: bridge.url, token: bridge.token } } : {}) }
         const events = await drive(adapter, run as Scenario, cwd, sessionId, 300_000, () => last?.kill('SIGKILL'), { seed: (files: Record<string, string | Buffer>) => (seeded.push(...Object.keys(files)), outside.push(...seedFiles(cwd, files))), tool, session })
@@ -215,6 +218,19 @@ function claudeFlags(spec: AgentSpawnSpec, settings: Scenario['settings'], confi
   return spec
 }
 
+/**
+ * Grok on the person's sign-in (their Grok home, whose own config it still reads), or none for a signed-out scenario, in a
+ * home folder of its own: by default it also reads the person's Claude Code and Cursor settings from the home folder (their
+ * hooks and MCP servers, `grok inspect`), which would run in the recording and put their names in it
+ */
+function grokAway(spec: AgentSpawnSpec, data: string, signedOut: boolean): AgentSpawnSpec {
+  const home = join(data, 'grok-run-home')
+  mkdirSync(home, { recursive: true })
+  // Signed out: an empty Grok home, and no API key to fall back on
+  const { XAI_API_KEY: _key, ...env } = spec.env
+  return { ...spec, env: { ...(signedOut ? env : spec.env), GROK_HOME: signedOut ? join(home, '.grok') : grokHome(realOs()), HOME: home, USERPROFILE: home } }
+}
+
 /** The folder each non-ACP tool's adapter, and so its recordings, live in */
 const ADAPTER_FOLDER: Record<string, string> = { claude: 'claude', codex: 'codex', antigravity: 'antigravity' }
 
@@ -267,7 +283,7 @@ function foldersLeft(cwd: string, seeded: string[]): string[] {
 function adapterFor(tool: string, spawn: (spec: AgentSpawnSpec) => AgentProcess): AgentAdapter {
   if (tool === 'claude') return new ClaudeAdapter()
   if (tool === 'codex') return new CodexAdapter({ git: runGit })
-  return new RecordingAdapter(tool === 'cursor-agent' ? cursorProfile() : openCodeProfile(), spawn)
+  return new RecordingAdapter(tool === 'cursor-agent' ? cursorProfile() : tool === 'grok' ? grokProfile() : openCodeProfile(), spawn)
 }
 
 /** A scenario that needs a command card runs under Ask, where the CLI's own defaults decide (Cursor's asks with no preset) */

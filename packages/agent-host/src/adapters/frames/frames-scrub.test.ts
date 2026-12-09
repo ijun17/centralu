@@ -226,4 +226,13 @@ describe('cutting a bulky text out of a recording', () => {
     const [kept] = scrub([line('in', { id: 'r-1', result: { text: big } })], CWD, HOME, { tmp: 'C:\\Users\\alice\\AppData\\Local\\Temp', user: 'alice' }).map((f) => (f as { msg: Record<string, unknown> }).msg)
     expect(JSON.stringify(kept)).toContain(big)
   })
+
+  it('says nothing of the machine’s name Grok answers `initialize` with, nor of its account’s plan, and leaves the same words under another key', () => {
+    const [init, settings] = run([
+      line('in', { id: 1, result: { _meta: { hostname: 'desk-7.local', agentVersion: '1.0.106', note: 'desk-7' } } }),
+      line('in', { method: '_x.ai/settings/update', params: { subscription_tier_display: 'Free', tips: ['Free'] } }),
+    ]).map((f) => f.msg)
+    expect(init!.result).toEqual({ _meta: { hostname: '<host>', agentVersion: '1.0.106', note: 'desk-7' } })
+    expect(settings!.params).toEqual({ subscription_tier_display: '<plan>', tips: ['Free'] })
+  })
 })

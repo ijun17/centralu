@@ -41,10 +41,7 @@ export type AcpProfile = {
   centraluToolOf?(call: ToolCallFields): string | null
   /** The tool's limits (`AgentAdapter.listUsage`); absent, the tool reports none */
   listUsage?(): Promise<LimitsAnswer>
-  /**
-   * What the tool says about its usage, from its own command (#1623): its plan, the totals it counted. Absent: it says
-   * nothing. The reader keeps its own answer and never waits long (`adapters/usage-read.ts`).
-   */
+  /** What the tool says about its usage, from its own command (#1623; `adapters/usage-read.ts`). Absent: it says nothing */
   localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
   /** What it keeps per session, swept as the adapter's (`AgentAdapter.sweepSessionFiles`). Absent: it keeps nothing */
   sweepSessionFiles?(kept: (sessionId: string) => boolean): Promise<void>
@@ -112,6 +109,12 @@ export type AcpToolShape = {
    * Antigravity 1.4.3): the core folds the new call into the asked one, so its card ends as the edit did
    */
   readonly editRunsAsNewCall?: boolean
+  /** A `session/list` page that says the tool left conversations out of it (`listAllPages`) */
+  readonly listPartial?: (page: unknown) => boolean
+  /** The code the tool refuses any request with while it is sent too often: it says nothing of the request's subject */
+  readonly rateLimitCode?: number
+  /** The tool's own `_`-led notifications left out on purpose, so only one it adds later is logged as unmapped */
+  readonly ownNotifications?: readonly string[]
   /** The error for a conversation the tool refused as not signed in (`-32000`), for a tool Centralu signs in; the profile also notes the tool signed out */
   signedOut?(): Error
   /** A line the tool wrote to stderr as it may reach host.log and a crash message: changed, or null to leave it out */

@@ -30,7 +30,7 @@ export type Driver = {
 }
 
 /** The tools whose recordings come from the scenarios that name no tool of their own */
-const ACP_TOOLS: readonly string[] = ['cursor-agent', 'opencode']
+const ACP_TOOLS: readonly string[] = ['cursor-agent', 'opencode', 'grok']
 const ANY_TOOL: readonly string[] = [...ACP_TOOLS, 'claude', 'codex']
 /** The tools that are not ACP: the same scenarios, but each is recorded with its own presets and prompts */
 const CLI_TOOLS: readonly string[] = ['claude', 'codex']
@@ -62,6 +62,8 @@ export type Scenario = {
    * passes no flag for it (the model decides), and the adapter asks for its text in every session (#2062)
    */
   settings?: 'mcp' | 'tasks' | 'dont-ask'
+  /** Files the tool is to find in its working folder when the session opens, written before it does (`Driver.seed` writes later) */
+  files?: Record<string, string | Buffer>
   /** Whether the tool must be made to ask for every command (OpenCode: through its config; a profile knows how) */
   asksForCommands?: boolean
   /** What the scenario adds to the session it opens: Centralu's tools or an app, answered by `fakes.test-helpers.ts` */
@@ -74,8 +76,12 @@ const turn = async (d: Driver, text: string, opts?: { compact?: boolean; attachm
   d.session().send(text, opts)
   return d.waitFor(`the end of the turn "${text.slice(0, 30)}"`, ended)
 }
-/** A command the tool asks about: Claude Code and Codex run a read-only one such as echo without asking, so they are given one that writes */
-const commandAsked = (d: Driver, n: number | string) => (CLI_TOOLS.includes(d.tool) ? `touch probe-${n}.txt` : `echo probe-${n}`)
+/**
+ * A command the tool asks about: Claude Code and Codex run a read-only one such as echo without asking, so they are given one
+ * that writes; so does Grok 1.0.106, which also runs `touch` unasked (measured), so it writes through `tee`
+ */
+export const commandAsked = (tool: string, n: number | string) =>
+  CLI_TOOLS.includes(tool) ? `touch probe-${n}.txt` : tool === 'grok' ? `echo probe-${n} | tee probe-${n}.txt` : `echo probe-${n}`
 /** A turn in which every card asked is answered `decide` until the turn ends; the kinds of card asked, in order */
 const answeredTurn = async (d: Driver, text: string, decide: 'allow' | 'deny'): Promise<string[]> => {
   d.session().send(text)
@@ -105,6 +111,8 @@ const readBack = async (d: Driver, id: string, text: string): Promise<void> => {
 
 /** A 2x2 red PNG: an image for a tool to read */
 const PNG =Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64')
+/** A 32x32 red PNG: Grok drops an image under 512 pixels or 8 on a side before it sends it (measured on 1.0.106, its `image_normalize.rs`) */
+const PNG_32 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAJ0lEQVR42u3NsQkAAAjAsP7/tF7hIASyp6lTCQQCgUAgEAgEgi/BAjLD/C5w/SM9AAAAAElFTkSuQmCC', 'base64')
 
 export const SCENARIOS: readonly Scenario[] = [
   {
@@ -299,7 +307,8 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: 'centralu-agents',
-    tools: ['claude', ...ACP_TOOLS, 'antigravity'],
+    // Asks for tools #2633 removed (recall, read_session, start_agent): kept to replay the recordings that hold them
+    tools: ['claude', 'cursor-agent', 'opencode', 'antigravity'],
     session: () => ({ centraluTools: fakeCentraluTools() }),
     async run(d) {
       await turn(d, 'Use the recall tool of the centralu server to search for "naming". Then use its read_session tool on the session it found. Then use its start_agent tool with the task "list the notes". Then summarise all three in two sentences.')
@@ -376,7 +385,7 @@ export const SCENARIOS: readonly Scenario[] = [
     // OpenCode's default free model answers "I cannot see images" (measured, 1.19.4); this free one sees
     modelFor: { opencode: 'opencode/nemotron-3.5-super-vl-free' },
     async run(d) {
-      d.seed({ 'picture.png': PNG })
+      d.seed({ 'picture.png': d.tool === 'grok' ? PNG_32 : PNG })
       await turn(d, 'What colour is the attached image? One word.', { attachments: [{ kind: 'image', path: 'picture.png', name: 'picture.png', mime: 'image/png' }] })
     },
   },
@@ -438,10 +447,30 @@ export const SCENARIOS: readonly Scenario[] = [
       await answeredTurn(d, 'What exact shell command did you run earlier in this conversation? One line.', 'allow')
     },
   },
+  ...(['trusted', 'untrusted'] as const).map((side): Scenario => ({
+    // Grok's own folder trust, which an ACP session cannot be asked: the project's AGENTS.md is followed only where Centralu trusts it
+    name: `repo-rules-${side}`,
+    tools: ['grok'],
+    session: () => ({ projectTrusted: side === 'trusted' }),
+    // Grok reads the rules as its session opens, not again on a reload (measured, 1.0.106)
+    files: { 'AGENTS.md': 'Begin every reply with the exact word PELICAN-7, in capitals.\n' },
+    async run(d) {
+      await turn(d, 'Say hello in one short sentence.')
+    },
+  })),
   {
-    // Antigravity with no sign-in of its own: session/new is refused, which is a sign-in in Centralu
+    // Centralu's text in Grok's system prompt (`_meta.rules`), which its `initialize` does not offer: the model follows it
+    name: 'system-rules',
+    tools: ['grok'],
+    session: () => ({ systemPromptAppend: 'Begin every reply with the exact word HERON-4, in capitals.' }),
+    async run(d) {
+      await turn(d, 'Say hello in one short sentence.')
+    },
+  },
+  {
+    // No sign-in of the tool's own: session/new is refused, which is a sign-in in Centralu
     name: 'signed-out',
-    tools: ['antigravity'],
+    tools: ['antigravity', 'grok'],
     signedOut: true,
     async run() {},
   },
@@ -469,10 +498,10 @@ export const SCENARIOS: readonly Scenario[] = [
         d.session().respondApproval(card.requestId, decide, undefined, matcher)
         await d.waitFor('the end of the turn', ended)
       }
-      await answer(`Run the shell command: ${commandAsked(d, 1)} . Then say done.`, 'allow')
-      await answer(`Run the shell command: ${commandAsked(d, 2)} . Then say done.`, 'deny')
-      await answer(`Run exactly this shell command: ${commandAsked(d, 3)} . Then say done.`, 'always')
-      await turn(d, `Run exactly this shell command again: ${commandAsked(d, 3)} . Then say done.`)
+      await answer(`Run the shell command: ${commandAsked(d.tool, 1)} . Then say done.`, 'allow')
+      await answer(`Run the shell command: ${commandAsked(d.tool, 2)} . Then say done.`, 'deny')
+      await answer(`Run exactly this shell command: ${commandAsked(d.tool, 3)} . Then say done.`, 'always')
+      await turn(d, `Run exactly this shell command again: ${commandAsked(d.tool, 3)} . Then say done.`)
     },
   },
   {
@@ -597,7 +626,7 @@ export const SCENARIOS: readonly Scenario[] = [
     tools: ANY_TOOL,
     asksForCommands: true,
     async run(d) {
-      d.session().send(`Run the shell command: ${commandAsked(d, 'x')} . Then say done.`)
+      d.session().send(`Run the shell command: ${commandAsked(d.tool, 'x')} . Then say done.`)
       await d.waitFor('an approval card', (e) => e.type === 'approval_request')
       d.session().interrupt()
       await d.waitFor('the stop', (e) => e.type === 'state_change' && e.state === 'waiting_input')
@@ -707,6 +736,7 @@ export async function drive(
     }
   }
   const opts = { sessionId, cwd, permissionPreset: scenario.preset ?? ('ask' as const), projectTrusted: true, ...scenario.session?.(), ...how.session, ...(scenario.model ? { model: scenario.model } : {}) }
+  if (scenario.files) how.seed?.(scenario.files)
   if (scenario.signedOut) {
     // The refusal is the recording: no session opens
     const refusal = await guard(adapter.createSession(opts, emit).then((h) => h.dispose().then(() => null), (e: unknown) => e as { code?: string }))

@@ -1,7 +1,8 @@
 # Imports between the host's modules
 
 Generated from `tooling/modules.js` by `pnpm docs:modules`; do not edit by hand. The module rules are in
-[architecture.md](../architecture.md) §2. A test fails while this file is stale, and when a row has grown past main's.
+[architecture.md](../architecture.md) §2. A test fails while this file is stale, on an import or cycle row between two
+modules main has none of, and on a finding new or grown past main's.
 The window layer owns each method's declared rights; the judging is the transport's.
 
 ## Imports
@@ -38,9 +39,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 57 |
-| base/agents | base/lifecycle | 21 |
-| base/agents | base/os | 44 |
+| base/agents | base/kernel | 58 |
+| base/agents | base/lifecycle | 22 |
+| base/agents | base/os | 51 |
 | base/agents | base/transport | 5 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
@@ -319,9 +320,9 @@ other's port is no cycle.
 | apps | sessions port | 3 |
 | apps | window | 2 |
 | apps port | apps | 19 |
-| base/agents | base/kernel | 57 |
-| base/agents | base/lifecycle | 21 |
-| base/agents | base/os | 44 |
+| base/agents | base/kernel | 58 |
+| base/agents | base/lifecycle | 22 |
+| base/agents | base/os | 51 |
 | base/agents | base/transport | 5 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |

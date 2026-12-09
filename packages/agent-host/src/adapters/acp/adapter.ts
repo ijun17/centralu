@@ -50,7 +50,7 @@ export abstract class AcpAdapter implements AgentAdapter {
 
   /** The tool's past conversations in `cwd` (`session/list`), for a tool that offers the list */
   listExternalSessions(cwd: string, limit: number): Promise<ExternalSessionList> {
-    return once(this.listing, `${cwd}:${limit}`, () => this.lookup(cwd, (l) => listConversations(l, this.profile.descriptor.label, cwd, limit)))
+    return once(this.listing, `${cwd}:${limit}`, () => this.lookup(cwd, (l) => listConversations(l, this.profile.descriptor.label, this.profile.shape, cwd, limit)))
   }
 
   /**

@@ -18,7 +18,7 @@ this one is the newer: the later sections are the design as proposed, kept for i
 | Question (§14) | Answer | What PR 1 does |
 |---|---|---|
 | Role text | Left out | An ACP tool declares `roleText: false`: it cannot be the Assistant. Every other session gets Centralu's shared prompt prepended to the first prompt of a new conversation ([tool-profiles.md "One system prompt"](../agent-host/tool-profiles.md#one-system-prompt)) |
-| Untrusted projects | Not offered (fail safe) | `keepsRepoFilesOut: false`: refused in an untrusted project. Cursor and Antigravity have no switch for the project's files; OpenCode's keeps out all but its plugins (§0.7, #2592) |
+| Untrusted projects | Not offered (fail safe) | `keepsRepoFilesOut: false`: refused in an untrusted project. Cursor and Antigravity have no switch for the project's files; OpenCode's keeps out all but its plugins (§0.7, #2592); Grok Build's folder trust was measured on `AGENTS.md` only ([project-trust.md](../security-boundaries/project-trust.md)) |
 | OpenCode's `/compact` | Accepted for PR 3 only | Not in PR 1: only inside the compact turn Centralu started, ended `end_turn`, next reading smaller; `trigger: manual`, no summary |
 | `safe` on Cursor | Not offered | Not mapped to Cursor's `ask` mode, which is a different promise. Since the review of #1562, Normal and Edits are not offered either (§0.6): `presets: ['auto']`, and whether Cursor stays offered under Auto only is the owner's to decide |
 | Idle sleep | Measure first | `sleep: false`; memory measured below, decided with the numbers |

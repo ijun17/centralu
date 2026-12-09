@@ -4,6 +4,7 @@ import type { CreateSessionOpts, SessionToolCalls } from '../contract.js'
 import { cursorProfile } from '../cursor-agent/index.js'
 import { openCodeProfile } from '../opencode/index.js'
 import { antigravityProfile } from '../antigravity/index.js'
+import { grokProfile } from '../grok/index.js'
 import { claudeQueryOptions } from '../claude/sdk-query.js'
 import { startThreadParams } from '../codex/thread-open.js'
 import { createAdapters } from '../registry.js'
@@ -14,8 +15,8 @@ import { NO_GIT } from '../codex/no-git.test-helpers.js'
 
 /**
  * Every tool is told the same text for the same session (`agentTextOf`, docs/agent-host/tool-profiles.md "One system
- * prompt"), read here from each adapter's own transport: Claude's query options, Codex's `thread/start` and Antigravity's
- * session meta. The tools that take no system prompt read it before the conversation's first prompt, which only a running
+ * prompt"), read here from each adapter's own transport: Claude's query options, Codex's `thread/start`, and Antigravity's
+ * and Grok's session meta. The tools that take no system prompt read it before the conversation's first prompt, which only a running
  * ACP session shows (adapters/acp/session.test.ts).
  */
 const FIRST_PROMPT: readonly ToolName[] = ['cursor-agent', 'opencode']
@@ -45,6 +46,7 @@ const TOOLS: { name: ToolName; told: (opts: CreateSessionOpts) => string | undef
     name: 'antigravity',
     told: (opts) => (antigravityProfile().shape?.sessionMeta?.(opts) as { antigravity?: { systemPrompt?: { append?: string } } } | undefined)?.antigravity?.systemPrompt?.append,
   },
+  { name: 'grok', told: (opts) => (grokProfile().shape?.sessionMeta?.(opts) as { rules?: string } | undefined)?.rules },
 ]
 
 const tools = { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) } satisfies SessionToolCalls

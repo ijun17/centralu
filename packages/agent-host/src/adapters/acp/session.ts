@@ -13,7 +13,7 @@ import type { ToolStart } from '../core/tool-process.js'
 import { fileEditDetail, lineDiff, type FileChange } from '../file-changes.js'
 import { CardIds, PendingCards } from '../session-kit.js'
 import { UnmappedTypes } from '../unmapped.js'
-import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NOT_FOUND_CODES, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
+import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { KNOWN_UPDATES } from './known-updates.js'
 import { effortOptionOf, modelOptionOf } from './models.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
@@ -26,7 +26,7 @@ import {
   blockText,
   InitializeResult,
   INITIALIZE_PARAMS,
-  LIST_PAGES,
+  listAllPages,
   offers,
   OpenedSession,
   PromptResult,
@@ -78,10 +78,15 @@ export type AcpSessionDeps = {
   replays?: { keep(externalId: string, lines: HistoryMessage[]): void; drop(externalId: string, lines: HistoryMessage[]): void }
 }
 
+/** The bridge this session gives the agent as Centralu's server, or null: without it a server named `centralu` is someone else's */
+function centraluBridgeOf(opts: CreateSessionOpts): CreateSessionOpts['centraluBridge'] | null {
+  return opts.centraluTools ? (opts.centraluBridge ?? null) : null
+}
+
 /** Centralu's own tools, and the attached apps through its `app` tool (#2231), by the same stdio bridge Codex starts (§6) */
 export function acpMcpServers(opts: CreateSessionOpts): unknown[] {
-  const bridge = opts.centraluBridge
-  if (!opts.centraluTools || !bridge) return []
+  const bridge = centraluBridgeOf(opts)
+  if (!bridge) return []
   return [
     {
       name: CENTRALU_MCP_NAME,
@@ -297,7 +302,7 @@ class AcpWire implements ToolWire {
     }
     this.launch = async () => deps.spec
     this.normalizer = new AcpNormalizer(opts.sessionId, deps.label)
-    this.unmapped = new UnmappedTypes(deps.label, opts.sessionId, KNOWN_UPDATES)
+    this.unmapped = new UnmappedTypes(deps.label, opts.sessionId, new Set([...KNOWN_UPDATES, ...(deps.shape?.ownNotifications ?? [])]))
     deps.signInWanted?.watch(() => this.signInWanted())
   }
 
@@ -515,25 +520,19 @@ class AcpWire implements ToolWire {
   }
 
   /**
-   * A refused load, read for what it means (#1676). Cursor keeps a conversation only once a model turn has run, and refuses the
-   * rest as `-32602 Invalid params` though the call is right (measured, 2026.10.22): so the code says nothing. When the agent
-   * lists its conversations, one it does not list is gone, said as `conversation_gone` for the host to answer as it does for any
-   * tool's missing conversation; otherwise the agent's own error stands
+   * A refused load, read for what it means (#1676). The code says nothing: an id the agent does not have is refused as
+   * `-32602 Invalid params` (Cursor 2026.10.22), `-32603 Path not found.` (Grok 1.0.106) or ACP's `-32002` (measured). When the
+   * agent lists its conversations and its whole list leaves this one out, it is gone, said as `conversation_gone` for the
+   * host to answer as it does for any tool's missing conversation. Otherwise the agent's own error stands: a sign-in asked
+   * for, a refusal for sending too often (`AcpToolShape.rateLimitCode`), a list not asked, not answered or not whole
    */
   private async goneOr(err: unknown, id: string, canList: boolean): Promise<unknown> {
-    if (!(err instanceof RpcError) || !NOT_FOUND_CODES.includes(err.code) || !canList) return err
-    try {
-      let cursor: string | undefined
-      for (let page = 0; page < LIST_PAGES; page++) {
-        const listed = SessionList.parse(await this.conn.request('session/list', { cwd: this.opts.cwd, ...(cursor ? { cursor } : {}) }, 20_000))
-        if (listed.sessions.some((s) => s.sessionId === id)) return err
-        if (!listed.nextCursor) return rpcError(`${this.label} has no record of this conversation`, 'conversation_gone')
-        cursor = listed.nextCursor
-      }
-    } catch {
-      // Not asked, or not answered: the agent's own error stands
-    }
-    return err
+    const shape = this.deps.shape
+    if (!(err instanceof RpcError) || err.code === AUTH_REQUIRED || err.code === shape?.rateLimitCode || !canList) return err
+    const page = async (cursor: string | undefined) => SessionList.parse(await this.conn.request('session/list', { cwd: this.opts.cwd, ...(cursor ? { cursor } : {}) }, 20_000))
+    const listed = await listAllPages(page, shape?.listPartial).catch(() => null)
+    if (!listed?.complete || listed.sessions.some((s) => s.sessionId === id)) return err
+    return rpcError(`${this.label} has no record of this conversation`, 'conversation_gone')
   }
 
   private signedOut(): Error {
@@ -894,7 +893,7 @@ class AcpWire implements ToolWire {
 
   /** The call as the decision order reads it (`core/grants.ts`): `auto`, Centralu's own tool, or a rule the person saved */
   private grantQuery(detail: ApprovalDetail, call: ToolCallFields): GrantQuery {
-    return { ownTool: Boolean(this.deps.centraluToolOf?.(call)), auto: this.preset === 'auto', alwaysAllowKey: alwaysAllowKey(detail) }
+    return { ownTool: centraluBridgeOf(this.opts) !== null && Boolean(this.deps.centraluToolOf?.(call)), auto: this.preset === 'auto', alwaysAllowKey: alwaysAllowKey(detail) }
   }
 
   respondApproval(requestId: string, decision: ApprovalDecision, matcher?: string): boolean {

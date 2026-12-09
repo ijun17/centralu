@@ -20,4 +20,8 @@ describe('the tool names that are Centralu’s own', () => {
     expect(mcpNameParts('mcp__centralu__a__b')).toEqual({ server: 'centralu', tool: 'a__b' })
     expect(isCentraluToolName('mcp__centralu__a__b')).toBe(false)
   })
+
+  it('refuses a tool part starting with `_`, which a server named `centralu_` gives', () => {
+    expect(isCentraluToolName('mcp__centralu___mail')).toBe(false)
+  })
 })

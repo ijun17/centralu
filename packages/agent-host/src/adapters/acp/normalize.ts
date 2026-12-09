@@ -26,6 +26,9 @@ const KIND_TOOL: Record<string, string> = {
   think: 'Think',
 }
 
+/** Whether a name is one of ACP's tool kinds a card names: a tool's own kind may be read as one */
+export const isAcpToolKind = (kind: string): boolean => Object.hasOwn(KIND_TOOL, kind)
+
 type OpenCall = { output: string }
 
 const OPEN_TAG = '<think>'
