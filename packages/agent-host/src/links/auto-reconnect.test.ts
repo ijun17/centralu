@@ -428,20 +428,9 @@ describe('a call that needs a machine that is connecting (#1341)', () => {
  * own line as the details. A real failure (a key refused, a host key changed) stays an error, `unreachable`, with its reason.
  */
 describe('a machine that does not answer (#1398)', () => {
-  const NO_ANSWER = [
-    'ssh could not reach laptop: ssh: connect to host laptop port 22: Operation timed out',
-    'ssh could not reach laptop: ssh: connect to host laptop port 22: Connection timed out',
-    'ssh could not reach laptop: ssh: connect to host laptop port 22: No route to host',
-    'ssh could not reach laptop: ssh: connect to host laptop port 22: Network is unreachable',
-    'ssh could not reach laptop: ssh: Could not resolve hostname laptop.example.ts.net: Name or service not known',
-    'ssh could not reach laptop: ssh: Could not resolve hostname laptop: No such host is known.',
-  ]
-  const REAL_FAILURES = [
-    'ssh could not reach laptop: me@laptop: Permission denied (publickey).',
-    'ssh could not reach laptop: Host key verification failed.',
-    'ssh could not reach laptop: @@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@',
-    'ssh could not reach laptop: ssh: connect to host laptop port 22: Connection refused',
-  ]
+  // Which of ssh's lines are no answer and which a real failure is away.ts's rule, held line by line in away.test.ts; here one of each through the hub
+  const NO_ANSWER = 'ssh could not reach laptop: ssh: connect to host laptop port 22: Operation timed out'
+  const REAL_FAILURE = 'ssh could not reach laptop: me@laptop: Permission denied (publickey).'
 
   async function down(failure: string, deps: Partial<MachineDeps> = {}, autoReconnect = true, port?: number) {
     let tunnel: ControlledTunnel | undefined
@@ -460,21 +449,17 @@ describe('a machine that does not answer (#1398)', () => {
     return { hub, tunnel: () => tunnel as ControlledTunnel, statuses, remote }
   }
 
-  for (const failure of NO_ANSWER) {
-    it(`shows "${failure.split(': ').slice(-1)[0]}" as away, with ssh's line kept as the details`, async () => {
-      const { hub } = await down(failure)
-      await eventually(() => hub.row().status === 'away')
-      expect(hub.row().error).toBe(failure)
-    })
-  }
+  it("shows a machine that gave no answer as away, with ssh's line kept as the details", async () => {
+    const { hub } = await down(NO_ANSWER)
+    await eventually(() => hub.row().status === 'away')
+    expect(hub.row().error).toBe(NO_ANSWER)
+  })
 
-  for (const failure of REAL_FAILURES) {
-    it(`keeps "${failure.split(': ').slice(-1)[0]}" an error, with its reason`, async () => {
-      const { hub } = await down(failure)
-      await eventually(() => hub.row().status === 'unreachable')
-      expect(hub.row().error).toBe(failure)
-    })
-  }
+  it('keeps a real failure an error, with its reason', async () => {
+    const { hub } = await down(REAL_FAILURE)
+    await eventually(() => hub.row().status === 'unreachable')
+    expect(hub.row().error).toBe(REAL_FAILURE)
+  })
 
   it('says when it was last connected: a machine that was up and went to sleep', async () => {
     const remote = await remoteHost()
@@ -518,14 +503,14 @@ describe('a machine that does not answer (#1398)', () => {
   })
 
   it('says a machine that was never connected was never connected', async () => {
-    const { hub } = await down(NO_ANSWER[0]!)
+    const { hub } = await down(NO_ANSWER)
     await eventually(() => hub.row().status === 'away')
     expect(hub.row().lastConnectedAt).toBeNull()
   })
 
   it('shows a Connect pressed during an attempt as connecting when it joins an attempt that is under way, not as nothing', async () => {
     // Each attempt takes a while (a connect that times out), and the backoff is short: some attempt is under way
-    const { hub, tunnel, statuses } = await down(NO_ANSWER[0]!, { retryMs: [20 * SLOW, 20 * SLOW] })
+    const { hub, tunnel, statuses } = await down(NO_ANSWER, { retryMs: [20 * SLOW, 20 * SLOW] })
     await eventually(() => hub.row().status === 'away')
     tunnel().openMs = 600 * SLOW
     const opens = tunnel().opens
@@ -538,7 +523,7 @@ describe('a machine that does not answer (#1398)', () => {
   })
 
   it('tries at once when Auto reconnect is turned on while it is away', async () => {
-    const { hub, tunnel } = await down(NO_ANSWER[0]!, {}, false)
+    const { hub, tunnel } = await down(NO_ANSWER, {}, false)
     await eventually(() => hub.row().status === 'away')
     const opens = tunnel().opens
     tunnel().unreachable = false
@@ -548,7 +533,7 @@ describe('a machine that does not answer (#1398)', () => {
   })
 
   it('does not keep the time of an attempt it will not make: Disconnect, then Connect', async () => {
-    const { hub, tunnel } = await down(NO_ANSWER[0]!, { retryMs: [60_000, 60_000] })
+    const { hub, tunnel } = await down(NO_ANSWER, { retryMs: [60_000, 60_000] })
     await eventually(() => hub.row().status === 'away' && hub.row().nextAttemptAt !== null)
     // Some time passes, so that the time told before the Disconnect is plainly older than the one told after
     await pause(1_500)
@@ -564,7 +549,7 @@ describe('a machine that does not answer (#1398)', () => {
     for (const at of told) expect(at === null || at > pressed + 59_000).toBe(true)
   })
   it('stays away between attempts that fail alike, without flipping to connecting', async () => {
-    const { hub, tunnel, statuses } = await down(NO_ANSWER[0]!)
+    const { hub, tunnel, statuses } = await down(NO_ANSWER)
     await eventually(() => tunnel().opens >= 5)
     const seen = statuses()
     expect(seen).toContain('away')
@@ -574,7 +559,7 @@ describe('a machine that does not answer (#1398)', () => {
   })
 
   it('says when the next attempt is due, and tells the windows again at each attempt, though the status does not change', async () => {
-    const { hub, tunnel } = await down(NO_ANSWER[0]!, { retryMs: [150 * SLOW, 150 * SLOW] })
+    const { hub, tunnel } = await down(NO_ANSWER, { retryMs: [150 * SLOW, 150 * SLOW] })
     await eventually(() => hub.row().status === 'away' && hub.row().nextAttemptAt !== null)
     expect(hub.row().nextAttemptAt as number).toBeGreaterThan(Date.now() - 50)
     await eventually(() => tunnel().opens >= 4)
@@ -585,7 +570,7 @@ describe('a machine that does not answer (#1398)', () => {
   })
 
   it('says no attempt is due when Auto reconnect is off, and tries none', async () => {
-    const { hub, tunnel } = await down(NO_ANSWER[0]!, {}, false)
+    const { hub, tunnel } = await down(NO_ANSWER, {}, false)
     await eventually(() => hub.row().status === 'away')
     expect(hub.row().nextAttemptAt).toBeNull()
     const opens = tunnel().opens
@@ -594,7 +579,7 @@ describe('a machine that does not answer (#1398)', () => {
   })
 
   it('is connecting while the person\'s Connect tries, and connected at once when the machine answers', async () => {
-    const { hub, tunnel, statuses } = await down(NO_ANSWER[0]!, { retryMs: [60_000, 60_000] })
+    const { hub, tunnel, statuses } = await down(NO_ANSWER, { retryMs: [60_000, 60_000] })
     await eventually(() => hub.row().status === 'away')
     const before = statuses().length
     tunnel().unreachable = false
@@ -607,7 +592,7 @@ describe('a machine that does not answer (#1398)', () => {
 
   it('is not away once ssh answers, whatever comes of the rest of the attempt', async () => {
     // ssh gets through, but nothing listens at the host there: the link is connecting, not away, while it tries
-    const { hub, tunnel, statuses } = await down(NO_ANSWER[0]!, { retryMs: [200 * SLOW, 200 * SLOW] }, true, 1)
+    const { hub, tunnel, statuses } = await down(NO_ANSWER, { retryMs: [200 * SLOW, 200 * SLOW] }, true, 1)
     await eventually(() => hub.row().status === 'away')
     const away = statuses().length
     tunnel().unreachable = false

@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../adapters/contract.js'
 import { storeRunLedger } from './app-run-ledger.js'
@@ -138,6 +138,17 @@ const deleteViewer = async () => {
   rmSync(join(repo, ...PROJECT_APPS, 'viewer'), { recursive: true, force: true })
 }
 
+// The repository every test starts from, made once and copied
+let template = ''
+beforeAll(() => {
+  template = tempRoot('cc-inline-views-template-')
+  fixtureGit(template, ['init', '-q', '-b', 'main'])
+  writeFileSync(join(template, 'a.txt'), 'hello\n')
+  fixtureGit(template, ['add', '.'])
+  fixtureGit(template, ['commit', '-qm', 'init'])
+})
+afterAll(() => removeTree(template))
+
 beforeEach(() => {
   root = tempRoot('cc-inline-views-')
   repo = join(root, 'repo')
@@ -145,10 +156,7 @@ beforeEach(() => {
   const dataRoot = join(root, 'data')
   vi.stubEnv('CC_DATA_DIR', dataRoot)
   for (const d of [dataRoot, logs]) mkdirSync(d)
-  fixtureGit(root, ['init', '-q', '-b', 'main', repo])
-  writeFileSync(join(repo, 'a.txt'), 'hello\n')
-  fixtureGit(repo, ['add', '.'])
-  fixtureGit(repo, ['commit', '-qm', 'init'])
+  cpSync(template, repo, { recursive: true })
   plant('viewer')
   plant('other')
   events = []
