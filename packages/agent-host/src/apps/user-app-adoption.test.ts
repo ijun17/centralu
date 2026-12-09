@@ -713,6 +713,7 @@ describe('what is not moved, and when', () => {
     expect(existsSync(join(dataRoot, 'app-data', '_user', 'helper.carry-0b7c2e4a-1f3d-4c5b-9a8e-123456789abc'))).toBe(false)
   })
 
+  // Read as text: the adoption awaits only file moves and the app runtime, which nothing outside the host can hold pending
   it('runs once the host is ready, where the steps a swap left for later run, not while it starts', () => {
     const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
     const ready = main.indexOf('console.log(JSON.stringify({ ready: true')
