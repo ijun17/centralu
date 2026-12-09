@@ -648,9 +648,9 @@ session's real tool and the picked one is undimmed, an ordinary ready tool; one 
 gone back and started talking meanwhile). Without this, before install the tool was reachable only from the
 command palette.
 
-**The first-run card.** Every tool can be the Assistant (#2712), so no card is refused for the role. Antigravity, a
-managed tool, shows its setup line there, dimmed only before install. A card refused for another reason is dimmed
-whole, with the refusal reason in the same type and no button.
+**The first-run card.** Every tool can be the Assistant (#2712), so no card is refused: the window no longer asks the
+refusal rule there or in Settings' Assistant picker. Antigravity, a managed tool, shows its setup line there, dimmed only
+before install.
 
 **Not eligible (owner 2026-10-28).** `failure.reason = ineligible` with `verifyUri` (Google's page): "Google needs to
 verify this account." with **Verify account** (opens the address in the browser) and **Sign in again**, both on one line.
