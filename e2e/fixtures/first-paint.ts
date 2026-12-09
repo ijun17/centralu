@@ -8,7 +8,8 @@ import { expect, test, type Page } from '@playwright/test'
  * the page's colours until the main bundle had loaded and run. The inline script in index.html now
  * paints the last theme's floor first. "Before the main bundle runs" is made literal here: the
  * module is refused, so whatever <html> shows is the inline script's doing alone. In dev the
- * stylesheet arrives through that module too, so none is loaded either.
+ * stylesheet arrives through that module too; in a build (the suite's server, the app) it is a file
+ * of its own beside the module, refused with it, so none is loaded either way.
  */
 
 const LIGHT_CHOICE = {
@@ -20,7 +21,7 @@ const LIGHT_CHOICE = {
 /** What <html> shows with only index.html's own script run */
 async function beforeTheBundle(page: Page, cache: unknown) {
   if (cache !== undefined) await page.addInitScript((c) => localStorage.setItem('cc-theme', JSON.stringify(c)), cache)
-  await page.route(/\/src\/main\.tsx/, (route) => route.abort())
+  await page.route(/\/src\/main\.tsx|\/assets\/[^?]*\.(?:js|css)(?:\?|$)/, (route) => route.abort())
   await page.goto('/?mock=1')
   return page.evaluate(() => ({
     sheets: document.styleSheets.length,
