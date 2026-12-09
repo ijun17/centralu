@@ -19,8 +19,6 @@ describe('the agent processes a smoke counts', () => {
   it('counts an agent once, not its host watch, whose command line names the agent too', () => {
     const opencode = agentProcesses(parseProcesses(psOf('/usr/local/bin/opencode acp')), (cmd: string) => /opencode/i.test(cmd) && /\bacp\b/.test(cmd))
     expect(opencode.map((p: { pid: string }) => p.pid)).toEqual(['4242'])
-    const cursor = agentProcesses(parseProcesses(psOf('/Users/x/.local/share/cursor-agent/versions/1/node index.js acp')), (cmd: string) => /cursor-agent.* acp/.test(cmd))
-    expect(cursor.map((p: { pid: string }) => p.pid)).toEqual(['4242'])
   })
 
   it('counts two agents of one host as two', () => {

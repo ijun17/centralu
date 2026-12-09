@@ -30,7 +30,7 @@ export type Driver = {
 }
 
 /** The tools whose recordings come from the scenarios that name no tool of their own */
-const ACP_TOOLS: readonly string[] = ['cursor-agent', 'opencode', 'grok']
+const ACP_TOOLS: readonly string[] = ['opencode', 'grok']
 const ANY_TOOL: readonly string[] = [...ACP_TOOLS, 'claude', 'codex']
 /** The tools that are not ACP: the same scenarios, but each is recorded with its own presets and prompts */
 const CLI_TOOLS: readonly string[] = ['claude', 'codex']
@@ -308,7 +308,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'centralu-agents',
     // Asks for tools #2633 removed (recall, read_session, start_agent): kept to replay the recordings that hold them
-    tools: ['claude', 'cursor-agent', 'opencode', 'antigravity'],
+    tools: ['claude', 'opencode', 'antigravity'],
     session: () => ({ centraluTools: fakeCentraluTools() }),
     async run(d) {
       await turn(d, 'Use the recall tool of the centralu server to search for "naming". Then use its read_session tool on the session it found. Then use its start_agent tool with the task "list the notes". Then summarise all three in two sentences.')
@@ -390,7 +390,7 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
-    // Another model picked in the session's menu, then a turn on it. OpenCode only: Cursor keeps a pick as the person's own default (acp-adapter.md §0.2)
+    // Another model picked in the session's menu, then a turn on it (OpenCode)
     name: 'model',
     tools: ['opencode'],
     async run(d) {
@@ -405,14 +405,6 @@ export const SCENARIOS: readonly Scenario[] = [
     preset: 'auto',
     async run(d) {
       await turn(d, 'Use the PowerShell tool to run: Write-Output "ps-ok". Then say done.')
-    },
-  },
-  {
-    // Cursor out of its plan's quota answers every prompt with a plain sentence and ends the turn; recorded on an account in that state
-    name: 'out-of-quota',
-    tools: ['cursor-agent'],
-    async run(d) {
-      await turn(d, 'Reply with exactly: hello')
     },
   },
   {

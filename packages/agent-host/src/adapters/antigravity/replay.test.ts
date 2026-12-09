@@ -198,7 +198,7 @@ describe('Antigravity 1.4.3, replayed', () => {
     expect(callOrder(w.events)).toEqual([])
   })
 
-  it("mcp: a call to Centralu's own tools (`_meta.mcp.server`) is answered without a card, as Cursor's and OpenCode's are", async () => {
+  it("mcp: a call to Centralu's own tools (`_meta.mcp.server`) is answered without a card, as OpenCode's are", async () => {
     // The recording with its stdio server named as Centralu's bridge: the frames are the agent's, the name is the bridge's
     const rec = recording('mcp')
     const renamed: Recording = JSON.parse(JSON.stringify(rec).replaceAll('"server":"spikestdio"', `"server":"${CENTRALU_MCP_NAME}"`)) as Recording

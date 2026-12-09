@@ -41,6 +41,8 @@ beforeEach(() => {
   host = {
     meta,
     sessionTexts: SESSION_TEXTS,
+    // A tool this build does not run (`gone`) hands to the scope's default (`ToolRegistry.heirTool`)
+    heirTool: (t) => (t.tool === 'gone' ? 'codex' : t.tool),
     toolProblem: async (tool) => {
       steps.push(`toolProblem ${tool}`)
       return tool === 'nope' ? 'no tool is called "nope"' : null
@@ -109,6 +111,15 @@ describe('from the record', () => {
     expect(steps).toContain('record t1 codex')
     expect(created[0]).toMatchObject({ tool: 'codex', permissionPreset: 'auto' })
     for (const k of ['model', 'effort', 'verbosity', 'serviceTier']) expect(created[0]).not.toHaveProperty(k)
+  })
+
+  it("from a session whose tool this build does not run, and no tool named: to the scope's default, not refused", async () => {
+    quiet()
+    meta.set('t1', target({ permissionPreset: 'auto', tool: 'gone' }))
+    const r = await flowOf().handoff('orch', meta.get('t1')!, {})
+    expect(r).toMatchObject({ ok: true, tool: 'codex' })
+    expect(steps).toContain('toolProblem codex')
+    expect(created[0]).toMatchObject({ tool: 'codex' })
   })
 
   it('a record that cannot be read hands nothing off, and leaves the session free to try again', async () => {

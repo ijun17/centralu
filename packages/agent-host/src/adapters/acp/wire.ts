@@ -3,8 +3,8 @@ import { z } from 'zod'
 /**
  * The ACP frames this adapter reads, parsed at the boundary (agent-host/adapters/contract.md: nothing of a tool's shape leaves
  * `adapters/acp/`). Only the fields read are named; the rest pass through untouched (`looseObject`), since the agent
- * is another program at another version. Shapes from protocol version 1 as measured on Cursor 2026.10.22 and
- * OpenCode 1.19.4 (docs/plans/acp-adapter.md §1.1).
+ * is another program at another version. Shapes from protocol version 1 as recorded from OpenCode 1.19.4, Grok 1.0.106
+ * and Antigravity 1.4.3 and 1.5.2 (the replay tests' recordings).
  */
 
 const nullish = <T extends z.ZodType>(t: T) => t.nullish().transform((v) => v ?? undefined)

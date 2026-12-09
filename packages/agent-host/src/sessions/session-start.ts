@@ -632,9 +632,10 @@ export class SessionStarts {
   }
 
   /**
-   * A conversation the tool itself says it has no record of (`conversation_gone`), in a session the agent never wrote into (#2479): nothing of it is lost, so the
-   * session starts a new conversation instead of failing to wake. Cursor keeps a conversation only once a model turn has run, so
-   * a session opened and never answered is refused at every wake (#1676); once idle sessions sleep, each of them would hit it.
+   * The host's answer to `conversation_gone` (the tool itself says it has no record of the conversation) in a session the agent
+   * never wrote into (#2479, #1676): nothing of it is lost, so the session starts a new conversation instead of failing at every
+   * wake. A tool that keeps a conversation only once a model turn has run refuses a session opened and never answered so;
+   * once idle sessions sleep, each of them would hit it.
    * Null (the wake fails as it did) when the agent has written anything here, or the session was imported.
    */
   private async startOver(m: Readonly<SessionInfo>, tool: ToolName): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean } | null> {

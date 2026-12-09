@@ -7,7 +7,7 @@ import { ReplayedHistory } from './history.js'
 import { readUpdate, SessionUpdate } from './wire.js'
 
 /**
- * The one mapper from a `session/load` replay to the lines an import stores (#2479), for Cursor, OpenCode and Antigravity alike:
+ * The one mapper from a `session/load` replay to the lines an import stores (#2479), for OpenCode, Antigravity and Grok alike:
  * against the replays the recordings hold, and against hand-written frames for what no recording has.
  */
 
@@ -29,8 +29,8 @@ function replayed(url: URL): SessionUpdate[] {
 }
 
 /** `updates` read as the wire reads a frame, then mapped */
-function read(updates: readonly unknown[], limit = 200, shape?: ConstructorParameters<typeof ReplayedHistory>[1]): HistoryMessage[] {
-  const history = new ReplayedHistory('Tool', shape)
+function read(updates: readonly unknown[], limit = 200, shape?: ConstructorParameters<typeof ReplayedHistory>[0]): HistoryMessage[] {
+  const history = new ReplayedHistory(shape)
   for (const u of updates) history.add(SessionUpdate.parse(u))
   return history.read(limit)
 }
@@ -40,16 +40,12 @@ const user = (text: string, messageId?: string) => ({ sessionUpdate: 'user_messa
 const agent = (text: string) => ({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
 
 describe('a conversation read back from its load replay', () => {
-  it("Cursor's: the person's line and the answer, its thinking left out", () => {
-    expect(words(read(replayed(ACP('cursor-agent-2026.10.22/resume.jsonl'))))).toEqual(['user: Remember the code word: pelican. Reply with exactly: noted', 'assistant: noted'])
+  it.each(['grok-1.0.106', 'opencode-1.19.4'])("%s's: the person's line and the answer, any thinking left out", (dir) => {
+    expect(words(read(replayed(ACP(`${dir}/resume.jsonl`))))).toEqual(['user: Remember the code word: pelican. Reply with exactly: noted', 'assistant: noted'])
   })
 
-  it("OpenCode's: the person's line and the answer", () => {
-    expect(words(read(replayed(ACP('opencode-1.19.4/resume.jsonl'))))).toEqual(['user: Remember the code word: pelican. Reply with exactly: noted', 'assistant: noted'])
-  })
-
-  it("the history recordings' (Cursor and OpenCode): the line of a new process's load is the one the session sent", () => {
-    for (const path of ['cursor-agent-2026.10.22/history.jsonl', 'opencode-1.19.4/history.jsonl']) {
+  it("the history recordings' (Grok and OpenCode): the line of a new process's load is the one the session sent", () => {
+    for (const path of ['grok-1.0.106/history.jsonl', 'opencode-1.19.4/history.jsonl']) {
       expect(words(read(replayed(ACP(path)))), path).toEqual(['user: Reply with exactly: noted', 'assistant: noted'])
     }
   })

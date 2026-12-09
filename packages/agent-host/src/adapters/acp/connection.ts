@@ -25,7 +25,7 @@ export class RpcError extends Error {
 }
 
 export const METHOD_NOT_FOUND = -32601
-/** ACP's code for "authenticate first" (measured on Cursor: `{code: -32000, message: "Authentication required"}`) */
+/** ACP's code for "authenticate first" (measured on Grok 1.0.106: `{code: -32000, message: "Authentication required"}`) */
 export const AUTH_REQUIRED = -32000
 
 export type AcpConnectionHandlers = {

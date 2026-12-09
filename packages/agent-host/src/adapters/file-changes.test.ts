@@ -16,11 +16,6 @@ describe('the diff of an edit given as the whole text before and after', () => {
     expect(lineDiff('a\nb\n', '')).toBe('-a\n-b')
   })
 
-  it('reads the pseudo headers Cursor sends for a new file as unified-diff headers, and a delete as the path it removes', () => {
-    expect(lineDiff('-- /dev/null', '++ b/notes.txt\nhi')).toBe('--- /dev/null\n+++ b/notes.txt\n+hi')
-    expect(lineDiff('/work/gone.txt', '')).toBe('-/work/gone.txt')
-  })
-
   it('shows nothing for a change that changes nothing', () => {
     expect(lineDiff('same\n', 'same\n')).toBe('')
   })

@@ -20,9 +20,6 @@ they run the CLI by hand; under `auto` there are none.
 - **OpenCode.** The person's own config. One rule stays, as it is not a permission but a hang: an ask under a subagent is
   a deny, since OpenCode never sends a subagent's ask over ACP and the turn would wait on it ([../plans/acp-adapter.md](../plans/acp-adapter.md) §0.7).
 - **Antigravity and the generic ACP agents.** Each asks over ACP as its own settings say, and the person answers the card.
-- **Cursor.** Runs under `ask` as it runs by hand: its agent writes files and runs commands without asking over ACP, so
-  under `ask` its own settings decide what it does, and the session shows no card for them. A person who wants a card
-  for each step does not get one from Cursor under either preset.
 
 ## Centralu's own cards: one table
 

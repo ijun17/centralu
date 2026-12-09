@@ -37,7 +37,6 @@ them it starts up fine and then has nothing to open a session with.
 | **Node 22.14 or newer** | the host sidecar runs on it, and the bundled database crashes on an older 22.x. If it's missing, the app says so on startup |
 | **`claude` CLI**, logged in | for Claude Code sessions — `npm i -g @anthropic-ai/claude-code` |
 | **`codex` CLI**, logged in | for Codex sessions — `npm i -g @openai/codex` |
-| **Cursor CLI** (`agent`), logged in | for Cursor sessions — `curl https://cursor.com/install -fsS \| bash` (Windows: `irm 'https://cursor.com/install?win32=true' \| iex`) |
 | **`opencode` CLI** | for OpenCode sessions — `npm i -g opencode-ai` |
 | **`grok` CLI** (Grok Build), logged in | for Grok Build sessions — `curl -fsSL https://x.ai/cli/install.sh \| bash` (Windows: `irm https://x.ai/cli/install.ps1 \| iex`), then `grok login`. The official script also links its own `grok` and `agent` into `~/.local/bin` (or `/usr/local/bin`), replacing an `agent` already there such as the Cursor CLI's, and adds `~/.grok/bin` to your shell's rc file |
 | **Antigravity** | nothing to install by hand: Centralu installs it and signs you in with Google from Antigravity's line |

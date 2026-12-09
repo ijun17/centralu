@@ -24,7 +24,6 @@ import type { HistoryMessage } from '../contract.js'
 import { addTokens, NO_TOKENS } from '../token-usage.js'
 import { AcpNormalizer, pathsOf, requestInput, tokenUsage } from './normalize.js'
 import {
-  blockText,
   InitializeResult,
   INITIALIZE_PARAMS,
   listAllPages,
@@ -141,8 +140,6 @@ type Turn = {
   costTotal: number | null
   /** The provider refused this turn (`AcpToolShape.refusalOf`): the tool was cancelled, and the turn ends so when it answers */
   refusal: string | null
-  /** The text the agent answered with in this turn (`agent_message_chunk`s joined), for `AcpToolShape.refusalIn` */
-  answer: string
   /** The person denied a card of this turn */
   denied: boolean
 }
@@ -212,7 +209,7 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
   /**
    * `/compact` when this agent compacts on it, else null: Centralu then neither compacts the session at a break nor takes
    * `sessions` compact (§5.6). A bare `/compact` sent to an agent without the command is an ordinary prompt to its model, which
-   * compacts nothing (Antigravity 1.4.3 advertises only plan, logout and usage; Cursor's model answered it with a summary).
+   * compacts nothing (Antigravity 1.4.3 advertises only plan, logout and usage).
    * The focus line is not passed: no ACP agent measured takes one.
    */
   compactCommand(): string | null {
@@ -304,7 +301,7 @@ class AcpWire implements ToolWire {
       ...(deps.shape?.interruptForInput ? { interruptForInput: true } : {}),
     }
     this.launch = async () => deps.spec
-    this.normalizer = new AcpNormalizer(opts.sessionId, deps.label)
+    this.normalizer = new AcpNormalizer(opts.sessionId)
     this.unmapped = new UnmappedTypes(deps.label, opts.sessionId, new Set([...KNOWN_UPDATES, ...(deps.shape?.ownNotifications ?? [])]))
     deps.signInWanted?.watch(() => this.signInWanted())
   }
@@ -462,7 +459,7 @@ class AcpWire implements ToolWire {
         const method = caps?.loadSession ? 'session/load' : offers(caps?.sessionCapabilities?.resume) ? 'session/resume' : null
         if (!method) throw rpcError(`${this.label} cannot reopen a conversation`, 'session_not_found')
         this.replaying = method === 'session/load'
-        this.replay = this.replaying && this.deps.replays ? new ReplayedHistory(this.label, this.deps.shape) : null
+        this.replay = this.replaying && this.deps.replays ? new ReplayedHistory(this.deps.shape) : null
         this.opening = resume.externalId
         let opened: OpenedSession | null = null
         try {
@@ -523,8 +520,8 @@ class AcpWire implements ToolWire {
   }
 
   /**
-   * A refused load, read for what it means (#1676). The code says nothing: an id the agent does not have is refused as
-   * `-32602 Invalid params` (Cursor 2026.10.22), `-32603 Path not found.` (Grok 1.0.106) or ACP's `-32002` (measured). When the
+   * A refused load, read for what it means (#1676). The code says nothing: an ACP agent may refuse an id it does not have
+   * with `-32602 Invalid params`, `-32603` (Grok 1.0.106: `Path not found.`) or ACP's `-32002` (measured). When the
    * agent lists its conversations and its whole list leaves this one out, it is gone, said as `conversation_gone` for the
    * host to answer as it does for any tool's missing conversation. Otherwise the agent's own error stands: a sign-in asked
    * for, a refusal for sending too often (`AcpToolShape.rateLimitCode`), a list not asked, not answered or not whole
@@ -551,7 +548,7 @@ class AcpWire implements ToolWire {
   }
 
   startTurn(input: TurnInput, core: RunningTurn): void {
-    const turn: Turn = { core, input, sent: false, cancelResent: false, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, answer: '', denied: false }
+    const turn: Turn = { core, input, sent: false, cancelResent: false, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, denied: false }
     this.turn = turn
     // `session/prompt` has no earlier answer: the write is the nearest the agent says it took the input (§2.3)
     this.io.inputAccepted(input.id)
@@ -608,9 +605,6 @@ class AcpWire implements ToolWire {
       turn.core.end({ how: 'failed', error, inputError: failure })
       return
     }
-    // A refusal said as the answer itself, with a finished turn and no error (`AcpToolShape.refusalIn`)
-    const said = !turn.refusal && result.stopReason === 'end_turn' && !turn.core.stopAsked ? this.deps.shape?.refusalIn?.(turn.answer) : null
-    if (said) turn.refusal = `${this.label}'s model refused the turn: ${said}`
     turn.core.end(turn.refusal ? this.refusedEnding(turn.refusal) : this.endingOf(result, turn), () => this.endEvents(result, turn))
   }
 
@@ -669,7 +663,7 @@ class AcpWire implements ToolWire {
   }
 
   /**
-   * A command the tool runs may start helpers in a group of their own (Cursor's shell, measured on macOS), which outlive
+   * A command the tool runs may start helpers in a group of their own (a shell, on macOS: #1562), which outlive
    * the tool if it is killed: its tree is noted while a command runs, so they are ended with it (`noteTree`)
    */
   private watchCommands(e: NormalizedEvent): void {
@@ -765,10 +759,6 @@ class AcpWire implements ToolWire {
       case 'tool_call_update':
         this.emitAll(this.normalizer.update({ ...this.foldEdit(this.readCall(u), u.sessionUpdate), sessionUpdate: u.sessionUpdate }), turn)
         return
-      case 'agent_message_chunk':
-        if (turn) turn.answer += blockText(u.content)
-        this.emitAll(this.normalizer.update(u), turn)
-        return
       default:
         this.emitAll(this.normalizer.update(u), turn)
     }
@@ -820,7 +810,7 @@ class AcpWire implements ToolWire {
     if (!this.askable(turn)) return this.refused(req.toolCall.toolCallId)
     // A question is the person's to answer under every preset: never an approval, never answered without them
     if (this.deps.shape?.isQuestion?.(req)) return this.ask(req)
-    const call = this.normalizer.call(req.toolCall, true)
+    const call = this.normalizer.call(req.toolCall)
     const detail = detailOf(call, this.opts.cwd)
     const edit = this.deps.shape?.editRunsAsNewCall && call.kind === 'edit' ? editPaths(call) : null
     const once = pick(req.options, 'allow_once')

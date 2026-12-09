@@ -2,13 +2,13 @@
 /**
  * Records the scenarios against an installed CLI (docs/plans/acp-adapter.md §10.5, #1498):
  *
- *   pnpm exec tsx scripts/frames-record.mts <cursor-agent | opencode | claude | codex | antigravity | grok> [scenario ...] [--raw <folder>] [--agy-data <folder>]
+ *   pnpm exec tsx scripts/frames-record.mts <opencode | claude | codex | antigravity | grok> [scenario ...] [--raw <folder>] [--agy-data <folder>]
  *
  * Each scenario (`adapters/frames/scenarios.test-helpers.ts`) drives the real adapter, as the host would, in a new
  * temporary folder; the adapter's own recorder writes the frames, and they are scrubbed into
  * `adapters/<acp | claude>/recordings/<tool>-<version>/<scenario>.jsonl`, which the tool's replay test plays back. A tool
  * update shows as a diff in those files. It spends model calls: OpenCode's run is free (its free models, no login);
- * Cursor's and Claude's spend the person's plan (Claude on its smallest model, with no settings file read), so run
+ * Grok's and Claude's spend the person's plan (Claude on its smallest model, with no settings file read), so run
  * them by hand. A scenario with `provider` (Codex's `rate-limited`) is recorded alone, against a local API that answers every
  * request 429 (`rateLimitedApi`), with a key of no account, Codex's own retries lowered to keep the run short, and no sign-in. It never starts a host, and its data folder (`CC_DATA_DIR`, where Windows keeps the Claude program's
  * link) is a temporary one; so are OpenCode's XDG folders. A lookup a scenario makes outside its session (a list of past
@@ -28,7 +28,6 @@ import { CodexAdapter } from '../packages/agent-host/src/adapters/codex/index.js
 import { runGit } from '../packages/agent-host/src/dev-services/git-exec.js'
 import { drive, scenariosFor, type Scenario } from '../packages/agent-host/src/adapters/frames/scenarios.test-helpers.js'
 import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts } from '../packages/agent-host/src/adapters/contract.js'
-import { cursorProfile } from '../packages/agent-host/src/adapters/cursor-agent/index.js'
 import { grokProfile } from '../packages/agent-host/src/adapters/grok/index.js'
 import { grokHome } from '../packages/agent-host/src/adapters/grok/install.js'
 import { realOs } from '../packages/agent-host/src/os/real.js'
@@ -40,8 +39,8 @@ import { rateLimitedApi, removeDir, temporaryClaudeConfig, temporaryCodexHome } 
 import { scrub } from './frames-scrub.mts'
 
 const ADAPTERS = fileURLToPath(new URL('../packages/agent-host/src/adapters/', import.meta.url))
-const TOOLS = ['cursor-agent', 'opencode', 'claude', 'codex', 'antigravity', 'grok']
-const ACP_TOOLS = ['cursor-agent', 'opencode', 'antigravity', 'grok']
+const TOOLS = ['opencode', 'claude', 'codex', 'antigravity', 'grok']
+const ACP_TOOLS = ['opencode', 'antigravity', 'grok']
 
 class RecordingAdapter extends AcpAdapter {
   readonly tool = 'recording'
@@ -51,12 +50,6 @@ class RecordingAdapter extends AcpAdapter {
 const CLAUDE_MODEL = 'haiku'
 /** Codex's smallest model, with the least reasoning */
 const CODEX_MODEL = 'gpt-5.6-luna'
-/**
- * Cursor runs on Auto: the ACP adapter sets no model, and Auto is the one the Free plan includes (`Model unavailable on Free: Free
- * includes Grok 4.7, Grok 4.6, and Auto`), so no explicit one is cheaper on this account. Another plan's model is named here when the
- * adapter can set one.
- */
-const CURSOR_MODEL = 'auto'
 
 async function main(): Promise<number> {
   const args = process.argv.slice(2)
@@ -71,7 +64,7 @@ async function main(): Promise<number> {
   const agyData = takeFlag('--agy-data')
   const [tool, ...names] = args
   if (!tool || !TOOLS.includes(tool) || keepRaw === '' || agyData === '' || (agyData !== null && tool !== 'antigravity')) {
-    console.error('usage: frames-record.mts <cursor-agent | opencode | claude | codex | antigravity | grok> [scenario ...] [--raw <folder>] [--agy-data <folder>]')
+    console.error('usage: frames-record.mts <opencode | claude | codex | antigravity | grok> [scenario ...] [--raw <folder>] [--agy-data <folder>]')
     return 2
   }
   let signedIn: ReturnType<typeof signedInAgy> | null = null
@@ -202,7 +195,7 @@ async function main(): Promise<number> {
 
 /** The model a recording of `tool` runs on, for its header (OpenCode: its free models, no choice made) */
 function modelOf(tool: string): string {
-  return { claude: CLAUDE_MODEL, codex: CODEX_MODEL, antigravity: AGY_MODEL, 'cursor-agent': CURSOR_MODEL }[tool] ?? 'default'
+  return { claude: CLAUDE_MODEL, codex: CODEX_MODEL, antigravity: AGY_MODEL }[tool] ?? 'default'
 }
 
 /**
@@ -283,12 +276,12 @@ function foldersLeft(cwd: string, seeded: string[]): string[] {
 function adapterFor(tool: string, spawn: (spec: AgentSpawnSpec) => AgentProcess): AgentAdapter {
   if (tool === 'claude') return new ClaudeAdapter()
   if (tool === 'codex') return new CodexAdapter({ git: runGit })
-  return new RecordingAdapter(tool === 'cursor-agent' ? cursorProfile() : tool === 'grok' ? grokProfile() : openCodeProfile(), spawn)
+  return new RecordingAdapter(tool === 'grok' ? grokProfile() : openCodeProfile(), spawn)
 }
 
-/** A scenario that needs a command card runs under Ask, where the CLI's own defaults decide (Cursor's asks with no preset) */
+/** A scenario that needs a command card runs under Ask, where the CLI's own defaults decide */
 function runAs(tool: string, scenario: Scenario): Scenario {
-  const preset = scenario.presetFor?.[tool] ?? (tool !== 'cursor-agent' && scenario.asksForCommands ? 'ask' : undefined)
+  const preset = scenario.presetFor?.[tool] ?? (scenario.asksForCommands ? 'ask' : undefined)
   return preset ? { ...scenario, preset } : scenario
 }
 

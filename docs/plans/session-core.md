@@ -260,7 +260,7 @@ The core drives a tool through one small interface; the tool calls back through 
 ```ts
 /** What the core needs from a tool: its wire. One per session. */
 export interface ToolWire {
-  readonly label: string                      // "Claude Code", "Codex", "Cursor": for messages
+  readonly label: string                      // "Claude Code", "Codex", "Grok Build": for messages
   readonly turns: {
     midTurnInput: boolean                     // false: the core queues (ACP, agy); true: sent at once (Claude, Codex)
     interruptEndsProcess: boolean             // agy: a Stop ends the process; the next input starts a new one
@@ -343,6 +343,7 @@ What the ledger owns now, one copy for every tool on it:
   Claude's differ ("…after N s. The turn is still running."), so PR 7 takes ACP's words or keeps its own as a visible
   change of its own, not inside the move.
 - **"Interrupted by the tool"**: an `interrupted` ending without our Stop is `INTERRUPTED_BY_TOOL`, and its input completes.
+  An ACP tool's `cancelled` after the person denied a card of that turn is a finished turn instead (#2715).
 - **The exit** (§2.5): the core watches the process from its start (`SessionProcess`'s `onStart`, before the wire reads
   it), `exit` and a failed start (`error`) alike, once. In a turn or while opening it is `adapter_crashed` with
   `withStderrTail`'s message; idle, `session_live` asleep. ACP's `AcpConnection.onExit` no longer decides it: the

@@ -742,7 +742,7 @@ These were the owner's decisions and live checks of 2026-10-20 (old plan §7.1, 
 - `relations.ts`' comment table lists `ask_project` as a way to another project's session. No code path allows it:
   the last line refuses (`relations.ts:100`).
 - `to: "parent"` is not a word the tool knows (`tool.ts:229-238`), so it is taken as a session id.
-- The ACP adapters (Cursor, OpenCode, Antigravity) report no background work (`adapters/acp/profile.ts:15`
+- The ACP adapters (OpenCode, Antigravity, Grok Build) report no background work (`adapters/acp/profile.ts:15`
   `backgroundTasks: false`).
 - The mail report already sits downstream of the old report path: `ChildReports.toMailbox` calls the mailbox's hook
   and acts on its `ReportedAs` answer (`child-reports.ts:194-216`, `delegation.ts:224`). The old plan read the mail
@@ -2384,7 +2384,7 @@ are subject to §10.4's caps. Columns A and N are "no" on every row; they are ke
 | 16 | own work just ended, and the CLI starts its own turn | as 1 for that turn, then as 7 from its end | the same | no | no | that turn's end reports |
 | 17 | own work ended, no turn follows (stopped, or the tool starts none) | as 7, `since` = the work's end | as 7 | no | no | the 60 s settle reports |
 | 18 | adopted process, background work not known yet (at most 2 h) | no (`own_work_unknown`) | no | no | no | no |
-| 19 | an ACP tool (Cursor, OpenCode, Antigravity) at rest | as 7 | as 7 | no | no | no |
+| 19 | an ACP tool (OpenCode, Antigravity, Grok Build) at rest | as 7 | as 7 | no | no | no |
 | 20 | after R came in, in R's turn or a turn with no cause (§10.3), it sent a needsReply message still open | no: covered; at 2 h released, the sender told it is waiting (`waiting`) | the same | no | no | no |
 | 21 | after R came in, in R's turn or a turn with no cause, it gave a task still owed | no: covered; at 2 h released (`waiting`) | the same | no | no | no |
 | 22 | in a cycle, holds the inner question (it sent nothing after that message came in) | R1 / R2 | R1 / R2 | no | no | no |
@@ -3568,7 +3568,7 @@ Built in #2494 (issue #2477); where the build differs from what follows, §10.11
    There is no reminder while it runs. One reminder comes about 2 minutes after the CLI's own turn ends. The usage
    panel shows the reminder turn's tokens, which go in the PR (§10.5's estimate). The host log shows the decisions.
 2. On Codex, the same with a child agent, if a Codex login is available.
-3. On an ACP tool (OpenCode or Cursor), if installed: the reminder at rest.
+3. On an ACP tool (OpenCode, Antigravity or Grok Build), if installed: the reminder at rest.
 4. Two Claude sessions ask each other: exactly one reminder.
 
 The PR's **Not exercised** lists what was not available.

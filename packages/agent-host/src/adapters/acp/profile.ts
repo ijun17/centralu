@@ -5,7 +5,7 @@ import type { AdapterSurface } from '../contract/surface.js'
 import type { RpcError } from './connection.js'
 import type { ConfigOption, RequestPermission, ToolCallFields } from './wire.js'
 
-/** What every ACP tool keeps alike (Cursor, OpenCode, Antigravity): each profile spreads it and overrides what differs */
+/** What every ACP tool keeps alike (OpenCode, Antigravity, Grok): each profile spreads it and overrides what differs */
 export const ACP_CAPABILITIES: AdapterCapabilities = {
   approvals: true,
   contextUsage: 'exact',
@@ -94,7 +94,7 @@ export type SignInWanted = {
 
 /**
  * How one tool's ACP differs from the shape the core reads (#59, Antigravity's agent): hooks the core calls at fixed points,
- * each absent for a tool that speaks the common shape (Cursor, OpenCode).
+ * each absent for a tool that needs nothing changed at that point.
  */
 export type AcpToolShape = {
   /**
@@ -130,13 +130,6 @@ export type AcpToolShape = {
    * other sessions' requests (a sub-agent's)
    */
   refusalOf?(line: string, conversation: string): string | null
-  /**
-   * The provider's words when the turn's whole answer (the agent's message text, joined) is a refusal sent as an ordinary
-   * reply: a finished turn (`end_turn`), no error frame, nothing on stderr (Cursor out of quota answers every prompt
-   * "Upgrade your plan to continue", #1969). The turn then ends as refused, as `refusalOf` ends one. Match the whole
-   * answer, never a reply that merely contains the words: a model may well quote them
-   */
-  refusalIn?(answer: string): string | null
   /** Session-scoped model and effort options (`session/set_config_option`) */
   readonly supportsModelOption?: boolean
   readonly interruptForInput?: boolean

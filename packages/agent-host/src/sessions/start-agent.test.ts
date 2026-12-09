@@ -4,9 +4,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { delimiter, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { launchRefusal, type PermissionPreset } from '@cc/protocol'
-import { cursorProfile } from '../adapters/cursor-agent/index.js'
-import { openCodeProfile } from '../adapters/opencode/index.js'
 import { grokProfile } from '../adapters/grok/index.js'
+import { openCodeProfile } from '../adapters/opencode/index.js'
 import { antigravityProfile } from '../adapters/antigravity/index.js'
 import { CrossAdapter, crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { START_TEXTS } from '../tools/start-texts.js'
@@ -580,7 +579,7 @@ describe('starting another agent in the same project', () => {
       expect(handleOf(c.id)!.opts.projectTrusted).toBeFalsy()
       // So no ACP tool runs it, OpenCode and Grok Build included: each would read the folder's own files (keepsRepoFilesOut false)
       const asked = { projectTrusted: !!handleOf(c.id)!.opts.projectTrusted }
-      for (const p of [cursorProfile(), openCodeProfile(), antigravityProfile(), grokProfile()]) expect(launchRefusal(p.capabilities, p.descriptor.name, asked), p.descriptor.name).toMatch(/runs only in trusted projects/)
+      for (const p of [grokProfile(), openCodeProfile(), antigravityProfile()]) expect(launchRefusal(p.capabilities, p.descriptor.name, asked), p.descriptor.name).toMatch(/runs only in trusted projects/)
     })
 
     // A tool that cannot keep a folder's files out is refused before the person is asked, naming the tools that can (#2577)

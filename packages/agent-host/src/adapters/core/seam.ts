@@ -63,7 +63,7 @@ export interface CoreIo {
 
 /** What the core needs from a tool: its wire. One per session */
 export interface ToolWire {
-  /** "Cursor", "OpenCode", "Antigravity": for messages */
+  /** "OpenCode", "Antigravity", "Grok Build": for messages */
   readonly label: string
   /** How to install the tool, said when a new process finds it gone (`toolNotInstalled`) */
   readonly install?: string

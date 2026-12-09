@@ -203,7 +203,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
   /**
    * The host watch (`HOST_WATCH`) is told each helper group as it is noted and as it is dropped, so a host killed outright
    * still ends them: they are in groups of their own, which the watch's own `kill -9 0` does not reach (#1562 on macOS:
-   * Cursor's `zsh -c` and its `sleep 300` otherwise outlive a SIGKILLed host)
+   * a CLI's `zsh -c` and the command it runs otherwise outlive a SIGKILLed host)
    */
   private tellWatch(before: ReadonlySet<number>, after: ReadonlySet<number>): void {
     const watch = this.child.stdio[3]
@@ -263,7 +263,7 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
   private sweep(): void {
     const pid = this.child.pid
     if (pid === undefined) return
-    // Groups of its own its helpers started (a shell, measured: Cursor's), which its group's sweep does not reach
+    // Groups of its own its helpers started (a shell the CLI runs commands in), which its group's sweep does not reach
     this.stopGroupClock()
     for (const g of this.groups) stopGroup(g, KILL_GRACE_MS)
     void sweepLeftovers(this.started, this.os?.platform, this.os).then((ended) => {

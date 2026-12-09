@@ -22,26 +22,26 @@ describe('launchRefusal', () => {
   })
 
   it('lets a limited tool run an ordinary session in a trusted project', () => {
-    expect(launchRefusal(limited, 'Cursor', ordinary)).toBeNull()
+    expect(launchRefusal(limited, 'OpenCode', ordinary)).toBeNull()
   })
 
   it('refuses an untrusted project when the tool cannot keep the repository files out', () => {
     expect(
-      launchRefusal(limited, 'Cursor', {
+      launchRefusal(limited, 'OpenCode', {
         ...ordinary,
         projectTrusted: false,
       }),
-    ).toMatch(/Cursor.*trusted/)
+    ).toMatch(/OpenCode.*trusted/)
     expect(
-      launchRefusal(limited, 'Cursor', {}),
+      launchRefusal(limited, 'OpenCode', {}),
     ).toMatch(/trusted/)
   })
 
   it('refuses a session given role text or reading no setting files when the tool takes no role text', () => {
     const caps = limited
-    expect(launchRefusal(caps, 'Cursor', { ...ordinary, roleText: true })).toMatch(/Cursor.*Assistant/)
-    expect(launchRefusal(caps, 'Cursor', { ...ordinary, noSettingFiles: true })).toMatch(
-      /Cursor.*Assistant/,
+    expect(launchRefusal(caps, 'OpenCode', { ...ordinary, roleText: true })).toMatch(/OpenCode.*Assistant/)
+    expect(launchRefusal(caps, 'OpenCode', { ...ordinary, noSettingFiles: true })).toMatch(
+      /OpenCode.*Assistant/,
     )
   })
 })

@@ -23,6 +23,9 @@ beforeEach(() => {
 const dir = projectDirs()
 const addProject = () => trustedProject(rpc, dir('cc-usage-'))
 
+/** The reason a limits read that failed gives */
+const UNSHARED = 'the tool did not share its usage'
+
 describe('agents.usage: limits and prompt cache figures', () => {
   const listed = async (id: string) =>
     ((await rpc('sessions.list', {})) as SessionInfo[]).find((x) => x.id === id)!
@@ -55,22 +58,20 @@ describe('agents.usage: limits and prompt cache figures', () => {
     })
   })
 
-  it("keeps the plan through a failed limits read, from the tool's own command, with the read's reason (#2459)", async () => {
-    let local: () => Promise<unknown> = async () => ({ plan: 'Free' })
-    Object.assign(adapter, { listUsage: async () => Promise.reject(new Error('Cursor did not share its usage')), localUsage: () => local() })
+  it("keeps the tool's own totals through a failed limits read, from the tool's own command, with the read's reason (#2459)", async () => {
+    const totals = { scope: 'all time', rows: [{ id: 'input', label: 'Input', value: 5, unit: 'tokens' }] }
+    let local: () => Promise<unknown> = async () => ({ totals })
+    Object.assign(adapter, { listUsage: async () => Promise.reject(new Error(UNSHARED)), localUsage: () => local() })
     const failed = await rpc('agents.usage', { tool: 'claude' })
-    expect(failed).toMatchObject({ supported: false, reason: 'Cursor did not share its usage', usage: { plan: 'Free', windows: [] } })
+    expect(failed).toMatchObject({ supported: false, reason: UNSHARED, usage: { plan: null, windows: [], totals } })
     expect(failed).not.toHaveProperty('notReported')
     expect(failed).not.toHaveProperty('provisional')
 
-    local = async () => ({ plan: null, provisional: true })
+    local = async () => ({ provisional: true })
     expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: false, provisional: true, usage: { plan: null } })
 
-    local = async () => ({ plan: null, loggedOut: true })
-    expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: false, reason: 'Claude Code is not logged in on this computer', usage: null })
-
-    local = async () => Promise.reject(new Error('agent about failed'))
-    expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: false, reason: 'Cursor did not share its usage', usage: null })
+    local = async () => Promise.reject(new Error('the command failed'))
+    expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: false, reason: UNSHARED, usage: null })
   })
 
   it('reads the limits once for asks that come together; a failure keeps the last good ones, and the next ask reads again (#2459)', async () => {
@@ -80,19 +81,22 @@ describe('agents.usage: limits and prompt cache figures', () => {
       let reads = 0
       let answer: (s: unknown) => void = () => {}
       const good = { plan: 'Pro', windows: [{ id: 'included', label: 'Included', percent: 40, resetsAt: null, scope: null }], daily: [] }
-      Object.assign(adapter, { listUsage: () => (reads++, new Promise((resolve) => (answer = resolve))), localUsage: async () => ({ plan: 'Free' }) })
+      const totals = { scope: 'all time', rows: [] }
+      Object.assign(adapter, { listUsage: () => (reads++, new Promise((resolve) => (answer = resolve))), localUsage: async () => ({ totals }) })
       const asks = [rpc('agents.usage', { tool: 'claude' }), rpc('agents.usage', { tool: 'claude' })]
       await vi.waitFor(() => expect(reads).toBe(1))
       answer(good)
       for (const r of await Promise.all(asks)) expect(r).toMatchObject({ supported: true, usage: good })
 
       now += 61_000
-      Object.assign(adapter, { listUsage: async () => (reads++, Promise.reject(new Error('Cursor did not share its usage'))) })
-      // The last good numbers, not only the plan the tool's own command says
-      expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: false, reason: 'Cursor did not share its usage', usage: good })
-      // A failure is not kept here: a tool that wants it kept keeps it in its listUsage (Cursor's)
+      Object.assign(adapter, { listUsage: async () => (reads++, Promise.reject(new Error(UNSHARED))) })
+      // The last good numbers, not the totals the tool's own command says
+      const failed = await rpc('agents.usage', { tool: 'claude' })
+      expect(failed).toMatchObject({ supported: false, reason: UNSHARED, usage: good })
+      expect(failed).not.toHaveProperty('usage.totals')
+      // A failure is not kept here: a tool that wants it kept keeps it in its listUsage (OpenCode's)
       now += 1_000
-      expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: false, reason: 'Cursor did not share its usage', usage: good })
+      expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: false, reason: UNSHARED, usage: good })
       expect(reads).toBe(3)
     } finally {
       clock.mockRestore()
@@ -113,10 +117,10 @@ describe('agents.usage: limits and prompt cache figures', () => {
       const asks: unknown[] = []
       Object.assign(adapter, {
         listUsage: undefined,
-        localUsage: async (ask?: unknown) => (asks.push(ask), { plan: 'Free', totals }),
+        localUsage: async (ask?: unknown) => (asks.push(ask), { totals }),
       })
       const r = await rpc('agents.usage', { tool: 'claude' })
-      expect(r).toMatchObject({ supported: false, notReported: true, usage: { plan: 'Free', windows: [], daily: [], totals } })
+      expect(r).toMatchObject({ supported: false, notReported: true, usage: { plan: null, windows: [], daily: [], totals } })
       expect(r).toHaveProperty('reason', 'Claude Code does not report usage limits')
       expect(r).not.toHaveProperty('provisional')
       // The adapter's reader keeps what it read; the host keeps nothing of its own, so each ask goes to it
@@ -131,7 +135,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
       expect(limited).toMatchObject({ supported: true, usage: { plan: 'max' } })
       expect(limited).not.toHaveProperty('notReported')
 
-      // Unless it answers that the plan has none (Cursor's Free plan): said as above, with what the tool says itself
+      // Unless it answers that it has none of its own: said as above, with what the tool says itself
       now += 61_000
       answer = async () => NO_LIMITS
       for (let i = 0; i < 2; i++) {
@@ -139,16 +143,16 @@ describe('agents.usage: limits and prompt cache figures', () => {
           supported: false,
           reason: 'Claude Code does not report usage limits',
           notReported: true,
-          usage: { plan: 'Free', windows: [], totals },
+          usage: { plan: null, windows: [], totals },
         })
       }
       expect(reads).toBe(2)
 
       // A read that fails after it is a failure, not "no limits"
       now += 61_000
-      answer = async () => Promise.reject(new Error('Cursor did not share its usage'))
+      answer = async () => Promise.reject(new Error(UNSHARED))
       const failed = await rpc('agents.usage', { tool: 'claude' })
-      expect(failed).toMatchObject({ supported: false, reason: 'Cursor did not share its usage', usage: { plan: 'Free', windows: [] } })
+      expect(failed).toMatchObject({ supported: false, reason: UNSHARED, usage: { plan: null, windows: [], totals } })
       expect(failed).not.toHaveProperty('notReported')
     } finally {
       clock.mockRestore()
@@ -158,7 +162,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
   it('says a tool with no limits of its own as one with none, its totals read on each ask, its providers on the answer (#2462)', async () => {
     const totals = { scope: 'all time', rows: [{ id: 'input', label: 'Input', value: 5, unit: 'tokens' }] }
     const asks: unknown[] = []
-    let local: unknown = { plan: null, totals }
+    let local: unknown = { totals }
     let reads = 0
     const providers = [{ id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [] }]
     Object.assign(adapter, {
@@ -169,16 +173,13 @@ describe('agents.usage: limits and prompt cache figures', () => {
     expect(r).toMatchObject({ supported: false, notReported: true, reason: 'Claude Code does not report usage limits', usage: { plan: null, providers, totals } })
     expect(r).not.toHaveProperty('provisional')
     // The kept answer goes with what the reader says now
-    local = { plan: null, totals: { ...totals, asOf: 7 }, provisional: true }
+    local = { totals: { ...totals, asOf: 7 }, provisional: true }
     expect(await rpc('agents.usage', { tool: 'claude', settle: true })).toMatchObject({ notReported: true, provisional: true, usage: { providers, totals: { asOf: 7 } } })
     expect(reads).toBe(1)
     expect(asks[1]).toMatchObject({ settle: true })
     // A command with nothing to say still carries the providers
-    local = { plan: null }
+    local = {}
     expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ notReported: true, usage: { plan: null, windows: [], providers } })
-    // A command that says nobody is logged in is said as any tool's is
-    local = { plan: null, loggedOut: true }
-    expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: false, reason: 'Claude Code is not logged in on this computer', usage: null })
   })
 
   it('says no limits with no providers and no command of its own as a tool with no listUsage: no snapshot at all (#2459)', async () => {
@@ -197,20 +198,23 @@ describe('agents.usage: limits and prompt cache figures', () => {
 
   it('passes a provisional answer through, and asks the adapter to settle when the screen does (#1623)', async () => {
     const asks: unknown[] = []
+    const totals = { scope: 'all time', rows: [] }
     Object.assign(adapter, {
       listUsage: undefined,
-      localUsage: async (ask?: { settle?: boolean }) => (asks.push(ask), ask?.settle ? { plan: 'Free' } : { plan: null, provisional: true }),
+      localUsage: async (ask?: { settle?: boolean }) => (asks.push(ask), ask?.settle ? { totals } : { provisional: true }),
     })
-    expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ notReported: true, provisional: true, usage: { plan: null } })
+    const first = await rpc('agents.usage', { tool: 'claude' })
+    expect(first).toMatchObject({ notReported: true, provisional: true, usage: { plan: null } })
+    expect(first).not.toHaveProperty('usage.totals')
     const settled = await rpc('agents.usage', { tool: 'claude', settle: true })
-    expect(settled).toMatchObject({ notReported: true, usage: { plan: 'Free' } })
+    expect(settled).toMatchObject({ notReported: true, usage: { totals } })
     expect(settled).not.toHaveProperty('provisional')
     expect(asks).toEqual([{ settle: undefined }, { settle: true }])
   })
 
   it('keeps the totals a read produced, and after a restart answers them at once with the time they were read (#1623)', async () => {
     const read = { scope: 'all time', asOf: 1_700_000_000_000, rows: [{ id: 'sessions', label: 'Sessions', value: 1204, unit: 'count' }] }
-    Object.assign(adapter, { listUsage: undefined, localUsage: async () => ({ plan: null, totals: read }) })
+    Object.assign(adapter, { listUsage: undefined, localUsage: async () => ({ totals: read }) })
     await rpc('agents.usage', { tool: 'claude' })
     // Asked again with the same read (a stale answer returned): nothing is written again
     const saved = vi.spyOn(store.usage, 'saveLocalTotals')
@@ -223,7 +227,7 @@ describe('agents.usage: limits and prompt cache figures', () => {
     const slow = new FakeAdapter()
     Object.assign(slow, {
       listUsage: undefined,
-      localUsage: async (ask?: { seed?: { totals?: unknown } }) => (seeds.push(ask?.seed?.totals), ask?.seed ?? { plan: null, provisional: true }),
+      localUsage: async (ask?: { seed?: { totals?: unknown } }) => (seeds.push(ask?.seed?.totals), ask?.seed ?? { provisional: true }),
     })
     const adapters = new Map<ToolName, AgentAdapter>([['claude', slow]])
     const next = testHost(store, adapters, () => {})
@@ -291,29 +295,22 @@ describe('agents.usage: limits and prompt cache figures', () => {
   it('does not keep a provisional answer, nor totals that say nothing of when they were read (#1623)', async () => {
     Object.assign(adapter, {
       listUsage: undefined,
-      localUsage: async () => ({ plan: null, provisional: true, totals: { scope: 'all time', asOf: 5, rows: [] } }),
+      localUsage: async () => ({ provisional: true, totals: { scope: 'all time', asOf: 5, rows: [] } }),
     })
     await rpc('agents.usage', { tool: 'claude' })
     expect(store.usage.localTotals('claude')).toBeNull()
-    Object.assign(adapter, { localUsage: async () => ({ plan: null, totals: { scope: 'all time', rows: [] } }) })
+    Object.assign(adapter, { localUsage: async () => ({ totals: { scope: 'all time', rows: [] } }) })
     await rpc('agents.usage', { tool: 'claude' })
     expect(store.usage.localTotals('claude')).toBeNull()
   })
 
   it('answers with the totals even when the store cannot keep them (#1623)', async () => {
     const read = { scope: 'all time', asOf: 9, rows: [] }
-    Object.assign(adapter, { listUsage: undefined, localUsage: async () => ({ plan: null, totals: read }) })
+    Object.assign(adapter, { listUsage: undefined, localUsage: async () => ({ totals: read }) })
     vi.spyOn(store.usage, 'saveLocalTotals').mockImplementation(() => {
       throw new Error('disk full')
     })
     expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ notReported: true, usage: { totals: read } })
-  })
-
-  it('tells a tool whose command says nobody is logged in as any tool is, not as one with no limits (#1623)', async () => {
-    Object.assign(adapter, { listUsage: undefined, localUsage: async () => ({ plan: null, loggedOut: true }) })
-    const r = await rpc('agents.usage', { tool: 'claude' })
-    expect(r).toMatchObject({ supported: false, reason: 'Claude Code is not logged in on this computer', usage: null })
-    expect(r).not.toHaveProperty('notReported')
   })
 
   it('runs no command for a tool with no limits when only the cache is wanted, and survives one that throws (#1623)', async () => {

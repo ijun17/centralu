@@ -75,11 +75,11 @@ export function parseStats(stdout: string): LocalUsage {
     const value = found.get(r.id)
     return value === undefined ? [] : [{ id: r.id, label: r.label, value, unit: r.unit }]
   })
-  return { plan: null, ...(rows.length > 0 ? { totals: { scope: 'all time', rows } } : {}) }
+  return rows.length > 0 ? { totals: { scope: 'all time', rows } } : {}
 }
 
 /** What a read that has nothing (not finished, or failed) answers: no totals */
-const NOTHING: LocalUsage = { plan: null }
+const NOTHING: LocalUsage = {}
 
 /** At the least a minute: totals move with every turn, but a panel needs them to the minute at best */
 const MIN_FRESH_MS = 60_000
@@ -105,7 +105,7 @@ export function openCodeUsageReader(
   now: () => number = Date.now,
 ): (ask?: { settle?: boolean; seed?: LocalUsage }) => Promise<LocalUsage> {
   return localUsageReader({
-    freshMs: (_v, tookMs) => Math.max(MIN_FRESH_MS, tookMs * FRESH_PER_RUN),
+    freshMs: (tookMs) => Math.max(MIN_FRESH_MS, tookMs * FRESH_PER_RUN),
     failMs: FAIL_MS,
     softMs: SOFT_MS,
     now,

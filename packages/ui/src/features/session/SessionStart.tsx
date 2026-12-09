@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ToolName } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
-import { useProjectMachine, useTools } from '../../store/selectors.js'
+import { toolMeta, useProjectMachine, useTools } from '../../store/selectors.js'
 import { useLoad } from '../../app/useLoad.js'
 import { useRefusals } from '../project/useToolChoice.js'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
@@ -164,8 +164,8 @@ function ToolSwitch({ sessionId, projectId, tool }: { sessionId: string; project
     {/* The reason it cannot be picked yet, and what to press: the dialog's own line */}
     <ToolSetupLine
       status={list?.find((x) => x.name === setupFor)}
-      label={tools.find((x) => x.name === setupFor)?.label ?? ''}
-      login={tools.find((x) => x.name === setupFor)?.login ?? ''}
+      label={setupFor ? toolMeta(tools, setupFor).label : ''}
+      login={setupFor ? toolMeta(tools, setupFor).login : ''}
       machine={machine}
       shown={stillNeeds}
       refusal={setupFor ? refusal(setupFor) : null}

@@ -3,13 +3,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { PermissionPreset, type NormalizedEvent } from '@cc/protocol'
-import { cursorProfile } from '../cursor-agent/index.js'
 import { openCodeProfile } from '../opencode/index.js'
 import { grokProfile } from '../grok/index.js'
 import { AcpAdapter } from './adapter.js'
-import { AcpNormalizer } from './normalize.js'
-import { detailOf } from './session.js'
-import { readUpdate, RequestPermission } from './wire.js'
 import type { AcpProfile } from './profile.js'
 import { callOrder, loadRecording, of, replaySpawner, temporaryFolder } from '../frames/replay.test-helpers.js'
 import { commandAsked, drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
@@ -28,14 +24,10 @@ class ReplayAdapter extends AcpAdapter {
 }
 
 /** The tool's own profile, by the recording's folder (`<tool>-<version>`), started on the recording instead of its CLI */
-const PROFILES: Record<string, (version: () => Promise<string>) => AcpProfile> = { 'cursor-agent': () => cursorProfile(), opencode: (version) => openCodeProfile({ version }), grok: (version) => grokProfile({ version }) }
+const PROFILES: Record<string, (version: () => Promise<string>) => AcpProfile> = { opencode: (version) => openCodeProfile({ version }), grok: (version) => grokProfile({ version }) }
 
 /** What a tool's recordings show apart from the other ACP tools', each as recorded */
 type Recorded = {
-  /** It has no delete tool: it asked only about the write in `files` */
-  noDeleteTool?: true
-  /** A command's output arrives with its end, in one piece, not streamed */
-  outputWithItsEnd?: true
   /** The lines of `long-output`'s 6000 it streamed while the command ran, first and last */
   streamedLines?: [number, number]
   /** It ran `tool-error`'s one failing command only */
@@ -46,11 +38,9 @@ type Recorded = {
   centraluMailCalls?: string[]
 }
 const RECORDED: Record<string, Recorded> = {
-  'cursor-agent': { outputWithItsEnd: true },
   // Its first 30 KB, then no more until the end
   opencode: { streamedLines: [1, 2977] },
   grok: {
-    noDeleteTool: true,
     // Its one update while the command ran carries the last 10,000 characters
     streamedLines: [5001, 6000],
     oneFailingCommand: true,
@@ -178,40 +168,7 @@ for (const dir of readdirSync(RECORDINGS)) {
         expect(results.map((r) => r.summary.trim())).toEqual(['probe-1', expect.stringMatching(/\S/), 'probe-3', 'probe-3'])
         // While it ran each streamed its output, and the refused one nothing: not the tool's words about a command it did not run
         const streamed = results.map((r) => streamedOf(events, r.callId))
-        expect(streamed).toEqual(recorded.outputWithItsEnd ? ['', '', '', ''] : ['probe-1\n', '', 'probe-3\n', 'probe-3\n'])
-      })
-    }
-
-    if (names.includes('files')) {
-      it('files: a request about a delete reads as a delete, whatever kind the request itself says', () => {
-        // The card as the session makes it: the call's frames so far, then the request (`AcpSession.onRequest`)
-        const recording = loadRecording(join(RECORDINGS, dir, 'files.jsonl'))
-        const normalizer = new AcpNormalizer('s')
-        const asked: { title: string; detail: ReturnType<typeof detailOf> }[] = []
-        for (const f of recording.frames) {
-          const msg = f.msg as { method?: string; params?: unknown } | undefined
-          if (f.dir !== 'in' || !msg?.method) continue
-          if (msg.method === 'session/update') {
-            const read = readUpdate(msg.params)
-            if (read && 'update' in read) normalizer.update(read.update)
-          }
-          if (msg.method === 'session/request_permission') {
-            const req = RequestPermission.parse(msg.params)
-            asked.push({ title: req.toolCall.title ?? '', detail: detailOf(normalizer.call(req.toolCall, true), '/work') })
-          }
-        }
-        if (asked.length === 0) {
-          // `files` runs under auto, where a tool may ask nothing (OpenCode 1.19.4: its model found no delete tool and stopped, measured):
-          // no card to read, but a delete call must not go by unnoticed when a later version adds one
-          const kinds = recording.frames.map((f) => (f.msg as { params?: { update?: { kind?: string } } } | undefined)?.params?.update?.kind)
-          expect(kinds).not.toContain('delete')
-          return
-        }
-        const deletes = asked.filter((a) => a.detail.kind === 'file_edit' && a.detail.change === 'delete')
-        if (recorded.noDeleteTool) return expect(deletes).toEqual([])
-        expect(deletes.length).toBeGreaterThan(0)
-        // Every request the agent titled a delete reads as one (Cursor: "Delete `<path>`", its kind `edit`)
-        expect(asked.filter((a) => /^Delete\b/.test(a.title) && !(a.detail.kind === 'file_edit' && a.detail.change === 'delete'))).toEqual([])
+        expect(streamed).toEqual(['probe-1\n', '', 'probe-3\n', 'probe-3\n'])
       })
     }
 
@@ -296,7 +253,7 @@ for (const dir of readdirSync(RECORDINGS)) {
 
     if (names.includes('compact')) {
       // A /compact answered with text only: a compaction is read from it only for a tool that says so (`infersCompaction`),
-      // and only where its context reading went down (OpenCode); Cursor reads none
+      // and only where its context reading went down (OpenCode); Grok reads none
       const infers = !!profile(dir, '').infersCompaction
       it(`compact: Centralu's /compact answered with ordinary text leaves ${infers ? 'one manual compaction marker' : 'no compaction marker'}`, async () => {
         const { events } = await replay(dir, 'compact')
@@ -415,16 +372,6 @@ for (const dir of readdirSync(RECORDINGS)) {
         } finally {
           folder.remove()
         }
-      })
-    }
-
-    if (names.includes('out-of-quota')) {
-      it('out-of-quota: a plan out of quota answers with one plain sentence and a normal end of turn, which ends as a refusal in the provider’s words', async () => {
-        const recording = loadRecording(join(RECORDINGS, dir, 'out-of-quota.jsonl'))
-        expect(recording.frames.some((f) => f.dir === 'in' && (f.msg?.result as { stopReason?: string } | undefined)?.stopReason === 'end_turn')).toBe(true)
-        const { events } = await replay(dir, 'out-of-quota')
-        expect(of(events, 'error')).toMatchObject([{ error: { code: 'internal', message: expect.stringMatching(/refused the turn: Upgrade your plan to continue$/), retryable: false } }])
-        expect(of(events, 'turn_complete')).toEqual([])
       })
     }
   })

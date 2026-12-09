@@ -464,12 +464,12 @@ describe('when the tool cannot find the conversation', () => {
   })
 
   /*
-   * #2479, the case Cursor makes (#1676): it keeps a conversation only once a model turn has run, so a session opened and never
-   * answered is refused at every wake. Nothing of it exists to lose, and once idle sessions sleep each one would hit it.
+   * #2479, #1676: a tool that keeps a conversation only once a model turn has run refuses a session opened and never
+   * answered at every wake. Nothing of it exists to lose, and once idle sessions sleep each one would hit it.
    */
   describe('a conversation the tool says is gone, in a session the agent never wrote into', () => {
     /** The tool refuses to load a conversation once `refuse` is set, and opens a new one (the next id of `ids`) when given none */
-    class CursorLike extends FakeAdapter {
+    class ForgetsUnanswered extends FakeAdapter {
       opened: (string | undefined)[] = []
       ids = ['ext-old', 'ext-new']
       refuse = false
@@ -482,7 +482,7 @@ describe('when the tool cannot find the conversation', () => {
       }
     }
     const open = async (imported?: string) => {
-      const a = new CursorLike()
+      const a = new ForgetsUnanswered()
       const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
       const m = testHost(store, adapters, (e) => events.push(e))
       const call = createRpcHandler(m, adapters)

@@ -68,7 +68,7 @@ folder, the folder renamed, and the tool run from the new name. Codex was measur
 |---|---|---|---|
 | Claude Code 2.1.296, agent SDK 0.3.263 | the key folder `projects/<folder with every character that is not a letter or digit made '-'>` | the CLI resumes by id. The SDK's reads by folder find nothing until the file is under the new key. A run creates the new key folder, and with a copy under both keys each run appends to its own | moves every file of the old key folder into the new one |
 | OpenCode 1.19.4 | `session.directory` in its db (`$XDG_DATA_HOME/opencode/opencode.db`, else `~/.local/share/opencode/`) | a load by id replays it, but a turn runs in the stored folder: with it gone every prompt fails, and if it still existed the turn would run there | rewrites those rows (`session.directory`, and `session.path`, which holds the folder too), while no OpenCode of the person's runs |
-| Cursor agent 2026.10.22 | `cwd` in `~/.cursor/acp-sessions/<id>/meta.json` | a load works and the turn runs in the new folder. Its list filters by the stored folder, which the host reads when a load fails (`goneOr`) | rewrites `cwd` |
+| Cursor agent 2026.10.22 | `cwd` in `~/.cursor/acp-sessions/<id>/meta.json` | a load works and the turn runs in the new folder. Its list filters by the stored folder, which the host reads when a load fails (`goneOr`) | rewrote `cwd` until Cursor was removed (#2716) |
 | Codex 0.172.0 | `threads.cwd` in its state db, and the rollout's first line | a resume without `cwd` keeps the old folder, and the turn's commands failed (macOS, signed in). With `cwd` the command ran in the new one, and Codex recorded it | nothing: `thread/resume` sends the session's folder (`resumeThreadParams`), and the check before a resume lists under the folder's old name too (below) |
 | Antigravity 1.5.2 | inside its own conversation db | the turn runs in the folder the load names. Its list ignores the folder | nothing |
 
@@ -100,7 +100,7 @@ before any session is restored:
 4. **Each tool's records.** A file is copied under a name of its own, flushed, checked byte for byte, given its name,
    and only then is the old one deleted. A path in another form of the old folder (`\\?\`, a doubled separator, a `.`)
    moves to the same place under the new one, and so does one recorded through a link (macOS `/var` for `/private/var`), matched
-   by its real place: the store, Cursor and OpenCode all go through the one matcher (`ToolMoveInput.moved`). With a copy already at the new place: the same bytes leave the new one; when
+   by its real place: the store and OpenCode both go through the one matcher (`ToolMoveInput.moved`). With a copy already at the new place: the same bytes leave the new one; when
    one is the other with more after it (a run appended to it), the longer is kept; any other difference keeps both, and
    the Inbox says where. A row or `meta.json` is rewritten whole and read back. A tool that waits, or that cannot go on
    now (OpenCode started meanwhile), waits alone, with a notice that only its conversations wait, and the journal stays

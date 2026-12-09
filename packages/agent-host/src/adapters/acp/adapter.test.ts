@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AdapterCapabilities } from '@cc/protocol'
 import type { AgentSpawnSpec } from '../contract.js'
-import { cursorProfile } from '../cursor-agent/index.js'
+import { grokProfile } from '../grok/index.js'
 import { antigravityProfile } from '../antigravity/index.js'
 import { openCodeProfile } from '../opencode/index.js'
 import { AcpAdapter } from './adapter.js'
@@ -9,8 +9,8 @@ import { FakeAcpPeer, INIT_RESULT, type PeerScript } from './fake-peer.test-help
 import { ACP_CAPABILITIES, type AcpProfile } from './profile.js'
 
 /**
- * What the ACP adapter starts a tool with, and what Cursor's profile lets it start under. The real-process side of each
- * is in `ends-with-host.test.ts` and `smoke:cursor`; these hold the declarations themselves: with either removed, every
+ * What the ACP adapter starts a tool with, and what each profile lets it start under. The real-process side of each
+ * is in `ends-with-host.test.ts` and `smoke:opencode`; these hold the declarations themselves: with either removed, every
  * other unit test still passes (#1562).
  */
 
@@ -59,8 +59,8 @@ describe('the ACP adapter', () => {
 })
 
 describe('what the ACP tools keep alike', () => {
-  it('is ACP_CAPABILITIES for all three, each overriding only what it measured different', () => {
-    expect(cursorProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, contextUsage: 'none' })
+  it('is ACP_CAPABILITIES for each, each overriding only what it measured different', () => {
+    expect(grokProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, contextUsage: 'none', instructionChannel: 'developer', roleText: true })
     expect(openCodeProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'server' })
     expect(antigravityProfile().capabilities).toStrictEqual({
       ...ACP_CAPABILITIES,
@@ -80,15 +80,16 @@ describe('what an ACP tool says about its usage (#1623, #2459)', () => {
     expect(bare.listUsage).toBeUndefined()
     expect(bare.localUsage).toBeUndefined()
     const snapshot = { plan: 'Pro', windows: [], daily: [] }
-    const given = new FakeAdapter({ ...profile, listUsage: async () => snapshot, localUsage: async () => ({ plan: 'Free' }) })
+    const local = { totals: { scope: 'all time', rows: [] } }
+    const given = new FakeAdapter({ ...profile, listUsage: async () => snapshot, localUsage: async () => local })
     await expect(given.listUsage?.()).resolves.toBe(snapshot)
-    await expect(given.localUsage?.()).resolves.toEqual({ plan: 'Free' })
+    await expect(given.localUsage?.()).resolves.toBe(local)
   })
 
-  it("is Cursor's limits read with its own sign-in and its plan from its own command; OpenCode's providers' limits and its local totals; Antigravity's agent says its limits", () => {
-    const cursor = new FakeAdapter(cursorProfile())
-    expect(cursor.listUsage).toBeTypeOf('function')
-    expect(cursor.localUsage).toBeTypeOf('function')
+  it("is OpenCode's providers' limits and its local totals; Antigravity's agent says its limits; Grok reports none", () => {
+    const grok = new FakeAdapter(grokProfile())
+    expect(grok.listUsage).toBeUndefined()
+    expect(grok.localUsage).toBeUndefined()
     const openCode = new FakeAdapter(openCodeProfile())
     expect(openCode.listUsage).toBeTypeOf('function')
     expect(openCode.localUsage).toBeTypeOf('function')
@@ -99,9 +100,9 @@ describe('what an ACP tool says about its usage (#1623, #2459)', () => {
 })
 
 describe('what an ACP tool says about its models (#2479)', () => {
-  it('exposes listModels only when profile declares it (Antigravity, OpenCode), keeping Cursor isolated', () => {
-    const cursor = new FakeAdapter(cursorProfile())
-    expect(cursor.listModels).toBeUndefined()
+  it('exposes listModels only when profile declares it (Antigravity, OpenCode, Grok)', () => {
+    expect(new FakeAdapter(profile).listModels).toBeUndefined()
+    expect(new FakeAdapter(grokProfile()).listModels).toBeTypeOf('function')
     const openCode = new FakeAdapter(openCodeProfile())
     expect(openCode.listModels).toBeTypeOf('function')
     const agy = new FakeAdapter(antigravityProfile())

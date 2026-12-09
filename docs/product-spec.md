@@ -1,6 +1,6 @@
 # Centralu Product Spec
 
-> A lightweight desktop app that runs, watches and controls several agentic coding tools (Claude Code, Codex, Cursor, OpenCode, Antigravity and Grok Build) from a single window
+> A lightweight desktop app that runs, watches and controls several agentic coding tools (Claude Code, Codex, OpenCode, Antigravity and Grok Build) from a single window
 
 - Version: v0.5 (**synced to the implementation, 2026-08-26** — M2 is done and the app is in dogfooding, so this document now describes what exists, not what is planned)
 - Written: 2026-08-15 (v0.4), realigned 2026-08-26 (v0.5)
@@ -85,7 +85,7 @@ To stop the scope leaking, what v1 explicitly **does not do**:
   local forward. It is opt-in and for one trusted person: the host listens on loopback on both ends, nothing is ever
   exposed on a public port, and there is no shared or multi-user server. **Cloud execution stays a non-goal**: Centralu
   does not run agents on infrastructure of its own. How it is built: [agent-host/remote/serve.md](agent-host/remote/serve.md).
-- ~~Tools other than Claude Code and Codex~~ — **built, listed 2026-11-23.** Cursor, OpenCode and Antigravity run through the adapter interface
+- ~~Tools other than Claude Code and Codex~~ — **built, listed 2026-11-23.** OpenCode, Antigravity and Grok Build run through the adapter interface
 - ~~**Concurrent split grid view**~~ — **withdrawn 2026-08-20.** It was built, and it ships marked **experimental** (§5.4).
   The line is kept rather than deleted: there was a period where this document said "we do not build this"
   while the grid was on screen (issue #25), and where that mismatch came from must not vanish from the list.
@@ -97,7 +97,7 @@ To stop the scope leaking, what v1 explicitly **does not do**:
 | Item | Decision | Reasoning |
 |---|---|---|
 | App shell | **Tauri 2.x** (Rust core + native webview) | The "lightweight" requirement. Drastically lower memory and energy use than Electron |
-| Supported agents | **Claude Code, Codex, Cursor, OpenCode, Antigravity, Grok Build** | Started with the first two (v1); the others came through the adapter interface |
+| Supported agents | **Claude Code, Codex, OpenCode, Antigravity, Grok Build** | Started with the first two (v1); the others came through the adapter interface |
 | Integration | **SDK/protocol based** (not PTY wrapping) | Receive state detection (is it waiting), context usage and approval requests precisely, as structured events |
 | Agent adapter execution | Node.js sidecar process | Run the Claude Agent SDK (TypeScript) and the Codex protocol client in Node, supervised by Tauri |
 | Front end | **React** (settled) | Idle energy is decided by the render policy (§7.1), not the framework. The ecosystem and agent-driven-development friendliness are a clear advantage |
@@ -527,7 +527,7 @@ Archiving a session (the sidebar's **Archive session…**) moves it to the sessi
 deletes it for good in **Settings → Archive**, one at a time (**Delete for good**) or all at once (**Delete all archived sessions…**). The reason is the
 owner's: conversations are important data, and one click in the delete dialog used to destroy one
 with no way back. The archive was called the trash until #1404, when an Assistant read "empty the trash"
-as the operating system's Recycle Bin and permanently deleted 108 sessions; the protocol methods (`trash.*`), the `sessions.trash` column and the `Trashed*` types keep the old word because the protocol only grows. Archiving a session from the window asks first, every time and also for an idle session (owner, 2026-10-26, #1589; #1512 had archived an idle one at once): the dialog offers the worktree choice and the "Delete the conversation file too, when deleted for good" box, ticked by default, and names what the archive drops (a report owed or awaited, a wait or a card on it, an unfinished mail thread) before it moves such a session; the toast after archiving reads "Archived <name>". Archiving a session's subagent steps and restoring an app version offer Undo on their toast (for a version, Undo restores the one that was current). The same archive holds the kept records of app-agent sessions and archived subagent steps (below).
+as the operating system's Recycle Bin and permanently deleted 108 sessions; the protocol methods (`trash.*`), the `sessions.trash` column and the `Trashed*` types keep the old word because the protocol only grows. Archiving a session from the window asks first, every time and also for an idle session (owner, 2026-10-26, #1589; #1512 had archived an idle one at once): the dialog offers the worktree choice and, for a tool that can delete its conversation file, the "Delete the conversation file too, when deleted for good" box, ticked by default, and names what the archive drops (a report owed or awaited, a wait or a card on it, an unfinished mail thread) before it moves such a session; the toast after archiving reads "Archived <name>". Archiving a session's subagent steps and restoring an app version offer Undo on their toast (for a version, Undo restores the one that was current). The same archive holds the kept records of app-agent sessions and archived subagent steps (below).
 
 - **What goes to the archive** is everything deleting used to destroy: the session row, its messages,
   its approval rules, its commit links (`commit_sessions`), the app runs that point at it (with their
@@ -540,6 +540,8 @@ as the operating system's Recycle Bin and permanently deleted 108 sessions; the 
     the tool's file in the tool's layout, and only the tool's own delete knows that layout; left in
     place it is also a second way back (the tool, and **+ → Past conversations**, still have it). If
     a live session has pulled the same conversation back meanwhile, deleting for good leaves the file.
+    A tool with no delete of its own, or one this build does not run, keeps its file: the dialogs do
+    not offer to delete it, and archiving or deleting for good never refuses for it (#2711, decision 43).
   - *the worktree* stays in place and registered with git. Moving a worktree folder leaves git's
     record pointing at nothing (`git worktree list` calls it prunable, and `prune` or a `gc` then
     drops the record), and Claude files a conversation by its working directory, so a moved worktree

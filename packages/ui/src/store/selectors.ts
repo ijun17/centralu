@@ -17,22 +17,32 @@ export function useTools(): ToolStatus[] {
 }
 
 /**
- * Falls back to the bare identifier: a stored session can name a tool this build has no adapter for
+ * Falls back to the bare identifier and the mark `?`: a stored session can name a tool this build has no adapter for
  * (removed, or from a newer build), and throwing would crash the sidebar.
  */
+export function toolMeta(tools: readonly ToolDescriptor[], tool: ToolName): ToolDescriptor {
+  return tools.find((t) => t.name === tool) ?? { name: tool, label: tool, mark: '?', install: '', login: '' }
+}
+
+/** Whether this build runs `tool`: a stored session may name one it does not (`toolMeta`'s `?`) */
+export function useRunsTool(tool: ToolName): boolean {
+  return useStore((s) => s.tools.some((t) => t.name === tool))
+}
+
+/**
+ * Whether archiving can delete `tool`'s conversation file when deleted for good: a tool this build runs that does not say
+ * it cannot (`conversationRemover`; an older host says nothing and deletes the files it can, as before)
+ */
+export function useDeletesConversationFile(tool: ToolName): boolean {
+  return useStore((s) => {
+    const listed = s.tools.find((t) => t.name === tool)
+    return !!listed && listed.deletesConversation !== false
+  })
+}
+
 export function useToolMeta(tool: ToolName): ToolDescriptor {
   const tools = useStore((s) => s.tools)
-  return useMemo(
-    () =>
-      tools.find((t) => t.name === tool) ?? {
-        name: tool,
-        label: tool,
-        mark: tool.slice(0, 1).toUpperCase(),
-        install: '',
-        login: '',
-      },
-    [tools, tool],
-  )
+  return useMemo(() => toolMeta(tools, tool), [tools, tool])
 }
 
 export function useInbox(now: number): InboxItem[] {

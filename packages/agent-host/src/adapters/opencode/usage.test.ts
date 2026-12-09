@@ -56,7 +56,7 @@ describe('when the totals were read (asOf)', () => {
 
   it('stamps nothing on output with no totals', async () => {
     const ask = openCodeUsageReader(async () => 'nothing here')
-    expect(await ask({ settle: true })).toEqual({ plan: null })
+    expect(await ask({ settle: true })).toEqual({})
   })
 
   it('stands on the totals a former run kept across a restart, with their own time', async () => {
@@ -79,7 +79,6 @@ const counts = (out: string) => {
 describe("OpenCode's usage: local totals from `opencode stats` (#1623)", () => {
   it('reads the recorded output into totals, labelled as all time', () => {
     expect(parseStats(RECORDED)).toEqual({
-      plan: null,
       totals: {
         scope: 'all time',
         rows: [
@@ -118,7 +117,7 @@ describe("OpenCode's usage: local totals from `opencode stats` (#1623)", () => {
   })
 
   it('gives no totals, rather than a wrong one, for output it does not know', () => {
-    expect(parseStats('')).toEqual({ plan: null })
+    expect(parseStats('')).toEqual({})
     expect(parseStats('Error: database is locked').totals).toBeUndefined()
   })
 

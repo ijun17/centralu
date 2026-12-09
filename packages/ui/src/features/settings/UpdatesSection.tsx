@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { APP_VERSION, MOVE_IDLE_TO_NEW_CLI, applyOffer, installedUpdate } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
+import { toolMeta } from '../../store/selectors.js'
 import { applyWords, updateStateText, useRelaunchCheck, useUpdateCheckWhileOpen } from './apply-update.js'
 import { SettingToggle } from './SettingToggle.jsx'
 import { Button } from '../../components/Button.jsx'
@@ -107,7 +108,7 @@ export function AgentCliUpdates() {
   }, [check])
   const installed = Object.entries(versions?.installed ?? {})
     .filter(([, v]) => v)
-    .map(([tool, v]) => `${tools.find((t) => t.name === tool)?.label ?? tool} ${v}`)
+    .map(([tool, v]) => `${toolMeta(tools, tool).label} ${v}`)
   return (
     <SettingsGroup testId="settings-agent-versions" title="Agent CLIs">
       <SettingsRow

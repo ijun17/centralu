@@ -1,5 +1,5 @@
 /**
- * How the ACP smokes (`smoke-cursor.mjs`, `smoke-opencode.mjs`) find the agent processes they count, without a name
+ * How the ACP smoke (`smoke-opencode.mjs`) finds the agent processes it counts, without a name
  * match that also counts what is not an agent.
  */
 import { execFileSync } from 'node:child_process'

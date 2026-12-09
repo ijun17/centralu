@@ -64,7 +64,7 @@ function retryEnded(f: RetryEnded): string {
 function wakeRefused(f: WakeRefused): string {
   switch (f.why) {
     case 'noAdapter':
-      return `No adapter for ${f.tool}`
+      return `This version of Centralu does not run ${f.tool}, so this conversation cannot continue. You can still read it; start a new session to go on.`
     case 'noResume':
       return `${f.tool} does not support resume`
     case 'lostId':

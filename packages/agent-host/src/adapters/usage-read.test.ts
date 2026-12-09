@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { localUsageReader, softRead } from './usage-read.js'
 import { DAY_MS } from '../kernel/time-constants.js'
+import type { LocalUsage } from './contract.js'
 
 /** A read whose end the test decides, so no wall-clock wait is needed */
 function gate<T>() {
@@ -100,44 +101,6 @@ describe('a usage read that is a command run (#1623)', () => {
     expect(read).toHaveBeenCalledTimes(2)
   })
 
-  it('lets how long an answer is fresh depend on the answer', async () => {
-    let clock = 0
-    const read = vi.fn(async () => 'out')
-    const ask = softRead({ read, fallback: () => 'none', freshMs: (v) => (v === 'out' ? 10 : 1000), failMs: 1000, softMs: 50, now: () => clock })
-    await ask()
-    clock = 11
-    await ask()
-    expect(read).toHaveBeenCalledTimes(2)
-  })
-
-  it('does not return a stale answer that may not stand in, and waits for the new read instead', async () => {
-    let clock = 0
-    const g = gate<string>()
-    const read = vi.fn<() => Promise<string>>().mockResolvedValueOnce('logged out').mockReturnValueOnce(g.promise)
-    const ask = softRead({ read, fallback: () => 'none', freshMs: 10, failMs: 1000, softMs: 5, now: () => clock, staleOk: (v) => v !== 'logged out' })
-    expect(await ask()).toEqual(answer('logged out'))
-    clock = 11
-    // The new read is slower than the soft wait: provisional, not the stale "logged out" as final
-    expect(await ask()).toEqual(answer('none', true))
-    const settled = ask({ settle: true })
-    g.resolve('Free')
-    expect(await settled).toEqual(answer('Free'))
-  })
-
-  it('never answers a logged-out kind of answer as final after a failed read, also inside the failure back-off, and not to a settle', async () => {
-    let clock = 0
-    const read = vi.fn<() => Promise<string>>().mockResolvedValueOnce('logged out').mockRejectedValue(new Error('timed out'))
-    const ask = softRead({ read, fallback: () => 'none', freshMs: 10, failMs: 60_000, softMs: 5, now: () => clock, staleOk: (v) => v !== 'logged out', onFail: () => {} })
-    expect(await ask()).toEqual(answer('logged out'))
-    clock = 20
-    expect(await ask({ settle: true })).toEqual(answer('none'))
-    clock = 40
-    // Inside failMs: no run, and still not the old "logged out"
-    expect(await ask()).toEqual(answer('none'))
-    expect(await ask({ settle: true })).toEqual(answer('none'))
-    expect(read).toHaveBeenCalledTimes(2)
-  })
-
   it('never counts a time from the future as fresh (the clock moved back), and never shows it as the answer (#1702): the answer is read again', async () => {
     const clock = 1_000
     let release: (v: string) => void = () => {}
@@ -211,7 +174,7 @@ describe('a usage read that is a command run (#1623)', () => {
       clock += 12_000
       return 'totals'
     })
-    const ask = softRead({ read, fallback: () => 'none', freshMs: (_v, took) => Math.max(60_000, took * 10), failMs: 1000, softMs: 50, now: () => clock })
+    const ask = softRead({ read, fallback: () => 'none', freshMs: (took) => Math.max(60_000, took * 10), failMs: 1000, softMs: 50, now: () => clock })
     await ask()
     clock += 110_000
     await ask()
@@ -287,20 +250,21 @@ describe('a usage read that is a command run (#1623)', () => {
   })
 
   it('uses a local usage seed only when its totals say when they were read', async () => {
-    const g = gate<{ plan: string | null }>()
-    const seed = { plan: null, totals: { scope: 'all time', asOf: 5, rows: [] } }
-    const ask = localUsageReader({ read: () => g.promise, fallback: () => ({ plan: null }), freshMs: 60_000, failMs: 1000, softMs: 10, now: () => 10_000_000 })
+    const g = gate<LocalUsage>()
+    const seed = { totals: { scope: 'all time', asOf: 5, rows: [] } }
+    const ask = localUsageReader({ read: () => g.promise, fallback: () => ({}), freshMs: 60_000, failMs: 1000, softMs: 10, now: () => 10_000_000 })
     expect(await ask({ seed })).toEqual({ ...seed, provisional: true })
     // Without `asOf` nothing says how old it is, so it is not shown as an answer
-    const other = localUsageReader({ read: () => g.promise, fallback: () => ({ plan: null }), freshMs: 60_000, failMs: 1000, softMs: 10 })
-    expect(await other({ seed: { plan: null, totals: { scope: 'all time', rows: [] } } })).toEqual({ plan: null, provisional: true })
+    const other = localUsageReader({ read: () => g.promise, fallback: () => ({}), freshMs: 60_000, failMs: 1000, softMs: 10 })
+    expect(await other({ seed: { totals: { scope: 'all time', rows: [] } } })).toEqual({ provisional: true })
   })
 
   it('marks a local usage answer provisional only while the command is still being read', async () => {
-    const g = gate<{ plan: string | null }>()
-    const ask = localUsageReader({ read: () => g.promise, fallback: () => ({ plan: null }), freshMs: 60_000, failMs: 1000, softMs: 10 })
-    expect(await ask()).toEqual({ plan: null, provisional: true })
-    g.resolve({ plan: 'Free' })
-    expect(await ask({ settle: true })).toEqual({ plan: 'Free' })
+    const g = gate<LocalUsage>()
+    const read = { totals: { scope: 'all time', rows: [] } }
+    const ask = localUsageReader({ read: () => g.promise, fallback: () => ({}), freshMs: 60_000, failMs: 1000, softMs: 10 })
+    expect(await ask()).toEqual({ provisional: true })
+    g.resolve(read)
+    expect(await ask({ settle: true })).toEqual(read)
   })
 })

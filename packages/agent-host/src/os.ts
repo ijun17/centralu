@@ -46,14 +46,6 @@ export function clonesFiles(platform: Platform = HOST_PLATFORM): boolean {
   return platform === 'darwin'
 }
 
-/**
- * A CLI's own installer lays it out as a folder of versions, each with its own Node, started through a batch file and a
- * PowerShell script (Windows; Cursor's `agent`, measured 2026.10.22); elsewhere a link into the newest
- */
-export function installsCliAsVersionFolders(platform: Platform = HOST_PLATFORM): boolean {
-  return platform === 'win32'
-}
-
 /** A pty runs on the ConPTY node-pty ships (`useConptyDll`; Windows, #849): the OS's left a `conhost.exe` per terminal tab and command until the host exited */
 export function usesShippedConpty(platform: Platform = HOST_PLATFORM): boolean {
   return platform === 'win32'
@@ -66,25 +58,6 @@ export function usesShippedConpty(platform: Platform = HOST_PLATFORM): boolean {
 export function systemSettingsFolder(app: string, env: Readonly<Record<string, string | undefined>> = process.env, platform: Platform = HOST_PLATFORM): string {
   if (platform === 'win32') return win32.join(env.ProgramData || 'C:\\ProgramData', app)
   return platform === 'darwin' ? `/Library/Application Support/${app}` : `/etc/${app}`
-}
-
-/** Where a CLI on Cursor's credential store keeps its sign-in: a Keychain item, read with `program`, then a JSON file */
-export type CursorSignInStore = { keychain: { program: string; service: string; account: string } | null; file: string }
-
-/**
- * Cursor's store as its bundle chooses it (`cli-credentials`, read in 2026.10.22 and named by `cursor-agent/usage-contract.ts`):
- * the login Keychain on macOS, read with `security` as the CLI does, before `~/.<domain>/auth.json`; elsewhere only the file,
- * under `%APPDATA%\<Domain>` on Windows (the domain title-cased) and the XDG config folder on Linux
- */
-export function cursorSignInStore(domain: string, env: Readonly<Record<string, string | undefined>> = process.env, home: string = homedir(), platform: Platform = HOST_PLATFORM): CursorSignInStore {
-  if (platform === 'win32') {
-    const folder = domain.charAt(0).toUpperCase() + domain.slice(1).toLowerCase()
-    return { keychain: null, file: win32.join(env.APPDATA || win32.join(home, 'AppData', 'Roaming'), folder, 'auth.json') }
-  }
-  if (platform === 'darwin') {
-    return { keychain: { program: '/usr/bin/security', service: `${domain}-access-token`, account: `${domain}-user` }, file: posix.join(home, `.${domain}`, 'auth.json') }
-  }
-  return { keychain: null, file: posix.join(env.XDG_CONFIG_HOME || posix.join(home, '.config'), domain, 'auth.json') }
 }
 
 /**

@@ -61,7 +61,7 @@ export const ToolSetup = z.object({
 })
 export type ToolSetup = z.infer<typeof ToolSetup>
 
-/** The setup of a tool whose detection is all there is (Claude, Codex, Cursor): its two booleans in the one shape */
+/** The setup of a tool whose detection is all there is (Claude, Codex, Grok Build): its two booleans in the one shape */
 export function setupOfDetection(installed: boolean, loggedIn: boolean | null): ToolSetup {
   const state: ToolSetupState = !installed ? 'not_installed' : loggedIn === null ? 'unknown' : loggedIn ? 'ready' : 'signed_out'
   return { state, install: 'terminal', signIn: 'terminal' }
@@ -78,6 +78,8 @@ export const ToolStatus = ToolDescriptor.extend({
   loggedIn: z.boolean(),
   detail: z.string(),
   setup: ToolSetup.optional(),
+  /** Whether archiving can delete its conversation file when deleted for good (#2711, decision 43). Absent (an older host): true */
+  deletesConversation: z.boolean().optional(),
 })
 export type ToolStatus = z.infer<typeof ToolStatus>
 
@@ -154,7 +156,7 @@ export const AdapterCapabilities = z.object({
    * 1 h lifetime), for +0.7 s (p50) before the first token. Absent: false
    */
   sleep: z.boolean().optional(),
-  /** Can be kept from the repository's own files (`.cursor/rules`, `AGENTS.md`) when untrusted. Absent: true; false: trusted only */
+  /** Can be kept from the repository's own files (`AGENTS.md`, a tool's rule files) when untrusted. Absent: true; false: trusted only */
   keepsRepoFilesOut: z.boolean().optional(),
   /** Takes Centralu's role text (`systemPromptAppend`), absent: true. False: it cannot run the Assistant, nor a session reading no setting files */
   roleText: z.boolean().optional(),

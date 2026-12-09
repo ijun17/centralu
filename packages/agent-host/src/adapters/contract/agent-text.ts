@@ -22,7 +22,7 @@ export function sessionRole(m: Pick<SessionInfo, 'kind'>, parts: { skills: () =>
 /**
  * The one text a session's agent is told about Centralu, the same on every tool (docs/agent-host/tool-profiles.md "One system
  * prompt"): the shared lines when its tools reach it (`served`), then its role's. Claude takes it as its appended system prompt,
- * Codex as developer instructions, Antigravity and Grok in their session meta, and OpenCode and Cursor before the conversation's first prompt
+ * Codex as developer instructions, Antigravity and Grok in their session meta, and OpenCode before the conversation's first prompt
  */
 export function agentTextOf(opts: Pick<CreateSessionOpts, 'centraluTools' | 'systemPromptAppend'>, served = !!opts.centraluTools): string | undefined {
   return [served ? SHARED_PROMPT : undefined, opts.systemPromptAppend].filter(Boolean).join('\n\n') || undefined

@@ -54,7 +54,7 @@ export async function readConversation(
   limit: number,
 ): Promise<HistoryMessage[]> {
   if (!lookup.init.agentCapabilities?.loadSession) throw new Error(`${label} cannot read back a past conversation`)
-  const history = new ReplayedHistory(label, shape)
+  const history = new ReplayedHistory(shape)
   lookup.onUpdate(id, (u) => history.add(u))
   // Every update of the replay comes before the answer (measured on all three tools): the answer itself is not read
   await lookup.request('session/load', { cwd, mcpServers: [], sessionId: id }, z.unknown())

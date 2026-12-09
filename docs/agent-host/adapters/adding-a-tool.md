@@ -159,3 +159,14 @@ to present it. Mixing the two is how a knob ends up having to be taught to the U
 (`listedModel`, skipping `default`) and a start's model check accepts it. Matching is exact, as the SDK defines `resolvedModel`: a 1M variant (`claude-opus-5[1m]`) and its base id are different
 models, so an id nothing names reads "not in list" (and says nothing when no row of the tool carries `resolved`, as from an
 older host).
+
+**A tool this build does not run (owner, decision 42 on #2711).** A tool removed from the registry, or one a newer
+build added, leaves sessions that name it by id. Nothing is stored for them: the stored id is the name. They stay
+readable (their history is Centralu's own rows), the screen shows the id with the mark `?` (`toolMeta`), a wake or a
+send answers "This version of Centralu does not run <id>, so this conversation cannot continue. You can still read it;
+start a new session to go on." (`wakeRefused` `noAdapter`), and a handoff builds its note from the record and goes to a
+tool this build runs: the window's dialog picks one, and a `handoff_session` that names no tool takes the scope's
+default (`ToolRegistry.heirTool`; a session whose tool is run keeps its own). Archiving, a handoff that archives
+it and deleting it for good never refuse it: nothing here can delete that tool's conversation file, so it stays where the
+tool keeps it (`conversationRemover`, the same for a tool that runs with no `deleteExternalConversation`, decision 43),
+and the archive and handoff dialogs neither offer nor promise it (`ToolStatus.deletesConversation`). No list of retired tools exists, and no removed tool's name stays in code.

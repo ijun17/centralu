@@ -402,10 +402,7 @@ export type CacheBilling = 'anthropic' | 'openai'
 
 /** What a tool with no limits says about its usage (`AgentAdapter.localUsage`) */
 export type LocalUsage = {
-  plan: string | null
   totals?: NonNullable<UsageSnapshot['totals']>
-  /** The command ran and says nobody is logged in: the host answers as it does for any tool that is not logged in */
-  loggedOut?: boolean
   /** Stands in for what the command has not finished reading: nothing yet, or the last answer while it is read again */
   provisional?: boolean
 }
@@ -413,7 +410,7 @@ export type LocalUsage = {
 /** Host-only `noLimitsOfItsOwn`, as an empty read has no window too; `usageFor` takes it off its answer */
 export type LimitsAnswer = UsageSnapshot & { noLimitsOfItsOwn?: true }
 
-/** No limit of the tool's own (#2459: Cursor's Free plan), its providers' on `providers` (#2462: OpenCode) */
+/** No limit of the tool's own (#2459), its providers' on `providers` (#2462: OpenCode) */
 export const NO_LIMITS: LimitsAnswer = { plan: null, windows: [], daily: [], noLimitsOfItsOwn: true }
 
 /** The tool's own limits in an answer, or null when it has none */
@@ -553,7 +550,7 @@ export interface AgentAdapter {
   listUsage?(): Promise<LimitsAnswer>
 
   /**
-   * What a tool says about its usage from its own command (#1623): its plan, the totals it counted here. A tool reports no
+   * What a tool says about its usage from its own command (#1623): the totals it counted here. A tool reports no
    * limits when `listUsage` is absent or answers `NO_LIMITS`; with `localUsage` the host then answers `supported: false,
    * notReported: true` carrying this. Beside a `listUsage`, it is what stands when that read fails (#2459). Never reads the
    * tool's credential or state files, and never waits long: past `settle` the answer may be `provisional` (still running).

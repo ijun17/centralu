@@ -43,7 +43,7 @@ function heldTail(text: string): number {
 export class AcpNormalizer {
   /** Calls announced as `tool_call` and not yet ended, by `toolCallId` */
   private readonly open = new Map<string, OpenCall>()
-  /** Every field said of each call this turn, merged: a permission request may carry less than the call did (measured, Cursor) */
+  /** Every field said of each call this turn, merged: a call arrives in pieces (its `tool_call`, its updates, a permission request), each with part of it */
   private readonly known = new Map<string, ToolCallFields>()
   /** Paths an edit call would change, reported once the call ends ok (#843): a denied edit marks nothing */
   private readonly touched: TouchedFiles
@@ -51,12 +51,7 @@ export class AcpNormalizer {
   private segment = 0
   private lastChunk: 'message' | 'thought' | 'other' = 'other'
 
-  constructor(
-    private readonly sessionId: string,
-    /** Who returns a call's output: an empty one can be a command that printed nothing or output the tool did not return
-     *  (measured on Cursor: 60 KB arrived as `stdout: ""`), and which it was cannot be told: said as the tool not returning it */
-    private readonly label = 'The tool',
-  ) {
+  constructor(private readonly sessionId: string) {
     this.touched = new TouchedFiles(sessionId)
   }
 
@@ -158,15 +153,9 @@ export class AcpNormalizer {
    */
   private readonly ended = new Set<string>()
 
-  /**
-   * What this turn has heard of a call, merged with `u`. `asked`: `u` is a permission request's, which may carry less than
-   * the call did (no input, measured on Cursor) and a looser kind: Cursor asks about a `delete` call as `kind: edit`
-   * (measured), so the call's own kind wins over the request's label
-   */
-  call(u: ToolCallFields, asked = false): ToolCallFields {
-    const before = this.known.get(u.toolCallId)
-    const merged = { ...before, ...definedFields(u) }
-    return ToolCallFields.parse(asked && before?.kind ? { ...merged, kind: before.kind } : merged)
+  /** What this turn has heard of a call, merged with `u`, the next piece of it */
+  call(u: ToolCallFields): ToolCallFields {
+    return ToolCallFields.parse({ ...this.known.get(u.toolCallId), ...definedFields(u) })
   }
 
   /** The call was answered no (a reject, or cancelled by a Stop): its end is said as not ok */
@@ -203,10 +192,10 @@ export class AcpNormalizer {
       this.open.delete(id)
       this.ended.add(id)
       const refused = this.refused.delete(id)
-      // Measured on Cursor: a refused call ends `completed` with nothing else
+      // A refused call may still end `completed`, with nothing else: it is not ok
       const ok = u.status === 'completed' && !refused && rawOutputOk(seen.rawOutput)
       const text = output ?? rawOutputText(seen.rawOutput) ?? call.output
-      events.push(toolResultEvent(this.sessionId, id, ok, text || (refused ? 'Not run: the request was refused.' : ''), `${this.label} did not return the output`), ...this.touched.result(id, ok))
+      events.push(toolResultEvent(this.sessionId, id, ok, text || (refused ? 'Not run: the request was refused.' : '')), ...this.touched.result(id, ok))
     }
     return events
   }
@@ -234,7 +223,7 @@ export class AcpNormalizer {
   }
 }
 
-/** The prompt answer's token counts in our terms (this turn's alone), or null when it carries none (Cursor, a `/compact`) */
+/** The prompt answer's token counts in our terms (this turn's alone), or null when it carries none (a `/compact`) */
 export function tokenUsage(result: PromptResult): TokenUsage | null {
   const u = result.usage
   if (!u || (u.inputTokens === undefined && u.outputTokens === undefined)) return null
@@ -281,7 +270,7 @@ export function pathsOf(u: ToolCallFields): string[] {
 
 function summaryOf(u: ToolCallFields): ToolSummary {
   const tool = (u.kind && KIND_TOOL[u.kind]) || u.title || 'tool'
-  // A command reads as itself: Cursor titles it in backticks (measured)
+  // A command reads as itself, whatever the tool titles it
   const command = u.kind === 'execute' ? commandOf(u) : ''
   return { tool, title: firstLine(command || u.title || tool), paths: pathsOf(u) }
 }
@@ -294,16 +283,11 @@ function outputOf(u: ToolCallFields): string | null {
     .join('')
 }
 
-/**
- * A call's output from its `rawOutput` when its content carries none: OpenCode's `{output}`, Cursor's command
- * `{exitCode, stdout, stderr}` (measured), an `{error}`
- */
+/** A call's output from its `rawOutput` when its content carries none: OpenCode's `{output}` or `{error}` (measured) */
 function rawOutputText(raw: unknown): string | null {
   if (typeof raw === 'string') return raw
   const o = asObj(raw)
   if (typeof o.output === 'string') return o.output
-  const streams = [o.stdout, o.stderr].filter((s): s is string => typeof s === 'string' && s.length > 0)
-  if (streams.length) return streams.join(streams[0]?.endsWith('\n') ? '' : '\n')
   if (typeof o.error === 'string') return o.error
   return null
 }

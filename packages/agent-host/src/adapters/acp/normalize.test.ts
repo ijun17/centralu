@@ -14,21 +14,6 @@ describe('a call’s result', () => {
   })
 })
 
-describe('a call that ends with no output returned', () => {
-  it('says the tool did not return the output, not that the command printed none (#1562 Mac re-check: 60 KB of output arrived as "")', async () => {
-    const { fileURLToPath } = await import('node:url')
-    const { loadRecording } = await import('../frames/replay.test-helpers.js')
-    const recording = loadRecording(fileURLToPath(new URL('./recordings/cursor-agent-2026.10.22/big-output.jsonl', import.meta.url)))
-    const n = new AcpNormalizer('s', 'Cursor')
-    const results = recording.frames.flatMap((f) => {
-      const msg = f.msg as { method?: string; params?: { update?: SessionUpdate } } | undefined
-      return f.dir === 'in' && msg?.method === 'session/update' && msg.params?.update ? n.update(msg.params.update) : []
-    })
-    const result = results.find((e) => e.type === 'tool_result')
-    expect(result).toMatchObject({ type: 'tool_result', ok: true, summary: '(Cursor did not return the output)' })
-  })
-})
-
 /**
  * The text OpenCode 1.19.4 stored and streamed for its free model `big-pickle` (read in its own store and in
  * Centralu's, `smoke:opencode`, 2026-10-25): the model put its reasoning in the reply and closed it with `</think>`,

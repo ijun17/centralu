@@ -45,7 +45,7 @@ the repository's `.claude/` settings, local settings, hooks, commands and `CLAUD
 not apply. Codex threads are started with the project's paths marked `untrusted` for that
 thread only, and `project_doc_max_bytes = 0`. That keeps the repository's `.codex/config.toml`,
 hooks, exec rules and `AGENTS.md` out, and it stops Codex from persisting the folder as
-trusted in `~/.codex/config.toml` on first use. Cursor, OpenCode, Antigravity and Grok Build are not counted
+trusted in `~/.codex/config.toml` on first use. OpenCode, Antigravity and Grok Build are not counted
 as keeping out a project's files, so they run in trusted projects only (`keepsRepoFilesOut: false`). Grok Build
 left a project's `AGENTS.md` and `.mcp.json` out unless told to trust the folder (`GROK_FOLDER_TRUST=0`, passed
 for a trusted project only; measured on 1.0.106). Every other session gets `GROK_FOLDER_TRUST=1`, which outranks

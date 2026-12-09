@@ -33,14 +33,13 @@ interface AdapterCapabilities {
   exclusiveWriter: boolean      // nobody else can write the conversation while we hold it
   backgroundTasks: boolean      // reports its background work as `background_tasks` (#290)
   toolDeferral: boolean         // can individual Centralu definitions wait behind tool search
-  instructionChannel: 'server' | 'developer' // how Centralu's one system prompt reaches the model (#525; ../tool-profiles.md "One system prompt"); an ACP tool (OpenCode, Cursor) without `developer` reads it before the first prompt of a new conversation
+  instructionChannel: 'server' | 'developer' // how Centralu's one system prompt reaches the model (#525; ../tool-profiles.md "One system prompt"); an ACP tool (OpenCode) without `developer` reads it before the first prompt of a new conversation
   processModel: 'per-session' | 'shared-server' // whether one CLI process owns one or several conversations
   builtInSubagents: boolean     // child-agent events are normalized by this adapter
   subagentTool?: string         // what the model calls the CLI's own subagent tool (#1587)
   peerMessaging: boolean        // the CLI has a direct session-to-session path (#575)
   midTurnInput?: boolean         // send accepts a message during a running turn without interrupting it (#592)
   sleep?: boolean               // #568: an idle session may be put to sleep (resume measured to keep the cache); ../lifecycle/agent-cli-updates.md "Putting idle sessions to sleep"
-  presets?: PermissionPreset[]  // the presets it can keep; absent: all (Cursor keeps `auto` only, plans/acp-adapter.md §0.1)
   keepsRepoFilesOut?: boolean   // can be kept from a project's own files when untrusted (#92); absent: true
   roleText?: boolean            // takes the Assistant's role lines (`systemPromptAppend`); absent: true. ACP's false: no Assistant runs on it
 }
@@ -228,10 +227,10 @@ Implementation rules:
   literal character (#838; it was a wildcard at the end, which made "always" on `cat logs/*` a prefix rule). The copies had drifted: a command with surrounding whitespace never matched its own rule,
   and core's preview read a `*` in the middle as a wildcard the host did not honour.
 - Process management (spawning the CLI, crash detection) is the adapter's own responsibility. A crash is emitted as an `error` event and the host does not die.
-- **A launch a tool declared it cannot keep is refused before any process starts** (`presets`, `keepsRepoFilesOut`,
+- **A launch a tool declared it cannot keep is refused before any process starts** (`keepsRepoFilesOut`,
   `roleText`; `launchRefusal` in protocol, applied by `startFit` in `sessions/session-start.ts` at every start and wake, and through `ToolRegistry.refusal` with
   the session read by `sessionDemands` (`sessions/tool-fit.ts`) to a tool switch, a preset changed on a running session
   and the Assistant's tool).
   The host is the gate whatever path asked; the pickers ask the same rule and grey the tool with the same words.
-  Claude and Codex declare none of the three, so nothing changes for them ([plans/acp-adapter.md](../../plans/acp-adapter.md) §0.1).
+  Claude and Codex declare neither, so nothing changes for them ([plans/acp-adapter.md](../../plans/acp-adapter.md) §0.1).
 - A capability is not necessarily a static declaration; it can be **decided at detect() time** (e.g. if whether approvals work depends on the Codex version, decide after detecting the version — the C4 response).

@@ -474,7 +474,7 @@ text has a path (open question 4).
 | | Why |
 |---|---|
 | Import and history (`listExternalSessions`, `readExternalHistory`) | the only sources are `agy`'s own files (`conversation_summaries.db`, `brain/<id>/…/transcript_full.jsonl`); agent-host/importing-sessions.md "Principle: use only official APIs" rules out parsing a tool's undocumented files. No CLI command lists or reads conversations |
-| `deleteExternalConversation` | no CLI command |
+| `deleteExternalConversation` | no CLI command; as for every tool without it, the conversation stays where the tool keeps it and archiving or deleting for good never refuses for it (decision 43) |
 | Reasoning text | not streamed; `thinking_tokens` only |
 | Sleep (`sleep`) | resume works, but whether a resumed process reads the prompt cache was not measured (a resumed turn showed `cache_read_tokens: 0`); false until measured |
 | Images | stream input accepts only `text` blocks |

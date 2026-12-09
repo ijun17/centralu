@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ASSISTANT_KIND, type ToolName } from '@cc/protocol'
 import type { CreateSessionOpts, SessionToolCalls } from '../contract.js'
-import { cursorProfile } from '../cursor-agent/index.js'
 import { openCodeProfile } from '../opencode/index.js'
 import { antigravityProfile } from '../antigravity/index.js'
 import { grokProfile } from '../grok/index.js'
@@ -19,7 +18,7 @@ import { NO_GIT } from '../codex/no-git.test-helpers.js'
  * and Grok's session meta. The tools that take no system prompt read it before the conversation's first prompt, which only a running
  * ACP session shows (adapters/acp/session.test.ts).
  */
-const FIRST_PROMPT: readonly ToolName[] = ['cursor-agent', 'opencode']
+const FIRST_PROMPT: readonly ToolName[] = ['opencode']
 
 const TOOLS: { name: ToolName; told: (opts: CreateSessionOpts) => string | undefined }[] = [
   {
@@ -75,7 +74,7 @@ describe('the text a session is told', () => {
 describe('every tool is told the same text', () => {
   it('covers every tool there is', () => {
     expect([...TOOLS.map((t) => t.name), ...FIRST_PROMPT].sort()).toEqual([...createAdapters({ git: NO_GIT }).keys()].sort())
-    for (const p of [cursorProfile(), openCodeProfile()]) expect(p.capabilities.instructionChannel, p.descriptor.name).not.toBe('developer')
+    expect(openCodeProfile().capabilities.instructionChannel).not.toBe('developer')
   })
 
   const cases: [string, CreateSessionOpts, string | undefined][] = [

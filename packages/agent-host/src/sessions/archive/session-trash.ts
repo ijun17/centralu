@@ -13,7 +13,7 @@ import {
   type ToolName,
 } from '@cc/protocol'
 import type { SessionHandle } from '../../adapters/contract.js'
-import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from './session-purge.js'
+import { conversationRemover, SessionPurge, type SessionPurgeHost } from './session-purge.js'
 import { attachmentBytes } from '../../dev-services/attachments.js'
 import { rpcError, Starred } from '../../kernel/rpc-error.js'
 import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.js'
@@ -204,9 +204,7 @@ export class SessionTrash {
     if (!m) return { archived: false, asks: [] }
     const lost = this.lossesOf(sessionId)
     if (lost.length > 0) return { archived: false, asks: lost }
-    // The file is the dialog's default to remove when the session is deleted for good; a tool that cannot delete it keeps it instead of refusing the archive
-    const external = deleteExternal && !!this.host.adapters.get(m.tool)?.deleteExternalConversation
-    const moved = await this.trashIfQuiet(sessionId, () => this.lossesOf(sessionId).length === 0, external)
+    const moved = await this.trashIfQuiet(sessionId, () => this.lossesOf(sessionId).length === 0, deleteExternal)
     return moved ? { archived: true } : { archived: false, asks: [] }
   }
 
@@ -229,15 +227,8 @@ export class SessionTrash {
      * parent leaves its children in the sidebar on their own, each with its worktree, its branch and a "started by a session no
      * longer here" mark, so nothing is hidden and nothing pins the parent.
      */
-    /*
-     * A tool that cannot delete its conversation file is refused now, not when the session archive is emptied: the person
-     * choosing it is here, and "the file stays" is worth hearing before the dialog closes rather than as a purge
-     * that fails later.
-     */
     const externalId = m.externalId ?? m.importedFrom
-    if (removeExternal && externalId && !this.host.adapters.get(m.tool)?.deleteExternalConversation) {
-      throw cannotDeleteConversation(m.tool)
-    }
+    const external = removeExternal && !!externalId && conversationRemover(this.host.adapters, m.tool) !== null
     /*
      * If a wake is in progress, it is withdrawn and this waits for it to finish (#163): without the wait, a wake would place a
      * handle on the deleted session and rewrite the row, the deleted session would come back on the next startup, and if the
@@ -298,7 +289,7 @@ export class SessionTrash {
       projectId: m.projectId,
       projectName: project?.name ?? null,
       projectPath: project?.path ?? null,
-      removeExternal: removeExternal && !!externalId,
+      removeExternal: external,
       removeWorktree: removeWorktree && !!m.worktree,
     })
     // Tears down this session's inline app views (M4 B-1) — releases whatever app it was holding onto
@@ -359,7 +350,8 @@ export class SessionTrash {
           deletedAt: r.deletedAt,
           messages: r.messages,
           bytes: r.bytes + files,
-          conversationFile: !r.hasConversationFile ? 'none' : record.removeExternal ? 'remove' : 'keep',
+          // What the purge will do: a file asked to go goes only while a tool here can delete it (an older row may ask, `conversationRemover`)
+          conversationFile: !r.hasConversationFile ? 'none' : record.removeExternal && conversationRemover(this.host.adapters, r.tool) ? 'remove' : 'keep',
           // Only a worktree still on disk is listed — the merged-worktree cleanup removes the folder before the session archive is emptied
           worktree: r.worktree && existsSync(r.worktree.path) ? { ...r.worktree, remove: record.removeWorktree } : null,
         }

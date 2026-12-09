@@ -11,8 +11,8 @@ import { SLOW } from '../../../../tooling/test-timing.js'
 import { pidIn } from '../process.test-helpers.js'
 
 /**
- * A CLI this host starts must not outlive it (#1562, measured on macOS): Cursor with Centralu's bridge attached
- * stayed up 60 s and more after its host was SIGKILLed, and a shell Cursor started in a group of its own outlived Cursor.
+ * A CLI this host starts must not outlive it (#1562, measured on macOS): a CLI with Centralu's bridge attached can
+ * stay up 60 s and more after its host was SIGKILLed, and a shell it starts in a group of its own can outlive the CLI.
  * Real processes; macOS and Linux only (Windows ends a host's children with it: its kill-on-close job, and the sweep by
  * parent links after a CLI dies).
  */
@@ -27,10 +27,10 @@ afterEach(() => {
   dir = null
 })
 
-/** A CLI that takes no notice of stdin's end (Cursor with a session open, measured): it runs until something kills it */
+/** A CLI that takes no notice of stdin's end, as an agent CLI with a session open may: it runs until something kills it */
 const deafCli = { command: process.execPath, args: ['-e', "process.stdout.write(process.pid + '\\n'); process.stdin.resume(); setInterval(() => {}, 1000)"] }
 
-/** A CLI that starts a helper leading a group of its own, as Cursor's shell does (the CLI's own group's sweep does not reach
+/** A CLI that starts a helper leading a group of its own, as a CLI's shell may (the CLI's own group's sweep does not reach
  * it), and writes the helper's pid */
 const helperCli = [
   "const { spawn } = require('node:child_process')",
@@ -79,7 +79,7 @@ describe('a CLI that must end with its host', () => {
   })
 
   it.skipIf(!unix)('ends, when its host is SIGKILLed, a helper it started in a group of its own, once its tree was noted', async () => {
-    // Cursor's `zsh -c …` and the `sleep 300` it runs, in a group of their own, would outlive a killed host (#1562)
+    // A CLI's `zsh -c …` and the command it runs, in a group of their own, would outlive a killed host (#1562)
     dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
     const host = join(dir, 'host.mts')
     writeFileSync(

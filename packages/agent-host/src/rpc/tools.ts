@@ -47,7 +47,7 @@ export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
           // Every tool in one shape (#59): the header's donut reads `setup.state` for each, whoever installs and signs it in
           const shape = setupOf(d)
           signIns?.detected(a.tool, shape)
-          return { ...a.descriptor, installed, loggedIn, detail, setup: shape }
+          return { ...a.descriptor, installed, loggedIn, detail, setup: shape, deletesConversation: !!a.deleteExternalConversation }
         }),
       ),
   }),

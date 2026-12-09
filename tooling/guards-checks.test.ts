@@ -648,14 +648,14 @@ describe('guard/no-sleeps', () => {
     const code = 'await sleep(1)'
     const found = Object.fromEntries(
       await Promise.all(
-        ['packages/agent-host/src/adapters/acp/x.test.ts', 'packages/agent-host/src/adapters/cursor-agent/x.test.ts', 'packages/agent-host/src/adapters/codex/x.test.ts', 'packages/agent-host/src/adapters/acp/sub/x.test.ts', 'packages/agent-host/src/adapters/frames/x.ts'].map(
+        ['packages/agent-host/src/adapters/acp/x.test.ts', 'packages/agent-host/src/adapters/grok/x.test.ts', 'packages/agent-host/src/adapters/codex/x.test.ts', 'packages/agent-host/src/adapters/acp/sub/x.test.ts', 'packages/agent-host/src/adapters/frames/x.ts'].map(
           async (f) => [f, await lines(f, code, 'no-sleeps')] as const,
         ),
       ),
     )
     expect(found).toEqual({
       'packages/agent-host/src/adapters/acp/x.test.ts': [1],
-      'packages/agent-host/src/adapters/cursor-agent/x.test.ts': [1],
+      'packages/agent-host/src/adapters/grok/x.test.ts': [1],
       'packages/agent-host/src/adapters/codex/x.test.ts': [],
       'packages/agent-host/src/adapters/acp/sub/x.test.ts': [],
       'packages/agent-host/src/adapters/frames/x.ts': [],
