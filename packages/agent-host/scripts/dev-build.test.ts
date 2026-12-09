@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import Module from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -277,10 +277,18 @@ function wholeCommand(o: {
   const tunnel = (env?: Record<string, string>) => new SshTunnel({ target: 'box', remote: spec, ssh: ctx.ssh, env: ctx.env(env) })
   const node = () => ctx.runtime.node.version
 
-  /** The release installed by the hub and running, as after `machines.install` and a link that started it */
+  /**
+   * The release installed by the hub and running, as after `machines.install` and a link that started it. Installed once for
+   * the suite and its folder copied for the next test: on Windows an install runs PowerShell, curl and tar for 2 to 3 s
+   */
   const releaseRunning = async () => {
     const t = tunnel()
-    await installRemote({ exec: (c) => t.exec(c), spec, target: 'box', version: BASE, runtime: ctx.runtime, script: installScript(), registry: { registry: reg.url }, nodeDist: `${reg.url}/dist` })
+    const installed = join(root, 'installed')
+    if (existsSync(installed)) cpSync(installed, data(), { recursive: true })
+    else {
+      await installRemote({ exec: (c) => t.exec(c), spec, target: 'box', version: BASE, runtime: ctx.runtime, script: installScript(), registry: { registry: reg.url }, nodeDist: `${reg.url}/dist` })
+      cpSync(data(), installed, { recursive: true })
+    }
     if (process.platform === 'win32') nodeWithoutEnv(data())
     await t.startHost()
     expect(running()).toBe(BASE)

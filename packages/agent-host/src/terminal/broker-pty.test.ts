@@ -205,7 +205,8 @@ describe('an address opened for the person through the broker', () => {
     } finally {
       broker.close()
     }
-    // The host hands it to the registry; dropped there, a sign-in would open from inside the job again
+    // The host hands it to the registry; dropped there, a sign-in would open from inside the job again. Read as text: the one
+    // real input that reaches it, a sign-in through the real broker, starts the browser on the machine the test runs on
     const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
     expect(main).toContain('const adapters = createAdapters({ ...terminalModule.personOpener(),')
   })

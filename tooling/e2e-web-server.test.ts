@@ -108,7 +108,7 @@ describe('the e2e dev server keeper (#651)', () => {
     const servers = [config.webServer ?? []].flat()
     expect(servers.length).toBeGreaterThanOrEqual(4)
     for (const w of servers) {
-      expect(w.command).toMatch(new RegExp(`^node \\.\\./scripts/e2e-web-server\\.mjs --url ${w.url} -- pnpm --filter @cc/web exec vite `))
+      expect(w.command).toMatch(new RegExp(`^node \\.\\./scripts/e2e-web-server\\.mjs --url ${w.url} -- "pnpm --filter @cc/web exec vite build .* && pnpm --filter @cc/web exec vite preview .*--port ${new URL(w.url!).port} --strictPort"$`))
       // A webServer command runs in the config's folder, e2e/, unless it says otherwise
       expect(w.cwd).toBeUndefined()
     }

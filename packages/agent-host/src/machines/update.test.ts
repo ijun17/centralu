@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -73,19 +74,38 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     await reg.close()
     rmSync(root, { recursive: true, force: true })
   })
-  afterEach(() => rmSync(join(home, '.centralu'), { recursive: true, force: true }))
+  /*
+   * The commands a test sent the machine and did not wait for (a hub that is gone, an update left running) end before its
+   * data folder goes. One that outlived it acted in the next test's folder: a handover that had not yet read its switch
+   * there waited its 10 s for it, then ran the switch itself, stopping the next test's host
+   */
+  const sent = new Set<Promise<unknown>>()
+  afterEach(async () => {
+    await Promise.allSettled(sent)
+    rmSync(join(home, '.centralu'), { recursive: true, force: true })
+  })
 
   const data = (...p: string[]) => join(home, '.centralu', ...p)
   const remote = (...p: string[]) => data('remote', ...p)
   const events = () => (existsSync(data('events')) ? readFileSync(data('events'), 'utf8').trim().split('\n') : [])
   const running = () => (existsSync(data('running')) ? readFileSync(data('running'), 'utf8') : null)
+  /** How often `serve --connection` was asked through `version` (the fake's `connections` file) */
+  const asked = (version: string) => (existsSync(data('connections')) ? readFileSync(data('connections'), 'utf8').split('\n').filter((v) => v === version).length : 0)
 
   /** A HostControl as LinkedMachine gives one, with this machine as the remote; what it saw is kept */
   const control = (env: Record<string, string> = {}, o: { exec?: HostControl['exec']; followMs?: number } = {}) => {
     const t = new SshTunnel({ target: 'box', ssh: machine.ssh, env: machine.env(env) })
+    /** A command over the link, waited for by `afterEach` whether or not the test waits for it */
+    const send: HostControl['exec'] = (cmd) => {
+      const r = t.exec(cmd)
+      sent.add(r)
+      const settled = () => void sent.delete(r)
+      r.then(settled, settled)
+      return r
+    }
     const seen: string[] = []
     const c: HostControl = {
-      exec: o.exec ?? ((cmd) => t.exec(cmd)),
+      exec: o.exec ?? send,
       spec: { shell: 'posix' },
       target: 'box',
       script: installScript(),
@@ -94,7 +114,7 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
       pollMs: 100,
       ...(o.followMs ? { followMs: o.followMs } : {}),
     }
-    return { c, seen, t }
+    return { c, seen, t, send }
   }
   /** What the fake versions are told (`FAKE_*`), in the data folder as well as the session's environment */
   const tell = (env: Record<string, string>) => {
@@ -122,11 +142,11 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
   const switchNow = () => JSON.parse(readFileSync(remote('switch.json'), 'utf8')) as { id: string; pid: number; step: string; outcome?: string; interrupted?: boolean; seen?: boolean }
   /** A hub that asks nothing more once it handed the switch over: gone, as one that died or lost its link for good */
   const goneAfterHandover = (): HostControl['exec'] => {
-    const { t } = control()
+    const { send } = control()
     let gone = false
     return async (cmd) => {
       if (gone) return new Promise<never>(() => {})
-      const r = await t.exec(cmd)
+      const r = await send(cmd)
       gone = r.stdout.includes('"switch":{')
       return r
     }
@@ -145,8 +165,10 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
         return true
       }
     })
-    // What it held ends having done nothing, if it outlived it
+    // What it held outlives it, and ends having done nothing once it has read this: read by none, the word would be left
+    // for whatever a later test holds in this same folder
     writeFileSync(data('release'), 'quit')
+    await eventually(() => !existsSync(data('release')))
   }
 
   it('installs beside, hands the switch to the machine, which stops the old host, switches, starts and checks the new one, then prunes', async () => {
@@ -200,6 +222,8 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     const hung = () => Number(readFileSync(data('hung'), 'utf8'))
     try {
       await expect(done).rejects.toThrow(/Centralu 9\.9\.2 did not start on box \(the host did not answer within 30 s\); it runs Centralu 9\.9\.1 again\./)
+      // A live host holds the folder: it may still answer, so the switch asked it again and again before it gave up (#2697)
+      expect(asked('9.9.2')).toBeGreaterThanOrEqual(3)
       expect(events()).toEqual(['stop 9.9.1 (for update)', 'start 9.9.2', 'stop hung (for update)', 'start 9.9.1'])
       expect(running()).toBe('9.9.1')
       expect(await hungListening(data())).toBe(false)
@@ -251,10 +275,10 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
   it('ends on the new version when the link drops once the old host stopped, with no command from the hub after it', async () => {
     await installedAndRunning()
     let down = false
-    const { t } = control()
+    const { send } = control()
     const exec: HostControl['exec'] = async (cmd) => {
       if (down) throw new Error('ssh: connect to host box port 22: Connection timed out')
-      return t.exec(cmd)
+      return send(cmd)
     }
     // The switcher waits once the old host stopped, so the link drops after the stop and before any outcome: dropped on the
     // first command answered after the stop instead, a loaded runner's switcher could finish between two reads (#2500)
@@ -298,9 +322,37 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     await killSwitcher('start')
     expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.2 ${NODE_V}\n`)
     tell({})
+    // Nothing runs there (no start under way, no host holding the folder): 9.9.2 is asked once, not for the switch's two checks (#2697)
+    const before = asked('9.9.2')
     await startThere()
+    expect(asked('9.9.2') - before).toBe(1)
     expect(switchNow()).toMatchObject({ outcome: 'put_back', interrupted: true })
     expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.1 ${NODE_V}\n`)
+    expect(running()).toBe('9.9.1')
+  }, 90_000 * SLOW)
+
+  it('a switcher killed between the switch and the check, finished while a start is under way there: 9.9.2 is asked while it lasts', async () => {
+    await installedAndRunning()
+    void update('9.9.2', { FAKE_HOLD: 'start 9.9.2' }, { exec: goneAfterHandover() }).done.catch(() => undefined)
+    await killSwitcher('start')
+    tell({})
+    // A start under way, by its record: a process that wrote it and lives until its input ends
+    const mark = `const { markStarting } = await import(${JSON.stringify(pathToFileURL(SERVE_MJS).href)}); markStarting(process.argv[1]); process.stdout.write('marked'); process.stdin.on('end', () => process.exit(0)).resume()`
+    const starter = spawn(process.execPath, ['--input-type=module', '-e', mark, data()], { stdio: ['pipe', 'pipe', 'inherit'] })
+    const ended = new Promise((resolve) => starter.once('exit', resolve))
+    const marked = await Promise.race([new Promise((resolve) => starter.stdout.once('data', () => resolve(true))), ended.then(() => false)])
+    expect(marked, 'the starter wrote its record').toBe(true)
+    try {
+      const before = asked('9.9.2')
+      const finished = startThere()
+      await eventually(() => asked('9.9.2') - before >= 2)
+      starter.stdin.end()
+      await ended
+      await finished
+    } finally {
+      starter.stdin.end()
+    }
+    expect(switchNow()).toMatchObject({ outcome: 'put_back', interrupted: true })
     expect(running()).toBe('9.9.1')
   }, 90_000 * SLOW)
 

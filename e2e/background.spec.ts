@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * Background mode (#280), on the mock platform, which stands in for the desktop app with a keeper.
@@ -10,7 +11,7 @@ import { test, expect } from '@playwright/test'
  */
 // #1466: on the serve host there is no switch (the host outlives the window), so the page says so instead
 test('on the serve host the switch is replaced by a line saying agents keep running and how to stop them', async ({ page }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro')).toBeVisible()
   await page.evaluate(() => {
     const mock = (window as any).__mock
@@ -27,7 +28,7 @@ test('on the serve host the switch is replaced by a line saying agents keep runn
 })
 
 test('background mode is off by default, says what it keeps running, and saves through the platform', async ({ page }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro')).toBeVisible()
   await page.evaluate(() => (window as any).__store.getState().toggleSettings(true))
   await page.getByTestId('settings-tab-background').click()

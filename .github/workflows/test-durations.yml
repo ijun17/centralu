@@ -1,12 +1,13 @@
-# Refreshes tooling/test-durations.json once a week, so the Windows shards stay balanced.
+# Refreshes tooling/test-durations.json once a week, so the shards stay balanced.
 #
-# build.yml splits the Windows unit tests, and the remote Node's host tests on Windows, into shards by each file's
-# measured time. (The macOS shards split by vitest's own `--shard`, by count: on the Mac's times that is within 3% of a split
-# by time, #2167.) The times go stale as tests change (a file that took 72 s took 369 s weeks later, one shard ran 2567 s against
-# 1769 s), and refreshing them by hand (`tsx tooling/os-tests.ts --refresh-durations`) was forgotten. The unit shards upload their
-# vitest JSON report as `windows-test-times-<shard>`; the remote Node's shards theirs as `windows-test-times-remote-node-<shard>`,
-# and they time the files the unit shards do not run (94 of 525 had no time, and the two shards of that job took 6.0 and 9.1
-# minutes). This takes those of the newest green push run of build.yml on main that still has the unit shards' reports.
+# build.yml splits the Windows unit tests, the remote Node's host tests on Windows, the macOS full run and `verify`'s Linux
+# tests into shards by each file's measured time on that OS. The times go stale as tests change (a file that took 72 s took
+# 369 s weeks later, one shard ran 2567 s against 1769 s), and refreshing them by hand (`tsx tooling/os-tests.ts
+# --refresh-durations`) was forgotten. The unit shards upload their vitest JSON report as `windows-test-times-<shard>`; the
+# remote Node's shards theirs as `windows-test-times-remote-node-<shard>`, and they time the files the unit shards do not run
+# (94 of 525 had no time, and the two shards of that job took 6.0 and 9.1 minutes); the macOS and Linux shards theirs as
+# `macos-test-times-<shard>` and `linux-test-times-<shard>`. This takes those of the newest green push run of build.yml on
+# main that still has the Windows unit shards' reports; an OS whose reports that run lacks (its job skipped) keeps its times.
 #
 # That run is often behind main (a push run is cancelled by the next landing). So the file written holds exactly the
 # test files of this checkout (`refreshDurations` in tooling/os-tests.ts): a time of the run for a file it timed, the
@@ -54,12 +55,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # The newest green push run of build.yml on main that still has every unit shard's report (artifacts last 30 days).
-      # UNIT_SHARDS is build.yml's `windows-tests-unit` shard list (tooling/build-workflow.test.ts holds the two equal).
-      - name: Download the Windows test times
+      # UNIT_SHARDS, REMOTE_NODE_SHARDS, MAC_SHARDS and LINUX_SHARDS are build.yml's `windows-tests-unit`, `host-tests-remote-node`
+      # (its Windows rows), `macos-tests` and `verify-tests` shard lists (tooling/build-workflow.test.ts holds them equal).
+      - name: Download the test times
         id: times
         env:
           GH_TOKEN: ${{ github.token }}
-          UNIT_SHARDS: 1 2 3
+          UNIT_SHARDS: 1 2 3 4
+          REMOTE_NODE_SHARDS: 1 2 3
+          MAC_SHARDS: 1 2
+          LINUX_SHARDS: 1 2 3
         run: |
           mkdir -p "$RUNNER_TEMP/times"
           gh run list --workflow build.yml --branch main --event push --status success --limit 30 --json databaseId,headSha,createdAt > "$RUNNER_TEMP/runs.json"
@@ -80,8 +85,15 @@ jobs:
               echo "Times of run $run, $behind commits and $age_days days behind $GITHUB_REF_NAME."
               # The files only the remote Node's Windows job runs are timed by its own shards. A run from before that job kept
               # its times has none: the unit shards' reports alone are enough, and those files weigh the median until a later run.
-              for shard in 1 2; do
+              for shard in $REMOTE_NODE_SHARDS; do
                 gh run download "$run" -n "windows-test-times-remote-node-$shard" -D "$RUNNER_TEMP/times/remote-node-$shard" || echo "::notice::Run $run kept no times of the remote Node's Windows shard $shard."
+              done
+              # The macOS and Linux shards' (MAC_SHARDS and LINUX_SHARDS: build.yml's `macos-tests` and `verify-tests` lists)
+              for shard in $MAC_SHARDS; do
+                gh run download "$run" -n "macos-test-times-$shard" -D "$RUNNER_TEMP/times/macos-$shard" || echo "::notice::Run $run kept no times of the macOS shard $shard."
+              done
+              for shard in $LINUX_SHARDS; do
+                gh run download "$run" -n "linux-test-times-$shard" -D "$RUNNER_TEMP/times/linux-$shard" || echo "::notice::Run $run kept no times of the Linux shard $shard."
               done
               {
                 echo "run=$run"
@@ -96,12 +108,14 @@ jobs:
 
       - name: Refresh the file
         env:
-          UNIT_SHARDS: 1 2 3
+          UNIT_SHARDS: 1 2 3 4
         run: |
           reports=()
-          for shard in $UNIT_SHARDS; do reports+=("$RUNNER_TEMP/times/$shard/vitest-times.json"); done
-          for shard in 1 2; do
-            [ -f "$RUNNER_TEMP/times/remote-node-$shard/vitest-times.json" ] && reports+=("$RUNNER_TEMP/times/remote-node-$shard/vitest-times.json")
+          for shard in $UNIT_SHARDS; do reports+=("windows=$RUNNER_TEMP/times/$shard/vitest-times.json"); done
+          for dir in "$RUNNER_TEMP"/times/remote-node-* "$RUNNER_TEMP"/times/macos-* "$RUNNER_TEMP"/times/linux-*; do
+            [ -f "$dir/vitest-times.json" ] || continue
+            case "$dir" in */remote-node-*) os=windows ;; */macos-*) os=macos ;; *) os=linux ;; esac
+            reports+=("$os=$dir/vitest-times.json")
           done
           pnpm exec tsx tooling/os-tests.ts --refresh-durations "${reports[@]}"
 

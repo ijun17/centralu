@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './fixtures/project-screen.js'
 import { openSessionDialog } from './fixtures/new-session.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * A list read when its screen shows says so when the read fails (#850 item 8, `useLoad`). It used to draw the failure
@@ -92,7 +93,7 @@ test('a refresh of the changes that fails keeps the last list, with the error be
 })
 
 test('the intro says a failed tool check failed, not that no tool is ready', async ({ page }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro-card-claude')).toBeVisible()
   const heal = await failing(page, 'agents', 'detect', 'detect did not answer')
   await page.getByTestId('redetect').click()

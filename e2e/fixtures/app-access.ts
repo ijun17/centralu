@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { startSession } from './new-session.js'
+import { openMock } from './mock-page.js'
 
 /**
  * Another project's app tools (#371 part A) — what a person sees and clicks: a project app's "Runs on this computer"
@@ -57,7 +58,7 @@ async function newSession(page: Page, project: string): Promise<string> {
 
 export function appAccessTests(): void {
   test('a project app runs on this computer until its switch in Settings → Apps is turned off (#1938): then it reads Off with why', async ({ page }) => {
-    await page.goto('/?mock=1')
+    await openMock(page)
     const pid = await addProject(page, '/tmp/ops')
     await page.evaluate((l) => (window as any).__mock.setExternalApps(l), [app('counter', pid, { name: 'Counter', status: 'running' }), app('helper', null)])
     await page.getByTestId('open-settings').click()
@@ -89,7 +90,7 @@ export function appAccessTests(): void {
    * the app): a newer host raises none, and the window still answers this one.
    */
   test("attaching another project's app asks once for the pair, naming the app, and 'a' answers always", async ({ page }) => {
-    await page.goto('/?mock=1')
+    await openMock(page)
     const pid = await addProject(page, '/tmp/website')
     await page.getByTestId('trust-ask-yes-website').click()
     const sessionId = await newSession(page, 'website')

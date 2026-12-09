@@ -1,6 +1,7 @@
 import { expect, test, type FrameLocator, type Page } from '@playwright/test'
 import { fixtureViewHtml, startFixtureHost, type FixtureHost } from './fixtures/app-views.js'
 import { startSession } from './fixtures/new-session.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * The UI side of the build loop (M4 C) — real UI on a mock platform, a real ViewHost, and a test
@@ -100,7 +101,7 @@ test.beforeEach(async ({ page }) => {
     }
   })
   await page.exposeFunction('__openInline', (appId: string, projectId: string | null) => fx.open({ projectId, appId }, `ui://${appId}/main`))
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.evaluate(() => {
     const w = window as any
     w.__mock.viewFrameProvider = (a: string, i: string, o: unknown) => w.__viewFrame(a, i, o)
@@ -278,7 +279,7 @@ test.describe('a long view call — kept alive with progress notifications', () 
   test('a tool that takes 70 seconds finishes in the view — a progress notification every 20 seconds resets the view\'s 60-second clock, and it stops once done', async ({ page }) => {
     test.setTimeout(60_000)
     await page.clock.install()
-    await page.goto('/?mock=1')
+    await openMock(page)
     await page.evaluate(() => {
       const w = window as any
       w.__mock.viewFrameProvider = (a: string, i: string, o: unknown) => w.__viewFrame(a, i, o)

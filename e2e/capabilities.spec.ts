@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * The answers an app's capabilities remembered (M4 D-4) — real UI on a mock platform. No card asks any more (owner 12-06
@@ -50,7 +51,7 @@ async function trustedProject(page: Page, path: string): Promise<string> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
 })
 
 test('a remembered answer shows on the Permissions tab of the record panel, and forgetting it drops it from the list', async ({ page }) => {

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup, newSession } from './fixtures/panel.js'
 import { entrancesOver } from './fixtures/motion.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * The right-hand panel and the grid around it: the panel's tabs — reorder, split and one global
@@ -180,7 +181,7 @@ test('tab order is dragged, and survives a relaunch — one arrangement for the 
    * is the mock's stand-in for the host's on-disk snapshot. The project has to be added
    * again (the mock's projects are in-memory), and the arrangement must already be back.
    */
-  await page.goto('/?mock=1')
+  await openMock(page)
   // The intro screen does not appear again — introSeen was saved in the snapshot (localStorage) (#63)
   await expect(page.getByTestId('add-project')).toBeVisible()
   await page.evaluate((p: string) => {
@@ -242,7 +243,7 @@ test('the boundary between two split panels is dragged to move it — it survive
   const saved = await split()
 
   // A relaunch — the ratio comes back right where the layout comes back
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('add-project')).toBeVisible()
   // The saved ratio is read back with the layout, a moment after the page is up
   await expect.poll(split).toBeCloseTo(saved, 5)

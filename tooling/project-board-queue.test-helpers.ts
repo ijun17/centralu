@@ -10,6 +10,10 @@ import { ExternalApps, resultText, type AppCaller, type AppRef } from '../packag
 import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js'
 import { SLOW } from './test-timing.js'
 import { NO_GIT_MAINTENANCE } from './git-fixture.test-helpers.js'
+import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table.test-helpers.js'
+
+// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
+useWarmProcessTable()
 
 /** The harness the project board queue tests share: the app run against a fake `gh`, and the fixtures that feed it. */
 

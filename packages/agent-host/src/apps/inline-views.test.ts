@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, SessionHandle } from '../adapters/contract.js'
 import { storeRunLedger } from './app-run-ledger.js'
@@ -18,6 +18,10 @@ import { OriginPorts } from './origin-ports.js'
 import { ViewHost } from './view-host.js'
 import { recordViewHandover, restoreViewHandover, VIEW_HANDOVER_KEY } from './view-handover.js'
 import { alive } from '../process.test-helpers.js'
+import { useWarmProcessTable } from '../os/process-table.test-helpers.js'
+
+// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
+useWarmProcessTable()
 
 /**
  * App views inside a conversation (M4 B-1) — end to end on the host's side.
@@ -134,6 +138,17 @@ const deleteViewer = async () => {
   rmSync(join(repo, ...PROJECT_APPS, 'viewer'), { recursive: true, force: true })
 }
 
+// The repository every test starts from, made once and copied
+let template = ''
+beforeAll(() => {
+  template = tempRoot('cc-inline-views-template-')
+  fixtureGit(template, ['init', '-q', '-b', 'main'])
+  writeFileSync(join(template, 'a.txt'), 'hello\n')
+  fixtureGit(template, ['add', '.'])
+  fixtureGit(template, ['commit', '-qm', 'init'])
+})
+afterAll(() => removeTree(template))
+
 beforeEach(() => {
   root = tempRoot('cc-inline-views-')
   repo = join(root, 'repo')
@@ -141,10 +156,7 @@ beforeEach(() => {
   const dataRoot = join(root, 'data')
   vi.stubEnv('CC_DATA_DIR', dataRoot)
   for (const d of [dataRoot, logs]) mkdirSync(d)
-  fixtureGit(root, ['init', '-q', '-b', 'main', repo])
-  writeFileSync(join(repo, 'a.txt'), 'hello\n')
-  fixtureGit(repo, ['add', '.'])
-  fixtureGit(repo, ['commit', '-qm', 'init'])
+  cpSync(template, repo, { recursive: true })
   plant('viewer')
   plant('other')
   events = []

@@ -293,6 +293,8 @@ if (real && a.startsWith('serve --switch')) {
     console.log(JSON.stringify({ v: 1, port: 4141, token: 't', version: V, protocolVersion: 1, dataDir: d, hostRunning: true, detach: { ok: true, how: 'setsid' } }))
   }
 } else if (a === 'serve --connection') {
+  // Each ask, by the version asked through: how long a switch waited for an answer, in asks a second apart
+  appendFileSync(d + '/connections', V + '\\n')
   if (existsSync(d + '/running')) await hold('connection ' + V)
   const said = existsSync(d + '/running') ? readFileSync(d + '/running', 'utf8') : null
   const running = said !== null && said !== F('FAKE_SILENT') ? said : null

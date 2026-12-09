@@ -30,6 +30,10 @@ import { git, topLevel } from '../.centralu/apps/project-board/git.mjs'
 import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js'
 import { SLOW } from './test-timing.js'
 import { g, githubStandIn } from './git-fixture.test-helpers.js'
+import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table.test-helpers.js'
+
+// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
+useWarmProcessTable()
 
 /**
  * The project board's contribution tools (#386 step 2): comment, file_issue, open_pr, commit_check,
@@ -436,7 +440,7 @@ beforeEach(() => {
   // The long form of the folder, which is what git answers: a runner's temp folder is named with 8.3 (RUNNER~1)
   root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-project-board-contribute-')))
   mkdirSync(join(root, 'data'))
-  gh = fakeGh(root, FAKE_GH)
+  gh = fakeGh(root, FAKE_GH, { inProcess: true })
   gitDirs = gitWrapper(gh.bin)
   const state: State = {
     mode: 'ok',

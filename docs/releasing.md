@@ -162,10 +162,11 @@ script rehearses by default and why nothing publishes automatically.
   machine without it. Neither is signed, so SmartScreen asks before the first start. The
   Windows job also runs the Rust unit tests, and separate jobs run the four parts of
   `pnpm verify`, each blocking as on the other platforms: `windows tests` the lint, the
-  dependency rules and the types, and `windows tests (vitest 1/3)` to `(vitest 3/3)` the
+  dependency rules and the types, and `windows tests (vitest 1/4)` to `(vitest 4/4)` the
   unit tests in shards side by side, split by each file's measured time (#1035: as one job it took 16.5
-  minutes, the longest of every run; two shards then, three since #2167, when the two took 14.4 and 16.5
-  minutes, median of 10 merge batches). The name `windows tests` stayed with the first, so a
+  minutes, the longest of every run; two shards then, three from #2167, when the two took 14.4 and 16.5
+  minutes, median of 10 merge batches; four from #2697, when the three took 8 to 10.4 minutes and were
+  among the last jobs of the run). The name `windows tests` stayed with the first, so a
   required set read from main's workflow before the split still finds it. (The unit-test step
   did not block until the W2 failures listed in #307 were fixed.) The host's own tests also
   run on the Node remotes are pinned to ([below](#the-node-remotes-run-82)). The npm
@@ -206,11 +207,12 @@ script rehearses by default and why nothing publishes automatically.
   archive keys. `release.yml` uses the same action and the same list as the
   bundle job (and so the same cache when the image is the same).
 - **The remote Node's Windows host tests** (2026-11-06): `host tests, remote Node` runs the
-  whole set on Linux (7 to 10 minutes of tests) and in two shards on Windows, split by each file's
+  whole set on Linux (7 to 10 minutes of tests) and in three shards on Windows, split by each file's
   measured time (`tooling/os-tests.ts --remote-node --shard`). One Windows job took 13.2 to 18.6
   minutes of tests (the limit, 20, with its setup) and was cancelled at the limit in 18 of the 34
-  runs of main from 2026-11-04 to 2026-11-05. The two shards took 6.0 and 9.1 minutes of tests in the
-  first full run, once the split had each file's time (below).
+  runs of main from 2026-11-04 to 2026-11-05. Two shards took 6.0 and 9.1 minutes of tests in the
+  first full run, once the split had each file's time (below); three from #2697, when the two jobs
+  took 9.6 and 10.7 minutes and were the last of the run.
 - **Fail fast** (owner decision 2026-10-19): on a manual run (the merge queue's batches, or
   `gh workflow run build.yml` by hand), a failed `verify` (the lint and types job, or one of its test shards, #2153) cancels the rest of the run,
   through the `fail fast` job: nothing lands from such a run, and its other jobs held the batch

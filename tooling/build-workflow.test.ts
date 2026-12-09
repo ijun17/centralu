@@ -11,7 +11,7 @@ import { workflowCheckNames } from '../.centralu/apps/project-board/ci.mjs'
 import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf, onFlakyList } from '../.centralu/apps/project-board/run-failure.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
 import { onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
-import { REMOTE_NODE_TESTS, balance, remoteNodeTests, timedTests } from './os-tests.js'
+import { LINUX_LEFT_OUT, MAC_TESTS, REMOTE_NODE_TESTS, balance, remoteNodeTests, timedTests } from './os-tests.js'
 // @ts-expect-error — a plain .mjs script the workflow runs with the runner's own Node
 import { changedFiles, classify, draftOf, failFastOf, outputs, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
 
@@ -167,8 +167,17 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(shards).toBeGreaterThan(1)
     expect(/^ {8}shard: \[([\d, ]+)\]$/m.exec(tests)?.[1]).toBe(Array.from({ length: shards }, (_, i) => i + 1).join(', '))
     expect(names(tests)).toEqual(Array.from({ length: shards }, (_, i) => `verify (vitest ${i + 1}/${shards})`))
-    // Every test file, split by vitest itself, but styles.test.ts: the verify job runs all of it, and a shard built the app a second time
-    expect(tests).toContain('run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} --exclude tooling/styles.test.ts\n')
+    // Every test file but styles.test.ts (os-tests.ts `linuxTests`: the verify job runs all of it, and a shard built the app a
+    // second time), this shard's share by Linux's measured times; each shard keeps its times for the weekly refresh
+    const pick = tests.indexOf('run: pnpm exec tsx tooling/os-tests.ts --linux --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/linux-tests.txt"\n')
+    const run = tests.indexOf('run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-times.json"\n')
+    expect(pick).toBeGreaterThan(-1)
+    expect(run).toBeGreaterThan(pick)
+    expect(tests.slice(pick, run)).toContain('CC_TEST_FILES: ${{ runner.temp }}/linux-tests.txt\n')
+    expect(tests).not.toMatch(/vitest run[^\n]*--shard/)
+    expect(tests.slice(run)).toMatch(/- name: Upload the test times\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}uses: actions\/upload-artifact@/)
+    expect(tests.slice(run)).toContain('name: linux-test-times-${{ matrix.shard }}\n')
+    expect(LINUX_LEFT_OUT).toBe('tooling/styles.test.ts')
     expect(checks).toContain('run: pnpm exec vitest run tooling/styles.test.ts\n')
     // Both read main's history (the lint allowlists against main's, #1339), and fail when it is missing
     for (const body of [checks, tests]) {
@@ -191,11 +200,16 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(shards).toBeGreaterThan(1)
     expect(/^ {8}shard: \[([\d, ]+)\]$/m.exec(unit)?.[1]).toBe(Array.from({ length: shards }, (_, i) => i + 1).join(', '))
     expect(names(unit)).toEqual(Array.from({ length: shards }, (_, i) => `windows tests (vitest ${i + 1}/${shards})`))
-    // The weekly refresh waits for every shard's report: its list is this matrix's (#2167 went from two to three)
+    // The weekly refresh waits for every shard's report: its list is this matrix's (#2167 went from two to three); it fetches the
+    // macOS and Linux shards' reports by their matrices' lists too
     const weekly = parseDocument(readFileSync(new URL('../.github/workflows/test-durations.yml', import.meta.url), 'utf8')).toJS() as { jobs: Record<string, { steps: { env?: Record<string, string> }[] }> }
-    const lists = weekly.jobs.refresh!.steps.flatMap((s) => (s.env?.UNIT_SHARDS === undefined ? [] : [String(s.env.UNIT_SHARDS)]))
+    const listOf = (name: string) => weekly.jobs.refresh!.steps.flatMap((s) => (s.env?.[name] === undefined ? [] : [String(s.env[name])]))
+    const matrixOf = (id: string) => /^ {8}shard: \[([\d, ]+)\]$/m.exec(job(id).body)?.[1]?.replace(/,/g, '')
+    const lists = listOf('UNIT_SHARDS')
     expect(lists.length).toBe(2)
     for (const l of lists) expect(l).toBe(Array.from({ length: shards }, (_, i) => i + 1).join(' '))
+    expect(listOf('MAC_SHARDS')).toEqual([matrixOf('macos-tests')])
+    expect(listOf('LINUX_SHARDS')).toEqual([matrixOf('verify-tests')])
     expect(unit).toMatch(/^ {4}runs-on: windows-2022$/m)
     expect(unit).toContain('CC_DATA_DIR: ${{ runner.temp }}')
   })
@@ -216,9 +230,9 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(keep).toMatch(/- name: Upload the test times\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}uses: actions\/upload-artifact@/)
     expect(keep).toContain('name: windows-test-times-${{ matrix.shard }}\n')
     expect(keep).toContain('path: ${{ runner.temp }}\\vitest-times.json\n')
-    // Nowhere else is the selection used: the Linux jobs run every test (the macOS job, and the remote Node's Windows shards below, list their own)
-    for (const id of ['verify', 'verify-tests']) expect(job(id).body, id).not.toMatch(/CC_TEST_FILES|os-tests/)
-    expect(workflow.match(/CC_TEST_FILES/g)).toHaveLength(3)
+    // Nowhere else is the selection used: the Linux shards run every test (`--linux`; they, the macOS job and the remote Node's Windows shards below list their own)
+    expect(job('verify').body).not.toMatch(/CC_TEST_FILES|os-tests/)
+    expect(workflow.match(/CC_TEST_FILES/g)).toHaveLength(4)
   })
 
   // #1704: no CI job ran a unit test on a Mac, so macOS-only differences failed the release rehearsal instead of the pull request
@@ -245,13 +259,15 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     const full = mac.slice(mac.indexOf('id: full'))
     expect(quick).toContain("if: needs.changes.outputs.host_tests == 'off'")
     expect(full).toContain("if: needs.changes.outputs.host_tests == 'true'")
-    expect(full).toContain('packages/agent-host packages/protocol packages/common tooling/\n')
-    // Only the tests that reach the OS, picked as Windows picks them (plus the temp-folder tests): the pure ones run on Linux
+    // Only the tests that reach the OS, picked as Windows picks them (plus the temp-folder tests), within the host, the
+    // protocol, common and tooling/ (`MAC_TESTS`): the pure ones run on Linux
+    expect([...MAC_TESTS]).toEqual(['packages/agent-host', 'packages/protocol', 'packages/common', 'tooling/'])
     expect(full).toContain('CC_TEST_FILES: ${{ runner.temp }}/os-tests.txt\n')
-    // Both sets are split by vitest's own count (#2167): the full set is picked whole, then this shard takes its share
-    expect(mac).toContain('run: pnpm exec tsx tooling/os-tests.ts --macos --out "$RUNNER_TEMP/os-tests.txt"\n')
+    // The full set: this shard's share by the Mac's measured times (#2697), not vitest's count; the quick set by count (#2167)
+    expect(mac).toContain('run: pnpm exec tsx tooling/os-tests.ts --macos --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/os-tests.txt"\n')
     expect(mac.indexOf('os-tests.ts --macos')).toBeLessThan(mac.indexOf('id: full'))
-    for (const set of [quick, full]) expect(set).toContain('pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} ')
+    expect(full).not.toMatch(/vitest run[^\n]*--shard/)
+    expect(quick).toContain('pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} ')
     // Each shard keeps its file times, even when a test failed
     expect(mac).toMatch(/- name: Upload the test times\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}uses: actions\/upload-artifact@/)
     expect(mac).toContain('name: macos-test-times-${{ matrix.shard }}\n')
@@ -1266,16 +1282,18 @@ describe('every Linux job that installs system packages does it through the apt-
 })
 
 // 2026-11-05: `host tests, remote Node (windows-2022)` ran 18+ minutes of its 20, and was cancelled at the limit in 18 of the 34 runs of main
-// from 2026-11-04 02:31 to 2026-11-05 14:19 (13.2 to 18.6 minutes of tests in the others). Two shards, balanced by each file's time.
-describe('the host tests on the remote Node, on Windows, run in two shards (2026-11-06)', () => {
+// from 2026-11-04 02:31 to 2026-11-05 14:19 (13.2 to 18.6 minutes of tests in the others). Shards balanced by each file's time:
+// two, and three since #2697, when the two were the last job of the run.
+describe('the host tests on the remote Node, on Windows, run in shards (2026-11-06)', () => {
   const remote = fullWorkflow.jobs['host-tests-remote-node']!
   const rows = (remote.strategy!.matrix.include as { label: string; runner: string; shard: number; shards: number }[]) ?? []
 
-  it('runs Linux whole and Windows in two halves, each named as the board reads a check', () => {
+  it('runs Linux whole and Windows in three shares, each named as the board reads a check', () => {
     expect(rows.map((r) => [r.label, r.runner, r.shard, r.shards])).toEqual([
       ['ubuntu-24.04', 'ubuntu-24.04', 1, 1],
-      ['windows-2022 1/2', 'windows-2022', 1, 2],
-      ['windows-2022 2/2', 'windows-2022', 2, 2],
+      ['windows-2022 1/3', 'windows-2022', 1, 3],
+      ['windows-2022 2/3', 'windows-2022', 2, 3],
+      ['windows-2022 3/3', 'windows-2022', 3, 3],
     ])
     expect(remote.name).toBe('host tests, remote Node (${{ matrix.label }})')
     // A run the file filter skips reports the same names, or its checks would be missing from the required set
@@ -1283,7 +1301,7 @@ describe('the host tests on the remote Node, on Windows, run in two shards (2026
     expect(skipped.name).toBe(remote.name)
     expect(skipped.strategy!.matrix.label).toEqual(rows.map((r) => r.label))
     const names = (workflowCheckNames(readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')).names as string[]).filter((n) => n.startsWith('host tests, remote Node'))
-    expect([...new Set(names)].sort()).toEqual(['host tests, remote Node (ubuntu-24.04)', 'host tests, remote Node (windows-2022 1/2)', 'host tests, remote Node (windows-2022 2/2)'])
+    expect([...new Set(names)].sort()).toEqual(['host tests, remote Node (ubuntu-24.04)', 'host tests, remote Node (windows-2022 1/3)', 'host tests, remote Node (windows-2022 2/3)', 'host tests, remote Node (windows-2022 3/3)'])
   })
 
   it("picks a shard's tests with os-tests.ts, and runs the whole set when not sharded", () => {
@@ -1310,11 +1328,16 @@ describe('the host tests on the remote Node, on Windows, run in two shards (2026
     expect(keep.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}/)
     expect(keep.with).toMatchObject({ name: 'windows-test-times-remote-node-${{ matrix.shard }}', path: '${{ runner.temp }}/vitest-times.json' })
     // The weekly job downloads them, without needing them (a run from before had none), and hands every report to the refresh
-    const weekly = parseDocument(readFileSync(new URL('../.github/workflows/test-durations.yml', import.meta.url), 'utf8')).toJS() as { jobs: Record<string, { steps: { name?: string; run?: string }[] }> }
+    const weekly = parseDocument(readFileSync(new URL('../.github/workflows/test-durations.yml', import.meta.url), 'utf8')).toJS() as { jobs: Record<string, { steps: { name?: string; run?: string; env?: Record<string, string> }[] }> }
     const run = weekly.jobs.refresh!.steps.map((s) => s.run ?? '').join('\n')
+    // Every Windows row's report, by the matrix's own shard numbers
+    const listed = weekly.jobs.refresh!.steps.flatMap((s) => (s.env?.REMOTE_NODE_SHARDS === undefined ? [] : [String(s.env.REMOTE_NODE_SHARDS)]))
+    expect(listed).toEqual([rows.filter((r) => r.shards > 1).map((r) => r.shard).join(' ')])
+    expect(run).toContain('for shard in $REMOTE_NODE_SHARDS; do')
     expect(run).toContain('windows-test-times-remote-node-$shard')
     expect(run).toMatch(/windows-test-times-remote-node-\$shard" -D [^\n]*\|\| echo "::notice::/)
-    expect(run).toContain('remote-node-$shard/vitest-times.json')
+    expect(run).toContain('"$RUNNER_TEMP"/times/remote-node-*')
+    expect(run).toContain('*/remote-node-*) os=windows')
     expect(run).toContain('--refresh-durations "${reports[@]}"')
   })
 
@@ -1330,7 +1353,7 @@ describe('the host tests on the remote Node, on Windows, run in two shards (2026
     // The packages the job lists, the launcher's tests and the vector's; not core, not the rest of tooling
     expect(set).toEqual(['packages/agent-host/src/a.test.ts', 'packages/agent-host/src/b.test.ts', 'packages/agent-host/src/c.test.ts', 'packages/protocol/src/d.test.ts', 'tooling/launcher-serve.test.ts', 'tooling/key-pairing-vector.test.ts'])
     const durations: Record<string, number> = { 'packages/agent-host/src/a.test.ts': 100, 'packages/agent-host/src/b.test.ts': 60, 'packages/agent-host/src/c.test.ts': 50, 'packages/protocol/src/d.test.ts': 40, 'tooling/launcher-serve.test.ts': 30, 'tooling/key-pairing-vector.test.ts': 20 }
-    const [one = [], two = []] = balance(set, durations, 2)
+    const [one = [], two = []] = balance(set, durations, 2, 0)
     expect([...one, ...two].sort()).toEqual([...set].sort())
     expect(one.filter((t) => two.includes(t))).toEqual([])
     const secs = (l: string[]) => l.reduce((n, t) => n + durations[t]!, 0)

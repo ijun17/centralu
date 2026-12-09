@@ -12,6 +12,10 @@ import { ALLOWED, decisionSummary, renderInline, renderMarkdown } from '../.cent
 // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { ANSWERS_MAX, answerFor, commentIdOf, markRecorded, saveAnswer, unrecorded } from '../.centralu/apps/project-board/answers.mjs'
 import { SLOW } from './test-timing.js'
+import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table.test-helpers.js'
+
+// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
+useWarmProcessTable()
 
 describe("the owner's saved answers", () => {
   const save = (list: unknown[], number: number, text = 'x') => saveAnswer(list, { repository: 'o/r', number, text, now: `t${number}` }).list
@@ -364,7 +368,7 @@ let gh: FakeGh
 beforeEach(() => {
   root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-project-board-reader-')))
   mkdirSync(join(root, 'data'))
-  gh = fakeGh(root, FAKE_GH)
+  gh = fakeGh(root, FAKE_GH, { inProcess: true })
   gh.setState(state())
 })
 

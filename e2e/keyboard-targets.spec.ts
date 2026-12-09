@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSessionDialog, startSession } from './fixtures/new-session.js'
 import { unstar } from './fixtures/control.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * Keys go only to what the person is looking at (#158, #181) — real UI on a mock platform.
@@ -14,7 +15,7 @@ import { unstar } from './fixtures/control.js'
 const answers = (page: Page) => page.evaluate(() => (window as any).__mock.approvalAnswers as unknown[])
 
 async function sessionWithApproval(page: Page): Promise<string> {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.evaluate(() => ((window as any).__mock.nextPickedDirectory = '/tmp/alpha'))
   await page.getByTestId('add-project').click()
   await startSession(page, 'alpha')
@@ -76,7 +77,7 @@ test('y/n/a pressed in a focused <select> do not answer the approval card (#1143
 })
 
 async function freshSession(page: Page): Promise<string> {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.evaluate(() => ((window as any).__mock.nextPickedDirectory = '/tmp/alpha'))
   await page.getByTestId('add-project').click()
   await startSession(page, 'alpha')

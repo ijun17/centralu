@@ -14,7 +14,6 @@ import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
 import type { ModelOption } from '@cc/protocol'
-import { SLOW } from '../../../../tooling/test-timing.js'
 import { assistantAgentsRoot, assistantHome, isAssistantAgentFolder } from '../data-dir.js'
 import { addressOf as addr } from './host-mail.test-helpers.js'
 import { fakeTool } from '../fake-exe.test-helpers.js'
@@ -106,6 +105,17 @@ describe('starting another agent in the same project', () => {
     await w.dispose()
   })
 
+  /**
+   * `start` with the clock faked (setTimeout and Date; real again after each test), stepped until it answers: the model
+   * check's bound (`START_AGENT_MODEL_CHECK_MS`) and a slow list pass without waiting them
+   */
+  const onFakedClock = async <T,>(start: () => Promise<T>): Promise<T> => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let done = false
+    const out = start().finally(() => (done = true))
+    while (!done) await vi.advanceTimersByTimeAsync(100)
+    return out
+  }
   const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id) ?? w.adapters.get('codex')!.handles.get(id)
   const childrenOf = (id: string) => w.mgr.table.listSessions().filter((s) => s.askedBy === id)
   /** A child's turn has ended: a start answers at once, so a test that needs the child at rest waits for it */
@@ -181,18 +191,21 @@ describe('starting another agent in the same project', () => {
     it('starts the session anyway when the list never answers, within the bound, and says the model was not checked', async () => {
       const s = await session()
       const calls = withList(() => new Promise<ModelOption[]>(() => {}))
-      const t0 = Date.now()
-      const r = await w.mgr.children.start(s, { task: 'check it', tool: 'codex', model: 'gpt-x' })
-      expect(Date.now() - t0).toBeLessThan(START_AGENT_MODEL_CHECK_MS + 4_000)
+      const r = await onFakedClock(async () => {
+        const t0 = Date.now()
+        const started = await w.mgr.children.start(s, { task: 'check it', tool: 'codex', model: 'gpt-x' })
+        expect(Date.now() - t0).toBeLessThan(START_AGENT_MODEL_CHECK_MS + 4_000)
+        return started
+      })
       expect(r).toMatchObject({ ok: true, state: 'working', notice: expect.stringContaining('not checked') })
       expect(childrenOf(s)).toEqual([expect.objectContaining({ tool: 'codex', model: 'gpt-x' })])
       expect(!r.ok ? '' : r.notice).toContain('"gpt-x"')
 
       // A read still pending is joined, not started again, so a hung tool does not get a process per call
-      const again = await w.mgr.children.start(s, { task: 'and again', tool: 'codex', model: 'gpt-x' })
+      const again = await onFakedClock(() => w.mgr.children.start(s, { task: 'and again', tool: 'codex', model: 'gpt-x' }))
       expect(again).toMatchObject({ ok: true })
       expect(calls.n).toBe(1)
-    }, 20_000 * SLOW)
+    })
 
     it("takes a model by the full id its list's alias names, and starts the child on that id (#1989)", async () => {
       const s = await session()
@@ -207,16 +220,17 @@ describe('starting another agent in the same project', () => {
       const calls = withList(() =>
         new Promise<ModelOption[]>((r) => setTimeout(() => r([option('gpt-real')]), calls.n === 1 ? START_AGENT_MODEL_CHECK_MS + 500 : 0)),
       )
-      const first = await w.mgr.children.start(s, { task: 'one', tool: 'codex', model: 'gpt-typo' })
+      const first = await onFakedClock(() => w.mgr.children.start(s, { task: 'one', tool: 'codex', model: 'gpt-typo' }))
       expect(first).toMatchObject({ ok: true, notice: expect.stringContaining('not checked') })
 
-      await new Promise((r) => setTimeout(r, 1_500))
-      const second = await w.mgr.children.start(s, { task: 'two', tool: 'codex', model: 'gpt-typo' })
+      // The slow list arrives, half a second past the bound
+      await vi.advanceTimersByTimeAsync(1_500)
+      const second = await onFakedClock(() => w.mgr.children.start(s, { task: 'two', tool: 'codex', model: 'gpt-typo' }))
       expect(second).toMatchObject({ ok: false, error: expect.stringContaining('has no model "gpt-typo". Its models: gpt-real') })
-      expect(await w.mgr.children.start(s, { task: 'three', tool: 'codex', model: 'gpt-real', effort: 'high' })).toMatchObject({ ok: true })
+      expect(await onFakedClock(() => w.mgr.children.start(s, { task: 'three', tool: 'codex', model: 'gpt-real', effort: 'high' }))).toMatchObject({ ok: true })
       // The slow read, and the fresh one the refusal waited on; the valid name needed neither
       expect(calls.n).toBe(2)
-    }, 20_000 * SLOW)
+    })
   })
 
   it("a child started on another tool leaves the project's default tool where the person put it (#2350)", async () => {
@@ -305,12 +319,12 @@ describe('starting another agent in the same project', () => {
     it('a chosen model that cannot be checked says to name a model, not to start again without it (the caller never named it)', async () => {
       w.adapters.get('codex')!.listModels = () => new Promise<ModelOption[]>(() => {})
       const s = await session()
-      const r = await w.mgr.children.start(s, { task: 'design it', tool: 'codex', difficulty: 'heavy' })
+      const r = await onFakedClock(() => w.mgr.children.start(s, { task: 'design it', tool: 'codex', difficulty: 'heavy' }))
       expect(r).toMatchObject({ ok: true, notice: expect.stringContaining('not checked') })
       const notice = r.ok ? (r.notice ?? '') : ''
       expect(notice).toContain("name a model (it is the person's choice for heavy work in Settings → Agents)")
       expect(notice).not.toContain('start again without it')
-    }, 20_000 * SLOW)
+    })
 
     it('arrives from the tool call: the schema takes it and the action passes it on', async () => {
       const s = await session()

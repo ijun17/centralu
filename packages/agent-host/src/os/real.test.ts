@@ -11,6 +11,7 @@ import { removeTree } from '../temp-dir.test-helpers.js'
 import { CONTRACT, expectedFor, memoryContext, outcome, ready } from './contract.test-helpers.js'
 import { memoryOs } from './memory.js'
 import { forAll, name, recase, sameOnNtfs } from './property.test-helpers.js'
+import { HELD_WAITS_MS } from './held.js'
 import { HOST_FAMILY, realOs } from './real.js'
 import { fileUrlToPath, pathRules, pathToFileUrl, type OsFamily } from './rules.js'
 import { useWarmProcessTable } from './process-table.test-helpers.js'
@@ -251,6 +252,71 @@ describe('the real OS is made of the layer modules', () => {
     },
     30_000 * SLOW,
   )
+
+  /*
+   * #2697: what a rename is refused for while it is held is waited out, though the target is there: the held folder itself
+   * under another case, and a file another process opened with no sharing (PowerShell's FileShare.None, as a scanner does)
+   */
+  it.runIf(HOST_FAMILY === 'windows')(
+    'windows: a rename to another case of a held folder, or onto a held file, is tried again until it is let go',
+    async () => {
+      const root = realpathSync.native(mkdtempSync(os.paths.path.join(tmpdir(), 'cc-os-held-')))
+      roots.push(root)
+      const { join } = os.paths.path
+      const dir = join(root, 'Held')
+      os.files.mkdirSync(dir)
+      os.files.writeFileSync(join(root, 'target.txt'), 'old')
+      os.files.writeFileSync(join(root, 'new.txt'), 'new')
+      const script = `$h = [System.IO.File]::Open('${join(root, 'target.txt')}', 'Open', 'Read', 'None'); [Console]::Out.Write('in'); [Console]::In.ReadToEnd() | Out-Null; $h.Close()`
+      const holders = [
+        os.processes.start(process.execPath, ['-e', "process.stdout.write('in'); process.stdin.on('end', () => process.exit(0)).resume()"], { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'] }),
+        os.processes.start('powershell', ['-NoProfile', '-Command', script], { stdio: ['pipe', 'pipe', 'ignore'] }),
+      ]
+      try {
+        await Promise.all(holders.map((h) => new Promise((resolve) => h.stdout?.once('data', resolve))))
+        const moved = Promise.all([os.files.promises.rename(dir, join(root, 'held')), os.files.promises.rename(join(root, 'new.txt'), join(root, 'target.txt'))])
+        for (const h of holders) h.stdin?.end()
+        await moved
+        expect(os.files.readdirSync(root).sort()).toEqual(['held', 'target.txt'])
+        expect(os.files.readFileSync(join(root, 'target.txt'), 'utf8')).toBe('new')
+      } finally {
+        for (const h of holders) h.stdin?.end()
+        await Promise.allSettled(holders.map((h) => h.exited))
+      }
+    },
+    30_000 * SLOW,
+  )
+
+  /*
+   * #2697: Windows says EPERM for a rename onto a folder, onto a read-only file or into its own source, as for a held
+   * file; the files say no wait ends these, so each is thrown at once
+   */
+  it.runIf(HOST_FAMILY === 'windows')('windows: a rename no wait ends is thrown at once, not after the held waits', async () => {
+    const root = realpathSync.native(mkdtempSync(os.paths.path.join(tmpdir(), 'cc-os-final-')))
+    roots.push(root)
+    const { join } = os.paths.path
+    const f = os.files
+    f.writeFileSync(join(root, 'file'), '')
+    f.writeFileSync(join(root, 'locked'), '')
+    f.chmodSync(join(root, 'locked'), 0o444)
+    f.mkdirSync(join(root, 'dir', 'inner'), { recursive: true })
+    f.mkdirSync(join(root, 'dir', '..sub'))
+    f.mkdirSync(join(root, 'empty'))
+    const refused = [
+      ['file', 'empty'],
+      ['dir', 'empty'],
+      ['file', 'locked'],
+      ['dir', join('dir', 'inner', 'moved')],
+      ['dir', join('dir', '..sub', 'moved')],
+    ].map(([a = '', b = '']) => [join(root, a), join(root, b)] as const)
+    const t0 = performance.now()
+    for (const [a, b] of refused) {
+      expect(() => f.renameSync(a, b)).toThrow(expect.objectContaining({ code: 'EPERM' }))
+      await expect(f.promises.rename(a, b)).rejects.toMatchObject({ code: 'EPERM' })
+    }
+    expect(performance.now() - t0).toBeLessThan(HELD_WAITS_MS.reduce((x, y) => x + y, 0))
+    f.chmodSync(join(root, 'locked'), 0o644)
+  })
 
   /*
    * #2142: on Windows the child is ended first, by itself (Node's kill: `SIGTERM` in its exit; `taskkill /F` gives code 1

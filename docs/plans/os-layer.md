@@ -318,33 +318,33 @@ before starting at all, so the quick tier's wait would grow by about 40 s to sav
 
 Vitest's `--shard` splits by file count. `tooling/os-tests.ts --shard i/n` splits the selected tests by time instead:
 longest first, each to the lightest shard (`balance`), ties by path, so every shard computes the same split. The times
-are `tooling/test-durations.json`, each test file's seconds on the Windows runner. A file it does not name (a new
-test) weighs the median of those it does, at least one second. Today (three shards since #2167): 222 files in the first,
-1,345 to 1,346 seconds each (two shards had been 2,016 and 2,020; their jobs took 14.4 and 16.5 minutes, median of the 10
-merge batches to 2026-11-10).
+are `tooling/test-durations.json`, each test file's seconds on each OS whose shards split by time: Windows (the unit and
+the remote Node's shards), macOS (`--macos`, the full run) and Linux (`--linux`, `verify`'s shards). One OS's times do
+not stand for another's: a Mac starts processes faster, and a test that skips on Windows (0 s there) took 190 s on the
+Mac. A file weighs its time plus what loading it costs on that OS (`COLLECT_SECS`, measured from the shards' collect,
+prepare and setup totals), which a vitest JSON report does not count: without it the files timed at 0 s all fell in one
+shard (the remote Node's Windows shards ran 379 and 204 files, run 48224388439). A file the times do not name (a new
+test) weighs the median of those they do, at least one second.
 
-**The macOS shards** (#2167) split by vitest's own `--shard`, by count, the full set (`tsx tooling/os-tests.ts --macos`)
-and the quick tier's alike. As one job the macOS tests were the last job of 7 of those 10 batches (19.1 minutes median,
-23.0 at most of 25). A split by time would need the Mac's own times (a Mac starts processes faster, and the tooling tests
-that make temp folders run there only), so a second file and its refresh. Measured on the unsharded job's report of run
-42882362587 (2,115 s of file time), vitest's count split puts 1,085 and 1,030 s in its two shards against 1,058
-and 1,057 by time: the longer shard 2.6% longer. Its order is a hash of each path, so files added or renamed reshuffle it;
-over 10,000 random orders of the same files the longer shard is 10% over half at the median, 24% at p90 and 52% at
-worst, about 15 minutes of a 25 minute limit (each shard ran 9.3 to 9.6 minutes split by time). With three shards the
-count split is 18% over, so a third shard would want the times again.
+**The macOS shards** (#2167) split the full set by the Mac's times (#2697; by count, run 48217136625's shards held 1,024
+and 858 s), the quick tier's small fixed set by vitest's own `--shard`, by count. Two shards, not three: a third makes
+six macOS jobs, one more than the five macOS runners the account gets at once.
 
 **Refreshing the times.** Every Windows shard writes vitest's JSON report next to its usual output and keeps it as the
-artifact `windows-test-times-<shard>` (30 days); so do the remote Node's two Windows shards (`host tests, remote Node`, which
+artifact `windows-test-times-<shard>` (30 days); so do the remote Node's three Windows shards (`host tests, remote Node`, which
 split by this same file), as `windows-test-times-remote-node-<shard>`. The unit shards alone left the files only that job runs
 (94 of 525) at the median, and its shards 6.0 and 9.1 minutes apart; the file now names both jobs' files (`timedTests`), seeded
-for those 92 from the log of run 42082742277. To refresh, from a green run on main:
+for those 92 from the log of run 42082742277. The macOS and Linux shards keep theirs as `macos-test-times-<shard>` and
+`linux-test-times-<shard>`; Linux's were first read from run 48224388439's logs, which print each file's time. To
+refresh, from a green run on main, each report named with its OS:
 
 ```sh
-gh run download <run id> -p 'windows-test-times-*' -D /tmp/times
-pnpm exec tsx tooling/os-tests.ts --refresh-durations /tmp/times/*/vitest-times.json
+gh run download <run id> -p '*-test-times-*' -D /tmp/times
+pnpm exec tsx tooling/os-tests.ts --refresh-durations windows=/tmp/times/windows-test-times-1/vitest-times.json macos=… linux=…
 ```
 
-and commit the file. The file holds exactly the tests this checkout selects and the remote Node's job runs (`timedTests`, `refreshDurations`): the run's time for a
+and commit the file. An OS given no report keeps its times. For each OS the file holds exactly the tests this checkout
+runs there (`timedTests`, `macTests`, `linuxTests`, `refreshDurations`): the run's time for a
 file it timed, the current entry for one it did not, the median for a new one, nothing for a file that is gone, so a
 run from before a split or a delete does not bring the old names back. `.github/workflows/test-durations.yml` does this
 weekly: it takes the reports of the newest green push run of `build.yml` on main that has them (and says how many

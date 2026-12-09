@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { errorMessage } from '@cc/protocol'
 
 /**
  * Says after a run that a dev server died and was started again (playwright.config.ts `globalTeardown`, #651).
@@ -32,6 +33,16 @@ export function readDeaths(file: string): ServerDeath[] {
 }
 
 export default async function reportServerDeaths(): Promise<void> {
+  // The run's builds (playwright.config.ts `E2E_WEB_BUILDS`) go with it. The servers may still be up, and on Windows a file
+  // one has open is not removed: that folder is left in the temporary folder, which is no reason to fail the run
+  const builds = process.env.E2E_WEB_BUILDS
+  if (builds) {
+    try {
+      rmSync(builds, { recursive: true, force: true, maxRetries: 3 })
+    } catch (e) {
+      console.log(`[e2e] left this run's builds in ${builds}: ${errorMessage(e)}`)
+    }
+  }
   const file = process.env.E2E_WEB_SERVER_EVENTS
   if (!file) return
   for (const line of deathLines(readDeaths(file), process.env.GITHUB_ACTIONS === 'true')) console.log(line)

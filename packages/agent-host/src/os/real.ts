@@ -5,7 +5,7 @@ import * as fsp from 'node:fs/promises'
 import { EventEmitter } from 'node:events'
 import type { Readable, Writable } from 'node:stream'
 import { devNull, homedir, tmpdir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { collectAllOrphansWindows, pidAlive, stopTree, stopTreeWindows, stopTreesWindows } from './kill-tree.js'
 import {
   killHandle,
@@ -53,7 +53,7 @@ import {
 } from './rules.js'
 import { abortReason, asOsError, errnoCode } from './errors.js'
 import { copyTreeAsync, copyTreeSync } from './copy.js'
-import { retryHeld, retryHeldSync, type HeldRetry } from './held.js'
+import { retryHeld, retryHeldSync, type CannotClear, type HeldRetry } from './held.js'
 import { runChild } from './run.js'
 
 /**
@@ -73,10 +73,29 @@ const HOLDS = HOST_FAMILY === 'windows'
 /**
  * `op`, tried again while Windows refuses it as held, and once elsewhere: the one place that says on which OS a hold is
  * waited out, for the layer's own calls and for a caller's read of a file a scanner may hold (update-resume.ts).
- * `wait` and `retried` as `retryHeldSync`'s
+ * `wait`, `retried` and `cannotClear` as `retryHeldSync`'s
  */
-export const held = <T>(op: () => T, wait?: (ms: number) => void, retried?: HeldRetry): T => (HOLDS ? retryHeldSync(op, wait, retried) : op())
-const heldAsync = <T>(op: () => Promise<T>): Promise<T> => (HOLDS ? retryHeld(op) : op())
+export const held = <T>(op: () => T, wait?: (ms: number) => void, retried?: HeldRetry, cannotClear?: CannotClear): T =>
+  HOLDS ? retryHeldSync(op, wait, retried, cannotClear) : op()
+const heldAsync = <T>(op: () => Promise<T>, cannotClear?: CannotClear): Promise<T> => (HOLDS ? retryHeld(op, undefined, cannotClear) : op())
+
+/**
+ * Whether a rename Windows refused is one no wait ends: into its own source, onto a folder or onto a read-only file. A
+ * folder onto a file is not one (Windows replaces the file), nor a target that is the source by another name (a change
+ * of case), nor a link moved below itself (the path below it is its target's), and a file it cannot read is taken as held
+ */
+function renameCannotClear(from: string, to: string): boolean {
+  try {
+    const source = fs.lstatSync(from, { bigint: true, throwIfNoEntry: false })
+    const inside = relative(from, to)
+    if (!source?.isSymbolicLink() && inside !== '' && inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)) return true
+    const target = fs.lstatSync(to, { bigint: true, throwIfNoEntry: false })
+    if (!target || target.ino === source?.ino) return false
+    return target.isDirectory() || (target.mode & 0o200n) === 0n
+  } catch {
+    return false
+  }
+}
 
 const NS_PER_MS = 1_000_000n
 
@@ -165,7 +184,7 @@ const promises: OsFilesAsync = {
   appendFile: (p, data, o) => fsp.appendFile(p, data, o),
   mkdir: async (p, o) => void (await fsp.mkdir(p, o)),
   mkdtemp: (prefix) => fsp.mkdtemp(prefix),
-  rename: (a, b) => heldAsync(() => fsp.rename(a, b)),
+  rename: (a, b) => heldAsync(() => fsp.rename(a, b), () => renameCannotClear(a, b)),
   copyFile: (a, b, mode) => fsp.copyFile(a, b, mode),
   cp: (a, b, o?: CopyTreeOptions) => copyTreeAsync(promises, a, b, o, HOST_FAMILY, pathsOf()),
   unlink: (p) => fsp.unlink(p),
@@ -217,7 +236,7 @@ const files: OsFiles = {
   appendFileSync: (p, data, o) => fs.appendFileSync(p, data, o),
   mkdirSync: (p, o) => void fs.mkdirSync(p, o),
   mkdtempSync: (prefix) => fs.mkdtempSync(prefix),
-  renameSync: (a, b) => held(() => fs.renameSync(a, b)),
+  renameSync: (a, b) => held(() => fs.renameSync(a, b), undefined, undefined, () => renameCannotClear(a, b)),
   copyFileSync: (a, b, mode) => fs.copyFileSync(a, b, mode),
   cpSync: (a, b, o) => copyTreeSync(files, a, b, o, HOST_FAMILY, pathsOf()),
   unlinkSync: (p) => fs.unlinkSync(p),

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * Two windows on one machine raise one OS notification for one event (#2168). Every window hears the host's events, and
@@ -16,7 +17,7 @@ type Mock = {
 const PARSER = { address: 'session:mock/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
 
 async function openWindow(page: Page): Promise<void> {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await expect(page.getByTestId('intro')).toBeVisible()
   // Behind another window, where the default switches notify
   await page.evaluate(() => (window as any).__store.getState().setAppFocused(false))

@@ -2181,6 +2181,16 @@ async function removeShippedHost(dir: string) {
 /** How `--detach` starts here: inside WSL with Windows interop it is a WMI-created `wsl.exe`, which these tests run for real (#1716) */
 const HOW = detachHow(process.platform, process.env) as 'setsid' | 'wsl' | 'wmi'
 
+/**
+ * A stop's clock (Date, which runs on) moved past `LOCK_GRACE_MS` once its wait has begun: a stop called right before has
+ * already seen the folder held (its first look runs before it awaits anything), so it has held it past the grace
+ */
+const fakeClock = () => vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true })
+const pastTheGrace = () => vi.setSystemTime(Date.now() + LOCK_GRACE_MS + 1)
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 /*
  * #2150: each process starting a host names its start (`serve-starting/<pid>.json`), and `--stop` waits for it rather than
  * find nothing running and leave the host to come up after the stop. Only a record its live writer still holds counts, and
@@ -2230,9 +2240,12 @@ describe('a --stop during a start (#2150)', () => {
     markStarting(d)
     const holder = sleeper()
     writeFileSync(join(d, 'host.lock'), JSON.stringify({ pid: holder, started: processStartTime(holder), at: Date.now(), by: 'app' }))
+    fakeClock()
     const t0 = Date.now()
-    // Before: it waited the whole budget for the start, and stopped nothing
-    expect((await stopNow(d, { budgetMs: 60_000 })).stop).not.toHaveProperty('starting')
+    const stopping = stopNow(d, { budgetMs: 60_000 })
+    pastTheGrace()
+    // Not the whole budget's wait for the start, stopping nothing
+    expect((await stopping).stop).not.toHaveProperty('starting')
     expect(Date.now() - t0).toBeLessThan(LOCK_GRACE_MS + 10_000)
   }, 40_000 * SLOW)
 
@@ -2245,8 +2258,11 @@ describe('a --stop during a start (#2150)', () => {
     // Written about 2 s before the process was created: where creation times can be read, the real `isWriter` answers false (this
     // pid is a stranger's, not the writer of that record), so a start that cannot see the writer waits out its whole budget
     writeFileSync(join(d, 'host.lock'), JSON.stringify({ pid: holder, started: null, at: Date.now() - 2000, by: 'app' }))
+    fakeClock()
     const t0 = Date.now()
-    expect((await stopNow(d, { budgetMs: 60_000, writer: (h) => ((h as { pid: number }).pid === holder ? null : true) })).stop).not.toHaveProperty('starting')
+    const stopping = stopNow(d, { budgetMs: 60_000, writer: (h) => ((h as { pid: number }).pid === holder ? null : true) })
+    pastTheGrace()
+    expect((await stopping).stop).not.toHaveProperty('starting')
     expect(Date.now() - t0).toBeLessThan(LOCK_GRACE_MS + 10_000)
   }, 40_000 * SLOW)
 
@@ -2540,14 +2556,41 @@ describe('a host that works on its store before it answers (#2334)', () => {
       return JSON.parse(lines.join('')) as { stop: Record<string, unknown> }
     }
     let ended = false
+    fakeClock()
+    // Each look of the wait asks whether the start's process lives; the stop says when it waits for the work
+    const looks = vi.spyOn(process, 'kill')
+    const said = vi.spyOn(process.stderr, 'write')
+    const looked = () => looks.mock.calls.filter(([p, s]) => p === pid && s === 0).length
     const hubStop = stop({ CENTRALU_STOP_BY: 'hub', CENTRALU_STOP_FOR: 'update' }).then((r) => ((ended = true), r))
-    // Before: past LOCK_GRACE_MS the start counted as one that hung, and the host was ended in its copy
-    await new Promise((r) => setTimeout(r, LOCK_GRACE_MS + 3_000))
+    try {
+      // The grace runs from the stop's first look at the folder held
+      await vi.waitFor(() => expect(looked()).toBeGreaterThan(0), { timeout: 10_000 * SLOW })
+      pastTheGrace()
+      // Past the grace the stop waits for the work, not for the start that hung: it says so, then looks again and again
+      await vi.waitFor(() => expect(said.mock.calls.some(([t]) => String(t).includes('waiting for it to finish before it is stopped'))).toBe(true), { timeout: 10_000 * SLOW })
+      // Past the 30 s a host has to listen once its work is done (serve-handover.mjs WORK_TO_LISTEN_MS): a stop that left
+      // the wait on the work early would end the host now
+      vi.setSystemTime(Date.now() + 35_000)
+      const before = looked()
+      await vi.waitFor(() => expect(looked()).toBeGreaterThan(before + 2), { timeout: 10_000 * SLOW })
+      // No signal yet, read off the stop's own calls: the host dies a moment after one, so a stop that sent it may
+      // still find the host alive here
+      expect(looks.mock.calls.filter(([, s]) => s !== 0)).toEqual([])
+    } finally {
+      looks.mockRestore()
+      said.mockRestore()
+    }
     expect(ended).toBe(false)
     expect(isAlive(pid)).toBe(true)
-    // Its work done, it is stopped as any host that does not answer is (this stand-in never listens)
+    // Its work done, it is stopped as any host that does not answer is (this stand-in never listens), once the time a host
+    // has to listen after its work has passed: the clock only ever moves on, so the records written on it stay in its past
     clearStarting(d)
     holdWith(d, pid, null)
+    while (!ended) {
+      await new Promise((r) => setTimeout(r, 200))
+      vi.setSystemTime(Date.now() + 5_000)
+    }
+    vi.useRealTimers()
     expect((await hubStop).stop).toMatchObject({ ok: true, wasRunning: true })
 
     const other = tempDir()

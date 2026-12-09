@@ -7,6 +7,10 @@ import { scaffoldApp } from './app-template.test-helpers.js'
 import { until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
+import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
+
+// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
+useWarmProcessTable()
 
 /**
  * Reflecting changes (M4 C-4) — when the app folder changes, this restarts once, **when the building

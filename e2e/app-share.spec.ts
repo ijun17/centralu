@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * Sharing (M4 E) — real UI on a mock platform. Secret fields, an older host's imported app not turned on,
@@ -60,7 +61,7 @@ test.describe('secret fields (E)', () => {
   const VALUE = 'sk-live-e2e-0123456789'
 
   test('a missing secret is counted in the pinned view\'s header, and entering it in the panel makes it "Set" — the entered value never stays anywhere on screen', async ({ page }) => {
-    await page.goto('/?mock=1')
+    await openMock(page)
     await setApps(page, [
       app('keys', null, { name: 'Keys', secrets: [{ name: 'API_KEY', set: false }, { name: 'OTHER_TOKEN', set: true }] }),
       app('plain', null, { name: 'Plain' }),
@@ -109,7 +110,7 @@ test.describe('secret fields (E)', () => {
   })
 
   test('the app row in settings also counts missing secrets, and expanding it shows the same fields — a host refusal is shown verbatim', async ({ page }) => {
-    await page.goto('/?mock=1')
+    await openMock(page)
     await setApps(page, [app('keys', null, { name: 'Keys', secrets: [{ name: 'API_KEY', set: false }] })])
     await page.getByTestId('open-settings').click()
     await page.getByTestId('settings-tab-apps').click()
@@ -139,7 +140,7 @@ test.describe('secret fields (E)', () => {
 
   // #944: the saved secrets file cannot be read, and the panel says which file and why, with Save held and saying why
   test('a saved secrets file that cannot be read is named in the panel with the reason, and Save stays off saying why', async ({ page }) => {
-    await page.goto('/?mock=1')
+    await openMock(page)
     const reason = 'Centralu may not read it (EACCES)'
     await setApps(page, [app('keys', null, { name: 'Keys', secrets: [{ name: 'API_KEY', set: false }], secretsUnreadable: { movedTo: null, at: 1, reason } })])
     const pinned = page.getByTestId('pinned-app-_user/keys')
@@ -159,7 +160,7 @@ test.describe('secret fields (E)', () => {
 
 test.describe('an app an earlier build imported (E-3)', () => {
   test("an older host's app not turned on yet shows its status and the host's reason, with no way to review it here", async ({ page }) => {
-    await page.goto('/?mock=1')
+    await openMock(page)
     const reason = 'This app was imported and is not enabled yet. Review what it runs, then enable it'
     await setApps(page, [
       app('notes', null, { name: 'Notes', status: 'unconfirmed', error: reason, imported: { source: '/tmp/notes.zip', at: 1, confirmedAt: null } } as Partial<AppInfo>),
@@ -181,7 +182,7 @@ test.describe('versions (E-1)', () => {
   const snap = (id: string, at: number, reason: string, current = false) => ({ id, at, files: 4, bytes: 2048, reason, current })
 
   test('user-folder app: saved versions show, and "Restore previous version" reverts at once to the version right before the current one, with Undo', async ({ page }) => {
-    await page.goto('/?mock=1')
+    await openMock(page)
     await page.evaluate(
       (v) => (window as any).__mock.appVersions.set('_user/notes', v),
       { kind: 'snapshots', snapshots: [snap('s3', 3_000_000, 'started', true), snap('s2', 2_000_000, 'started'), snap('s1', 1_000_000, 'imported')] },
@@ -219,7 +220,7 @@ test.describe('versions (E-1)', () => {
   })
 
   test('project app: since git is the versioning, only the commits that touched that app show, read-only, with no restore button', async ({ page }) => {
-    await page.goto('/?mock=1')
+    await openMock(page)
     await page.evaluate(() => ((window as any).__mock.nextPickedDirectory = '/tmp/alpha'))
     await page.getByTestId('add-project').click()
     const pid = await page.evaluate(() => (Object.values((window as any).__store.getState().projects) as { id: string }[])[0]!.id)
@@ -250,7 +251,7 @@ test.describe('versions (E-1)', () => {
   // Pressing Undo or Dismiss removes the element under the pointer or the focus, which never says it left: the toast after it must still go by itself
   test.describe('a toast goes by itself after Undo or Dismiss took the previous one away', () => {
     async function restoredPrevious(page: Page) {
-      await page.goto('/?mock=1')
+      await openMock(page)
       await page.evaluate(
         (v) => (window as any).__mock.appVersions.set('_user/notes', v),
         { kind: 'snapshots', snapshots: [snap('s2', 2_000_000, 'started', true), snap('s1', 1_000_000, 'started')] },

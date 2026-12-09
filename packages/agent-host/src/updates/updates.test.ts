@@ -1312,8 +1312,8 @@ describe('the hub updating its linked machines (hubUpdatesMachines)', () => {
     expect(hubUpdatesMachines({ ...on, current: '0.0.0-dev' })).toBe(false)
     expect(hubUpdatesMachines({ ...on, autoApply: false })).toBe(false)
     expect(hubUpdatesMachines({ ...on, draining: true })).toBe(false)
-    const host = readFileSync(new URL('./host-runtime.ts', import.meta.url), 'utf8')
-    expect(host).toContain('machinesFollow: () => hubUpdatesMachines({ build, current: APP_VERSION, autoApply: autoApply.read(), draining: deps.drain.draining }),')
+    // The host's own reading of it is held by host-runtime.test.ts. The link's is read as text: assembly.ts is reached only
+    // by a host started whole, whose source build never updates a machine (#1501), so no start can show the line at work
     const assembly = readFileSync(new URL('../assembly.ts', import.meta.url), 'utf8')
     expect(assembly).toContain('autoUpdate: () => hostUpdates.machinesFollow(),')
   })

@@ -2,6 +2,7 @@ import { expect, test, type FrameLocator, type Page } from '@playwright/test'
 import { fixtureViewHtml, startFixtureHost, type FixtureHost } from './fixtures/app-views.js'
 import { expectOutOfSight } from './fixtures/project-screen.js'
 import { startSession } from './fixtures/new-session.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * Where external apps show up in the UI (M4 A-8, B-2, B-4, B-6, B-7) — real UI on a mock platform.
@@ -70,7 +71,7 @@ async function openAppsSettings(page: Page) {
 }
 
 test('the settings app list: every app shows in one list, and status and reason follow the broadcast', async ({ page }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   const pid = await addProject(page, '/tmp/alpha')
   // With no apps yet, the list says so instead of standing empty
   await openAppsSettings(page)
@@ -111,7 +112,7 @@ test('the settings app list: every app shows in one list, and status and reason 
 const trustCalls = (page: Page) => page.evaluate(() => (window as any).__mock.trustCalls as { projectId: string; trusted: boolean }[])
 
 test('registering a project asks to trust it once — "Later" sends nothing, and it can be toggled from the project menu afterward', async ({ page }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   const pid = await addProject(page, '/tmp/alpha')
   const ask = page.getByTestId('trust-ask-alpha')
   await expect(ask).toBeVisible()
@@ -150,7 +151,7 @@ test('registering a project asks to trust it once — "Later" sends nothing, and
 })
 
 test("an app from an untrusted project shows with a reason, and can be trusted right there, through the card listing its project's apps", async ({ page }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   const pid = await addProject(page, '/tmp/alpha')
   await page.getByTestId('trust-ask-no-alpha').click()
   await setApps(page, [app('notes', pid, { trusted: false, status: 'untrusted' })])
@@ -172,7 +173,7 @@ test("an app from an untrusted project shows with a reason, and can be trusted r
 })
 
 test('a user-folder app is removed from the list after asking once — cancelling sends nothing, and a project app has no remove option', async ({ page }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   const pid = await addProject(page, '/tmp/alpha')
   // An approved MCP server becomes a screenless user-folder app (A-7)
   await setApps(page, [app('notes', pid), app('github-mcp', null, { name: 'github-mcp', home: null, description: 'Approved MCP server' })])
@@ -231,7 +232,7 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
         runId: `run-${instanceId}`,
       }
     })
-    await page.goto('/?mock=1')
+    await openMock(page)
     await page.evaluate(() => {
       const w = window as any
       w.__mock.viewFrameProvider = (a: string, i: string, o: unknown) => w.__viewFrame(a, i, o)

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { openSessionDialog, startSession, trustProjects } from './new-session.js'
+import { openMock } from './mock-page.js'
 
 /**
  * Meets the M1 Phase 5 completion criteria. Drives the UI with the mock platform (?mock).
@@ -12,36 +13,19 @@ import { openSessionDialog, startSession, trustProjects } from './new-session.js
  * none in an untrusted project (#2643). `trusted: false` leaves them as a new folder is, for a case about that.
  */
 export async function setup(page: Page, opts: { projects?: string[]; trusted?: boolean } = {}) {
-  await page.goto('/?mock=1')
-  // On first run the intro screen comes first (#63) — pick one tool card for the Assistant to run
+  await openMock(page)
+  // On first run the intro screen comes first (#63). Its card and the folder pickers are control-first-run.spec.ts's
+  // subject (and add-project's in the specs that click it); here they are setup, so what they leave is made through the
+  // store's own actions, the ones their buttons call: the Assistant's tool chosen, then each folder added as a project
   await expect(page.getByTestId('intro')).toBeVisible()
-  await page.getByTestId('intro-card-claude').click()
-  // Clicking the card leads to the Assistant screen (empty conversation + suggested questions)
+  await page.evaluate(async (paths: string[]) => {
+    const st: { completeIntro(tool: string): Promise<void>; addProject(path: string): Promise<unknown> } = (window as any).__store.getState()
+    await st.completeIntro('claude')
+    for (const path of paths) await st.addProject(path)
+  }, opts.projects ?? [])
+  // The Assistant screen (empty conversation + suggested questions), with every project in the sidebar
   await expect(page.getByTestId('assistant-suggestions')).toBeVisible()
-  for (const [i, path] of (opts.projects ?? []).entries()) {
-    if (i === 0) {
-      /*
-        Register the first project as the **escape hatch** from the empty assistant screen
-        (#63 — do not force a conversation). With zero projects there is no + button in the sidebar.
-      */
-      await page.evaluate((p: string) => {
-        ;(window as any).__mock.nextPickedDirectory = p
-      }, path)
-      await page.getByTestId('assistant-pick-folder').click()
-      // The first registration leads straight into creating a session — here only the project is
-      // needed, so close it
-      await page.getByTestId('new-session-dialog').waitFor()
-      await page.keyboard.press('Escape')
-    } else {
-      // Folder selection is a single native picker across the whole app (the path-typing dialog is
-      // gone)
-      await page.evaluate((p: string) => {
-        ;(window as any).__mock.nextPickedDirectory = p
-      }, path)
-      await page.getByTestId('add-project').click()
-    }
-    await expect(page.getByTestId(`project-${path.split('/').pop()}`)).toBeVisible()
-  }
+  for (const path of opts.projects ?? []) await expect(page.getByTestId(`project-${path.split('/').pop()}`)).toBeVisible()
   // Through the store, as the project menu's Trust does, so the window knows it too: no session starts otherwise (#2643)
   if (opts.trusted !== false) await trustProjects(page)
 }

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup as firstRun } from './fixtures/control.js'
 import { setup, newSession } from './fixtures/panel.js'
+import { openMock } from './fixtures/mock-page.js'
 
 /**
  * The right-hand panel and the grid around it: the usage donuts, one per tool. Moved out of
@@ -61,7 +62,7 @@ test('usage gets one donut per tool — the screen never guesses which tool is m
  * uses, so the two places on screen never give different answers to "can this tool be used."
  */
 test('a tool that is not logged in gets an signed-out donut, not a usage one (#59)', async ({ page }) => {
-  await page.goto('/?mock=1')
+  await openMock(page)
   await page.evaluate(() => {
     const m = (window as never as { __mock: any }).__mock
     const as = (name: string, s: object) => ({ ...m.detected.find((t: any) => t.name === name), ...s })
