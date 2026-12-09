@@ -597,10 +597,11 @@ jobs:
       - if: ${{ !cancelled() }}
         run: pnpm typecheck
 
-  # The unit tests on Windows, the rest of the job above, in three shards split by each test file's measured time
+  # The unit tests on Windows, the rest of the job above, in four shards split by each test file's measured time
   # (tooling/test-durations.json, docs/plans/os-layer.md §6.4). In the quick tier. Two from #1035; three from #2167: over the
   # 10 merge batches to 2026-11-10 the two took 14.4 and 16.5 minutes (medians), next only to `macos tests`, and the second
-  # was the last job of 2 of the 10.
+  # was the last job of 2 of the 10. Four from #2697: the three took 478 to 621 s in run 48252076270, one of them the last
+  # job but one, and a shard runs its vitest at the runner's full four cores, so only more shards make it shorter.
   #
   # Only the tests that touch the OS (#1599, docs/plans/os-layer.md): those that reach the OS layer, a file still on
   # tooling/os-allowlist.txt or anything else in the shipped code that imports an OS module or asks which OS this is,
@@ -615,8 +616,8 @@ jobs:
       fail-fast: false
       matrix:
         # `shards` is one value, the count `--shard` divides by; `shard` has to list 1 to it.
-        shards: [3]
-        shard: [1, 2, 3]
+        shards: [4]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -777,7 +778,9 @@ jobs:
           CC_TEST_FILES: ${{ runner.temp }}/os-tests.txt
           # tooling/styles.test.ts compares the app's JS with main's in the verify job, and fails in CI unless told where
           CC_BUNDLE_COMPARED_BY: verify
-        run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-times.json"
+        # A worker per core: vitest leaves one of the runner's three cores idle by default. Three took the step from 494-535 s
+        # to 396-398 s (#2697, run 48252076270).
+        run: pnpm exec vitest run --maxWorkers=3 --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-times.json"
 
       # The time each file took, for choosing what the quick tier runs; also when a test failed
       - name: Say which test files took longest
@@ -1234,12 +1237,12 @@ jobs:
   # the two systems the installer serves. The version comes from the pin itself, so moving the pin
   # (scripts/node-pin.mjs --set) moves this job with it; tooling/node-pin.test.ts holds the two together.
   #
-  # Windows in two shards (2026-11-06). The 524 test files took 13.2 to 17.9 minutes of `pnpm test` there, and 18.3 to 18.6
+  # Windows in shards (2026-11-06). The 524 test files took 13.2 to 17.9 minutes of `pnpm test` there, and 18.3 to 18.6
   # (the job's limit, 20, with its 1.5 to 2 minutes of setup) in 18 of the 34 runs of main from 2026-11-04 02:31 to 2026-11-05 14:19: a job
   # at its limit is cancelled, and the queue read that as "cancelled, with no failed job" and reran a whole hour of runners. Split by
   # each file's measured time as `windows-tests-unit` is (`tooling/os-tests.ts --remote-node --shard`, tooling/test-durations.json; a
-  # file with no time weighs the median), so each shard takes about half. Linux, which runs the whole set in one job, is the
-  # other row.
+  # file with no time weighs the median), so each shard takes an even share. Two, and three from #2697: the two took 574 and
+  # 642 s in run 48252076270, the last job of the run. Linux, which runs the whole set in one job, is the other row.
   host-tests-remote-node:
     name: host tests, remote Node (${{ matrix.label }})
     needs: changes
@@ -1254,14 +1257,18 @@ jobs:
             runner: ubuntu-24.04
             shard: 1
             shards: 1
-          - label: windows-2022 1/2
+          - label: windows-2022 1/3
             runner: windows-2022
             shard: 1
-            shards: 2
-          - label: windows-2022 2/2
+            shards: 3
+          - label: windows-2022 2/3
             runner: windows-2022
             shard: 2
-            shards: 2
+            shards: 3
+          - label: windows-2022 3/3
+            runner: windows-2022
+            shard: 3
+            shards: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1294,7 +1301,7 @@ jobs:
           echo "node $have (pinned ${{ steps.pin.outputs.node }})"
           [ "$have" = "${{ steps.pin.outputs.node }}" ] || { echo "::error::the tests would run on Node $have, not the pinned ${{ steps.pin.outputs.node }}"; exit 1; }
 
-      # A sharded row's half of them (vitest.config.ts `CC_TEST_FILES`); an unsharded row runs them all
+      # A sharded row's share of them (vitest.config.ts `CC_TEST_FILES`); an unsharded row runs them all
       - name: Pick this shard's tests
         if: matrix.shards > 1
         shell: bash
@@ -1330,7 +1337,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        label: [ubuntu-24.04, windows-2022 1/2, windows-2022 2/2]
+        label: [ubuntu-24.04, windows-2022 1/3, windows-2022 2/3, windows-2022 3/3]
     steps:
       - run: echo "Nothing these tests run changed (.github/scripts/ci-changes.mjs)"
 

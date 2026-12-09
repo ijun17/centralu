@@ -1282,16 +1282,18 @@ describe('every Linux job that installs system packages does it through the apt-
 })
 
 // 2026-11-05: `host tests, remote Node (windows-2022)` ran 18+ minutes of its 20, and was cancelled at the limit in 18 of the 34 runs of main
-// from 2026-11-04 02:31 to 2026-11-05 14:19 (13.2 to 18.6 minutes of tests in the others). Two shards, balanced by each file's time.
-describe('the host tests on the remote Node, on Windows, run in two shards (2026-11-06)', () => {
+// from 2026-11-04 02:31 to 2026-11-05 14:19 (13.2 to 18.6 minutes of tests in the others). Shards balanced by each file's time:
+// two, and three since #2697, when the two were the last job of the run.
+describe('the host tests on the remote Node, on Windows, run in shards (2026-11-06)', () => {
   const remote = fullWorkflow.jobs['host-tests-remote-node']!
   const rows = (remote.strategy!.matrix.include as { label: string; runner: string; shard: number; shards: number }[]) ?? []
 
-  it('runs Linux whole and Windows in two halves, each named as the board reads a check', () => {
+  it('runs Linux whole and Windows in three shares, each named as the board reads a check', () => {
     expect(rows.map((r) => [r.label, r.runner, r.shard, r.shards])).toEqual([
       ['ubuntu-24.04', 'ubuntu-24.04', 1, 1],
-      ['windows-2022 1/2', 'windows-2022', 1, 2],
-      ['windows-2022 2/2', 'windows-2022', 2, 2],
+      ['windows-2022 1/3', 'windows-2022', 1, 3],
+      ['windows-2022 2/3', 'windows-2022', 2, 3],
+      ['windows-2022 3/3', 'windows-2022', 3, 3],
     ])
     expect(remote.name).toBe('host tests, remote Node (${{ matrix.label }})')
     // A run the file filter skips reports the same names, or its checks would be missing from the required set
@@ -1299,7 +1301,7 @@ describe('the host tests on the remote Node, on Windows, run in two shards (2026
     expect(skipped.name).toBe(remote.name)
     expect(skipped.strategy!.matrix.label).toEqual(rows.map((r) => r.label))
     const names = (workflowCheckNames(readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')).names as string[]).filter((n) => n.startsWith('host tests, remote Node'))
-    expect([...new Set(names)].sort()).toEqual(['host tests, remote Node (ubuntu-24.04)', 'host tests, remote Node (windows-2022 1/2)', 'host tests, remote Node (windows-2022 2/2)'])
+    expect([...new Set(names)].sort()).toEqual(['host tests, remote Node (ubuntu-24.04)', 'host tests, remote Node (windows-2022 1/3)', 'host tests, remote Node (windows-2022 2/3)', 'host tests, remote Node (windows-2022 3/3)'])
   })
 
   it("picks a shard's tests with os-tests.ts, and runs the whole set when not sharded", () => {
@@ -1326,8 +1328,12 @@ describe('the host tests on the remote Node, on Windows, run in two shards (2026
     expect(keep.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}/)
     expect(keep.with).toMatchObject({ name: 'windows-test-times-remote-node-${{ matrix.shard }}', path: '${{ runner.temp }}/vitest-times.json' })
     // The weekly job downloads them, without needing them (a run from before had none), and hands every report to the refresh
-    const weekly = parseDocument(readFileSync(new URL('../.github/workflows/test-durations.yml', import.meta.url), 'utf8')).toJS() as { jobs: Record<string, { steps: { name?: string; run?: string }[] }> }
+    const weekly = parseDocument(readFileSync(new URL('../.github/workflows/test-durations.yml', import.meta.url), 'utf8')).toJS() as { jobs: Record<string, { steps: { name?: string; run?: string; env?: Record<string, string> }[] }> }
     const run = weekly.jobs.refresh!.steps.map((s) => s.run ?? '').join('\n')
+    // Every Windows row's report, by the matrix's own shard numbers
+    const listed = weekly.jobs.refresh!.steps.flatMap((s) => (s.env?.REMOTE_NODE_SHARDS === undefined ? [] : [String(s.env.REMOTE_NODE_SHARDS)]))
+    expect(listed).toEqual([rows.filter((r) => r.shards > 1).map((r) => r.shard).join(' ')])
+    expect(run).toContain('for shard in $REMOTE_NODE_SHARDS; do')
     expect(run).toContain('windows-test-times-remote-node-$shard')
     expect(run).toMatch(/windows-test-times-remote-node-\$shard" -D [^\n]*\|\| echo "::notice::/)
     expect(run).toContain('"$RUNNER_TEMP"/times/remote-node-*')

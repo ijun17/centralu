@@ -60,7 +60,7 @@ describe('which checks a workflow requires', () => {
     // verifier's two rows (#440), the keeper's Linux job (#350) and the host's tests on the remote's pinned Node
     // (remote-hub.md §10.9), and the e2e suite's WebKit and Chromium shards with the report that merges them, and the
     // job that says which of them a commit needs (their stand-ins report the same names), and the Windows unit
-    // tests' shards beside `windows tests` (#1035; three since #2167), and the fail fast that cancels a manual run after verify (#1222), and the host's tests on macOS (#1704; two shards since #2167), and verify's test shards (#2153)
+    // tests' shards beside `windows tests` (#1035; four since #2697), the remote Node's three Windows shards (#2697), and the fail fast that cancels a manual run after verify (#1222), and the host's tests on macOS (#1704; two shards since #2167), and verify's test shards (#2153)
     expect([...w.names].sort()).toEqual([
       'changes',
       'content verify (macos-15)',
@@ -90,8 +90,9 @@ describe('which checks a workflow requires', () => {
       'fail fast',
       'full tier',
       'host tests, remote Node (ubuntu-24.04)',
-      'host tests, remote Node (windows-2022 1/2)',
-      'host tests, remote Node (windows-2022 2/2)',
+      'host tests, remote Node (windows-2022 1/3)',
+      'host tests, remote Node (windows-2022 2/3)',
+      'host tests, remote Node (windows-2022 3/3)',
       'keeper e2e',
       'keeper e2e (linux)',
       'linux-arm64',
@@ -105,9 +106,10 @@ describe('which checks a workflow requires', () => {
       'verify (vitest 2/3)',
       'verify (vitest 3/3)',
       'windows tests',
-      'windows tests (vitest 1/3)',
-      'windows tests (vitest 2/3)',
-      'windows tests (vitest 3/3)',
+      'windows tests (vitest 1/4)',
+      'windows tests (vitest 2/4)',
+      'windows tests (vitest 3/4)',
+      'windows tests (vitest 4/4)',
       'windows-x64',
     ])
     expect(w.unresolved).toEqual([])
