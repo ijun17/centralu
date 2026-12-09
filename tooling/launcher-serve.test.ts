@@ -2566,13 +2566,17 @@ describe('a host that works on its store before it answers (#2334)', () => {
     const before = looked()
     await vi.waitFor(() => expect(looked()).toBeGreaterThan(before + 2), { timeout: 10_000 * SLOW })
     looks.mockRestore()
-    // The rest on the real clock: past the grace now, the wait goes on by its other rules
-    vi.useRealTimers()
     expect(ended).toBe(false)
     expect(isAlive(pid)).toBe(true)
-    // Its work done, it is stopped as any host that does not answer is (this stand-in never listens)
+    // Its work done, it is stopped as any host that does not answer is (this stand-in never listens), once the time a host
+    // has to listen after its work has passed: the clock only ever moves on, so the records written on it stay in its past
     clearStarting(d)
     holdWith(d, pid, null)
+    while (!ended) {
+      await new Promise((r) => setTimeout(r, 200))
+      vi.setSystemTime(Date.now() + 5_000)
+    }
+    vi.useRealTimers()
     expect((await hubStop).stop).toMatchObject({ ok: true, wasRunning: true })
 
     const other = tempDir()
