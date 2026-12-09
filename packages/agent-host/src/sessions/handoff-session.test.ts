@@ -65,13 +65,14 @@ let root: string
 let mgr: TestHost
 let claude: Adapter
 let codex: Adapter
+let adapters: Map<ToolName, AgentAdapter>
 
 beforeEach(() => {
   store = new Store()
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-handoff-session-')))
   claude = new Adapter('claude')
   codex = new Adapter('codex')
-  const adapters = new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]])
+  adapters = new Map<ToolName, AgentAdapter>([['claude', claude], ['codex', codex]])
   mgr = testHost(store, adapters, (_e: NormalizedEvent) => {}, undefined, {
     worktreeRoot: join(root, 'worktrees'),
   })
@@ -140,6 +141,18 @@ describe('handoff_session (#694)', () => {
     // The original stays, told where its work went
     expect(info(target)).toBeTruthy()
     expect(JSON.stringify(store.messages.loadMessages(target, 20))).toContain(`handed this session off to a fresh codex session [${heir.id}]`)
+  })
+
+  it('hands off a session whose tool this build no longer runs, from its record, to the default tool when none is named', async () => {
+    const { target, orch } = await world('auto')
+    // Its tool gone from this build, as a removed adapter leaves its sessions
+    adapters.delete('claude')
+    const r = await handoff(orch, { sessionId: target })
+    expect(r.isError).toBeFalsy()
+    const heir = named('Long run').find((s) => s.id !== target)!
+    expect(heir).toMatchObject({ tool: 'codex' })
+    const path = /`([^`]+\.md)`/.exec(codex.handles.get(heir.id)!.sent[0]!)![1]!
+    expect(readFileSync(path, 'utf8')).toContain('Parser half done')
   })
 
   it("moves the original's live children to the successor, which the note lists (#693)", async () => {

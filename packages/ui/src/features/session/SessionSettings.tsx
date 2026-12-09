@@ -13,6 +13,7 @@ import {
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { useStore } from '../../store/store.js'
+import { useToolMeta } from '../../store/selectors.js'
 
 /*
  * The settings menu below the composer (FR-7): one button with the values, not four selects a grid pane cannot fit. The
@@ -142,7 +143,7 @@ export function SessionSettings({
   const { models, reason } = useModels(tool, live, machine)
   const caps = useCapabilities(tool, machine)
   const verbosities = caps?.verbosities ?? NO_LEVELS
-  const toolLabel = useStore((s) => s.tools.find((t) => t.name === tool)?.label ?? tool)
+  const toolLabel = useToolMeta(tool).label
   const [open, setOpen] = useState(false)
   // Read when the menu opens and again when the setting or the model changes. A linked machine answers for itself
   const compact = useLoad(

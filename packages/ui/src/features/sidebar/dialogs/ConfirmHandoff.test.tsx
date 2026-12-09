@@ -46,6 +46,14 @@ describe('the handoff dialog defaults (#1477)', () => {
     expect(html.match(/text-danger/g)).toHaveLength(1)
   })
 
+  it('picks a tool this build runs for a session whose own tool it does not, as for a dead session', () => {
+    const picked = (html: string) => /<[^>]*aria-checked="true"[^>]*data-testid="handoff-tool-([^"]+)"|data-testid="handoff-tool-([^"]+)"[^>]*aria-checked="true"/.exec(html)
+    const of = (html: string) => { const m = picked(html); return m?.[1] ?? m?.[2] }
+    expect(of(render({ tool: 'gone' }))).toBe('claude')
+    expect(of(render({ tool: 'claude' }))).toBe('claude')
+    expect(of(render({ tool: 'claude', dead: true }))).toBe('codex')
+  })
+
   it('starts on for a dead session too, with the note from the record', () => {
     const html = render({ dead: true })
     expect(archiveBox(html)).toContain('checked')

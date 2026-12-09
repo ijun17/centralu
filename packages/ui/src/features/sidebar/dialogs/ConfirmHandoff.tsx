@@ -32,12 +32,13 @@ export function ConfirmHandoff({
 }) {
   /*
    * Defaults. Archive on (#1477): a kept original still runs, a background task's end wakes it for a turn that rewrites
-   * its expired cache, its apps stay attached (#1638), and two sessions claim one piece of work. A dead session hands to
-   * the other tool (#78). Only initial values: one choice never silently changes another.
+   * its expired cache, its apps stay attached (#1638), and two sessions claim one piece of work. A dead session, or one
+   * whose tool this build does not run, hands to another tool (#78). Only initial values: one choice never silently changes another.
    */
   const tools = useTools()
   const otherTool = tools.find((t) => t.name !== tool)?.name ?? tool
-  const [heirTool, setHeirTool] = useState<ToolName>(dead ? otherTool : tool)
+  const runs = tools.some((t) => t.name === tool)
+  const [heirTool, setHeirTool] = useState<ToolName>(dead || !runs ? otherTool : tool)
   const [deleteOld, setDeleteOld] = useState(true)
   const toolLabel = useToolMeta(tool).label
   return (

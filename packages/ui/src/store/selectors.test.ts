@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@cc/core'
 import { projectLabelOf } from './names.js'
 import { computeInbox } from './inbox.js'
-import { sessionFolderOf } from './selectors.js'
+import { sessionFolderOf, toolMeta } from './selectors.js'
 import { evidenceProjectOf, openProjectOf } from './screens.js'
 
 describe('openProjectOf (#1416)', () => {
@@ -88,5 +88,13 @@ describe('computeInbox: a question', () => {
   it('leaves an error as an error, and an approval without a question unmarked', () => {
     expect(list(q('error'))).toMatchObject([{ state: 'error' }])
     expect(list(q('waiting_approval', { pendingQuestions: [] }))[0]!.asking).toBe(false)
+  })
+})
+
+describe("a session's tool on screen", () => {
+  const claude = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'npm i', login: 'claude login' }
+  it('is the host\'s descriptor for a tool it runs, and the stored id with the mark ? for one it does not', () => {
+    expect(toolMeta([claude], 'claude')).toBe(claude)
+    expect(toolMeta([claude], 'gone')).toEqual({ name: 'gone', label: 'gone', mark: '?', install: '', login: '' })
   })
 })

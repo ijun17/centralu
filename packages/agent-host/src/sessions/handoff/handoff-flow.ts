@@ -18,6 +18,8 @@ export type HandoffFlowHost = {
   askHost: ChangeAsker['askHost']
   /** Why this tool cannot start a session here (unknown, not installed, signed out), or null */
   toolProblem(tool: string): Promise<string | null>
+  /** The successor's tool when the caller names none (`ToolRegistry.heirTool`) */
+  heirTool(target: SessionInfo): ToolName
   /** `HostCardsHost.presetAsks`, by the caller's own preset (#603); one let through is logged only when `log` is given */
   presetAsks(sessionId: string, action: PresetAction, risky: boolean, log?: string): boolean
   sessionOf(sessionId: string): SessionInfo
@@ -127,7 +129,7 @@ export class HandoffFlow {
     opts: { tool?: ToolName; instructions?: string },
     signal?: AbortSignal,
   ): Promise<HandoffResult> {
-    const tool = opts.tool ?? target.tool
+    const tool = opts.tool ?? this.host.heirTool(target)
     const instructions = opts.instructions?.trim() || undefined
     const refused = this.assistantRefusal(callerId, target)
     if (refused) return loggedHandoffRefusal(callerId, target.id, refused)

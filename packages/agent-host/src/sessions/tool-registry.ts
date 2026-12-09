@@ -60,6 +60,11 @@ export class ToolRegistry {
     return this.firstTool(this.host.store.settings.assistantTool())
   }
 
+  /** A session's own tool while this build runs it, else its scope's default: the successor of a handoff that names none */
+  heirTool(m: { tool: ToolName; projectId: string | null }): ToolName {
+    return this.host.adapters.has(m.tool) ? m.tool : (this.defaultToolFor(m.projectId) ?? m.tool)
+  }
+
   /**
    * Why `tool` cannot run a session that demands this (`launchRefusal`), or null: the one rule, for every path that puts
    * a tool on a session (`tool-fit.ts`). A tool this host does not run is `toolProblem`'s to say

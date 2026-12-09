@@ -3,6 +3,7 @@ import { runsOlderCli } from '@cc/protocol/client'
 import type { SessionSummary } from '@cc/core'
 import { Button } from '../../components/Button.jsx'
 import { useStore } from '../../store/store.js'
+import { useToolMeta } from '../../store/selectors.js'
 
 /**
  * "Claude Code 2.1.290 installed — this session runs 2.1.282" (#297).
@@ -27,7 +28,7 @@ export function AgentVersionNotice({ session }: { session: SessionSummary }) {
   const versions = useStore((s) => (machine ? s.machineAgentVersions[machine] : s.agentVersions) ?? null)
   const installed = versions?.installed[session.tool] ?? null
   const autoApply = versions?.autoApply ?? false
-  const label = useStore((s) => s.tools.find((t) => t.name === session.tool)?.label ?? session.tool)
+  const label = useToolMeta(session.tool).label
   const apply = useStore((s) => s.applyAgentVersions)
   const check = useStore((s) => s.checkMachineAgentVersions)
   const known = versions !== null

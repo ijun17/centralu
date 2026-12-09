@@ -17,22 +17,16 @@ export function useTools(): ToolStatus[] {
 }
 
 /**
- * Falls back to the bare identifier: a stored session can name a tool this build has no adapter for
+ * Falls back to the bare identifier and the mark `?`: a stored session can name a tool this build has no adapter for
  * (removed, or from a newer build), and throwing would crash the sidebar.
  */
+export function toolMeta(tools: readonly ToolDescriptor[], tool: ToolName): ToolDescriptor {
+  return tools.find((t) => t.name === tool) ?? { name: tool, label: tool, mark: '?', install: '', login: '' }
+}
+
 export function useToolMeta(tool: ToolName): ToolDescriptor {
   const tools = useStore((s) => s.tools)
-  return useMemo(
-    () =>
-      tools.find((t) => t.name === tool) ?? {
-        name: tool,
-        label: tool,
-        mark: tool.slice(0, 1).toUpperCase(),
-        install: '',
-        login: '',
-      },
-    [tools, tool],
-  )
+  return useMemo(() => toolMeta(tools, tool), [tools, tool])
 }
 
 export function useInbox(now: number): InboxItem[] {
