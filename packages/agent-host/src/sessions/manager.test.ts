@@ -723,10 +723,11 @@ describe("deleting the tool's own original too (deleteExternal)", () => {
     expect(store.messages.loadMessages(s.id, 10)).toBeDefined() // The conversation is unchanged too.
   })
 
-  it('says so when the adapter does not support it — quietly deleting only our side would be half a delete', async () => {
+  it('archives it, its file kept, when the adapter has no delete for it: the dialog never offered it (decision 43)', async () => {
     const { m, s } = await setupWith(new FakeAdapter())
-    await expect(m.archive.trash.trashSession(s.id, false, true)).rejects.toThrow(/does not support/)
-    expect(m.table.listSessions().some((x) => x.id === s.id)).toBe(true)
+    await m.archive.trash.trashSession(s.id, false, true)
+    expect(m.table.listSessions().some((x) => x.id === s.id)).toBe(false)
+    expect(store.trash.trashedSession(s.id)?.record.removeExternal).toBe(false)
   })
 
   it('a conversation pulled back from Past conversations meanwhile is not deleted with the archived copy', async () => {
