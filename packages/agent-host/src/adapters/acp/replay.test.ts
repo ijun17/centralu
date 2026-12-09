@@ -316,7 +316,8 @@ for (const dir of readdirSync(RECORDINGS)) {
       })
     }
 
-    for (const name of ['centralu-mail', 'centralu-agents'].filter((n) => names.includes(n))) {
+    // Grok takes Centralu's text as its system prompt and its recording is of today's tools: checked on its own below
+    for (const name of ['centralu-mail', 'centralu-agents'].filter((n) => names.includes(n) && !dir.startsWith('grok-'))) {
       it(`${name}: the adapter hands the agent Centralu’s bridge as an MCP server, and each call the agent makes through it is a card of its own`, async () => {
         const { events, sent } = await replay(dir, name)
         const created = sent.find((f) => f.method === 'session/new') as { params: { mcpServers: { name: string; env: { name: string; value: string }[] }[] } }
@@ -334,6 +335,20 @@ for (const dir of readdirSync(RECORDINGS)) {
         const results = of(events, 'tool_result')
         expect(results.map((r) => r.ok)).toEqual(calls.map(() => true))
         expect(results[0]!.output).toContain(name === 'centralu-mail' ? 'Docs worker' : 'naming question')
+        expect(of(events, 'turn_complete')).toHaveLength(1)
+      })
+    }
+
+    if (dir.startsWith('grok-') && names.includes('centralu-mail')) {
+      it("centralu-mail: Centralu's text rides in the session's system prompt, and Grok's calls to Centralu's tools are answered without a card", async () => {
+        const { events, sent } = await replay(dir, 'centralu-mail')
+        const created = sent.find((f) => f.method === 'session/new') as { params: { mcpServers: { name: string }[]; _meta?: { rules?: string } } }
+        expect(created.params.mcpServers.map((m) => m.name)).toEqual(['centralu'])
+        expect(created.params._meta?.rules).toBe(SHARED_PROMPT)
+        const [prompt] = sent.filter((f) => f.method === 'session/prompt') as { params: { prompt: { text?: string }[] } }[]
+        expect(prompt!.params.prompt.map((p) => p.text)).not.toContain(SHARED_PROMPT)
+        // It asked about each of the three calls (the recording holds three requests); each was answered as Centralu's own
+        expect(of(events, 'approval_request')).toEqual([])
         expect(of(events, 'turn_complete')).toHaveLength(1)
       })
     }

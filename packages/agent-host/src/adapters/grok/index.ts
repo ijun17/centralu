@@ -1,16 +1,14 @@
 import type { AdapterCapabilities, ToolDescriptor } from '@cc/protocol'
-import { z } from 'zod'
 import { AcpAdapter } from '../acp/adapter.js'
 import { offeredModels } from '../acp/models.js'
 import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
-import type { ToolCallFields } from '../acp/wire.js'
 import { agentTextOf } from '../contract/agent-text.js'
-import { CENTRALU_MCP_NAME } from '../contract/tool-contract.js'
 import { readsRepoFiles, type AgentProcess, type AgentSpawnSpec, type DetectResult } from '../contract.js'
 import { dataRoot } from '../../data-dir.js'
 import type { Os } from '../../os/port.js'
 import { realOs } from '../../os/real.js'
 import { GROK_ACP_ARGS, grokSignedIn, installedGrok } from './install.js'
+import { grokCentraluTool, readGrokCall } from './shape.js'
 import { GROK_SURFACE } from './surface.js'
 
 /**
@@ -36,16 +34,6 @@ const DESCRIPTOR: ToolDescriptor = {
   mark: 'G',
   install: 'curl -fsSL https://x.ai/cli/install.sh | bash (Windows: irm https://x.ai/cli/install.ps1 | iex)',
   login: 'grok login',
-}
-
-/** Grok calls an MCP tool through its own `use_tool` (measured on 1.0.106: asked as kind `other`, title `centralu__mail`) */
-const UseTool = z.looseObject({ variant: z.literal('UseTool'), tool_name: z.string() })
-
-/** Which of Centralu's own tools a call is, by the server and tool Grok names in `use_tool`, or null */
-export function grokCentraluTool(call: ToolCallFields): string | null {
-  const used = UseTool.safeParse(call.rawInput)
-  const prefix = `${CENTRALU_MCP_NAME}__`
-  return used.success && used.data.tool_name.startsWith(prefix) ? used.data.tool_name.slice(prefix.length) || null : null
 }
 
 /** `grok --version` starts a 190 MB program, and pickers ask on every open: one answer is reused this long */
@@ -84,6 +72,7 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
     installedVersion: version,
     centraluToolOf: grokCentraluTool,
     shape: {
+      readCall: readGrokCall,
       supportsModelOption: true,
       onConfigOptions: (options) => void offered.onConfigOptions(options),
       sessionMeta: (opts) => {
