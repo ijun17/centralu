@@ -403,7 +403,7 @@ export function balance(tests: readonly string[], durations: Durations, shards: 
 /** A test's path in the repository, from the absolute path a runner reported: from its first top folder of tests */
 function repoPathOf(name: string): string {
   const p = name.replace(/\\/g, '/')
-  const at = ['/packages/', '/tooling/'].map((d) => p.indexOf(d)).filter((i) => i >= 0)
+  const at = ['/packages/', '/tooling/', '/apps/'].map((d) => p.indexOf(d)).filter((i) => i >= 0)
   return at.length > 0 ? p.slice(Math.min(...at) + 1) : p
 }
 
