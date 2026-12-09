@@ -387,12 +387,15 @@ describe.runIf(process.platform === 'win32')('CommandRunner — the whole tree o
     try {
       const r = await runTree()
       const shell = pids[0]!
+      // The grace's and node-pty's timers are set by the stop: the clock runs, and is then moved past both
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
       r.svc.stop(dir, r.command)
       expect(await settle(() => pids.filter(alive), (left) => left.length === 0, 15_000)).toEqual([])
       expect(await settle(r.ended, (x) => x, 10_000)).toBe(true)
-      await new Promise((done) => setTimeout(done, 7_000))
+      await vi.advanceTimersByTimeAsync(7_000)
       expect({ forks: fork.mock.calls.map((c) => String(c[0])), lateKills: kills.filter((pid) => pid === shell) }).toEqual({ forks: [], lateKills: [] })
     } finally {
+      vi.useRealTimers()
       fork.mockRestore()
       kill.mockRestore()
     }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -201,7 +201,20 @@ describe('a step whose input the remote does not confirm', () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'cc-stdin-'))
   })
-  afterEach(() => removeTree(dir))
+  afterEach(async () => {
+    vi.useRealTimers()
+    await removeTree(dir)
+  })
+
+  /**
+   * Fakes the clock from here on (it still runs), so a run's waits, set at its spawn, are run out once its stand-in has
+   * counted the run, however long that stand-in's own Node start takes
+   */
+  const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+  async function runOutOnceStarted(runs: () => number, ms: number) {
+    await vi.waitFor(() => expect(runs()).toBe(1), { timeout: 20_000 * SLOW })
+    await vi.advanceTimersByTimeAsync(ms)
+  }
 
   /**
    * A stand-in ssh: counts its runs in a file, and for run N does what `plan[N-1]` says: nothing (`none`); say that PowerShell runs
@@ -236,12 +249,11 @@ else {
 
   it('fails when PowerShell never says it runs, naming that, and does not send the step again', async () => {
     const { ssh, runs } = fakeSsh(['none', 'none'])
-    // The ready wait starts at the spawn, so it must outlast the stand-in's own Node start under a loaded machine:
-    // at 400 ms, a full `pnpm verify` saw the wait end before the stand-in had counted its run (runs() was 0)
     const t = tunnel(ssh)
-    const at = Date.now()
-    await expect(t.exec(framed())).rejects.toThrow(/win-pc did not start this step's PowerShell within \d+ (?:milliseconds?|seconds?)/)
-    expect(Date.now() - at).toBeLessThan(20_000 * SLOW)
+    fakeClock()
+    const failed = expect(t.exec(framed())).rejects.toThrow(/win-pc did not start this step's PowerShell within \d+ (?:milliseconds?|seconds?)/)
+    await runOutOnceStarted(runs, 3_000 * SLOW)
+    await failed
     expect(runs()).toBe(1)
     await t.close()
   }, 60_000 * SLOW)
@@ -296,9 +308,12 @@ else {
   it('waits for nothing from a command that has no script on stdin', async () => {
     const { ssh, runs } = fakeSsh(['none'])
     const t = new SshTunnel({ target: 'win-pc', ssh, env: process.env, stdinReadyMs: 100 * SLOW, stdinAckMs: 100 * SLOW, execTimeoutMs: 600_000 })
-    // The stand-in ssh never answers; the run ends at the step's own limit, here short
+    // The stand-in ssh never answers; the run ends at the step's own limit
     const quick = new SshTunnel({ target: 'win-pc', ssh, env: process.env, execTimeoutMs: 1_500 * SLOW })
-    await expect(quick.exec('true')).rejects.toThrow(/did not finish within/)
+    fakeClock()
+    const failed = expect(quick.exec('true')).rejects.toThrow(/did not finish within/)
+    await runOutOnceStarted(runs, 1_500 * SLOW)
+    await failed
     expect(runs()).toBe(1)
     await quick.close()
     await t.close()

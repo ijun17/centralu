@@ -64,6 +64,9 @@ describe("git's messages untranslated, text still UTF-8 (#982)", () => {
   })
 })
 
+// A fixed bound, not SLOW-scaled (15 s on Windows for nothing). The program has to speak before it fires, which a cold node can need seconds for under load; each test's own limit stays scaled.
+const BOUND = 5_000
+
 /*
  * #982: on a timeout `execFile` ended git alone. A hook's child (a test run, a type check) kept running, held git's
  * output so the call did not settle until it ended, and on Windows kept the folder busy (EBUSY on a later remove).
@@ -98,7 +101,7 @@ describe('a git that runs past its time ends with what it started (#982)', () =>
     chmodSync(hook, 0o755)
 
     const started = Date.now()
-    const outcome = runGit(repo, ['commit', '--allow-empty', '-m', 'x'], { allowRepoPrograms: true, timeout: 5_000 * SLOW }).then(
+    const outcome = runGit(repo, ['commit', '--allow-empty', '-m', 'x'], { allowRepoPrograms: true, timeout: BOUND }).then(
       () => 'committed',
       (e: unknown) => (execFailure(e).timedOut ? 'timed out' : `failed: ${errorMessage(e)}`),
     )
@@ -117,9 +120,6 @@ describe('a git that runs past its time ends with what it started (#982)', () =>
  * remote repository" and exits 128). Here the program git runs says it before the bound fires, and again when it is
  * signalled, and exits non-zero on the signal where the OS lets it: on every OS the failure is the bound's.
  */
-// A fixed bound, not SLOW-scaled (15 s on Windows for nothing). The program has to speak before it fires, which a cold node can need seconds for under load; each test's own limit stays scaled.
-const BOUND = 5_000
-
 describe('a git that runs past its time reports the bound, not its own words (#1842)', () => {
   let root: string
 
