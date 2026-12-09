@@ -16,6 +16,19 @@ import type { SessionsModules } from '../other-modules.js'
 /** The refusal when the person asked for a tool's conversation file to go and the tool cannot delete it: at archive time and at purge */
 export const cannotDeleteConversation = (tool: string) => rpcError(`${tool} does not support deleting its conversation file`)
 
+/**
+ * What deletes the conversation file of a session of `tool`, at archive time and at purge: its adapter's delete; a tool that
+ * cannot delete it is refused. Null for a tool this build does not run: nothing here knows that tool's files, so the session
+ * goes and the file stays, never a refusal (#2711)
+ */
+export function conversationRemover(adapters: SessionPurgeHost['adapters'], tool: string): ((externalId: string, cwd: string) => Promise<void>) | null {
+  const adapter = adapters.get(tool)
+  if (!adapter) return null
+  const remove = adapter.deleteExternalConversation?.bind(adapter)
+  if (!remove) throw cannotDeleteConversation(tool)
+  return remove
+}
+
 /** What deleting for good reaches of the sessions, part of `SessionTrashHost` */
 export type SessionPurgeHost = {
   readonly adapters: Map<string, AgentAdapter>
@@ -67,12 +80,11 @@ export class SessionPurge {
           (x) => x.tool === s.tool && (x.externalId === externalId || x.importedFrom === externalId),
         )
         if (!held) {
-          const adapter = this.host.adapters.get(s.tool)
-          if (!adapter?.deleteExternalConversation) {
-            throw cannotDeleteConversation(s.tool)
+          const remove = conversationRemover(this.host.adapters, s.tool)
+          if (remove) {
+            if (!cwd) throw rpcError('The folder this conversation ran in is unknown')
+            await remove(externalId, cwd)
           }
-          if (!cwd) throw rpcError('The folder this conversation ran in is unknown')
-          await adapter.deleteExternalConversation(externalId, cwd)
         }
       }
       if (record.removeWorktree && s.worktree && record.projectPath) {

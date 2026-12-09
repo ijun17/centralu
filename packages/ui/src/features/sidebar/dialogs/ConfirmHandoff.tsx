@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ToolName } from '@cc/protocol/client'
-import { useToolMeta, useTools } from '../../../store/selectors.js'
+import { useDeletesConversationFile, useRunsTool, useToolMeta, useTools } from '../../../store/selectors.js'
 import { Modal } from '../../../components/Modal.jsx'
 import { Badge } from '../../../components/Badge.jsx'
 import { Button } from '../../../components/Button.jsx'
@@ -37,9 +37,12 @@ export function ConfirmHandoff({
    */
   const tools = useTools()
   const otherTool = tools.find((t) => t.name !== tool)?.name ?? tool
-  const runs = tools.some((t) => t.name === tool)
+  const runs = useRunsTool(tool)
   const [heirTool, setHeirTool] = useState<ToolName>(dead || !runs ? otherTool : tool)
+  // The pick, while it is a tool this build runs (the list may come after the dialog opened); none: nothing to hand off to
+  const picked = tools.find((t) => t.name === heirTool)?.name ?? tools.find((t) => t.name !== tool)?.name ?? null
   const [deleteOld, setDeleteOld] = useState(true)
+  const deletesFile = useDeletesConversationFile(tool)
   const toolLabel = useToolMeta(tool).label
   return (
     <Modal onClose={onCancel} testId="confirm-handoff">
@@ -62,7 +65,7 @@ export function ConfirmHandoff({
         <Segmented
           label="Hand off to"
           layout="wrap"
-          value={heirTool}
+          value={picked ?? heirTool}
           onChange={setHeirTool}
           className="mt-1"
           options={tools.map((t) => ({
@@ -77,9 +80,15 @@ export function ConfirmHandoff({
             className="mt-3 rounded-md border border-line bg-surface-raised px-2.5 py-2 text-xs leading-body text-ink"
             data-testid="handoff-warning"
           >
-            When the new session is ready, this session is archived — and{' '}
-            <span className="text-danger">deleting it for good there deletes the {toolLabel} conversation file
-            too</span>. Until then, Settings → Archive reads it.
+            {deletesFile ? (
+              <>
+                When the new session is ready, this session is archived — and{' '}
+                <span className="text-danger">deleting it for good there deletes the {toolLabel} conversation file
+                too</span>. Until then, Settings → Archive reads it.
+              </>
+            ) : (
+              'When the new session is ready, this session is archived. Until it is deleted for good there, Settings → Archive reads it.'
+            )}
             {(working || backgroundTasks > 0) && (
               <span className="mt-1 block text-ink-signal" data-testid="handoff-stops-note">
                 {working ? 'It is working now: the note holds what is stored so far, and archiving ends its turn' : 'Archiving stops it'}
@@ -111,7 +120,8 @@ export function ConfirmHandoff({
           </button>
           <Button
             variant="primary"
-            onClick={() => onConfirm(heirTool, deleteOld)}
+            disabled={!picked}
+            onClick={() => picked && onConfirm(picked, deleteOld)}
             data-testid="confirm-handoff-yes"
           >
             Hand off

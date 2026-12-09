@@ -13,7 +13,7 @@ import {
   type ToolName,
 } from '@cc/protocol'
 import type { SessionHandle } from '../../adapters/contract.js'
-import { cannotDeleteConversation, SessionPurge, type SessionPurgeHost } from './session-purge.js'
+import { conversationRemover, SessionPurge, type SessionPurgeHost } from './session-purge.js'
 import { attachmentBytes } from '../../dev-services/attachments.js'
 import { rpcError, Starred } from '../../kernel/rpc-error.js'
 import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.js'
@@ -235,9 +235,7 @@ export class SessionTrash {
      * that fails later.
      */
     const externalId = m.externalId ?? m.importedFrom
-    if (removeExternal && externalId && !this.host.adapters.get(m.tool)?.deleteExternalConversation) {
-      throw cannotDeleteConversation(m.tool)
-    }
+    const external = removeExternal && !!externalId && conversationRemover(this.host.adapters, m.tool) !== null
     /*
      * If a wake is in progress, it is withdrawn and this waits for it to finish (#163): without the wait, a wake would place a
      * handle on the deleted session and rewrite the row, the deleted session would come back on the next startup, and if the
@@ -298,7 +296,7 @@ export class SessionTrash {
       projectId: m.projectId,
       projectName: project?.name ?? null,
       projectPath: project?.path ?? null,
-      removeExternal: removeExternal && !!externalId,
+      removeExternal: external,
       removeWorktree: removeWorktree && !!m.worktree,
     })
     // Tears down this session's inline app views (M4 B-1) — releases whatever app it was holding onto

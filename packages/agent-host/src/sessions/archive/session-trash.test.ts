@@ -123,7 +123,7 @@ describe('purging a session for good', () => {
     rmSync(data, { recursive: true, force: true })
   })
 
-  type Opts = { removeExternal?: boolean; externalId?: string | null; held?: boolean; worktree?: boolean; adapter?: boolean }
+  type Opts = { removeExternal?: boolean; externalId?: string | null; held?: boolean; worktree?: boolean; adapter?: boolean | 'gone' }
   function setup(id: string, o: Opts = {}) {
     const calls: string[] = []
     const deleteExternalConversation = vi.fn(async () => {})
@@ -138,7 +138,7 @@ describe('purging a session for good', () => {
       // No recovery snapshots here: the worktree module's own stage of a missing folder, which removes nothing
       stageWorktreeRecoveryRemoval: async () => ({ commit: async () => {}, abort: async () => {} }),
       meta: new Map<string, SessionInfo>(o.held ? [['other', { tool: 'claude', externalId: 'ext-1' } as SessionInfo]] : []),
-      adapters: new Map<string, AgentAdapter>([['claude', (o.adapter === false ? {} : { deleteExternalConversation }) as unknown as AgentAdapter]]),
+      adapters: new Map<string, AgentAdapter>(o.adapter === 'gone' ? [] : [['claude', (o.adapter === false ? {} : { deleteExternalConversation }) as unknown as AgentAdapter]]),
       restartPolicy: { forgetBackground: (i: string) => calls.push(`forgetBackground:${i}`) },
       sweepOrphanHandoffNotes: async () => {},
       store: {
@@ -190,6 +190,14 @@ describe('purging a session for good', () => {
     const { trash, calls } = setup(id, { removeExternal: true, adapter: false })
     await expect(trash.purgeSession(id)).rejects.toThrow('claude does not support deleting its conversation file')
     expect(calls).not.toContain('rows')
+  })
+
+  it('goes, its file left where that tool keeps it, when this build no longer runs the tool (archived with the file to go before)', async () => {
+    const id = randomUUID()
+    const { trash, calls, deleteExternalConversation } = setup(id, { removeExternal: true, adapter: 'gone' })
+    await expect(trash.purgeSession(id)).resolves.toBeUndefined()
+    expect(calls).toContain('rows')
+    expect(deleteExternalConversation).not.toHaveBeenCalled()
   })
 
   it('is not an error when the worktree it was to remove is already gone', async () => {

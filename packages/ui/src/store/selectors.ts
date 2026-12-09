@@ -24,6 +24,16 @@ export function toolMeta(tools: readonly ToolDescriptor[], tool: ToolName): Tool
   return tools.find((t) => t.name === tool) ?? { name: tool, label: tool, mark: '?', install: '', login: '' }
 }
 
+/** Whether this build runs `tool`: a stored session may name one it does not (`toolMeta`'s `?`) */
+export function useRunsTool(tool: ToolName): boolean {
+  return useStore((s) => s.tools.some((t) => t.name === tool))
+}
+
+/** Whether archiving can delete `tool`'s conversation file when deleted for good: the host does it for a tool it runs (`conversationRemover`) */
+export function useDeletesConversationFile(tool: ToolName): boolean {
+  return useRunsTool(tool)
+}
+
 export function useToolMeta(tool: ToolName): ToolDescriptor {
   const tools = useStore((s) => s.tools)
   return useMemo(() => toolMeta(tools, tool), [tools, tool])

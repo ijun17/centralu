@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ToolName } from '@cc/protocol/client'
 import { usePlatform } from '../../../app/PlatformProvider.jsx'
-import { useToolMeta } from '../../../store/selectors.js'
+import { useDeletesConversationFile, useToolMeta } from '../../../store/selectors.js'
 import { Modal } from '../../../components/Modal.jsx'
 import { Button } from '../../../components/Button.jsx'
 import { formatChangedCount } from '../../../app/format.js'
@@ -36,7 +36,10 @@ export function ConfirmDelete({
    * Both choices apply when it is deleted for good from Settings → Archive (#204). The tool's file defaults to deleted:
    * the person means to clean up. Off, the notice in the same spot says it stays; the two are never shown together.
    */
-  const [deleteExternal, setDeleteExternal] = useState(true)
+  const [fileChosen, setDeleteExternal] = useState(true)
+  // A file the host cannot delete is neither offered nor promised (a tool this build does not run)
+  const deletesFile = useDeletesConversationFile(tool)
+  const deleteExternal = deletesFile && fileChosen
 
   // Asked as the dialog opens: only the filesystem knows if it is dirty. Until (or unless) the host answers, nothing is said
   const wt = useLoad(() => platform.agents.worktreeStatus(sessionId), [platform, sessionId]).data ?? null
@@ -98,7 +101,7 @@ export function ConfirmDelete({
           Chat history and attachments stay in Centralu’s session archive, out of the sidebar, search and the agents’ reach.{' '}
           <span className="text-ink">Settings → Archive</span> reads it or deletes it for good.
         </p>
-        {deleteExternal ? (
+        {deletesFile && (deleteExternal ? (
           <p
             className="mt-1 rounded-md border border-danger bg-danger-bg px-2 py-1.5 text-xs leading-body text-ink"
             data-testid="delete-external-warning"
@@ -112,8 +115,8 @@ export function ConfirmDelete({
             The conversation stays in {toolLabel} — you can pull it back from{' '}
             <span className="text-ink">+ → Past conversations</span>.
           </p>
-        )}
-        <label
+        ))}
+        {deletesFile && <label
           className={`mt-2 flex cursor-pointer items-start gap-2 text-xs ${
             deleteExternal ? 'text-danger' : 'text-ink-muted hover:text-ink'
           }`}
@@ -126,7 +129,7 @@ export function ConfirmDelete({
             onChange={(e) => setDeleteExternal(e.target.checked)}
           />
           <span>Delete the {toolLabel} conversation file too, when deleted for good</span>
-        </label>
+        </label>}
 
         {/*
           Kept by default: hours of an agent's work may sit there, so deleting it is opted into after reading the loss

@@ -155,6 +155,28 @@ describe('handoff_session (#694)', () => {
     expect(readFileSync(path, 'utf8')).toContain('Parser half done')
   })
 
+  describe('a session whose tool this build no longer runs, with a conversation file that tool kept', () => {
+    async function gone() {
+      const { target } = await world('auto')
+      expect(info(target).externalId).toBe(`ext-${target}`)
+      adapters.delete('claude')
+      return target
+    }
+
+    it('is handed off from the window and archived after: the file stays where that tool keeps it, nothing refuses', async () => {
+      const target = await gone()
+      const heir = await mgr.handoffs.handoffFlow.forWindow(target, { tool: 'codex', deleteOld: true }, true)
+      expect(heir).toMatchObject({ tool: 'codex', name: 'Long run' })
+      expect(store.trash.trashedSession(target)?.record.removeExternal).toBe(false)
+    })
+
+    it('is archived when its file was asked to go too, the file kept', async () => {
+      const target = await gone()
+      await mgr.archive.trash.trashSession(target, false, true)
+      expect(store.trash.trashedSession(target)?.record.removeExternal).toBe(false)
+    })
+  })
+
   it("moves the original's live children to the successor, which the note lists (#693)", async () => {
     const { target, orch } = await world('auto')
     const started = await mgr.children.start(target, { task: 'Write the lexer' })

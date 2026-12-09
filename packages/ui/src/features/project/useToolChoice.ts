@@ -3,7 +3,7 @@ import { launchRefusal, type AdapterCapabilities, type LaunchDemands, type ToolN
 import type { MachineRef } from '@cc/platform/ports'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useLoad } from '../../app/useLoad.js'
-import { useToolMeta } from '../../store/selectors.js'
+import { toolMeta, useToolMeta } from '../../store/selectors.js'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
 
 /**
@@ -71,6 +71,6 @@ export function useRefusals(tools: readonly ToolStatus[] | null, demands: Launch
   ).data
   return (t) => {
     const c = caps?.get(t)
-    return c && demands ? launchRefusal(c, tools?.find((x) => x.name === t)?.label ?? t, demands) : null
+    return c && demands ? launchRefusal(c, toolMeta(tools ?? [], t).label, demands) : null
   }
 }

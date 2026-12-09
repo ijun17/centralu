@@ -7,7 +7,7 @@ import type { AppState } from '../../../store/store.js'
  * The handoff dialog as it first opens (#1477). renderToStaticMarkup draws the initial state, which is what the defaults
  * are: `useStore` reads a seeded state (as in SessionListRow.test.tsx) and the modal's portal is replaced by its children.
  */
-const tools = [
+let tools = [
   { name: 'claude', label: 'Claude Code', mark: 'C', install: '' },
   { name: 'codex', label: 'Codex', mark: 'X', install: '' },
 ]
@@ -52,6 +52,23 @@ describe('the handoff dialog defaults (#1477)', () => {
     expect(of(render({ tool: 'gone' }))).toBe('claude')
     expect(of(render({ tool: 'claude' }))).toBe('claude')
     expect(of(render({ tool: 'claude', dead: true }))).toBe('codex')
+  })
+
+  it('drops the clause about the conversation file for a tool this build does not run, which nothing here can delete', () => {
+    const html = render({ tool: 'gone' })
+    expect(html).toContain('this session is archived. Until it is deleted for good there, Settings → Archive reads it.')
+    expect(html).not.toContain('conversation file')
+    expect(html).not.toContain('text-danger')
+  })
+
+  it('offers no Hand off while no tool this build runs is listed', () => {
+    const listed = tools
+    tools = []
+    try {
+      expect(/<button[^>]*data-testid="confirm-handoff-yes"[^>]*>/.exec(render({ tool: 'gone' }))![0]).toContain('disabled')
+    } finally {
+      tools = listed
+    }
   })
 
   it('starts on for a dead session too, with the note from the record', () => {
