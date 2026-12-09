@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { defineConfig } from '@playwright/test'
+import { defineConfig, type PlaywrightTestConfig } from '@playwright/test'
 import { e2eEngine, e2eReplayPart } from './engine.js'
 import { MAIN_URL, REUSE_ENV } from '../tooling/dev-server-checkout.js'
 
@@ -82,6 +82,77 @@ process.env.E2E_WEB_SERVER_EVENTS ??= join(tmpdir(), `centralu-e2e-web-server-${
 const replayPart = e2eReplayPart()
 const leftOut = ENGINE === 'webkit' ? [WEBKIT_TWIN] : ENGINE === 'chromium' ? [WEBKIT_TWIN, WEBKIT_ONLY] : []
 
+const projects = [
+  { name: 'replay', testMatch: REPLAY_SPEC, testIgnore: leftOut, use: { baseURL: REPLAY_URL }, workers: 1 },
+  { name: 'app', testIgnore: [STARTUP_SPEC, RECOVERY_SPEC, LINKED_SPEC, REPLAY_SPEC, ...leftOut] },
+  { name: 'startup', testMatch: STARTUP_SPEC, use: { baseURL: STARTUP_URL } },
+  // One worker: the relay port (5178) is baked into this project's UI build, so two of its
+  // tests at once would collide on it (`--repeat-each 5` failed 4 of 5 with EADDRINUSE).
+  { name: 'recovery', testMatch: RECOVERY_SPEC, use: { baseURL: RECOVERY_URL }, workers: 1 },
+  { name: 'linked', testMatch: LINKED_SPEC, testIgnore: leftOut, use: { baseURL: LINKED_URL }, workers: 1 },
+].filter((p) => (replayPart === 'only' ? p.name === 'replay' : replayPart === 'skip' ? p.name !== 'replay' : true))
+
+/** Each dev server, by the project whose `baseURL` it serves */
+type WebServer = Exclude<NonNullable<PlaywrightTestConfig['webServer']>, readonly unknown[]>
+const servers: [project: string, server: WebServer][] = [
+  [
+    'app',
+    {
+      command: `${SERVE(MAIN_URL)} pnpm --filter @cc/web exec vite --port ${new URL(MAIN_URL).port} --strictPort`,
+      url: MAIN_URL,
+      // Every checkout's `pnpm dev` listens there too: `pnpm e2e` (tooling/with-e2e-lock.ts) says to reuse it only when it
+      // serves this checkout, outside CI, and refuses any other (#2451). Unset, as for Playwright started by hand: never
+      reuseExistingServer: process.env[REUSE_ENV] === 'true',
+      timeout: 60000,
+    },
+  ],
+  [
+    'startup',
+    {
+      command: `${SERVE(STARTUP_URL)} pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${STARTUP_PORT} --strictPort`,
+      url: STARTUP_URL,
+      // An empty value makes bootstrap treat it as 'absent' — this way even a person who has
+      // exported a token in their shell gets the same test
+      env: { VITE_HOST_TOKEN: '' },
+      reuseExistingServer: false,
+      timeout: 60000,
+    },
+  ],
+  [
+    'recovery',
+    {
+      command: `${SERVE(RECOVERY_URL)} pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${RECOVERY_PORT} --strictPort`,
+      url: RECOVERY_URL,
+      // Must match RECOVERY_TOKEN and RECOVERY_RELAY_PORT in e2e/fixtures/real-host.ts
+      env: { VITE_HOST_TOKEN: 'e2e-recovery-token', VITE_HOST_URL: 'ws://127.0.0.1:5178' },
+      reuseExistingServer: false,
+      timeout: 60000,
+    },
+  ],
+  [
+    'linked',
+    {
+      command: `${SERVE(LINKED_URL)} pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${LINKED_PORT} --strictPort`,
+      url: LINKED_URL,
+      // Must match LINKED_TOKEN and LINKED_RELAY_PORT in e2e/fixtures/linked-hosts.ts
+      env: { VITE_HOST_TOKEN: 'e2e-linked-token', VITE_HOST_URL: 'ws://127.0.0.1:5180' },
+      reuseExistingServer: false,
+      timeout: 60000,
+    },
+  ],
+  [
+    'replay',
+    {
+      command: `${SERVE(REPLAY_URL)} pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${REPLAY_PORT} --strictPort`,
+      url: REPLAY_URL,
+      // Must match REPLAY_TOKEN and REPLAY_RELAY_PORT in e2e/fixtures/replay-host.ts
+      env: { VITE_HOST_TOKEN: 'e2e-replay-token', VITE_HOST_URL: 'ws://127.0.0.1:5182' },
+      reuseExistingServer: false,
+      timeout: 60000,
+    },
+  ],
+]
+
 export default defineConfig({
   // The warm-up must guard mixed runs too: individual twins override the default browser. `pnpm e2e --affected` reads
   // it from Playwright's listing (tooling/e2e-affected.ts), whose projects do not carry their browserName
@@ -106,56 +177,7 @@ export default defineConfig({
   // A dev server that died and was started again is said as a warning, even in a green run (#651)
   globalTeardown: './web-server-report.ts',
   use: { baseURL: MAIN_URL, trace: 'off', browserName: BROWSER },
-  projects: [
-    { name: 'replay', testMatch: REPLAY_SPEC, testIgnore: leftOut, use: { baseURL: REPLAY_URL }, workers: 1 },
-    { name: 'app', testIgnore: [STARTUP_SPEC, RECOVERY_SPEC, LINKED_SPEC, REPLAY_SPEC, ...leftOut] },
-    { name: 'startup', testMatch: STARTUP_SPEC, use: { baseURL: STARTUP_URL } },
-    // One worker: the relay port (5178) is baked into this project's UI build, so two of its
-    // tests at once would collide on it (`--repeat-each 5` failed 4 of 5 with EADDRINUSE).
-    { name: 'recovery', testMatch: RECOVERY_SPEC, use: { baseURL: RECOVERY_URL }, workers: 1 },
-    { name: 'linked', testMatch: LINKED_SPEC, testIgnore: leftOut, use: { baseURL: LINKED_URL }, workers: 1 },
-  ].filter((p) => (replayPart === 'only' ? p.name === 'replay' : replayPart === 'skip' ? p.name !== 'replay' : true)),
-  webServer: [
-    {
-      command: `${SERVE(MAIN_URL)} pnpm --filter @cc/web exec vite --port ${new URL(MAIN_URL).port} --strictPort`,
-      url: MAIN_URL,
-      // Every checkout's `pnpm dev` listens there too: `pnpm e2e` (tooling/with-e2e-lock.ts) says to reuse it only when it
-      // serves this checkout, outside CI, and refuses any other (#2451). Unset, as for Playwright started by hand: never
-      reuseExistingServer: process.env[REUSE_ENV] === 'true',
-      timeout: 60000,
-    },
-    {
-      command: `${SERVE(STARTUP_URL)} pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${STARTUP_PORT} --strictPort`,
-      url: STARTUP_URL,
-      // An empty value makes bootstrap treat it as 'absent' — this way even a person who has
-      // exported a token in their shell gets the same test
-      env: { VITE_HOST_TOKEN: '' },
-      reuseExistingServer: false,
-      timeout: 60000,
-    },
-    {
-      command: `${SERVE(RECOVERY_URL)} pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${RECOVERY_PORT} --strictPort`,
-      url: RECOVERY_URL,
-      // Must match RECOVERY_TOKEN and RECOVERY_RELAY_PORT in e2e/fixtures/real-host.ts
-      env: { VITE_HOST_TOKEN: 'e2e-recovery-token', VITE_HOST_URL: 'ws://127.0.0.1:5178' },
-      reuseExistingServer: false,
-      timeout: 60000,
-    },
-    {
-      command: `${SERVE(LINKED_URL)} pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${LINKED_PORT} --strictPort`,
-      url: LINKED_URL,
-      // Must match LINKED_TOKEN and LINKED_RELAY_PORT in e2e/fixtures/linked-hosts.ts
-      env: { VITE_HOST_TOKEN: 'e2e-linked-token', VITE_HOST_URL: 'ws://127.0.0.1:5180' },
-      reuseExistingServer: false,
-      timeout: 60000,
-    },
-    {
-      command: `${SERVE(REPLAY_URL)} pnpm --filter @cc/web exec vite --host 127.0.0.1 --port ${REPLAY_PORT} --strictPort`,
-      url: REPLAY_URL,
-      // Must match REPLAY_TOKEN and REPLAY_RELAY_PORT in e2e/fixtures/replay-host.ts
-      env: { VITE_HOST_TOKEN: 'e2e-replay-token', VITE_HOST_URL: 'ws://127.0.0.1:5182' },
-      reuseExistingServer: false,
-      timeout: 60000,
-    },
-  ],
+  projects,
+  // Only the servers of the projects this run plays: a CI shard plays the replay and the rest in two runs (E2E_REPLAY, #2697)
+  webServer: servers.filter(([project]) => projects.some((p) => p.name === project)).map(([, server]) => server),
 })

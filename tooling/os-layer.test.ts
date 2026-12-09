@@ -15,7 +15,7 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 import { virtualFileLinter } from './eslint-virtual.test-helpers.js'
 import { g, gitAsT } from './git-fixture.test-helpers.js'
 import { baseCommit, renamesSince } from './lint-allowlist.js'
-import { DURATIONS, balance, droppedPieces, droppedPiecesSince, everyOsTestsIn, splitFilesAt, splitPieces, type SplitFiles, durationsFromReports, formatDurations, osSelector, parseDurations, refreshDurations, refreshDurationsFile, remoteNodeTests, repoFiles, tightened, treeAt, vitestFiles } from './os-tests.js'
+import { COLLECT_SECS, DURATIONS, balance, droppedPieces, droppedPiecesSince, everyOsTestsIn, splitFilesAt, splitPieces, type SplitFiles, durationsFromReports, formatDurations, linuxTests, macTests, osSelector, parseDurations, refreshDurations, refreshDurationsFile, remoteNodeTests, repoFiles, tightened, treeAt, vitestFiles, type TimedOs } from './os-tests.js'
 import { SLOW } from './test-timing.js'
 import * as layer from './os-layer.js'
 
@@ -23,12 +23,13 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const eslint = virtualFileLinter()
 const allowlist = layer.readOsAllowlist(ROOT)
 
-let repoPick: Promise<{ all: string[]; picked: string[] }> | undefined
+let repoPick: Promise<{ all: string[]; picked: string[]; selector: ReturnType<typeof osSelector> }> | undefined
 /** Every test file of the repository and the ones that run on every OS: a whole-repository lint scan, so once per file */
 const pickedOnRepo = () =>
   (repoPick ??= (async () => {
     const all = await vitestFiles()
-    return { all, picked: await osSelector().selectTests(all) }
+    const selector = osSelector()
+    return { all, picked: await selector.selectTests(all), selector }
   })())
 
 async function refused(filePath: string, code: string): Promise<string[]> {
@@ -610,23 +611,38 @@ describe('a listed run (vitest.config.ts `CC_TEST_FILES`)', () => {
   }, 70_000 * SLOW)
 })
 
-describe("the Windows shards, split by each file's measured time", () => {
+describe("the shards, split by each file's measured time", () => {
   it('puts every test in exactly one shard, the longest apart, and the same split on every shard', () => {
     const durations = { 'a.test.ts': 875, 'b.test.ts': 861, 'c.test.ts': 168, 'd.test.ts': 142, 'e.test.ts': 1, 'f.test.ts': 1 }
     const tests = Object.keys(durations)
-    const lists = balance(tests, durations, 2)
+    const lists = balance(tests, durations, 2, 0)
     expect(lists.flat().sort()).toEqual(tests)
     expect(lists.findIndex((l) => l.includes('a.test.ts'))).not.toBe(lists.findIndex((l) => l.includes('b.test.ts')))
     const secs = lists.map((l) => l.reduce((s, t) => s + (durations[t as keyof typeof durations] ?? 0), 0))
     expect(Math.abs((secs[0] ?? 0) - (secs[1] ?? 0))).toBeLessThanOrEqual(30)
-    expect(balance([...tests].reverse(), durations, 2)).toEqual(lists)
+    expect(balance([...tests].reverse(), durations, 2, 0)).toEqual(lists)
   })
 
   it('weighs a file with no measured time as the median one, at least a second', () => {
     const durations = { 'a.test.ts': 10, 'b.test.ts': 2, 'c.test.ts': 2 }
     // new1 and new2 weigh 2 each: a holds 10, the other shard takes b, c and both new files
-    expect(balance(['a.test.ts', 'b.test.ts', 'c.test.ts', 'new1.test.ts', 'new2.test.ts'], durations, 2)).toEqual([['a.test.ts'], ['b.test.ts', 'c.test.ts', 'new1.test.ts', 'new2.test.ts']])
-    expect(balance(['x.test.ts', 'y.test.ts'], {}, 2)).toEqual([['x.test.ts'], ['y.test.ts']])
+    expect(balance(['a.test.ts', 'b.test.ts', 'c.test.ts', 'new1.test.ts', 'new2.test.ts'], durations, 2, 0)).toEqual([['a.test.ts'], ['b.test.ts', 'c.test.ts', 'new1.test.ts', 'new2.test.ts']])
+    expect(balance(['x.test.ts', 'y.test.ts'], {}, 2, 0)).toEqual([['x.test.ts'], ['y.test.ts']])
+  })
+
+  it('weighs a file timed at 0 s by what loading it costs, so those files spread over the shards', () => {
+    // Two long files that tie, then six timed at 0 s: weightless, all six follow the first tie into one shard
+    const durations = { 'a.test.ts': 10, 'b.test.ts': 10, 'z1.test.ts': 0, 'z2.test.ts': 0, 'z3.test.ts': 0, 'z4.test.ts': 0, 'z5.test.ts': 0, 'z6.test.ts': 0 }
+    const tests = Object.keys(durations)
+    expect(balance(tests, durations, 2, 0).map((l) => l.length)).toEqual([7, 1])
+    expect(balance(tests, durations, 2, COLLECT_SECS.windows).map((l) => l.length)).toEqual([4, 4])
+  })
+
+  it("times the macOS full run's tests and Linux's", () => {
+    const all = ['packages/agent-host/src/a.test.ts', 'packages/ui/src/b.test.tsx', 'tooling/styles.test.ts', 'tooling/c.test.ts', 'packages/core/src/d.test.ts']
+    // The macOS full run looks in the host, the protocol, common and tooling/; Linux runs all but the styles test
+    expect(macTests(all)).toEqual(['packages/agent-host/src/a.test.ts', 'tooling/styles.test.ts', 'tooling/c.test.ts'])
+    expect(linuxTests(all)).toEqual(['packages/agent-host/src/a.test.ts', 'packages/ui/src/b.test.tsx', 'tooling/c.test.ts', 'packages/core/src/d.test.ts'])
   })
 
   it("reads each file's time from vitest JSON reports, wherever the runner checked the repository out", () => {
@@ -642,49 +658,63 @@ describe("the Windows shards, split by each file's measured time", () => {
 
   describe('--refresh-durations, on a durations file and reports in a folder', () => {
     const tests = ['tooling/a.test.ts', 'tooling/b.test.ts', 'tooling/c.test.ts', 'tooling/d.test.ts']
+    /** The same tests on every OS, as the refresh is given them */
+    const everyOs = { windows: tests, macos: tests, linux: tests }
     const report = (times: Record<string, number>) => ({ testResults: Object.entries(times).map(([name, secs]) => ({ name: `/w/${name}`, startTime: 0, endTime: secs * 1000 })) })
-    /** A folder with the durations file and one report of the run; the paths of both */
+    /** A folder with the durations file (`current` on every OS) and one report of the run; the paths of both */
     function setup(current: Record<string, number>, run: unknown) {
       const dir = mkdtempSync(join(tmpdir(), 'os-tests-durations-'))
       const file = join(dir, 'test-durations.json')
       const reportFile = join(dir, 'vitest-times.json')
-      writeFileSync(file, formatDurations(current, 'an older run, 2026-01-01'))
+      writeFileSync(file, formatDurations({ windows: current, macos: current, linux: current }, 'an older run, 2026-01-01'))
       writeFileSync(reportFile, JSON.stringify(run))
       return { file, reportFile, text: () => readFileSync(file, 'utf8') }
     }
+    /** The run's report, given as one OS's */
+    const on = (os: TimedOs, reportFile: string) => ({ windows: [], macos: [], linux: [], [os]: [reportFile] })
     const read = (text: string) => parseDurations(text)
 
     it('writes the run over the file for the tests that exist, and keeps or drops the rest (#1983)', () => {
       // The run predates a split (old.test.ts became c and d) and a delete (gone.test.ts)
-      const f = setup({ 'tooling/a.test.ts': 1, 'tooling/b.test.ts': 3, 'tooling/c.test.ts': 5 }, report({ 'tooling/a.test.ts': 9, 'tooling/b.test.ts': 4, 'tooling/old.test.ts': 400, 'tooling/gone.test.ts': 7 }))
-      const said = refreshDurationsFile(f.file, [f.reportFile], tests, new Date('2026-11-05T03:00:00Z'))
-      // a and b from the run, c kept, d new at the median of those (4, 5, 9 -> 5)
-      expect(read(f.text())).toEqual({ 'tooling/a.test.ts': 9, 'tooling/b.test.ts': 4, 'tooling/c.test.ts': 5, 'tooling/d.test.ts': 5 })
+      const current = { 'tooling/a.test.ts': 1, 'tooling/b.test.ts': 3, 'tooling/c.test.ts': 5 }
+      const f = setup(current, report({ 'tooling/a.test.ts': 9, 'tooling/b.test.ts': 4, 'tooling/old.test.ts': 400, 'tooling/gone.test.ts': 7 }))
+      const said = refreshDurationsFile(f.file, on('macos', f.reportFile), everyOs, new Date('2026-11-05T03:00:00Z'))
+      // a and b from the run, c kept, d new at the median of those (4, 5, 9 -> 5); the OSes the run did not time keep theirs, d new at the median (1, 3, 5 -> 3)
+      expect(read(f.text())).toEqual({
+        macos: { 'tooling/a.test.ts': 9, 'tooling/b.test.ts': 4, 'tooling/c.test.ts': 5, 'tooling/d.test.ts': 5 },
+        windows: { ...current, 'tooling/d.test.ts': 3 },
+        linux: { ...current, 'tooling/d.test.ts': 3 },
+      })
       expect(JSON.parse(f.text()).source).toContain('2026-11-05')
-      expect(said).toContain('2 timed by the run, 1 kept, 1 new')
+      expect(said).toContain('macos: 4 files, 2 timed by the run, 1 kept, 1 new')
+      expect(said).toContain('windows: 4 files, 0 timed by the run, 3 kept, 1 new')
     })
 
     it('leaves the file alone when only the date would change, and says so', () => {
       const same = { 'tooling/a.test.ts': 1, 'tooling/b.test.ts': 3, 'tooling/c.test.ts': 5, 'tooling/d.test.ts': 5 }
       const f = setup(same, report({ 'tooling/a.test.ts': 1, 'tooling/b.test.ts': 3, 'tooling/c.test.ts': 5, 'tooling/d.test.ts': 5, 'tooling/gone.test.ts': 2 }))
       const before = f.text()
-      const said = refreshDurationsFile(f.file, [f.reportFile], tests, new Date('2026-11-05T03:00:00Z'))
+      const said = refreshDurationsFile(f.file, on('windows', f.reportFile), everyOs, new Date('2026-11-05T03:00:00Z'))
       expect(f.text()).toBe(before)
       expect(said).toContain('unchanged')
       // A name only the run has (gone here) is not a drop from the file
       expect(said).toContain('0 dropped')
     })
 
-    it('refuses reports that time fewer than half of the selected tests, and writes nothing', () => {
+    it("refuses an OS's reports that time fewer than half of its tests, and writes nothing", () => {
       const f = setup({ 'tooling/a.test.ts': 1 }, report({}))
       const before = f.text()
-      expect(() => refreshDurationsFile(f.file, [f.reportFile], tests)).toThrow(/time 0 of the 4 tests/)
+      expect(() => refreshDurationsFile(f.file, on('linux', f.reportFile), everyOs)).toThrow(/linux reports time 0 of the 4 tests/)
       expect(f.text()).toBe(before)
       const wrong = setup({ 'tooling/a.test.ts': 1 }, report({ 'tooling/a.test.ts': 2, 'tooling/other.test.ts': 2, 'tooling/x.test.ts': 2 }))
-      expect(() => refreshDurationsFile(wrong.file, [wrong.reportFile], tests)).toThrow(/fewer than half/)
-      // Exactly half is enough
+      expect(() => refreshDurationsFile(wrong.file, on('windows', wrong.reportFile), everyOs)).toThrow(/fewer than half/)
+      // Exactly half is enough; and an OS given no report is not held to it
       const half = setup({}, report({ 'tooling/a.test.ts': 2, 'tooling/b.test.ts': 2 }))
-      expect(() => refreshDurationsFile(half.file, [half.reportFile], tests)).not.toThrow()
+      expect(() => refreshDurationsFile(half.file, on('windows', half.reportFile), everyOs)).not.toThrow()
+    })
+
+    it('refuses a file that lacks an OS', () => {
+      expect(() => parseDurations(JSON.stringify({ source: 'x', windows: {}, macos: {} }))).toThrow(/no "linux"/)
     })
   })
 
@@ -711,16 +741,18 @@ describe("the Windows shards, split by each file's measured time", () => {
     })
   })
 
-  it(`keeps ${DURATIONS} as --refresh-durations writes it, with a time for most tests Windows runs`, async () => {
+  it(`keeps ${DURATIONS} as --refresh-durations writes it, with a time for most tests each OS runs`, async () => {
     const text = readFileSync(join(ROOT, DURATIONS), 'utf8').replace(/\r\n/g, '\n')
     const durations = parseDurations(text)
     const source = (JSON.parse(text) as { source: string }).source
     expect(formatDurations(durations, source)).toBe(text)
     // A missing file only weighs the median; most having a time is what keeps the shards even
-    const { all, picked } = await pickedOnRepo()
-    expect(picked.filter((t) => durations[t] !== undefined).length / picked.length).toBeGreaterThan(0.8)
-    // And for the remote Node's Windows shards, which split by the same file (review of #2017: 94 of 525 had none, 6.0 and 9.1 minutes)
-    const remote = remoteNodeTests(all)
-    expect(remote.filter((t) => durations[t] !== undefined).length / remote.length).toBeGreaterThan(0.9)
+    const { all, picked, selector } = await pickedOnRepo()
+    const timedShare = (os: TimedOs, tests: string[]) => tests.filter((t) => durations[os][t] !== undefined).length / tests.length
+    expect(timedShare('windows', picked)).toBeGreaterThan(0.8)
+    // And for the remote Node's Windows shards, which split by the same times (review of #2017: 94 of 525 had none, 6.0 and 9.1 minutes)
+    expect(timedShare('windows', remoteNodeTests(all))).toBeGreaterThan(0.9)
+    expect(timedShare('macos', macTests(await selector.selectMacTests(all)))).toBeGreaterThan(0.8)
+    expect(timedShare('linux', linuxTests(all))).toBeGreaterThan(0.8)
   }, 120_000 * SLOW)
 })

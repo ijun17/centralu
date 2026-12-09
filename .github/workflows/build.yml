@@ -439,7 +439,7 @@ jobs:
           # The runs after this one read main's newest record; a long quiet spell on main must not expire it
           retention-days: 90
 
-  # `pnpm verify`'s tests (#2153): every test file, on Linux, in three shards of vitest's own split (`--shard`, by file).
+  # `pnpm verify`'s tests (#2153): every test file, on Linux, in three shards split by measured time (tooling/os-tests.ts --linux).
   # In the quick tier, like `verify` above; `ci.quickChecks` names them as `verify (vitest *)`.
   verify-tests:
     name: verify (vitest ${{ matrix.shard }}/${{ matrix.shards }})
@@ -465,14 +465,29 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # This shard's share of every test, split by Linux's measured times (tooling/test-durations.json; by count, run
+      # 48224388439's shards took 706, 382 and 349 s of test time, #2697). tooling/styles.test.ts is left to the verify job,
+      # which runs the whole file: in a shard its beforeAll built the app with vite a second time in the run (#2153 review)
+      - name: Pick this shard's tests
+        run: pnpm exec tsx tooling/os-tests.ts --linux --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/linux-tests.txt"
+
       - name: pnpm test (shard ${{ matrix.shard }}/${{ matrix.shards }})
         env:
           CC_LINT_BASE: origin/main
+          CC_TEST_FILES: ${{ runner.temp }}/linux-tests.txt
           # tooling/styles.test.ts compares the app's JS with main's in the verify job, and fails in CI unless told where
           CC_BUNDLE_COMPARED_BY: verify
-        # styles.test.ts is left to the verify job, which runs the whole file: in a shard its beforeAll built the app with
-        # vite a second time in the run (#2153 review)
-        run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} --exclude tooling/styles.test.ts
+        run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-times.json"
+
+      # Each shard keeps its file times, even when a test failed: the weekly refresh of tooling/test-durations.json reads them
+      - name: Upload the test times
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-test-times-${{ matrix.shard }}
+          path: ${{ runner.temp }}/vitest-times.json
+          retention-days: 30
+          if-no-files-found: warn
 
   # Fail fast (2026-10-19, the owner's decision): on a manual run, the merge queue's batches, a failed `verify`
   # cancels the rest of the run at once. Nothing lands from a run whose `verify` failed, and its e2e shards kept the
@@ -657,10 +672,10 @@ jobs:
   # minutes. The release's darwin job ran every test of the repository in about 17 minutes on the same runner.
   #
   # Two shards (#2167). As one job it was the last job of 7 of the 10 merge batches to 2026-11-10, 19.1 minutes median
-  # and 23.0 at most of its limit of 25 (the full run: 528 files, 2,115 s of file time, 1,293 s of vitest). Both sets are
-  # split by vitest's own `--shard`, by count. On that run's times of each file the count split's longer shard holds 1,085 s
-  # against 1,058 s split by time (2.6% more; over random orders of the same files, as files come and go, 10% at the
-  # median and 24% at p90), well inside the limit, and a split by time needed a file of the Mac's times and its refresh.
+  # and 23.0 at most of its limit of 25 (the full run: 528 files, 2,115 s of file time, 1,293 s of vitest). The full set is
+  # split by the Mac's measured times (#2697: by count, run 48217136625's shards held 1,024 and 858 s); the quick tier's small
+  # fixed set by vitest's own `--shard`, by count. Two shards, not three: a third makes six macOS jobs, one more than the
+  # five macOS runners GitHub gives this account at once, and the sixth waits for one (11 full runs to 2026-12-09).
   #
   # Not the Node the remotes are pinned to (packaging/remote-runtime.json): the hub installs that Node only where
   # the installer serves it (Linux and Windows, `host tests, remote Node`), and refuses a Mac (machines/install.ts).
@@ -747,10 +762,11 @@ jobs:
           packages/agent-host/src/terminal/terminal.test
 
       # The tests that reach the OS, by the rule Windows picks by (tooling/os-tests.ts), and the tests that make folders in the
-      # temp folder (`--macos`); the rest run once, on Linux, in `verify`'s test shards (`verify-tests`). Within the host, the protocol and tooling/.
+      # temp folder (`--macos`); the rest run once, on Linux, in `verify`'s test shards (`verify-tests`). Within the host, the
+      # protocol and tooling/ (`MAC_TESTS`). This shard's share, split by the Mac's own measured times (tooling/test-durations.json).
       - name: Pick the tests that touch the OS
         if: needs.changes.outputs.host_tests == 'true'
-        run: pnpm exec tsx tooling/os-tests.ts --macos --out "$RUNNER_TEMP/os-tests.txt"
+        run: pnpm exec tsx tooling/os-tests.ts --macos --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/os-tests.txt"
 
       - name: 'pnpm test (host, protocol, launcher: the tests that touch the OS)'
         id: full
@@ -761,8 +777,7 @@ jobs:
           CC_TEST_FILES: ${{ runner.temp }}/os-tests.txt
           # tooling/styles.test.ts compares the app's JS with main's in the verify job, and fails in CI unless told where
           CC_BUNDLE_COMPARED_BY: verify
-        # This shard's share of them, by count, as the quick tier's
-        run: pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-times.json" packages/agent-host packages/protocol packages/common tooling/
+        run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-times.json"
 
       # The time each file took, for choosing what the quick tier runs; also when a test failed
       - name: Say which test files took longest
@@ -1259,8 +1274,17 @@ jobs:
         with:
           node-version: ${{ steps.pin.outputs.node }}
 
+      # node-gyp's headers of the pinned Node, which better-sqlite3's build reads: fetched and unpacked they took 27 s of
+      # the Windows rows' 65 s install (run 48224388439). Inputs only: the module is still built here, for this Node.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/node-gyp
+          key: node-gyp-${{ runner.os }}-${{ steps.pin.outputs.node }}
+
       # The native modules (better-sqlite3, node-pty) are fetched or built for the Node running here
       - run: pnpm install --frozen-lockfile
+        env:
+          npm_config_devdir: ${{ runner.temp }}/node-gyp
 
       - name: Say which Node runs the tests
         shell: bash

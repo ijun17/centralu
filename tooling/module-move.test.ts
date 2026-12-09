@@ -22,6 +22,9 @@ const read = (path: string) => readFileSync(join(repo, path), 'utf8')
 const tiers = (deep: string[]) =>
   JSON.stringify({ tiers: ['auto', 'light', 'deep', 'person'], fallback: 'light', rules: [{ id: 'trust', tier: 'deep', paths: deep, why: 'the boundary' }] }, null, 2)
 
+/** The same test times on every OS */
+const everyOs = (times: Record<string, number>) => ({ windows: times, macos: times, linux: times })
+
 /** Module `k` (home src/k/) with a.ts and old/b.ts still outside it; c.ts, its test and the data stay */
 function plant(over: Record<string, string> = {}): void {
   repo = mkdtempSync(join(tmpdir(), 'module-move-'))
@@ -35,7 +38,7 @@ function plant(over: Record<string, string> = {}): void {
     '.github/workflows/build.yml': `jobs:\n  os:\n    steps:\n      - run: >-\n          pnpm exec vitest run --shard=1/2\n          ${H}/old/\n          tooling/x\n`,
     'docs/x.md': `The rule lives in \`${H}/a.ts\` and \`${H}/old/b.test.ts\`.\n`,
     'tooling/eslint-guards.js': "export const COMMENTS_SWEPT_HOST_FOLDERS = ['old']\nexport const COMMENTS_UNSWEPT_HOST_FOLDERS = []\n",
-    'tooling/test-durations.json': formatDurations({ [`${H}/c.test.ts`]: 1, [`${H}/m.test.ts`]: 2, [`${H}/old/b.test.ts`]: 3 }, 'a run'),
+    'tooling/test-durations.json': formatDurations(everyOs({ [`${H}/c.test.ts`]: 1, [`${H}/m.test.ts`]: 2, [`${H}/old/b.test.ts`]: 3 }), 'a run'),
     [`${H}/a.ts`]: "import { b } from './old/b.js'\nexport const data = new URL('./data.json', import.meta.url)\nexport const a = b\n",
     [`${H}/old/b.ts`]: 'export const b = 1\n',
     [`${H}/old/b.test.ts`]: "import { b } from './b.js'\nimport { c } from '../c.js'\nexport const t = [b, c]\n",
@@ -75,7 +78,7 @@ describe('module-move', () => {
     expect(read('.github/workflows/build.yml')).toContain(`          ${H}/old/\n          tooling/x\n          ${H}/k/b.test\n`)
     // The test times kept sorted as their writer leaves them; the folder the move made is read by guard/comments as its source
     // was, and the folder it emptied leaves the list
-    expect(read('tooling/test-durations.json')).toBe(formatDurations({ [`${H}/c.test.ts`]: 1, [`${H}/k/b.test.ts`]: 3, [`${H}/m.test.ts`]: 2 }, 'a run'))
+    expect(read('tooling/test-durations.json')).toBe(formatDurations(everyOs({ [`${H}/c.test.ts`]: 1, [`${H}/k/b.test.ts`]: 3, [`${H}/m.test.ts`]: 2 }), 'a run'))
     expect(read('tooling/eslint-guards.js')).toContain("COMMENTS_SWEPT_HOST_FOLDERS = ['k']")
     // All of it staged, nothing left in the working tree
     expect(git('status', '--porcelain').split('\n').filter((l) => l !== '' && l[1] !== ' ')).toEqual([])
