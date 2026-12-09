@@ -209,7 +209,7 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
   /**
    * `/compact` when this agent compacts on it, else null: Centralu then neither compacts the session at a break nor takes
    * `sessions` compact (§5.6). A bare `/compact` sent to an agent without the command is an ordinary prompt to its model, which
-   * compacts nothing (Antigravity 1.4.3 advertises only plan, logout and usage; Cursor's model answered it with a summary).
+   * compacts nothing (Antigravity 1.4.3 advertises only plan, logout and usage).
    * The focus line is not passed: no ACP agent measured takes one.
    */
   compactCommand(): string | null {
@@ -520,8 +520,8 @@ class AcpWire implements ToolWire {
   }
 
   /**
-   * A refused load, read for what it means (#1676). The code says nothing: an id the agent does not have is refused as
-   * `-32602 Invalid params` (Cursor 2026.10.22), `-32603 Path not found.` (Grok 1.0.106) or ACP's `-32002` (measured). When the
+   * A refused load, read for what it means (#1676). The code says nothing: an ACP agent may refuse an id it does not have
+   * with `-32602 Invalid params`, `-32603` (Grok 1.0.106: `Path not found.`) or ACP's `-32002` (measured). When the
    * agent lists its conversations and its whole list leaves this one out, it is gone, said as `conversation_gone` for the
    * host to answer as it does for any tool's missing conversation. Otherwise the agent's own error stands: a sign-in asked
    * for, a refusal for sending too often (`AcpToolShape.rateLimitCode`), a list not asked, not answered or not whole
@@ -663,7 +663,7 @@ class AcpWire implements ToolWire {
   }
 
   /**
-   * A command the tool runs may start helpers in a group of their own (Cursor's shell, measured on macOS), which outlive
+   * A command the tool runs may start helpers in a group of their own (a shell, on macOS: #1562), which outlive
    * the tool if it is killed: its tree is noted while a command runs, so they are ended with it (`noteTree`)
    */
   private watchCommands(e: NormalizedEvent): void {

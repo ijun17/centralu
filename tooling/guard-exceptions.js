@@ -342,7 +342,7 @@ export const COMMENTS_LEFT = [
  */
 export const COMMENT_SHARE_HELD = {
   files: {
-    'packages/agent-host/src/adapters/acp/profile.ts': 49,
+    'packages/agent-host/src/adapters/acp/profile.ts': 48,
     'packages/agent-host/src/adapters/claude/history.ts': 37,
     'packages/agent-host/src/adapters/claude/json.ts': 48,
     'packages/agent-host/src/adapters/claude/normalize.ts': 38,
@@ -374,7 +374,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/adapters/opencode/config.ts': 40,
     'packages/agent-host/src/adapters/plan.ts': 41,
     'packages/agent-host/src/adapters/session-kit.ts': 48,
-    'packages/agent-host/src/adapters/usage-read.ts': 37,
+    'packages/agent-host/src/adapters/usage-read.ts': 36,
     'packages/agent-host/src/apps/contract.ts': 51,
     'packages/agent-host/src/apps/external/app-entry.ts': 43,
     'packages/agent-host/src/apps/external/app-process.ts': 37,

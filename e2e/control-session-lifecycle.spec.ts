@@ -360,7 +360,7 @@ test('handoff: the note starts a new session and the old one moves to the sessio
   await page.evaluate(() => {
     const st = (window as any).__store
     const first = st.getState().tools[0]
-    const more = [['cursor', 'Cursor'], ['opencode', 'OpenCode'], ['antigravity', 'Antigravity']].map(([name, label]) => ({ ...first, name, label }))
+    const more = [['opencode', 'OpenCode'], ['antigravity', 'Antigravity'], ['grok', 'Grok Build']].map(([name, label]) => ({ ...first, name, label }))
     st.setState({ tools: [...st.getState().tools, ...more] })
   })
   await page.getByTestId(`session-menu-${id}`).click()

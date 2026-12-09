@@ -1,6 +1,6 @@
 import { LimitsFailure } from './failure.js'
 
-/** Measured: Cursor's dashboard answers in about 0.7 s; a provider that holds the request must not hold the answer */
+/** One provider's request, at most: a provider that holds it must not hold the usage answer, which waits 15 s at most in all (`readLimits`) */
 const ASK_MS = 5_000
 
 export type FixedRequest = {

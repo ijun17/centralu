@@ -18,7 +18,7 @@ export function weeklyWindow(windows: readonly UsageWindow[]): UsageWindow | nul
 
 /**
  * The window the top bar draws: the weekly one, else the tool's longest, since a tool whose plan has no weekly window
- * (Cursor's resets with its billing cycle) would otherwise always look unknown. A window carries no length, so the longest
+ * (one that resets with a monthly billing cycle) would otherwise always look unknown. A window carries no length, so the longest
  * is the one that resets last; among equals, or with no reset said, the first the tool lists
  */
 export function barWindow(windows: readonly UsageWindow[]): UsageWindow | null {

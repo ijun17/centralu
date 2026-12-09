@@ -5,7 +5,7 @@ import type { AdapterSurface } from '../contract/surface.js'
 import type { RpcError } from './connection.js'
 import type { ConfigOption, RequestPermission, ToolCallFields } from './wire.js'
 
-/** What every ACP tool keeps alike (Cursor, OpenCode, Antigravity): each profile spreads it and overrides what differs */
+/** What every ACP tool keeps alike (OpenCode, Antigravity, Grok): each profile spreads it and overrides what differs */
 export const ACP_CAPABILITIES: AdapterCapabilities = {
   approvals: true,
   contextUsage: 'exact',
@@ -94,7 +94,7 @@ export type SignInWanted = {
 
 /**
  * How one tool's ACP differs from the shape the core reads (#59, Antigravity's agent): hooks the core calls at fixed points,
- * each absent for a tool that speaks the common shape (Cursor, OpenCode).
+ * each absent for a tool that needs nothing changed at that point.
  */
 export type AcpToolShape = {
   /**

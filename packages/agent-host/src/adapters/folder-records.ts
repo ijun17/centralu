@@ -120,7 +120,6 @@ function readFull(os: Os, fd: number, buf: Uint8Array, pos: number): number {
   return n
 }
 
-
 /** Writes beside the file, flushes, reads it back, then puts it in place; one that reads back otherwise is not left behind */
 export function writeChecked(os: Os, file: string, text: string): void {
   const tmp = file + MOVING

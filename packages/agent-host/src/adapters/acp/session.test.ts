@@ -124,8 +124,8 @@ describe('the ACP session against a scripted agent', () => {
   })
 
   /**
-   * #1676: an id the agent does not have is refused by `session/load` under any code, measured: Cursor 2026.10.22 `-32602 Invalid
-   * params` (a conversation it never answered), Grok 1.0.106 `-32603 Path not found.` (a probe of an id it never made), ACP's `-32002`
+   * #1676: an id the agent does not have is refused by `session/load` under any code, measured: `-32602 Invalid params` (a
+   * conversation an ACP agent never answered), Grok 1.0.106 `-32603 Path not found.` (a probe of an id it never made), ACP's `-32002`
    */
   describe('a load the agent refuses for a conversation it does not list', () => {
     const refusing = (error: { code: number; message: string }, listed: string[], nextCursor?: string): PeerScript => (method, params) => {

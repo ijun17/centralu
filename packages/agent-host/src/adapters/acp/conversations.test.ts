@@ -325,7 +325,7 @@ describe("a lookup's process", () => {
   })
 
   it('is killed when it does not leave at the end of its input', async () => {
-    // As Cursor's load process in the history recording: still running a second after stdin's end
+    // An agent that takes no notice of stdin's end: still running a second after it
     const { adapter, peers } = list({}, undefined, (peer) => peer.stdin.removeAllListeners('finish'))
     await adapter.listExternalSessions('/work', 5)
     expect(peers[0]!.killed).toBe(true)

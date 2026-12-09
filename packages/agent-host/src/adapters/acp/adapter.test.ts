@@ -80,9 +80,10 @@ describe('what an ACP tool says about its usage (#1623, #2459)', () => {
     expect(bare.listUsage).toBeUndefined()
     expect(bare.localUsage).toBeUndefined()
     const snapshot = { plan: 'Pro', windows: [], daily: [] }
-    const given = new FakeAdapter({ ...profile, listUsage: async () => snapshot, localUsage: async () => ({ plan: 'Free' }) })
+    const local = { totals: { scope: 'all time', rows: [] } }
+    const given = new FakeAdapter({ ...profile, listUsage: async () => snapshot, localUsage: async () => local })
     await expect(given.listUsage?.()).resolves.toBe(snapshot)
-    await expect(given.localUsage?.()).resolves.toEqual({ plan: 'Free' })
+    await expect(given.localUsage?.()).resolves.toBe(local)
   })
 
   it("is OpenCode's providers' limits and its local totals; Antigravity's agent says its limits; Grok reports none", () => {

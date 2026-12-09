@@ -7,7 +7,7 @@ import { ReplayedHistory } from './history.js'
 import { readUpdate, SessionUpdate } from './wire.js'
 
 /**
- * The one mapper from a `session/load` replay to the lines an import stores (#2479), for Cursor, OpenCode and Antigravity alike:
+ * The one mapper from a `session/load` replay to the lines an import stores (#2479), for OpenCode, Antigravity and Grok alike:
  * against the replays the recordings hold, and against hand-written frames for what no recording has.
  */
 

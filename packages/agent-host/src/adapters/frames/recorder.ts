@@ -13,7 +13,7 @@ export type FrameRecorder = {
  * The frame recorder (docs/plans/acp-adapter.md §10.1, #1498): a dev-only switch, `CC_RECORD_FRAMES=<folder>`, writes every
  * line a session sends its tool and receives from it (any line protocol: ACP, a stream-json CLI), in order and with its time, and how its process ended, to
  * `<folder>/<session id>.<n>.jsonl`, one file per process: a process that is killed after its grace reports its end after the
- * next one has started (measured: Cursor does not exit on stdin EOF), so one file per session would interleave them. The file is raw: paths, ids and whatever the person typed are in it, so it becomes a
+ * next one has started (a CLI may not exit on stdin EOF), so one file per session would interleave them. The file is raw: paths, ids and whatever the person typed are in it, so it becomes a
  * fixture only through `scripts/frames-scrub.mts`.
  */
 const processes = new Map<string, number>()

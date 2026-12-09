@@ -43,7 +43,7 @@ function heldTail(text: string): number {
 export class AcpNormalizer {
   /** Calls announced as `tool_call` and not yet ended, by `toolCallId` */
   private readonly open = new Map<string, OpenCall>()
-  /** Every field said of each call this turn, merged: a permission request may carry less than the call did */
+  /** Every field said of each call this turn, merged: a call arrives in pieces (its `tool_call`, its updates, a permission request), each with part of it */
   private readonly known = new Map<string, ToolCallFields>()
   /** Paths an edit call would change, reported once the call ends ok (#843): a denied edit marks nothing */
   private readonly touched: TouchedFiles
@@ -153,7 +153,7 @@ export class AcpNormalizer {
    */
   private readonly ended = new Set<string>()
 
-  /** What this turn has heard of a call, merged with `u` (a permission request's may carry less than the call did) */
+  /** What this turn has heard of a call, merged with `u`, the next piece of it */
   call(u: ToolCallFields): ToolCallFields {
     return ToolCallFields.parse({ ...this.known.get(u.toolCallId), ...definedFields(u) })
   }
