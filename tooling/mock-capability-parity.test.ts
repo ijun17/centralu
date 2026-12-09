@@ -5,10 +5,10 @@ import { NO_GIT } from '../packages/agent-host/src/adapters/codex/no-git.test-he
 
 /*
  * The mock cannot read the host's adapters (the platform package sits below the host), so what it says of a tool is a
- * copy. Held here, across both, for every registered tool: a mock that grants Antigravity role text drew a first-run card
- * and a new-app dialog the real app never draws (#59, owner 2026-10-28). A tool with no mock profile fails, it is not skipped (#1689).
+ * copy. Held here, across both, for every registered tool: a mock that says what the real adapter does not draws a card or a
+ * dialog the real app never draws (#59, owner 2026-10-28). A tool with no mock profile fails, it is not skipped (#1689).
  */
-const FIELDS = ['verbosities', 'exclusiveWriter', 'toolDeferral', 'instructionChannel', 'processModel', 'builtInSubagents', 'peerMessaging', 'roleText'] as const
+const FIELDS = ['verbosities', 'exclusiveWriter', 'toolDeferral', 'instructionChannel', 'processModel', 'builtInSubagents', 'peerMessaging'] as const
 
 describe('the mock tools say what the real adapters say', () => {
   const mock = new ToolsMock(() => {})

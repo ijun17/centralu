@@ -22,7 +22,6 @@ export const ACP_CAPABILITIES: AdapterCapabilities = {
   peerMessaging: false,
   sleep: false,
   keepsRepoFilesOut: false,
-  roleText: false,
 }
 
 /** Everything one tool adds to the generic ACP adapter (docs/plans/acp-adapter.md §2), the only place a tool is named: data and small hooks */
@@ -42,7 +41,7 @@ export type AcpProfile = {
   centraluToolOf?(call: ToolCallFields): string | null
   /** The tool's limits (`AgentAdapter.listUsage`); absent, the tool reports none */
   listUsage?(): Promise<LimitsAnswer>
-  /** What the tool says about its usage, from its own command (#1623; `adapters/usage-read.ts`). Absent: it says nothing */
+  /** The totals the tool's own command counts (#1623), read so it never waits long (`adapters/usage-read.ts`); absent: none */
   localUsage?(ask?: { settle?: boolean; seed?: LocalUsage }): Promise<LocalUsage>
   /** What it keeps per session, swept as the adapter's (`AgentAdapter.sweepSessionFiles`). Absent: it keeps nothing */
   sweepSessionFiles?(kept: (sessionId: string) => boolean): Promise<void>

@@ -41,7 +41,7 @@ interface AdapterCapabilities {
   midTurnInput?: boolean         // send accepts a message during a running turn without interrupting it (#592)
   sleep?: boolean               // #568: an idle session may be put to sleep (resume measured to keep the cache); ../lifecycle/agent-cli-updates.md "Putting idle sessions to sleep"
   keepsRepoFilesOut?: boolean   // can be kept from a project's own files when untrusted (#92); absent: true
-  roleText?: boolean            // takes the Assistant's role lines (`systemPromptAppend`); absent: true. ACP's false: no Assistant runs on it
+  roleText?: boolean            // unread (#2712): every tool takes the role lines; kept for an older window, which greys a tool sending false (it still greys one that cannot keep repo files out for the Assistant, by its own rule)
 }
 ```
 
@@ -227,8 +227,8 @@ Implementation rules:
   literal character (#838; it was a wildcard at the end, which made "always" on `cat logs/*` a prefix rule). The copies had drifted: a command with surrounding whitespace never matched its own rule,
   and core's preview read a `*` in the middle as a wildcard the host did not honour.
 - Process management (spawning the CLI, crash detection) is the adapter's own responsibility. A crash is emitted as an `error` event and the host does not die.
-- **A launch a tool declared it cannot keep is refused before any process starts** (`keepsRepoFilesOut`,
-  `roleText`; `launchRefusal` in protocol, applied by `startFit` in `sessions/session-start.ts` at every start and wake, and through `ToolRegistry.refusal` with
+- **A launch a tool declared it cannot keep is refused before any process starts** (`keepsRepoFilesOut`, for any
+  session but one reading no settings files; `launchRefusal` in protocol, applied by `startFit` in `sessions/session-start.ts` at every start and wake, and through `ToolRegistry.refusal` with
   the session read by `sessionDemands` (`sessions/tool-fit.ts`) to a tool switch, a preset changed on a running session
   and the Assistant's tool).
   The host is the gate whatever path asked; the pickers ask the same rule and grey the tool with the same words.

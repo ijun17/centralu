@@ -146,7 +146,7 @@ export class SessionProcesses {
 
   /** Why `tool` cannot run this session as its next launch would, or null (`tool-fit.ts`) */
   toolRefusal(m: SessionInfo, tool: ToolName = m.tool): string | null {
-    return this.host.refusal(tool, sessionDemands(m, this.host.settingFilesFor(m)))
+    return this.host.refusal(tool, sessionDemands(this.host.settingFilesFor(m)))
   }
 
   /**

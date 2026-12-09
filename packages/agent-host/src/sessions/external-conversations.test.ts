@@ -65,7 +65,7 @@ function host(): ExternalConversationsHost {
     emit: () => {},
     cwdFor: () => '/p',
     refusal,
-    processes: { startRefusal: (m: SessionInfo) => untrusted(m) ?? refusal(m.tool, sessionDemands(m, { projectTrusted: projectTrusted(m.projectId) })) },
+    processes: { startRefusal: (m: SessionInfo) => untrusted(m) ?? refusal(m.tool, sessionDemands({ projectTrusted: projectTrusted(m.projectId) })) },
   }
 }
 

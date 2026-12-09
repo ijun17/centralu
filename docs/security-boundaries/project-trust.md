@@ -23,7 +23,11 @@ own preset. One trust rule outside the gate remains for
 a linked machine: an `auto` caller's child there runs `auto` only in a project that machine trusts, because a
 build from before this gate still starts sessions in an untrusted one. `launchRefusal`'s trust clause stays
 because a session of no project launches as untrusted, and it keeps a tool that would read that folder's own
-instruction files from running the Assistant or a coordinator.
+instruction files from running a user-folder app's agent. The Assistant and a coordinator, which read no settings
+files, run on any tool (owner, #2712): one that cannot keep a folder's files out (OpenCode, Antigravity, Grok Build)
+reads the Assistant's folder, which other sessions can write to. That is a risk the owner accepted (2026-12-09), not
+a gap: OpenCode imports the plugins in that folder (#2592), so code a worker writes there runs with the Assistant's rights; Grok Build runs there with `GROK_FOLDER_TRUST=1`, which keeps the folder's `AGENTS.md` and
+`.mcp.json` out (measured on 1.0.106), while whether its hooks there stay out was not measured.
 
 **Adding a project.** An existing folder added as a project starts untrusted and asks for trust on its card. A
 new empty folder the Assistant makes with `create_project` in the default location (`~/Centralu`, no `parent`)

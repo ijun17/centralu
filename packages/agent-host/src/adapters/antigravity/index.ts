@@ -44,7 +44,6 @@ const CAPABILITIES: AdapterCapabilities = {
   autoTitle: false,
   instructionChannel: 'developer',
   subagentTool: AGY_SUBAGENT_TOOL,
-  roleText: true,
 }
 
 /** Install and sign-in are Centralu's own (`ToolSetup`) */

@@ -60,16 +60,15 @@ describe('the ACP adapter', () => {
 
 describe('what the ACP tools keep alike', () => {
   it('is ACP_CAPABILITIES for each, each overriding only what it measured different', () => {
-    expect(grokProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, contextUsage: 'none', instructionChannel: 'developer', roleText: true })
+    expect(grokProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, contextUsage: 'none', instructionChannel: 'developer' })
     expect(openCodeProfile().capabilities).toStrictEqual({ ...ACP_CAPABILITIES, instructionChannel: 'server' })
     expect(antigravityProfile().capabilities).toStrictEqual({
       ...ACP_CAPABILITIES,
       autoTitle: false,
       instructionChannel: 'developer',
       subagentTool: 'invoke_subagent',
-      roleText: true,
     })
-    expect(ACP_CAPABILITIES).toMatchObject({ approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: ['image', 'file'], midTurnInput: false, processModel: 'per-session', roleText: false })
+    expect(ACP_CAPABILITIES).toMatchObject({ approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: ['image', 'file'], midTurnInput: false, processModel: 'per-session' })
     expect(ACP_CAPABILITIES.instructionChannel).toBeUndefined()
   })
 })

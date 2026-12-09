@@ -939,11 +939,7 @@ export class SessionStarts {
  */
 function startFit(adapter: AgentAdapter, opts: CreateSessionOpts, sink: EventSink, untrusted: string | null): Promise<SessionHandle> {
   if (untrusted) return Promise.reject(rpcError(untrusted, 'refused', { retryable: false }))
-  const reason = launchRefusal(adapter.capabilities, adapter.descriptor.label, {
-    projectTrusted: opts.projectTrusted,
-    noSettingFiles: opts.noSettingFiles,
-    roleText: !!opts.systemPromptAppend,
-  })
+  const reason = launchRefusal(adapter.capabilities, adapter.descriptor.label, { projectTrusted: opts.projectTrusted, noSettingFiles: opts.noSettingFiles })
   return reason ? Promise.reject(unfitError(reason)) : adapter.createSession(opts, sink)
 }
 

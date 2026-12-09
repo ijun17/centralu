@@ -2,12 +2,12 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { AdapterCapabilities } from '@cc/protocol'
+import { ASSISTANT_KIND, type AdapterCapabilities, type SessionInfo } from '@cc/protocol'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
 /**
- * A tool that declares what it cannot keep (`keepsRepoFilesOut`, `roleText`, docs/plans/acp-adapter.md §7)
+ * A tool that declares what it cannot keep (`keepsRepoFilesOut`, docs/plans/acp-adapter.md §7)
  * is refused before its process starts, whichever path launches it: the host is the gate, the picker only shows it.
  */
 
@@ -19,7 +19,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 function limitedWorld() {
   const world = managerWorld()
-  const limits: Partial<AdapterCapabilities> = { keepsRepoFilesOut: false, roleText: false }
+  const limits: Partial<AdapterCapabilities> = { keepsRepoFilesOut: false }
   Object.assign(world.codexAdapter, { capabilities: { ...world.codexAdapter.capabilities, ...limits } })
   world.codexAdapter.descriptor = { ...world.codexAdapter.descriptor, name: 'codex', label: 'Limited' }
   return world
@@ -41,11 +41,22 @@ describe('launching a tool that declares limits', () => {
     expect(world.codexAdapter.lastOpts?.projectTrusted).toBe(true)
   })
 
-  it('refuses a tool that takes no role text as the Assistant, and keeps the one chosen', async () => {
+  it('lets the Assistant, which reads no files, run on it (#2712)', async () => {
     const world = limitedWorld()
-    await world.rpc('assistant.configure', { tool: 'claude' })
-    await expect(world.rpc('assistant.configure', { tool: 'codex' })).rejects.toThrow(/Limited.*role instructions/)
-    expect(world.store.settings.appSetting('assistant_tool')).toBe('claude')
+    await world.rpc('assistant.configure', { tool: 'codex' })
+    expect(world.store.settings.appSetting('assistant_tool')).toBe('codex')
+  })
+
+  it('still refuses it to every other session without a trusted project, by the rule a tool switch reads', async () => {
+    const world = limitedWorld()
+    const p = (await trustedProject(world.rpc, dir)) as { id: string }
+    const created = (await world.rpc('agents.createSession', { projectId: p.id, cwd: dir, tool: 'codex' })) as { id: string }
+    const s = world.mgr.table.listSessions().find((x) => x.id === created.id)!
+    const refusal = (m: SessionInfo) => world.mgr.processes.toolRefusal(m, 'codex')
+    expect(refusal(s)).toBeNull()
+    // With no project (an Assistant's child, an agent switched out of its project), only the Assistant's kind passes
+    expect(refusal({ ...s, projectId: null })).toContain('Limited cannot be kept from reading')
+    expect(refusal({ ...s, projectId: null, kind: ASSISTANT_KIND })).toBeNull()
   })
 
   it('leaves a tool without limits as it was', async () => {
