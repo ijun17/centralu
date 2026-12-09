@@ -379,7 +379,35 @@ const BRAND_LITERAL = (version: string) => `export const APP_VERSION = '${versio
 const BRAND_IMPORT = "export { APP_VERSION } from './version.generated.js'\n"
 
 function repo({ version = BRAND_VERSION, switchAt = 'one' }: { version?: string; switchAt?: 'one' | 'two' | 'none' } = {}): Repo {
-  const { origin, work } = githubStandIn(root)
+  const key = `${version} ${switchAt}`
+  let made = madeRepos.get(key)
+  if (!made) madeRepos.set(key, (made = makeRepo(version, switchAt)))
+  const at = (dir: string) => ({ work: join(dir, 'work'), origin: join(dir, 'origin.git') })
+  const from = at(made.dir)
+  const { work, origin } = at(root)
+  cpSync(from.origin, origin, { recursive: true })
+  cpSync(from.work, work, { recursive: true })
+  // The checkout's config names its origin by path (the push URL and the rewrite of GitHub's address): this copy's own
+  const config = join(work, '.git', 'config')
+  const escaped = (path: string) => path.replaceAll('\\', '\\\\')
+  writeFileSync(config, readFileSync(config, 'utf8').replaceAll(escaped(from.origin), escaped(origin)).replaceAll(from.origin, origin))
+  const { released, tip } = made
+  patchState((s) => (s.dispatchSha = tip))
+  return { work, origin, released, tip }
+}
+
+/** The repositories `repo` has made in this file, by its options: each made once and copied into every test's folder */
+const madeRepos = new Map<string, { dir: string; released: string; tip: string }>()
+let madeRoot: string | null = null
+afterAll(async () => {
+  if (madeRoot) await removeFakeDir(madeRoot)
+})
+
+function makeRepo(version: string, switchAt: 'one' | 'two' | 'none') {
+  madeRoot ??= realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-project-board-release-repos-')))
+  const dir = join(madeRoot, String(madeRepos.size))
+  mkdirSync(dir)
+  const { origin, work } = githubStandIn(dir)
   g(work, 'config', 'remote.origin.pushurl', origin)
   write(work, BRAND_PATH, BRAND_LITERAL(version))
   // The packages the shim needs on the registry (release.registry.packages)
@@ -396,8 +424,7 @@ function repo({ version = BRAND_VERSION, switchAt = 'one' }: { version?: string;
   const tip = commitAll(work, 'fix: two (#11)')
   g(work, 'push', '-q', 'origin', 'main', `v${version}`)
   g(work, 'branch', '-q', '--set-upstream-to=origin/main')
-  patchState((s) => (s.dispatchSha = tip))
-  return { work, origin, released, tip }
+  return { dir, released, tip }
 }
 
 /** v<BRAND_VERSION> is released: its shim is on the registry (its run is not listed here), so the next release may go ahead */
