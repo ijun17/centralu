@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { GridPanel, NormalizedEvent, SessionInfo, StoredMessage, ToolName, TrashedSession } from '@cc/protocol'
-import { NormalizedEvent as NormalizedEventSchema } from '@cc/protocol'
+import { NormalizedEvent as NormalizedEventSchema, RpcMethods } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -443,6 +443,23 @@ describe('a settings change actually takes effect', () => {
     expect(adapter.lastOpts?.verbosity).toBe('low')
     expect(mgr.table.listSessions().find((x) => x.id === s.id)!.verbosity).toBe('low')
     expect(mgr.table.isLive(s.id)).toBe(true)
+  })
+
+  /*
+   * A setting the call carries and the host drops is the worst kind of failure: the window sent it, nothing happened, and
+   * nothing said so (effort, when the handler listed the fields it passed on). Every field of the call's schema but the
+   * session and who asks reaches the session, so a field added to the schema is held here without a word more.
+   */
+  it('every setting the call carries reaches the session', async () => {
+    const p = await addProject()
+    const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
+    const change = { model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority', permissionPreset: 'auto' }
+    const settings = Object.keys(RpcMethods['agents.updateSettings'].params.shape).filter((k) => k !== 'sessionId' && k !== 'by')
+    expect(Object.keys(change).sort()).toEqual(settings.sort())
+
+    await rpc('agents.updateSettings', { sessionId: s.id, ...change })
+
+    expect(mgr.table.listSessions().find((x) => x.id === s.id)).toMatchObject(change)
   })
 
   /*

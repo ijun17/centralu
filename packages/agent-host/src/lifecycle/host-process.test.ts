@@ -19,7 +19,7 @@ import { SYSTEM_END_FILE } from './system-end.js'
 import { LAUNCH_VARIABLES } from './launch-env.js'
 import { TEST_HOST_ENV } from '../updates/updates.test-helpers.js'
 import { OWNER_MARK, ownerMarkFor } from '../terminal/terminal.test-helpers.js'
-import { SLOW } from '../../../../tooling/test-timing.js'
+import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { fakeTool } from '../fake-exe.test-helpers.js'
 import { alive, pidIn } from '../process.test-helpers.js'
@@ -309,8 +309,28 @@ describe('the host process, started for real', () => {
       expect(r.stderr).toContain('--without-user-settings is for a host a script starts')
       for (const f of ['host.lock', 'store.db']) expect(existsSync(join(s.dir, f)), f).toBe(false)
     }
-    // And hands it to the adapters: their own test (claude/project-trust.test.ts) holds what they make of it
-    expect(readFileSync(join(ROOT, MAIN), 'utf8')).toContain("claudeUserSettings: !values['without-user-settings']")
+  }, 60_000 * SLOW)
+
+  /*
+   * And the host hands it to Claude: a session it starts reads none of the person's settings and none of their MCP servers.
+   * Which rows each case reads is the adapter's own rule (claude/project-trust.test.ts); this is the start that reaches it
+   */
+  it('starts Claude without the person’s settings for a script that asked for none', async () => {
+    const s = setup()
+    const token = 'script-token-0123456789abcdef'
+    const bin = fakeCliOnPath(s.dir, 'claude')
+    const host = startHost(s, ['--without-user-settings'], { PATH: `${bin}${posix ? ':' : ';'}${process.env.PATH}`, CC_HOST_TOKEN: token })
+    const port = await host.ready
+    const project = join(s.dir, 'project')
+    mkdirSync(project)
+    const { id } = (await rpc(port, token, 'projects.add', { path: project })) as { id: string }
+    await rpc(port, token, 'agents.createSession', { projectId: id, cwd: project, tool: 'claude', permissionPreset: 'ask' })
+    const launched = await eventually(() => {
+      const runs = readdirSync(join(s.dir, 'cli-runs')).map((f) => (JSON.parse(readFileSync(join(s.dir, 'cli-runs', f), 'utf8')) as { argv: string[] }).argv)
+      return runs.find((argv) => argv.includes('--setting-sources')) ?? []
+    }, 30_000)
+    expect(launched[launched.indexOf('--setting-sources') + 1]).not.toMatch(/\buser\b/)
+    expect(launched).toContain('--strict-mcp-config')
   }, 60_000 * SLOW)
 
   it('starts a host a script asks for without user settings', async () => {
