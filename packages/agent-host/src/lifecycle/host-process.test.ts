@@ -324,13 +324,17 @@ describe('the host process, started for real', () => {
     const project = join(s.dir, 'project')
     mkdirSync(project)
     const { id } = (await rpc(port, token, 'projects.add', { path: project })) as { id: string }
+    // A trusted project: a host with the person's settings would read every row there, and say none
+    await rpc(port, token, 'projects.setTrusted', { projectId: id, trusted: true })
     await rpc(port, token, 'agents.createSession', { projectId: id, cwd: project, tool: 'claude', permissionPreset: 'ask' })
+    // The session's launch, not the `--version` the host's detection runs
     const launched = await eventually(() => {
       const runs = readdirSync(join(s.dir, 'cli-runs')).map((f) => (JSON.parse(readFileSync(join(s.dir, 'cli-runs', f), 'utf8')) as { argv: string[] }).argv)
-      return runs.find((argv) => argv.includes('--setting-sources')) ?? []
+      return runs.find((argv) => argv.includes('--output-format'))
     }, 30_000)
-    expect(launched[launched.indexOf('--setting-sources') + 1]).not.toMatch(/\buser\b/)
-    expect(launched).toContain('--strict-mcp-config')
+    const argv = launched ?? []
+    expect(argv[argv.indexOf('--setting-sources') + 1]?.split(',')).toEqual(['project', 'local'])
+    expect(argv).toContain('--strict-mcp-config')
   }, 60_000 * SLOW)
 
   it('starts a host a script asks for without user settings', async () => {
