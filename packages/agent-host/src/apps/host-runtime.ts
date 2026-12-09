@@ -53,9 +53,6 @@ type LinkedMachines = NonNullable<Parameters<typeof appsPeers>[0]['machines']>
 /** What a failure to hand the views over, or to take them back, says in the log: its stack where it has one */
 const stackOf = (err: unknown): string => (err instanceof Error ? (err.stack ?? String(err)) : String(err))
 
-/** The host's app runtime (M4 A, B): the apps, their views, the user-folder apps' adoption, and a project's app used from another machine */
-export type AppsRuntime = ReturnType<typeof appsRuntime>
-
 /**
  * The external app runtime (M4 A). Startup **only scans** — an app process starts only the first time it is needed
  * (performance budget: zero app processes at idle, even with 5 apps installed).

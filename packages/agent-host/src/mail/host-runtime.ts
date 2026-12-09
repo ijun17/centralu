@@ -22,9 +22,6 @@ export type MailHostDeps = {
 /** The linked machines and hubs, once the links exist, that mail crosses (#2067 items 2 and 3, docs/plans/linked-mail.md §5 to §8) */
 export type MailAcrossDeps = Omit<Parameters<typeof mailPeers>[0], 'hostId'> & { reverse: Pick<ReverseCallTable, 'onReverse'> }
 
-/** The host's mailbox, its person's side, and mail across the linked machines */
-export type MailHost = ReturnType<typeof mailHost>
-
 /**
  * The mailbox (docs/plans/mailbox.md, M3a): messages addressed to parties, the reach and the one hold, the turns and guards, the delivery that
  * wakes a receiver with its mail and the version-1 tool mapped onto the message service. Delivery starts once the host is ready (`afterReady`).

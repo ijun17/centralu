@@ -36,12 +36,6 @@ export class ProjectRecords {
     return rows.map((r) => ({ ...r, trusted: r.trusted === 1 }))
   }
 
-  /** Each project's name by its id as the rows are now; undefined once a row is gone, as a consent can outlive its project */
-  nameById(): (id: string) => string | undefined {
-    const names = new Map(this.listProjects().map((p) => [p.id, p.name]))
-    return (id) => names.get(id)
-  }
-
   /**
    * The shell commands saved on a project (issue #44). Unreadable JSON reads as "none": a corrupt row must not take the
    * project list, and with it the sidebar, down; the worst it costs is a menu filled in again.

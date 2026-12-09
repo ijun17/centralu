@@ -17,8 +17,6 @@ export type SessionHandoff = {
   writeNote(projectId: string, sessionId: string, text: string): string
   /** What a session's handoff note takes on disk */
   noteBytes(projectId: string, sessionId: string): Promise<number>
-  /** A refused handoff_session, logged once as the module's own refusals are */
-  refused(callerId: string, targetId: string, refused: HandoffRefused): HandoffResult & { ok: false }
   /** The Assistant's handoff_session: the session it names, if its seat may act on it (`seatTarget`), handed off by `handoffFlow` */
   handoffSession(callerId: string, spec: { sessionId: string; tool?: ToolName; instructions?: string }, signal?: AbortSignal): Promise<HandoffResult>
 }

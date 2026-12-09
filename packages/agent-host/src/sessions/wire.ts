@@ -51,7 +51,7 @@ import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type Ses
  * What the host plugs in where it wires the ports (design §10, the dependency turned around: plugged in as the host starts): each module's words, which the MCP
  * module writes (tools/), and the MCP module itself over the ports. The sessions module imports neither
  */
-export type SessionsWiring<T extends AgentTools = AgentTools> = {
+type SessionsWiring<T extends AgentTools = AgentTools> = {
   texts: { parts: Pick<SessionsParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'runStatusSpec' | 'archiveTexts'>; modules: ModuleTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
   tools(host: ToolsHost, ports: { sessions: SessionsPort; apps: AppsPort }): T
 }

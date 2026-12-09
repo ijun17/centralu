@@ -43,9 +43,6 @@ export type UpdatesHostDeps = {
   drain: { readonly draining: boolean }
 }
 
-/** The host's updates: its own, the agent CLIs', an agent's "Apply now", and what a stop for an update leaves the next host */
-export type UpdatesHost = ReturnType<typeof updatesHost>
-
 /**
  * The update check is done by **the host** — not by the launcher (issue #43).
  *

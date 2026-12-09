@@ -1,13 +1,7 @@
-import { inflateRawSync } from 'node:zlib'
-import { errorMessage } from '@cc/protocol'
-
 /**
- * Zip reading that validates an archive while it unpacks it, here and not a library: what must be blocked depends
- * on this file's shape (entry names for zip slip, symlink entries, a declared size that disagrees with the unpacked size,
- * encryption) and a general library defaults toward unpacking anyway, where anything unrecognized is rejected here. It only
- * returns bytes: the caller builds the path from the name it validated, so the validated string is the one used.
- * The need is small: stored (0) and deflate (8), no ZIP64. PKWARE APPNOTE 6.3.x; the central directory is authoritative (the
- * local header's size is 0 with a data descriptor)
+ * Zip reading that validates an archive's directory, here and not a library, which would unpack what this rejects (zip-slip
+ * names, symlink entries, encryption): stored (0) and deflate (8), no ZIP64 (PKWARE APPNOTE 6.3.x). It reads no path: the
+ * caller unpacks each entry from `zipEntryStart` under the name it validated, so the validated string is the one used
  */
 
 export class ZipError extends Error {
@@ -18,13 +12,10 @@ export type ZipEntry = {
   /** The entry name verbatim (UTF-8). A directory ends with `/` */
   name: string
   kind: 'file' | 'dir' | 'link' | 'other'
-  /** The Unix mode an archive made on Unix records for the entry (file-type bits included); 0 for any other archive */
-  mode: number
   method: number
   compressedSize: number
-  /** The unpacked size the central directory declares — checked against the actual size when unpacked */
+  /** The unpacked size the central directory declares: the caller stops unpacking past it */
   size: number
-  crc: number
   offset: number
 }
 
@@ -34,14 +25,9 @@ const LOC = 0x04034b50
 /** How far back from the end to search, including the comment — a comment is at most 65535 bytes */
 const EOCD_SEARCH = 22 + 0xffff
 
-/** Reads the central directory — if the entry count exceeds `maxEntries`, rejects before reading further */
-export function readZipEntries(buf: Buffer, maxEntries: number): ZipEntry[] {
-  return readZipEntriesFrom(buf.length, (pos, len) => buf.subarray(pos, pos + len), maxEntries)
-}
-
 /**
- * `readZipEntries` for an archive too large to hold in memory (Antigravity's, ~110 MB): only the end of the file and its
- * central directory are read through `read(position, length)`, with the same checks
+ * Reads the central directory of an archive too large to hold in memory (Antigravity's, ~110 MB): only the end of the file
+ * and the directory are read, through `read(position, length)`; if the entry count exceeds `maxEntries`, rejects before reading further
  */
 export function readZipEntriesFrom(size: number, read: (pos: number, len: number) => Buffer, maxEntries: number): ZipEntry[] {
   const tailStart = Math.max(0, size - EOCD_SEARCH)
@@ -75,7 +61,6 @@ export function readZipEntriesFrom(size: number, read: (pos: number, len: number
     const madeBy = cd.readUInt16LE(p + 4)
     const flags = cd.readUInt16LE(p + 8)
     const method = cd.readUInt16LE(p + 10)
-    const crc = cd.readUInt32LE(p + 16)
     const compressedSize = cd.readUInt32LE(p + 20)
     const size = cd.readUInt32LE(p + 24)
     const nameLen = cd.readUInt16LE(p + 28)
@@ -92,7 +77,7 @@ export function readZipEntriesFrom(size: number, read: (pos: number, len: number
     if (flags & 0x1) throw new ZipError(`Encrypted entries are not supported: ${name}`)
     if (compressedSize === 0xffffffff || size === 0xffffffff || offset === 0xffffffff) throw new ZipError('ZIP64 archives are not supported')
     const mode = unixMode(madeBy, external)
-    out.push({ name, kind: kindOf(name, mode, external), mode, method, compressedSize, size, crc, offset })
+    out.push({ name, kind: kindOf(name, mode, external), method, compressedSize, size, offset })
     p = nameEnd + extraLen + commentLen
   }
   return out
@@ -117,53 +102,13 @@ function kindOf(name: string, mode: number, external: number): ZipEntry['kind'] 
 }
 
 /**
- * The content of one entry, unpacked only up to the declared size (`maxOutputLength`; a zip bomb stops there). Rejects when the
- * declared size, the actual size or the CRC disagree: the written file must match the list the person saw
+ * Where an entry's stored bytes begin, read through its local header (`readZipEntriesFrom`'s `read`), checked to lie inside the file.
+ * The sizes are the central directory's: a local header's are 0 with a data descriptor
  */
-export function readZipEntry(buf: Buffer, e: ZipEntry): Buffer {
-  const raw = zipEntryBytes(buf, e)
-  let data: Buffer
-  if (e.method === 0) data = raw
-  else if (e.method === 8) {
-    try {
-      // A declared size of 0 is treated as 1 — even an empty file has a deflate stream. Exceeding it by even one byte breaks the declaration
-      data = inflateRawSync(raw, { maxOutputLength: Math.max(e.size, 1) })
-    } catch (err) {
-      throw new ZipError(`Could not unpack ${e.name}: ${errorMessage(err)}`)
-    }
-  } else throw new ZipError(`Unsupported compression method ${e.method}: ${e.name}`)
-  if (data.length !== e.size) throw new ZipError(`${e.name} unpacks to ${data.length} bytes, not the ${e.size} it declares`)
-  if (crc32(data) !== e.crc) throw new ZipError(`${e.name} is damaged (checksum mismatch)`)
-  return data
-}
-
-/** An entry's bytes as stored (compressed by its `method`), found through its local header */
-function zipEntryBytes(buf: Buffer, e: ZipEntry): Buffer {
-  const start = zipEntryStart(buf.length, (pos, len) => buf.subarray(pos, pos + len), e)
-  return buf.subarray(start, start + e.compressedSize)
-}
-
-/** Where an entry's stored bytes begin, read through its local header (`readZipEntriesFrom`'s `read`), checked to lie inside the file */
 export function zipEntryStart(size: number, read: (pos: number, len: number) => Buffer, e: ZipEntry): number {
   const head = e.offset + 30 <= size ? read(e.offset, 30) : null
   if (!head || head.length < 30 || head.readUInt32LE(0) !== LOC) throw new ZipError(`The zip file is damaged (bad local header): ${e.name}`)
   const start = e.offset + 30 + head.readUInt16LE(26) + head.readUInt16LE(28)
   if (start + e.compressedSize > size) throw new ZipError(`The zip file is damaged (data out of range): ${e.name}`)
   return start
-}
-
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256)
-  for (let n = 0; n < 256; n++) {
-    let c = n
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-    t[n] = c >>> 0
-  }
-  return t
-})()
-
-export function crc32(data: Uint8Array): number {
-  let c = 0xffffffff
-  for (let i = 0; i < data.length; i++) c = (CRC_TABLE[(c ^ (data[i] ?? 0)) & 0xff] ?? 0) ^ (c >>> 8)
-  return (c ^ 0xffffffff) >>> 0
 }

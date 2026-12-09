@@ -203,14 +203,6 @@ export class RunRow {
 }
 
 /**
- * JSON with key order fixed. If the same arguments produced a different hash just because their key
- * order differed, there would be no way to count "failed again with the same input".
- */
-export function canonicalJson(value: unknown): string {
-  return JSON.stringify(sortKeys(value)) ?? 'null'
-}
-
-/**
  * `value` as JSON with secrets masked: every string in it first (keys too), then the JSON text as a whole (#838).
  * Masking the text alone missed a secret the value already held JSON-escaped, an app answering with JSON as its text
  * (`{"token":"pa\"ss"}`) or an agent passing it as an argument: JSON.stringify escaped it a second time, and that
@@ -231,6 +223,7 @@ function maskStrings(v: unknown, redact: (t: string) => string): unknown {
   return v
 }
 
+/** Key order fixed: arguments that differ only in their keys' order hash the same, so "failed again with the same input" is counted */
 function sortKeys(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(sortKeys)
   if (v && typeof v === 'object') {
@@ -244,7 +237,7 @@ function sortKeys(v: unknown): unknown {
 /**
  * An object to copy keys into with no prototype, so every key is kept as its own property. On a plain `{}`, a key
  * `__proto__` (an own key of parsed JSON, which an app's result or an agent's arguments can hold) went to the
- * prototype setter: `{"__proto__":{…},"isError":true}` was kept as `{"isError":true}`, and two manifests that differed
+ * prototype setter: `{"__proto__":{…},"isError":true}` was kept as `{"isError":true}`, and two arguments that differed
  * only under that key hashed the same (#1075).
  */
 function keyed(): Record<string, unknown> {

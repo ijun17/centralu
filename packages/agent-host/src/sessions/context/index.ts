@@ -70,7 +70,6 @@ export function wire(deps: ContextDeps): SessionContext {
       }
     },
     selfCompaction,
-    contextNudges,
     modelWindows,
     contextMeter: new ContextMeter(),
   }

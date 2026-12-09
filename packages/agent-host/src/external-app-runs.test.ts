@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppRun, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from './adapters/contract.js'
-import { storeRunLedger, ExternalApps, canonicalJson } from './apps/apps.test-helpers.js'
+import { storeRunLedger, ExternalApps } from './apps/apps.test-helpers.js'
 import type { AppRef } from './apps/port.js'
 import { PROJECT_APPS, plantApp, until } from './apps/external/test-helpers.js'
 import { Store } from './dev-services/store.js'
@@ -126,7 +126,6 @@ describe('one entry per call', () => {
     const a = await rt.call(ref, 'echo', { text: 'same', extra: 1 }, { kind: 'view' })
     const b = await rt.call(ref, 'echo', { extra: 1, text: 'same' }, { kind: 'view' })
     expect(byId(a.runId).argsDigest).toBe(byId(b.runId).argsDigest)
-    expect(canonicalJson({ b: 1, a: { d: 2, c: 3 } })).toBe('{"a":{"c":3,"d":2},"b":1}')
   })
 
   it('a long argument keeps only its summary', async () => {

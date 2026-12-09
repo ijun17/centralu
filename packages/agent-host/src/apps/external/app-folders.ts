@@ -21,9 +21,6 @@ import { realOs } from '../../os/real.js'
 export type FoldersHost = {
   disposed(): boolean
   readonly deps: Pick<ExternalAppsDeps, 'dataRoot' | 'reservedIds' | 'projects'>
-  hasScope(key: string): boolean
-  rescan(key: string): void
-  refresh(): void
   /** Rescans the user folder right now — scans everything if it has never scanned before */
   rescanUser(): void
   find(ref: AppRef): AppEntry | undefined

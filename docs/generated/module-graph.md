@@ -401,7 +401,7 @@ other's port is no cycle.
 | sessions | updates port | 5 |
 | sessions | usage port | 1 |
 | sessions | window | 13 |
-| sessions port | sessions | 18 |
+| sessions port | sessions | 17 |
 | sessions/archive port | sessions | 7 |
 | sessions/archive port | window | 1 |
 | sessions/assistant port | sessions | 4 |

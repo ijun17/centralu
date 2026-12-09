@@ -5,7 +5,7 @@ import type { ThemeFiles } from './themes.js'
 import type { UiPreferenceStore, UiPreferenceStoreHost } from './ui-preferences.js'
 
 export type { HubSettings } from './hub-settings.js'
-export type { PreferenceChanges, PreferenceStays, PreferencePart, PreferencesFlowHost, PreferencesMethod, PreferencesTexts } from './preferences-flow.js'
+export type { PreferenceStays, PreferencePart, PreferencesFlowHost, PreferencesMethod, PreferencesTexts } from './preferences-flow.js'
 export type { ThemeFiles } from './themes.js'
 export type { UiPreferenceStore, UiPreferenceStoreHost } from './ui-preferences.js'
 

@@ -234,14 +234,6 @@ export class MailSessionsView {
     return this.takesAsPlanned(id, false)
   }
 
-  /**
-   * Whether a send from another session reaches it now as a turn it starts: it takes a turn (`takesTurn`), and no mail is waiting for it, which
-   * goes first. Otherwise the send goes as mail (`mailTask`)
-   */
-  takesSendNow(id: string): boolean {
-    return this.takesTurn(id) && this.hooks.peek()?.waiting?.(id) !== true
-  }
-
   /** Work for a session that cannot take it now: mail from the caller that needs its reply, which the delivery gives it once it can */
   mailTask(callerId: string, target: SessionInfo, text: string): Extract<BusyAnswer, { state: 'mailed' }> | { error: string } {
     const hooks = this.hooks.peek()

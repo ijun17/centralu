@@ -16,7 +16,6 @@ export function wire(deps: HandoffDeps): SessionHandoff {
     handoffChildren: new HandoffChildren(deps.host, deps.modules),
     writeNote: writeHandoffNoteSync,
     noteBytes: handoffNoteBytes,
-    refused: loggedHandoffRefusal,
     handoffSession: async (callerId, spec, signal) => {
       const t = deps.host.seatTarget(callerId, spec.sessionId)
       if (!t.ok) return loggedHandoffRefusal(callerId, spec.sessionId, t.refused)

@@ -4,7 +4,7 @@ import type { SessionsModules } from '../other-modules.js'
 
 export type { AssistantSeatHost } from './assistant-seat.js'
 export type { AssistantSlotHost } from './assistant-slot.js'
-export type { McpProposal, ProposalAnswer, ProposalRefused, Skill } from './assistant-proposals.js'
+export type { ProposalAnswer, ProposalRefused } from './assistant-proposals.js'
 
 /** The app's one Assistant (docs/architecture.md §2), as the other modules take it from `wire()` */
 export type SessionAssistant = Pick<

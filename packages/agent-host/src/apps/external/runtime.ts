@@ -525,9 +525,6 @@ export class ExternalApps {
     return {
       disposed: () => this.disposed,
       deps: this.deps,
-      hasScope: (key) => this.scopes.has(key),
-      rescan: (key) => this.rescan(key),
-      refresh: () => this.refresh(),
       rescanUser: () => this.rescanUser(),
       find: (ref) => this.find(ref),
       require: (ref) => this.require(ref),
