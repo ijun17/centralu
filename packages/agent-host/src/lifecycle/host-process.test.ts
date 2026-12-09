@@ -320,7 +320,7 @@ describe('the host process, started for real', () => {
     const s = setup()
     const token = 'script-token-0123456789abcdef'
     const bin = fakeCliOnPath(s.dir, 'claude')
-    const host = startHost(s, ['--without-user-settings'], { PATH: `${bin}${posix ? ':' : ';'}${process.env.PATH}`, CC_HOST_TOKEN: token })
+    const host = startHost(s, ['--without-user-settings'], { PATH: `${bin}:${process.env.PATH}`, CC_HOST_TOKEN: token })
     const port = await host.ready
     const project = join(s.dir, 'project')
     mkdirSync(project)

@@ -331,7 +331,7 @@ and 858 s), the quick tier's small fixed set by vitest's own `--shard`, by count
 six macOS jobs, one more than the five macOS runners the account gets at once.
 
 **Refreshing the times.** Every Windows shard writes vitest's JSON report next to its usual output and keeps it as the
-artifact `windows-test-times-<shard>` (30 days); so do the remote Node's two Windows shards (`host tests, remote Node`, which
+artifact `windows-test-times-<shard>` (30 days); so do the remote Node's three Windows shards (`host tests, remote Node`, which
 split by this same file), as `windows-test-times-remote-node-<shard>`. The unit shards alone left the files only that job runs
 (94 of 525) at the median, and its shards 6.0 and 9.1 minutes apart; the file now names both jobs' files (`timedTests`), seeded
 for those 92 from the log of run 42082742277. The macOS and Linux shards keep theirs as `macos-test-times-<shard>` and
