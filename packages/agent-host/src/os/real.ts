@@ -5,7 +5,7 @@ import * as fsp from 'node:fs/promises'
 import { EventEmitter } from 'node:events'
 import type { Readable, Writable } from 'node:stream'
 import { devNull, homedir, tmpdir, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join, relative } from 'node:path'
 import { collectAllOrphansWindows, pidAlive, stopTree, stopTreeWindows, stopTreesWindows } from './kill-tree.js'
 import {
   killHandle,
@@ -53,7 +53,7 @@ import {
 } from './rules.js'
 import { abortReason, asOsError, errnoCode } from './errors.js'
 import { copyTreeAsync, copyTreeSync } from './copy.js'
-import { retryHeld, retryHeldSync, type HeldRetry } from './held.js'
+import { retryHeld, retryHeldSync, type CannotClear, type HeldRetry } from './held.js'
 import { runChild } from './run.js'
 
 /**
@@ -76,7 +76,26 @@ const HOLDS = HOST_FAMILY === 'windows'
  * `wait` and `retried` as `retryHeldSync`'s
  */
 export const held = <T>(op: () => T, wait?: (ms: number) => void, retried?: HeldRetry): T => (HOLDS ? retryHeldSync(op, wait, retried) : op())
-const heldAsync = <T>(op: () => Promise<T>): Promise<T> => (HOLDS ? retryHeld(op) : op())
+/** The layer's own `renameSync` and `rmSync`: `held`, thrown at once when the files show no wait ends the refusal */
+const heldSync = <T>(op: () => T, cannotClear: CannotClear): T => (HOLDS ? retryHeldSync(op, undefined, undefined, cannotClear) : op())
+const heldAsync = <T>(op: () => Promise<T>, cannotClear: CannotClear): Promise<T> => (HOLDS ? retryHeld(op, undefined, cannotClear) : op())
+
+/**
+ * Whether a rename Windows refused is one no wait ends: onto a folder (Windows replaces no folder, with a file or a folder),
+ * a folder onto a file, into its own source, or onto a read-only file. A file another process holds is none of these
+ */
+export function renameCannotClear(from: string, to: string): boolean {
+  const target = fs.lstatSync(to, { throwIfNoEntry: false })
+  if (target && (target.isDirectory() || fs.lstatSync(from, { throwIfNoEntry: false })?.isDirectory() || (target.mode & 0o200) === 0)) return true
+  const inside = relative(from, to)
+  return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside)
+}
+
+/** Whether an `rm` Windows refused is one no wait ends: a folder without `recursive`, or a read-only file */
+export function rmCannotClear(p: string, o?: { recursive?: boolean }): boolean {
+  const s = fs.lstatSync(p, { throwIfNoEntry: false })
+  return !!s && (s.isDirectory() ? !o?.recursive : (s.mode & 0o200) === 0)
+}
 
 const NS_PER_MS = 1_000_000n
 
@@ -165,12 +184,12 @@ const promises: OsFilesAsync = {
   appendFile: (p, data, o) => fsp.appendFile(p, data, o),
   mkdir: async (p, o) => void (await fsp.mkdir(p, o)),
   mkdtemp: (prefix) => fsp.mkdtemp(prefix),
-  rename: (a, b) => heldAsync(() => fsp.rename(a, b)),
+  rename: (a, b) => heldAsync(() => fsp.rename(a, b), () => renameCannotClear(a, b)),
   copyFile: (a, b, mode) => fsp.copyFile(a, b, mode),
   cp: (a, b, o?: CopyTreeOptions) => copyTreeAsync(promises, a, b, o, HOST_FAMILY, pathsOf()),
   unlink: (p) => fsp.unlink(p),
   rmdir: (p) => fsp.rmdir(p),
-  rm: (p, o) => heldAsync(() => fsp.rm(p, o)),
+  rm: (p, o) => heldAsync(() => fsp.rm(p, o), () => rmCannotClear(p, o)),
   symlink: (target, p, kind?: LinkKind) => fsp.symlink(target, p, kind),
   readlink: (p) => fsp.readlink(p),
   realpath: (p) => fsp.realpath(p),
@@ -217,12 +236,12 @@ const files: OsFiles = {
   appendFileSync: (p, data, o) => fs.appendFileSync(p, data, o),
   mkdirSync: (p, o) => void fs.mkdirSync(p, o),
   mkdtempSync: (prefix) => fs.mkdtempSync(prefix),
-  renameSync: (a, b) => held(() => fs.renameSync(a, b)),
+  renameSync: (a, b) => heldSync(() => fs.renameSync(a, b), () => renameCannotClear(a, b)),
   copyFileSync: (a, b, mode) => fs.copyFileSync(a, b, mode),
   cpSync: (a, b, o) => copyTreeSync(files, a, b, o, HOST_FAMILY, pathsOf()),
   unlinkSync: (p) => fs.unlinkSync(p),
   rmdirSync: (p) => fs.rmdirSync(p),
-  rmSync: (p, o) => held(() => fs.rmSync(p, o)),
+  rmSync: (p, o) => heldSync(() => fs.rmSync(p, o), () => rmCannotClear(p, o)),
   symlinkSync: (target, p, kind) => fs.symlinkSync(target, p, kind),
   readlinkSync: (p) => fs.readlinkSync(p),
   realpathSync: (p) => fs.realpathSync(p),

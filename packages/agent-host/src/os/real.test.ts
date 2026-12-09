@@ -11,7 +11,8 @@ import { removeTree } from '../temp-dir.test-helpers.js'
 import { CONTRACT, expectedFor, memoryContext, outcome, ready } from './contract.test-helpers.js'
 import { memoryOs } from './memory.js'
 import { forAll, name, recase, sameOnNtfs } from './property.test-helpers.js'
-import { HOST_FAMILY, realOs } from './real.js'
+import { HELD_WAITS_MS } from './held.js'
+import { HOST_FAMILY, realOs, renameCannotClear, rmCannotClear } from './real.js'
 import { fileUrlToPath, pathRules, pathToFileUrl, type OsFamily } from './rules.js'
 import { useWarmProcessTable } from './process-table.test-helpers.js'
 
@@ -251,6 +252,50 @@ describe('the real OS is made of the layer modules', () => {
     },
     30_000 * SLOW,
   )
+
+  // #2697: Windows says EPERM for a rename onto a folder as for a held file; the files say no wait ends this one
+  it.runIf(HOST_FAMILY === 'windows')('windows: a refusal no wait ends is thrown at once, not after the held waits', async () => {
+    const root = realpathSync.native(mkdtempSync(os.paths.path.join(tmpdir(), 'cc-os-final-')))
+    roots.push(root)
+    const { join } = os.paths.path
+    os.files.writeFileSync(join(root, 'f'), '')
+    os.files.mkdirSync(join(root, 'd'))
+    const t0 = performance.now()
+    expect(() => os.files.renameSync(join(root, 'f'), join(root, 'd'))).toThrow(expect.objectContaining({ code: 'EPERM' }))
+    await expect(os.files.promises.rename(join(root, 'f'), join(root, 'd'))).rejects.toMatchObject({ code: 'EPERM' })
+    expect(performance.now() - t0).toBeLessThan(HELD_WAITS_MS.reduce((a, b) => a + b, 0))
+  })
+
+  // What the real OS asks of the files when Windows refuses a rename or a remove with a held file's code (#2697)
+  it('tells a refusal no wait ends from a held file, by the files as they are', () => {
+    const root = realpathSync.native(mkdtempSync(os.paths.path.join(tmpdir(), 'cc-os-clear-')))
+    roots.push(root)
+    const { join } = os.paths.path
+    const f = os.files
+    f.writeFileSync(join(root, 'file'), '')
+    f.writeFileSync(join(root, 'other'), '')
+    f.writeFileSync(join(root, 'locked'), '')
+    f.chmodSync(join(root, 'locked'), 0o444)
+    f.mkdirSync(join(root, 'dir', 'inner'), { recursive: true })
+    const rename = (a: string, b: string) => renameCannotClear(join(root, a), join(root, b))
+    expect({
+      ontoFile: rename('file', 'other'),
+      toNew: rename('file', 'new'),
+      ontoFolder: rename('file', 'dir'),
+      folderOntoFile: rename('dir', 'other'),
+      intoItself: rename('dir', join('dir', 'inner', 'moved')),
+      beside: rename('dir', 'dir-moved'),
+      ontoReadOnly: rename('other', 'locked'),
+    }).toEqual({ ontoFile: false, toNew: false, ontoFolder: true, folderOntoFile: true, intoItself: true, beside: false, ontoReadOnly: true })
+    expect({
+      file: rmCannotClear(join(root, 'file')),
+      readOnly: rmCannotClear(join(root, 'locked')),
+      folder: rmCannotClear(join(root, 'dir')),
+      folderWhole: rmCannotClear(join(root, 'dir'), { recursive: true }),
+      missing: rmCannotClear(join(root, 'missing')),
+    }).toEqual({ file: false, readOnly: true, folder: true, folderWhole: false, missing: false })
+    f.chmodSync(join(root, 'locked'), 0o644)
+  })
 
   /*
    * #2142: on Windows the child is ended first, by itself (Node's kill: `SIGTERM` in its exit; `taskkill /F` gives code 1

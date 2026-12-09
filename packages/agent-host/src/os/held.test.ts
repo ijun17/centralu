@@ -42,6 +42,16 @@ describe('retryHeldSync', () => {
     expect(() => retryHeldSync(f.op, (ms) => waits.push(ms))).toThrow(/ENOENT/)
     expect(waits).toEqual([])
   })
+
+  it('throws a held code at once when the files show no wait ends it, and waits when they do not (#2697)', () => {
+    const waits: number[] = []
+    const f = refusedTimes('EPERM', 3)
+    expect(() => retryHeldSync(f.op, (ms) => waits.push(ms), undefined, () => true)).toThrow(/EPERM/)
+    expect(waits).toEqual([])
+    expect(f.calls()).toBe(1)
+    expect(retryHeldSync(refusedTimes('EPERM', 3).op, (ms) => waits.push(ms), undefined, () => false)).toBe('done')
+    expect(waits).toEqual(HELD_WAITS_MS.slice(0, 3))
+  })
 })
 
 describe('retryHeld', () => {
@@ -54,5 +64,15 @@ describe('retryHeld', () => {
     const never = refusedTimes('EPERM', 99)
     await expect(retryHeld(async () => never.op(), wait)).rejects.toThrow(/EPERM/)
     await expect(retryHeld(async () => refusedTimes('EEXIST', 1).op(), wait)).rejects.toThrow(/EEXIST/)
+  })
+
+  it('throws a held code at once when the files show no wait ends it, and waits when they do not (#2697)', async () => {
+    const waits: number[] = []
+    const wait = async (ms: number) => void waits.push(ms)
+    await expect(retryHeld(async () => refusedTimes('EBUSY', 3).op(), wait, () => true)).rejects.toThrow(/EBUSY/)
+    expect(waits).toEqual([])
+    const once = refusedTimes('EBUSY', 1)
+    await expect(retryHeld(async () => once.op(), wait, () => false)).resolves.toBe('done')
+    expect(waits).toEqual(HELD_WAITS_MS.slice(0, 1))
   })
 })
