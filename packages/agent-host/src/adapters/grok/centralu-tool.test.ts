@@ -16,7 +16,7 @@ describe("Grok's calls to Centralu's own tools", () => {
   it('leave every other request to a card: a file write, another server, and a name with no tool', () => {
     expect(asked('basic').map(grokCentraluTool)).toEqual([null])
     // No recording calls another MCP server or names none: the two sides of the server check
-    const use = (tool_name: string) => ({ toolCallId: 'c', kind: 'other', rawInput: { variant: 'UseTool', tool_name } })
+    const use = (tool_name: string) => ToolCallFields.parse({ toolCallId: 'c', kind: 'other', rawInput: { variant: 'UseTool', tool_name } })
     expect(grokCentraluTool(use('probe__ping'))).toBeNull()
     expect(grokCentraluTool(use('centralu__'))).toBeNull()
   })
