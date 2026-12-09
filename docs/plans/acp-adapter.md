@@ -36,8 +36,9 @@ or a preset on a session is held to the same rule, read the one way (`sessionDem
 `ToolRegistry.refusal`) and refused before anything changes: a tool switch (`agents.switchTool`), a preset changed on
 a running session (`updateSettings`), and the orchestrator's tool (`orchestrator.configure`, `ORCHESTRATOR_DEMANDS`).
 Unchecked, each saved a session its tool cannot run, which refused every send after (review of #1562). The pickers ask the
-same rule and grey the tool with the same words: the new-session and new-app dialogs, the orchestrator's cards in the
-intro and its picker in Settings, and the preset menu (a preset the tool cannot keep is greyed). The empty session's
+same rule and grey the tool with the same words: the new-session and new-app dialogs and the preset menu (a preset the
+tool cannot keep is greyed). The Assistant's first-run cards and its picker in Settings no longer ask it: the rule
+refuses no tool for the Assistant since #2712 (the host's `configureAssistant` still does). The empty session's
 tool switch (`SessionStart`) leaves a refused tool out instead, as it leaves out one not installed (owner,
 2026-10-18: not shown greyed there), asked with the session's own preset and role.
 
@@ -186,7 +187,7 @@ change to.
 | Part | OpenCode 1.19.4, measured |
 |---|---|
 | Presets | Both, `ask` and `auto` ([presets.md](../security-boundaries/presets.md), #2682), through an inline `OPENCODE_CONFIG_CONTENT` that OpenCode merges after the person's global and project files (`config.ts`). Under `ask` it is built from what the person's OpenCode would read (`config-files.ts`: the global files, `OPENCODE_CONFIG`, the project's `opencode.json(c)` up to its repository's root, the `.opencode` folders, `OPENCODE_CONFIG_DIR`, the managed folder, and the agents their markdown files define), with the person's own inline value kept under it, and adds no ask of Centralu's: the person's own rules decide, as OpenCode runs on its own. Its one rule is a hang, not a permission: under every agent but the one Centralu runs (the person's `default_agent`, else `build`), which only runs as a subagent, each ask is a deny (Subagents, below). `auto` sets no inline config, and the adapter answers whatever OpenCode asks. Until #2682 there were four presets (Safe, Normal, Edits, Auto), which the review below (§0.8) was held to |
-| Subagents | OpenCode drops an ask made in a subagent's session (one `task` started): its ACP side answers only for the session it opened (`session.tryGet` finds no other), so no `session/request_permission` is sent, nothing answers, and the turn waits until it is stopped (#1565 Mac re-check, case E). So under `ask`, under every agent but the one Centralu runs, whatever would ask is denied: the preset's tools, OpenCode's own asks (a `.env` read, a loop) and each tool the person's rules for that agent ask before (`task` and `OPENCODE_PERMISSION` included); their allows and denies stay. The subagent is told and its run ends; `task` hands its last text back to the agent Centralu runs, which can ask, and work is never handed to that agent as a subagent. Still waiting under every preset: an ask for a folder outside the project from inside a subagent (OpenCode's own `external_directory` rule, whose allowed folders are its own), an ask written for every tool at once (`"*": "ask"`) or in a markdown agent's frontmatter, and, under `auto`, any subagent's ask |
+| Subagents | OpenCode drops an ask made in a subagent's session (one `task` started): its ACP side answers only for the session it opened (`session.tryGet` finds no other), so no `session/request_permission` is sent, nothing answers, and the turn waits until it is stopped (#1565 Mac re-check, case E). So under `ask`, under every agent but the one Centralu runs, whatever would ask is denied: OpenCode's own asks (a `.env` read, a loop) and each tool the person's rules for that agent ask before (`task` and `OPENCODE_PERMISSION` included); their allows and denies stay. The subagent is told and its run ends; `task` hands its last text back to the agent Centralu runs, which can ask, and work is never handed to that agent as a subagent. Still waiting under every preset: an ask for a folder outside the project from inside a subagent (OpenCode's own `external_directory` rule, whose allowed folders are its own), an ask written for every tool at once (`"*": "ask"`) or in a markdown agent's frontmatter, and, under `auto`, any subagent's ask |
 | A deny | A call denied by a rule ends the turn (OpenCode stops its loop on a deny unless `experimental.continue_loop_on_deny`), so a call later in the same turn, a write after a denied command, is never tried |
 | Trust and role | Trusted projects only for a session that reads the project's files (it reads `AGENTS.md` and the project's `opencode.json`, which can add plugins and servers); a project's plugin (`.opencode/plugin/*.js`) runs its code when the session starts, under both presets. `OPENCODE_DISABLE_PROJECT_CONFIG` and `OPENCODE_DISABLE_EXTERNAL_SKILLS` keep out its instruction files, config, agents, tools and skills, but it still imports the project's plugins at the first prompt (1.19.4; #2592, `probe-opencode-project-plugins.mts`). A session that reads no setting files (the Assistant, a coordinator) runs in any project with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, the folder's plugins still loading (accepted, project-trust.md, #2712). Its role text is a lead block before the first prompt of a new conversation, so it can be the Assistant |
 | Centralu's own tools | Not asked about under any preset (only `edit` and `bash` ask, measured in the `basic` and `approval` recordings), so no `centraluToolOf` is needed |
@@ -206,8 +207,8 @@ gives for a silent turn (`openCodeError()`, OpenCode's last logged error) is the
 account and no quota: each case runs a temporary host and OpenCode (temporary data folder, XDG folders and HOME) whose
 model is a local OpenAI-compatible stand-in answering with scripted tool calls, so what is asked, denied or allowed is
 OpenCode's own evaluation on the platform it runs on. It denies every card and checks the cards, the turn's end and the
-files written for Safe, Normal and Edits, cases C, D, G and J, the person's `bash: deny` and `bash: allow`, and the
-three subagent cases (§0.8). It stops only the hosts it started and their `opencode acp`.
+files written under `ask` (the person's asks, their `bash: deny` and their `bash: allow` kept, and the general
+subagent's ask denied, case E) and under `auto`. It stops only the hosts it started and their `opencode acp`.
 
 ### 0.8 The review of PR 3 (Windows, real OpenCode 1.19.4) and what it changed
 
@@ -745,8 +746,11 @@ session's own process ended with code 1 at its stop's 2 s grace, as a killed tre
 - **Delete:** none of the three offers `session/delete`, so the delete is the tool's own CLI where it has one (owner
   decision 43, #2711), run outside any session. OpenCode: `opencode session delete --pure <id>` (`--pure` keeps its
   plugins out, `OPENCODE_DISABLE_PROJECT_CONFIG=1` the host folder's config); one already gone exits 1 with `Session not
-  found: <id>`, which is what was asked for. Grok Build: `grok sessions delete <id>`, which exits 0 either way, so its
-  stdout decides: `Deleted session <id>`, or `Session '<id>' not found.`, and any other answer is a failure. Both find
+  found: <id>`, which is what was asked for. Its CLI refuses `--`, and an id it reads as an option (`--help`) exits 0
+  having deleted nothing, so an id not of its own shape (`ses_`, 12 hex digits, 14 base62 characters: its `id.ts`) is
+  refused before it runs. Grok Build: `grok sessions delete -- <id>`, which exits 0 either way, so its stdout decides,
+  and only its two answers for that id count: `Deleted session <id>`, or `Session '<id>' not found.`; any other answer
+  is a failure. Both find
   the session by id from any folder (measured under a temporary home: OpenCode 1.19.4 deleted a session of another git
   project; Grok Build 1.0.106 one of another folder, signed out, so a signed-in account's cloud copy was not measured).
   Antigravity has none measured (#2718), so `deleteExternalConversation` stays absent there and its file is kept:

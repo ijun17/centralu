@@ -28,6 +28,24 @@ describe("OpenCode's conversation delete", () => {
     await expect(deleteOpenCodeConversation(ID, () => Promise.reject(error))).rejects.toBe(error)
   })
 
+  // An id OpenCode could read as an option (`--help`, `-v`) exits 0 having deleted nothing (measured on 1.19.4), and its
+  // CLI refuses `--`: an id not of its own shape is refused before anything runs
+  it.each(['--help', '-v', '', 'ses_da4b70112ffe', 'ses_da4b70112ffeBHbka5Judi8MU3 --help', 'msg_da4b70112ffeBHbka5Judi8MU3'])('refuses the id %j without running its CLI', async (id) => {
+    const asked: (readonly string[])[] = []
+    await expect(
+      deleteOpenCodeConversation(id, async (args) => {
+        asked.push(args)
+        return { stdout: '', stderr: '' }
+      }),
+    ).rejects.toThrow('Not an OpenCode session id')
+    expect(asked).toEqual([])
+  })
+
+  it("throws a 'not found' of another session's id", async () => {
+    const error = failed(1, 'Error: Session not found: ses_da4b738fcffet6n91s6Ax3VCor\n')
+    await expect(deleteOpenCodeConversation(ID, () => Promise.reject(error))).rejects.toBe(error)
+  })
+
   it('is what the adapter offers the archive, so its sessions offer the file to be deleted', () => {
     expect(typeof new OpenCodeAdapter().deleteExternalConversation).toBe('function')
   })
