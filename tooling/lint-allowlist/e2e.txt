@@ -6,7 +6,7 @@ e2e/app-frame.spec.ts @typescript-eslint/prefer-promise-reject-errors 1
 e2e/app-share.spec.ts @typescript-eslint/no-unnecessary-type-assertion 2
 e2e/apps.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/archive.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
-e2e/build-loop.spec.ts @typescript-eslint/no-unnecessary-type-assertion 2
+e2e/build-loop.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/capabilities.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1
 e2e/composer-caret.spec.ts @typescript-eslint/no-unnecessary-type-assertion 2
 e2e/control-approvals-inbox.spec.ts @typescript-eslint/no-unnecessary-type-assertion 1

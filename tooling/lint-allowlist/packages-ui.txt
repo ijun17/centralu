@@ -53,10 +53,8 @@ packages/ui/src/features/notices/Notices.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/onboarding/Intro.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/palette/CommandPalette.tsx @typescript-eslint/unbound-method 11
 packages/ui/src/features/pinned-app/AppSecrets.tsx @typescript-eslint/unbound-method 2
-packages/ui/src/features/pinned-app/CapabilityAsk.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/pinned-app/MessageAsk.tsx @typescript-eslint/no-unsafe-type-assertion 1
-packages/ui/src/features/pinned-app/PinnedApps.tsx @typescript-eslint/no-non-null-assertion 1
-packages/ui/src/features/pinned-app/PinnedApps.tsx @typescript-eslint/unbound-method 14
+packages/ui/src/features/pinned-app/PinnedApps.tsx @typescript-eslint/unbound-method 9
 packages/ui/src/features/pinned-app/RunsPanel.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/pinned-app/dragShield.tsx @typescript-eslint/no-unsafe-type-assertion 2
 packages/ui/src/features/pinned-app/slots.ts @typescript-eslint/no-unsafe-type-assertion 1
@@ -72,7 +70,6 @@ packages/ui/src/features/session/BackgroundTasks.tsx @typescript-eslint/no-non-n
 packages/ui/src/features/session/BackgroundTasks.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/session/CommandRunner.tsx @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/session/CommandRunner.tsx @typescript-eslint/unbound-method 3
-packages/ui/src/features/session/Composer.tsx @typescript-eslint/no-unsafe-type-assertion 1
 packages/ui/src/features/session/Composer.tsx @typescript-eslint/unbound-method 4
 packages/ui/src/features/session/InlineView.tsx @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/features/session/InlineView.tsx @typescript-eslint/unbound-method 5
@@ -82,7 +79,7 @@ packages/ui/src/features/session/Markdown.tsx @typescript-eslint/unbound-method 
 packages/ui/src/features/session/PastConversations.tsx @typescript-eslint/unbound-method 4
 packages/ui/src/features/session/ReplyImage.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/session/SessionHeader.tsx @typescript-eslint/unbound-method 1
-packages/ui/src/features/session/SessionNotes.tsx @typescript-eslint/unbound-method 3
+packages/ui/src/features/session/SessionNotes.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/session/SessionSettings.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/session/SessionView.tsx @typescript-eslint/no-unnecessary-type-assertion 1
 packages/ui/src/features/session/SessionView.tsx @typescript-eslint/no-unsafe-type-assertion 5
@@ -110,11 +107,11 @@ packages/ui/src/features/settings/AddMachineForm.tsx @typescript-eslint/no-unsaf
 packages/ui/src/features/settings/AddMachineForm.tsx @typescript-eslint/unbound-method 3
 packages/ui/src/features/settings/AgentModelsSection.tsx @typescript-eslint/unbound-method 1
 packages/ui/src/features/settings/ArchiveSection.tsx @typescript-eslint/no-misused-promises 1
-packages/ui/src/features/settings/ArchiveSection.tsx @typescript-eslint/unbound-method 3
+packages/ui/src/features/settings/ArchiveSection.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/settings/MachinesSection.tsx @typescript-eslint/no-non-null-assertion 1
-packages/ui/src/features/settings/MachinesSection.tsx @typescript-eslint/unbound-method 13
+packages/ui/src/features/settings/MachinesSection.tsx @typescript-eslint/unbound-method 12
 packages/ui/src/features/settings/Settings.tsx @typescript-eslint/no-non-null-assertion 2
-packages/ui/src/features/settings/Settings.tsx @typescript-eslint/unbound-method 12
+packages/ui/src/features/settings/Settings.tsx @typescript-eslint/unbound-method 10
 packages/ui/src/features/settings/SleepSection.tsx @typescript-eslint/unbound-method 2
 packages/ui/src/features/settings/ThemeSection.tsx @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/features/settings/ThemeSection.tsx @typescript-eslint/unbound-method 5
@@ -156,7 +153,7 @@ packages/ui/src/store/historyPages.test.ts @typescript-eslint/no-unnecessary-typ
 packages/ui/src/store/historyPages.ts @typescript-eslint/consistent-type-assertions 1
 packages/ui/src/store/historyPages.ts @typescript-eslint/no-non-null-assertion 11
 packages/ui/src/store/historyPages.ts @typescript-eslint/no-unnecessary-type-assertion 1
-packages/ui/src/store/machines.ts @typescript-eslint/no-non-null-assertion 13
+packages/ui/src/store/machines.ts @typescript-eslint/no-non-null-assertion 12
 packages/ui/src/store/navHistory.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/store/navHistory.ts @typescript-eslint/no-unsafe-type-assertion 8
 packages/ui/src/store/panelLayout.ts @typescript-eslint/no-non-null-assertion 6
@@ -171,9 +168,7 @@ packages/ui/src/store/sessionList.ts @typescript-eslint/no-unsafe-type-assertion
 packages/ui/src/store/sessions/answers.ts @typescript-eslint/no-non-null-assertion 2
 packages/ui/src/store/sessions/focus.ts @typescript-eslint/no-non-null-assertion 1
 packages/ui/src/store/sessions/handoff.ts @typescript-eslint/no-non-null-assertion 1
-packages/ui/src/store/sessions/lifecycle.ts @typescript-eslint/consistent-type-assertions 1
 packages/ui/src/store/sessions/lifecycle.ts @typescript-eslint/no-non-null-assertion 6
-packages/ui/src/store/sessions/lifecycle.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/ui/src/store/sessions/process.ts @typescript-eslint/no-non-null-assertion 5
 packages/ui/src/store/sessions/process.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/ui/src/store/sessions/send.ts @typescript-eslint/no-non-null-assertion 6
@@ -183,7 +178,7 @@ packages/ui/src/store/stopping.test.ts @typescript-eslint/no-unnecessary-type-as
 packages/ui/src/store/store-apps.test.ts @typescript-eslint/no-unnecessary-type-assertion 9
 packages/ui/src/store/store-connection.test.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/ui/src/store/store-conversation.test.ts @typescript-eslint/no-unnecessary-type-assertion 11
-packages/ui/src/store/store-handoff.test.ts @typescript-eslint/no-unnecessary-type-assertion 37
+packages/ui/src/store/store-handoff.test.ts @typescript-eslint/no-unnecessary-type-assertion 3
 packages/ui/src/store/store-history.test.ts @typescript-eslint/await-thenable 3
 packages/ui/src/store/store-history.test.ts @typescript-eslint/no-unnecessary-type-assertion 2
 packages/ui/src/store/store-layout.test.ts @typescript-eslint/no-unnecessary-type-assertion 4
