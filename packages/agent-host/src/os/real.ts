@@ -5,7 +5,7 @@ import * as fsp from 'node:fs/promises'
 import { EventEmitter } from 'node:events'
 import type { Readable, Writable } from 'node:stream'
 import { devNull, homedir, tmpdir, userInfo } from 'node:os'
-import { isAbsolute, join, relative } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { collectAllOrphansWindows, pidAlive, stopTree, stopTreeWindows, stopTreesWindows } from './kill-tree.js'
 import {
   killHandle,
@@ -82,14 +82,15 @@ const heldAsync = <T>(op: () => Promise<T>, cannotClear?: CannotClear): Promise<
 /**
  * Whether a rename Windows refused is one no wait ends: into its own source, onto a folder or onto a read-only file. A
  * folder onto a file is not one (Windows replaces the file), nor a target that is the source by another name (a change
- * of case), and a target it cannot read is taken as held
+ * of case), nor a link moved below itself (the path below it is its target's), and a file it cannot read is taken as held
  */
 function renameCannotClear(from: string, to: string): boolean {
-  const inside = relative(from, to)
-  if (inside !== '' && !inside.startsWith('..') && !isAbsolute(inside)) return true
   try {
+    const source = fs.lstatSync(from, { bigint: true, throwIfNoEntry: false })
+    const inside = relative(from, to)
+    if (!source?.isSymbolicLink() && inside !== '' && inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)) return true
     const target = fs.lstatSync(to, { bigint: true, throwIfNoEntry: false })
-    if (!target || target.ino === fs.lstatSync(from, { bigint: true, throwIfNoEntry: false })?.ino) return false
+    if (!target || target.ino === source?.ino) return false
     return target.isDirectory() || (target.mode & 0o200n) === 0n
   } catch {
     return false

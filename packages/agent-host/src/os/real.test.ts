@@ -272,13 +272,17 @@ describe('the real OS is made of the layer modules', () => {
         os.processes.start(process.execPath, ['-e', "process.stdout.write('in'); process.stdin.on('end', () => process.exit(0)).resume()"], { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'] }),
         os.processes.start('powershell', ['-NoProfile', '-Command', script], { stdio: ['pipe', 'pipe', 'ignore'] }),
       ]
-      await Promise.all(holders.map((h) => new Promise((resolve) => h.stdout?.once('data', resolve))))
-      const moved = Promise.all([os.files.promises.rename(dir, join(root, 'held')), os.files.promises.rename(join(root, 'new.txt'), join(root, 'target.txt'))])
-      for (const h of holders) h.stdin?.end()
-      await moved
-      expect(os.files.readdirSync(root).sort()).toEqual(['held', 'target.txt'])
-      expect(os.files.readFileSync(join(root, 'target.txt'), 'utf8')).toBe('new')
-      await Promise.all(holders.map((h) => h.exited))
+      try {
+        await Promise.all(holders.map((h) => new Promise((resolve) => h.stdout?.once('data', resolve))))
+        const moved = Promise.all([os.files.promises.rename(dir, join(root, 'held')), os.files.promises.rename(join(root, 'new.txt'), join(root, 'target.txt'))])
+        for (const h of holders) h.stdin?.end()
+        await moved
+        expect(os.files.readdirSync(root).sort()).toEqual(['held', 'target.txt'])
+        expect(os.files.readFileSync(join(root, 'target.txt'), 'utf8')).toBe('new')
+      } finally {
+        for (const h of holders) h.stdin?.end()
+        await Promise.allSettled(holders.map((h) => h.exited))
+      }
     },
     30_000 * SLOW,
   )
@@ -302,6 +306,7 @@ describe('the real OS is made of the layer modules', () => {
       ['dir', 'empty'],
       ['file', 'locked'],
       ['dir', join('dir', 'inner', 'moved')],
+      ['dir', join('dir', '..below')],
     ].map(([a = '', b = '']) => [join(root, a), join(root, b)] as const)
     const t0 = performance.now()
     for (const [a, b] of refused) {
