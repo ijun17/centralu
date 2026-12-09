@@ -119,6 +119,16 @@ describe('the ACP session against a scripted agent', () => {
     expect(await prompts(SID, ['again'])).toEqual([[{ type: 'text', text: 'again' }]])
   })
 
+  // The shared text tells how to use Centralu's tools: with no bridge they never reach the tool, as on Grok and Antigravity
+  it('leads with no shared text when the session has Centralu tools but no bridge to serve them', async () => {
+    const w = world(base, { centraluTools: { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) } })
+    const s = await w.start()
+    s.send('first')
+    const prompt = (await w.peers[0]!.next((m) => isPrompt(m))) as { params: { prompt: { text?: string }[] } }
+    expect(prompt.params.prompt.map((b) => b.text)).toEqual(['first'])
+    await s.dispose()
+  })
+
   // The Assistant on any tool (#2712): its role text is told once, by the tool's own channel. A tool with a system-prompt
   // channel (`developer`: Grok's `_meta.rules`, Antigravity's `_meta.antigravity.systemPrompt.append`; Claude and Codex in
   // contract/agent-text.test.ts) takes it in `session/new`, never again in the first prompt; one without (OpenCode) reads
