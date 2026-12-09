@@ -47,10 +47,13 @@ thread only, and `project_doc_max_bytes = 0`. That keeps the repository's `.code
 hooks, exec rules and `AGENTS.md` out, and it stops Codex from persisting the folder as
 trusted in `~/.codex/config.toml` on first use. Cursor, OpenCode, Antigravity and Grok Build are not counted
 as keeping out a project's files, so they run in trusted projects only (`keepsRepoFilesOut: false`). Grok Build
-left a project's `AGENTS.md` out unless told to trust the folder (`GROK_FOLDER_TRUST=0`, passed for a trusted
-project only; 1.0.106), but whether its hooks and MCP servers there stay out was not measured. Every other
-session gets `GROK_FOLDER_TRUST=1`, which outranks the host's environment and the person's
-`[folder_trust] enabled` (Grok's source); a folder the person trusted in Grok itself stays trusted. OpenCode's
+left a project's `AGENTS.md` and `.mcp.json` out unless told to trust the folder (`GROK_FOLDER_TRUST=0`, passed
+for a trusted project only; measured on 1.0.106). Every other session gets `GROK_FOLDER_TRUST=1`, which outranks
+the host's environment and the person's `[folder_trust] enabled` (Grok's source); a folder the person trusted in
+Grok itself stays trusted. In a trusted project, Grok 1.0.106 runs the tools of the project's `.mcp.json` servers
+and the shell commands on its own allowlist (such as `touch`) without sending `session/request_permission`, under
+the `ask` preset too, so Centralu shows no card for them: that is the vendor's behaviour, and trusting a project
+grants it. The servers Centralu passes in `session/new` (its own bridge) do ask. Its hooks there were not measured. OpenCode's
 `OPENCODE_DISABLE_PROJECT_CONFIG` keeps out its instructions and config, but it still imports the project's
 plugins, running their code (1.19.4, #2592). The user's own settings in `~/.claude` and
 `~/.codex` still decide under the `ask` preset. What a session reads follows from what the
