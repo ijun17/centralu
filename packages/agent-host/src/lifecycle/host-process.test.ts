@@ -334,7 +334,7 @@ describe('the host process, started for real', () => {
       return runs.find((argv) => argv.includes('--output-format'))
     }, 30_000)
     const argv = launched ?? []
-    expect(argv[argv.indexOf('--setting-sources') + 1]?.split(',')).toEqual(['project', 'local'])
+    expect(argv.filter((a) => a.startsWith('--setting-sources'))).toEqual(['--setting-sources=project,local'])
     expect(argv).toContain('--strict-mcp-config')
   }, 60_000 * SLOW)
 
