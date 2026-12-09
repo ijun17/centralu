@@ -7,7 +7,7 @@ const ID = 'ses_da4b70112ffeBHbka5Judi8MU3'
 const failed = (code: number, stderr: string) => Object.assign(new Error(`opencode exited ${code}`), { stdout: '', stderr, code })
 
 describe("OpenCode's conversation delete", () => {
-  it('asks its CLI for the session by id, its plugins kept out, and is done when it exits 0', async () => {
+  it('asks its CLI for the session by id, its plugins kept out, and is done when it says it deleted that session', async () => {
     const asked: (readonly string[])[] = []
     await deleteOpenCodeConversation(ID, async (args) => {
       asked.push(args)
@@ -46,9 +46,18 @@ describe("OpenCode's conversation delete", () => {
     const asked: (readonly string[])[] = []
     await deleteOpenCodeConversation(id, async (args) => {
       asked.push(args)
-      return { stdout: '', stderr: '' }
+      return { stdout: '', stderr: `Session ${id} deleted\n` }
     })
     expect(asked).toEqual([['session', 'delete', '--pure', id]])
+  })
+
+  // Exit 0 is not enough: a bare `help` exits 0 with its usage on stdout (measured on 1.19.4)
+  it.each([
+    ['its usage', 'opencode session delete <sessionID>\n\ndelete a session\n', ''],
+    ['nothing', '', ''],
+    ['another session deleted', '', '\u001b[92m\u001b[1mSession ses_da4b738fcffet6n91s6Ax3VCor deleted\u001b[0m\n'],
+  ])('throws an exit 0 with %s, so nothing says the file went', async (_case, stdout, stderr) => {
+    await expect(deleteOpenCodeConversation(ID, async () => ({ stdout, stderr }))).rejects.toThrow(`OpenCode did not say it deleted the conversation ${ID}`)
   })
 
   it("throws a 'not found' of another session's id", async () => {

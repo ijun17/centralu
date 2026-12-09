@@ -746,9 +746,10 @@ session's own process ended with code 1 at its stop's 2 s grace, as a killed tre
 - **Delete:** none of the three offers `session/delete`, so the delete is the tool's own CLI where it has one (owner
   decision 43, #2711), run outside any session. OpenCode: `opencode session delete --pure <id>` (`--pure` keeps its
   plugins out, `OPENCODE_DISABLE_PROJECT_CONFIG=1` the host folder's config); one already gone exits 1 with `Session not
-  found: <id>`, which is what was asked for. Its CLI refuses `--`, and an id it reads as an option (`--help`) or as nothing
-  exits 0 having deleted nothing, so an id that is empty, starts with `-` or holds a space is refused before it runs.
-  Any other id is OpenCode's to judge, so an id shape a newer OpenCode makes still deletes. Grok Build: `grok sessions delete -- <id>`, which exits 0 either way, so its stdout decides,
+  found: <id>`, which is what was asked for. Its CLI refuses `--`, and an id it reads as an option (`--help`, `-v`) exits 0
+  having deleted nothing, so an id that is empty (exit 1, refused all the same), starts with `-` or holds a space is
+  refused before it runs. Any other id is OpenCode's to judge, so an id shape a newer OpenCode makes still deletes, and
+  exit 0 counts only with its own `Session <id> deleted` for that id on stderr (a bare `help` exits 0 with its usage). Grok Build: `grok sessions delete -- <id>`, which exits 0 either way, so its stdout decides,
   and only its two answers for that id count: `Deleted session <id>`, or `Session '<id>' not found.`; any other answer
   is a failure. Both find
   the session by id from any folder (measured under a temporary home: OpenCode 1.19.4 deleted a session of another git
