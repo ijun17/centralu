@@ -79,6 +79,8 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
   const remote = (...p: string[]) => data('remote', ...p)
   const events = () => (existsSync(data('events')) ? readFileSync(data('events'), 'utf8').trim().split('\n') : [])
   const running = () => (existsSync(data('running')) ? readFileSync(data('running'), 'utf8') : null)
+  /** How often `serve --connection` was asked through `version` (the fake's `connections` file) */
+  const asked = (version: string) => (existsSync(data('connections')) ? readFileSync(data('connections'), 'utf8').split('\n').filter((v) => v === version).length : 0)
 
   /** A HostControl as LinkedMachine gives one, with this machine as the remote; what it saw is kept */
   const control = (env: Record<string, string> = {}, o: { exec?: HostControl['exec']; followMs?: number } = {}) => {
@@ -200,6 +202,8 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     const hung = () => Number(readFileSync(data('hung'), 'utf8'))
     try {
       await expect(done).rejects.toThrow(/Centralu 9\.9\.2 did not start on box \(the host did not answer within 30 s\); it runs Centralu 9\.9\.1 again\./)
+      // A live host holds the folder: it may still answer, so the switch asked it again and again before it gave up (#2697)
+      expect(asked('9.9.2')).toBeGreaterThanOrEqual(3)
       expect(events()).toEqual(['stop 9.9.1 (for update)', 'start 9.9.2', 'stop hung (for update)', 'start 9.9.1'])
       expect(running()).toBe('9.9.1')
       expect(await hungListening(data())).toBe(false)
@@ -298,7 +302,10 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     await killSwitcher('start')
     expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.2 ${NODE_V}\n`)
     tell({})
+    // Nothing runs there (no start under way, no host holding the folder): 9.9.2 is asked once, not for the switch's two checks (#2697)
+    const before = asked('9.9.2')
     await startThere()
+    expect(asked('9.9.2') - before).toBe(1)
     expect(switchNow()).toMatchObject({ outcome: 'put_back', interrupted: true })
     expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.1 ${NODE_V}\n`)
     expect(running()).toBe('9.9.1')

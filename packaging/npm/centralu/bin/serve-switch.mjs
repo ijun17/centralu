@@ -18,7 +18,7 @@ import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFi
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { answerLine, replaceFile, runCaptured, say, sleep, tail, waitUntil } from './serve-util.mjs'
-import { isWriter, isWriterWithin, processStartTime, serveDataDir, storeWork } from './serve-files.mjs'
+import { isLockWriter, isWriter, isWriterWithin, liveStarts, lockHolder, processStartTime, serveDataDir, storeWork } from './serve-files.mjs'
 import { POINTER_WORD, managedLauncherScript, parsePointer, remoteLayout } from './serve-install.mjs'
 import { detachHow } from './serve-windows.mjs'
 
@@ -322,9 +322,11 @@ function switchWork(dataDir, state, { env, platform, touch = () => {} }) {
    * `version` (null: any), `{ ok: false, other }` at once when one answers as another version, `{ ok: false }` when none
    * did. Asked at least once. A host that holds the folder and works on its store (`storeWork`, #2334) is waited for
    * however long that takes, and has `ms` (5 s at least) from when it is done: ended now, it would do the work again at
-   * every start, and the switch would never land
+   * every start, and the switch would never land. With no start under way and no live host holding the folder, nothing
+   * there can come to answer, and none is waited for (#2697)
    */
   const known = new Map()
+  const mayAnswer = () => liveStarts(dataDir, known).length > 0 || isLockWriter(lockHolder(dataDir), known)
   const hear = async (asker, version, ms = CHECK_MS) => {
     let until = Date.now() + ms
     for (;;) {
@@ -335,7 +337,7 @@ function switchWork(dataDir, state, { env, platform, touch = () => {} }) {
       if (storeWork(dataDir, known)) {
         touch()
         until = Date.now() + Math.max(ms, 5_000)
-      }
+      } else if (!mayAnswer()) return { ok: false }
       if (Date.now() >= until) return { ok: false }
       await sleep(1_000)
     }
