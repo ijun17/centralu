@@ -1,7 +1,6 @@
 import { declare, ack, type Declaration } from '../../rpc/declare.js'
 import type { SessionTools } from '../../tools/session-tools.js'
 import type { SessionAssistant } from './port.js'
-import type { SessionTable } from '../session-core.js'
 import { HUB, INTERNAL } from '../../links/routes.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { servedTools } from '../../tools/runner.js'
@@ -15,15 +14,13 @@ type AssistantContext = {
     | 'mcpProposals' | 'resolveMcpProposal' | 'skillProposals' | 'resolveSkillProposal' | 'assistantSkills' | 'deleteAssistantSkill' | 'assistantPeek'
     | 'configureAssistant' | 'assistant' | 'runCentraluTool'
   >
-  readonly tools: Pick<SessionTools, 'roleOf' | 'standingOf'>
-  readonly table: Pick<SessionTable, 'listSessions'>
+  readonly tools: Pick<SessionTools, 'rowOf' | 'roleOfRow' | 'standingOf'>
 }
 
 /** The Centralu tools the bridge offers a session (`assistant.tools`): its role's, nothing for a session that is not here */
-const sessionToolSchemas = ({ tools, table }: AssistantContext, sessionId: string | undefined) => {
-  const role = sessionId ? tools.roleOf(sessionId) : null
-  const m = sessionId ? table.listSessions().find((s) => s.id === sessionId) : undefined
-  return role ? servedTools(role, tools.standingOf(m ?? {})).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) : []
+const sessionToolSchemas = ({ tools }: AssistantContext, sessionId: string | undefined) => {
+  const m = sessionId ? tools.rowOf(sessionId) : null
+  return m ? servedTools(tools.roleOfRow(m), tools.standingOf(m)).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) : []
 }
 
 export const DECLARATIONS: readonly Declaration<AssistantContext>[] = [

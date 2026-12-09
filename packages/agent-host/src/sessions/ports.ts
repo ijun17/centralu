@@ -98,8 +98,10 @@ export type AppsPort = {
 
 /** What the sessions module reaches of the MCP module (tools/session-tools.ts): a session's role, and the door its tool calls go through */
 export type AgentTools = {
-  /** The role of a session here, or null when there is no such session */
+  /** The role of a session here, stored or starting, or null when there is no such session */
   roleOf(sessionId: string): RoleName | null
+  /** A session's row while its process starts, before it is stored (a bridge asks its tools in `session/new`); the call returned lets go */
+  starting(m: Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): () => void
   /** The role of a session row that may not be stored yet */
   roleOfRow(m: Pick<SessionInfo, 'kind'>): RoleName
   /** Whether a session directs others, for provenance (#90): the Assistant does */

@@ -175,7 +175,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/assistant | base/store | 2 |
 | sessions/assistant | mcp | 2 |
 | sessions/assistant | projects | 1 |
-| sessions/assistant | sessions | 13 |
+| sessions/assistant | sessions | 12 |
 | sessions/assistant | window | 1 |
 | sessions/cards | base/agents | 1 |
 | sessions/cards | base/kernel | 2 |

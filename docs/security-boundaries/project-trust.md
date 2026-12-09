@@ -26,8 +26,16 @@ because a session of no project launches as untrusted, and it keeps a tool that 
 instruction files from running a user-folder app's agent. The Assistant and a coordinator, which read no settings
 files, run on any tool (owner, #2712): one that cannot keep a folder's files out (OpenCode, Antigravity, Grok Build)
 reads the Assistant's folder, which other sessions can write to. That is a risk the owner accepted (2026-12-09), not
-a gap: OpenCode imports the plugins in that folder (#2592), so code a worker writes there runs with the Assistant's rights; Grok Build runs there with `GROK_FOLDER_TRUST=1`, which keeps the folder's `AGENTS.md` and
-`.mcp.json` out (measured on 1.0.106), while whether its hooks there stay out was not measured.
+a gap. What each reads there:
+- OpenCode runs there with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, as any session that reads no folder's files, which keeps
+  the folder's config and rules out, but it still imports the plugins in that folder (#2592): code a worker writes there
+  runs with the Assistant's rights.
+- Antigravity reads the folder's own instruction files, and no flag or variable of its own is known to stop it, so a
+  worker can plant instructions there that the Assistant follows; which files exactly was not measured in that folder.
+  On macOS and Linux it also writes its `run_workflow` skill there, as `skills/system/run-workflow/SKILL.md`, at
+  `session/new` (#2320).
+- Grok Build runs there with `GROK_FOLDER_TRUST=1`, which keeps the folder's `AGENTS.md` and `.mcp.json` out (measured
+  on 1.0.106); whether its hooks there stay out was not measured.
 
 **Adding a project.** An existing folder added as a project starts untrusted and asks for trust on its card. A
 new empty folder the Assistant makes with `create_project` in the default location (`~/Centralu`, no `parent`)

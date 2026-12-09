@@ -489,7 +489,7 @@ class AcpWire implements ToolWire {
         if (!opened.sessionId) throw new Error(`${this.label} opened a session without an id`)
         this.conversation = opened.sessionId
         // A tool that takes no system prompt reads Centralu's text before the conversation's first prompt
-        this.lead = this.deps.capabilities.instructionChannel === 'developer' ? null : (agentTextOf(this.opts) ?? null)
+        this.lead = this.deps.capabilities.instructionChannel === 'developer' ? null : (agentTextOf(this.opts, !!(this.opts.centraluTools && this.opts.centraluBridge)) ?? null)
         if (opened.configOptions) {
           this.handleConfigOptions(opened.configOptions)
         }

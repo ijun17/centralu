@@ -13,6 +13,7 @@ import type { AcpProfile } from './profile.js'
 import { servedTools } from '../../tools/runner.js'
 import { grokProfile } from '../grok/index.js'
 import { openCodeProfile } from '../opencode/index.js'
+import { antigravityProfile } from '../antigravity/index.js'
 
 /**
  * What the adapter does with frames a real tool cannot be made to send on cue (docs/plans/acp-adapter.md §10.3). Every
@@ -119,11 +120,13 @@ describe('the ACP session against a scripted agent', () => {
   })
 
   // The Assistant on any tool (#2712): its role text is told once, by the tool's own channel. A tool with a system-prompt
-  // channel (`developer`: Grok, Antigravity; Claude and Codex in contract/agent-text.test.ts) takes it there, never again
-  // in the first prompt; one without (OpenCode) reads it ahead of the first prompt
+  // channel (`developer`: Grok's `_meta.rules`, Antigravity's `_meta.antigravity.systemPrompt.append`; Claude and Codex in
+  // contract/agent-text.test.ts) takes it in `session/new`, never again in the first prompt; one without (OpenCode) reads
+  // it ahead of the first prompt
   it.each([
     ['opencode', openCodeProfile(), true],
     ['grok', grokProfile(), false],
+    ['antigravity', antigravityProfile(), false],
   ] as const)("tells the Assistant on %s its role text once: in the first prompt only without a system-prompt channel", async (_tool, real, leads) => {
     const centraluTools = { role: 'assistant' as const, served: () => servedTools('assistant'), run: async () => ({ text: '' }) }
     const told = `${SHARED_PROMPT}\n\n${ASSISTANT_PROMPT}`
@@ -131,9 +134,9 @@ describe('the ACP session against a scripted agent', () => {
     const s = await w.start()
     s.send('hello')
     const prompt = (await w.peers[0]!.next((m) => isPrompt(m))) as { params: { prompt: { text?: string }[] } }
-    const opened = w.peers[0]!.received.find((m) => m.method === 'session/new') as { params: { _meta?: { rules?: string } } }
+    const opened = JSON.stringify(w.peers[0]!.received.find((m) => m.method === 'session/new'))
     expect(prompt.params.prompt.map((b) => b.text)).toEqual(leads ? [told, 'hello'] : ['hello'])
-    expect(opened.params._meta?.rules).toBe(leads ? undefined : told)
+    expect(opened.includes(JSON.stringify(told))).toBe(!leads)
     await s.dispose()
   })
 

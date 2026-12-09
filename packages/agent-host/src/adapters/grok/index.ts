@@ -19,7 +19,7 @@ import { GROK_SURFACE } from './surface.js'
  * - Its vendor defaults are its character and stay as shipped: it also reads the person's Claude Code and Cursor hooks,
  *   MCP servers, rules and skills from the home folder (`grok inspect`, "Harness Compatibility")
  * - Not counted as keeping out a project's files (the ACP default, so trusted projects only): a folder it was not told to
- *   trust kept its AGENTS.md out, but its hooks and MCP servers there were not measured
+ *   trust kept its AGENTS.md and .mcp.json out (1.0.106), but its hooks there were not measured (project-trust.md)
  * - Centralu's text goes into its system prompt (`_meta.rules`, 15-agent-mode.md "Session `_meta` options")
  * - No `usage_update` in its recordings (its counts ride in the prompt answer's `_meta`, not read): no context share is shown
  */

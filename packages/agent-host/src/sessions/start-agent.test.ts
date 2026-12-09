@@ -568,7 +568,7 @@ describe('starting another agent in the same project', () => {
       expect(agentCard(orch.id)).toBeUndefined()
       await w.until(() => !!childrenOf(orch.id)[0] && !!handleOf(childrenOf(orch.id)[0]!.id)?.sent.length)
       const c = childrenOf(orch.id)[0]!
-      expect(c).toMatchObject({ projectId: null, kind: 'worker', askedBy: orch.id, permissionPreset: orch.permissionPreset })
+      expect(c).toMatchObject({ projectId: null, kind: 'worker', askedBy: orch.id, permissionPreset: orch.permissionPreset, tool: orch.tool })
       expect(handleOf(c.id)!.sent[0]).toContain('Look up the release notes')
       // An ordinary session's role, and only the person's own settings: no project's trust to read the folder's by (#994)
       expect(w.mgr.tools.roleOf(c.id)).toBe('session')
@@ -596,6 +596,19 @@ describe('starting another agent in the same project', () => {
       // A project's session in a trusted project starts it as before
       const s = await session()
       expect(await w.mgr.children.start(s, { task: 'check', tool: acp.tool })).toMatchObject({ ok: true })
+    })
+
+    // The Assistant on a tool that cannot run outside a project (#2712): its own default would refuse itself
+    it('starts a child it names no tool for on the first tool that can run outside a project, and refuses the named one as before', async () => {
+      const acp = new CrossAdapter('acp-like')
+      Object.assign(acp.capabilities, { keepsRepoFilesOut: false })
+      w.adapters.set(acp.tool, acp)
+      w.mgr.assistantSlot.configureAssistant(acp.tool)
+      const { orch } = await theAssistant()
+      expect(orch.tool).toBe(acp.tool)
+      expect(await w.mgr.children.start(orch.id, { task: 'Look up the release notes' })).toMatchObject({ ok: true })
+      expect(childrenOf(orch.id)[0]).toMatchObject({ tool: 'claude' })
+      expect(await w.mgr.children.start(orch.id, { task: 'again', tool: acp.tool })).toMatchObject({ ok: false })
     })
 
     // The session role's rules over a whole host: it reads every session but the Assistant's conversation, and stops only its own

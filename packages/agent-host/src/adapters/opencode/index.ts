@@ -5,7 +5,7 @@ import { ACP_CAPABILITIES, type AcpProfile } from '../acp/profile.js'
 import type { ToolRecords } from '../folder-records.js'
 import { realOs } from '../../os/real.js'
 import { openCodeDb, openCodeRecords, openCodeRunning } from './folder-records.js'
-import type { DetectResult } from '../contract.js'
+import { readsRepoFiles, type DetectResult } from '../contract.js'
 import { readOpenCodeConfigs } from './config-files.js'
 import { presetEnv } from './config.js'
 import { findOpenCode } from './install.js'
@@ -89,7 +89,11 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     localUsage,
     async launch(opts) {
       const l = findOpenCode()
-      return l ? { command: l.command, args: [...l.args, 'acp', '--print-logs', '--log-level', 'ERROR'], env: presetEnv(opts.permissionPreset, process.env, readOpenCodeConfigs(opts.cwd, process.env)) } : null
+      if (!l) return null
+      // A session that reads no folder's files (the Assistant, a coordinator): the folder's config and rules stay out, as Grok's folder trust keeps them; its plugins still load (project-trust.md)
+      const own: Record<string, string> = readsRepoFiles(opts) ? {} : { OPENCODE_DISABLE_PROJECT_CONFIG: '1' }
+      const env = { ...process.env, ...own }
+      return { command: l.command, args: [...l.args, 'acp', '--print-logs', '--log-level', 'ERROR'], env: { ...own, ...presetEnv(opts.permissionPreset, env, readOpenCodeConfigs(opts.cwd, env)) } }
     },
     installedVersion: version,
     async detect(): Promise<DetectResult> {
