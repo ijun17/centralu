@@ -1,11 +1,14 @@
-# The ACP adapter, and Cursor as its first tool (#59, #1476, #1498)
+# The ACP adapter (#59, #1476, #1498)
 
-Proposed and approved 2026-10-26; §0 is what PR 1 settled. A design to agree on before code: what was measured, the shape of a generic Agent Client
-Protocol (ACP) client adapter in `packages/agent-host`, how Cursor CLI (`agent acp`) runs through it, how it is
-tested from recorded frames (#1498), and how the work is split. OpenCode (`opencode acp`) is the second tool on the
-same core; Antigravity, first planned as its own `agy` adapter (stream-json, no ACP), runs on this core too since
-2026-10-27, as Google's ACP agent ([antigravity-acp.md](antigravity-acp.md)). A record like
-the rest of `plans/`, so not mirrored in Korean; [agent-host/adapters/README.md](../agent-host/adapters/README.md) gains the lasting parts in
+Proposed and approved 2026-10-26; §0 is what PR 1 settled. What was measured, the shape of the generic Agent Client
+Protocol (ACP) client adapter in `packages/agent-host`, how it is tested from recorded frames (#1498), and how the work
+was split. The tools on this core are OpenCode (`opencode acp`), Antigravity (Google's ACP agent, first planned as its
+own `agy` adapter, stream-json, no ACP: [antigravity-acp.md](antigravity-acp.md)) and Grok Build
+(`grok agent --no-leader stdio`, #2714).
+
+Cursor CLI (`agent acp`) was the first tool on it and was removed in #2716. §0.2, §0.3, §0.6, §1, §9's Cursor column,
+§13 and §14 are the record of PR 1 on Cursor, kept for their reasoning: they describe no tool Centralu runs. A record
+like the rest of `plans/`; [agent-host/adapters/README.md](../agent-host/adapters/README.md) gains the lasting parts in
 the same pull request as the code.
 
 ## 0. What PR 1 settled
@@ -18,9 +21,9 @@ this one is the newer: the later sections are the design as proposed, kept for i
 | Question (§14) | Answer | What PR 1 does |
 |---|---|---|
 | Role text | Left out | An ACP tool declares `roleText: false`: it cannot be the Assistant. Every other session gets Centralu's shared prompt prepended to the first prompt of a new conversation ([tool-profiles.md "One system prompt"](../agent-host/tool-profiles.md#one-system-prompt)) |
-| Untrusted projects | Not offered (fail safe) | `keepsRepoFilesOut: false`: refused in an untrusted project. Cursor and Antigravity have no switch for the project's files; OpenCode's keeps out all but its plugins (§0.7, #2592); Grok Build's folder trust was measured on `AGENTS.md` only ([project-trust.md](../security-boundaries/project-trust.md)) |
+| Untrusted projects | Not offered (fail safe) | `keepsRepoFilesOut: false`: refused in an untrusted project. Antigravity has no switch for the project's files; OpenCode's keeps out all but its plugins (§0.7, #2592); Grok Build's folder trust was measured on `AGENTS.md` only ([project-trust.md](../security-boundaries/project-trust.md)) |
 | OpenCode's `/compact` | Accepted for PR 3 only | Not in PR 1: only inside the compact turn Centralu started, ended `end_turn`, next reading smaller; `trigger: manual`, no summary |
-| `safe` on Cursor | Not offered | Not mapped to Cursor's `ask` mode, which is a different promise. Since the review of #1562, Normal and Edits are not offered either (§0.6): `presets: ['auto']`, and whether Cursor stays offered under Auto only is the owner's to decide |
+| `safe` on Cursor | Not offered | Not mapped to Cursor's `ask` mode, which is a different promise. Since the review of #1562, Normal and Edits were not offered either (§0.6): `presets: ['auto']`, until Cursor was removed (#2716) |
 | Idle sleep | Measure first | `sleep: false`; memory measured below, decided with the numbers |
 | Subscription tools | Like Claude and Codex | The official CLI runs; Centralu never reads or reuses its login (`agent status` is asked, as a terminal would) |
 
@@ -120,11 +123,10 @@ Recorded through the adapter itself (`scripts/frames-record.mts`, §10.5) in eig
    left behind.
 4. **Tests wait for events, never for time.** The replayer writes a frame when the adapter has sent what precedes it;
    the scenario driver resolves on the event; the lint rule `guard/no-sleeps` (`tooling/eslint-guards.js`) fails a test in `acp/`, `frames/` or
-   `cursor-agent/` that calls `setTimeout`, `sleep` or a fake clock.
-5. **Windows.** Nothing starts through a shell: Cursor's newest version folder is found as its own launcher finds it
-   and its `node.exe index.js acp` started directly; OpenCode's npm shim is read by `launchFor`. Tools are found with
-   `whichTool`, which reads the login shell's PATH in the packaged app, and Cursor's default install folder
-   (`%LOCALAPPDATA%\cursor-agent`) is looked in too.
+   `grok/` that calls `setTimeout`, `sleep` or a fake clock.
+5. **Windows.** Nothing starts through a shell: Grok Build's native program is started directly from its home's `bin`
+   folder (`findGrok`), not through npm's launcher; OpenCode's npm shim is read by `launchFor`. Tools are found with
+   `whichTool`, which reads the login shell's PATH in the packaged app.
 
 ### 0.5 What other adapters take from this
 
@@ -226,8 +228,8 @@ The owner's re-check on macOS (OpenCode 1.19.4, its free model) held every case 
 asked, OpenCode logged the ask, and no card came, so the turn waited until its bound (three runs of three). The ask is
 dropped by OpenCode itself (Subagents, above), so a subagent's asks are now denies; checked by runs (below), and against the log's own
 calls in `config.test.ts`. The same re-check found `smoke:opencode`
-counting the host watch's subshell as a second agent process on macOS, as `smoke:cursor` once did; both smokes now
-count through one helper (`scripts/smoke-processes.mjs`). A second-model review of that fix found three more ways a
+counting the host watch's subshell as a second agent process on macOS, as `smoke:cursor` once did; it now counts
+through `packages/agent-host/scripts/smoke-processes.mjs`. A second-model review of that fix found three more ways a
 subagent could still ask (`task` to an agent Centralu cannot see, the person's own `task` asks, and Normal's
 `OPENCODE_PERMISSION` asks under OpenCode's own subagents) and a key that also matched other tools (`read*` for an MCP
 tool `read_…`); each fixed with a test that fails without it.
@@ -370,50 +372,49 @@ adapters/acp/                    the generic core: no tool name appears here
   connection.ts                  JSON-RPC 2.0 over newline-delimited stdio; ids; requests both ways; the recorder tap
   wire.ts                        our own narrow types for the ACP frames we read (anti-corruption, agent-host/adapters/contract.md)
   adapter.ts                     AcpAdapter implements AgentAdapter, given a profile
-  session.ts                     AcpSession implements SessionHandle: open policy, turns, input queue, cancel, teardown
+  session.ts                     AcpSession implements SessionHandle: open policy, turns, input queue, cancel, approvals, teardown
   normalize.ts                   session/update → NormalizedEvent (stateless per frame, a small per-turn context)
-  approvals.ts                   session/request_permission ↔ approval cards
-  profile.ts                     the AcpProfile type: everything a tool may add or override
+  profile.ts                     the AcpProfile type: everything a tool may add or override (AcpToolShape)
   known-updates.ts               the update kinds mapped or left out on purpose (unmapped.ts reads it)
+  lookup.ts, conversations.ts, history.ts   the short-lived processes of §8
   recordings/<tool>-<version>/   scrubbed recordings (fixture data)
-  tools/cursor.ts                Cursor's profile: launch, detect, its extensions
-  tools/opencode.ts              (PR 3)
+adapters/opencode/, adapters/antigravity/, adapters/grok/   each tool's profile, its adapter class and what only it needs
 ```
 
-`registry.ts` adds `new AcpAdapter(cursorProfile)`: the adapter's `tool` is the profile's name (`cursor`), so a third
-and fourth tool are one line each. `ToolName` is already an open string (#74), and the descriptor rides with
-`agents.detect`, so protocol, core and UI do not change ([§12](#12-what-the-ui-needs)).
+`registry.ts` adds each tool's adapter (`OpenCodeAdapter`, `AntigravityAdapter`, `GrokAdapter`, each an `AcpAdapter`
+given its profile): the adapter's `tool` is the profile's name. `ToolName` is already an open string (#74), and the
+descriptor rides with `agents.detect`, so protocol, core and UI do not change ([§12](#12-what-the-ui-needs)).
 
 **The profile is the only place a tool is named.** It holds data and small hooks, never a fork of the turn logic:
 
-| Profile part | Cursor | OpenCode (PR 3) |
-|---|---|---|
-| `descriptor` | `Cursor`, mark, install, `agent login` | `OpenCode`, …, `opencode auth login` |
-| `locate()`, `launch()` | §3.2 | `whichTool('opencode')` + `launchFor` |
-| `detect()` | `agent status` | `opencode auth list` / the free tier needs none |
-| `env(opts)` | none yet | `OPENCODE_CONFIG_CONTENT` for the permission preset (measured: makes `edit`/`bash` ask) |
-| `clientMeta` | sub-agent support, when PR 2 maps it | none |
-| `extensions` | `cursor/ask_question` → question cards, `subagent_*` updates, `cursor/update_todos` → plan | none |
-| `models()` | `cursor/list_available_models` | the `model` config option its sessions offer ([§9](#9-what-acp-does-not-carry)) |
-| `compactCommand` | absent until measured | `/compact` (measured) |
-| `quirks` | — | folds mid-turn prompts; zero `usage_update` on cancel |
+| Profile part | OpenCode | Antigravity | Grok Build |
+|---|---|---|---|
+| `descriptor` | `OpenCode`, `opencode auth login` | `Antigravity`, signed in from its line in Centralu | `Grok Build`, `grok login` |
+| `launch()` | `whichTool('opencode')` + `launchFor`, `OPENCODE_CONFIG_CONTENT` for the preset (§0.7) | Centralu's own install of Google's server ([antigravity-acp.md](antigravity-acp.md)) | its native program from `<grok home>/bin`, else `grok` on PATH (§3.2), `GROK_FOLDER_TRUST` set by the project's trust |
+| `detect()` | installed; its free models need no sign-in | Centralu's own setup (`ToolSetup`) | installed; its stored sign-in or `XAI_API_KEY` looked for, never read |
+| `listModels()` | the `model` config option its sessions offer ([§9](#9-what-acp-does-not-carry)) | its own model list | the `model` config option its sessions offer |
+| `listUsage()`, `localUsage()` | its providers' limits, `opencode stats` | its own usage reading | none |
+| `infersCompaction` | true (§5.6) | — | — (it advertises `compact`) |
+| `centraluToolOf()` | not needed (§0.7) | yes | yes |
+| `shape` (`AcpToolShape`) | `refusalOf` (its stderr), `readCall` | `readCall`, `isQuestion`, `editRunsAsNewCall`, `signedOut`, `stderrLine`, `sessionMeta` | `readCall`, `listPartial`, `rateLimitCode` and `quotaSpent` (§5.1), `ownNotifications`, `sessionMeta` (`_meta.rules`) |
 
-Orchestration code asks the adapter what it supports, never which tool it is ([§7](#7-capabilities)). A test
-fails on a tool name inside `adapters/acp/` outside `tools/`.
+Orchestration code asks the adapter what it supports, never which tool it is ([§7](#7-capabilities)). The lint rule
+`agent/agent-adapter-checks` fails on a registered tool's name outside its adapter and the registry.
 
 ## 3. Process model
 
 ### 3.1 One process per session
 
-One `agent acp` per Centralu session, as Codex runs one app-server per session.
+One agent process per Centralu session (`opencode acp`, Antigravity's server, `grok agent --no-leader stdio`), as
+Codex runs one app-server per session.
 
 | | One per session (chosen) | One shared per tool |
 |---|---|---|
 | A crash | ends one session | ends every session of that tool |
 | The keeper | holds one process per session already (`ProcessSource`), so a swap adopts each one as today | a new shape: one shared child several sessions name |
-| Per-session settings | environment per process: OpenCode's permission preset is process config; Cursor pins team and auth per process | every session the same, or per-session switches ACP does not have |
-| Memory | one Node per session (Cursor ships its own `node.exe`); to measure, ~150–250 MB expected | one |
-| Sleep (#568) | ending a process puts one session to sleep | needs session/close per session; Cursor does not offer it |
+| Per-session settings | environment per process: OpenCode's permission preset is process config, Grok Build's folder trust (`GROK_FOLDER_TRUST`) process environment | every session the same, or per-session switches ACP does not have |
+| Memory | one agent per session (measured on Cursor, §0.2: ~150–260 MB) | one |
+| Sleep (#568) | ending a process puts one session to sleep | needs session/close per session; Grok Build 1.0.106 does not offer it |
 
 Memory is the cost, and putting idle sessions to sleep is the answer to it, as for Claude. `capabilities.processModel`
 is `per-session`. A profile can move to a shared process later without the core changing shape, since ACP sessions
@@ -425,18 +426,17 @@ Through the existing path: `whichTool` (the login shell's PATH, which the packag
 terminal) and `launchFor`, spawned by `LocalAgentProcess` / the keeper's `ProcessSource.spawn` with `spawnGrouped`.
 Never `shell: true`: prompts and JSON go over stdin, but arguments and paths still must not meet cmd.exe.
 
-Cursor's launcher does not fit `launchFor`, so its profile resolves it itself, as its own `agent.ps1` does:
+OpenCode's npm shim is an ordinary cmd-shim, which `launchFor` resolves. A launcher that does not fit `launchFor` is
+resolved by its profile:
 
-1. Find the install: `agent` / `cursor-agent` on PATH, else `%LOCALAPPDATA%\cursor-agent` (Windows),
-   `~/.local/bin/agent` → its target (macOS, Linux; to measure there).
-2. Take the newest `versions\<name>` whose name matches the launcher's own pattern, ordered as it orders them.
-3. Spawn that folder's `node.exe index.js acp` (Windows) with `CURSOR_INVOKED_AS=agent.cmd`, as the launcher sets it.
+- **Grok Build:** every official install puts the native program in `<grok home>/bin` (`GROK_HOME`, else `~/.grok`),
+  where a launcher on PATH leads, so it is started directly (on Windows npm's launcher is Node starting it as a child);
+  one installed elsewhere is found as `grok` on PATH (`findGrok`). A program that answers `--version` otherwise than
+  `grok <version>` is not taken for it: another program of that name must not be started as Grok.
+- **Antigravity:** Centralu's own install of Google's server ([antigravity-acp.md](antigravity-acp.md)).
 
-It does not run `promote-staged.cmd`. That script renames version folders, and with a session holding one it waits
-for it to be free; the person's next `agent` in a terminal promotes as before. `installedVersion()` reports the newest
-folder, so a promoted update moves idle sessions to it the usual way (agent-host/lifecycle/agent-cli-updates.md). **Not** `agent` on PATH
-by name alone: `agent` is a generic word, and another program of that name on PATH must not be started as Cursor; the
-found path must sit in a Cursor install (a `versions` folder with `index.js` beside it).
+`installedVersion()` reports the installed version, so an update moves idle sessions to it the usual way
+(agent-host/lifecycle/agent-cli-updates.md).
 
 ### 3.3 Teardown
 
@@ -444,7 +444,7 @@ found path must sit in a Cursor install (a `versions` folder with `index.js` bes
 
 1. If a turn runs: `session/cancel`, answer every open permission `cancelled`, wait for the prompt's answer up to
    the existing stop bound (`stopConfirmMs`, 10 s).
-2. `session/close` if the agent advertised `sessionCapabilities.close` (OpenCode does; Cursor does not).
+2. `session/close` if the agent advertised `sessionCapabilities.close` (OpenCode does; Grok Build 1.0.106 does not).
 3. End stdin, wait a short grace, then stop the **whole process tree** with the existing grouped-child code
    (`killHandle`, the Windows sweep by creation time). MCP servers the agent started (ours and the person's) are in
    that tree.
@@ -465,7 +465,7 @@ found path must sit in a Cursor install (a `versions` folder with `index.js` bes
 No `fs` and no `terminal`: the agent then uses its own file and shell tools, and their approvals come through
 `session/request_permission`. Offering them would mean reimplementing file IO and terminals in the host, with a second
 place where approval is decided. `session.compaction` is advertised as ACP requires for its compaction updates (#59).
-`protocolVersion` 1, since both tools answer 1; a v2 draft exists (a different turn end, a different resume) and is a
+`protocolVersion` 1, since every tool here answers 1; a v2 draft exists (a different turn end, a different resume) and is a
 profile-level switch when a tool needs it.
 
 The answer is kept per process: `loadSession`, `sessionCapabilities.{resume, list, close, fork}`,
@@ -474,11 +474,13 @@ The answer is kept per process: `loadSession`, `sessionCapabilities.{resume, lis
 
 ### 4.2 Authentication
 
-The adapter never calls `authenticate`. Measured, Cursor's starts a browser login and waits, which would open a
-browser on the person's machine from a background session; a session already logged in does not need it.
-`detect()` asks the tool (`agent status`), and an `-32000 Authentication required` from `session/new` or
-`session/load` becomes an `error` naming the login command from the descriptor ("Cursor is not logged in. Run
-`agent login` in a terminal."). Logging in stays the person's, in a terminal, like `codex login`.
+The adapter never calls `authenticate`. Measured on Cursor (2026.10.22, §1.1), it started a browser login and waited,
+which would open a browser on the person's machine from a background session; a session already signed in does not
+need it. `detect()` asks the tool or looks for its sign-in (§2), and an `-32000 Authentication required` from
+`session/new` or `session/load` becomes an `error` naming the login command from the descriptor ("Grok Build is not
+signed in. Run grok login in a terminal."), or the tool's own error for a tool Centralu signs in
+(`AcpToolShape.signedOut`, Antigravity). Signing in to a tool Centralu does not sign in stays the person's, in a
+terminal, like `codex login`.
 
 ### 4.3 session/new, session/load, resume
 
@@ -494,9 +496,9 @@ browser on the person's machine from a background session; a session already log
   dropped too.
 - **A load that fails** with "not found" is the existing "no record of this conversation" error, not a silent
   `session/new`: the person would lose the conversation without being told. Any other failure is an error with the
-  agent's text. Cursor says "not found" as `-32602 Invalid params` (measured, 2026.10.22, #1676): it keeps a conversation
-  only once a model turn has run, so one opened and never answered (a turn its account's usage refused included) cannot be
-  loaded after a restart. The code says nothing, so when the agent advertises `session/list` and does not list the id
+  agent's text. Cursor said "not found" as `-32602 Invalid params` (measured, 2026.10.22, #1676): it kept a conversation
+  only once a model turn had run, so one opened and never answered (a turn its account's usage refused included) could not be
+  loaded after a restart. Such a code says nothing, so when the agent advertises `session/list` and does not list the id
   (asked on the same connection, every page), the open fails as `conversation_gone` and the host answers as it does for
   a conversation missing from a tool's list.
 - **Settings on open:** the answer's `configOptions` give the model the conversation runs with; one that differs from
@@ -531,7 +533,7 @@ sends neither `initialize` nor `session/load` again. Two things need care:
 | `plan` | `plan_update` | entries `{content, priority, status}`, replacing the last; `adapters/plan.ts` |
 | `available_commands_update` | kept for `listCommands` | OpenCode listed the person's Claude Code skills (it reads `~/.claude/skills`) |
 | `current_mode_update`, `config_option_update` | `settings_changed {by: 'tool'}` | only a real difference |
-| `session_info_update {title}` | `session_title {auto: true}` | Cursor names its sessions |
+| `session_info_update {title}` | `session_title {auto: true}` | Grok Build names its sessions; Antigravity names none (`autoTitle: false`) |
 | `usage_update {used, size}` | `context_update {used, window: size, exactness: 'exact'}` | §5.5 |
 | the prompt answer's `usage` | `usage_update {tokens}` | `inputTokens`, `outputTokens`, `cachedReadTokens`, `cachedWriteTokens`, `thoughtTokens` into `TokenUsage` |
 | `compaction_update`, `compaction_summary_chunk` | `compaction` | §5.6 |
@@ -540,7 +542,7 @@ sends neither `initialize` nor `session/load` again. Two things need care:
 | `cancelled` | the turn ends stopped (`interrupted`) | only after our cancel; after the person denied a card of the turn, a finished turn (Grok 1.0.106 ends such a turn `cancelled`; owner, #2711); otherwise `INTERRUPTED_BY_TOOL` |
 | `max_tokens`, `max_turn_requests` | a retryable `error` saying why it stopped (Q7 of #1654; no `turn_complete`) | |
 | `refusal` | a retryable `error`, the turn's text kept | |
-| a JSON-RPC error on the prompt | `error` | auth (§4.2) and "model not available" get their own wording |
+| a JSON-RPC error on the prompt | `error` | auth (§4.2) and "model not available" get their own wording. The tool's code for sending too often (`AcpToolShape.rateLimitCode`, Grok's `-32003`), unless it says a quota spent for hours (`quotaSpent`: Grok's free usage exhausted), with no Stop of ours, is a retryable `error` with `data.reason: rate_limited`, which the host holds and retries as it does Codex's 429 (`sessions/turn-continue.ts`) |
 | process exit | `error` + `session_live {live: false, reason: 'crashed'}` | cards released (`PendingCards`), queued inputs said undelivered |
 | an unknown update kind | nothing; one host.log line | `unmapped.ts`, like the other two |
 
@@ -572,7 +574,7 @@ or name**, since the ids differ per tool:
 | deny | the `reject_once` option |
 | stop, close, a cancelled turn | `{outcome: "cancelled"}` |
 
-"Always" is not passed on as `allow_always`. Cursor writes that into the person's own allowlist, which outlives
+"Always" is not passed on as `allow_always`. A tool may write that into the person's own allowlist (Cursor did), which outlives
 Centralu and which the person cannot see or undo from here; the rule Centralu shows, saves and removes has to be the
 one that decides (#838). A request with no option of the needed kind is answered `cancelled` and logged, never guessed.
 
@@ -583,7 +585,7 @@ The permission presets:
 | `normal` | the tool's own configuration decides what it asks; every question becomes a card. OpenCode, whose default asks nothing: Centralu's base asks before edits and commands, under the person's own rules (§0.7) |
 | `auto` | the adapter answers every question `allow_once` itself |
 | `edits` (#1525) | `auto` for `kind: edit` calls inside the session's folder, a card for the rest (a `delete` or a `move` is not an edit, as for Codex) |
-| `safe` | needs the tool to ask before every write and command. OpenCode: through `OPENCODE_CONFIG_CONTENT` (measured; §0.7). Cursor: no per-process switch found yet; until one is, Cursor does not offer `safe` (open question 3) |
+| `safe` | needs the tool to ask before every write and command. OpenCode: through `OPENCODE_CONFIG_CONTENT` (measured; §0.7) |
 
 An ACP session can be the Assistant answering a session's request: since #2411 no tool needs a hook before every
 tool call for that.
@@ -609,9 +611,10 @@ exactly as Codex's readings do. ACP's `usage_update.used` is the context in toke
 - `contextAtRequest` is false: measured, the reading comes once per turn, at its end.
 - A reading of `used: 0` in a turn that ended `cancelled` is dropped (measured: a false zero).
 - The window goes to `ModelWindows.note` like any exact reading.
-- A tool that sends no `usage_update` (Cursor, from its bundle) has `contextUsage: 'none'`, and the window shows no
-  share for it, rather than an estimate built from a size we would have to guess. If Cursor's prompt answer carries
-  `usage`, that is token use, not context, and is kept as `usage_update` only.
+- A tool that sends no `usage_update` (Grok Build 1.0.106 in its recordings: its counts ride in the prompt answer's
+  `_meta`, not read) has `contextUsage: 'none'`, and the window shows no share for it, rather than an estimate built
+  from a size we would have to guess. A prompt answer's `usage` is token use, not context, and is kept as
+  `usage_update` only.
 
 `autoCompactTokens` has no ACP field; the adapter ignores it unless a profile maps it (OpenCode's config may).
 
@@ -628,18 +631,17 @@ exactly as Codex's readings do. ACP's `usage_update.used` is the context in toke
   command (`available_commands_update`, also the one said during a load's replay) or the profile measured that it
   compacts on it without advertising it (`infersCompaction`, OpenCode 1.19.4), else null, and then `sessions compact` answers
   that it cannot and the break-time compaction leaves the session alone (Antigravity 1.4.3 advertises plan, logout and
-  usage; Cursor's `/compact` is answered with ordinary text). For a tool whose `/compact` leaves no protocol marker
+  usage). Grok Build 1.0.106 advertises `compact` and answers it with ordinary text and no compaction frame (recording
+  `compact`), so the turn runs and no marker is made. For a tool whose `/compact` leaves no protocol marker
   (OpenCode 1.19.4), the compact turn Centralu itself started is the one known boundary: the adapter marks it when that
   turn ends `end_turn` and the next reading is smaller than the one before. That reads our own request's outcome, not a
   message, and it is what open question 4 asks the owner to accept or refuse.
 
 ### 5.7 Sub-agents and background work
 
-ACP has no standard sub-agent update. Cursor's `subagent_spawned` / `subagent_state_update` (with
-`_meta.cursor.toolCallId`, the launching call) map onto `subagent_event` with `parentCallId` and onto
-`background_tasks`, in the Cursor profile, in PR 2 after a recording. Until then `builtInSubagents` and
-`backgroundTasks` are false, and the client does not advertise sub-agent support, so Cursor runs them inline as tool
-calls. A tool that cannot report background work is never idle while it holds a process (`sessionIdle`), which keeps
+ACP has no standard sub-agent update (Cursor's own `subagent_spawned` / `subagent_state_update`, planned for PR 2,
+went with it). `builtInSubagents` and `backgroundTasks` are false for every ACP tool, and the client does not advertise
+sub-agent support, so a tool's sub-agents run inline as its tool calls. A tool that cannot report background work is never idle while it holds a process (`sessionIdle`), which keeps
 sleep and swaps safe meanwhile.
 
 ### 5.8 Attachments (#2479)
@@ -647,14 +649,15 @@ sleep and swaps safe meanwhile.
 A message's attachments go with its input through the core's queue, and the wire builds the `session/prompt` from them
 (`acp/prompt-content.ts`, owner's coordinator: native ACP image blocks). The prompt is the text block, then one
 `{type: 'image', data, mimeType}` block per attachment that is an image (kind `image` or an `image/*` mime), when the
-agent's `initialize` advertised `promptCapabilities.image` (Cursor, OpenCode and Antigravity's server all do, recorded), the file
+agent's `initialize` advertised `promptCapabilities.image` (OpenCode, Grok Build and Antigravity's server all do, recorded), the file
 reads (a relative path from the session's folder), it is within the ceiling an image coming out has (`IMAGE_MAX_BYTES`)
 and its bytes are a whole picture of a known format, which also gives the `mimeType`. Every other attachment, a plain file
 included, is named in the text as an `@<path>` line, the same words Claude and Codex are given (`withAttachmentPaths`),
 so nothing an agent cannot take fails the turn. The files are read before the prompt is written, in the turn's own
-start, so the queue's order stands; a Stop pressed during that read ends the turn and the prompt is never sent. Cursor
-and OpenCode have a recording (`attachment` scenario) in which the agent names the colour of the attached picture: Cursor
-2026.10.22 and OpenCode 1.19.4 (on a free model that takes images; its default free one answers that it cannot see them).
+start, so the queue's order stands; a Stop pressed during that read ends the turn and the prompt is never sent.
+OpenCode and Grok Build have a recording (`attachment` scenario) in which the agent is asked the colour of the attached
+picture: OpenCode 1.19.4 (on a free model that takes images; its default free one answers that it cannot see them) and
+Grok 1.0.106.
 Antigravity's has none yet: it needs a signed-in Centralu install of the registry's server, and the CLI's `agy acp` is
 another program.
 
@@ -669,7 +672,7 @@ session's bridge credential, #382), one entry for Centralu's own tools and one p
  env: [{name: "CC_HOST_URL", value}, {name: "CC_BRIDGE_TOKEN", value}, {name: "CC_SESSION_ID", value}]}
 ```
 
-stdio although both tools advertise `mcpCapabilities.http`: the bridge already survives host swaps and is scoped to one
+stdio although OpenCode and Grok Build advertise `mcpCapabilities.http`: the bridge already survives host swaps and is scoped to one
 session; an HTTP endpoint would be a second way in to secure. `bridge-path.ts` moves from `adapters/codex/` to
 `adapters/` (the bundled file name stays). The servers are fixed when the session opens, so an app attached later is
 `appAttachment: 'restart'`, as for Codex. Superseded by #2231: no app is a server of the session any more; apps are
@@ -681,26 +684,28 @@ system-prompt field, so Centralu's prompt is prepended to the first prompt of a 
 
 ## 7. Capabilities
 
-The capability list is what orchestration code reads; nothing outside `adapters/acp/tools/` asks which tool it is.
-Values for the ACP adapter, decided per profile and, where marked, from the `initialize` answer at `detect()`
-(agent-host/adapters/contract.md: a capability may be decided at detect time):
+The capability list is what orchestration code reads; nothing outside a tool's own adapter folder asks which tool it
+is. The defaults for every ACP tool are `ACP_CAPABILITIES` (`acp/profile.ts`); a profile overrides a field where its
+tool differs, and some are read from the `initialize` answer at `detect()` (agent-host/adapters/contract.md: a
+capability may be decided at detect time):
 
-| Capability | Cursor (PR 1) | From |
+| Capability | The ACP default, and where a tool differs | From |
 |---|---|---|
 | `approvals` | true | the protocol |
-| `contextUsage` | `none` | no `usage_update` (bundle); `exact` for a tool that sends it |
+| `contextUsage` | `exact`; `none` for Grok Build | `usage_update` (§5.5) |
 | `resume` | true | `loadSession` or `sessionCapabilities.resume` |
-| `autoTitle` | true | `session_info_update` |
+| `autoTitle` | true; false for Antigravity | `session_info_update` |
 | `attachments` | `['image', 'file']` | images as content blocks when `promptCapabilities.image`, else by path (§5.8) |
 | `verbosities` | `[]` | |
 | `exclusiveWriter` | false | ACP promises no lock |
-| `backgroundTasks`, `builtInSubagents` | false | until PR 2 |
+| `backgroundTasks`, `builtInSubagents` | false | §5.7 |
 | `midTurnInput` | false | §5.4 |
 | `processModel` | `per-session` | §3.1 |
-| `instructionChannel` | absent for Cursor (none is sent); `server` for OpenCode (the bridge's `initialize`) | §6 |
-| `sleep` | false | until resume is measured to lose nothing on Cursor |
-| `compactCommand` (method) | absent on the adapter; the session's says null for Cursor | §5.6 |
+| `instructionChannel` | `server` for OpenCode (the bridge's `initialize`); `developer` for Antigravity and Grok Build | §6 |
+| `sleep` | false | [sleep-every-tool.md](sleep-every-tool.md) |
+| `compactCommand` (method) | absent on the adapter; the session's is `/compact` when the agent advertises `compact` (Grok Build) or the profile `infersCompaction` (OpenCode), else null (Antigravity) | §5.6 |
 | `listExternalSessions`, `readExternalHistory` (methods) | every ACP tool; each refuses, unasked, when `initialize` does not offer `sessionCapabilities.list` or `loadSession` | §8 |
+| `deleteExternalConversation` (method) | absent for every ACP tool: its conversation file is kept when a session is archived or purged (§8) | no `session/delete` |
 
 No new capability field is needed for PR 1. Whether a tool offers compaction is the presence of `compactCommand`,
 which is how the contract already expresses capability (contract.ts: optional methods, not flags).
@@ -715,8 +720,8 @@ launch makes for it (Antigravity's TEMP) is kept from the adapter's sweep while 
 `initialize`d, asked one thing, and ended however it ends (answered, refused, an answer of another shape, a failed start,
 or past `LOOKUP_MS`, 12 s: the host waits on a list or a read with no bound of its own, and a failed start's gone check
 waits 15 s, past it). A lookup asked again while one runs shares its process. On stdin's end it has a second before its
-tree is killed. Measured in the `history` recording (Cursor 2026.10.22): the list's process left by itself (code 0, 1.4 s
-after its answer), the load's did not leave within that second and was killed (its exit is not in the recording), and the
+tree is killed. Measured in Cursor 2026.10.22's `history` recording (gone with Cursor, #2716): the list's process left by itself (code 0, 1.4 s
+after its answer), the load's did not leave within that second and was killed, and the
 session's own process ended with code 1 at its stop's 2 s grace, as a killed tree does on Windows; OpenCode 1.19.4's processes all left by themselves.
 
 - **The list** (`listExternalSessions`): `session/list {cwd}`, every page (at most `LIST_PAGES`, 20, as the session's own
@@ -733,15 +738,18 @@ session's own process ended with code 1 at its stop's 2 s grace, as a killed tre
   for every tool, the person's and the agent's text by line and each tool call as the live normalizer makes it (the
   Codex import's `historyEvents` and `lastLines`). A call the replay never ended is ended failed, so no card spins.
 - **No fork** (owner 12-07): sessions are no longer forked, so `session/fork` (#2575, OpenCode's) is not asked.
-- **Delete:** none of the three offers `session/delete`, so `deleteExternalConversation` stays absent.
+- **Delete:** none of the three offers `session/delete`, so `deleteExternalConversation` stays absent and the tool's
+  conversation file is kept (owner decision 43): archiving a session, an archiving handoff and a purge never refuse for
+  it (`conversationRemover` in `sessions/archive/session-purge.ts`), and the window, reading
+  `ToolStatus.deletesConversation`, neither offers nor promises the file.
 
 - **No lookup where a session would be refused.** One check, the owner's: a session's gone check and catch-up ask
   `SessionProcesses.toolRefusal`;
   the list, which has no session, asks `ToolRegistry.refusal` with the project's trust and a preset the tool keeps (it runs
-  no turn). OpenCode and Cursor run only in trusted projects, so an untrusted one gets the refusal's words and no process.
+  no turn). OpenCode, Antigravity and Grok Build run only in trusted projects, so an untrusted one gets the refusal's words and no process.
 - **Catch-up on a wake: imported conversations only** (owner decision, 2026-11-29). For Claude and Codex a list or a read
   is a call to something already running or a file; for an ACP tool each lookup is a whole process of the tool (cold
-  start: about 1.5 s for OpenCode's list, 2.5 s for its load, 4.4 s for Cursor's list in the recordings; Antigravity's is a
+  start: about 1.5 s for OpenCode's list and 2.5 s for its load in the recordings, 4.4 s for Cursor's list when it ran; Antigravity's is a
   full agent start with its own TEMP), bounded at 12 s (`LOOKUP_MS`), the host keeping a list 30 s. So the adapter
   declares `readCostsAProcess`, and the host then checks and catches up only a session imported from the tool's list
   (`importedFrom`): a conversation born in Centralu was written through Centralu, and a tool's own refusal of a gone one
@@ -753,7 +761,7 @@ session's own process ended with code 1 at its stop's 2 s grace, as a killed tre
   retitles a new conversation with a model call after that. The slack is picked, not measured: a turn taken outside
   Centralu within it waits for the next change to be read. Claude and Codex keep their catch-up for every session.
 
-Recorded as the `history` scenario (Cursor and OpenCode) and the `fork` scenario (OpenCode); a lookup's process is
+Recorded as the `history` scenario (OpenCode and Grok Build) and the `fork` scenario (OpenCode); a lookup's process is
 recorded among its scenario's (`CC_RECORD_LOOKUPS_AS`). Antigravity keeps its conversations in Centralu's data folder,
 so no recording of it is made yet; its gate is tested on its recorded `initialize` answers.
 
@@ -804,33 +812,37 @@ frames stay here and say so, as #1498 asks.
 
 ### 10.4 Scenarios
 
-| Scenario | OpenCode 1.19.4 | Cursor |
+| Scenario | OpenCode 1.19.4 | Grok Build 1.0.106 |
 |---|---|---|
 | a plain turn, a tool call, a file edit | recorded (the write under `auto`: Normal asks before a write, and `basic` answers no card) | recorded |
 | a file written, then a delete (`files`) | recorded (its model found no delete tool and stopped; the replay checks no delete call is made) | recorded |
-| approval: allow, deny, "always" answered once | recorded | recorded |
-| input during a turn | recorded (folds) | recorded |
+| approval: allow, deny, "always" answered once | recorded | recorded (a denied card's turn ends `cancelled`, read as finished, §5.1) |
+| input during a turn (`queued`) | recorded (folds) | recorded |
 | interrupt; interrupt with a permission open | recorded | recorded |
 | compaction (`/compact`) | recorded (text only) | recorded (text only) |
 | process dies mid-turn, then load in a new process | recorded | recorded |
 | resume after a host restart (no keeper) | recorded (load, resume) | recorded |
 | adoption after a host swap | fake peer | fake peer |
-| not logged in | — | recorded |
-| a command that fails, and a read of a missing file (`tool-error`) | recorded (the command's exit code is in the tool's `metadata`; the frame says `completed`) | not recorded: the plan was out of quota |
-| a command whose output the tool cuts (`long-output`) | recorded (the tool keeps the whole output in a file and says so in the card) | not recorded: out of quota |
-| a long Markdown answer (`markdown`) | recorded | not recorded: out of quota |
-| a Stop while a command runs (`interrupt-tool`) | recorded (an update came after the first cancel, so the adapter sent it once more; the recording cannot say which one stopped the command) | not recorded: out of quota |
-| Centralu's tools through the stdio bridge (`centralu-mail`, `centralu-agents`: recorded with the tool set of then, `mail`, `recall`, `read_session`, `start_agent`) | recorded, with the real bridge process and `scripts/frames-bridge-host.mts` answering as the host | earlier hand-run recording of `recall` only (`centralu-tool`) |
-| the plan out of quota (`out-of-quota`) | — | recorded |
+| not signed in (`signed-out`) | — | recorded |
+| a command that fails, and a read of a missing file (`tool-error`) | recorded (the command's exit code is in the tool's `metadata`; the frame says `completed`) | recorded |
+| a command whose output the tool cuts (`long-output`) | recorded (the tool keeps the whole output in a file and says so in the card) | recorded |
+| a long Markdown answer (`markdown`) | recorded | recorded |
+| a Stop while a command runs (`interrupt-tool`) | recorded (an update came after the first cancel, so the adapter sent it once more; the recording cannot say which one stopped the command) | recorded |
+| Centralu's tools through the stdio bridge (`centralu-mail`, `centralu-agents`: recorded with the tool set of then, `mail`, `recall`, `read_session`, `start_agent`) | recorded, with the real bridge process and `scripts/frames-bridge-host.mts` answering as the host | `centralu-mail` recorded |
+| a project's `AGENTS.md` in a trusted and an untrusted folder (`repo-rules-trusted`, `repo-rules-untrusted`) | — | recorded (`GROK_FOLDER_TRUST`) |
+| Centralu's text in its system prompt (`system-rules`) | — | recorded (`_meta.rules`) |
 | a tool of another MCP server | not attached: the adapter gives an ACP agent Centralu's bridge alone (`AcpSession.mcpServers`) | not attached |
-| sub-agents | — | PR 2 |
+| sub-agents | — | — |
+
+Cursor 2026.10.22 had recordings of most of these, and of its out-of-quota answer (§9), until #2716 removed them with
+the tool.
 
 ### 10.5 Refreshing
 
-`pnpm acp:record <tool>` reruns the scenarios against the installed CLI in a temporary folder with a temporary
-`CC_DATA_DIR`, scrubs, and rewrites `recordings/<tool>-<version>/`, so a tool update shows as a fixture diff
-reviewed like code. OpenCode's run is free (its free models); Cursor's spends the person's plan, so it is run by hand
-before a Cursor bump, not on a schedule. The weekly surface drift run (#270) reads each ACP tool's `initialize` answer
+`pnpm exec tsx scripts/frames-record.mts <tool>` reruns the scenarios against the installed CLI in a temporary folder
+with a temporary `CC_DATA_DIR`, scrubs, and rewrites `recordings/<tool>-<version>/`, so a tool update shows as a
+fixture diff reviewed like code. OpenCode's run is free (its free models); Grok Build's spends the person's plan, so it
+is run by hand before a Grok bump, not on a schedule. The weekly surface drift run (#270) reads each ACP tool's `initialize` answer
 (no turn, no login needed) and its offered update kinds against the profile's baseline.
 
 ## 11. The SDK
@@ -870,7 +882,7 @@ capabilities and the model list. Checked in PR 1 with the mock platform: the des
 
 ## 14. Open questions
 
-Questions 1 to 6 of the design were answered (§0.1). Left open:
+Questions 1 to 6 of the design were answered (§0.1). Left open (1 and 2 closed with Cursor's removal, #2716):
 
 1. **Cursor under Auto only.** It writes without asking (§0.2), so it cannot run under Safe, Normal or Edits. Whether it
    stays offered so, and how a session gets Auto (the new-session dialog has no preset choice and starts under Normal),

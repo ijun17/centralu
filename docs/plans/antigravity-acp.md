@@ -9,6 +9,8 @@ Evidence: a spike on macOS against the agent (ACP registry `antigravity-acp` 1.4
 a throwaway client that recorded every frame. "Spike §n" points at its sections; "(binary)" marks what the spike read in
 the shipped program rather than measured; "(live)" marks what still has to be measured on the real agent (§9). The
 frames this pull request replays are committed, scrubbed, as `adapters/antigravity/recordings/antigravity-1.4.3/`.
+Cursor, the ACP tool this document compares Antigravity with, was removed in #2716; read each comparison as with what
+it did then.
 
 ## 0. Decisions
 
@@ -150,7 +152,7 @@ fixed the file follows `GEMINI_HOME` with no change here.
 **The agent picks its own token store, as Google ships it** (owner 2026-10-28,
 [#59](https://github.com/ijun17/centralu/issues/59#issuecomment-6461617566)). Centralu sets no store, switches none of
 the agent's tools off, offers no client reads and refuses no request for the path it names: the rule the other tools
-follow (Cursor writes files without asking; Centralu adjusts what it offers, Auto only, rather than stopping it).
+follow (Cursor, since removed, wrote files without asking; Centralu adjusted what it offered, Auto only, rather than stopping it).
 
 Where the token goes (1.4.3, read in the bundle's `credential_store` on macOS): `AGY_ACP_FORCE_FILE_STORAGE` set → the
 file; any OS but macOS (`sys.platform != "darwin"`) → the file, `GEMINI_HOME/antigravity-acp/acp_token.json` (mode 0600,

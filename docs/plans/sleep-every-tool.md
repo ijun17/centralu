@@ -6,6 +6,8 @@
 > new keeper agent-holding code. The setting stays the one of #568, "Put idle sessions to sleep after" (15 minutes).
 > This document gives the measurement (§3), a design for each outcome (§4, §5), what it means for the ACP tools (§6),
 > the wake paths (§7), the risks (§8) and the owner's questions (§9). PR 1 adds the measured numbers and the choice (§10).
+> Cursor was removed in #2716: what is said of it here (M3, §6, §6b, §10, §11) is moot, and Grok Build (#2714) is not
+> in it yet.
 
 Marks: **[checked: source]** was read or run; **[guess]** was not. File references are to `origin/main` 4b3be7aa4 and
 are under `packages/agent-host/src/` unless named otherwise.
