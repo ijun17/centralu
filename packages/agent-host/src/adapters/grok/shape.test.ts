@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { RpcError } from '../acp/connection.js'
 import { ToolCallFields } from '../acp/wire.js'
 import { loadRecording, recordedFolders, recordingAt } from '../frames/replay.test-helpers.js'
-import { GROK_OWN_NOTIFICATIONS, grokListPartial, readGrokCall } from './shape.js'
+import { GROK_OWN_NOTIFICATIONS, grokListPartial, grokQuotaSpent, readGrokCall } from './shape.js'
 
 /** A first `tool_call` as Grok 1.0.106 sends it (recordings `approval`, `basic`, `tool-error`, `centralu-mail`): its kind in its own `_meta` */
 const first = (ownKind: string, rawInput: Record<string, unknown>, more: Record<string, unknown> = {}) =>
@@ -76,5 +77,17 @@ describe("Grok's own notifications", () => {
       ),
     )
     expect([...sent].sort()).toEqual(GROK_OWN_NOTIFICATIONS)
+  })
+})
+
+describe("Grok's spent quota", () => {
+  // Its source's code for it (FREE_USAGE_EXHAUSTED_ERROR_CODE, xai-grok-shell sampling/error.rs:29), wherever the error carries it
+  it('is a -32003 whose message or detail carries subscription:free-usage-exhausted, and no other', () => {
+    const code = 'subscription:free-usage-exhausted: 601362/600000'
+    expect(grokQuotaSpent(new RpcError(-32003, 'Rate limited', `API error (status 429 Too Many Requests): ${code}`))).toBe(true)
+    expect(grokQuotaSpent(new RpcError(-32003, 'Rate limited', { message: code }))).toBe(true)
+    expect(grokQuotaSpent(new RpcError(-32003, code))).toBe(true)
+    expect(grokQuotaSpent(new RpcError(-32003, 'Rate limited', 'Requests per Minute (actual/limit): 22/21'))).toBe(false)
+    expect(grokQuotaSpent(new RpcError(-32003, 'Rate limited'))).toBe(false)
   })
 })

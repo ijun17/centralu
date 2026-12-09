@@ -164,7 +164,8 @@ Implementation rules:
   `data: {reason: 'server_overloaded'}`. A turn whose requests Codex retried until each was answered HTTP 429
   (`responseTooManyFailedAttempts` with 429, #2543) is marked `rate_limited` and held the same way, with its own words. No usage
   limit or other error is marked: the marker comes from Codex's kind (`retryLaterReason`, `adapters/overloaded.ts`), not from
-  the sentence. The host does not let it end the turn: the session stays `working` (so whoever gave the turn is told nothing
+  the sentence. An ACP tool's turn refused with its `rateLimitCode` (Grok Build's per-minute `-32003`, not its spent quota:
+  `AcpToolShape.quotaSpent`) is marked `rate_limited` the same way. The host does not let it end the turn: the session stays `working` (so whoever gave the turn is told nothing
   yet), a `notice` (label `retry`) says "in 30 s (retry 1 of 4)", and after the wait the turn is continued through Centralu's
   channel (`deliverMail`: no message of the person's, as an update's continue). The waits are 30 s, 2, 5 and 10 minutes. A
   fifth failure ends the turn as before, with "Centralu retried this turn 4 times" added. The count starts over when the turn
