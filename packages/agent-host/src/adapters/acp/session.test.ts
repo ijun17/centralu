@@ -11,6 +11,7 @@ import { AcpAdapter } from './adapter.js'
 import { FakeAcpPeer, INIT_RESULT, type PeerScript } from './fake-peer.test-helpers.js'
 import type { AcpProfile } from './profile.js'
 import { servedTools } from '../../tools/runner.js'
+import { grokProfile } from '../grok/index.js'
 
 /**
  * What the adapter does with frames a real tool cannot be made to send on cue (docs/plans/acp-adapter.md §10.3). Every
@@ -334,6 +335,35 @@ describe('the ACP session against a scripted agent', () => {
     // A server the person's own configuration names `centralu`, with Centralu's tools off or no bridge to them
     expect(await asked({})).toBe('card')
     expect(await asked({ centraluBridge: bridge.centraluBridge })).toBe('card')
+  })
+
+  // Grok's -32003 after its own retries (decision 40): the per-minute limit is held and retried by the host, as Codex's 429
+  // is; its free plan's spent quota, the same code, is not
+  describe("a turn the tool refuses for being sent too often", () => {
+    const grok: AcpProfile = { ...profile, shape: grokProfile().shape! }
+    // As Grok 1.0.106 answered a prompt past 21 requests a minute (a recording that ran into the limit; the team id taken out)
+    const perMinute = { code: -32003, message: 'Rate limited', data: "API error (status 429 Too Many Requests): resource-exhausted: Too many requests for team <team> and model grok-4.7. Your team's rate limit is \u2014 Requests per Minute (actual/limit): 22/21. Your rate limit tier is determined based on your historical API spend. To learn how to increase your rate\u2026" }
+    // None recorded: the code Grok's source matches in the text (FREE_USAGE_EXHAUSTED_ERROR_CODE, xai-grok-shell sampling/error.rs:29),
+    // prepended to the server's message as its `parse_error_bytes` does
+    const quota = { ...perMinute, data: 'API error (status 429 Too Many Requests): subscription:free-usage-exhausted: 601362/600000' }
+    const ended = async (error: { code: number; message: string; data?: unknown }, withProfile: AcpProfile = grok) => {
+      const w = world(base, {}, withProfile)
+      const s = await w.start()
+      s.send('go')
+      await w.peers[0]!.next(isPrompt)
+      w.peers[0]!.release('session/prompt', { error })
+      return ((await w.event((e) => e.type === 'error')) as Extract<NormalizedEvent, { type: 'error' }>).error
+    }
+
+    it('is held for a retry when it is the per-minute limit, in the tool\'s own words', async () => {
+      expect(await ended(perMinute)).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true, data: { reason: 'rate_limited' } })
+    })
+
+    it('is not, as before, when it is the quota spent, another code, or a tool that names no limit code', async () => {
+      expect(await ended(quota)).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true })
+      expect(await ended({ ...perMinute, code: -32603 })).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true })
+      expect(await ended(perMinute, profile)).toEqual({ code: 'internal', message: 'Fake: Rate limited', retryable: true })
+    })
   })
 
   it('leaves an image over the size ceiling undrawn, with the reason', async () => {

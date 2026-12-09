@@ -13,6 +13,7 @@ import type { ToolStart } from '../core/tool-process.js'
 import { fileEditDetail, lineDiff, type FileChange } from '../file-changes.js'
 import { CardIds, PendingCards } from '../session-kit.js'
 import { UnmappedTypes } from '../unmapped.js'
+import { RATE_LIMITED } from '../overloaded.js'
 import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { KNOWN_UPDATES } from './known-updates.js'
 import { effortOptionOf, modelOptionOf } from './models.js'
@@ -598,7 +599,11 @@ class AcpWire implements ToolWire {
         turn.core.end({ how: 'failed', error: { code: 'not_logged_in', message: failure.message, retryable: false }, inputError: failure })
         return
       }
-      turn.core.end({ how: 'failed', error: { code: 'internal', message: `${this.label}: ${failure.message}`, retryable: true }, inputError: failure })
+      // Sent too often, after the tool's own retries: the host holds the turn and retries it (`TurnContinue`), as for Codex's 429
+      const shape = this.deps.shape
+      const limited = failure instanceof RpcError && failure.code === shape?.rateLimitCode && !shape.quotaSpent?.(failure)
+      const error = { code: 'internal' as const, message: `${this.label}: ${failure.message}`, retryable: true, ...(limited ? { data: { reason: RATE_LIMITED } } : {}) }
+      turn.core.end({ how: 'failed', error, inputError: failure })
       return
     }
     // A refusal said as the answer itself, with a finished turn and no error (`AcpToolShape.refusalIn`)
