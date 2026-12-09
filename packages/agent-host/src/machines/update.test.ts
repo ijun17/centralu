@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -327,6 +328,30 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     expect(asked('9.9.2') - before).toBe(1)
     expect(switchNow()).toMatchObject({ outcome: 'put_back', interrupted: true })
     expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.1 ${NODE_V}\n`)
+    expect(running()).toBe('9.9.1')
+  }, 90_000 * SLOW)
+
+  it('a switcher killed between the switch and the check, finished while a start is under way there: 9.9.2 is asked while it lasts', async () => {
+    await installedAndRunning()
+    void update('9.9.2', { FAKE_HOLD: 'start 9.9.2' }, { exec: goneAfterHandover() }).done.catch(() => undefined)
+    await killSwitcher('start')
+    tell({})
+    // A start under way, by its record: a process that wrote it and lives until its input ends
+    const mark = `const { markStarting } = await import(${JSON.stringify(pathToFileURL(SERVE_MJS).href)}); markStarting(process.argv[1]); process.stdout.write('marked'); process.stdin.on('end', () => process.exit(0)).resume()`
+    const starter = spawn(process.execPath, ['--input-type=module', '-e', mark, data()], { stdio: ['pipe', 'pipe', 'inherit'] })
+    const ended = new Promise((resolve) => starter.once('exit', resolve))
+    await new Promise((resolve) => starter.stdout.once('data', resolve))
+    try {
+      const before = asked('9.9.2')
+      const finished = startThere()
+      await eventually(() => asked('9.9.2') - before >= 2)
+      starter.stdin.end()
+      await ended
+      await finished
+    } finally {
+      starter.stdin.end()
+    }
+    expect(switchNow()).toMatchObject({ outcome: 'put_back', interrupted: true })
     expect(running()).toBe('9.9.1')
   }, 90_000 * SLOW)
 

@@ -18,7 +18,7 @@ import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFi
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { answerLine, replaceFile, runCaptured, say, sleep, tail, waitUntil } from './serve-util.mjs'
-import { isLockWriter, isWriter, isWriterWithin, liveStarts, lockHolder, processStartTime, serveDataDir, storeWork } from './serve-files.mjs'
+import { isLockWriter, isWriter, isWriterWithin, lockHolder, processStartTime, serveDataDir, startingNow, storeWork } from './serve-files.mjs'
 import { POINTER_WORD, managedLauncherScript, parsePointer, remoteLayout } from './serve-install.mjs'
 import { detachHow } from './serve-windows.mjs'
 
@@ -326,7 +326,7 @@ function switchWork(dataDir, state, { env, platform, touch = () => {} }) {
    * there can come to answer, and none is waited for (#2697)
    */
   const known = new Map()
-  const mayAnswer = () => liveStarts(dataDir, known).length > 0 || isLockWriter(lockHolder(dataDir), known)
+  const mayAnswer = () => startingNow(dataDir, known) || isLockWriter(lockHolder(dataDir), known)
   const hear = async (asker, version, ms = CHECK_MS) => {
     let until = Date.now() + ms
     for (;;) {
