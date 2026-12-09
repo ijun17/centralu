@@ -12,7 +12,7 @@
  * them by hand. A scenario with `provider` (Codex's `rate-limited`) is recorded alone, against a local API that answers every
  * request 429 (`rateLimitedApi`), with a key of no account, Codex's own retries lowered to keep the run short, and no sign-in. It never starts a host, and its data folder (`CC_DATA_DIR`, where Windows keeps the Claude program's
  * link) is a temporary one; so are OpenCode's XDG folders. A lookup a scenario makes outside its session (a list of past
- * conversations, a history read, a fork) is a process of its own, recorded in order among the session's (`CC_RECORD_LOOKUPS_AS`). A scenario that gives an ACP agent Centralu's tools (`centralu-*`) runs
+ * conversations, a history read) is a process of its own, recorded in order among the session's (`CC_RECORD_LOOKUPS_AS`). A scenario that gives an ACP agent Centralu's tools (`centralu-*`) runs
  * the real stdio bridge against a host of fixed answers (`scripts/frames-bridge-host.mts`). Antigravity runs the installed `agy acp`
  * (`frames-record-agy.mts`), which Centralu does not run: its recordings go to a `frames-agy-cli-*` temporary folder, printed;
  * with `--agy-data <folder>`, Centralu's own install in a scratch data folder the person signed in to (`signedInAgy`, #2612),
@@ -131,7 +131,7 @@ async function main(): Promise<number> {
       const version = (await adapter.installedVersion?.()) ?? 'unknown'
       const asked = api?.requests() ?? 0
       const sessionId = `record-${scenario.name}`
-      // A lookup the scenario makes (a list, a history read, a fork) is a process with no session: its frames join the scenario's
+      // A lookup the scenario makes (a list, a history read) is a process with no session: its frames join the scenario's
       process.env.CC_RECORD_LOOKUPS_AS = sessionId
       let bridge: BridgeHost | null = null
       const outside: string[] = []

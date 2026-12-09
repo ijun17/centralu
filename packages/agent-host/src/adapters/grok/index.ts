@@ -7,8 +7,10 @@ import { readsRepoFiles, type AgentProcess, type AgentSpawnSpec, type DetectResu
 import { dataRoot } from '../../data-dir.js'
 import { keptFor } from '../kept-for.js'
 import type { Os } from '../../os/port.js'
+import { execText } from '../../os/exec.js'
 import { realOs } from '../../os/real.js'
-import { GROK_ACP_ARGS, grokSignedIn, installedGrok } from './install.js'
+import { deleteGrokConversation } from './conversation-delete.js'
+import { findGrok, GROK_ACP_ARGS, grokSignedIn, installedGrok } from './install.js'
 import { GROK_OWN_NOTIFICATIONS, GROK_RATE_LIMITED, grokCentraluTool, grokListPartial, grokQuotaSpent, readGrokCall } from './shape.js'
 import { GROK_SURFACE } from './surface.js'
 
@@ -97,5 +99,13 @@ export class GrokAdapter extends AcpAdapter {
 
   constructor(profile: AcpProfile = grokProfile(), spawn?: (spec: AgentSpawnSpec) => AgentProcess) {
     super(profile, spawn)
+  }
+
+  deleteExternalConversation(externalId: string): Promise<void> {
+    return deleteGrokConversation(externalId, async (args) => {
+      const l = findGrok(realOs())
+      if (!l) throw new Error('Grok Build not found')
+      return execText(l.command, [...l.args, ...args], { timeoutMs: 30_000, name: 'Grok Build' })
+    })
   }
 }

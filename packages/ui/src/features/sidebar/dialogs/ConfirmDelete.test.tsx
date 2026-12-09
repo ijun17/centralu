@@ -11,7 +11,7 @@ import { PlatformProvider } from '../../../app/PlatformProvider.jsx'
  */
 const tools = [
   { name: 'claude', label: 'Claude Code', mark: 'C', install: '', deletesConversation: true },
-  { name: 'grok', label: 'Grok Build', mark: 'G', install: '', deletesConversation: false },
+  { name: 'antigravity', label: 'Antigravity', mark: 'A', install: '', deletesConversation: false },
   { name: 'codex', label: 'Codex', mark: 'X', install: '' },
 ]
 vi.mock('../../../store/store.js', async (importOriginal) => {
@@ -42,7 +42,7 @@ describe('the archive dialog and the tool’s conversation file', () => {
     expect(render('codex')).toContain('data-testid="delete-external-toggle"')
   })
 
-  it.each(['grok', 'gone'])('neither offers nor promises it for %s, which has no delete for it, or is not run here', (tool) => {
+  it.each(['antigravity', 'gone'])('neither offers nor promises it for %s, which has no delete for it, or is not run here', (tool) => {
     const html = render(tool)
     expect(html).not.toContain('delete-external-toggle')
     expect(html).not.toContain('delete-external-warning')

@@ -10,7 +10,7 @@ import type { AppState } from '../../../store/store.js'
 let tools = [
   { name: 'claude', label: 'Claude Code', mark: 'C', install: '', deletesConversation: true },
   { name: 'codex', label: 'Codex', mark: 'X', install: '', deletesConversation: true },
-  { name: 'grok', label: 'Grok Build', mark: 'G', install: '', deletesConversation: false },
+  { name: 'antigravity', label: 'Antigravity', mark: 'A', install: '', deletesConversation: false },
 ]
 vi.mock('../../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../store/store.js')>()
@@ -55,7 +55,7 @@ describe('the handoff dialog defaults (#1477)', () => {
     expect(of(render({ tool: 'claude', dead: true }))).toBe('codex')
   })
 
-  it.each(['grok', 'gone'])('drops the clause about the conversation file for %s, which has no delete for it, or is not run here', (tool) => {
+  it.each(['antigravity', 'gone'])('drops the clause about the conversation file for %s, which has no delete for it, or is not run here', (tool) => {
     const html = render({ tool })
     expect(html).toContain('this session is archived. Until it is deleted for good there, Settings → Archive reads it.')
     expect(html).not.toContain('conversation file')
