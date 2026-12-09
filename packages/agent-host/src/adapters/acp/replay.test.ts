@@ -119,7 +119,8 @@ for (const dir of readdirSync(RECORDINGS)) {
         const asked = (n: number) => (dir.startsWith('grok-') ? `echo probe-${n} | tee probe-${n}.txt` : `echo probe-${n}`)
         expect(cards.map((c) => (c.detail.kind === 'command' ? c.detail.command : c.detail.kind))).toEqual([asked(1), asked(2), asked(3)])
         expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['allow', 'deny', 'always'])
-        expect(of(events, 'turn_complete')).toHaveLength(4)
+        // Grok ends the turn whose call was refused (`cancelled`, recorded): the person's no stops it
+        expect(of(events, 'turn_complete')).toHaveLength(dir.startsWith('grok-') ? 3 : 4)
       })
 
       it('approval: each command reads its output, and the refused one ends not ok', async () => {
@@ -156,6 +157,8 @@ for (const dir of readdirSync(RECORDINGS)) {
           return
         }
         const deletes = asked.filter((a) => a.detail.kind === 'file_edit' && a.detail.change === 'delete')
+        // Grok 1.0.106 has no delete tool: it asked only about the write (recorded), and no call of it is a delete
+        if (dir.startsWith('grok-')) return expect(deletes).toEqual([])
         expect(deletes.length).toBeGreaterThan(0)
         // Every request the agent titled a delete reads as one (Cursor: "Delete `<path>`", its kind `edit`)
         expect(asked.filter((a) => /^Delete\b/.test(a.title) && !(a.detail.kind === 'file_edit' && a.detail.change === 'delete'))).toEqual([])
@@ -265,7 +268,8 @@ for (const dir of readdirSync(RECORDINGS)) {
         const reads = of(events, 'tool_call').filter((c) => c.summary.tool === 'Read')
         expect(reads).toHaveLength(1)
         expect(of(events, 'tool_result').find((r) => r.callId === reads[0]!.callId)).toMatchObject({ ok: false, summary: expect.stringContaining('missing-file.txt') })
-        expect(of(events, 'tool_output_delta').some((d) => d.text.includes('boom'))).toBe(true)
+        // Grok sends a short command's output only with its end (recorded), the others stream it
+        expect([...of(events, 'tool_output_delta').map((d) => d.text), ...of(events, 'tool_result').map((r) => r.output)].some((t) => t.includes('boom'))).toBe(true)
         // OpenCode ends both commands `completed`; only `metadata.exit` tells them apart (3, then 0 for one that prints EXIT=3), #2045
         const commands = of(events, 'tool_call').filter((c) => c.summary.tool === 'Bash')
         const okOf = (i: number) => of(events, 'tool_result').find((r) => r.callId === commands[i]!.callId)?.ok
@@ -280,7 +284,8 @@ for (const dir of readdirSync(RECORDINGS)) {
         const { events } = await replay(dir, 'long-output')
         const calls = of(events, 'tool_call')
         expect(calls).toHaveLength(1)
-        expect(of(events, 'tool_output_delta').length).toBeGreaterThan(5)
+        // Grok sends the output in one piece (recorded)
+        expect(of(events, 'tool_output_delta').length).toBeGreaterThan(dir.startsWith('grok-') ? 0 : 5)
         const result = of(events, 'tool_result')[0]!
         expect(result).toMatchObject({ callId: calls[0]!.callId, ok: true })
         expect(result.output).toContain('output truncated')
