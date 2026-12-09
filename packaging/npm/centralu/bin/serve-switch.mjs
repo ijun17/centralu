@@ -323,7 +323,7 @@ function switchWork(dataDir, state, { env, platform, touch = () => {} }) {
    * did. Asked at least once. A host that holds the folder and works on its store (`storeWork`, #2334) is waited for
    * however long that takes, and has `ms` (5 s at least) from when it is done: ended now, it would do the work again at
    * every start, and the switch would never land. With no start under way and no live host holding the folder, nothing
-   * there can come to answer, and none is waited for (#2697)
+   * there says a host may come, and none is waited for (#2697; the starts that say nothing: install-and-update.md)
    */
   const known = new Map()
   // What each start record's writer was found to be, apart from what host.lock's was (`known`), as --stop keeps them

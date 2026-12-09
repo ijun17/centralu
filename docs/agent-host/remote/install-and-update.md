@@ -86,8 +86,30 @@ at a time per machine, and the remote's `install.lock` guards the files.
 | Boot entry | — | — | `serve --autostart remove` through the lookup ([serve.md](serve.md)), after the stop. Not removed: nothing is removed. A version older than `--autostart` is passed by (it cannot have written one from here) |
 | Switch | The switcher writes `previous` = the old `current`, `current` = the new one, each by rename; the launcher is written now if there is none. The stop before it was `serve --stop` with `CENTRALU_STOP_FOR=update`, so the host it stopped wrote the turns it ended to a list of its own, `<data>/update-resume.<uuid>.json` (#1618, [continue-after-update.md](../lifecycle/continue-after-update.md)) | `current` = `previous`, `previous` removed: one step back only | `<data>/remote/` removed, by a script per shell (a running `node.exe` could not remove itself) |
 | Start | `serve --detach` of the new version, by the switcher | the same | — |
-| Check | The new version's `serve --connection` says a host answers as the target, within 30 s. A host answering as another version was started meanwhile by one that asks no switch (a release from before it): it is stopped and the new version started again, twice at most (#1907) | the same | — |
+| Check | The new version's `serve --connection` says a host answers as the target, within 30 s, or at once that none can come (below). A host answering as another version was started meanwhile by one that asks no switch (a release from before it): it is stopped and the new version started again, twice at most (#1907) | the same | — |
 | After | Success: the switcher prunes what neither pointer nor the switch's runner names. Failure: the end of `host.log`, `serve --stop` again, the old pointers back (none, after a first update over an npm install: then the launcher goes too), the old version started if one was running, and the call fails with that sentence. That stop is for an update too: the turns the new host had not continued, and those it was running, stay listed for the version put back (one from before #1618 ignores the list) | Failure: the same, towards the version it left | The link opens again and finds what is left (an npm install, or nothing) |
+
+**A check with nothing to wait for** (#2697). The check waits only while something in the data folder says a host may
+still come there: a live start record in `serve-starting/` ([serve.md](serve.md), #2150), or a live process holding
+`host.lock`, working on its store or not. With neither, the first ask that hears no host ends the check, and the old
+version is put back at once instead of after 30 s. Two starts give no such sign, and are the rule's accepted limits
+(owner, 2026-12-10):
+
+- **A launcher in its first seconds.** It writes its start record only after its first checks and its choice of a port
+  (`serve-run.mjs`; on Windows a PowerShell lists the ports, about 1 to 2 s), and `--detach`'s own record goes when
+  `--detach` exits. A switcher that dies at its start together with its `--detach`, read by another reader inside those
+  seconds, puts back a start that would have answered.
+- **A host the desktop app, its keeper or a launcher from before #2150 is starting in the same folder.** These write no
+  start record, and the host takes `host.lock` only after its modules load and the login shell's PATH is read. It
+  matters only when the new version's own start has failed in the same seconds.
+
+What follows is the usual put-back. `host.lock` admits one host, so two never serve one store: an old version started
+while a new host holds the lock exits on it, and the check hears the new host as another version, stops it and starts
+the old one again, twice at most. Only a dev build's switch copies the store (`saveStore`), so an update or a rollback
+restores nothing, and a store the new host migrated stays readable by the old build
+([store-migrations.md](../store-migrations.md)). A machine that follows the hub is updated again (below); a person's
+update is not retried. In the second case the switch ends as it would after the wait: the app's host is not a
+`serve`, so `--stop` names it and leaves it, the old version's start fails on its lock, and the update fails.
 
 **Following the hub** (#1508, owner 2026-10-24). While the hub's "Automatic updates" are on (`updates.autoApply`;
 `MachineDeps.autoUpdate`, which the updates module reads as off while the hub drains to stop (`machinesFollow`)), a linked machine on an older release
