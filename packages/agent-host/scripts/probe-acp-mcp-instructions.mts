@@ -1,9 +1,9 @@
 /**
  * Whether an ACP tool shows the model an MCP server's `initialize` `instructions` (#2479): the door Claude Code takes
- * for Centralu's tool instructions, which codex-cli does not (#525, probe-codex-mcp-instructions.mts). Cursor and
- * OpenCode take no system prompt, so this decides whether the stdio bridge should send its instructions to them.
+ * for Centralu's tool instructions, which codex-cli does not (#525, probe-codex-mcp-instructions.mts). OpenCode takes
+ * no system prompt, so this decides whether the stdio bridge should send its instructions to it.
  *
- * For each tool named (cursor-agent, opencode, antigravity; default the first two) this starts the tool's ACP server the
+ * For each tool named (opencode, antigravity; default the first) this starts the tool's ACP server the
  * way Centralu does (its profile's `launch`), opens a session with one tiny stdio MCP server whose `initialize` carries a
  * marked phrase, and asks the model for it twice: once from what it was told, once after calling the server's tool (in
  * case a tool shows a server's instructions only once its tools are reached). The server writes down each method it is
@@ -21,7 +21,6 @@ import type { CreateSessionOpts } from '../src/adapters/contract.js'
 import type { AcpProfile } from '../src/adapters/acp/profile.js'
 import { AcpConnection } from '../src/adapters/acp/connection.js'
 import { startToolProcess } from '../src/adapters/core/tool-process.js'
-import { cursorProfile } from '../src/adapters/cursor-agent/index.js'
 import { openCodeProfile } from '../src/adapters/opencode/index.js'
 import { antigravityProfile } from '../src/adapters/antigravity/index.js'
 
@@ -30,7 +29,7 @@ const Permission = z.object({ options: z.array(z.object({ optionId: z.string(), 
 const Created = z.object({ sessionId: z.string() })
 const PHRASE = 'kumquat'
 const MARK = 'MCPMARK-83'
-const PROFILES: Record<string, () => AcpProfile> = { 'cursor-agent': cursorProfile, opencode: openCodeProfile, antigravity: () => antigravityProfile() }
+const PROFILES: Record<string, () => AcpProfile> = { opencode: openCodeProfile, antigravity: () => antigravityProfile() }
 
 function writeServer(dir: string): { path: string; log: string } {
   const log = join(dir, 'server-methods.log')
@@ -112,4 +111,4 @@ async function probe(tool: string): Promise<void> {
   }
 }
 
-for (const tool of process.argv.slice(2).length ? process.argv.slice(2) : ['cursor-agent', 'opencode']) await probe(tool)
+for (const tool of process.argv.slice(2).length ? process.argv.slice(2) : ['opencode']) await probe(tool)

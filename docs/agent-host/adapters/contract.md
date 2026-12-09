@@ -33,14 +33,14 @@ interface AdapterCapabilities {
   exclusiveWriter: boolean      // nobody else can write the conversation while we hold it
   backgroundTasks: boolean      // reports its background work as `background_tasks` (#290)
   toolDeferral: boolean         // can individual Centralu definitions wait behind tool search
-  instructionChannel: 'server' | 'developer' // how Centralu's one system prompt reaches the model (#525; ../tool-profiles.md "One system prompt"); an ACP tool (OpenCode, Cursor) without `developer` reads it before the first prompt of a new conversation
+  instructionChannel: 'server' | 'developer' // how Centralu's one system prompt reaches the model (#525; ../tool-profiles.md "One system prompt"); an ACP tool (OpenCode) without `developer` reads it before the first prompt of a new conversation
   processModel: 'per-session' | 'shared-server' // whether one CLI process owns one or several conversations
   builtInSubagents: boolean     // child-agent events are normalized by this adapter
   subagentTool?: string         // what the model calls the CLI's own subagent tool (#1587)
   peerMessaging: boolean        // the CLI has a direct session-to-session path (#575)
   midTurnInput?: boolean         // send accepts a message during a running turn without interrupting it (#592)
   sleep?: boolean               // #568: an idle session may be put to sleep (resume measured to keep the cache); ../lifecycle/agent-cli-updates.md "Putting idle sessions to sleep"
-  presets?: PermissionPreset[]  // the presets it can keep; absent: all (Cursor keeps `auto` only, plans/acp-adapter.md §0.1)
+  presets?: PermissionPreset[]  // the presets it can keep; absent: all
   keepsRepoFilesOut?: boolean   // can be kept from a project's own files when untrusted (#92); absent: true
   roleText?: boolean            // takes the Assistant's role lines (`systemPromptAppend`); absent: true. ACP's false: no Assistant runs on it
 }

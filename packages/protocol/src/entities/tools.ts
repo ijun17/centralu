@@ -61,7 +61,7 @@ export const ToolSetup = z.object({
 })
 export type ToolSetup = z.infer<typeof ToolSetup>
 
-/** The setup of a tool whose detection is all there is (Claude, Codex, Cursor): its two booleans in the one shape */
+/** The setup of a tool whose detection is all there is (Claude, Codex): its two booleans in the one shape */
 export function setupOfDetection(installed: boolean, loggedIn: boolean | null): ToolSetup {
   const state: ToolSetupState = !installed ? 'not_installed' : loggedIn === null ? 'unknown' : loggedIn ? 'ready' : 'signed_out'
   return { state, install: 'terminal', signIn: 'terminal' }

@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import type { Os } from '../os/port.js'
 
 /*
@@ -121,20 +120,8 @@ function readFull(os: Os, fd: number, buf: Uint8Array, pos: number): number {
   return n
 }
 
-const JSON_OBJECT = z.record(z.string(), z.unknown())
 
-/** A JSON file holding an object, or null for anything else */
-export function readJsonObject(os: Os, file: string): Record<string, unknown> | null {
-  try {
-    const v = JSON_OBJECT.safeParse(JSON.parse(os.files.readFileSync(file, 'utf8')))
-    return v.success ? v.data : null
-  } catch {
-    return null
-  }
-}
-
-
-/** Writes beside the file, flushes, reads it back, then puts it in place */
+/** Writes beside the file, flushes, reads it back, then puts it in place; one that reads back otherwise is not left behind */
 export function writeChecked(os: Os, file: string, text: string): void {
   const tmp = file + MOVING
   const fd = os.files.openSync(tmp, 'w')
@@ -144,7 +131,10 @@ export function writeChecked(os: Os, file: string, text: string): void {
   } finally {
     os.files.closeSync(fd)
   }
-  if (os.files.readFileSync(tmp, 'utf8') !== text) throw new Error(`${tmp} does not read back as written`)
+  if (os.files.readFileSync(tmp, 'utf8') !== text) {
+    os.files.unlinkSync(tmp)
+    throw new Error(`${tmp} does not read back as written`)
+  }
   os.files.renameSync(tmp, file)
 }
 

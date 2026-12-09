@@ -429,7 +429,7 @@ export function toolSetupTests(): void {
       await setup(page, { projects: ['/tmp/alpha'] })
     })
 
-    test('Claude Code, Codex, Cursor and Antigravity each get one when signed out; a missing tool and OpenCode do not', async ({ page }) => {
+    test('Claude Code, Codex, Grok and Antigravity each get one when signed out; a missing tool and OpenCode do not', async ({ page }) => {
       await page.evaluate(() => {
         const m = (window as unknown as MockWindow).__mock
         const claude = m.detected.find((t: any) => t.name === 'claude')
@@ -437,7 +437,7 @@ export function toolSetupTests(): void {
         m.detected = [
           { ...claude, loggedIn: false },
           mk('codex', { loggedIn: false }),
-          mk('cursor-agent', { loggedIn: false }),
+          mk('grok', { loggedIn: false }),
           mk('antigravity', { loggedIn: false, setup: { state: 'signed_out', install: 'centralu', signIn: 'centralu' } }),
           mk('opencode', { loggedIn: true, setup: { state: 'ready', install: 'terminal', signIn: 'none' } }),
           mk('absent', { installed: false, loggedIn: false }),
@@ -448,7 +448,7 @@ export function toolSetupTests(): void {
       await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('disconnected'))
       await expect(page.getByTestId('connection')).toBeVisible()
       await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
-      for (const tool of ['claude', 'codex', 'cursor-agent', 'antigravity']) {
+      for (const tool of ['claude', 'codex', 'grok', 'antigravity']) {
         await expect(page.getByTestId(`usage-donut-${tool}`)).toHaveAttribute('data-signed-out', 'true')
       }
       await expect(page.getByTestId('usage-donut-opencode')).not.toHaveAttribute('data-signed-out', 'true')

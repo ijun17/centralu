@@ -1,11 +1,11 @@
 # Usage and limits (FR-9)
 
-**We ask the tool, we do not read its files** (two exceptions: Cursor and OpenCode's providers, below). `agents.usage` → `ToolQueries.usageFor(tool)`
+**We ask the tool, we do not read its files** (one exception: OpenCode's providers, below). `agents.usage` → `ToolQueries.usageFor(tool)`
 → the adapter's optional `listUsage()`, which calls the tool's own API (the Claude SDK for one,
 `app-server` for the other). An adapter that cannot answer throws, and the manager degrades
 with the reason attached rather than showing a confident wrong number. `usageFor` keeps an answer (limits, or no limits for
 the plan) for a minute and shares one read among asks that come together; a failure is not kept, so the next ask reads again,
-unless the adapter's `listUsage` keeps it (Cursor's and OpenCode's, below).
+unless the adapter's `listUsage` keeps it (OpenCode's, below).
 
 **A tool that cannot report limits (#1616).** A tool whose adapter has no `listUsage()` at all is answered
 `supported: false, notReported: true` with a plain reason ("<tool> does not report usage limits"). The mark is positive on
@@ -13,37 +13,9 @@ purpose: a read that failed (not logged in, a timeout) is also `supported: false
 predates the mark, so only the mark tells "never" from "not now"; without it the window draws the dashed, unknown ring. The
 window keeps the last answer through a call that fails (a host swap, a busy tool) and only learns why the ask failed.
 
-**Cursor's limits, read with its own sign-in (#2459).** Cursor has no public usage API and no command that prints usage outside
-its interactive screen (#1623). The owner decided on 2026-11-22 to read cursor-agent's own login token and ask Cursor's
-dashboard service what the CLI's `/usage` asks, on one condition: nothing Cursor changes may break the panel or a session. The
-reasoning: widely used usage readers do the same, their recorded breakages (token encryption, a cookie rename, a 403) are all
-failures a reason can stand in for, and the plan alone told the person nothing they could use. What is read, when, and what never
-happens with the token: [security-boundaries/credentials.md](../security-boundaries/credentials.md#cursors-sign-in-read-for-its-usage).
-- *The read.* `listUsage()` (`adapters/cursor-agent/plan-usage.ts`) reads the token (`sign-in-token.ts`), then asks
-  `GetCurrentPeriodUsage` and `GetPlanInfo` at once (`dashboard.ts`; about 0.7 s each, measured). The windows are the CLI's:
-  Included (the total), Auto and API, each resetting at the billing cycle's end; a bucket the answer does not carry is left out,
-  never drawn as 0. The plan is `planInfo.planName`, or none when only that call fails.
-- *No limit, no percent.* Measured on a Free plan in the same minute: a prompt refused "You've hit your usage limit", the answer
-  `totalPercentUsed: 0` with no `limit` (proto3 leaves out a 0), `GetSandUsageStatus.includedLimitZero: true`. The percent is of a
-  limit of 0; whatever refused the prompt is not in this answer. So a `limit` of 0, or no `planUsage`, is `NO_LIMITS`: said as
-  a tool that reports no limits (below), with its plan, never 0% nor a failure (owner, #2459). A paid plan's answer is not measured
-  yet (its test input is made by hand, and says so).
-- *Every failure is a reason.* Token not found or unreadable, expired (its JWT `exp`) or answered 401, another 4xx, a 5xx or
-  timeout, an answer of another shape: each is one kind with one reason (`usage-failure.ts`; the kinds, the request and the
-  log line are the shared reader's, `adapters/token-limits/`, which OpenCode's providers use too) and one host.log line the first time
-  in a process, with the status or exit code and never the token or the answer. A failed read keeps the last good answer when
-  there is one, else the plan `agent about` says (`localUsage`, below), so the plan stays on screen; the reason shows under
-  kept numbers too, as they may no longer hold. The Keychain read is bounded at 3 s (one that runs out is not asked again in
-  the process: credentials.md) and each call at 5 s, under `usageFor`'s 15 s. `usageFor` keeps an answer, limits or none, for a minute; Cursor's reader keeps a failure for a minute itself
-  (`token-limits/failure.ts`), so a Free plan or a read that keeps failing is not asked on every poll. A 429 is unreachable,
-  not refused: a rate limit passes. An expired token is its own kind, with the same reason as a 401.
-- *Drift.* `pnpm drift:cursor-usage` (the weekly drift run) goes red when the installed CLI's bundle no longer carries the
-  token's naming and paths, the two methods, or the answers' descriptors (`usage-contract.ts`), searching every file of the
-  version, since names move between chunks. A test holds the fields the parser reads to those descriptors.
-
 **OpenCode's providers' limits, read with its own sign-ins (#2462, stage 1).** OpenCode sets no limit of its own; the providers
-it signs in to do. The owner decided to read OpenCode's sign-ins file and ask each provider what a plan has used, on the same
-condition as Cursor's: nothing a provider changes may break the panel or a session. What is read and where it goes:
+it signs in to do. The owner decided to read OpenCode's sign-ins file and ask each provider what a plan has used, on one
+condition: nothing a provider changes may break the panel or a session. What is read and where it goes:
 [security-boundaries/credentials.md](../security-boundaries/credentials.md#opencodes-sign-ins-read-for-its-providers-limits).
 - *The read.* `listUsage()` (`adapters/opencode/provider-limits.ts`) reads `auth.json` for each request (`sign-ins.ts`), then
   asks each supported provider at once: ChatGPT (`openai`, `chatgpt-limits.ts`: `GET chatgpt.com/backend-api/wham/usage`, the
@@ -61,7 +33,8 @@ condition as Cursor's: nothing a provider changes may break the panel or a sessi
   the plan and totals of `localUsage`, `opencode stats`), with `providers` on that `usage`: a window or a hub that does not
   know the field sees exactly the tool with no limits. No file, no supported entry (an API key is not one), or a file that
   cannot be read: `NO_LIMITS`, never a throw. A failure's kind and detail go to host.log only, one line per provider and
-  kind; the reason is per kind and per provider. The providers' readings are not stored for the usage history.
+  kind; the reason is per kind and per provider. The reader keeps a failure for a minute (`adapters/token-limits/failure.ts`),
+  so a read that keeps failing is not asked on every poll. The providers' readings are not stored for the usage history.
 - *Expired.* OpenCode renews ChatGPT's token only when it uses it (measured), and the service answers an old one 401
   `invalid_jwt` without saying it expired, so a token past `expires` asks nothing and says it expired; a 401 is signed out.
   Copilot's `expires` is 0 (measured); one above 0 that has passed is expired the same way.
@@ -84,31 +57,26 @@ condition as Cursor's: nothing a provider changes may break the panel or a sessi
 
 **What a tool with no limits still says (#1623).** "Reports no limits" has one definition: the adapter has no `listUsage()`, or
 it answers `NO_LIMITS` for the plan (`usageFor` derives `notReported` from that and nowhere else). OpenCode has no usage API of its own, but its adapter has an optional
-`localUsage()`, read from the tool's own command and never its credential or state files, as Cursor's has for its plan:
-Cursor's plan from `agent about --format json` (`subscriptionTier`; the account's email in that output is never read out), what
-stands when its limits cannot be read; OpenCode's local totals
+`localUsage()`, read from the tool's own command and never its credential or state files: its local totals
 from `opencode stats` (boxed tables read by their labels: sessions, messages, tokens, cost; no JSON form). `usageFor` answers
 `supported: false, notReported: true` with a plain reason ("<tool> does not report usage limits") and a `usage` that carries
 `plan` and `totals { scope, asOf, rows }` (additive); the donut is the dimmed one (design-system.md §10). A failed read also answers
 `supported: false` but without `notReported`, which stays the unknown it is.
-- *Logged out.* `agent about` prints `subscriptionTier: null` with exit 0 for an account that is not logged in; the answer is then
-  the failed read every tool gives ("Cursor is not logged in on this computer", no `notReported`), and is kept ten seconds only,
-  so a login a moment ago is seen.
 - *Counts.* OpenCode writes the sessions and messages counts with `toLocaleString()` in the computer's language (Windows' regional
   setting; `LANG` is ignored): `1,204`, `1.204`, `1 204` (no-break or narrow no-break space), `1'204`, `12,04,567`. A count is a
   whole number, so only digit groups of exactly three behind one separator used throughout (or two and then three for the Indian
   grouping) are read; anything else is a row with a null value, shown as a dash and never as a number that may be wrong. Tokens and
   cost are `toFixed` with a suffix, not localized. The panel writes the two counts exactly, with the thousands separators of the
   person's language (`1,204`), and the token rows abbreviated (owner, 2026-10-27).
-- *Cost of a read.* Each read is a process run, so the adapter's reader keeps it (`adapters/usage-read.ts`: Cursor's plan five
-  minutes; OpenCode's totals a minute, or ten times as long as the last run took, so a run of twelve seconds is not started each
+- *Cost of a read.* Each read is a process run, so the adapter's reader keeps it (`adapters/usage-read.ts`: OpenCode's totals a
+  minute, or ten times as long as the last run took, so a run of twelve seconds is not started each
   minute), shares one run between askers, returns the last good answer at once while it reads again behind it (also for as long as
   a slow run takes), and does not run a failed command again for a minute. The totals carry `asOf`, the time the read ended, so a
   stale answer says how old it is (the panel writes "As of 3:42 PM", with the date for an earlier day). The readers keep the answer
   in memory; the host also keeps the last good totals in its store (`usage_local_totals`, v64: one row per tool, replaced by each
   newer read, counts only), writes them when a read ends, and hands them to the reader once after a restart (`localUsage({ seed })`).
   The reader stands on them as on a stale answer, so the panel shows them at once with their `asOf` while a fresh read goes on; a
-  restart no longer needs a first slow run to show anything. Cursor's plan is not kept (a few seconds to read; it can change).
+  restart no longer needs a first slow run to show anything.
   An answer that is returned stale (after a restart, or past its freshness) is marked `provisional`: it stands in for the read going
   on behind it, so the open panel asks once more with `settle` and receives the new totals and their `asOf` when the read lands, in place
   and without polling (a `settle` waits twenty seconds at most; past that the stale answer stands and the next open finds the new one).
@@ -122,11 +90,11 @@ from `opencode stats` (boxed tables read by their labels: sessions, messages, to
   five minutes, the asker never waits for it (a `settle` waits twenty seconds at most and then answers provisionally again, the run
   going on), and a run that ends later is kept for the next ask. A run that reaches the ceiling is a failure, not started again for
   a minute.
-- Measured on Windows (agent 2026.10.22, opencode 1.19.4): `agent about` 1.6 to 2.3 s, `opencode stats` 0.8 to 1.3 s; the recorded
-  outputs (email replaced) are the parsers' test input.
+- Measured on Windows (opencode 1.19.4): `opencode stats` 0.8 to 1.3 s; the recorded
+  output is the parser's test input.
 
 **Antigravity's limits (#2442).** The one ACP tool with `listUsage()`: a profile gives it (`AcpProfile.listUsage`) when its
-agent says the account's limits, and Cursor's and OpenCode's do not. Antigravity's agent answers "/usage" with one markdown
+agent says the account's limits, and OpenCode's does not. Antigravity's agent answers "/usage" with one markdown
 message and no model turn (measured on 1.4.3, macOS: no tool call, no thought, `end_turn`, and the quota still 100% after). Its
 "Quota Limits" section lists model groups, each with its weekly and five-hour limits as "<n>% remaining (resets <date> UTC)";
 each limit is a window scoped to its group, labelled without "Limit Remaining" ("Weekly", "Five Hour"). The parser

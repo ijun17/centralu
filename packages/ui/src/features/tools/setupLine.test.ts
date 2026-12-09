@@ -25,7 +25,7 @@ describe('setupView: what a tool\'s line says', () => {
     expect(setupView({ state: 'signed_out', install: 'terminal', signIn: 'none' }, false)).toEqual({ kind: 'ready' })
   })
 
-  it('Claude, Codex and Cursor keep their terminal hints', () => {
+  it('Claude, Codex and Grok keep their terminal hints', () => {
     expect(setupView({ state: 'signed_out', install: 'terminal', signIn: 'terminal' }, false).kind).toBe('terminal_login')
     expect(setupView({ state: 'not_installed', install: 'terminal', signIn: 'terminal' }, false).kind).toBe('terminal_install')
   })
@@ -107,7 +107,7 @@ describe('signedOutTools: which tools get an signed-out donut', () => {
     const list = [
       status('claude', true, false),
       status('codex', true, true),
-      status('cursor-agent', false, false),
+      status('grok', false, false),
       status('antigravity', true, false, managed({ state: 'signed_out' })),
       status('opencode', true, true, { state: 'ready', install: 'terminal', signIn: 'none' }),
       status('other', true, true, { state: 'unknown', install: 'terminal', signIn: 'none' }),

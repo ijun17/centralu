@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { NormalizedEvent } from '@cc/protocol'
-import { cursorProfile } from '../cursor-agent/index.js'
+import { PermissionPreset, type NormalizedEvent } from '@cc/protocol'
+import { openCodeProfile } from '../opencode/index.js'
 import { AcpAdapter } from '../acp/adapter.js'
 import type { FrameRecorder } from '../frames/recorder.js'
 import { loadRecording, replaySpawner } from '../frames/replay.test-helpers.js'
@@ -17,21 +17,34 @@ class ReplayAdapter extends AcpAdapter {
 type Entry = { dir: 'in' | 'out' | 'exit'; line: string }
 let recording = false
 const recorded: Entry[] = []
+/** Called on each exit the tap records: a peer's exit comes after the scenario ends */
+let exited = () => {}
 const recorder: FrameRecorder = {
   frame: (dir, line) => recorded.push({ dir, line }),
-  exit: () => recorded.push({ dir: 'exit', line: '' }),
+  exit: () => {
+    recorded.push({ dir: 'exit', line: '' })
+    exited()
+  },
 }
 vi.mock('../frames/recorder.js', () => ({ frameRecorder: () => (recording ? recorder : undefined) }))
 
-const TOOL = 'cursor-agent-2026.10.22'
+const TOOL = 'opencode-1.19.4'
 
 async function play(name: string, record: boolean) {
   recording = record
   recorded.length = 0
   const rec = loadRecording(`${import.meta.dirname}/../acp/recordings/${TOOL}/${name}.jsonl`)
   const { spawn, state, peers } = replaySpawner(rec)
-  const profile = { ...cursorProfile(), launch: async () => ({ command: 'agent', args: ['acp'] }), installedVersion: async () => String(rec.header.version) }
-  const events: NormalizedEvent[] = await drive(new ReplayAdapter(profile, spawn, 60_000), SCENARIOS.find((s) => s.name === name)!, '/work', 'tap-replay', 0, () => peers.at(-1)?.kill('SIGKILL'), { replay: state })
+  const version = async () => String(rec.header.version)
+  const profile = { ...openCodeProfile({ version }), launch: async () => ({ command: 'opencode', args: ['acp'] }), installedVersion: version }
+  // Driven under the preset it was recorded with, as the ACP replay does
+  const preset = PermissionPreset.safeParse(rec.header.preset)
+  const scenario = { ...SCENARIOS.find((s) => s.name === name)!, ...(preset.success ? { preset: preset.data } : {}) }
+  const events: NormalizedEvent[] = await drive(new ReplayAdapter(profile, spawn, 60_000), scenario, '/work', 'tap-replay', 0, () => peers.at(-1)?.kill('SIGKILL'), { replay: state })
+  // The recording's exits, once the tap has recorded them
+  const exits = () => recorded.filter((e) => e.dir === 'exit').length
+  const want = rec.frames.filter((f) => f.dir === 'exit').length
+  if (record && exits() < want) await new Promise<void>((resolve) => (exited = () => exits() >= want && resolve()))
   return { rec, events, problems: state.problems }
 }
 

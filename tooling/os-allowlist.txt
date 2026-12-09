@@ -44,9 +44,6 @@ packages/agent-host/src/adapters/codex/surface.test.ts
 packages/agent-host/src/adapters/codex/surface.ts
 packages/agent-host/src/adapters/codex/thread-servers.ts
 packages/agent-host/src/adapters/codex/usage-client.ts
-packages/agent-host/src/adapters/cursor-agent/centralu-tools.test.ts
-packages/agent-host/src/adapters/cursor-agent/install.ts
-packages/agent-host/src/adapters/cursor-agent/surface.ts
 packages/agent-host/src/adapters/ends-with-host.test.ts
 packages/agent-host/src/adapters/fake-agent-cli.test-helpers.ts
 packages/agent-host/src/adapters/frames/recorder.test.ts

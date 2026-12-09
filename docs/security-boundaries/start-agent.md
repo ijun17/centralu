@@ -41,8 +41,8 @@ same files under the same or a lower preset), but it multiplies what runs. The r
   ([tool-matrix.md](tool-matrix.md), [agent-host/tool-profiles.md](../agent-host/tool-profiles.md#roles) "Roles"): it reads
   every session but the Assistant's, acts only on sessions it started, and has no `centralu` tool. It starts sessions
   only outside any project, each in a folder of its own, as the Assistant's children do; a start that names a project is
-  refused, as any session's in another project is (owner 12-05 B-21; provisional, owner question). Where its folder is decided is `isAssistantChild` (no project, `askedBy` an Assistant, a child's folder). On the ACP tools nothing changes: Cursor, OpenCode
-  and Antigravity stay refused for it (no project, so no trusted project's settings), before any card: the answer names the tools that
+  refused, as any session's in another project is (owner 12-05 B-21; provisional, owner question). Where its folder is decided is `isAssistantChild` (no project, `askedBy` an Assistant, a child's folder). On the ACP tools nothing changes: OpenCode,
+  Antigravity and Grok Build stay refused for it (no project, so no trusted project's settings), before any card: the answer names the tools that
   can run it (`launchRefusal`, read in `StartAgentFlow`). It raises no card under either preset (#2633). The depth binds
   as for any caller: the Assistant is at 0.
 - **No ceiling**: nothing limits how many children run at once (design §6, a warning only). `prefs.agentCeiling` is a

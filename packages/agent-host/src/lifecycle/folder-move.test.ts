@@ -11,7 +11,6 @@ import { PERSON } from '../kernel/address.js'
 import { world } from '../mail/mail.test-helpers.js'
 import { claudeKey, claudeRecords } from '../adapters/claude/folder-records.js'
 import { moveFile } from '../adapters/folder-records.js'
-import { cursorRecords } from '../adapters/cursor-agent/folder-records.js'
 import { openCodeRecords, openCodeRunning } from '../adapters/opencode/folder-records.js'
 import type { Os } from '../os/port.js'
 
@@ -42,7 +41,6 @@ const lookalike = () => join(data, 'orchestrator-other')
 const newHome = () => join(data, 'assistant')
 const newChild = () => join(data, 'assistant-agents', '0b9c9f39-6a0e-4c1a-9d8e-3c2f1a7b6d5e')
 const claudeDir = (cwd: string) => join(root, 'claude', 'projects', claudeKey(cwd))
-const cursorMeta = (id: string) => join(root, 'home', '.cursor', 'acp-sessions', id, 'meta.json')
 const ocDb = () => join(root, 'opencode.db')
 const slash = (p: string) => (sep === '\\' ? p.replaceAll('\\', '/') : p)
 
@@ -58,14 +56,11 @@ function seed(): void {
   store.sessions.upsertSession(session('other', 'claude'))
   store.sessions.setSessionCwd('other', join(root, 'project'))
   // A folder whose name starts as the old one's does: not the Assistant's, and never moved
-  store.sessions.upsertSession(session('lookalike', 'cursor-agent'))
+  store.sessions.upsertSession(session('lookalike', 'opencode'))
   store.sessions.setSessionCwd('lookalike', lookalike())
   write(join(claudeDir(oldHome()), 'assistant-ext.jsonl'), '{"n":1}\n{"n":2}\n')
   write(join(claudeDir(oldHome()), 'memory', 'MEMORY.md'), 'remember')
   write(join(claudeDir(join(root, 'project')), 'other-ext.jsonl'), 'not moved')
-  write(cursorMeta('c1'), JSON.stringify({ schemaVersion: 1, cwd: oldChild(), title: 'kept' }))
-  write(cursorMeta('c2'), JSON.stringify({ schemaVersion: 1, cwd: join(root, 'project') }))
-  write(cursorMeta('c3'), JSON.stringify({ schemaVersion: 1, cwd: lookalike() }))
   const db = os.sqlite.open(ocDb())
   db.exec(`CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT NOT NULL)`)
   const put = db.prepare(`INSERT INTO session VALUES (?, ?)`)
@@ -80,7 +75,7 @@ function deps(at?: (s: MoveStep) => void, withOs: Os = os): FolderMoveDeps {
     os: withOs,
     dataDir: data,
     store: { allFolders: () => store.sessions.allFolders(), moveFolders: (moved) => store.sessions.moveFolders(moved) },
-    tools: [claudeRecords(withOs, join(root, 'claude')), cursorRecords(withOs, join(root, 'home')), openCodeRecords(withOs, ocDb(), async () => running)],
+    tools: [claudeRecords(withOs, join(root, 'claude')), openCodeRecords(withOs, ocDb(), async () => running)],
     log: () => {},
     ...(at ? { at } : {}),
   }
@@ -105,7 +100,6 @@ const state = () => ({
   memoryNew: read(join(claudeDir(newHome()), 'memory', 'MEMORY.md')),
   claudeOther: read(join(claudeDir(join(root, 'project')), 'other-ext.jsonl')),
   claudeOldDir: os.files.existsSync(claudeDir(oldHome())),
-  cursor: [read(cursorMeta('c1')), read(cursorMeta('c2')), read(cursorMeta('c3'))],
   opencode: ocRows(),
   childFile: read(join(newChild(), 'notes.md')) ?? read(join(oldChild(), 'notes.md')),
 })
@@ -120,7 +114,6 @@ const moved = () => ({
   memoryNew: 'remember',
   claudeOther: 'not moved',
   claudeOldDir: false,
-  cursor: [`${JSON.stringify({ schemaVersion: 1, cwd: newChild(), title: 'kept' })}\n`, JSON.stringify({ schemaVersion: 1, cwd: join(root, 'project') }), JSON.stringify({ schemaVersion: 1, cwd: lookalike() })],
   opencode: [
     { id: 'o1', directory: slash(newChild()) },
     { id: 'o2', directory: slash(join(root, 'project')) },
@@ -162,14 +155,13 @@ describe('the folder move (#2532)', () => {
       `rename ${join(data, 'orchestrator-agents')} to ${join(data, 'assistant-agents')}`,
       'store: 2 session folder(s) to their new names',
       `Claude Code: 2 file(s) from ${claudeDir(oldHome())} to ${claudeDir(newHome())}`,
-      `Cursor: 1 conversation folder(s) in ${join(root, 'home', '.cursor', 'acp-sessions')}`,
       `OpenCode: 1 conversation(s) in ${ocDb()}`,
     ])
     expect(state()).toEqual(before)
     expect(os.files.existsSync(join(data, JOURNAL))).toBe(false)
   })
 
-  const steps: MoveStep[] = ['journal', 'folders', 'store', 'tool:Claude Code', 'tool:Cursor', 'tool:OpenCode', 'done']
+  const steps: MoveStep[] = ['journal', 'folders', 'store', 'tool:Claude Code', 'tool:OpenCode', 'done']
   it.each(steps)('a crash before %s is finished by the next start', async (crashAt) => {
     await expect(moveAssistantFolders(deps((s) => {
       if (s === crashAt) throw new Error('crash')
@@ -308,7 +300,7 @@ describe('the folder move (#2532)', () => {
   })
 
   it('a tool whose step fails leaves the folders and the store moved together, and the next start finishes', async () => {
-    const failing = { ...deps(), tools: [...deps().tools.slice(0, 2), { ...deps().tools[2]!, run: () => Promise.reject(new Error('disk full')) }] }
+    const failing = { ...deps(), tools: [...deps().tools.slice(0, 1), { ...deps().tools[1]!, run: () => Promise.reject(new Error('disk full')) }] }
     await expect(moveAssistantFolders(failing)).rejects.toThrow('disk full')
     expect(state()).toEqual({ ...moved(), dataFolders: ['assistant', 'assistant-agents', JOURNAL], opencode: before().opencode })
     expect((await moveAssistantFolders(deps())).kind).toBe('moved')
@@ -323,31 +315,32 @@ describe('the folder move (#2532)', () => {
   ]
 
   it('moves a folder named in another form of the old one to the same place under the new one', async () => {
+    const db = os.sqlite.open(ocDb())
     for (const [id, from] of forms()) {
       store.sessions.upsertSession(session(id!, 'claude'))
       store.sessions.setSessionCwd(id!, from!)
-      write(cursorMeta(`form-${id}`), JSON.stringify({ cwd: from }))
+      db.prepare(`INSERT INTO session VALUES (?, ?)`).run(`form-${id}`, from!)
     }
+    db.close()
     expect((await moveAssistantFolders(deps())).kind).toBe('moved')
+    const rows = new Map(ocRows().map((r) => [r.id, r.directory]))
     for (const [id, , to] of forms()) {
       expect(store.sessions.sessionCwd(id!), id).toBe(to)
-      expect(read(cursorMeta(`form-${id}`)), id).toBe(`${JSON.stringify({ cwd: to })}\n`)
+      expect(rows.get(`form-${id}`), id).toBe(slash(to!))
     }
   })
 
   it('moves a folder recorded through a link to the data folder, by its real place', async () => {
-    // The store, Cursor and OpenCode name the data folder through a link (macOS: `/var` for `/private/var`); the host is given its real path
+    // The store and OpenCode name the data folder through a link (macOS: `/var` for `/private/var`); the host is given its real path
     const linked = join(root, 'linked')
     os.files.symlinkSync(data, linked, sep === '\\' ? 'junction' : 'dir')
     const through = (p: string) => join(linked, os.paths.path.relative(data, p))
     store.sessions.setSessionCwd('child', through(oldChild()))
-    write(cursorMeta('c1'), JSON.stringify({ schemaVersion: 1, cwd: through(oldChild()), title: 'kept' }))
     const db = os.sqlite.open(ocDb())
     db.prepare(`UPDATE session SET directory = ? WHERE id = 'o1'`).run(slash(through(oldChild())))
     db.close()
     expect((await moveAssistantFolders(deps())).kind).toBe('moved')
     expect(store.sessions.sessionCwd('child')).toBe(newChild())
-    expect(state().cursor[0]).toBe(moved().cursor[0])
     expect(ocRows()).toEqual(moved().opencode)
   })
 
@@ -404,14 +397,15 @@ describe('the folder move (#2532)', () => {
     expect(read(join(claudeDir(newHome()), 'assistant-ext.jsonl'))).toBe(null)
   })
 
-  it('a Cursor record that does not read back as written stops the move, and the record stays as it was', async () => {
+  it('a journal that does not read back as written stops the move before anything moves', async () => {
     const corrupting: Os = { ...os, files: { ...os.files, readFileSync: ((file: string, o?: unknown) => {
       const text = os.files.readFileSync(file, o as 'utf8')
-      return file.endsWith('meta.json.centralu-moving') ? `${text} ` : text
+      return file.endsWith(`${JOURNAL}.centralu-moving`) ? `${text} ` : text
     }) as Os['files']['readFileSync'] } }
-    const original = read(cursorMeta('c1'))
+    const before = state()
     await expect(moveAssistantFolders(deps(undefined, corrupting))).rejects.toThrow('does not read back as written')
-    expect(read(cursorMeta('c1'))).toBe(original)
+    expect(state()).toEqual(before)
+    expect(os.files.existsSync(join(data, JOURNAL))).toBe(false)
   })
 
   it('an OpenCode update that leaves a row at the old folder stops the move', async () => {
