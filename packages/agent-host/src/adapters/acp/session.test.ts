@@ -123,14 +123,13 @@ describe('the ACP session against a scripted agent', () => {
   })
 
   /**
-   * #1676, measured on Cursor 2026.10.22 (real CLI, Windows): it writes a conversation's store only once a model turn has run, so
-   * a conversation opened but never answered (a turn refused for the account's usage included) is refused by `session/load` as
-   * `-32602 Invalid params` (its data: Session ... not found) while the call's params are right, and `session/list` does not name it
+   * #1676: an id the agent does not have is refused by `session/load` under any code, measured: Cursor 2026.10.22 `-32602 Invalid
+   * params` (a conversation it never answered), Grok 1.0.106 `-32603 Path not found.` (a probe of an id it never made), ACP's `-32002`
    */
   describe('a load the agent refuses for a conversation it does not list', () => {
-    const cursorLike = (listed: string[], nextCursor?: string): PeerScript => (method, params) => {
+    const refusing = (error: { code: number; message: string }, listed: string[], nextCursor?: string): PeerScript => (method, params) => {
       if (method === 'initialize') return { result: { ...INIT_RESULT, agentCapabilities: { ...INIT_RESULT.agentCapabilities, sessionCapabilities: { list: {} } } } }
-      if (method === 'session/load') return { error: { code: -32602, message: 'Invalid params' } }
+      if (method === 'session/load') return { error }
       if (method === 'session/list') {
         const first = (params as { cursor?: string }).cursor === undefined
         return { result: { sessions: first ? listed.map((sessionId) => ({ sessionId, cwd: '/work' })) : [{ sessionId: 'ses-a', cwd: '/work' }], ...(first && nextCursor ? { nextCursor } : {}) } }
@@ -138,16 +137,26 @@ describe('the ACP session against a scripted agent', () => {
       return base(method, params, null as never)
     }
 
-    it('is a conversation gone, not an invalid call', async () => {
-      const w = world(cursorLike(['ses-other']), { resumeExternalId: SID })
+    it.each([
+      [-32602, 'Invalid params'],
+      [-32603, 'Path not found.'],
+      [-32002, 'Session not found'],
+    ])('is a conversation gone, whatever the code (%i)', async (code, message) => {
+      const w = world(refusing({ code, message }, ['ses-other']), { resumeExternalId: SID })
       await expect(w.start()).rejects.toMatchObject({ code: 'conversation_gone', message: expect.stringMatching(/no record of this conversation/) })
       expect(w.peers[0]!.methods()).toEqual(['initialize', 'session/load', 'session/list'])
     })
 
     it('stays the agent’s own error when it lists the conversation, on a later page too', async () => {
-      const w = world(cursorLike(['ses-other'], 'next'), { resumeExternalId: SID })
-      await expect(w.start()).rejects.toThrow(/Invalid params/)
+      const w = world(refusing({ code: -32603, message: 'Path not found.' }, ['ses-other'], 'next'), { resumeExternalId: SID })
+      await expect(w.start()).rejects.toThrow(/Path not found/)
       expect(w.peers[0]!.methods()).toEqual(['initialize', 'session/load', 'session/list', 'session/list'])
+    })
+
+    it('stays a sign-in asked for, without asking the list', async () => {
+      const w = world(refusing({ code: -32000, message: 'Authentication required' }, []), { resumeExternalId: SID })
+      await expect(w.start()).rejects.not.toMatchObject({ code: 'conversation_gone' })
+      expect(w.peers[0]!.methods()).toEqual(['initialize', 'session/load'])
     })
   })
 

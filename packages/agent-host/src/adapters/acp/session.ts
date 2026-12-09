@@ -13,7 +13,7 @@ import type { ToolStart } from '../core/tool-process.js'
 import { fileEditDetail, lineDiff, type FileChange } from '../file-changes.js'
 import { CardIds, PendingCards } from '../session-kit.js'
 import { UnmappedTypes } from '../unmapped.js'
-import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NOT_FOUND_CODES, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
+import { AcpConnection, AUTH_REQUIRED, METHOD_NOT_FOUND, NO_TIMEOUT_MS, RpcError, type RpcId } from './connection.js'
 import { KNOWN_UPDATES } from './known-updates.js'
 import { effortOptionOf, modelOptionOf } from './models.js'
 import { promptContent, type PromptBlock } from './prompt-content.js'
@@ -515,13 +515,13 @@ class AcpWire implements ToolWire {
   }
 
   /**
-   * A refused load, read for what it means (#1676). Cursor keeps a conversation only once a model turn has run, and refuses the
-   * rest as `-32602 Invalid params` though the call is right (measured, 2026.10.22): so the code says nothing. When the agent
-   * lists its conversations, one it does not list is gone, said as `conversation_gone` for the host to answer as it does for any
-   * tool's missing conversation; otherwise the agent's own error stands
+   * A refused load, read for what it means (#1676). The code says nothing: an id the agent does not have is refused as
+   * `-32602 Invalid params` (Cursor 2026.10.22), `-32603 Path not found.` (Grok 1.0.106) or ACP's `-32002` (measured). When the
+   * agent lists its conversations, one it does not list is gone, said as `conversation_gone` for the host to answer as it does
+   * for any tool's missing conversation; otherwise, and for a sign-in asked for, the agent's own error stands
    */
   private async goneOr(err: unknown, id: string, canList: boolean): Promise<unknown> {
-    if (!(err instanceof RpcError) || !NOT_FOUND_CODES.includes(err.code) || !canList) return err
+    if (!(err instanceof RpcError) || err.code === AUTH_REQUIRED || !canList) return err
     try {
       let cursor: string | undefined
       for (let page = 0; page < LIST_PAGES; page++) {
