@@ -13,8 +13,9 @@ const APP_RUNTIME = `${APP_RUNTIME_DIR}**/*.test.ts`
 
 /*
  * `CC_TEST_FILES`: a file listing the tests to run, one path per line, instead of every test. CI's test jobs each run
- * their list from tooling/os-tests.ts: the tests that touch the OS on Windows and macOS (#1599), a shard of every test
- * on Linux and on a sharded remote Node. Without it, every test runs.
+ * their list from tooling/os-tests.ts: the tests that touch the OS on Windows (#1599), on macOS with those that make
+ * temporary folders, a shard of every test on Linux, and a shard of the host's tests on a sharded remote Node. Without
+ * it, every test runs.
  */
 function listedTests(text: string): string[] {
   const files = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)

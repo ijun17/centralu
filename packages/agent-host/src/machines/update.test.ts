@@ -340,7 +340,8 @@ describe.skipIf(process.platform === 'win32')('update, rollback and uninstall ov
     const mark = `const { markStarting } = await import(${JSON.stringify(pathToFileURL(SERVE_MJS).href)}); markStarting(process.argv[1]); process.stdout.write('marked'); process.stdin.on('end', () => process.exit(0)).resume()`
     const starter = spawn(process.execPath, ['--input-type=module', '-e', mark, data()], { stdio: ['pipe', 'pipe', 'inherit'] })
     const ended = new Promise((resolve) => starter.once('exit', resolve))
-    await new Promise((resolve) => starter.stdout.once('data', resolve))
+    const marked = await Promise.race([new Promise((resolve) => starter.stdout.once('data', () => resolve(true))), ended.then(() => false)])
+    expect(marked, 'the starter wrote its record').toBe(true)
     try {
       const before = asked('9.9.2')
       const finished = startThere()
