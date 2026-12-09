@@ -13,6 +13,10 @@ import { AppProcess, AppStartError } from './app-process.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { fakeTool } from '../../fake-exe.test-helpers.js'
+import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
+
+// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
+useWarmProcessTable()
 
 /** Each test's own folders, removed after it whether it passed or not */
 const made: string[] = []

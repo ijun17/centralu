@@ -18,6 +18,10 @@ import { OriginPorts } from './origin-ports.js'
 import { ViewHost } from './view-host.js'
 import { recordViewHandover, restoreViewHandover, VIEW_HANDOVER_KEY } from './view-handover.js'
 import { alive } from '../process.test-helpers.js'
+import { useWarmProcessTable } from '../os/process-table.test-helpers.js'
+
+// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
+useWarmProcessTable()
 
 /**
  * App views inside a conversation (M4 B-1) — end to end on the host's side.

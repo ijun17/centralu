@@ -7,6 +7,10 @@ import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.
 import { ExternalApps, resultText, type AppCaller, type AppRef } from '../packages/agent-host/src/apps/external/runtime.js'
 import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js'
 import { SLOW } from './test-timing.js'
+import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table.test-helpers.js'
+
+// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
+useWarmProcessTable()
 
 /**
  * The project board app committed with this repository (`.centralu/apps/project-board`), run by
@@ -122,7 +126,7 @@ let gh: FakeGh
 beforeEach(() => {
   root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-project-board-')))
   mkdirSync(join(root, 'data'))
-  gh = fakeGh(root, FAKE_GH)
+  gh = fakeGh(root, FAKE_GH, { inProcess: true })
   gh.setState(project())
 })
 
@@ -148,7 +152,8 @@ function runtime(withGh = true) {
     projects: () => [{ id: 'p1', path: REPO_ROOT, trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
-    env: withGh ? gh.env() : gh.env({ PATH: gh.node }),
+    // Nor answered in its process: no gh at all
+    env: withGh ? gh.env() : gh.env({ PATH: gh.node, PROJECT_BOARD_FAKE_PROGRAMS: '' }),
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 5_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()

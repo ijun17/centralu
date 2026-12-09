@@ -24,7 +24,10 @@ const eslint = virtualFileLinter()
 const allowlist = layer.readOsAllowlist(ROOT)
 
 let repoPick: Promise<{ all: string[]; picked: string[]; selector: ReturnType<typeof osSelector> }> | undefined
-/** Every test file of the repository and the ones that run on every OS: a whole-repository lint scan, so once per file */
+/**
+ * Every test file of the repository, the ones that run on every OS, and the selector that picked them: a whole-repository
+ * lint scan, so once per file, and its scans kept for the file's other reads of the repository (the offenders, the Mac's)
+ */
 const pickedOnRepo = () =>
   (repoPick ??= (async () => {
     const all = await vitestFiles()
@@ -161,7 +164,7 @@ describe('the allowlist', () => {
     'says no more than is true: every listed file exists and still touches the OS, and every such file is listed',
     async () => {
       // A file that moved behind the layer takes its line out in the same change; one that is gone does too
-      const offenders = await osSelector().offenders(repoFiles())
+      const offenders = await (await pickedOnRepo()).selector.offenders(repoFiles())
       const extra = allowlist.filter((f) => !offenders.includes(f))
       const missing = offenders.filter((f) => !allowlist.includes(f))
       expect(

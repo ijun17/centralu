@@ -30,6 +30,10 @@ import {
 import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js'
 import { SLOW } from './test-timing.js'
 import { githubStandIn } from './git-fixture.test-helpers.js'
+import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table.test-helpers.js'
+
+// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
+useWarmProcessTable()
 
 /**
  * The project board's release tool (#386 step 3): docs/releasing.md as `release_status` and

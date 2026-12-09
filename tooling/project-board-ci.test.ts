@@ -23,6 +23,10 @@ import {
 } from '../.centralu/apps/project-board/ci.mjs'
 import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js'
 import { SLOW } from './test-timing.js'
+import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table.test-helpers.js'
+
+// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
+useWarmProcessTable()
 
 /**
  * ci_status and mark_ready of the project board app (#386). First the decisions as pure
@@ -557,7 +561,7 @@ let gh: FakeGh
 beforeEach(() => {
   root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-project-board-ci-')))
   mkdirSync(join(root, 'data'))
-  gh = fakeGh(root, FAKE_GH)
+  gh = fakeGh(root, FAKE_GH, { inProcess: true })
 })
 
 // Waiting for the app trees can take a while on a loaded Windows machine: grace, kill, the process listing and

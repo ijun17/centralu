@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -30,6 +30,8 @@ export function windowsRemote() {
   let home: string
   let reg: FakeRegistry
   let runtime: RemoteRuntime
+  /** Each version's data folder as its install left it (`installedAndRunning`) */
+  const installed = new Map<string, string>()
 
   beforeAll(async () => {
     root = mkdtempSync(join(tmpdir(), 'cc-winremote-'))
@@ -189,9 +191,19 @@ export function windowsRemote() {
     const how = await tunnel({}, spec).startHost()
     expect(how.how).toBe('detached')
   }
-  /** 9.9.1 (or `version`) installed by the hub and running, as after an earlier install and a link that started it */
+  /**
+   * 9.9.1 (or `version`) installed by the hub and running, as after an earlier install and a link that started it. Each
+   * version is installed once for the file and its folder copied for the next test: an install runs PowerShell, curl and
+   * tar for 2 to 3 s (install-windows-install.test.ts tests the install itself)
+   */
   const installedAndRunning = async (version = '9.9.1') => {
-    await install(version)
+    const copy = installed.get(version)
+    if (copy) cpSync(copy, data(), { recursive: true })
+    else {
+      await install(version)
+      installed.set(version, join(root, `installed-${version}`))
+      cpSync(data(), join(root, `installed-${version}`), { recursive: true })
+    }
     nodeWithoutEnv(data())
     await startThere()
     expect(running()).toBe(version)
