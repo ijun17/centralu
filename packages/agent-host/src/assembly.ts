@@ -149,7 +149,7 @@ export function assemble(deps: AssembleDeps) {
     views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, deps.listening()), call: (method, params) => door.get().router.handle(method, params) },
   })
   // The mailbox (docs/plans/mailbox.md, M3a); its delivery starts once the host is ready
-  const hostMailbox = mgr.mail.host({ store, sessions: mgr, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events })
+  const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events })
   // Terminal and command output can arrive before the server exists: a restarted one writes as it starts; the Run button's commands (#60) ride the same lane
   const { terminals, commandRuns } = deps.terminal.services(deps.screens)
   const activity = activityOf({ sessions: mgr.table, terminals, commandRuns })
@@ -165,7 +165,7 @@ export function assemble(deps: AssembleDeps) {
     installedCopy: installedCopyPath(),
     family: familyOf(),
     windows: () => door.get().server.clientCount,
-    sessions: mgr,
+    sessions: { table: mgr.table, processes: mgr.processes, sessionSettings: mgr.sessionSettings, toolQueries: mgr.toolQueries, hear: (listener) => mgr.hear(listener) },
     activity,
     drain: deps.drain,
   })
@@ -219,7 +219,7 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
     parentProject: (id) => mgr.table.sessionInfo(mgr.remote.linkedHost.remoteAgentParent(id) ?? '')?.projectId ?? null,
   })
   const door = windowHost({
-    members: mgr,
+    members: { apps: mgr.apps, archive: mgr.archive, assistantSlot: mgr.assistantSlot, cards: mgr.cards, context: mgr.context, externals: mgr.externals, handoffs: mgr.handoffs, inputs: mgr.inputs, layout: mgr.layout, processes: mgr.processes, record: mgr.record, remote: mgr.remote, sessionSettings: mgr.sessionSettings, starts: mgr.starts, table: mgr.table, toolQueries: mgr.toolQueries, toolRegistry: mgr.toolRegistry, tools: mgr.tools, turnContinue: mgr.turnContinue, worktree: mgr.worktree, appsModule: mgr.appsModule, mail: mgr.mail, projects: mgr.projects, usage: mgr.usage, preferences: mgr.preferences },
     adapters: deps.adapters,
     services: {
       signIns: mgr.signIns,
