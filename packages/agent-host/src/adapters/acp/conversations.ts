@@ -5,7 +5,7 @@ import { realOs } from '../../os/real.js'
 import { ReplayedHistory } from './history.js'
 import type { AcpLookup } from './lookup.js'
 import type { AcpToolShape } from './profile.js'
-import { LIST_PAGES, offers, SessionList } from './wire.js'
+import { listAllPages, offers, SessionList } from './wire.js'
 
 /**
  * The conversations an ACP tool keeps (#2479), each asked of a lookup's process (`withAcpLookup`), and each only of a tool
@@ -14,31 +14,22 @@ import { LIST_PAGES, offers, SessionList } from './wire.js'
 
 /**
  * The conversations of `cwd`, newest first. A conversation of another folder is never one of them, whatever the tool lists.
- * Complete only when every page was read and none was left out: a row of another folder, or the page cap, says the tool's
- * list is not the folder's alone, and a conversation missing from it is then unknown, never gone
+ * Complete only when the tool's whole list was read (`listAllPages`) and none was left out: a row of another folder says
+ * the tool's list is not the folder's alone, and a conversation missing from it is then unknown, never gone
  */
-export async function listConversations(lookup: AcpLookup, label: string, cwd: string, limit: number): Promise<ExternalSessionList> {
+export async function listConversations(lookup: AcpLookup, label: string, shape: AcpToolShape | undefined, cwd: string, limit: number): Promise<ExternalSessionList> {
   if (!offers(lookup.init.agentCapabilities?.sessionCapabilities?.list)) throw new Error(`${label} does not list its past conversations`)
   const here = await canonical(cwd)
   const found: ExternalSessionSummary[] = []
   let dropped = false
-  let exhausted = false
-  let cursor: string | undefined
-  // Every page, then the newest: ACP sets no order for the list
-  for (let page = 0; page < LIST_PAGES; page++) {
-    const listed = await lookup.request('session/list', { cwd, ...(cursor ? { cursor } : {}) }, SessionList)
-    for (const s of listed.sessions) {
-      if (s.cwd && (await canonical(s.cwd)) === here) found.push(summaryOf(s))
-      else dropped = true
-    }
-    if (!listed.nextCursor) {
-      exhausted = true
-      break
-    }
-    cursor = listed.nextCursor
+  const listed = await listAllPages((cursor) => lookup.request('session/list', { cwd, ...(cursor ? { cursor } : {}) }, SessionList), shape?.listPartial)
+  for (const s of listed.sessions) {
+    if (s.cwd && (await canonical(s.cwd)) === here) found.push(summaryOf(s))
+    else dropped = true
   }
+  // ACP sets no order for the list
   const newest = found.sort((a, b) => b.updatedAt - a.updatedAt)
-  return Object.assign(newest.slice(0, limit), { complete: exhausted && !dropped && newest.length <= limit })
+  return Object.assign(newest.slice(0, limit), { complete: listed.complete && !dropped && newest.length <= limit })
 }
 
 /** A folder as one key for every spelling of it: its real path (a link, a short name), or its spelling's key when it cannot be read */

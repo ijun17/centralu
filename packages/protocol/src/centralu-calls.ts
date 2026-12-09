@@ -14,11 +14,12 @@ export function mcpNameParts(name: string): { server: string; tool: string } | n
 
 /**
  * The tool of Centralu's own server a Claude name calls, else null: by the full server name, not a prefix, and none whose tool
- * part holds `__`, as `mcp__centralu__pw__navigate` is a server named `centralu__pw` (measured, #93)
+ * part holds `__`, as `mcp__centralu__pw__navigate` is a server named `centralu__pw` (measured, #93), or starts with `_`,
+ * which only a server named `centralu_` gives (`mcp__centralu___mail`)
  */
 export function centraluToolOfName(name: string): string | null {
   const parts = mcpNameParts(name)
-  return parts?.server === RESERVED_NAME_PREFIX && !parts.tool.includes('__') ? parts.tool : null
+  return parts?.server === RESERVED_NAME_PREFIX && !/^_|__/.test(parts.tool) ? parts.tool : null
 }
 
 /**

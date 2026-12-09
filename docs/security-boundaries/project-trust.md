@@ -48,7 +48,9 @@ hooks, exec rules and `AGENTS.md` out, and it stops Codex from persisting the fo
 trusted in `~/.codex/config.toml` on first use. Cursor, OpenCode, Antigravity and Grok Build are not counted
 as keeping out a project's files, so they run in trusted projects only (`keepsRepoFilesOut: false`). Grok Build
 left a project's `AGENTS.md` out unless told to trust the folder (`GROK_FOLDER_TRUST=0`, passed for a trusted
-project only; 1.0.106), but whether its hooks and MCP servers there stay out was not measured. OpenCode's
+project only; 1.0.106), but whether its hooks and MCP servers there stay out was not measured. Every other
+session gets `GROK_FOLDER_TRUST=1`, which outranks the host's environment and the person's
+`[folder_trust] enabled` (Grok's source); a folder the person trusted in Grok itself stays trusted. OpenCode's
 `OPENCODE_DISABLE_PROJECT_CONFIG` keeps out its instructions and config, but it still imports the project's
 plugins, running their code (1.19.4, #2592). The user's own settings in `~/.claude` and
 `~/.codex` still decide under the `ask` preset. What a session reads follows from what the

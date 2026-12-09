@@ -203,7 +203,7 @@ describe('Antigravity 1.4.3, replayed', () => {
     const rec = recording('mcp')
     const renamed: Recording = JSON.parse(JSON.stringify(rec).replaceAll('"server":"spikestdio"', `"server":"${CENTRALU_MCP_NAME}"`)) as Recording
     const w = world(renamed)
-    const handle = await open(w)
+    const handle = await open(w, 'ask', undefined, { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } })
     await turn(w, handle, 'Call the MCP tools', 'allow')
     await handle.dispose()
     expect(w.state.problems).toEqual([])

@@ -63,8 +63,32 @@ export const SessionList = z.looseObject({
   nextCursor: nullish(z.string()),
 })
 
+type SessionListPage = z.infer<typeof SessionList>
+
 /** The most pages of `session/list` read for one list, by a lookup and by a session's check that a conversation is gone */
-export const LIST_PAGES = 20
+const LIST_PAGES = 20
+
+/**
+ * Every page of `session/list`, by a lookup and by a session's check that a conversation is gone: the rows, and whether
+ * they are all the tool has. Not when the page cap ended the reading, nor when a page says it left conversations out
+ * (`AcpToolShape.listPartial`): a conversation missing from an incomplete list is unknown, never gone
+ */
+export async function listAllPages(
+  page: (cursor: string | undefined) => Promise<SessionListPage>,
+  partial?: (page: SessionListPage) => boolean,
+): Promise<{ sessions: SessionListPage['sessions']; complete: boolean }> {
+  const sessions: SessionListPage['sessions'] = []
+  let complete = true
+  let cursor: string | undefined
+  for (let n = 0; n < LIST_PAGES; n++) {
+    const listed = await page(cursor)
+    sessions.push(...listed.sessions)
+    if (partial?.(listed)) complete = false
+    if (!listed.nextCursor) return { sessions, complete }
+    cursor = listed.nextCursor
+  }
+  return { sessions, complete: false }
+}
 
 const StopReason = z.enum(['end_turn', 'max_tokens', 'max_turn_requests', 'refusal', 'cancelled'])
 type StopReason = z.infer<typeof StopReason>

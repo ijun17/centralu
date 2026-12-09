@@ -38,6 +38,8 @@ type Recorded = {
   noDeleteTool?: true
   /** A command's output arrives with its end, in one piece, not streamed */
   outputWithItsEnd?: true
+  /** The lines of `long-output`'s 6000 it streamed while the command ran, first and last */
+  streamedLines?: [number, number]
   /** It ran `tool-error`'s one failing command only */
   oneFailingCommand?: true
   /** Centralu's text rides in the session's system prompt (`_meta.rules`), not the first prompt */
@@ -46,16 +48,27 @@ type Recorded = {
   centraluMailCalls?: string[]
 }
 const RECORDED: Record<string, Recorded> = {
+  'cursor-agent': { outputWithItsEnd: true },
+  // Its first 30 KB, then no more until the end
+  opencode: { streamedLines: [1, 2977] },
   grok: {
     endsRefusedTurn: true,
     noDeleteTool: true,
-    outputWithItsEnd: true,
+    // Its one update while the command ran carries the last 10,000 characters
+    streamedLines: [5001, 6000],
     oneFailingCommand: true,
     textInRules: true,
     // It looks the tools up first, then calls each through its own `use_tool` (mail, sessions, mail: grok/centralu-tool.test.ts)
     centraluMailCalls: ['search_tool', 'use_tool', 'use_tool', 'use_tool'],
   },
 }
+
+/** What a call streamed while it ran (`tool_output_delta`), joined */
+const streamedOf = (events: NormalizedEvent[], callId: string) =>
+  of(events, 'tool_output_delta')
+    .filter((d) => d.callId === callId)
+    .map((d) => d.text)
+    .join('')
 
 const profile = (dir: string, version: string): AcpProfile => {
   const tool = Object.keys(PROFILES).find((t) => dir.startsWith(`${t}-`))
@@ -164,6 +177,9 @@ for (const dir of readdirSync(RECORDINGS)) {
         const results = of(events, 'tool_result').filter((r) => events.some((e) => e.type === 'tool_call' && e.callId === r.callId && e.summary.tool === 'Bash'))
         expect(results.map((r) => r.ok)).toEqual([true, false, true, true])
         expect(results.map((r) => r.summary.trim())).toEqual(['probe-1', expect.stringMatching(/\S/), 'probe-3', 'probe-3'])
+        // While it ran each streamed its output, and the refused one nothing: not the tool's words about a command it did not run
+        const streamed = results.map((r) => streamedOf(events, r.callId))
+        expect(streamed).toEqual(recorded.outputWithItsEnd ? ['', '', '', ''] : ['probe-1\n', '', 'probe-3\n', 'probe-3\n'])
       })
     }
 
@@ -217,6 +233,7 @@ for (const dir of readdirSync(RECORDINGS)) {
         const { events } = await replay(dir, 'interrupt-approval')
         expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['deny'])
         expect(of(events, 'state_change').filter((e) => e.state === 'waiting_input').map((e) => e.reason)).toEqual(['interrupted'])
+        expect(of(events, 'tool_output_delta')).toEqual([])
       })
     }
 
@@ -303,12 +320,13 @@ for (const dir of readdirSync(RECORDINGS)) {
         const reads = of(events, 'tool_call').filter((c) => c.summary.tool === 'Read')
         expect(reads).toHaveLength(1)
         expect(of(events, 'tool_result').find((r) => r.callId === reads[0]!.callId)).toMatchObject({ ok: false, summary: expect.stringContaining('missing-file.txt') })
-        const outputs = recorded.outputWithItsEnd ? of(events, 'tool_result').map((r) => r.output ?? '') : of(events, 'tool_output_delta').map((d) => d.text)
-        expect(outputs.some((t) => t.includes('boom'))).toBe(true)
+        expect(streamedOf(events, reads[0]!.callId)).toBe('')
         // OpenCode ends both commands `completed`; only `metadata.exit` tells them apart (3, then 0 for one that prints EXIT=3), #2045
         const commands = of(events, 'tool_call').filter((c) => c.summary.tool === 'Bash')
         const okOf = (i: number) => of(events, 'tool_result').find((r) => r.callId === commands[i]!.callId)?.ok
         expect(commands.map((_c, i) => okOf(i))).toEqual(recorded.oneFailingCommand ? [false] : [false, true])
+        // Each streamed its whole output as it ran, the failing one's stderr too
+        expect(commands.map((c) => streamedOf(events, c.callId))).toEqual(recorded.oneFailingCommand ? ['boom\n'] : ['boom\n', 'boom\nEXIT=3\n'])
         expect(of(events, 'turn_complete')).toHaveLength(1)
         expect(of(events, 'error')).toEqual([])
       })
@@ -319,7 +337,9 @@ for (const dir of readdirSync(RECORDINGS)) {
         const { events } = await replay(dir, 'long-output')
         const calls = of(events, 'tool_call')
         expect(calls).toHaveLength(1)
-        expect(of(events, 'tool_output_delta').length).toBeGreaterThan(recorded.outputWithItsEnd ? 0 : 5)
+        const [first, last] = recorded.streamedLines ?? [1, 6000]
+        const lines = Array.from({ length: last - first + 1 }, (_l, i) => `line ${first + i}\n`).join('')
+        expect(streamedOf(events, calls[0]!.callId)).toBe(lines)
         const result = of(events, 'tool_result')[0]!
         expect(result).toMatchObject({ callId: calls[0]!.callId, ok: true })
         expect(result.output).toContain('output truncated')
@@ -349,6 +369,7 @@ for (const dir of readdirSync(RECORDINGS)) {
         const { events } = await replay(dir, 'interrupt-tool')
         const call = of(events, 'tool_call')[0]!
         expect(of(events, 'tool_result').filter((r) => r.callId === call.callId)).toMatchObject([{ ok: false }])
+        expect(of(events, 'tool_output_delta')).toEqual([])
         expect(of(events, 'state_change').filter((e) => e.state === 'waiting_input').map((e) => e.reason)).toEqual(['interrupted'])
         expect(of(events, 'turn_complete')).toHaveLength(1)
         expect(of(events, 'error')).toEqual([])
@@ -376,7 +397,10 @@ for (const dir of readdirSync(RECORDINGS)) {
         // The answers are the fixed ones `frames/fakes.test-helpers.ts` gave when it was recorded, as the real bridge relayed them
         const results = of(events, 'tool_result')
         expect(results.map((r) => r.ok)).toEqual(calls.map(() => true))
-        expect(results.some((r) => r.output?.includes(name === 'centralu-mail' ? 'Docs worker' : 'naming question'))).toBe(true)
+        // The first call to one of them (Grok looks them up first, `search_tool`), its answer on its card and none streamed
+        const firstOwn = recorded.centraluMailCalls?.indexOf('use_tool') ?? 0
+        expect(results[firstOwn]!.output).toContain(name === 'centralu-mail' ? 'Docs worker' : 'naming question')
+        expect(of(events, 'tool_output_delta')).toEqual([])
         expect(of(events, 'turn_complete')).toHaveLength(1)
       })
     }

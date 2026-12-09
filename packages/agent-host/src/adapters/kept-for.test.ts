@@ -23,4 +23,11 @@ describe('keptFor', () => {
     await expect(get()).rejects.toThrow('no')
     expect(await get()).toBe(2)
   })
+
+  it('asks again after a null answer, a CLI not found, and keeps the one found after it', async () => {
+    let asked = 0
+    const get = keptFor(1000, async () => (++asked === 1 ? null : asked), () => 0)
+    expect(await get()).toBeNull()
+    expect([await get(), await get(), asked]).toEqual([2, 2, 2])
+  })
 })

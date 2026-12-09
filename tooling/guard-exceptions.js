@@ -342,7 +342,7 @@ export const COMMENTS_LEFT = [
  */
 export const COMMENT_SHARE_HELD = {
   files: {
-    'packages/agent-host/src/adapters/acp/profile.ts': 51,
+    'packages/agent-host/src/adapters/acp/profile.ts': 50,
     'packages/agent-host/src/adapters/claude/history.ts': 37,
     'packages/agent-host/src/adapters/claude/json.ts': 48,
     'packages/agent-host/src/adapters/claude/normalize.ts': 38,

@@ -9,7 +9,7 @@ import { keptFor } from '../kept-for.js'
 import type { Os } from '../../os/port.js'
 import { realOs } from '../../os/real.js'
 import { GROK_ACP_ARGS, grokSignedIn, installedGrok } from './install.js'
-import { grokCentraluTool, readGrokCall } from './shape.js'
+import { GROK_OWN_NOTIFICATIONS, GROK_RATE_LIMITED, grokCentraluTool, grokListPartial, readGrokCall } from './shape.js'
 import { GROK_SURFACE } from './surface.js'
 
 /**
@@ -62,13 +62,18 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
       const install = await installed()
       if (!install) return null
       // Grok asks its TUI whether to trust a folder, which an ACP session cannot, so it reads none of the project's files
-      // (measured, 1.0.106: a planted AGENTS.md was followed only under `0`); a project trusted in Centralu has answered it
-      return { command: install.launch.command, args: [...install.launch.args, ...GROK_ACP_ARGS], ...(readsRepoFiles(opts) ? { env: { GROK_FOLDER_TRUST: '0' } } : {}) }
+      // (measured, 1.0.106: a planted AGENTS.md was followed only under `0`); a project trusted in Centralu has answered it.
+      // Set both ways: its environment outranks the person's `[folder_trust] enabled` (its `BoolFlag` order), so `1` keeps
+      // the gate on whatever the host's environment or config says
+      return { command: install.launch.command, args: [...install.launch.args, ...GROK_ACP_ARGS], env: { GROK_FOLDER_TRUST: readsRepoFiles(opts) ? '0' : '1' } }
     },
     installedVersion: version,
     centraluToolOf: grokCentraluTool,
     shape: {
       readCall: readGrokCall,
+      listPartial: grokListPartial,
+      rateLimitCode: GROK_RATE_LIMITED,
+      ownNotifications: GROK_OWN_NOTIFICATIONS,
       supportsModelOption: true,
       onConfigOptions: (options) => void offered.onConfigOptions(options),
       sessionMeta: (opts) => {

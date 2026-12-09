@@ -158,6 +158,45 @@ describe('the ACP session against a scripted agent', () => {
       await expect(w.start()).rejects.not.toMatchObject({ code: 'conversation_gone' })
       expect(w.peers[0]!.methods()).toEqual(['initialize', 'session/load'])
     })
+
+    const pathNotFound = { code: -32603, message: 'Path not found.' }
+    const lists = (w: ReturnType<typeof world>) => w.peers[0]!.methods().filter((m) => m === 'session/list').length
+
+    it('stays the agent’s own error when the list is refused, or cannot be asked', async () => {
+      const unanswered = world((method, params) => (method === 'session/list' ? { error: { code: -32603, message: 'Internal error' } } : refusing(pathNotFound, [])(method, params, null as never)), { resumeExternalId: SID })
+      await expect(unanswered.start()).rejects.toThrow(/Path not found/)
+      const unlisted = world((method, params) => (method === 'initialize' ? { result: INIT_RESULT } : refusing(pathNotFound, [])(method, params, null as never)), { resumeExternalId: SID })
+      await expect(unlisted.start()).rejects.toThrow(/Path not found/)
+      expect(unlisted.peers[0]!.methods()).toEqual(['initialize', 'session/load'])
+    })
+
+    it('stays the agent’s own error when the page cap ends the list before its end', async () => {
+      const endless: PeerScript = (method, params) =>
+        method === 'session/list' ? { result: { sessions: [{ sessionId: 'ses-other', cwd: '/work' }], nextCursor: 'more' } } : refusing(pathNotFound, [])(method, params, null as never)
+      const w = world(endless, { resumeExternalId: SID })
+      await expect(w.start()).rejects.toThrow(/Path not found/)
+      expect(lists(w)).toBe(20)
+    })
+
+    // The tool's own words for a list it did not give whole (Grok's `_meta["x.ai/partial"]`), and for sending too often (its -32003)
+    const shaped: AcpProfile = { ...profile, shape: { listPartial: (page) => JSON.stringify(page).includes('"partial":true'), rateLimitCode: -32003 } }
+
+    it('stays the agent’s own error when a page says the list left conversations out', async () => {
+      const partial: PeerScript = (method, params) =>
+        method === 'session/list' ? { result: { sessions: [], _meta: { partial: true } } } : refusing(pathNotFound, [])(method, params, null as never)
+      const w = world(partial, { resumeExternalId: SID }, shaped)
+      await expect(w.start()).rejects.toThrow(/Path not found/)
+      expect(lists(w)).toBe(1)
+      // The same list, whole, says it is gone
+      const whole = world(refusing(pathNotFound, []), { resumeExternalId: SID }, shaped)
+      await expect(whole.start()).rejects.toMatchObject({ code: 'conversation_gone' })
+    })
+
+    it('stays a refusal for sending too often, without asking the list', async () => {
+      const w = world(refusing({ code: -32003, message: 'Rate limited' }, []), { resumeExternalId: SID }, shaped)
+      await expect(w.start()).rejects.toThrow(/Rate limited/)
+      expect(w.peers[0]!.methods()).toEqual(['initialize', 'session/load'])
+    })
   })
 
   it('sends the cancel again when the agent goes on with the turn, and the next turn is not taken for stopped', async () => {
@@ -274,6 +313,27 @@ describe('the ACP session against a scripted agent', () => {
     void peer.ask('session/request_permission', { sessionId: SID, options, toolCall: { toolCallId: 'c2', kind: 'edit', title: 'edit', content: content(null) } })
     await w.event((e) => e.type === 'approval_request' && e.detail.kind === 'file_edit' && e.detail.diffPreview === '+new line')
     s.interrupt()
+  })
+
+  it("answers a call the tool's profile reads as Centralu's own with no card only while Centralu's bridge is the session's server", async () => {
+    const own: AcpProfile = { ...profile, centraluToolOf: () => 'mail' }
+    const bridge = { centraluTools: { role: 'session' as const, served: () => servedTools('session'), run: async () => ({ text: '' }) }, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
+    const asked = async (opts: Partial<CreateSessionOpts>) => {
+      const w = world(base, opts, own)
+      const s = await w.start()
+      s.send('go')
+      const peer = w.peers[0]!
+      await peer.next(isPrompt)
+      const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }]
+      const answer = peer.ask('session/request_permission', { sessionId: SID, options, toolCall: { toolCallId: 'c1', kind: 'other', title: 'centralu__mail', rawInput: {} } })
+      const outcome = await Promise.race([answer, w.event((e) => e.type === 'approval_request').then(() => 'card')])
+      s.interrupt()
+      return outcome
+    }
+    expect(await asked(bridge)).toEqual({ outcome: { outcome: 'selected', optionId: 'yes' } })
+    // A server the person's own configuration names `centralu`, with Centralu's tools off or no bridge to them
+    expect(await asked({})).toBe('card')
+    expect(await asked({ centraluBridge: bridge.centraluBridge })).toBe('card')
   })
 
   it('leaves an image over the size ceiling undrawn, with the reason', async () => {

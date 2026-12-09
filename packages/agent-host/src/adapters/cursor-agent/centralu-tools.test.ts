@@ -6,6 +6,7 @@ import { FakeAcpPeer, INIT_RESULT, type PeerScript } from '../acp/fake-peer.test
 import type { AcpProfile } from '../acp/profile.js'
 import { loadRecording } from '../frames/replay.test-helpers.js'
 import { centraluToolOfCall } from './index.js'
+import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
 
 /**
  * A call to Centralu's own tools (the stdio bridge) is answered without a card, as Claude and Codex take the bridge (else
@@ -51,7 +52,8 @@ async function ask(title: unknown) {
     if (e.type === 'approval_request') carded()
   }
   const adapter = new FakeAdapter(profile, () => (peer = new FakeAcpPeer(base)), 60_000)
-  const s = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true }, emit)
+  const bridged = { centraluTools: fakeCentraluTools(), centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
+  const s = await adapter.createSession({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask', projectTrusted: true, ...bridged }, emit)
   s.send('go')
   await peer!.next((m) => m.method === 'session/prompt')
   const answer = peer!.ask('session/request_permission', { ...REQUEST, sessionId: SID, toolCall: { ...REQUEST.toolCall, title } })

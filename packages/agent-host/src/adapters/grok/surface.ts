@@ -1,4 +1,4 @@
-import type { AdapterSurface, SurfaceInputs, ToolSurface } from '../contract.js'
+import type { AdapterSurface, SurfaceEnv, SurfaceInputs, ToolSurface } from '../contract.js'
 import { acpCapabilities, acpInitialize } from '../acp/surface-kit.js'
 import { realOs } from '../../os/real.js'
 import { execText } from '../../os/exec.js'
@@ -7,15 +7,19 @@ import { SURFACE_BASELINE } from './surface-baseline.js'
 
 /**
  * What the installed Grok Build offers (#270), read without a session and without a sign-in: its `--help` commands and the
- * capabilities its ACP server answers `initialize` with. It is one native program, so no bundle names its update kinds
+ * capabilities its ACP server answers `initialize` with. It is one native program, so no bundle names its update kinds.
+ * Read signed out, as the baseline was: in an empty Grok home of its own and without `XAI_API_KEY`, since a sign-in adds
+ * an auth method (`cached_token`, measured on 1.0.106) and the person's settings are not the tool's
  */
-async function gatherGrok(): Promise<SurfaceInputs> {
+async function gatherGrok(surface: SurfaceEnv): Promise<SurfaceInputs> {
   const os = realOs()
   const installed = await installedGrok(os)
   if (!installed) throw new Error('Grok Build is not installed on this machine (https://x.ai/cli)')
   const { launch, version } = installed
-  const help = await execText(launch.command, [...launch.args, '--help'], { timeoutMs: 30_000 })
-  const initialize = await acpInitialize({ command: launch.command, args: [...launch.args, ...GROK_ACP_ARGS], env: os.env.all() }, 'grok-surface')
+  const env: Record<string, string | undefined> = { ...os.env.all(), GROK_HOME: surface.tempDir() }
+  delete env.XAI_API_KEY
+  const help = await execText(launch.command, [...launch.args, '--help'], { timeoutMs: 30_000, env })
+  const initialize = await acpInitialize({ command: launch.command, args: [...launch.args, ...GROK_ACP_ARGS], env }, 'grok-surface')
   return { version, help: help.stdout, initialize }
 }
 
