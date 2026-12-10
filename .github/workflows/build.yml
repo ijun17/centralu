@@ -764,6 +764,8 @@ jobs:
           packages/agent-host/scripts/remote-dev.test
           packages/agent-host/src/machines/ssh-config.test
           packages/agent-host/src/machines/update.test
+          packages/agent-host/src/machines/update-interrupted.test
+          packages/agent-host/src/machines/update-rollback.test
           packages/agent-host/src/updates/update-ended.test
           packages/agent-host/src/updates/update-resume.test
           packages/agent-host/src/updates/update-stopped.test
