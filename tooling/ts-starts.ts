@@ -80,7 +80,7 @@ export function tsStarts(file: string, files: readonly string[], read: (path: st
     for (const candidate of [posix.normalize(posix.join(posix.dirname(from), clean)), posix.normalize(clean)]) if (known.has(candidate)) return candidate
     // A path built from parts (`join(import.meta.dirname, '..', 'scripts', 'worktree.mts')`): the one file it can end
     const ending = files.filter((f) => f.endsWith(`/${clean}`))
-    return ending.length === 1 ? ending[0]! : null
+    return ending.length === 1 ? (ending[0] ?? null) : null
   }
   const { sf } = parse(file)
   const starts: TsStart[] = []
